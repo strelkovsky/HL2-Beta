@@ -14,6 +14,7 @@
 ****/
 #include "cbase.h"
 #include "npc_talker.h"
+#include "ai_speechfilter.h"
 #include "scripted.h"
 #include "soundent.h"
 #include "animation.h"
@@ -36,6 +37,7 @@ END_DATADESC()
 BEGIN_DATADESC( CAI_PlayerAlly )
 
 	// @TODO (toml 09-09-02): DEFINE_FIELD( CAI_PlayerAlly, m_bitsSaid, FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_PlayerAlly, m_hSpeechFilter, FIELD_EHANDLE ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_hTalkTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_nSpeak, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_flLastHealthKitSearch, FIELD_FLOAT ),
@@ -86,6 +88,21 @@ void CAI_PlayerAlly::PlayerSelect( bool select )
 	BaseClass::PlayerSelect( select );
 }
 
+
+CAI_SpeechFilter *CAI_PlayerAlly::GetSpeechFilter() const
+{
+ return dynamic_cast<CAI_SpeechFilter *>(m_hSpeechFilter.Get());
+}
+void CAI_PlayerAlly::SetSpeechFilter( CAI_SpeechFilter *filter ) { m_hSpeechFilter=filter; }
+bool CAI_PlayerAlly::ShouldSpeakRandom( int chance ) const
+{
+ const CAI_SpeechFilter *filter=GetSpeechFilter();
+ const float modifier=filter ? filter->GetIdleModifier() : 1.0f;
+ if ( modifier <= 0.0f ) return false;
+ float adjusted=static_cast<float>(chance)/modifier;
+ if ( adjusted > 1000000.0f ) adjusted=1000000.0f;
+ return random->RandomInt(0, static_cast<int>(floor(adjusted)))==0;
+}
 
 // array of friend names
 char *CAI_PlayerAlly::m_szFriends[TLK_CFRIENDS] = 
@@ -274,7 +291,7 @@ void CAI_PlayerAlly::RunTask( const Task_t *pTask )
 		{
 			// override so that during walk, a scientist may talk and greet player
 			FIdleHello();
-			if (random->RandomInt(0,m_nSpeak * 20) == 0)
+			if (ShouldSpeakRandom(m_nSpeak * 20))
 			{
 				FIdleSpeak();
 			}
@@ -679,6 +696,7 @@ bool CAI_PlayerAlly::CanPlaySentence( bool fDisregardState )
 //=========================================================
 int CAI_PlayerAlly::FIdleStare( void )
 {
+	if ( GetSpeechFilter() && GetSpeechFilter()->GetIdleModifier() <= 0.0f ) return false;
 	if (!IsOkToSpeak())
 		return false;
 
@@ -694,6 +712,7 @@ int CAI_PlayerAlly::FIdleStare( void )
 //=========================================================
 int CAI_PlayerAlly::FIdleHello( void )
 {
+	if ( GetSpeechFilter() && GetSpeechFilter()->NeverSayHello() ) return false;
 	if (!IsOkToSpeak())
 		return false;
 
@@ -725,6 +744,7 @@ int CAI_PlayerAlly::FIdleHello( void )
 //=========================================================
 int CAI_PlayerAlly::FIdleSpeak ( void )
 { 
+	if ( GetSpeechFilter() && GetSpeechFilter()->GetIdleModifier() <= 0.0f ) return false;
 	// try to start a conversation, or make statement
 	int pitch;
 
@@ -909,7 +929,7 @@ int CAI_PlayerAlly::TranslateSchedule( int scheduleType )
 	case SCHED_IDLE_STAND:
 		{	
 			// if never seen player, try to greet him
-			if (GetExpresser()->CanSpeakConcept( TLK_HELLO) && !GetExpresser()->SpokeConcept(TLK_HELLO))
+			if ((!GetSpeechFilter() || !GetSpeechFilter()->NeverSayHello()) && GetExpresser()->CanSpeakConcept( TLK_HELLO) && !GetExpresser()->SpokeConcept(TLK_HELLO))
 			{
 				return SCHED_TALKER_IDLE_HELLO;
 			}
@@ -932,7 +952,7 @@ int CAI_PlayerAlly::TranslateSchedule( int scheduleType )
 			}
 
 			// talk about world
-			if (IsOkToSpeak() && random->RandomInt(0,m_nSpeak * 2) == 0)
+			if (IsOkToSpeak() && ShouldSpeakRandom(m_nSpeak * 2))
 			{
 				//Msg("standing idle speak\n" );
 				return SCHED_TALKER_IDLE_SPEAK;

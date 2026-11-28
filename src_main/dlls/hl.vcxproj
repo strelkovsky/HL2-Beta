@@ -278,6 +278,8 @@
     <ClInclude Include=".\hl2_dll\npc_Manhack.h" />
     <ClCompile Include=".\hl2_dll\ai_behavior_police.cpp" />
     <ClInclude Include=".\hl2_dll\ai_behavior_police.h" />
+    <ClCompile Include=".\ai_speechfilter.cpp" />
+    <ClInclude Include=".\ai_speechfilter.h" />
     <ClCompile Include=".\hl2_dll\ai_actbusy_data.cpp" />
     <ClCompile Include=".\hl2_dll\ai_behavior_actbusy.cpp" />
     <ClInclude Include=".\hl2_dll\ai_behavior_actbusy.h" />

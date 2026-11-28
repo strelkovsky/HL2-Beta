@@ -91,6 +91,8 @@
 // >> CNPCSimpleTalker
 //=============================================================================
 
+class CAI_SpeechFilter;
+
 class CAI_PlayerAlly : public CAI_BaseActor
 {
 protected:
@@ -112,6 +114,10 @@ public:
 
 	virtual bool IsPlayerAlly();
 	
+	CAI_SpeechFilter *GetSpeechFilter() const;
+	void SetSpeechFilter( CAI_SpeechFilter *filter );
+	bool ShouldSpeakRandom( int chance ) const;
+
 	CBaseEntity *GetSpeechTarget()						{ return m_hTalkTarget.Get(); }
 	void SetSpeechTarget( CBaseEntity *pSpeechTarget ) 	{ m_hTalkTarget = pSpeechTarget; }
 
@@ -243,6 +249,7 @@ private:
 
 	//---------------------------------
 	
+	EHANDLE		m_hSpeechFilter;
 	EHANDLE		m_hTalkTarget;	// who to look at while talking
 	int			m_nSpeak;						// number of times initiated talking
 
