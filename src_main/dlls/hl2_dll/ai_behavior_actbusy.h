@@ -95,6 +95,7 @@ private:
  void ScheduleMoveQueueUp();
  void RecalculateQueue();
  void MoveQueueUp();
+ bool PushNPCBackInQueue( int node );
  CAI_BaseNPC *GetNPCOnNode( int i );
  string_t m_iszNodes[MAX_ACTBUSY_QUEUE_NODES], m_iszExitNode;
  CHandle<CAI_Hint> m_hNodes[MAX_ACTBUSY_QUEUE_NODES];

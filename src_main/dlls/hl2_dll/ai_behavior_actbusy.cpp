@@ -599,21 +599,26 @@ void CAI_ActBusyQueueGoal::InputMoveQueueUp( inputdata_t &input )
   if ( m_bForceReachFront ) break;
  }
 }
+bool CAI_ActBusyQueueGoal::PushNPCBackInQueue( int node )
+{
+ CAI_BaseNPC *npc=GetNPCOnNode(node);
+ if ( !npc ) return true;
+ int next=node+1;
+ while ( next<MAX_ACTBUSY_QUEUE_NODES && m_hNodes[next] && m_bPlayerBlockedNodes[next] ) ++next;
+ if ( next>=MAX_ACTBUSY_QUEUE_NODES || !m_hNodes[next] ) return false;
+ // A character playing an exit animation can temporarily hold both hints.
+ if ( GetNPCOnNode(next)==npc ) return false;
+ if ( !PushNPCBackInQueue(next) ) return false;
+ CAI_ActBusyBehavior *behavior=NULL;
+ if ( !npc->GetBehavior(&behavior) ) return false;
+ m_hNodes[next]->SetDisabled(false);
+ return behavior->ForceActBusy(this,m_hNodes[next]) && !GetNPCOnNode(node);
+}
 void CAI_ActBusyQueueGoal::InputPlayerStartedBlocking( inputdata_t &input )
 {
  int node=input.value.Int()-1; if ( node<0 || node>=MAX_ACTBUSY_QUEUE_NODES ) return;
  m_bPlayerBlockedNodes[node]=true;
- CAI_BaseNPC *npc=GetNPCOnNode(node);
- if ( npc )
- {
-  CAI_ActBusyBehavior *behavior=NULL;
-  if ( npc->GetBehavior(&behavior) )
-  {
-   for ( int i=node+1; i<MAX_ACTBUSY_QUEUE_NODES; ++i )
-    if ( m_hNodes[i] && !m_bPlayerBlockedNodes[i] && !GetNPCOnNode(i) )
-    { m_hNodes[i]->SetDisabled(false); behavior->ForceActBusy(this,m_hNodes[i]); break; }
-  }
- }
+ PushNPCBackInQueue(node);
  RecalculateQueue();
 }
 void CAI_ActBusyQueueGoal::InputPlayerStoppedBlocking( inputdata_t &input )
@@ -641,6 +646,10 @@ void CAI_ActBusyQueueGoal::NPCFinishedBusy( CAI_BaseNPC *npc )
 }
 void CAI_ActBusyQueueGoal::QueueThink()
 {
+ // Retry when an occupant needed time to finish an exit animation.
+ for ( int node=0; node<MAX_ACTBUSY_QUEUE_NODES; ++node )
+  if ( m_bPlayerBlockedNodes[node] && GetNPCOnNode(node) ) PushNPCBackInQueue(node);
+ RecalculateQueue();
  for ( int i=0; i<NumActors(); ++i )
  {
   CAI_BaseNPC *npc=GetActor(i); CAI_ActBusyBehavior *behavior=NULL;
