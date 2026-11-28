@@ -1054,9 +1054,11 @@ bool CNPC_Vortigaunt::CreateBehaviors()
 //=========================================================
 void CNPC_Vortigaunt::Spawn()
 {
+	if ( GetModelName() == NULL_STRING || !*STRING(GetModelName()) )
+		SetModelName( MAKE_STRING("models/vortigaunt.mdl") );
 	Precache( );
 
-	SetModel( "models/vortigaunt.mdl" );	
+	SetModel( STRING(GetModelName()) );
 	SetHullType(HULL_WIDE_HUMAN);
 	SetHullSizeNormal();
 
@@ -1096,7 +1098,7 @@ void CNPC_Vortigaunt::Spawn()
 void CNPC_Vortigaunt::Precache()
 {
 
-	engine->PrecacheModel("models/vortigaunt.mdl");
+	engine->PrecacheModel( GetModelName() == NULL_STRING || !*STRING(GetModelName()) ? "models/vortigaunt.mdl" : STRING(GetModelName()) );
 
 	m_nLightningSprite = engine->PrecacheModel("sprites/lgtning.vmt");
 
