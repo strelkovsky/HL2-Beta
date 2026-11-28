@@ -17,6 +17,8 @@
 #include "studio.h"
 #include "networkstringtable_gamedll.h"
 #include "ai_basenpc.h"
+#include "ai_baseactor.h"
+#include "ai_speech.h"
 #include "engine/IEngineSound.h"
 #include "ai_navigator.h"
 #include "saverestore_utlvector.h"
@@ -250,7 +252,7 @@ public:
 	virtual void			DispatchEndGesture( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchProcessLookAt( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions );
 	virtual void			DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, const char *parameters );
-	virtual	void			DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, const char *parameters, soundlevel_t iSoundlevel );
+	virtual	void			DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event, soundlevel_t iSoundlevel );
 	virtual void			DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions );
 	virtual void			DispatchStartSequence( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchEndSequence( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
@@ -979,14 +981,16 @@ void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, c
 // Input  : *actor - 
 //			*parameters - 
 //-----------------------------------------------------------------------------
-void CSceneEntity::DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, const char *parameters, soundlevel_t iSoundlevel )
+void CSceneEntity::DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event, soundlevel_t iSoundlevel )
 {
 	// Emit sound
 	if ( actor )
 	{
 		CPASAttenuationFilter filter( actor );
 
-		float soundtime = gpGlobals->curtime;
+        const char *parameters = event->GetParameters();
+        const float timeInPast = m_flCurrentTime - event->GetStartTime();
+        const float soundtime = gpGlobals->curtime - timeInPast;
 
 		if ( m_bRestoring )
 		{
@@ -998,9 +1002,18 @@ void CSceneEntity::DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, co
 			return;
 		}
 
-		EmitSound( filter, actor->entindex(), CHAN_VOICE, parameters, 1, iSoundlevel, 0, PITCH_NORM, NULL, soundtime ); // 
+        // SE2007 reserves speech during scene lines and briefly afterwards.
+        // Preserve a longer reservation made by another overlapping scene.
+        CAI_BaseActor *baseActor = dynamic_cast<CAI_BaseActor *>(actor);
+        if ( baseActor )
+        {
+            const float previousRelease = g_AITalkSemaphore.GetReleaseTime();
+            baseActor->NoteSpeaking( event->GetDuration() - timeInPast, 1.0f );
+            if ( previousRelease > g_AITalkSemaphore.GetReleaseTime() )
+                g_AITalkSemaphore.Acquire( previousRelease - gpGlobals->curtime );
+        }
+        EmitSound( filter, actor->entindex(), CHAN_VOICE, parameters, 1, iSoundlevel, 0, PITCH_NORM, NULL, soundtime );
 	}
-	// FIXME: hook into talker system
 }
 
 //-----------------------------------------------------------------------------
@@ -1321,7 +1334,7 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 					iSoundlevel = SNDLVL_TALKING;
 			}
 
-			DispatchStartSpeak( scene, pActor, event->GetParameters(), iSoundlevel );
+			DispatchStartSpeak( scene, pActor, event, iSoundlevel );
 		}
 		break;
 	case CChoreoEvent::MOVETO:
