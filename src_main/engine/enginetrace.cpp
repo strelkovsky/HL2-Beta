@@ -840,6 +840,13 @@ void CEngineTrace::TraceRay( const Ray_t &ray, unsigned int fMask, ITraceFilter 
 			return;
 	}
 
+	else
+	{
+		// Entity-only traces may hit nothing, so initialize their endpoints.
+		VectorAdd( ray.m_Start, ray.m_StartOffset, pTrace->startpos );
+		VectorAdd( pTrace->startpos, ray.m_Delta, pTrace->endpos );
+	}
+
 	// Save the world collision fraction.
 	float flWorldFraction = pTrace->fraction;
 

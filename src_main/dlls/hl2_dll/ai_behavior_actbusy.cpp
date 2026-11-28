@@ -5,11 +5,17 @@
 #include "ai_navigator.h"
 #include "ai_motor.h"
 #include "ai_schedule.h"
+#include "util_shared.h"
 #include "tier0/memdbgon.h"
 
 BEGIN_DATADESC( CAI_ActBusyBehavior )
  DEFINE_FIELD( CAI_ActBusyBehavior, m_hGoal, FIELD_EHANDLE ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_hHint, FIELD_EHANDLE ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_hPendingHint, FIELD_EHANDLE ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_bEntering, FIELD_BOOLEAN ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_bExiting, FIELD_BOOLEAN ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_bAddedFly, FIELD_BOOLEAN ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_flNextExitCheck, FIELD_TIME ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bEnabled, FIELD_BOOLEAN ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bMoving, FIELD_BOOLEAN ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bBusy, FIELD_BOOLEAN ),
@@ -17,9 +23,23 @@ BEGIN_DATADESC( CAI_ActBusyBehavior )
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bVisibleOnly, FIELD_BOOLEAN ),
 END_DATADESC()
 
-CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_flRange(0), m_bVisibleOnly(false) {}
+CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_bEntering(false), m_bExiting(false), m_bAddedFly(false), m_flRange(0), m_flNextExitCheck(0), m_bVisibleOnly(false) {}
 
-bool CAI_ActBusyBehavior::CanSelectSchedule() { return m_bEnabled && m_hGoal && m_hHint; }
+bool CAI_ActBusyBehavior::CanSelectSchedule() { return (m_bEnabled || m_bEntering || m_bExiting) && m_hGoal && m_hHint; }
+
+void CAI_ActBusyBehavior::EndScheduleSelection()
+{
+ CAI_ActBusyGoal *goal=m_hGoal; bool wasBusy=m_bBusy, hadHint=m_hHint != NULL;
+ if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
+ m_hPendingHint=NULL; m_bEntering=false; m_bExiting=false;
+ ReleaseHint();
+ if ( goal && hadHint )
+ {
+  if ( wasBusy ) goal->NPCFinishedBusy(GetOuter());
+  else goal->NPCAbortedMoveTo(GetOuter());
+ }
+ BaseClass::EndScheduleSelection();
+}
 
 void CAI_ActBusyBehavior::Enable( CAI_ActBusyGoal *goal, float range, bool visibleOnly )
 {
@@ -38,6 +58,7 @@ void CAI_ActBusyBehavior::Enable( CAI_ActBusyGoal *goal, float range, bool visib
 
 void CAI_ActBusyBehavior::ReleaseHint()
 {
+ if ( m_bAddedFly ) { GetOuter()->RemoveFlag( FL_FLY ); m_bAddedFly=false; }
  CAI_Hint *hint = m_hHint;
  if ( hint )
  {
@@ -50,6 +71,14 @@ void CAI_ActBusyBehavior::ReleaseHint()
 
 void CAI_ActBusyBehavior::Disable()
 {
+ if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
+ m_hPendingHint = NULL;
+ if ( m_bEntering || m_bExiting ) { m_bEnabled = false; return; }
+ if ( m_bBusy && HasAnimation( BA_EXIT ) )
+ {
+  m_bEnabled = false; m_bExiting = true;
+  GetOuter()->ClearSchedule(); NotifyChangeBehaviorStatus(); return;
+ }
  CAI_ActBusyGoal *goal = m_hGoal; bool hadHint = m_hHint != NULL;
  ReleaseHint(); m_bEnabled = false; m_hGoal = NULL;
  NotifyChangeBehaviorStatus();
@@ -59,6 +88,14 @@ void CAI_ActBusyBehavior::Disable()
 bool CAI_ActBusyBehavior::ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint )
 {
  if ( !goal || !hint || (hint->IsLocked() && !hint->IsLockedBy(GetOuter())) ) return false;
+ if ( m_hHint && m_hHint != hint && (m_bEntering || m_bBusy) && (m_bEntering || HasAnimation( BA_EXIT )) )
+ {
+  if ( !hint->Lock( GetOuter() ) ) return false;
+  if ( m_hPendingHint && m_hPendingHint != hint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
+  m_hPendingHint = hint;
+  if ( !m_bEntering ) { m_bExiting = true; GetOuter()->ClearSchedule(); NotifyChangeBehaviorStatus(); }
+  return true;
+ }
  if ( m_hHint != hint ) ReleaseHint();
  if ( !hint->Lock( GetOuter() ) ) return false;
  m_hGoal = goal; m_hHint = hint; m_bEnabled = true; m_bMoving = true; m_bBusy = false;
@@ -72,26 +109,82 @@ bool CAI_ActBusyBehavior::ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint )
 int CAI_ActBusyBehavior::SelectSchedule()
 {
  if ( !CanSelectSchedule() ) return SCHED_NONE;
- return m_bBusy ? SCHED_ACTBUSY_WAIT : SCHED_ACTBUSY_MOVE;
+ return m_bExiting ? SCHED_ACTBUSY_EXIT : (m_bBusy ? SCHED_ACTBUSY_WAIT : SCHED_ACTBUSY_MOVE);
 }
 
-bool CAI_ActBusyBehavior::StartBusyAnimation()
+// Match SE2007's act-busy checks while leaving stationary world geometry alone.
+class CActBusyCharacterFilter : public CTraceFilterSimple
 {
- if ( !m_hHint ) return false;
+public:
+ CActBusyCharacterFilter( const CBaseEntity *ignore ) : CTraceFilterSimple( ignore, COLLISION_GROUP_NONE ) {}
+ TraceType_t GetTraceType() const { return TRACE_ENTITIES_ONLY; }
+ bool ShouldHitEntity( IHandleEntity *handle, int mask )
+ {
+  if ( !CTraceFilterSimple::ShouldHitEntity(handle,mask) ) return false;
+  CBaseEntity *entity = static_cast<CBaseEntity *>(static_cast<IServerEntity *>(handle));
+  return entity && (entity->IsPlayer() || entity->MyNPCPointer());
+ }
+};
+bool CAI_ActBusyBehavior::ValidatePosition()
+{
+ if ( !m_hHint || m_hHint->IsDisabled() || !m_hHint->IsLockedBy(GetOuter()) ) return false;
+ return (m_hHint->GetAbsOrigin()-GetOuter()->GetAbsOrigin()).Length() <= 16.0f && GetOuter()->FacingIdeal();
+}
+bool CAI_ActBusyBehavior::ExitSpaceClear()
+{
+ CActBusyCharacterFilter filter(GetOuter()); trace_t trace;
+ const Vector origin=GetOuter()->GetAbsOrigin();
+ UTIL_TraceHull(origin,origin,GetOuter()->GetHullMins(),GetOuter()->GetHullMaxs(),MASK_NPCSOLID,&filter,&trace);
+ return !trace.startsolid && !trace.allsolid;
+}
+void CAI_ActBusyBehavior::BeginAnimationCollision()
+{
+ if ( !m_hHint ) return;
+ int index=g_ActBusyAnimDataSystem.FindBusyAnim(ACT_INVALID,STRING(m_hHint->HintActivityName()));
+ const busyanim_t *item=g_ActBusyAnimDataSystem.GetBusyAnim(index);
+ if ( item && !item->bUseAutomovement && !(GetOuter()->GetFlags() & FL_FLY) )
+ {
+  GetOuter()->AddFlag(FL_FLY); m_bAddedFly=true;
+  GetOuter()->SetGroundEntity(NULL);
+ }
+}
+bool CAI_ActBusyBehavior::HasAnimation( int part )
+{
+ if ( !m_hHint || part < 0 || part >= BA_MAX_ANIMS ) return false;
  int index = g_ActBusyAnimDataSystem.FindBusyAnim( ACT_INVALID, STRING(m_hHint->HintActivityName()) );
  const busyanim_t *item = g_ActBusyAnimDataSystem.GetBusyAnim( index );
  if ( !item ) return false;
- if ( item->iszSequences[BA_BUSY] != NULL_STRING )
+ if ( item->iszSequences[part] != NULL_STRING ) return GetOuter()->LookupSequence( STRING(item->iszSequences[part]) ) >= 0;
+ return item->iActivities[part] != ACT_INVALID && GetOuter()->HaveSequenceForActivity( item->iActivities[part] );
+}
+bool CAI_ActBusyBehavior::PlayAnimation( int part )
+{
+ if ( !HasAnimation(part) ) return false;
+ int index = g_ActBusyAnimDataSystem.FindBusyAnim( ACT_INVALID, STRING(m_hHint->HintActivityName()) );
+ const busyanim_t *item = g_ActBusyAnimDataSystem.GetBusyAnim( index );
+ if ( item->iszSequences[part] != NULL_STRING )
  {
-  const char *sequence = STRING(item->iszSequences[BA_BUSY]);
-  if ( GetOuter()->LookupSequence( sequence ) < 0 ) return false;
-  GetOuter()->SetSequenceByName( const_cast<char *>(sequence) );
+  GetOuter()->SetSequenceByName( const_cast<char *>(STRING(item->iszSequences[part])) );
   GetOuter()->SetIdealActivity( ACT_DO_NOT_DISTURB );
  }
- else if ( item->iActivities[BA_BUSY] != ACT_INVALID && GetOuter()->HaveSequenceForActivity(item->iActivities[BA_BUSY]) )
-  GetOuter()->SetIdealActivity( item->iActivities[BA_BUSY] );
- else return false;
+ else GetOuter()->SetIdealActivity( item->iActivities[part] );
+ if ( item->iszSounds[part] != NULL_STRING ) GetOuter()->EmitSound( STRING(item->iszSounds[part]) );
  return true;
+}
+void CAI_ActBusyBehavior::FinishExit()
+{
+ CAI_ActBusyGoal *goal=m_hGoal; CAI_Hint *next=m_hPendingHint;
+ m_hPendingHint=NULL; m_bEntering=false; m_bExiting=false;
+ bool hadHint=m_hHint != NULL; ReleaseHint();
+ const bool continuing = next && goal && m_bEnabled;
+ if ( !continuing )
+ {
+  if ( next && next->IsLockedBy(GetOuter()) ) next->Unlock();
+  if ( !m_bEnabled ) m_hGoal=NULL;
+  NotifyChangeBehaviorStatus();
+ }
+ if ( goal && hadHint ) goal->NPCFinishedBusy(GetOuter());
+ if ( continuing && !ForceActBusy(goal,next) && next->IsLockedBy(GetOuter()) ) next->Unlock();
 }
 
 void CAI_ActBusyBehavior::StartTask( const Task_t *task )
@@ -101,7 +194,7 @@ void CAI_ActBusyBehavior::StartTask( const Task_t *task )
  case TASK_ACTBUSY_PATH:
   if ( !m_hHint ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
   { Vector position; m_hHint->GetPosition( GetOuter(), &position );
-    AI_NavGoal_t navGoal( position, ACT_WALK, AIN_HULL_TOLERANCE );
+    AI_NavGoal_t navGoal( position, ACT_WALK, 4.0f );
     if ( GetNavigator()->SetGoal( navGoal ) )
     {
      GetNavigator()->SetArrivalDirection( m_hHint->GetAbsAngles() );
@@ -111,8 +204,21 @@ void CAI_ActBusyBehavior::StartTask( const Task_t *task )
      TaskFail( FAIL_NO_ROUTE );
   }
   break;
+ case TASK_ACTBUSY_ENTRY:
+  if ( !ValidatePosition() ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
+  BeginAnimationCollision();
+  m_bEntering = PlayAnimation( BA_ENTRY );
+  if ( !m_bEntering ) TaskComplete();
+  break;
+ case TASK_ACTBUSY_VERIFY_EXIT:
+  if ( !HasAnimation( BA_EXIT ) || ExitSpaceClear() ) TaskComplete();
+  else m_flNextExitCheck=gpGlobals->curtime+1.0f;
+  break;
+ case TASK_ACTBUSY_EXIT:
+  if ( !PlayAnimation( BA_EXIT ) ) { TaskComplete(); FinishExit(); }
+  break;
  case TASK_ACTBUSY_START:
-  if ( !m_hHint || !StartBusyAnimation() ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
+  if ( !m_hHint || !PlayAnimation( BA_BUSY ) ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
   m_bMoving = false; m_bBusy = true;
   m_hHint->NPCStartedUsing( GetOuter() );
   if ( m_hGoal ) m_hGoal->NPCStartedBusy( GetOuter() );
@@ -121,10 +227,39 @@ void CAI_ActBusyBehavior::StartTask( const Task_t *task )
  default: BaseClass::StartTask( task ); break;
  }
 }
-void CAI_ActBusyBehavior::RunTask( const Task_t *task ) { BaseClass::RunTask( task ); }
+void CAI_ActBusyBehavior::RunTask( const Task_t *task )
+{
+ if ( task->iTask == TASK_ACTBUSY_VERIFY_EXIT )
+ {
+  if ( gpGlobals->curtime >= m_flNextExitCheck )
+  {
+   if ( ExitSpaceClear() ) TaskComplete();
+   else m_flNextExitCheck=gpGlobals->curtime+1.0f;
+  }
+  return;
+ }
+ if ( task->iTask == TASK_ACTBUSY_ENTRY || task->iTask == TASK_ACTBUSY_EXIT )
+ {
+  GetOuter()->AutoMovement();
+  if ( GetOuter()->IsSequenceFinished() )
+  {
+   TaskComplete();
+   if ( task->iTask == TASK_ACTBUSY_EXIT ) FinishExit();
+   else
+   {
+    m_bEntering=false;
+    if ( !m_bEnabled || m_hPendingHint ) { m_bExiting=true; GetOuter()->ClearSchedule(); NotifyChangeBehaviorStatus(); }
+   }
+  }
+  return;
+ }
+ BaseClass::RunTask( task );
+}
 int CAI_ActBusyBehavior::SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t code )
 {
  CAI_ActBusyGoal *goal = m_hGoal;
+ if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
+ m_hPendingHint=NULL; m_bEntering=false; m_bExiting=false;
  ReleaseHint();
  if ( goal ) goal->NPCAbortedMoveTo( GetOuter() );
  return BaseClass::SelectFailSchedule( failedSchedule, failedTask, code );
@@ -132,6 +267,9 @@ int CAI_ActBusyBehavior::SelectFailSchedule( int failedSchedule, int failedTask,
 
 AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ActBusyBehavior )
  DECLARE_TASK( TASK_ACTBUSY_PATH )
+ DECLARE_TASK( TASK_ACTBUSY_ENTRY )
+ DECLARE_TASK( TASK_ACTBUSY_VERIFY_EXIT )
+ DECLARE_TASK( TASK_ACTBUSY_EXIT )
  DECLARE_TASK( TASK_ACTBUSY_START )
  DEFINE_SCHEDULE( SCHED_ACTBUSY_MOVE,
   " Tasks"
@@ -139,11 +277,20 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ActBusyBehavior )
   "  TASK_ACTBUSY_PATH 0"
   "  TASK_WALK_PATH 0"
   "  TASK_WAIT_FOR_MOVEMENT 0"
+  "  TASK_STOP_MOVING 0"
+  "  TASK_FACE_HINTNODE 0"
+  "  TASK_ACTBUSY_ENTRY 0"
   "  TASK_ACTBUSY_START 0"
   "  TASK_SET_SCHEDULE SCHEDULE:SCHED_ACTBUSY_WAIT"
   " Interrupts"
   "  COND_NEW_ENEMY"
   "  COND_HEAVY_DAMAGE"
+ )
+ DEFINE_SCHEDULE( SCHED_ACTBUSY_EXIT,
+  " Tasks"
+  "  TASK_ACTBUSY_VERIFY_EXIT 0"
+  "  TASK_ACTBUSY_EXIT 0"
+  " Interrupts"
  )
  DEFINE_SCHEDULE( SCHED_ACTBUSY_WAIT,
   " Tasks"
