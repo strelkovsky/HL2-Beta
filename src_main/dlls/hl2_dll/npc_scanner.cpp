@@ -831,7 +831,7 @@ void CNPC_CScanner::Precache(void)
 	//
 	// Model.
 	//
-	engine->PrecacheModel("models/combot.mdl");
+	engine->PrecacheModel("models/combine_scanner.mdl");
 	engine->PrecacheModel("models/gibs/combot_gibs.mdl");
 
 	//
@@ -1998,7 +1998,7 @@ void CNPC_CScanner::Spawn(void)
 
 	Precache();
 
-	SetModel( "models/combot.mdl");
+	SetModel( "models/combine_scanner.mdl");
 
 	SetHullType(HULL_SMALL_CENTERED); 
 	SetHullSizeNormal();

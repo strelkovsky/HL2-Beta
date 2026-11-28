@@ -74,11 +74,13 @@ int CNPC_Breen :: GetSoundInterests ( void )
 //-----------------------------------------------------------------------------
 void CNPC_Breen :: Spawn()
 {
+	if ( GetModelName() == NULL_STRING || !*STRING(GetModelName()) )
+		SetModelName( MAKE_STRING("models/breen.mdl") );
 	Precache();
 
 	BaseClass::Spawn();
 
-	SetModel( "models/breen.mdl" );
+	SetModel( STRING(GetModelName()) );
 
 	SetHullType(HULL_HUMAN);
 	SetHullSizeNormal();
@@ -103,7 +105,7 @@ void CNPC_Breen :: Spawn()
 //-----------------------------------------------------------------------------
 void CNPC_Breen :: Precache()
 {
-	engine->PrecacheModel( "models/breen.mdl" );
+	engine->PrecacheModel( STRING(GetModelName()) );
 	
 	BaseClass::Precache();
 }	

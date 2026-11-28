@@ -107,7 +107,7 @@ void CNPC_Citizen::Precache( void )
 		// Level designer has not provided a default
 		// Defaulting to Ted makes it most likely the
 		// designer will correct the problem promptly.
-		SetModelName( MAKE_STRING( "models/Humans/male_01.mdl" ) );
+		SetModelName( MAKE_STRING( "models/Humans/group01/male_01.mdl" ) );
 	}
 
 	engine->PrecacheModel( STRING( GetModelName() ) );
@@ -149,22 +149,22 @@ void CNPC_Citizen::SelectCitizenModel()
 		switch( m_nextHead )
 		{
 		case 0:
-			SetModelName(MAKE_STRING("models/humans/male_01.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_01.mdl"));
 			break;
 		case 1:
-			SetModelName(MAKE_STRING("models/humans/male_02.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_02.mdl"));
 			break;
 		case 2:
-			SetModelName(MAKE_STRING("models/humans/male_03.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_03.mdl"));
 			break;
 		case 3:
-			SetModelName(MAKE_STRING("models/humans/male_07.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_07.mdl"));
 			break;
 		case 4:
-			SetModelName(MAKE_STRING("models/humans/male_08.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_08.mdl"));
 			break;
 		case 5:
-			SetModelName(MAKE_STRING("models/humans/male_09.mdl"));
+			SetModelName(MAKE_STRING("models/humans/group01/male_09.mdl"));
 			break;
 		}
 

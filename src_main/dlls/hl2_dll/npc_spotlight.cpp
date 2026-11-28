@@ -387,7 +387,7 @@ void CNPC_Spotlight::Precache(void)
 	//
 	// Model.
 	//
-	engine->PrecacheModel("models/combot.mdl");
+	engine->PrecacheModel("models/combine_scanner.mdl");
 	engine->PrecacheModel("models/gibs/combot_gibs.mdl");
 
 	//
