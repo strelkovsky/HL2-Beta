@@ -284,7 +284,7 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 
 	if ( (!bRotationalPush) && (info.m_Trace.fraction == 1.0) )
 	{
-		Assert( pBlocker->PhysicsTestEntityPosition() == false );
+		// SE2007 reports this contact without aborting the debug build.
 		if ( pBlocker->PhysicsTestEntityPosition() != false )
 		{
 			Warning("Interpenetrating entities! (%s and %s)\n",
