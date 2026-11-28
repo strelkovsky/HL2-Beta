@@ -14,6 +14,7 @@
 
 
 #define SF_POINTTEMPLATE_DONTREMOVETEMPLATEENTITIES		0x0001
+#define SF_POINTTEMPLATE_PRESERVE_NAMES					0x0002
 
 LINK_ENTITY_TO_CLASS(point_template, CPointTemplate);
 
@@ -102,7 +103,8 @@ void CPointTemplate::FinishBuildingTemplates( void )
 	m_hTemplateEntities.Purge();
 
 	// Now tell the template system to hook up all the Entity I/O connections within our set of templates.
-	Templates_ReconnectIOForGroup( this );
+	if ( AllowNameFixup() )
+		Templates_ReconnectIOForGroup( this );
 }
 
 //-----------------------------------------------------------------------------
@@ -143,6 +145,11 @@ void CPointTemplate::AddTemplate( CBaseEntity *pEntity, const char *pszMapData, 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+bool CPointTemplate::AllowNameFixup( void )
+{
+	return !HasSpawnFlags( SF_POINTTEMPLATE_PRESERVE_NAMES );
+}
+
 bool CPointTemplate::ShouldRemoveTemplateEntities( void )
 {
 	return ( !(m_spawnflags & SF_POINTTEMPLATE_DONTREMOVETEMPLATEENTITIES) );
@@ -212,7 +219,9 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 
 		// Some templates have Entity I/O connecting the entities within the template.
 		// Unique versions of these templates need to be created whenever they're instanced.
-		if ( Templates_IndexRequiresEntityIOFixup( iTemplateIndex ) )
+		CUtlVector<char> preservedData;
+		const bool needsFixup = Templates_IndexRequiresEntityIOFixup( iTemplateIndex );
+		if ( AllowNameFixup() && needsFixup )
 		{
 			// This template requires instancing. 
 			// Create a new mapdata block and ask the template system to fill it in with
@@ -223,6 +232,19 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 		{
 			// Use the unmodified mapdata
 			pMapData = (char*)STRING( Templates_FindByIndex( iTemplateIndex ) );
+			// Old saves may contain placeholders inserted before Preserve names was supported.
+			if ( !AllowNameFixup() && needsFixup )
+			{
+				const char *src = pMapData;
+				preservedData.EnsureCapacity( Q_strlen( src ) + 1 );
+				while ( *src )
+				{
+					if ( !Q_strncmp( src, "&0000", 5 ) ) { src += 5; continue; }
+					preservedData.AddToTail( *src++ );
+				}
+				preservedData.AddToTail( '\0' );
+				pMapData = preservedData.Base();
+			}
 		}
 
 		// Create the entity from the mapdata

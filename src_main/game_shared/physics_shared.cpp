@@ -264,6 +264,16 @@ IPhysicsObject *PhysModelCreate( CBaseEntity *pEntity, int modelIndex, const Vec
 		surfaceProp = physprops->GetSurfaceIndex( pSolid->surfaceprop );
 	}
 	IPhysicsObject *pObject = physenv->CreatePolyObject( pCollide->solids[pSolid->index], surfaceProp, origin, angles, &pSolid->params );
+	if ( pObject && modelinfo->GetModelType( modelinfo->GetModel(modelIndex) ) == mod_brush )
+	{
+		unsigned int contents = modelinfo->GetModelContents( modelIndex );
+		if ( contents & MASK_WATER ) contents |= CONTENTS_SOLID;
+		if ( contents && contents != pObject->GetContents() )
+		{
+			pObject->SetContents( contents );
+			pObject->RecheckCollisionFilter();
+		}
+	}
 	//PhysCheckAdd( pObject, STRING(pEntity->m_iClassname) );
 
 #ifndef CLIENT_DLL
@@ -303,6 +313,15 @@ IPhysicsObject *PhysModelCreateUnmoveable( CBaseEntity *pEntity, int modelIndex,
 	solid.params.pGameData = static_cast<void *>(pEntity);
 	solid.params.pName = STRING(pEntity->GetModelName());
 	IPhysicsObject *pObject = physenv->CreatePolyObjectStatic( pCollide->solids[0], surfaceProp, origin, angles, &solid.params );
+	if ( pObject && modelinfo->GetModelType( modelinfo->GetModel(modelIndex) ) == mod_brush )
+	{
+		unsigned int contents = modelinfo->GetModelContents( modelIndex );
+		if ( contents && contents != pObject->GetContents() )
+		{
+			pObject->SetContents( contents );
+			pObject->RecheckCollisionFilter();
+		}
+	}
 	//PhysCheckAdd( pObject, STRING(pEntity->m_iClassname) );
 #ifndef CLIENT_DLL
 	if ( pObject )

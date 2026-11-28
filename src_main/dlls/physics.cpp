@@ -39,6 +39,9 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+// Shared with NPC movement traces: func_brush class exclusions apply to physics too.
+bool NPC_CheckBrushExclude( CBaseEntity *entity, CBaseEntity *brush );
+
 ConVar phys_timescale( "phys_timescale", "1" );
 ConVar phys_speeds( "phys_speeds", "0" );
 extern ConVar phys_rolling_drag;
@@ -417,6 +420,9 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 
 	if ( pEntity0->ForceVPhysicsCollide( pEntity1 ) || pEntity1->ForceVPhysicsCollide( pEntity0 ) )
 		return 1;
+
+	if ( NPC_CheckBrushExclude( pEntity0, pEntity1 ) || NPC_CheckBrushExclude( pEntity1, pEntity0 ) )
+		return 0;
 
 	if ( pEntity0->pev && pEntity1->pev )
 	{

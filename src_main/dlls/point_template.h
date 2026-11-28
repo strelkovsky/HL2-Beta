@@ -41,6 +41,7 @@ public:
 	CBaseEntity		*GetTemplateEntity( int iTemplateNumber );
 	void			AddTemplate( CBaseEntity *pEntity, const char *pszMapData, int nLen );
 	bool			ShouldRemoveTemplateEntities( void );
+	bool			AllowNameFixup( void );
 
 	// Templates accessors
 	int				GetNumTemplates( void );

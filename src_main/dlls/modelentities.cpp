@@ -121,10 +121,12 @@ void CFuncBrush::InputToggle( inputdata_t &inputdata )
 void CFuncBrush::InputSetExcluded( inputdata_t &inputdata )
 {
  m_iszExcludedClass = inputdata.value.StringID();
+ if ( VPhysicsGetObject() ) VPhysicsGetObject()->RecheckCollisionFilter();
 }
 void CFuncBrush::InputSetInvert( inputdata_t &inputdata )
 {
  m_bInvertExclusion = inputdata.value.Bool();
+ if ( VPhysicsGetObject() ) VPhysicsGetObject()->RecheckCollisionFilter();
 }
 
 void CFuncBrush::InputTurnOff( inputdata_t &inputdata )
