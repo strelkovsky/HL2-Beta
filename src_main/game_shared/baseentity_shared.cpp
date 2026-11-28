@@ -10,6 +10,7 @@
 #include "decals.h"
 #include "effect_dispatch_data.h"
 #include "model_types.h"
+#include "gamestringpool.h"
 
 #ifdef CLIENT_DLL
 #include "c_te_effect_dispatch.h"
@@ -365,7 +366,7 @@ int	CBaseEntity::GetIndexForContext( const char *pszContext )
 {
 	for ( int i = 0; i < m_aThinkFunctions.Size(); i++ )
 	{
-		if ( !strncmp( m_aThinkFunctions[i].m_pszContext, pszContext, MAX_CONTEXT_LENGTH ) )
+		if ( !strncmp( STRING(m_aThinkFunctions[i].m_iszContext), pszContext, MAX_CONTEXT_LENGTH ) )
 			return i;
 	}
 
@@ -386,7 +387,7 @@ int CBaseEntity::RegisterThinkContext( const char *szContext )
 	Q_memset( &sNewFunc, 0, sizeof( sNewFunc ) );
 	sNewFunc.m_pfnThink = NULL;
 	sNewFunc.m_nNextThinkTick = 0;
-	sNewFunc.m_pszContext = szContext;
+	sNewFunc.m_iszContext = AllocPooledString(szContext);
 
 	// Insert it into our list
 	return m_aThinkFunctions.AddToTail( sNewFunc );
@@ -451,7 +452,7 @@ void CBaseEntity::SetNextThink( float thinkTime, const char *szContext )
 #ifdef _DEBUG
 		if ( m_iCurrentThinkContext != NO_THINK_CONTEXT )
 		{
-			Msg( "Warning: Setting base think function within think context %s\n", m_aThinkFunctions[m_iCurrentThinkContext].m_pszContext );
+			Msg( "Warning: Setting base think function within think context %s\n", STRING(m_aThinkFunctions[m_iCurrentThinkContext].m_iszContext) );
 		}
 #endif
 
@@ -485,7 +486,7 @@ float CBaseEntity::GetNextThink( char *szContext )
 #ifdef _DEBUG
 		if ( m_iCurrentThinkContext != NO_THINK_CONTEXT )
 		{
-			Msg( "Warning: Getting base nextthink time within think context %s\n", m_aThinkFunctions[m_iCurrentThinkContext].m_pszContext );
+			Msg( "Warning: Getting base nextthink time within think context %s\n", STRING(m_aThinkFunctions[m_iCurrentThinkContext].m_iszContext) );
 		}
 #endif
 
@@ -517,7 +518,7 @@ int	CBaseEntity::GetNextThinkTick( char *szContext /*= NULL*/ )
 #ifdef _DEBUG
 		if ( m_iCurrentThinkContext != NO_THINK_CONTEXT )
 		{
-			Msg( "Warning: Getting base nextthink time within think context %s\n", m_aThinkFunctions[m_iCurrentThinkContext].m_pszContext );
+			Msg( "Warning: Getting base nextthink time within think context %s\n", STRING(m_aThinkFunctions[m_iCurrentThinkContext].m_iszContext) );
 		}
 #endif
 
@@ -552,7 +553,7 @@ float CBaseEntity::GetLastThink( char *szContext )
 #ifdef _DEBUG
 		if ( m_iCurrentThinkContext != NO_THINK_CONTEXT )
 		{
-			Msg( "Warning: Getting base lastthink time within think context %s\n", m_aThinkFunctions[m_iCurrentThinkContext].m_pszContext );
+			Msg( "Warning: Getting base lastthink time within think context %s\n", STRING(m_aThinkFunctions[m_iCurrentThinkContext].m_iszContext) );
 		}
 #endif
 		// Old system
@@ -576,7 +577,7 @@ int CBaseEntity::GetLastThinkTick( char *szContext /*= NULL*/ )
 #ifdef _DEBUG
 		if ( m_iCurrentThinkContext != NO_THINK_CONTEXT )
 		{
-			Msg( "Warning: Getting base lastthink time within think context %s\n", m_aThinkFunctions[m_iCurrentThinkContext].m_pszContext );
+			Msg( "Warning: Getting base lastthink time within think context %s\n", STRING(m_aThinkFunctions[m_iCurrentThinkContext].m_iszContext) );
 		}
 #endif
 		// Old system

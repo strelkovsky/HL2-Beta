@@ -550,7 +550,6 @@ void CBaseAnimatingOverlay::SetLayerDuration( int iLayer, float flDuration )
 int	CBaseAnimatingOverlay::AddLayeredSequence( int sequence, int iPriority )
 {
 	int i = AllocateLayer( iPriority );
-	Assert( IsValidLayer( i ) );
 	// No room?
 	if ( IsValidLayer( i ) )
 	{

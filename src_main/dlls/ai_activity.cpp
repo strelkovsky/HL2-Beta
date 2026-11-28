@@ -6,6 +6,7 @@
 
 #include "cbase.h"
 #include "ai_activity.h"
+#include "activitylist.h"
 #include "ai_basenpc.h"
 #include "stringregistry.h"
 
@@ -33,14 +34,10 @@ void CAI_BaseNPC::AddActivityToSR(const char *actName, int actID)
 //-----------------------------------------------------------------------------
 const char *CAI_BaseNPC::GetActivityName(int actID) 
 {
-	const char *name = m_pActivitySR->GetStringText(actID);	
-
-	if( !name )
-	{
-		Assert( !"CAI_BaseNPC::GetActivityName() returning NULL!" );
-	}
-
-	return name;
+	if ( actID == ACT_INVALID ) return "ACT_INVALID";
+	const char *name = ActivityList_NameForIndex(actID);
+	if ( !name && m_pActivitySR ) name = m_pActivitySR->GetStringText(actID);
+	return name ? name : "ACT_INVALID";
 }
 
 //-----------------------------------------------------------------------------

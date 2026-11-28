@@ -304,6 +304,7 @@ void CBaseFlex::AddSceneEvent( CChoreoScene *scene, CChoreoEvent *event )
 			if (info.m_nSequence >= 0)
 			{
 				info.m_iLayer = AddLayeredSequence( info.m_nSequence, scene->GetChannelIndex( event->GetChannel()) );
+				SetLayerNoRestore( info.m_iLayer, true );
 				SetLayerWeight( info.m_iLayer, 0.0 );
 				info.m_flStartAnim = m_flAnimTime; // ??
 			}
@@ -318,6 +319,7 @@ void CBaseFlex::AddSceneEvent( CChoreoScene *scene, CChoreoEvent *event )
 			{
 				// this happens before StudioFrameAdvance()
 				info.m_iLayer = AddLayeredSequence( info.m_nSequence, scene->GetChannelIndex( event->GetChannel()) );
+				SetLayerNoRestore( info.m_iLayer, true );
 				SetLayerDuration( info.m_iLayer, event->GetDuration() );
 				SetLayerWeight( info.m_iLayer, 0.0 );
 

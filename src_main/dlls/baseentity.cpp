@@ -1372,12 +1372,15 @@ class CThinkContextsSaveDataOps : public CDefSaveRestoreOps
 		// Get our owner
 		CBaseEntity *pOwner = (CBaseEntity*)fieldInfo.pOwner;
 
-		// Now write out all the functions
+		pSave->StartBlock();
 		for ( int i = 0; i < pUtlVector->Size(); i++ )
 		{
-			void *pV = &((*pUtlVector)[i].m_pfnThink);
-			pSave->WriteFunction( pOwner->GetDataDescMap(), "m_pfnThink", (int *)(char *)pV, 1 );
+			void **ppV = (void **)&((*pUtlVector)[i].m_pfnThink);
+			bool bHasFunc = (*ppV != NULL);
+			pSave->WriteBool( &bHasFunc, 1 );
+			if ( bHasFunc ) pSave->WriteFunction( pOwner->GetDataDescMap(), "m_pfnThink", (int *)ppV, 1 );
 		}
+		pSave->EndBlock();
 	}
 
 	virtual void Restore( const SaveRestoreFieldInfo_t &fieldInfo, IRestore *pRestore )
@@ -1391,12 +1394,21 @@ class CThinkContextsSaveDataOps : public CDefSaveRestoreOps
 		// Get our owner
 		CBaseEntity *pOwner = (CBaseEntity*)fieldInfo.pOwner;
 
-		// Now read in all the functions
+		pRestore->StartBlock();
 		for ( int i = 0; i < pUtlVector->Size(); i++ )
 		{
-			void *pV = &((*pUtlVector)[i].m_pfnThink);
-			pRestore->ReadFunction( pOwner->GetDataDescMap(), &pV, 1, fieldInfo.pTypeDesc->fieldSize );
+			bool bHasFunc;
+			pRestore->ReadBool( &bHasFunc, 1 );
+			void **ppV = (void **)&((*pUtlVector)[i].m_pfnThink);
+			if ( bHasFunc )
+			{
+				SaveRestoreRecordHeader_t header;
+				pRestore->ReadHeader( &header );
+				pRestore->ReadFunction( pOwner->GetDataDescMap(), ppV, 1, header.size );
+			}
+			else *ppV = NULL;
 		}
+		pRestore->EndBlock();
 	}
 
 	virtual bool IsEmpty( const SaveRestoreFieldInfo_t &fieldInfo )
@@ -1416,13 +1428,13 @@ ISaveRestoreOps *thinkcontextFuncs = &g_ThinkContextsSaveDataOps;
 
 BEGIN_SIMPLE_DATADESC( thinkfunc_t )
 
-	DEFINE_ARRAY( thinkfunc_t,		m_pszContext,	FIELD_CHARACTER, MAX_CONTEXT_LENGTH ),
+	DEFINE_FIELD( thinkfunc_t,		m_iszContext,	FIELD_STRING ),
 	// DEFINE_FIELD( thinkfunc_t,		m_pfnThink,		FIELD_FUNCTION ),		// Manually written
 
 	// NOTE:  If these are ever save/restored in single player, they should probably be encoded
 	//  as FIELD_TICK/FIELD_TIME
-	DEFINE_FIELD( thinkfunc_t,		m_nNextThinkTick,	FIELD_INTEGER	),
-	DEFINE_FIELD( thinkfunc_t,		m_nLastThinkTick,	FIELD_INTEGER	),
+	DEFINE_FIELD( thinkfunc_t,		m_nNextThinkTick,	FIELD_TICK	),
+	DEFINE_FIELD( thinkfunc_t,		m_nLastThinkTick,	FIELD_TICK	),
 
 END_DATADESC()
 

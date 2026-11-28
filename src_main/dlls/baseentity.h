@@ -228,7 +228,7 @@ inline CBaseEntity *GetContainingEntity( edict_t *pent );
 //-----------------------------------------------------------------------------
 struct thinkfunc_t
 {
-	const char	*m_pszContext;
+	string_t	 m_iszContext;
 	BASEPTR m_pfnThink;
 	int		m_nNextThinkTick;
 	int		m_nLastThinkTick;
