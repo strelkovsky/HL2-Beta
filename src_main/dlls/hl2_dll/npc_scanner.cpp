@@ -3429,7 +3429,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_SPOT			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_WALK  "
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE  "
 		"		TASK_WAIT							1"
 		""
 		"	Interrupts"
@@ -3450,7 +3450,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_SPOT			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_SCANNER_INSPECT"
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_RUN"
 		"		TASK_SPEAK_SENTENCE					3"	// Curious sound
 		"		TASK_WAIT							5"
 		"		TASK_SCANNER_CLEAR_INSPECT_TARGET	0"
@@ -3473,7 +3473,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_SPOT			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_SCANNER_INSPECT"
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_RUN"
 		"		TASK_SPEAK_SENTENCE					0"	// Stop!
 		"		TASK_WAIT							1"
 		"		TASK_SCANNER_SPOT_INSPECT_ON		0"
@@ -3500,7 +3500,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_PHOTO			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_WALK"
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE"
 		"		TASK_WAIT							3"
 		""
 		"	Interrupts"
@@ -3519,7 +3519,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_ATTACK			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_SCANNER_IDLE_ALERT"
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE"
 		"		TASK_WAIT							0.1"
 		""
 		"	Interrupts"
@@ -3537,7 +3537,6 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_PHOTO			0"
-		"		TASK_PLAY_SEQUENCE					ACTIVITY:ACT_SCANNER_IDLE_ALERT"
 		"		TASK_SCANNER_PHOTOGRAPH				0"
 		""
 		"	Interrupts"
