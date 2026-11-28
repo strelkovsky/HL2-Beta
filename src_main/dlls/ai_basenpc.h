@@ -567,6 +567,9 @@ public:
 	Activity			NPC_TranslateActivity( Activity eNewActivity );
 	Activity			GetActivity( void ) { return m_Activity; }
 	virtual void		SetActivity( Activity NewActivity );
+	// Scene-selected movement sequence, used when no scripted_sequence owns the NPC.
+	string_t m_iszSceneCustomMoveSeq;
+
 	Activity			GetIdealActivity( void ) { return m_IdealActivity; }
 	void				SetIdealActivity( Activity NewActivity );
 	void				ResetIdealActivity( Activity newIdealActivity );

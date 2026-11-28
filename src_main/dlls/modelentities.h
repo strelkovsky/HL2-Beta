@@ -35,6 +35,8 @@ public:
 	void InputTurnOff( inputdata_t &inputdata );
 	void InputTurnOn( inputdata_t &inputdata );
 	void InputToggle( inputdata_t &inputdata );
+	void InputSetExcluded( inputdata_t &inputdata );
+	void InputSetInvert( inputdata_t &inputdata );
 
 	bool	ShouldSavePhysics()	{ return false; }
 	
@@ -46,6 +48,8 @@ public:
 
 	BrushSolidities_e m_iSolidity;
 	int m_iDisabled;
+	string_t m_iszExcludedClass;
+	bool m_bInvertExclusion;
 
 	DECLARE_DATADESC();
 

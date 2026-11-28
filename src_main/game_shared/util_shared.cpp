@@ -7,6 +7,9 @@
 #include "cbase.h"
 #include "mathlib.h"
 #include "util_shared.h"
+#ifndef CLIENT_DLL
+bool NPC_CheckBrushExclude( CBaseEntity *entity, CBaseEntity *brush );
+#endif
 #include "model_types.h"
 
 
@@ -268,7 +271,7 @@ protected:
 	DECLARE_CLASS( CTraceFilterEntity, CTraceFilterSimple );
 
 public:
-	CTraceFilterEntity( CBaseEntity *pEntity, int nCollisionGroup ) : CTraceFilterSimple( pEntity, nCollisionGroup )
+	CTraceFilterEntity( CBaseEntity *pEntity, int nCollisionGroup ) : CTraceFilterSimple( pEntity, nCollisionGroup ), m_pMovingEntity( pEntity )
 	{
 		if (!pEntity->GetMoveParent())
 		{
@@ -295,10 +298,14 @@ public:
 				return false;
 		}
 
+#ifndef CLIENT_DLL
+		if ( NPC_CheckBrushExclude( m_pMovingEntity, pTestEntity ) ) return false;
+#endif
 		return BaseClass::ShouldHitEntity( pHandleEntity, contentsMask );
 	}
 
 private:
+	CBaseEntity *m_pMovingEntity;
 	CBaseEntity *HighestParent( CBaseEntity *pEntity )
 	{
 		if (!pEntity)

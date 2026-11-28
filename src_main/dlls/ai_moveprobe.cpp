@@ -13,6 +13,7 @@
 
 #include "ai_basenpc.h"
 #include "ai_nav_property.h"
+#include "modelentities.h"
 #include "ai_routedist.h"
 
 #define MOVE_HEIGHT_EPSILON	(0.0625f)
@@ -62,15 +63,26 @@ void CAI_MoveProbe::TraceLine( const Vector &vecStart, const Vector &vecEnd, uns
 
 //-----------------------------------------------------------------------------
 
+// Match HL2's func_brush NPC class exclusions during navigation and entity sweeps.
+bool NPC_CheckBrushExclude( CBaseEntity *entity, CBaseEntity *brush )
+{
+ if ( !entity || !entity->MyNPCPointer() || !brush || !FClassnameIs(brush,"func_brush") ) return false;
+ CFuncBrush *func=static_cast<CFuncBrush *>(brush);
+ const bool matches=func->m_iszExcludedClass != NULL_STRING && !Q_stricmp(entity->GetClassname(),STRING(func->m_iszExcludedClass));
+ return func->m_bInvertExclusion ? !matches : matches;
+}
+
 class CTraceFilterNav : public CTraceFilterSimple
 {
 public:
 	CTraceFilterNav( const IServerEntity *passedict, int collisionGroup );
 	bool ShouldHitEntity( IHandleEntity *pServerEntity, int contentsMask );
+private:
+	CBaseEntity *m_pMovingNPC;
 };
 
 CTraceFilterNav::CTraceFilterNav( const IServerEntity *passedict, int collisionGroup ) : 
-	CTraceFilterSimple( passedict, collisionGroup )
+	CTraceFilterSimple( passedict, collisionGroup ), m_pMovingNPC( (CBaseEntity *)passedict )
 {
 }
 
@@ -78,6 +90,9 @@ bool CTraceFilterNav::ShouldHitEntity( IHandleEntity *pHandleEntity, int content
 {
 	IServerEntity *pServerEntity = (IServerEntity*)pHandleEntity;
 	CBaseEntity *pEntity = (CBaseEntity *)pServerEntity;
+
+	if ( NPC_CheckBrushExclude( m_pMovingNPC, pEntity ) )
+		return false;
 
 	if ( NavPropertyIsOnEntity( pEntity, NAV_IGNORE ) )
 		return false;

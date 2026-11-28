@@ -13,7 +13,7 @@ public:
  DECLARE_DATADESC();
  CAI_ActBusyBehavior();
  enum { SCHED_ACTBUSY_MOVE = BaseClass::NEXT_SCHEDULE, SCHED_ACTBUSY_WAIT, SCHED_ACTBUSY_EXIT, NEXT_SCHEDULE,
-        TASK_ACTBUSY_PATH = BaseClass::NEXT_TASK, TASK_ACTBUSY_ENTRY, TASK_ACTBUSY_START, TASK_ACTBUSY_VERIFY_EXIT, TASK_ACTBUSY_EXIT, NEXT_TASK };
+        TASK_ACTBUSY_PATH = BaseClass::NEXT_TASK, TASK_ACTBUSY_WALK, TASK_ACTBUSY_ENTRY, TASK_ACTBUSY_START, TASK_ACTBUSY_WAIT, TASK_ACTBUSY_VERIFY_EXIT, TASK_ACTBUSY_EXIT, NEXT_TASK };
  virtual const char *GetName() { return "ActBusy"; }
  bool CanSelectSchedule();
  void EndScheduleSelection();
@@ -23,6 +23,9 @@ public:
  bool IsMovingToBusy() const { return m_bMoving; }
  bool IsEnabled() const { return m_bEnabled; }
  bool HasHint() const { return m_hHint != NULL; }
+ void ConfigureForcedAction( Activity movement, string_t moveSequence, float maxTime );
+ void TrackForcedHint( CAI_Hint *hint );
+ bool RetryForcedHint( CAI_ActBusyGoal *goal );
  void ReleaseHint();
 protected:
  int SelectSchedule();
@@ -30,6 +33,7 @@ protected:
  void RunTask( const Task_t *task );
  int SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t code );
 private:
+ void ClearForcedMove();
  bool ValidatePosition();
  bool ExitSpaceClear();
  void BeginAnimationCollision();
@@ -37,9 +41,11 @@ private:
  bool HasAnimation( int part );
  void FinishExit();
  CHandle<CAI_ActBusyGoal> m_hGoal;
- CHandle<CAI_Hint> m_hHint, m_hPendingHint;
+ CHandle<CAI_Hint> m_hHint, m_hPendingHint, m_hRetryHint;
  bool m_bEnabled, m_bMoving, m_bBusy, m_bEntering, m_bExiting, m_bAddedFly;
- float m_flRange, m_flNextExitCheck;
+ float m_flRange, m_flNextExitCheck, m_flRetryAt, m_flForcedMaxTime, m_flEndBusyAt;
+ Activity m_ForcedActivity;
+ string_t m_iszForcedMoveSequence;
  bool m_bVisibleOnly;
  DEFINE_CUSTOM_SCHEDULE_PROVIDER;
 };
@@ -50,6 +56,8 @@ class CAI_ActBusyGoal : public CAI_GoalEntity
 public:
  DECLARE_DATADESC();
  CAI_ActBusyGoal();
+ void Spawn();
+ void RetryForcedActors();
  virtual void EnableGoal( CAI_BaseNPC *npc );
  virtual void DisableGoal( CAI_BaseNPC *npc );
  virtual void NPCMovingToBusy( CAI_BaseNPC *npc );
@@ -57,10 +65,12 @@ public:
  virtual void NPCFinishedBusy( CAI_BaseNPC *npc );
  virtual void NPCAbortedMoveTo( CAI_BaseNPC *npc );
  void InputSetBusySearchRange( inputdata_t &input );
+ void InputForceNPCToActBusy( inputdata_t &input );
 protected:
  float m_flBusySearchRange;
  bool m_bVisibleOnly;
  COutputEHANDLE m_OnNPCStartedBusy, m_OnNPCFinishedBusy, m_OnNPCLeft;
+ CUtlVector<EHANDLE> m_ForcedActors;
 };
 
 #define MAX_ACTBUSY_QUEUE_NODES 20

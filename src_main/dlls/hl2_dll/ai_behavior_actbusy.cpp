@@ -5,13 +5,22 @@
 #include "ai_navigator.h"
 #include "ai_motor.h"
 #include "ai_schedule.h"
+#include "activitylist.h"
+#include <cmath>
 #include "util_shared.h"
+#include "saverestore_utlvector.h"
 #include "tier0/memdbgon.h"
 
 BEGIN_DATADESC( CAI_ActBusyBehavior )
  DEFINE_FIELD( CAI_ActBusyBehavior, m_hGoal, FIELD_EHANDLE ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_hHint, FIELD_EHANDLE ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_hPendingHint, FIELD_EHANDLE ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_hRetryHint, FIELD_EHANDLE ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_flRetryAt, FIELD_TIME ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_flForcedMaxTime, FIELD_FLOAT ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_flEndBusyAt, FIELD_TIME ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_ForcedActivity, FIELD_INTEGER ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_iszForcedMoveSequence, FIELD_STRING ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bEntering, FIELD_BOOLEAN ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bExiting, FIELD_BOOLEAN ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bAddedFly, FIELD_BOOLEAN ),
@@ -23,7 +32,7 @@ BEGIN_DATADESC( CAI_ActBusyBehavior )
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bVisibleOnly, FIELD_BOOLEAN ),
 END_DATADESC()
 
-CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_bEntering(false), m_bExiting(false), m_bAddedFly(false), m_flRange(0), m_flNextExitCheck(0), m_bVisibleOnly(false) {}
+CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_bEntering(false), m_bExiting(false), m_bAddedFly(false), m_flRange(0), m_flNextExitCheck(0), m_flRetryAt(0), m_flForcedMaxTime(-1), m_flEndBusyAt(0), m_ForcedActivity(ACT_INVALID), m_iszForcedMoveSequence(NULL_STRING), m_bVisibleOnly(false) {}
 
 bool CAI_ActBusyBehavior::CanSelectSchedule() { return (m_bEnabled || m_bEntering || m_bExiting) && m_hGoal && m_hHint; }
 
@@ -33,6 +42,7 @@ void CAI_ActBusyBehavior::EndScheduleSelection()
  if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
  m_hPendingHint=NULL; m_bEntering=false; m_bExiting=false;
  ReleaseHint();
+ if ( !m_hRetryHint ) { ClearForcedMove(); m_flForcedMaxTime=-1; m_flEndBusyAt=0; }
  if ( goal && hadHint )
  {
   if ( wasBusy ) goal->NPCFinishedBusy(GetOuter());
@@ -71,6 +81,7 @@ void CAI_ActBusyBehavior::ReleaseHint()
 
 void CAI_ActBusyBehavior::Disable()
 {
+ m_hRetryHint=NULL; m_flEndBusyAt=0; m_flForcedMaxTime=-1; ClearForcedMove();
  if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
  m_hPendingHint = NULL;
  if ( m_bEntering || m_bExiting ) { m_bEnabled = false; return; }
@@ -88,6 +99,7 @@ void CAI_ActBusyBehavior::Disable()
 bool CAI_ActBusyBehavior::ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint )
 {
  if ( !goal || !hint || (hint->IsLocked() && !hint->IsLockedBy(GetOuter())) ) return false;
+ if ( m_hRetryHint && m_hRetryHint != hint ) m_hRetryHint=NULL;
  if ( m_hHint && m_hHint != hint && (m_bEntering || m_bBusy) && (m_bEntering || HasAnimation( BA_EXIT )) )
  {
   if ( !hint->Lock( GetOuter() ) ) return false;
@@ -104,6 +116,33 @@ bool CAI_ActBusyBehavior::ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint )
  GetOuter()->ClearSchedule();
  NotifyChangeBehaviorStatus();
  return true;
+}
+
+void CAI_ActBusyBehavior::ClearForcedMove()
+{
+ if ( m_iszForcedMoveSequence != NULL_STRING && GetOuter()->m_iszSceneCustomMoveSeq == m_iszForcedMoveSequence )
+  GetOuter()->m_iszSceneCustomMoveSeq=NULL_STRING;
+ m_iszForcedMoveSequence=NULL_STRING; m_ForcedActivity=ACT_INVALID;
+}
+void CAI_ActBusyBehavior::ConfigureForcedAction( Activity movement, string_t moveSequence, float maxTime )
+{
+ ClearForcedMove(); m_ForcedActivity=movement; m_iszForcedMoveSequence=moveSequence; m_flForcedMaxTime=maxTime;
+ if ( moveSequence != NULL_STRING ) GetOuter()->m_iszSceneCustomMoveSeq=moveSequence;
+}
+
+void CAI_ActBusyBehavior::TrackForcedHint( CAI_Hint *hint )
+{
+ m_hRetryHint=hint; m_flRetryAt=gpGlobals->curtime+2.0f;
+}
+bool CAI_ActBusyBehavior::RetryForcedHint( CAI_ActBusyGoal *goal )
+{
+ if ( !m_bEnabled || !m_hRetryHint || m_hGoal != goal || !GetOuter()->IsAlive() ) return false;
+ if ( !m_hHint && gpGlobals->curtime >= m_flRetryAt )
+ {
+  m_flRetryAt=gpGlobals->curtime+2.0f;
+  ForceActBusy(goal,m_hRetryHint);
+ }
+ return m_hRetryHint != NULL;
 }
 
 int CAI_ActBusyBehavior::SelectSchedule()
@@ -204,6 +243,11 @@ void CAI_ActBusyBehavior::StartTask( const Task_t *task )
      TaskFail( FAIL_NO_ROUTE );
   }
   break;
+ case TASK_ACTBUSY_WALK:
+  if ( m_ForcedActivity != ACT_INVALID && m_ForcedActivity != ACT_RESET )
+  { GetNavigator()->SetMovementActivity(m_ForcedActivity); TaskComplete(); }
+  else ChainStartTask(TASK_WALK_PATH);
+  break;
  case TASK_ACTBUSY_ENTRY:
   if ( !ValidatePosition() ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
   BeginAnimationCollision();
@@ -219,16 +263,38 @@ void CAI_ActBusyBehavior::StartTask( const Task_t *task )
   break;
  case TASK_ACTBUSY_START:
   if ( !m_hHint || !PlayAnimation( BA_BUSY ) ) { TaskFail( FAIL_NO_HINT_NODE ); break; }
-  m_bMoving = false; m_bBusy = true;
+  m_bMoving = false; m_bBusy = true; m_hRetryHint=NULL;
+  {
+   int index=g_ActBusyAnimDataSystem.FindBusyAnim(ACT_INVALID,STRING(m_hHint->HintActivityName()));
+   const busyanim_t *item=g_ActBusyAnimDataSystem.GetBusyAnim(index);
+   float minTime=item ? item->flMinTime : 0.0f, maxTime=item ? item->flMaxTime : 0.0f;
+   if ( m_flForcedMaxTime >= 0 ) maxTime=m_flForcedMaxTime;
+   m_flEndBusyAt=0;
+   if ( maxTime > 0 && !dynamic_cast<CAI_ActBusyQueueGoal *>(m_hGoal.Get()) )
+   {
+    if ( minTime < 0 ) minTime=0;
+    if ( minTime > maxTime ) minTime=maxTime;
+    m_flEndBusyAt=gpGlobals->curtime+random->RandomFloat(minTime,maxTime);
+   }
+   m_flForcedMaxTime=-1; ClearForcedMove();
+  }
   m_hHint->NPCStartedUsing( GetOuter() );
   if ( m_hGoal ) m_hGoal->NPCStartedBusy( GetOuter() );
   TaskComplete();
+  break;
+ case TASK_ACTBUSY_WAIT:
   break;
  default: BaseClass::StartTask( task ); break;
  }
 }
 void CAI_ActBusyBehavior::RunTask( const Task_t *task )
 {
+ if ( task->iTask == TASK_ACTBUSY_WAIT )
+ {
+  if ( m_flEndBusyAt > 0 && gpGlobals->curtime >= m_flEndBusyAt )
+  { TaskComplete(); Disable(); }
+  return;
+ }
  if ( task->iTask == TASK_ACTBUSY_VERIFY_EXIT )
  {
   if ( gpGlobals->curtime >= m_flNextExitCheck )
@@ -258,6 +324,7 @@ void CAI_ActBusyBehavior::RunTask( const Task_t *task )
 int CAI_ActBusyBehavior::SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t code )
 {
  CAI_ActBusyGoal *goal = m_hGoal;
+ if ( m_hRetryHint ) m_flRetryAt=gpGlobals->curtime+2.0f;
  if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
  m_hPendingHint=NULL; m_bEntering=false; m_bExiting=false;
  ReleaseHint();
@@ -267,6 +334,8 @@ int CAI_ActBusyBehavior::SelectFailSchedule( int failedSchedule, int failedTask,
 
 AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ActBusyBehavior )
  DECLARE_TASK( TASK_ACTBUSY_PATH )
+ DECLARE_TASK( TASK_ACTBUSY_WALK )
+ DECLARE_TASK( TASK_ACTBUSY_WAIT )
  DECLARE_TASK( TASK_ACTBUSY_ENTRY )
  DECLARE_TASK( TASK_ACTBUSY_VERIFY_EXIT )
  DECLARE_TASK( TASK_ACTBUSY_EXIT )
@@ -275,7 +344,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ActBusyBehavior )
   " Tasks"
   "  TASK_STOP_MOVING 0"
   "  TASK_ACTBUSY_PATH 0"
-  "  TASK_WALK_PATH 0"
+  "  TASK_ACTBUSY_WALK 0"
   "  TASK_WAIT_FOR_MOVEMENT 0"
   "  TASK_STOP_MOVING 0"
   "  TASK_FACE_HINTNODE 0"
@@ -294,7 +363,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ActBusyBehavior )
  )
  DEFINE_SCHEDULE( SCHED_ACTBUSY_WAIT,
   " Tasks"
-  "  TASK_WAIT_INDEFINITE 0"
+  "  TASK_ACTBUSY_WAIT 0"
   " Interrupts"
   "  COND_NEW_ENEMY"
   "  COND_HEAVY_DAMAGE"
@@ -306,11 +375,26 @@ BEGIN_DATADESC( CAI_ActBusyGoal )
  DEFINE_KEYFIELD( CAI_ActBusyGoal, m_flBusySearchRange, FIELD_FLOAT, "busysearchrange" ),
  DEFINE_KEYFIELD( CAI_ActBusyGoal, m_bVisibleOnly, FIELD_BOOLEAN, "visibleonly" ),
  DEFINE_INPUTFUNC( CAI_ActBusyGoal, FIELD_FLOAT, "SetBusySearchRange", InputSetBusySearchRange ),
+ DEFINE_INPUTFUNC( CAI_ActBusyGoal, FIELD_STRING, "ForceNPCToActBusy", InputForceNPCToActBusy ),
+ DEFINE_UTLVECTOR( CAI_ActBusyGoal, m_ForcedActors, FIELD_EHANDLE ),
+ DEFINE_THINKFUNC( CAI_ActBusyGoal, RetryForcedActors ),
  DEFINE_OUTPUT( CAI_ActBusyGoal, m_OnNPCStartedBusy, "OnNPCStartedBusy" ),
  DEFINE_OUTPUT( CAI_ActBusyGoal, m_OnNPCFinishedBusy, "OnNPCFinishedBusy" ),
  DEFINE_OUTPUT( CAI_ActBusyGoal, m_OnNPCLeft, "OnNPCLeft" ),
 END_DATADESC()
 CAI_ActBusyGoal::CAI_ActBusyGoal() : m_flBusySearchRange(0), m_bVisibleOnly(false) {}
+void CAI_ActBusyGoal::Spawn() { BaseClass::Spawn(); RegisterThinkContext("ActBusyForcedRetry"); }
+void CAI_ActBusyGoal::RetryForcedActors()
+{
+ for ( int i=m_ForcedActors.Count()-1; i>=0; --i )
+ {
+  CBaseEntity *entity=m_ForcedActors[i]; CAI_BaseNPC *npc=entity ? entity->MyNPCPointer() : NULL;
+  CAI_ActBusyBehavior *behavior=NULL;
+  if ( !npc || !npc->GetBehavior(&behavior) || !behavior->RetryForcedHint(this) ) m_ForcedActors.FastRemove(i);
+ }
+ if ( m_ForcedActors.Count() ) SetContextThink(&CAI_ActBusyGoal::RetryForcedActors,gpGlobals->curtime+2.0f,"ActBusyForcedRetry");
+}
+
 void CAI_ActBusyGoal::EnableGoal( CAI_BaseNPC *npc ) { CAI_ActBusyBehavior *behavior = NULL; if ( npc && npc->GetBehavior(&behavior) && !behavior->IsEnabled() ) behavior->Enable(this,m_flBusySearchRange,m_bVisibleOnly); }
 void CAI_ActBusyGoal::DisableGoal( CAI_BaseNPC *npc ) { CAI_ActBusyBehavior *behavior = NULL; if ( npc && npc->GetBehavior(&behavior) ) behavior->Disable(); }
 void CAI_ActBusyGoal::NPCMovingToBusy( CAI_BaseNPC *npc ) {}
@@ -318,6 +402,67 @@ void CAI_ActBusyGoal::NPCStartedBusy( CAI_BaseNPC *npc ) { m_OnNPCStartedBusy.Se
 void CAI_ActBusyGoal::NPCFinishedBusy( CAI_BaseNPC *npc ) { m_OnNPCFinishedBusy.Set(npc,npc,this); }
 void CAI_ActBusyGoal::NPCAbortedMoveTo( CAI_BaseNPC *npc ) {}
 void CAI_ActBusyGoal::InputSetBusySearchRange( inputdata_t &input ) { m_flBusySearchRange = input.value.Float(); }
+
+void CAI_ActBusyGoal::InputForceNPCToActBusy( inputdata_t &input )
+{
+ // Release maps pass an actor, an optional hint name, and optional flags/time.
+ char args[512]; Q_strncpy(args,input.value.String(),sizeof(args));
+ char *actorName=strtok(args," \t");
+ if ( !actorName || !*actorName ) { Warning("ai_goal_actbusy %s: missing actor in ForceNPCToActBusy\n",GetDebugName()); return; }
+ CBaseEntity *entity=gEntList.FindEntityByName(NULL,actorName,input.pActivator);
+ CAI_BaseNPC *npc=entity ? entity->MyNPCPointer() : NULL;
+ CAI_ActBusyBehavior *behavior=NULL;
+ if ( !npc || !npc->GetBehavior(&behavior) )
+ { Warning("ai_goal_actbusy %s: actor %s does not support act-busy\n",GetDebugName(),actorName); return; }
+ CAI_Hint *hint=NULL; bool teleport=false; bool hintSpecified=false;
+ Activity movement=ACT_INVALID; string_t moveSequence=NULL_STRING; float maxTime=-1.0f;
+ for ( char *token=strtok(NULL," \t"); token; token=strtok(NULL," \t") )
+ {
+  if ( !Q_stricmp(token,"teleport") ) { teleport=true; continue; }
+  if ( !Q_stricmp(token,"nearest") ) continue;
+  if ( token[0]=='$' )
+  {
+   const char *name=token+1;
+   int activity=ActivityList_IndexForName(name);
+   if ( activity != ACT_INVALID ) { movement=(Activity)activity; moveSequence=NULL_STRING; }
+   else if ( *name && npc->LookupSequence(name) >= 0 )
+   { movement=ACT_SCRIPT_CUSTOM_MOVE; moveSequence=AllocPooledString(name); }
+   else { Warning("ai_goal_actbusy %s: unknown movement %s for %s\n",GetDebugName(),name,actorName); return; }
+   continue;
+  }
+  if ( !Q_strnicmp(token,"see:",4) )
+  { DevWarning(1,"ai_goal_actbusy %s: unsupported option %s\n",GetDebugName(),token); continue; }
+  char *end=NULL; double duration=strtod(token,&end);
+  if ( end && *end=='\0' && end!=token )
+  {
+   if ( !std::isfinite(duration) || duration < -1.0 || (duration < 0 && duration != -1.0) || duration > FLT_MAX )
+   { Warning("ai_goal_actbusy %s: invalid duration %s\n",GetDebugName(),token); return; }
+   maxTime=(float)duration;
+   continue;
+  }
+  if ( hintSpecified ) { DevWarning(1,"ai_goal_actbusy %s: ignoring argument %s\n",GetDebugName(),token); continue; }
+  hintSpecified=true;
+  CBaseEntity *target=gEntList.FindEntityByName(NULL,token,input.pActivator);
+  hint=dynamic_cast<CAI_Hint *>(target);
+  if ( !hint ) { Warning("ai_goal_actbusy %s: hint %s not found\n",GetDebugName(),token); return; }
+ }
+ if ( !hint ) { behavior->Enable(this,m_flBusySearchRange,m_bVisibleOnly); behavior->ConfigureForcedAction(movement,moveSequence,maxTime); return; }
+ if ( !behavior->ForceActBusy(this,hint) )
+ { DevWarning(1,"ai_goal_actbusy %s: unable to assign hint to %s\n",GetDebugName(),actorName); return; }
+ behavior->ConfigureForcedAction(movement,moveSequence,maxTime);
+ behavior->TrackForcedHint(hint);
+ EHANDLE actorHandle=npc;
+ if ( m_ForcedActors.Find(actorHandle)==m_ForcedActors.InvalidIndex() ) m_ForcedActors.AddToTail(actorHandle);
+ SetContextThink(&CAI_ActBusyGoal::RetryForcedActors,gpGlobals->curtime+2.0f,"ActBusyForcedRetry");
+ if ( teleport && npc->GetHintNode()==hint )
+ {
+  Vector position; hint->GetPosition(npc,&position); QAngle angles=hint->GetAbsAngles();
+  npc->Teleport(&position,&angles,NULL);
+ }
+ else if ( teleport )
+  DevWarning(1,"ai_goal_actbusy %s: deferred teleport after exit is not yet supported\n",GetDebugName());
+}
+
 
 LINK_ENTITY_TO_CLASS( ai_goal_actbusy_queue, CAI_ActBusyQueueGoal );
 BEGIN_DATADESC( CAI_ActBusyQueueGoal )

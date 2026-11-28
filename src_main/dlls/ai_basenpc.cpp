@@ -3637,13 +3637,13 @@ void CAI_BaseNPC::ResolveActivityToSequence(Activity NewActivity, int &iSequence
 
 	translatedActivity = TranslateActivity( NewActivity, &weaponActivity );
 
-	if ( ( NewActivity == ACT_SCRIPT_CUSTOM_MOVE ) && ( m_hCine != NULL ) )
+	if ( ( NewActivity == ACT_SCRIPT_CUSTOM_MOVE ) && ( m_hCine != NULL || m_iszSceneCustomMoveSeq != NULL_STRING ) )
 	{
-		iSequence = LookupSequence( STRING( m_hCine->m_iszCustomMove ) );
-
+		const char *name = m_hCine ? STRING( m_hCine->m_iszCustomMove ) : STRING( m_iszSceneCustomMoveSeq );
+		iSequence = LookupSequence( name );
 		if ( iSequence == ACT_INVALID )
 		{
-			DevMsg( "SCRIPT_CUSTOM_MOVE: %s has no sequence:%s\n", GetClassname(), m_hCine->m_iszCustomMove );
+			DevMsg( "SCRIPT_CUSTOM_MOVE: %s has no sequence:%s\n", GetClassname(), name );
 			iSequence = SelectWeightedSequence( ACT_WALK );
 		}
 	}
@@ -6686,6 +6686,7 @@ BEGIN_DATADESC( CAI_BaseNPC )
 	DEFINE_FIELD( CAI_BaseNPC,	m_translatedActivity,		FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_BaseNPC,	m_IdealActivity,			FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_BaseNPC,	m_nIdealSequence,			FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_BaseNPC,	m_iszSceneCustomMoveSeq,	FIELD_STRING ),
 	DEFINE_FIELD( CAI_BaseNPC,	m_IdealTranslatedActivity,	FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_BaseNPC,	m_IdealWeaponActivity,		FIELD_INTEGER ),
 	DEFINE_EMBEDDEDBYREF( CAI_BaseNPC,	m_pSenses ),
@@ -7053,6 +7054,7 @@ bool CAI_BaseNPC::LoadedSchedules(void)
 CAI_BaseNPC::CAI_BaseNPC(void)
  :	m_UnreachableEnts( 0, 4 )
 {
+	m_iszSceneCustomMoveSeq = NULL_STRING;
 	m_pMotor = NULL;
 	m_pMoveProbe = NULL;
 	m_pNavigator = NULL;

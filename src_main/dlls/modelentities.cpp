@@ -29,6 +29,10 @@ BEGIN_DATADESC( CFuncBrush )
 
 	DEFINE_KEYFIELD( CFuncBrush, m_iDisabled, FIELD_INTEGER, "StartDisabled" ),
 	DEFINE_KEYFIELD( CFuncBrush, m_iSolidity, FIELD_INTEGER, "Solidity" ),
+	DEFINE_KEYFIELD( CFuncBrush, m_iszExcludedClass, FIELD_STRING, "excludednpc" ),
+	DEFINE_KEYFIELD( CFuncBrush, m_bInvertExclusion, FIELD_BOOLEAN, "invert_exclusion" ),
+	DEFINE_INPUTFUNC( CFuncBrush, FIELD_STRING, "SetExcluded", InputSetExcluded ),
+	DEFINE_INPUTFUNC( CFuncBrush, FIELD_BOOLEAN, "SetInvert", InputSetInvert ),
 
 END_DATADESC()
 
@@ -114,6 +118,15 @@ void CFuncBrush::InputToggle( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 // Purpose: Input handler for hiding the brush.
 //-----------------------------------------------------------------------------
+void CFuncBrush::InputSetExcluded( inputdata_t &inputdata )
+{
+ m_iszExcludedClass = inputdata.value.StringID();
+}
+void CFuncBrush::InputSetInvert( inputdata_t &inputdata )
+{
+ m_bInvertExclusion = inputdata.value.Bool();
+}
+
 void CFuncBrush::InputTurnOff( inputdata_t &inputdata )
 {
 	TurnOff();
