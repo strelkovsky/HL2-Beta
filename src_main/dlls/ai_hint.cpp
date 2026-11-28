@@ -8,6 +8,7 @@
 // @TODO (toml 03-04-03): there is far too much duplicate code in here
 
 #include "cbase.h"
+#include "entitymapdata.h"
 #include "ai_hint.h"
 #include "ai_network.h"
 #include "ai_node.h"
@@ -149,6 +150,7 @@ BEGIN_DATADESC( CAI_Hint )
 	DEFINE_KEYFIELD( CAI_Hint,	m_nHintType,		FIELD_INTEGER,	"HintType" ),
 //	DEFINE_KEYFIELD( CAI_Hint,  m_flRadius,			FIELD_FLOAT,	"Radius"),		// UNDONE
 	DEFINE_KEYFIELD( CAI_Hint,	m_strGroup,			FIELD_STRING,	"Group" ),
+	DEFINE_KEYFIELD( CAI_Hint, m_iszActivityName, FIELD_STRING, "hintactivity" ),
 
 	DEFINE_FIELD(	 CAI_Hint,	m_hHintOwner,		FIELD_EHANDLE),
 	DEFINE_FIELD(	 CAI_Hint,  m_flNextUseTime,	FIELD_TIME),
@@ -160,6 +162,8 @@ BEGIN_DATADESC( CAI_Hint )
 
 	// Outputs
 	DEFINE_OUTPUT( CAI_Hint,	m_OnNPCArrival,	"OnNPCArrival" ),
+	DEFINE_OUTPUT( CAI_Hint, m_OnNPCStartedUsing, "OnNPCStartedUsing" ),
+	DEFINE_OUTPUT( CAI_Hint, m_OnNPCStoppedUsing, "OnNPCStoppedUsing" ),
 
 END_DATADESC( );
 
@@ -647,6 +651,7 @@ CAI_Hint *CAI_Hint::FindHint( CAI_BaseNPC *pNPC, CHintCriteria *pHintCriteria )
 //-----------------------------------------------------------------------------
 CAI_Hint::CAI_Hint(void)
 {
+	m_iszActivityName = NULL_STRING;
 	m_flNextUseTime	= 0;
 
 	// ---------------------------------
@@ -661,7 +666,7 @@ CAI_Hint::CAI_Hint(void)
 // Input   :
 // Output  :
 //------------------------------------------------------------------------------
-CAI_Hint* CAI_Hint::CreateHint( string_t nName, const Vector &pos, Hint_e nHintType, int nNodeID, string_t strGroup )
+CAI_Hint* CAI_Hint::CreateHint( string_t nName, const Vector &pos, Hint_e nHintType, int nNodeID, string_t strGroup, const char *pMapData )
 {
 	// Reset last found hint if new node is added
 	m_pLastFoundHint = 0;
@@ -669,6 +674,13 @@ CAI_Hint* CAI_Hint::CreateHint( string_t nName, const Vector &pos, Hint_e nHintT
 	CAI_Hint *pHint = (CAI_Hint*)CreateEntityByName("ai_hint");
 	if(pHint)
 	{	
+		// SE2007 reparses the node data so outputs and hint-specific keys survive.
+		if ( pMapData )
+		{
+			CEntityMapData mapData( const_cast<char *>(pMapData) );
+			pHint->ParseMapData( &mapData );
+			pHint->SetClassname( "ai_hint" );
+		}
 		pHint->SetName( nName );
 		pHint->m_nNodeID	= nNodeID;
 		pHint->m_nHintType	= nHintType;
@@ -679,6 +691,16 @@ CAI_Hint* CAI_Hint::CreateHint( string_t nName, const Vector &pos, Hint_e nHintT
 	}
 
 	return NULL;
+}
+
+void CAI_Hint::NPCStartedUsing( CAI_BaseNPC *pNPC )
+{
+	m_OnNPCStartedUsing.Set( pNPC, pNPC, this );
+}
+
+void CAI_Hint::NPCStoppedUsing( CAI_BaseNPC *pNPC )
+{
+	m_OnNPCStoppedUsing.Set( pNPC, pNPC, this );
 }
 
 //-----------------------------------------------------------------------------

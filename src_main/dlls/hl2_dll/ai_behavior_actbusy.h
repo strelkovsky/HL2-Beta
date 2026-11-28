@@ -1,0 +1,91 @@
+// Act-busy behavior and queue, adapted from SE2007.
+#ifndef AI_BEHAVIOR_ACTBUSY_H
+#define AI_BEHAVIOR_ACTBUSY_H
+#include "ai_behavior.h"
+#include "ai_goalentity.h"
+#include "ai_hint.h"
+
+class CAI_ActBusyGoal;
+class CAI_ActBusyBehavior : public CAI_SimpleBehavior
+{
+ DECLARE_CLASS( CAI_ActBusyBehavior, CAI_SimpleBehavior );
+public:
+ DECLARE_DATADESC();
+ CAI_ActBusyBehavior();
+ enum { SCHED_ACTBUSY_MOVE = BaseClass::NEXT_SCHEDULE, SCHED_ACTBUSY_WAIT, NEXT_SCHEDULE,
+        TASK_ACTBUSY_PATH = BaseClass::NEXT_TASK, TASK_ACTBUSY_START, NEXT_TASK };
+ virtual const char *GetName() { return "ActBusy"; }
+ bool CanSelectSchedule();
+ void Enable( CAI_ActBusyGoal *goal, float range, bool visibleOnly );
+ void Disable();
+ bool ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint );
+ bool IsMovingToBusy() const { return m_bMoving; }
+ bool IsEnabled() const { return m_bEnabled; }
+ bool HasHint() const { return m_hHint != NULL; }
+ void ReleaseHint();
+protected:
+ int SelectSchedule();
+ void StartTask( const Task_t *task );
+ void RunTask( const Task_t *task );
+ int SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t code );
+private:
+ bool StartBusyAnimation();
+ CHandle<CAI_ActBusyGoal> m_hGoal;
+ CHandle<CAI_Hint> m_hHint;
+ bool m_bEnabled, m_bMoving, m_bBusy;
+ float m_flRange;
+ bool m_bVisibleOnly;
+ DEFINE_CUSTOM_SCHEDULE_PROVIDER;
+};
+
+class CAI_ActBusyGoal : public CAI_GoalEntity
+{
+ DECLARE_CLASS( CAI_ActBusyGoal, CAI_GoalEntity );
+public:
+ DECLARE_DATADESC();
+ CAI_ActBusyGoal();
+ virtual void EnableGoal( CAI_BaseNPC *npc );
+ virtual void DisableGoal( CAI_BaseNPC *npc );
+ virtual void NPCMovingToBusy( CAI_BaseNPC *npc );
+ virtual void NPCStartedBusy( CAI_BaseNPC *npc );
+ virtual void NPCFinishedBusy( CAI_BaseNPC *npc );
+ virtual void NPCAbortedMoveTo( CAI_BaseNPC *npc );
+ void InputSetBusySearchRange( inputdata_t &input );
+protected:
+ float m_flBusySearchRange;
+ bool m_bVisibleOnly;
+ COutputEHANDLE m_OnNPCStartedBusy, m_OnNPCFinishedBusy, m_OnNPCLeft;
+};
+
+#define MAX_ACTBUSY_QUEUE_NODES 20
+class CAI_ActBusyQueueGoal : public CAI_ActBusyGoal
+{
+ DECLARE_CLASS( CAI_ActBusyQueueGoal, CAI_ActBusyGoal );
+public:
+ DECLARE_DATADESC();
+ CAI_ActBusyQueueGoal();
+ void Spawn();
+ void InputActivate( inputdata_t &input );
+ void InputDeactivate( inputdata_t &input );
+ void InputMoveQueueUp( inputdata_t &input );
+ void InputPlayerStartedBlocking( inputdata_t &input );
+ void InputPlayerStoppedBlocking( inputdata_t &input );
+ void NPCMovingToBusy( CAI_BaseNPC *npc );
+ void NPCStartedBusy( CAI_BaseNPC *npc );
+ void NPCFinishedBusy( CAI_BaseNPC *npc );
+ void NPCAbortedMoveTo( CAI_BaseNPC *npc );
+private:
+ void QueueThink();
+ void ScheduleMoveQueueUp();
+ void RecalculateQueue();
+ void MoveQueueUp();
+ CAI_BaseNPC *GetNPCOnNode( int i );
+ string_t m_iszNodes[MAX_ACTBUSY_QUEUE_NODES], m_iszExitNode;
+ CHandle<CAI_Hint> m_hNodes[MAX_ACTBUSY_QUEUE_NODES];
+ EHANDLE m_hExitNode, m_hExitingNPC;
+ bool m_bPlayerBlockedNodes[MAX_ACTBUSY_QUEUE_NODES], m_bForceReachFront;
+ int m_iCurrentQueueCount;
+ COutputInt m_OnQueueMoved;
+ COutputEHANDLE m_OnNPCLeftQueue, m_OnNPCStartedLeavingQueue;
+};
+#endif

@@ -252,13 +252,14 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 
 	Assert( hdr->numposeparameters <= ARRAYSIZE( m_flPoseParameter ) );
 
-	m_iv_flPoseParameter.SetMaxCount( hdr->numposeparameters );
-	
+	const bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel());
+	const int poseCount = mdl44 ? min(ARRAYSIZE(m_flPoseParameter), g_pClientMdl44ModelInfo->PoseParameterCount(GetModel())) : hdr->numposeparameters;
+	m_iv_flPoseParameter.SetMaxCount( poseCount );
 	int i;
-	for ( i = 0; i < hdr->numposeparameters ; i++ )
+	for ( i = 0; i < poseCount; i++ )
 	{
-		mstudioposeparamdesc_t *pPose = hdr->pPoseParameter( i );
-		m_iv_flPoseParameter.SetLooping( i, pPose->loop != 0.0f );
+		if (mdl44) { const char *name; float start,end,loop; bool valid=g_pClientMdl44ModelInfo->PoseParameter(GetModel(),i,name,start,end,loop); m_iv_flPoseParameter.SetLooping(i,valid && loop!=0.0f); }
+		else m_iv_flPoseParameter.SetLooping( i, hdr->pPoseParameter(i)->loop != 0.0f );
 	}
 
 	int boneControllerCount = min( hdr->numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
@@ -1255,7 +1256,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
             matrix3x4_t lightingOffset;
             C_InfoLightingRelative *relative=static_cast<C_InfoLightingRelative *>(m_hLightingOriginRelative.Get());
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);
-			if ( g_pMdl44EntityPreview->Draw( GetModel(), name, &transform[0][0], m_nSkin, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL ) )
+			if ( g_pMdl44EntityPreview->Draw( GetModel(), name, &transform[0][0], m_nSkin, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter) ) )
 				return 1;
 		}
 	}
@@ -2183,7 +2184,7 @@ float C_BaseAnimating::GetSequenceCycleRate( int iSequence )
 	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
 	{
 		int flags=0; float duration=0;
-		return g_pClientMdl44ModelInfo->SequenceInfo(GetModel(),iSequence,flags,duration) && duration>0 ? 1.0f/duration : 0.0f;
+		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) && duration>0 ? 1.0f/duration : 0.0f;
 	}
 	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
@@ -2430,7 +2431,7 @@ int C_BaseAnimating::GetSequenceFlags( int iSequence )
 	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
 	{
 		int flags=0; float duration=0;
-		return g_pClientMdl44ModelInfo->SequenceInfo(GetModel(),iSequence,flags,duration) ? flags : 0;
+		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) ? flags : 0;
 	}
 	return ::GetSequenceFlags( GetModelPtr(), iSequence );
 }
@@ -2445,7 +2446,7 @@ float C_BaseAnimating::SequenceDuration( int iSequence )
 	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
 	{
 		int flags=0; float duration=0;
-		return g_pClientMdl44ModelInfo->SequenceInfo(GetModel(),iSequence,flags,duration) ? duration : 0.0f;
+		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) ? duration : 0.0f;
 	}
 	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )

@@ -276,6 +276,14 @@
     <ClInclude Include=".\hl2_dll\npc_lightstalk.h" />
     <ClCompile Include=".\hl2_dll\npc_Manhack.cpp" />
     <ClInclude Include=".\hl2_dll\npc_Manhack.h" />
+    <ClCompile Include=".\hl2_dll\ai_behavior_police.cpp" />
+    <ClInclude Include=".\hl2_dll\ai_behavior_police.h" />
+    <ClCompile Include=".\hl2_dll\ai_actbusy_data.cpp" />
+    <ClCompile Include=".\hl2_dll\ai_behavior_actbusy.cpp" />
+    <ClInclude Include=".\hl2_dll\ai_behavior_actbusy.h" />
+    <ClInclude Include=".\hl2_dll\ai_actbusy_data.h" />
+    <ClCompile Include=".\hl2_dll\ai_goal_police.cpp" />
+    <ClInclude Include=".\hl2_dll\ai_goal_police.h" />
     <ClCompile Include=".\hl2_dll\npc_metropolice.cpp" />
     <ClInclude Include=".\hl2_dll\npc_metropolice.h" />
     <ClCompile Include=".\hl2_dll\npc_missiledefense.cpp" />

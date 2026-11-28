@@ -134,6 +134,7 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 
 	DEFINE_KEYFIELD( CNPC_MetroPolice, m_iManhacks, FIELD_INTEGER, "manhacks" ),
 	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_VOID, "BeginRappel", InputBeginRappel ),
+	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_STRING, "SetPoliceGoal", InputSetPoliceGoal ),
 	DEFINE_OUTPUT( CNPC_MetroPolice, m_OnRappelTouchdown, "OnRappelTouchdown" ),
 
 END_DATADESC()
@@ -256,6 +257,8 @@ void CNPC_MetroPolice::Spawn( void )
 //-----------------------------------------------------------------------------
 bool CNPC_MetroPolice::CreateBehaviors()
 {
+	AddBehavior( &m_ActBusyBehavior );
+	AddBehavior( &m_PolicingBehavior );
 	AddBehavior( &m_StandoffBehavior );
 	
 	return BaseClass::CreateBehaviors();
@@ -265,6 +268,31 @@ bool CNPC_MetroPolice::CreateBehaviors()
 // Purpose: 
 //
 //-----------------------------------------------------------------------------
+extern bool SetPoliceStunstickState( CBaseCombatWeapon *weapon, bool state );
+extern bool PoliceStunstickActive( CBaseCombatWeapon *weapon );
+
+void CNPC_MetroPolice::SetBatonState( bool state )
+{
+	SetPoliceStunstickState( GetActiveWeapon(), state );
+}
+
+bool CNPC_MetroPolice::BatonActive()
+{
+	return PoliceStunstickActive( GetActiveWeapon() );
+}
+
+void CNPC_MetroPolice::InputSetPoliceGoal( inputdata_t &inputdata )
+{
+	CBaseEntity *entity = gEntList.FindEntityByName( NULL, inputdata.value.String(), inputdata.pActivator );
+	CAI_PoliceGoal *goal = dynamic_cast<CAI_PoliceGoal *>( entity );
+	if ( !goal )
+	{
+		Warning( "SetPoliceGoal: invalid ai_goal_police %s\n", inputdata.value.String() );
+		return;
+	}
+	m_PolicingBehavior.Enable( goal );
+}
+
 void CNPC_MetroPolice::InputBeginRappel( inputdata_t &inputdata )
 {
 	if( m_spawnflags & METROPOLICE_SF_RAPPEL )

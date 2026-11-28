@@ -1977,7 +1977,7 @@ void CChoreoEvent::StopProcessing( IChoreoEventCallback *cb, CChoreoScene *scene
 //-----------------------------------------------------------------------------
 bool CChoreoEvent::CheckProcessing( IChoreoEventCallback *cb, CChoreoScene *scene, float t )
 {
-	Assert( !m_bProcessing );
+	// SE2007 allows resume conditions to be checked while an event is active.
 	if ( cb )
 	{
 		return cb->CheckEvent( t, scene, this );

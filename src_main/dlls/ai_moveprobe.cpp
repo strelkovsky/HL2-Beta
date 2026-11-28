@@ -832,7 +832,7 @@ bool CAI_MoveProbe::FloorPoint( const Vector &vecStart, unsigned int collisionMa
 	Vector maxs( WorldAlignMaxs().x, WorldAlignMaxs().y, WorldAlignMins().z );
 
 	// trace down step height and a bit more
-	Vector vecUp( vecStart.x, vecStart.y, vecStart.z + flStartZ );
+	Vector vecUp( vecStart.x, vecStart.y, vecStart.z + flStartZ + MOVE_HEIGHT_EPSILON );
 	Vector vecDown( vecStart.x, vecStart.y, vecStart.z + flEndZ );
 	
 	trace_t trace;
@@ -840,7 +840,7 @@ bool CAI_MoveProbe::FloorPoint( const Vector &vecStart, unsigned int collisionMa
 
 	if (trace.startsolid)
 	{
-		vecUp.z = vecStart.z;
+		vecUp.z = vecStart.z + MOVE_HEIGHT_EPSILON;
 		TraceHull( vecUp, vecDown, mins, maxs, collisionMask, &trace );
 	}
 

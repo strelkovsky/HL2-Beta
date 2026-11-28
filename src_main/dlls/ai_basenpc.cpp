@@ -4430,7 +4430,7 @@ void CAI_BaseNPC::StartNPC ( void )
 	{
 		Vector origin = GetLocalOrigin();
 
-		if (!GetMoveProbe()->FloorPoint( origin, MASK_NPCSOLID, 0, -256, &origin ))
+		if (!GetMoveProbe()->FloorPoint( origin + Vector( 0, 0, 0.1f ), MASK_NPCSOLID, 0, -2048, &origin ))
 		{
 			Warning( "NPC %s stuck in wall--level design error\n", GetClassname());
 		}

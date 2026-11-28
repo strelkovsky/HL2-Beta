@@ -19,6 +19,8 @@
 #include "mdl44_virtual.h"
 #include "mdl44_binding.h"
 #include "mdl44_pose.h"
+#include "mdl44_blend_pose.h"
+#include "mdl44_movement.h"
 #include "mdl44_flex.h"
 #include "lightcache.h"
 #include "istudiorender.h"
@@ -55,9 +57,11 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
         if(Mdl44Sequence::EqualName(stack[i],name)) { Warning("MDL 44 virtual model: include cycle at %s\n",name.c_str()); return false; }
     std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
+    std::vector<Mdl44Blend::PoseParameter> poseParameters;
     if(!ReadModelFile44(name,bytes) || !Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton) ||
        !Mdl44Animation::Parse(bytes.data(),bytes.size(),anims) || !Mdl44Sequence::Parse(bytes.data(),bytes.size(),sequences) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences))
+       !Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),poseParameters) ||
+       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
@@ -115,6 +119,10 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name)
         static_cast<unsigned>(cached->virtualModel.Groups().size()),
         static_cast<unsigned>(cached->virtualModel.Sequences().size()));
 }
+static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index);
+static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration);
+static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw);
+static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter);
 class Mdl44ModelInfo : public IMdl44ModelInfo
 {
 public:
@@ -139,7 +147,7 @@ public:
         {
             const Mdl44Virtual::Entry &entry=c->virtualModel.Sequences()[i];
             const Mdl44Sequence::Sequence &seq=c->virtualModel.Groups()[entry.group].sequences.sequences[entry.index];
-            if(seq.activity.empty() || !Mdl44Sequence::EqualName(seq.activity,activity) || seq.animations.size()!=1) continue;
+            if(seq.activity.empty() || !Mdl44Sequence::EqualName(seq.activity,activity)) continue;
             const int weight=seq.activityWeight>0 ? seq.activityWeight : 1;
             if(weight>bestWeight) { best=static_cast<int>(i);bestWeight=weight; }
         }
@@ -154,10 +162,16 @@ public:
     }
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const
     {
-        Mdl44CachedModel *c=FindCached44(model); Mdl44Virtual::SequenceInfo info;
-        if(!c || sequence<0 || !c->virtualModel.GetSequenceInfo(static_cast<size_t>(sequence),info) || !info.hasDuration) return false;
-        flags=info.flags; duration=info.duration; return true;
+        return Mdl44SequenceInfoForPose(FindCached44(model),sequence,NULL,0,flags,duration);
     }
+    virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindCached44(model); return c ? static_cast<int>(c->virtualModel.PoseParameters().size()) : 0; }
+    virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
+        Mdl44CachedModel *c=FindCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->virtualModel.PoseParameters().size()) return false;
+        const Mdl44Blend::PoseParameter &p=c->virtualModel.PoseParameters()[index]; name=p.name.c_str(); start=p.start; end=p.end; loop=p.loop; return true;
+    }
+    virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindCached44(model),sequence,parameter); }
+    virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindCached44(model),sequence,pose,count,flags,duration); }
+    virtual bool SequenceMovement(const model_t *model,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw) const { return Mdl44SequenceMovement(FindCached44(model),sequence,pose,count,from,to,delta,yaw); }
     virtual int FlexControllerCount(const model_t *model) const {
         Mdl44CachedModel *c=FindCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;
     }
@@ -525,6 +539,50 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
     return source.valid ? &source : NULL;
 }
 
+static bool Mdl44GridForSequence(Mdl44CachedModel *cached,int sequence,Mdl44Blend::Grid &grid,const Mdl44Virtual::Group *&group,const Mdl44Sequence::Sequence *&seq)
+{
+    if(!cached || sequence<0 || static_cast<size_t>(sequence)>=cached->virtualModel.Sequences().size()) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    group=&cached->virtualModel.Groups()[entry.group]; seq=&group->sequences.sequences[entry.index];
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
+    return source && Mdl44Blend::ParseGrid(source->mdl.data(),source->mdl.size(),entry.index,grid);
+}
+static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter)
+{
+    if(parameter<0) return false; Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    for(int axis=0;axis<2;++axis) { int local=grid.axis[axis].parameter; if(local>=0 && static_cast<size_t>(local)<group->masterPose.size() && group->masterPose[local]==parameter) return true; }
+    return false;
+}
+static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration)
+{
+    Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    flags=seq->flags; std::vector<float> local(group->masterPose.size(),0.0f);
+    for(size_t i=0;i<local.size();++i) if(pose && group->masterPose[i]>=0 && static_cast<unsigned int>(group->masterPose[i])<count) local[i]=pose[group->masterPose[i]];
+    Mdl44Blend::Weights weights; if(!Mdl44Blend::Calculate(grid,local.empty()?NULL:&local[0],local.size(),weights)) return false;
+    float cps=0.0f;
+    for(int i=0;i<4;++i) if(weights.weight[i]>0) {
+        if(weights.animation[i]>=seq->animations.size() || seq->animations[weights.animation[i]]>=group->animations.clips.size()) return false;
+        const Mdl44Animation::Descriptor &clip=group->animations.clips[seq->animations[weights.animation[i]]];
+        if(clip.frames>1 && clip.fps>0) cps+=weights.weight[i]*clip.fps/(clip.frames-1);
+    }
+    duration=cps>0 ? 1.0f/cps : 0.0f; return true;
+}
+
+
+static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw)
+{
+    if(!delta) return false;
+    delta[0]=delta[1]=delta[2]=yaw=0;
+    Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group); Mdl44Movement::Motion result;
+    if(!source || !Mdl44Movement::Sequence(source->mdl.data(),source->mdl.size(),*group,*seq,grid,pose,count,from,to,result)) return false;
+    for(int i=0;i<3;++i) delta[i]=result.position[i]; yaw=result.yaw; return true;
+}
+
 // Local attachment records follow the 92-byte SE2007 mstudioattachment_t layout.
 static bool Mdl44AttachmentRecord(Mdl44CachedModel *cached, int index, size_t &offset, Mdl44GroupSource *&source)
 {
@@ -683,7 +741,7 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin,
                                     int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset);
+                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
 static bool Mdl44RigidEntityDraw(const char *name, const float *transform, unsigned int skin, const float *lightingOffset);
@@ -709,11 +767,11 @@ public:
         m_attempted=false; m_valid=false; m_logged=false; m_gestureAttempted=false; m_gestureValid=false;
     }
     virtual bool Draw(const model_t *identity, const char *name, const float *transform, unsigned int skin, float time,
-                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset)
+                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount)
     {
         if (!name || !transform) return false;
         if (_stricmp(name,"models/gman_high.mdl"))
-            return Mdl44AnimatedEntityDraw(identity,name,transform,skin,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset) ||
+            return Mdl44AnimatedEntityDraw(identity,name,transform,skin,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount) ||
                    Mdl44RigidEntityDraw(name,transform,skin,lightingOffset);
         if (!m_attempted)
         {
@@ -915,14 +973,16 @@ static void Mdl44AnimatedEntityShutdown()
     s_animatedEntities.clear();
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
-                               std::vector<Mdl44Animation::LocalPose> &pose)
+                               const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose)
 {
     if(!cached || sequence<0 || static_cast<size_t>(sequence)>=cached->virtualModel.Sequences().size()) return false;
     const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
     const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
     Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,entry.group); if(!bytes) return false;
+    std::vector<float> local(group.masterPose.size(),0.0f);
+    for(size_t i=0;i<local.size();++i) if(poseParameters && group.masterPose[i]>=0 && static_cast<unsigned int>(group.masterPose[i])<poseCount) local[i]=poseParameters[group.masterPose[i]];
     Mdl44Pose::Source source={bytes->mdl.data(),bytes->ani.empty()?NULL:bytes->ani.data(),bytes->mdl.size(),bytes->ani.size(),
-        &group.skeleton,&group.animations,&group.sequences,&group.masterBone};
+        &group.skeleton,&group.animations,&group.sequences,&group.masterBone,local.empty()?NULL:&local[0],local.size(),&Mdl44Blend::SampleGrid};
     return Mdl44Pose::Accumulate(source,entry.index,clamp(cycle,0.0f,1.0f),clamp(weight,0.0f,1.0f),pose);
 }
 // SE2007 samples light in the reference space, then moves light positions
@@ -936,7 +996,7 @@ static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingO
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin,
                                     int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset)
+                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount)
 {
     Mdl44CachedModel *cached=FindCached44(identity);
     if(!cached || cached->virtualModel.Groups().empty()) return false;
@@ -965,10 +1025,10 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
         std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
     }
-    const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,pose);
+    const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
     if(!animated && !entry->poseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); entry->poseWarning=true; }
     if(layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
-        Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,pose);
+        Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
     if(!Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones) || matrices.empty()) return false;
     if(g_pStudioRender && materialSystemInterface)

@@ -153,7 +153,7 @@ public:
 	// Purpose: Finds a random suitable hint within the requested radious of the npc
 	static CAI_Hint		*FindHintRandom( CAI_BaseNPC *pNPC, Hint_e nHintType, int nFlags, float flMaxDist, const Vector *pMaxDistFrom = NULL );
 
-	static CAI_Hint		*CreateHint(string_t nName, const Vector &pos, Hint_e nHintType, int nNodeID, string_t strGroup);
+	static CAI_Hint		*CreateHint(string_t nName, const Vector &pos, Hint_e nHintType, int nNodeID, string_t strGroup, const char *pMapData = NULL);
 	static void			DrawHintOverlays(float flDrawDuration);
 
 	static CAI_Hint		*m_pLastFoundHint;			// Last used hint 
@@ -175,6 +175,12 @@ public:
 
 	string_t			GetGroup( void )	const { return m_strGroup;	}
 	Hint_e				HintType(void)		const { return m_nHintType;  };
+	string_t			HintActivityName() const { return m_iszActivityName; }
+	bool				IsDisabled() const { return m_iDisabled != 0; }
+	void				SetDisabled( bool disabled ) { m_iDisabled = disabled; }
+	void				SetHintType( int hintType ) { m_nHintType = (Hint_e)hintType; }
+	void				NPCStartedUsing( CAI_BaseNPC *pNPC );
+	void				NPCStoppedUsing( CAI_BaseNPC *pNPC );
 	CBaseEntity			*User(void)			{ return m_hHintOwner; };
 
 	// Input handlers
@@ -198,7 +204,10 @@ private:
 	int					m_iDisabled;		// Initial state
 //	float				m_flRadius;			// range to search	// UNDONE
 	float				m_flNextUseTime;	// When can I be used again?
-	string_t			m_strGroup;			// Group name (if any) for this hint
+	string_t				m_strGroup;			// Group name (if any) for this hint
+	string_t			m_iszActivityName;
+	COutputEHANDLE		m_OnNPCStartedUsing;
+	COutputEHANDLE		m_OnNPCStoppedUsing;
 
 	COutputEvent		m_OnNPCArrival;		// Triggered when the door is told to open.
 };

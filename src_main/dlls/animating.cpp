@@ -337,7 +337,13 @@ int CBaseAnimating::LookupSequence( const char *label )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return NOMOTION;
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    {
+        Vector movement; float yaw;
+        if (g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) && movement.Length() > 0)
+            return UTIL_VecToYaw(movement);
+        return NOMOTION;
+    }
 	Vector				vecReturn;
 	
 	Assert( GetModelPtr() );
@@ -360,8 +366,11 @@ float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 {
-	// Root motion for native v44 sequences is not yet exposed by model info.
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return 0.0f;
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    {
+        Vector movement; float yaw;
+        return g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) ? movement.Length() : 0.0f;
+    }
 	Vector				vecReturn;
 	
 	Assert( GetModelPtr() );
@@ -379,7 +388,12 @@ float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 //-----------------------------------------------------------------------------
 void CBaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) { pVec->Init(); return; }
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    {
+        float yaw; pVec->Init();
+        g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw);
+        return;
+    }
 	Assert( GetModelPtr() );
 	::GetSequenceLinearMotion( GetModelPtr(), iSequence, GetPoseParameterArray(), pVec );
 }
@@ -515,7 +529,7 @@ int CBaseAnimating::GetSequenceFlags( int iSequence )
 	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
 	{
 		int flags=0; float duration=0;
-		if ( g_pServerMdl44ModelInfo->SequenceInfo( GetModel(), iSequence, flags, duration ) ) return flags;
+		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return flags;
 		return 0;
 	}
 	Assert( GetModelPtr() );
@@ -529,7 +543,7 @@ float CBaseAnimating::SequenceDuration( int iSequence )
 	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
 	{
 		int flags=0; float duration=0;
-		if ( g_pServerMdl44ModelInfo->SequenceInfo( GetModel(), iSequence, flags, duration ) ) return duration;
+		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return duration;
 		return 0.0f;
 	}
 //	Assert( iSequence != -1 );
@@ -709,6 +723,14 @@ float CBaseAnimating::SetPoseParameter( const char *szName, float flValue )
 
 float CBaseAnimating::SetPoseParameter( int iParameter, float flValue )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	{
+		const char *name; float start,end,loop;
+		if ( iParameter<0 || iParameter>=NUM_POSEPAREMETERS || !g_pServerMdl44ModelInfo->PoseParameter(GetModel(),iParameter,name,start,end,loop) || end==start ) return flValue;
+		if ( loop!=0.0f ) { float wrap=(start+end)*0.5f+loop*0.5f; flValue-=loop*floor((flValue+loop-wrap)/loop); }
+		float value=clamp((flValue-start)/(end-start),0.0f,1.0f); m_flPoseParameter.Set(iParameter,value);
+		return value*(end-start)+start;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -736,6 +758,12 @@ float CBaseAnimating::GetPoseParameter( const char *szName )
 
 float CBaseAnimating::GetPoseParameter( int iParameter )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	{
+		const char *name; float start,end,loop;
+		if ( iParameter<0 || iParameter>=NUM_POSEPAREMETERS || !g_pServerMdl44ModelInfo->PoseParameter(GetModel(),iParameter,name,start,end,loop) ) return 0.0f;
+		return m_flPoseParameter[iParameter]*(end-start)+start;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -756,6 +784,13 @@ float CBaseAnimating::GetPoseParameter( int iParameter )
 //=========================================================
 int CBaseAnimating::LookupPoseParameter( const char *szName )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	{
+		if (!szName) return -1;
+		const int count=min(NUM_POSEPAREMETERS,g_pServerMdl44ModelInfo->PoseParameterCount(GetModel()));
+		for (int i=0;i<count;++i) { const char *name; float start,end,loop; if(g_pServerMdl44ModelInfo->PoseParameter(GetModel(),i,name,start,end,loop) && !Q_stricmp(name,szName)) return i; }
+		return -1;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -792,6 +827,8 @@ bool CBaseAnimating::HasPoseParameter( int iSequence, const char *szName )
 //=========================================================
 bool CBaseAnimating::HasPoseParameter( int iSequence, int iParameter )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+		return g_pServerMdl44ModelInfo->SequenceUsesPoseParameter(GetModel(),iSequence,iParameter);
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -1466,6 +1503,17 @@ float CBaseAnimating::GetInstantaneousVelocity( float flInterval )
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::GetIntervalMovement( float flIntervalUsed, bool &bMoveSeqFinished, Vector &newPosition, QAngle &newAngles )
 {
+    if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    {
+        float nextCycle=m_flCycle+flIntervalUsed*GetSequenceCycleRate(m_nSequence)*m_flPlaybackRate;
+        bMoveSeqFinished=!m_bSequenceLoops && nextCycle>1.0f;
+        if(bMoveSeqFinished) nextCycle=1.0f;
+        Vector delta; float yaw;
+        if(!g_pServerMdl44ModelInfo->SequenceMovement(GetModel(),m_nSequence,GetPoseParameterArray(),ARRAYSIZE(m_flPoseParameter),m_flCycle,nextCycle,&delta.x,yaw))
+        { newPosition=GetLocalOrigin(); newAngles=GetLocalAngles(); return false; }
+        VectorYawRotate(delta,GetLocalAngles().y,delta);
+        newPosition=GetLocalOrigin()+delta; newAngles.Init(); newAngles.y=GetLocalAngles().y+yaw; return true;
+    }
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 	if (! pstudiohdr)
 		return false;
@@ -1528,6 +1576,11 @@ float CBaseAnimating::GetMovementFrame( float flDist )
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::HasMovement( int iSequence )
 {
+    if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    {
+        Vector delta; float yaw;
+        return g_pServerMdl44ModelInfo->SequenceMovement(GetModel(),iSequence,GetPoseParameterArray(),ARRAYSIZE(m_flPoseParameter),0.0f,1.0f,&delta.x,yaw);
+    }
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 	if (! pstudiohdr)
 		return false;

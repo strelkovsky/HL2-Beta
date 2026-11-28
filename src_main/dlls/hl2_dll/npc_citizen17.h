@@ -13,6 +13,7 @@
 #include "ai_behavior_follow.h"
 #include "ai_behavior_standoff.h"
 #include "ai_behavior_assault.h"
+#include "ai_behavior_actbusy.h"
 #include "npc_talker.h"
 
 //=========================================================
@@ -160,6 +161,7 @@ public:
 	};
 
 	
+	CAI_ActBusyBehavior m_ActBusyBehavior;
 	CAI_AssaultBehavior		m_AssaultBehavior;
 	CAI_FollowBehavior		m_FollowBehavior;
 	CAI_StandoffBehavior	m_StandoffBehavior;

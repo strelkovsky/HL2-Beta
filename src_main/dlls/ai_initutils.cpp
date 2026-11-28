@@ -174,7 +174,7 @@ void CNodeEnt::Spawn( void )
 	{
 		if (m_eHintType)
 		{
-			CAI_Hint::CreateHint(GetEntityName(),GetAbsOrigin(),(Hint_e)m_eHintType,NO_NODE,m_strGroup);
+			CAI_Hint::CreateHint(GetEntityName(),GetAbsOrigin(),(Hint_e)m_eHintType,NO_NODE,m_strGroup,m_pHintMapData);
 		}
 		else
 		{
@@ -190,7 +190,7 @@ void CNodeEnt::Spawn( void )
 	CAI_Hint *pHint = NULL;
 	if (m_eHintType || m_strGroup != NULL_STRING)
 	{
-		pHint = CAI_Hint::CreateHint(GetEntityName(),GetAbsOrigin(),(Hint_e)m_eHintType,m_nNodeCount,m_strGroup);
+		pHint = CAI_Hint::CreateHint(GetEntityName(),GetAbsOrigin(),(Hint_e)m_eHintType,m_nNodeCount,m_strGroup,m_pHintMapData);
 	}
 
 
@@ -286,7 +286,7 @@ void CNodeEnt::Spawn( void )
 // Output :
 //-----------------------------------------------------------------------------
 CNodeEnt::CNodeEnt(void) {
-
+	m_pHintMapData = NULL;
 	m_debugOverlays = 0;
 }
 

@@ -1176,6 +1176,10 @@ public:
 	Vector				m_vecLastPosition;			// npc sometimes wants to return to where it started after an operation.
 	Vector				m_vSavePosition;			// position stored by code that called this schedules
 	CAI_Hint*			m_pHintNode;				// this is the hint that the npc is moving towards or performing active idle on.
+	CAI_Hint *GetHintNode() { return m_pHintNode; }
+	const CAI_Hint *GetHintNode() const { return m_pHintNode; }
+	void SetHintNode( CAI_Hint *hint ) { m_pHintNode = hint; }
+	void ClearHintNode( float reuseDelay = 0.0f );
 
 	int					m_cAmmoLoaded;				// how much ammo is in the weapon (used to trigger reload anim sequences)
 	float				m_flDistTooFar;				// if enemy farther away than this, bits_COND_ENEMY_TOOFAR set in GatherEnemyConditions

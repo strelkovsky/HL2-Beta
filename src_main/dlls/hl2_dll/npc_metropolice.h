@@ -15,6 +15,8 @@
 #include "AI_BaseActor.h"
 #include "ai_behavior.h"
 #include "ai_behavior_standoff.h"
+#include "ai_behavior_police.h"
+#include "ai_behavior_actbusy.h"
 
 #define METROPOLICE_SF_RAPPEL	0x00000040
 #define METROPOLICE_SF_NOCHATTER ( 1 << 15 )
@@ -66,6 +68,10 @@ public:
 
 	// Inputs
 	void		InputBeginRappel( inputdata_t &inputdata );
+	void		InputSetPoliceGoal( inputdata_t &inputdata );
+	void		SetBatonState( bool state );
+	bool		BatonActive();
+	void		SpeakPoliceSentence( const char *sentence ) { PlaySentence( sentence, 0.0f, 1.0f, SNDLVL_TALKING ); }
 
 	void NotifyDeadFriend ( CBaseEntity* pFriend );
 
@@ -91,6 +97,8 @@ private:
 	AIHANDLE		m_hManhack;
 
 	CAI_StandoffBehavior m_StandoffBehavior;
+	CAI_PolicingBehavior m_PolicingBehavior;
+	CAI_ActBusyBehavior m_ActBusyBehavior;
 public:
 	DEFINE_CUSTOM_AI;
 };

@@ -30,6 +30,7 @@ public:
 	short				m_eHintType;
 	int					m_nWCNodeID;			// Node ID assigned by worldcraft (not same as engine!)
 	string_t			m_strGroup;				// Group name for hint nodes
+	const char			*m_pHintMapData;		// Valid while the map entity is spawned
 
 	void				Spawn( void );
 

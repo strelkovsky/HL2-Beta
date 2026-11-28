@@ -240,6 +240,7 @@ void CNPC_Citizen::PostNPCInit( void )
 
 bool CNPC_Citizen::CreateBehaviors()
 {
+	AddBehavior( &m_ActBusyBehavior );
 	AddBehavior( &m_AssaultBehavior );
 	AddBehavior( &m_StandoffBehavior );
 	AddBehavior( &m_FollowBehavior );

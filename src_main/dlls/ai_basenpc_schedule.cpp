@@ -3217,3 +3217,14 @@ int CAI_BaseNPC::SelectFailSchedule( int failedSchedule, int failedTask, AI_Task
 {
 	return ( m_failSchedule != SCHED_NONE ) ? m_failSchedule : SCHED_FAIL;
 }
+
+// Release a hint only when this NPC owns its reservation, as in SE2007.
+void CAI_BaseNPC::ClearHintNode( float reuseDelay )
+{
+	if ( m_pHintNode )
+	{
+		if ( m_pHintNode->IsLockedBy( this ) )
+			m_pHintNode->Unlock( reuseDelay );
+		m_pHintNode = NULL;
+	}
+}

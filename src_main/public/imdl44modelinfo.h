@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo007"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo009"
 class IMdl44ModelInfo
 {
 public:
@@ -18,9 +18,13 @@ public:
     virtual int FindSequence(const model_t *model, const char *name) const = 0;
     virtual int FindActivity(const model_t *model, const char *activity) const = 0;
     virtual const char *SequenceName(const model_t *model, int sequence) const = 0;
-    // Duration is available only for sequences with one animation; unsupported
-    // pose-parameter blends return false instead of a guessed value.
+    // SequenceInfo uses default pose values; SequenceInfoForPose uses the supplied pose.
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const = 0;
+    virtual int PoseParameterCount(const model_t *model) const = 0;
+    virtual bool PoseParameter(const model_t *model, int index, const char *&name, float &start, float &end, float &loop) const = 0;
+    virtual bool SequenceUsesPoseParameter(const model_t *model, int sequence, int parameter) const = 0;
+    virtual bool SequenceInfoForPose(const model_t *model, int sequence, const float *pose, unsigned int count, int &flags, float &duration) const = 0;
+    virtual bool SequenceMovement(const model_t *model, int sequence, const float *pose, unsigned int count, float from, float to, float *delta, float &yaw) const = 0;
     virtual int FlexControllerCount(const model_t *model) const = 0;
     virtual bool FlexController(const model_t *model, int index, const char *&name, const char *&type, float &minimum, float &maximum) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;

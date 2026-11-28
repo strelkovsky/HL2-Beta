@@ -3,6 +3,7 @@
 #ifndef ENGINE_MDL44_VIRTUAL_H
 #define ENGINE_MDL44_VIRTUAL_H
 #include "mdl44_sequence.h"
+#include "mdl44_blend.h"
 
 namespace Mdl44Virtual
 {
@@ -15,13 +16,15 @@ namespace Mdl44Virtual
         Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
+        std::vector<int> masterPose;
         std::vector<size_t> masterSequence, masterAnimation;
     };
     class Model
     {
     public:
         bool Append(const char *name, const Mdl44Skeleton::Skeleton &skeleton,
-                    const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences)
+                    const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
+                    const std::vector<Mdl44Blend::PoseParameter> *poses = NULL)
         {
             if (!name || !*name || skeleton.bones.empty()) return false;
             for(size_t i=0;i<sequences.sequences.size();++i)
@@ -33,6 +36,17 @@ namespace Mdl44Virtual
             group.boneMap.assign(master.bones.size(),-1);
             for(size_t i=0;i<group.masterBone.size();++i)
                 if(group.masterBone[i]>=0) group.boneMap[group.masterBone[i]]=static_cast<int>(i);
+            if(poses)
+            {
+                for(size_t i=0;i<poses->size();++i)
+                {
+                    size_t index=0;
+                    for(;index<m_poseParameters.size();++index)
+                        if(Mdl44Sequence::EqualName((*poses)[i].name,m_poseParameters[index].name)) break;
+                    if(index==m_poseParameters.size()) m_poseParameters.push_back((*poses)[i]);
+                    group.masterPose.push_back(static_cast<int>(index));
+                }
+            }
             const size_t groupIndex=m_groups.size(), oldSeq=m_sequences.size(), oldAnim=m_animations.size();
             m_groups.push_back(group);
             Group &added=m_groups.back();
@@ -74,6 +88,7 @@ namespace Mdl44Virtual
             return true;
         }
         const std::vector<Group> &Groups() const { return m_groups; }
+        const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
         const std::vector<Entry> &Animations() const { return m_animations; }
         bool GetSequenceInfo(size_t index, SequenceInfo &out) const
@@ -104,6 +119,7 @@ namespace Mdl44Virtual
             return NULL;
         }
     private:
+        std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
         std::vector<Group> m_groups;
         std::vector<Entry> m_sequences, m_animations;
     };

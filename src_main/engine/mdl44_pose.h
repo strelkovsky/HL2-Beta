@@ -1,6 +1,6 @@
 // Local sequence and additive layer evaluation for MDL 44.
-// Equations follow SE2007 SlerpBones and AddSequenceLayers. Pose-parameter
-// blends, local/world-space layers and IK require additional work.
+// Equations follow SE2007 SlerpBones and AddSequenceLayers. Runtime pose-parameter
+// input, local/world-space layers and IK require additional work.
 #ifndef ENGINE_MDL44_POSE_H
 #define ENGINE_MDL44_POSE_H
 #include "mdl44_sequence.h"
@@ -58,6 +58,9 @@ namespace Mdl44Pose
         const Mdl44Animation::Animations *animations;
         const Mdl44Sequence::Data *sequences;
         const std::vector<int> *masterBone;
+        const float *localPoseParameters;
+        size_t localPoseParameterCount;
+        bool (*sampleBlend)(const Source &,size_t,float,const float *,size_t,std::vector<Mdl44Animation::LocalPose> &);
     };
     inline bool Sample(const Source &src, const Mdl44Animation::Descriptor &clip, float cycle,
                        std::vector<Mdl44Animation::LocalPose> &out)
@@ -91,7 +94,7 @@ namespace Mdl44Pose
         if(depth>16 || seqIndex>=src.sequences->sequences.size() || !std::isfinite(cycle) || !std::isfinite(weight) ||
            cycle<0 || cycle>1 || weight<0 || weight>1) return false;
         const Mdl44Sequence::Sequence &seq=src.sequences->sequences[seqIndex];
-        if((seq.flags & (0x0200|0x4000)) || seq.animations.size()!=1 ||
+        if((seq.flags & (0x0200|0x4000)) || seq.animations.empty() ||
            seq.boneWeights.size()!=src.skeleton->bones.size() || src.masterBone->size()!=seq.boneWeights.size()) return false;
         const unsigned int animation=seq.animations[0]; if(animation>=src.animations->clips.size()) return false;
         bool hasWeight=false; for(size_t i=0;i<seq.boneWeights.size();++i) if(seq.boneWeights[i]>0) {hasWeight=true;break;}
@@ -99,7 +102,10 @@ namespace Mdl44Pose
         {
             const Mdl44Animation::Descriptor &clip=src.animations->clips[animation];
             if(bool(seq.flags & 4)!=bool(clip.flags & 4)) return false;
-            std::vector<Mdl44Animation::LocalPose> sampled; if(!Sample(src,clip,cycle,sampled)) return false;
+            std::vector<Mdl44Animation::LocalPose> sampled;
+            if (seq.animations.size()==1)
+            { if(!Sample(src,clip,cycle,sampled)) return false; }
+            else if (!src.sampleBlend || !src.sampleBlend(src,seqIndex,cycle,src.localPoseParameters,src.localPoseParameterCount,sampled)) return false;
             for(size_t i=0;i<sampled.size();++i)
             {
                 int bone=(*src.masterBone)[i]; if(bone<0) continue;

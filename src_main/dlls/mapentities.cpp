@@ -189,6 +189,9 @@ void MapEntity_ParseAllEntities(const char *pMapData, IMapEntityFilter *pFilter,
 					// Nodes & Lights remove themselves immediately on Spawn(), so dispatch their
 					// spawn now, to free up the slot inside this loop.
 					// NOTE: This solution prevents nodes & lights from being used inside point_templates.
+					CNodeEnt *pNodeEnt = dynamic_cast<CNodeEnt *>( pEntity );
+					if ( pNodeEnt )
+						pNodeEnt->m_pHintMapData = pCurMapData;
 					if (DispatchSpawn(pEntity) < 0)
 					{
 						gEntList.CleanupDeleteList();

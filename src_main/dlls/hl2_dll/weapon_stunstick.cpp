@@ -34,6 +34,9 @@ class CWeaponStunStick : public CBaseHLBludgeonWeapon
 public:
 
 	CWeaponStunStick();
+	void SetStunState( bool state );
+	bool GetStunState() const { return m_bActive; }
+	DECLARE_DATADESC();
 
 	DECLARE_SERVERCLASS();
 
@@ -48,7 +51,13 @@ public:
 	DECLARE_ACTTABLE();
 
 	void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
+private:
+	bool m_bActive;
 };
+
+BEGIN_DATADESC( CWeaponStunStick )
+	DEFINE_FIELD( CWeaponStunStick, m_bActive, FIELD_BOOLEAN ),
+END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST(CWeaponStunStick, DT_WeaponStunStick)
 END_SEND_TABLE()
@@ -68,6 +77,28 @@ IMPLEMENT_ACTTABLE(CWeaponStunStick);
 //-----------------------------------------------------------------------------
 CWeaponStunStick::CWeaponStunStick( void )
 {
+	m_bActive = false;
+}
+
+void CWeaponStunStick::SetStunState( bool state )
+{
+	if ( m_bActive == state ) return;
+	m_bActive = state;
+	EmitSound( state ? "Weapon_StunStick.Activate" : "Weapon_StunStick.Deactivate" );
+}
+
+bool SetPoliceStunstickState( CBaseCombatWeapon *weapon, bool state )
+{
+	CWeaponStunStick *stick = dynamic_cast<CWeaponStunStick *>( weapon );
+	if ( !stick ) return false;
+	stick->SetStunState( state );
+	return true;
+}
+
+bool PoliceStunstickActive( CBaseCombatWeapon *weapon )
+{
+	CWeaponStunStick *stick = dynamic_cast<CWeaponStunStick *>( weapon );
+	return stick && stick->GetStunState();
 }
 
 //-----------------------------------------------------------------------------
