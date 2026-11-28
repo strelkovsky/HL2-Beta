@@ -91,6 +91,7 @@ BEGIN_DATADESC( CNPC_Citizen )
 //	DEFINE_FIELD( CNPC_Citizen, m_FollowBehavior, FIELD_EMBEDDED ),
 //	DEFINE_FIELD( CNPC_Citizen, m_StandoffBehavior, FIELD_EMBEDDED ),
 
+	DEFINE_OUTPUT( CNPC_Citizen, m_OnPlayerUse, "OnPlayerUse" ),
 	DEFINE_USEFUNC( CNPC_Citizen, Use ),
 
 END_DATADESC()
@@ -222,6 +223,7 @@ void CNPC_Citizen::Spawn( void )
 	m_iszCombatExpression = MAKE_STRING("scenes/Expressions/CitizenCombat.vcd");
 
 	NPCInit();
+	SetUse( &CNPC_Citizen::Use );
 
 	m_szFriends[0] = "npc_citizen";
 	m_szFriends[1] = "npc_barney";
@@ -1330,8 +1332,9 @@ bool CNPC_Citizen::TargetOrder( CBaseEntity *pTarget )
 
 void CNPC_Citizen::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	if ( pActivator->IsPlayer() )
+	if ( pActivator && pActivator->IsPlayer() )
 	{
+		m_OnPlayerUse.FireOutput( pActivator, pCaller );
 		SetCondition( COND_CIT_PLAYERHEALREQUEST );
 	}
 }

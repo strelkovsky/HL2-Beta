@@ -21,7 +21,7 @@
 
 // Spawnflags.
 #define	SF_CITIZEN_MEDIC			1024	//1024
-#define SF_CITIZEN_RANDOM_HEAD		4096
+#define SF_CITIZEN_RANDOM_HEAD		(1 << 18)
 #define SF_CITIZEN_FOLLOW			65536	//follow the player as soon as I spawn.
 
 #define CITIZEN_AE_HEAL 1
@@ -161,6 +161,8 @@ public:
 	};
 
 	
+	COutputEvent m_OnPlayerUse;
+
 	CAI_ActBusyBehavior m_ActBusyBehavior;
 	CAI_AssaultBehavior		m_AssaultBehavior;
 	CAI_FollowBehavior		m_FollowBehavior;
