@@ -783,6 +783,16 @@ bool C_BaseAnimating::GetAttachment( int number, Vector &origin, QAngle &angles 
 //			Attachments begin as matrices!!
 bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		matrix3x4_t local;
+		Studio44Layer layers[8];
+		const int layerCount = GetStudio44Layers( layers, ARRAYSIZE( layers ) );
+		if ( !g_pClientMdl44ModelInfo->AttachmentTransform( GetModel(), number - 1, gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) )
+			return false;
+		ConcatTransforms( EntityToWorldTransform(), local, matrix );
+		return true;
+	}
 	if ( number < 1 || number > m_Attachments.Count() )
 	{
 		return false;
@@ -2032,6 +2042,9 @@ void C_BaseAnimating::AddEntity( void )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupAttachment( const char *pAttachmentName )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+		return g_pClientMdl44ModelInfo->FindAttachment( GetModel(), pAttachmentName ) + 1;
+
 	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{

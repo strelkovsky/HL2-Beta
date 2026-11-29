@@ -142,6 +142,8 @@ public:
 	COutputEvent		m_pOutputAnimBegun;
 	COutputEvent		m_pOutputAnimOver;
 
+	bool				m_bStartDisabled;
+
 	// Random animations
 	bool				m_bRandomAnimator;
 	float				m_flNextRandAnim;

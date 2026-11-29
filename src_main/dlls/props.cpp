@@ -751,6 +751,7 @@ LINK_ENTITY_TO_CLASS( prop_dynamic_override, CDynamicProp );
 BEGIN_DATADESC( CDynamicProp )
 
 	// Fields
+	DEFINE_KEYFIELD( CDynamicProp, m_bStartDisabled, FIELD_BOOLEAN, "StartDisabled" ),
 	DEFINE_KEYFIELD( CDynamicProp, m_bRandomAnimator, FIELD_BOOLEAN, "RandomAnimation"),	
 	DEFINE_FIELD(	 CDynamicProp, m_flNextRandAnim, FIELD_TIME ),
 	DEFINE_KEYFIELD( CDynamicProp, m_flMinRandAnimTime, FIELD_FLOAT, "MinAnimTime"),
@@ -776,6 +777,7 @@ END_SEND_TABLE()
 
 CDynamicProp::CDynamicProp()
 {
+	m_bStartDisabled = false;
 	UseClientSideAnimation();
 }
 
@@ -795,6 +797,8 @@ void CDynamicProp::Spawn( )
 
 	if ( IsMarkedForDeletion() )
 		return;
+	if ( m_bStartDisabled )
+		m_fEffects |= EF_NODRAW;
 
 	// Preserve derived classnames (especially prop_door_rotating) for save/restore.
 	if ( FClassnameIs( this, "dynamic_prop" ) || FClassnameIs( this, "prop_dynamic_override" ) )
@@ -2383,15 +2387,26 @@ void CPropDoorRotating::Spawn()
 		m_flDistance = 90;
 	}
 
-	// Calculate our orientation when we are fully open.
-	m_angRotationOpen.x = m_angRotationClosed.x + (vecMoveDir.x * m_flDistance);
-	m_angRotationOpen.y = m_angRotationClosed.y + (vecMoveDir.y * m_flDistance);
-	m_angRotationOpen.z = m_angRotationClosed.z + (vecMoveDir.z * m_flDistance);
+	// SE2007 opens forward away from the hinge side.
+	m_flDistance = fabs(m_flDistance);
+	m_angRotationOpen.x = m_angRotationClosed.x - (vecMoveDir.x * m_flDistance);
+	m_angRotationOpen.y = m_angRotationClosed.y - (vecMoveDir.y * m_flDistance);
+	m_angRotationOpen.z = m_angRotationClosed.z - (vecMoveDir.z * m_flDistance);
 
 	SetLocalAngularVelocity(QAngle(0, 100, 0));
 
-	// Call this last! It relies on stuff we calculated above.
 	BaseClass::Spawn();
+
+	// Match SE2007's hinge test: left-hinged models open in the opposite
+	// direction. Bounds are available only after the model is spawned.
+	Vector mins, maxs, right;
+	WorldSpaceAABB(&mins, &maxs);
+	mins -= GetAbsOrigin(); maxs -= GetAbsOrigin();
+	mins.z = maxs.z = 0;
+	AngleVectors(GetAbsAngles(), NULL, &right, NULL);
+	const Vector &farPoint = mins.LengthSqr() > maxs.LengthSqr() ? mins : maxs;
+	if ( DotProduct(farPoint, right) > 0 )
+		m_angRotationOpen = m_angRotationClosed + (m_angRotationClosed - m_angRotationOpen);
 }
 
 
@@ -2643,6 +2658,12 @@ public:
   if ( m_bDone || gpGlobals->curtime<m_flCheckAt || !UTIL_PlayerByIndex(1) ) return;
   m_bDone=true;
   if ( Q_stricmp(STRING(gpGlobals->mapname),"d1_trainstation_01") ) return;
+  // Saves made before StartDisabled was supported contain the hand mask visible.
+  if ( !gEntList.FindEntityByName(NULL,"barney",NULL) )
+  {
+   CBaseEntity *hand = gEntList.FindEntityByName(NULL,"helmetFaceplate_hand",NULL);
+   if ( hand ) hand->m_fEffects |= EF_NODRAW;
+  }
   RepairDoor("barney_door_1");
   RepairDoor("barney_door_2");
   RepairDoor("introom_door_1");

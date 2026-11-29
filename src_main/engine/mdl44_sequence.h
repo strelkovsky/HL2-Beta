@@ -1,5 +1,5 @@
 // Validated MDL 44 local sequence and included-model metadata.
-// Sequence blending and event playback are intentionally separate.
+// Sequence blending and event playback consume this shared metadata.
 #ifndef ENGINE_MDL44_SEQUENCE_H
 #define ENGINE_MDL44_SEQUENCE_H
 #include "mdl44_animation.h"
@@ -14,6 +14,7 @@ namespace Mdl44Sequence
         float start, peak, tail, end;
         bool validTiming;
     };
+    struct Event { float cycle; int32_t event, type; std::string options; };
     struct Sequence
     {
         std::string label, activity;
@@ -21,6 +22,7 @@ namespace Mdl44Sequence
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
+        std::vector<Event> events;
     };
     struct Include { std::string label, name; };
     struct Data { std::vector<Sequence> sequences; std::vector<Include> includes; };
@@ -63,6 +65,19 @@ namespace Mdl44Sequence
                 const int16_t anim=Mdl44Animation::ReadI16(p,blendStart+size_t(j)*2);
                 if (anim<0 || static_cast<size_t>(anim)>=animCount) return false;
                 seq.animations.push_back(static_cast<unsigned int>(anim));
+            }
+            const int32_t eventCount=ReadI32(p,at+24), eventOffset=ReadI32(p,at+28);
+            if (eventCount<0 || eventOffset<0 || static_cast<size_t>(eventOffset)>length-at) return false;
+            const size_t eventStart=at+static_cast<size_t>(eventOffset);
+            if (static_cast<size_t>(eventCount)>(length-eventStart)/80) return false;
+            for(int32_t j=0;j<eventCount;++j)
+            {
+                const size_t pos=eventStart+static_cast<size_t>(j)*80; Event e;
+                std::memcpy(&e.cycle,p+pos,4); e.event=ReadI32(p,pos+4); e.type=ReadI32(p,pos+8);
+                const char *options=reinterpret_cast<const char *>(p+pos+12);
+                const char *end=static_cast<const char *>(std::memchr(options,0,64));
+                if (!std::isfinite(e.cycle) || !end) return false;
+                e.options.assign(options,end); seq.events.push_back(e);
             }
             const int32_t layerCount=ReadI32(p,at+148), layerOffset=ReadI32(p,at+152);
             const int32_t weightOffset=ReadI32(p,at+156);

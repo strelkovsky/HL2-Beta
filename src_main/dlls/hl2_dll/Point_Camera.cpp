@@ -57,29 +57,15 @@ void CPointCamera::Spawn( void )
 //-----------------------------------------------------------------------------
 bool CPointCamera::ShouldTransmit( const edict_t *recipient, const void *pvs, int clientArea )
 {
-	// If the mapmaker's told the camera it's off, it enforces inactive state
-	if ( !m_bIsOn )
+	// An active monitor camera may be in a completely different area from
+	// the player. Like SE2007, transmit it regardless of area connectivity.
+	const bool active = m_bIsOn && m_bActive;
+	if ( m_bLastActive != active )
 	{
-		m_bActive = false;
+		m_bLastActive = active;
+		return true; // also send the transition to inactive
 	}
-
-	if ( m_bLastActive != m_bActive )
-	{
-		m_bLastActive = m_bActive.Get();
-		return true;
-	}
-	
-	if ( !engine->CheckAreasConnected( clientArea, pev->areanum) )
-	{	
-		// doors can legally straddle two areas, so
-		// we may need to check another one
-		if ( !pev->areanum2 || !engine->CheckAreasConnected( clientArea, pev->areanum2 ) )
-		{
-			return false;		// blocked by a door
-		}
-	}
-
-	return IsInPVS( recipient, pvs );
+	return active;
 }
 
 //-----------------------------------------------------------------------------
@@ -87,7 +73,7 @@ bool CPointCamera::ShouldTransmit( const edict_t *recipient, const void *pvs, in
 //-----------------------------------------------------------------------------
 void CPointCamera::SetActive( bool bActive )
 {
-	m_bActive = bActive;
+	m_bActive = bActive && m_bIsOn;
 }
 
 //-----------------------------------------------------------------------------
@@ -192,6 +178,7 @@ void CPointCamera::InputSetOn( inputdata_t &inputdata )
 void CPointCamera::InputSetOff( inputdata_t &inputdata )
 {
 	m_bIsOn = false;
+	SetActive( false );
 }
 
 BEGIN_DATADESC( CPointCamera )

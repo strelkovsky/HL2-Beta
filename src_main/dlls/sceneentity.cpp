@@ -1031,9 +1031,9 @@ void CSceneEntity::DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBa
 	{
 		if (actor2)
 		{
-			// A face event may overlap a scene move. Replacing the schedule
-			// or target here cancels that move; SE2007 blends facing with it.
-			if ( npc->IsCurSchedule(SCHED_SCENE_WALK) || npc->GetNavigator()->IsGoalActive() )
+			// Facing must not interrupt a scene move or a scripted sequence.
+			// SE2007 blends the facing event instead of replacing their schedule.
+			if ( npc->m_hCine || npc->m_NPCState == NPC_STATE_SCRIPT || npc->IsCurSchedule(SCHED_SCENE_WALK) || npc->GetNavigator()->IsGoalActive() )
 				return;
 			npc->SetTarget(actor2);
 			npc->SetSchedule( SCHED_SCENE_FACE_TARGET );

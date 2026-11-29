@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo009"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo011"
 class IMdl44ModelInfo
 {
 public:
@@ -25,10 +25,12 @@ public:
     virtual bool SequenceUsesPoseParameter(const model_t *model, int sequence, int parameter) const = 0;
     virtual bool SequenceInfoForPose(const model_t *model, int sequence, const float *pose, unsigned int count, int &flags, float &duration) const = 0;
     virtual bool SequenceMovement(const model_t *model, int sequence, const float *pose, unsigned int count, float from, float to, float *delta, float &yaw) const = 0;
+    virtual int SequenceEventCount(const model_t *model, int sequence) const = 0;
+    virtual bool SequenceEvent(const model_t *model, int sequence, int index, float &cycle, int &event, int &type, const char *&options) const = 0;
     virtual int FlexControllerCount(const model_t *model) const = 0;
     virtual bool FlexController(const model_t *model, int index, const char *&name, const char *&type, float &minimum, float &maximum) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;
     // Model-space attachment transform with the supported base pose and overlays.
-    virtual bool AttachmentTransform(const model_t *model, int attachment, float time, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;
+    virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;
 };
 #endif

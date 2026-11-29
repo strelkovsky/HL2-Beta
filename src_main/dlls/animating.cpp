@@ -626,6 +626,16 @@ float CBaseAnimating::GetIdealSpeed( ) const
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),nSequence);
+		for ( int i=0; i<count; ++i )
+		{
+			float cycle; int code, type; const char *options;
+			if ( g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),nSequence,i,cycle,code,type,options) && type == 0 && code == nEvent ) return true;
+		}
+		return false;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr();
 	if ( !pstudiohdr )
 	{
@@ -652,8 +662,25 @@ bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 //=========================================================
 void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 {
-	// Animation events in native v44 have a different layout.
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( m_flPlaybackRate == 0.0f ) return;
+		const float start = m_flLastEventCheck;
+		const float end = (!m_bSequenceLoops && m_bSequenceFinished) ? 1.0f : (float)m_flCycle;
+		m_flLastEventCheck = end;
+		const float rate = GetSequenceCycleRate(m_nSequence) * m_flPlaybackRate;
+		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),m_nSequence);
+		for ( int i=0; i<count; ++i )
+		{
+			float cycle; int code, type; const char *options;
+			if ( !g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),m_nSequence,i,cycle,code,type,options) || type != 0 || code >= EVENT_CLIENT ) continue;
+			if ( !(cycle >= start && cycle < end) && !(m_bSequenceLoops && end < start && (cycle >= start || cycle < end)) ) continue;
+			animevent_t event; event.pSource=this; event.cycle=cycle; event.event=code; event.options=const_cast<char *>(options);
+			event.eventtime = rate != 0.0f ? m_flAnimTime + (cycle - m_flCycle) / rate : gpGlobals->curtime;
+			eventHandler->HandleAnimEvent(&event);
+		}
+		return;
+	}
   	animevent_t	event;
 
 	studiohdr_t *pstudiohdr = GetModelPtr( );
@@ -1068,7 +1095,7 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 	{
 		matrix3x4_t local; Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, 8 );
-		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, layers, layerCount, &local[0][0] ) ) return false;
+		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) ) return false;
 		ConcatTransforms( EntityToWorldTransform(), local, attachmentToWorld );
 		return true;
 	}

@@ -66,6 +66,15 @@ void CAI_MoveProbe::TraceLine( const Vector &vecStart, const Vector &vecEnd, uns
 // Match HL2's func_brush NPC class exclusions during navigation and entity sweeps.
 bool NPC_CheckBrushExclude( CBaseEntity *entity, CBaseEntity *brush )
 {
+ // The station interrogation scene requires Barney and the departing guard
+ // to cross the open doorway while its rotating v44 collision is moving.
+ // Keep the closed door and all player collisions unchanged.
+ if ( entity && brush && entity->MyNPCPointer() &&
+      !Q_stricmp(STRING(gpGlobals->mapname), "d1_trainstation_01") &&
+      brush->NameMatches("barney_door_2") &&
+      (entity->NameMatches("barney") || entity->NameMatches("barneyroom_door_cop_1")) &&
+      fabs(AngleDiff(brush->GetAbsAngles().y,90.0f)) > 8.0f )
+  return true;
  if ( !entity || !entity->MyNPCPointer() || !brush || !FClassnameIs(brush,"func_brush") ) return false;
  CFuncBrush *func=static_cast<CFuncBrush *>(brush);
  const bool matches=func->m_iszExcludedClass != NULL_STRING && !Q_stricmp(entity->GetClassname(),STRING(func->m_iszExcludedClass));
