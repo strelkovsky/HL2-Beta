@@ -1858,7 +1858,7 @@ void CBasePropDoor::RegisterPrivateActivities(void)
 void CBasePropDoor::Activate(void)
 {
 	BaseClass::Activate();
-	UpdateAreaPortals(IsDoorOpen());
+	UpdateAreaPortals(IsDoorOpen() || IsDoorAjar());
 }
 
 
@@ -1909,7 +1909,7 @@ void CBasePropDoor::Use(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE 
 {
 	m_hActivator = pActivator;
 
-	if (IsDoorClosed() || (IsDoorOpen() && HasSpawnFlags(SF_DOOR_USE_CLOSES)))
+	if (IsDoorClosed() || IsDoorAjar() || (IsDoorOpen() && HasSpawnFlags(SF_DOOR_USE_CLOSES)))
 	{
 		// Ready to be opened or closed.
 		if (m_bLocked)
@@ -1986,7 +1986,7 @@ void CBasePropDoor::InputOpen(inputdata_t &inputdata)
 //-----------------------------------------------------------------------------
 void CBasePropDoor::InputToggle(inputdata_t &inputdata)
 {
-	if (IsDoorClosed())
+	if (IsDoorClosed() || IsDoorAjar())
 	{	
 		// I'm locked, can't open
 		if (m_bLocked)
@@ -2061,7 +2061,7 @@ void CBasePropDoor::DoorOpen()
 	UpdateAreaPortals(true);
 
 	// It could be going-down, if blocked.
-	ASSERT(IsDoorClosed() || IsDoorClosing());
+	ASSERT(IsDoorClosed() || IsDoorClosing() || IsDoorAjar());
 
 	// Emit door moving and stop sounds on CHAN_STATIC so that the multicast doesn't
 	// filter them out and leave a client stuck with looping door sounds!
@@ -2132,7 +2132,7 @@ void CBasePropDoor::DoorClose(void)
 		EmitSound(filter, entindex(), CHAN_STATIC, (char *)STRING(m_SoundMoving), 1, ATTN_NORM);
 	}
 	
-	ASSERT(IsDoorOpen() || IsDoorOpening());
+	ASSERT(IsDoorOpen() || IsDoorOpening() || IsDoorAjar());
 	m_eDoorState = DOOR_STATE_CLOSING;
 
 	SetMoveDone(&CBasePropDoor::DoorClosed);
@@ -2314,7 +2314,7 @@ bool CBasePropDoor::NPCOpenDoor(CAI_BaseNPC *pNPC)
 {
 	// dvs: TODO: use activator filter here
 	// dvs: TODO: outboard entity containing rules for whether door is operable?
-	if (IsDoorClosed())
+	if (IsDoorClosed() || IsDoorAjar())
 	{
 		// Remember who is opening us so we can notify them.
 		m_hOpeningNPC = pNPC;
@@ -2349,6 +2349,8 @@ private:
 
 	Vector m_vecAxis;				// The axis of rotation.
 	float m_flDistance;				// How many degrees we rotate between open and closed.
+	int m_iSpawnPosition;
+	QAngle m_angRotationAjar;
 	QAngle m_angRotationClosed;		// Our angles when we are fully closed.
 	QAngle m_angRotationOpen;		// Our angles when we are fully open.
 
@@ -2358,6 +2360,8 @@ private:
 
 
 BEGIN_DATADESC(CPropDoorRotating)
+	DEFINE_KEYFIELD(CPropDoorRotating, m_iSpawnPosition, FIELD_INTEGER, "spawnpos"),
+	DEFINE_KEYFIELD(CPropDoorRotating, m_angRotationAjar, FIELD_VECTOR, "ajarangles"),
 	DEFINE_KEYFIELD(CPropDoorRotating, m_vecAxis, FIELD_VECTOR, "axis"),
 	DEFINE_KEYFIELD(CPropDoorRotating, m_flDistance, FIELD_FLOAT, "distance"),
 	DEFINE_FIELD( CPropDoorRotating, m_angRotationClosed, FIELD_VECTOR ),
@@ -2409,6 +2413,24 @@ void CPropDoorRotating::Spawn()
 	const Vector &farPoint = mins.LengthSqr() > maxs.LengthSqr() ? mins : maxs;
 	if ( DotProduct(farPoint, right) > 0 )
 		m_angRotationOpen = m_angRotationClosed + (m_angRotationClosed - m_angRotationOpen);
+
+	// Release maps select closed, forward, backward, or ajar at spawn.
+	// The legacy start-open flag takes precedence, as in SE2007.
+	if (!HasSpawnFlags(SF_DOOR_START_OPEN))
+	{
+		if (m_iSpawnPosition == 1) SetDoorOpen();
+		else if (m_iSpawnPosition == 2)
+		{
+			SetLocalAngles(m_angRotationClosed + (m_angRotationClosed - m_angRotationOpen));
+			m_eDoorState = DOOR_STATE_OPEN;
+		}
+		else if (m_iSpawnPosition == 3)
+		{
+			SetLocalAngles(m_angRotationAjar);
+			m_eDoorState = DOOR_STATE_AJAR;
+		}
+		if (m_iSpawnPosition != 0) Relink();
+	}
 }
 
 

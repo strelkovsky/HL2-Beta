@@ -51,12 +51,14 @@ protected:
 		DOOR_STATE_OPENING,
 		DOOR_STATE_OPEN,
 		DOOR_STATE_CLOSING,
+		DOOR_STATE_AJAR,
 	};
 
 	inline bool IsDoorOpen() { return m_eDoorState == DOOR_STATE_OPEN; }
 	inline bool IsDoorOpening() { return m_eDoorState == DOOR_STATE_OPENING; }
 	inline bool IsDoorClosed() { return m_eDoorState == DOOR_STATE_CLOSED; }
 	inline bool IsDoorClosing() { return m_eDoorState == DOOR_STATE_CLOSING; }
+	inline bool IsDoorAjar() { return m_eDoorState == DOOR_STATE_AJAR; }
 
 	inline bool WillAutoReturn() { return m_flAutoReturnDelay != -1; }
 
