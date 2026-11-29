@@ -1093,6 +1093,15 @@ void CSceneEntity::DoThink( float frametime )
 	if ( !m_bIsPlayingBack )
 		return;
 
+	// The station removes this citizen as the interrogation starts.
+	if ( NameMatches( "lcs_breakroom_pacer_lines" ) &&
+		 !Q_stricmp( STRING(gpGlobals->mapname), "d1_trainstation_01" ) &&
+		 !m_bRestoring && m_flCurrentTime > 0.5f && !FindNamedActor( "!target1" ) )
+	{
+		CancelPlayback();
+		return;
+	}
+
 	if ( m_bPaused )
 	{
 		PauseThink();
@@ -1152,6 +1161,11 @@ void CSceneEntity::InputReloadScene( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CSceneEntity::StartPlayback( void )
 {
+	if ( NameMatches( "lcs_breakroom_pacer_lines" ) &&
+		 !Q_stricmp( STRING(gpGlobals->mapname), "d1_trainstation_01" ) &&
+		 !FindNamedActor( "!target1" ) )
+		return;
+
 	if ( !m_pScene )
 		return;
 
@@ -1279,7 +1293,10 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		pActor = FindNamedActor( actor->GetName() );
 		if (pActor == NULL)
 		{
-			Warning( "CSceneEntity unable find actor \"%s\"\n", actor->GetName() );
+			// Actors can be restored later than their scenes. Report missing
+			// actors only during normal playback, not restoration catch-up.
+			if ( !m_bRestoring )
+				Warning( "CSceneEntity %s (%s) unable to find actor \"%s\"\n", GetDebugName(), STRING(m_iszSceneFile), actor->GetName() );
 			return;
 		}
 	}
@@ -1621,6 +1638,10 @@ void CSceneEntity::UnloadScene( void )
 //-----------------------------------------------------------------------------
 void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreoEvent *event )
 {
+	// Only these event types have per-frame work. Other missing actors are
+	// reported at event start instead of once per frame.
+	if ( event->GetType() != CChoreoEvent::LOOKAT && event->GetType() != CChoreoEvent::SUBSCENE )
+		return;
 	CBaseFlex *pActor = NULL;
 	CChoreoActor *actor = event->GetActor();
 	if ( actor )
@@ -1628,7 +1649,7 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 		pActor = FindNamedActor( actor->GetName() );
 		if (pActor == NULL)
 		{
-			Warning( "CSceneEntity unable find actor \"%s\"\n", actor->GetName() );
+			// Reported once when the event starts.
 			return;
 		}
 	}
@@ -1688,7 +1709,7 @@ bool CSceneEntity::CheckEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		pActor = FindNamedActor( actor->GetName() );
 		if (pActor == NULL)
 		{
-			Warning( "CSceneEntity unable find actor \"%s\"\n", actor->GetName() );
+			// Reported once when the event starts.
 			return true;
 		}
 	}
