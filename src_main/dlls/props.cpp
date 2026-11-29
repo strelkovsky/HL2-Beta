@@ -2678,11 +2678,9 @@ class CStationDoorSaveRepair : public CAutoGameSystem
   if ( !old || !FClassnameIs(old,"prop_dynamic") || dynamic_cast<CBasePropDoor *>(old) ) return;
   RepairDoorEntity(old,FindDoorMapData(name),name);
  }
- static void RepairExitDoor()
+ static void RepairMapDoor( const Vector &origin, const char *name )
  {
-  // Early builds saved this unnamed release door as a prop_dynamic. Restrict
-  // recovery to its original model and position on d1_trainstation_01.
-  const Vector origin(-3127,-136,-10);
+  // Recover a specific unnamed door from this map, not unrelated props.
   CBaseEntity *old = NULL;
   while ( (old = gEntList.FindEntityByClassname(old,"prop_dynamic")) != NULL )
   {
@@ -2705,7 +2703,7 @@ class CStationDoorSaveRepair : public CAutoGameSystem
          sscanf(position,"%f %f %f",&x,&y,&z)==3 &&
          (Vector(x,y,z)-origin).LengthSqr() < 1.0f )
     {
-     RepairDoorEntity(old,block,"station_exit");
+     RepairDoorEntity(old,block,name);
      return;
     }
     char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
@@ -2713,7 +2711,35 @@ class CStationDoorSaveRepair : public CAutoGameSystem
     data=entityData.CurrentBufferPosition();
     if ( !data || !(data=engine->COM_ParseFile(const_cast<char *>(data),token)) || token[0]!='}' ) break;
    }
-   Warning("Cannot recover station exit door: map data missing\n");
+   Warning("Cannot recover %s: map data missing\n",name);
+   return;
+  }
+ }
+ static void RepairTransitionDoor()
+ {
+  // The second map receives this door from trainstation_01, with its origin
+  // shifted by the landmark. Its source entity is not in the current BSP.
+  const Vector origin(-4343,-668.18f,118);
+  CBaseEntity *old = NULL;
+  while ( (old = gEntList.FindEntityByClassname(old,"prop_dynamic")) != NULL )
+  {
+   if ( (old->GetAbsOrigin()-origin).LengthSqr() > 4.0f ||
+        Q_stricmp(STRING(old->GetModelName()),"models/props_c17/door01_left.mdl") ) continue;
+   static const char mapData[] =
+    "\"origin\" \"-4343 -668.18 118\" "
+    "\"ajarangles\" \"0 0 0\" "
+    "\"soundopen\" \"Doors.FullOpen3\" "
+    "\"skin\" \"7\" "
+    "\"soundmove\" \"doors/func_door_rotating/default_move.wav\" "
+    "\"soundclose\" \"Doors.FullClose3\" "
+    "\"disableshadows\" \"1\" "
+    "\"angles\" \"0 270 0\" "
+    "\"model\" \"models/props_c17/door01_left.mdl\" "
+    "\"axis\" \"-4343.01 -668.18 118, -4343.01 -668.18 118\" "
+    "\"spawnflags\" \"8192\" \"returndelay\" \"-1\" "
+    "\"speed\" \"100\" \"distance\" \"90\" \"hardware\" \"1\" "
+    "\"classname\" \"prop_door_rotating\" }";
+   RepairDoorEntity(old,mapData,"station_transition");
    return;
   }
  }
@@ -2757,6 +2783,11 @@ public:
  {
   if ( m_bDone || gpGlobals->curtime<m_flCheckAt || !UTIL_PlayerByIndex(1) ) return;
   m_bDone=true;
+  if ( !Q_stricmp(STRING(gpGlobals->mapname),"d1_trainstation_02") )
+  {
+   RepairTransitionDoor();
+   return;
+  }
   if ( Q_stricmp(STRING(gpGlobals->mapname),"d1_trainstation_01") ) return;
   // Saves made before StartDisabled was supported contain the hand mask visible.
   if ( !gEntList.FindEntityByName(NULL,"barney",NULL) )
@@ -2769,7 +2800,8 @@ public:
   RepairDoor("barney_door_2");
   RepairDoor("introom_door_1");
   RepairDoor("storage_room_door");
-  RepairExitDoor();
+  RepairMapDoor(Vector(-3127,-136,-10),"station_exit");
+  RepairMapDoor(Vector(-3191,-668.18f,118),"station_transition");
  }
 };
 static CStationDoorSaveRepair g_StationDoorSaveRepair;
