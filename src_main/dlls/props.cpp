@@ -2649,11 +2649,8 @@ class CStationDoorSaveRepair : public CAutoGameSystem
   }
   return NULL;
  }
- static void RepairDoor( const char *name )
+ static void RepairDoorEntity( CBaseEntity *old, const char *mapData, const char *name )
  {
-  CBaseEntity *old = gEntList.FindEntityByName(NULL,name,NULL);
-  if ( !old || !FClassnameIs(old,"prop_dynamic") || dynamic_cast<CBasePropDoor *>(old) ) return;
-  const char *mapData = FindDoorMapData(name);
   if ( !mapData ) { Warning("Cannot recover saved door %s: map data missing\n",name); return; }
   CBaseEntity *replacement=NULL;
   MapEntity_ParseEntity(replacement,mapData,NULL);
@@ -2674,6 +2671,51 @@ class CStationDoorSaveRepair : public CAutoGameSystem
   for ( int i=0; i<children.Count(); ++i )
    if ( children[i] ) { children[i]->SetParent(replacement); children[i]->SetAbsOrigin(childOrigins[i]); children[i]->SetAbsAngles(childAngles[i]); }
   DevMsg(1,"Recovered rotating door from saved game: %s\n",name);
+ }
+ static void RepairDoor( const char *name )
+ {
+  CBaseEntity *old = gEntList.FindEntityByName(NULL,name,NULL);
+  if ( !old || !FClassnameIs(old,"prop_dynamic") || dynamic_cast<CBasePropDoor *>(old) ) return;
+  RepairDoorEntity(old,FindDoorMapData(name),name);
+ }
+ static void RepairExitDoor()
+ {
+  // Early builds saved this unnamed release door as a prop_dynamic. Restrict
+  // recovery to its original model and position on d1_trainstation_01.
+  const Vector origin(-3127,-136,-10);
+  CBaseEntity *old = NULL;
+  while ( (old = gEntList.FindEntityByClassname(old,"prop_dynamic")) != NULL )
+  {
+   if ( (old->GetAbsOrigin()-origin).LengthSqr() > 4.0f ||
+        Q_stricmp(STRING(old->GetModelName()),"models/props_c17/door01_left.mdl") ) continue;
+   const char *data = engine->GetMapEntitiesString();
+   char token[MAPKEY_MAXLENGTH];
+   while ( data && (data=engine->COM_ParseFile(const_cast<char *>(data),token)) != NULL )
+   {
+    if ( token[0] != '{' ) break;
+    const char *block = data;
+    CEntityMapData entityData(const_cast<char *>(block));
+    char classname[MAPKEY_MAXLENGTH]="", model[MAPKEY_MAXLENGTH]="", position[MAPKEY_MAXLENGTH]="";
+    entityData.ExtractValue("classname",classname);
+    entityData.ExtractValue("model",model);
+    entityData.ExtractValue("origin",position);
+    float x, y, z;
+    if ( !Q_stricmp(classname,"prop_door_rotating") &&
+         !Q_stricmp(model,"models/props_c17/door01_left.mdl") &&
+         sscanf(position,"%f %f %f",&x,&y,&z)==3 &&
+         (Vector(x,y,z)-origin).LengthSqr() < 1.0f )
+    {
+     RepairDoorEntity(old,block,"station_exit");
+     return;
+    }
+    char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+    for ( bool ok=entityData.GetFirstKey(key,value); ok; ok=entityData.GetNextKey(key,value) ) {}
+    data=entityData.CurrentBufferPosition();
+    if ( !data || !(data=engine->COM_ParseFile(const_cast<char *>(data),token)) || token[0]!='}' ) break;
+   }
+   Warning("Cannot recover station exit door: map data missing\n");
+   return;
+  }
  }
  static void RepairStorageCrates()
  {
@@ -2727,6 +2769,7 @@ public:
   RepairDoor("barney_door_2");
   RepairDoor("introom_door_1");
   RepairDoor("storage_room_door");
+  RepairExitDoor();
  }
 };
 static CStationDoorSaveRepair g_StationDoorSaveRepair;
