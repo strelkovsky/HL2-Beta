@@ -504,6 +504,9 @@ public:
 	void InputAlpha( inputdata_t &inputdata );
 	void InputColor( inputdata_t &inputdata );
 	void InputSetParent( inputdata_t &inputdata );
+	void InputSetParentAttachment( inputdata_t &inputdata );
+	void InputSetParentAttachmentMaintainOffset( inputdata_t &inputdata );
+	void SetParentAttachment( const char *attachment, bool maintainOffset );
 	void InputClearParent( inputdata_t &inputdata );
 	void InputSetTeam( inputdata_t &inputdata );
 	void InputUse( inputdata_t &inputdata );

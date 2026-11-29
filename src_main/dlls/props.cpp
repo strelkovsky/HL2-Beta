@@ -26,6 +26,8 @@
 #include "physics_impact_damage.h"
 #include "keyvalues.h"
 #include "filesystem.h"
+#include "mapentities.h"
+#include "entitymapdata.h"
 #include "igamesystem.h"
 
 const char *GetMassEquivalent(float flMass);
@@ -794,8 +796,9 @@ void CDynamicProp::Spawn( )
 	if ( IsMarkedForDeletion() )
 		return;
 
-	// Now condense all classnames to one
-	SetClassname("prop_dynamic");
+	// Preserve derived classnames (especially prop_door_rotating) for save/restore.
+	if ( FClassnameIs( this, "dynamic_prop" ) || FClassnameIs( this, "prop_dynamic_override" ) )
+		SetClassname("prop_dynamic");
 
 	AddFlag( FL_STATICPROP );
 	Relink();
@@ -2580,3 +2583,70 @@ public:
 
 LINK_ENTITY_TO_CLASS( prop_sphere, CPhysSphere );
 
+
+// Saves from older builds may contain rotating station doors serialized as
+// prop_dynamic. Recreate the affected doors from the original BSP entity data.
+class CStationDoorSaveRepair : public CAutoGameSystem
+{
+ bool m_bDone;
+ float m_flCheckAt;
+ static const char *FindDoorMapData( const char *name )
+ {
+  const char *data = engine->GetMapEntitiesString();
+  char token[MAPKEY_MAXLENGTH];
+  while ( data && (data = engine->COM_ParseFile(const_cast<char *>(data),token)) != NULL )
+  {
+   if ( token[0] != '{' ) break;
+   const char *block = data;
+   CEntityMapData entityData( const_cast<char *>(block) );
+   char classname[MAPKEY_MAXLENGTH] = "", targetname[MAPKEY_MAXLENGTH] = "";
+   entityData.ExtractValue("classname",classname);
+   entityData.ExtractValue("targetname",targetname);
+   if ( !Q_stricmp(classname,"prop_door_rotating") && !Q_stricmp(targetname,name) ) return block;
+   char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+   for ( bool ok=entityData.GetFirstKey(key,value); ok; ok=entityData.GetNextKey(key,value) ) {}
+   data = entityData.CurrentBufferPosition();
+   if ( !data || !(data=engine->COM_ParseFile(const_cast<char *>(data),token)) || token[0]!='}' ) break;
+  }
+  return NULL;
+ }
+ static void RepairDoor( const char *name )
+ {
+  CBaseEntity *old = gEntList.FindEntityByName(NULL,name,NULL);
+  if ( !old || !FClassnameIs(old,"prop_dynamic") || dynamic_cast<CBasePropDoor *>(old) ) return;
+  const char *mapData = FindDoorMapData(name);
+  if ( !mapData ) { Warning("Cannot recover saved door %s: map data missing\n",name); return; }
+  CBaseEntity *replacement=NULL;
+  MapEntity_ParseEntity(replacement,mapData,NULL);
+  if ( !replacement ) { Warning("Cannot recreate saved door %s\n",name); return; }
+  // This replaces an already restored entity; applying DispatchSpawn's global
+  // transition filter a second time can incorrectly discard the door.
+  replacement->Spawn();
+  if ( replacement->IsMarkedForDeletion() ) { Warning("Cannot spawn saved door %s\n",name); return; }
+  CUtlVector<EHANDLE> children;
+  CUtlVector<Vector> childOrigins;
+  CUtlVector<QAngle> childAngles;
+  for ( CBaseEntity *child=old->FirstMoveChild(); child; child=child->NextMovePeer() )
+  { children.AddToTail(child); childOrigins.AddToTail(child->GetAbsOrigin()); childAngles.AddToTail(child->GetAbsAngles()); }
+  for ( int i=0; i<children.Count(); ++i )
+   if ( children[i] ) { children[i]->SetParent((CBaseEntity *)NULL); children[i]->SetAbsOrigin(childOrigins[i]); children[i]->SetAbsAngles(childAngles[i]); }
+  UTIL_Remove(old);
+  replacement->Activate();
+  for ( int i=0; i<children.Count(); ++i )
+   if ( children[i] ) { children[i]->SetParent(replacement); children[i]->SetAbsOrigin(childOrigins[i]); children[i]->SetAbsAngles(childAngles[i]); }
+  DevMsg(1,"Recovered rotating door from saved game: %s\n",name);
+ }
+public:
+ void LevelInitPostEntity() { m_bDone=false; m_flCheckAt=gpGlobals->curtime+1.0f; }
+ void FrameUpdatePostEntityThink()
+ {
+  if ( m_bDone || gpGlobals->curtime<m_flCheckAt || !UTIL_PlayerByIndex(1) ) return;
+  m_bDone=true;
+  if ( Q_stricmp(STRING(gpGlobals->mapname),"d1_trainstation_01") ) return;
+  RepairDoor("barney_door_1");
+  RepairDoor("barney_door_2");
+  RepairDoor("introom_door_1");
+  RepairDoor("storage_room_door");
+ }
+};
+static CStationDoorSaveRepair g_StationDoorSaveRepair;

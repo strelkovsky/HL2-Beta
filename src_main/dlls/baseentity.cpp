@@ -1586,6 +1586,8 @@ BEGIN_DATADESC_NO_BASE( CBaseEntity )
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_INTEGER, "Alpha", InputAlpha ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_COLOR32, "Color", InputColor ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "SetParent", InputSetParent ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "SetParentAttachment", InputSetParentAttachment ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "SetParentAttachmentMaintainOffset", InputSetParentAttachmentMaintainOffset ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "ClearParent", InputClearParent ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "SetDamageFilter", InputSetDamageFilter ),
 
@@ -3226,7 +3228,42 @@ void CBaseEntity::InputKill( inputdata_t &inputdata )
 //------------------------------------------------------------------------------
 void CBaseEntity::InputSetParent( inputdata_t &inputdata )
 {
+	if ( m_iParentAttachment ) m_iParentAttachment = 0;
 	SetParent( inputdata.value.StringID(), inputdata.pActivator );
+}
+
+void CBaseEntity::SetParentAttachment( const char *attachment, bool maintainOffset )
+{
+	CBaseEntity *parent = m_pParent;
+	CBaseAnimating *animating = parent ? parent->GetBaseAnimating() : NULL;
+	if ( !animating )
+	{
+		Warning( "SetParentAttachment: %s has no animated parent\n", GetDebugName() );
+		return;
+	}
+	const int index = animating->LookupAttachment( attachment );
+	if ( index <= 0 || index > 255 )
+	{
+		Warning( "SetParentAttachment: %s has no attachment %s\n", parent->GetDebugName(), attachment );
+		return;
+	}
+	SetParent( parent, index );
+	SetMoveType( MOVETYPE_NONE );
+	if ( !maintainOffset )
+	{
+		SetLocalOrigin( vec3_origin );
+		SetLocalAngles( vec3_angle );
+	}
+}
+
+void CBaseEntity::InputSetParentAttachment( inputdata_t &inputdata )
+{
+	SetParentAttachment( inputdata.value.String(), false );
+}
+
+void CBaseEntity::InputSetParentAttachmentMaintainOffset( inputdata_t &inputdata )
+{
+	SetParentAttachment( inputdata.value.String(), true );
 }
 
 
