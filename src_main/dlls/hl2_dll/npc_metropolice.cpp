@@ -598,6 +598,12 @@ int CNPC_MetroPolice::SelectSchedule( void )
 
 		case NPC_STATE_COMBAT:
 			{
+				// A scene may remove the enemy before the AI state is updated.
+				if ( !GetEnemy() )
+				{
+					SetState( NPC_STATE_ALERT );
+					return BaseClass::SelectSchedule();
+				}
 				float flEnemyDist;
 
 				flEnemyDist = ( GetEnemy()->GetLocalOrigin() - GetLocalOrigin() ).Length();

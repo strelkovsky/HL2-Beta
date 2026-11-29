@@ -7886,13 +7886,19 @@ bool CAI_BaseNPC::IsCoverPosition( const Vector &vecThreat, const Vector &vecPos
 
 //=========================================================
 //=========================================================
-class CAI_Relationship : public CBaseEntity
+class CAI_Relationship : public CBaseEntity, public IEntityListener
 {
 	DECLARE_CLASS( CAI_Relationship, CBaseEntity );
 
 public:
-	CAI_Relationship() { m_iPreviousDisposition = -1; }
+	CAI_Relationship() { m_iPreviousDisposition = -1; m_bReciprocal = false; m_bStartActive = false; m_bActive = false; }
 	void Spawn();
+	void Activate();
+	void OnRestore();
+	void UpdateOnRemove();
+	void OnEntityCreated( CBaseEntity *entity );
+	void OnEntityDeleted( CBaseEntity *entity ) {}
+	void RefreshRelationships();
 	void ChangeRelationships( int disposition, bool fReverting );
 
 private:
@@ -7901,6 +7907,8 @@ private:
 	int			m_iDisposition;
 	int			m_iRank;
 	int			m_iPreviousDisposition;
+	bool			m_bReciprocal;
+	bool			m_bStartActive, m_bActive;
 
 public:
 	// Input functions
@@ -7917,6 +7925,10 @@ BEGIN_DATADESC( CAI_Relationship )
 	DEFINE_KEYFIELD( CAI_Relationship, m_iszTarget, FIELD_STRING, "target" ),
 	DEFINE_KEYFIELD( CAI_Relationship, m_iDisposition, FIELD_INTEGER, "disposition" ),
 	DEFINE_KEYFIELD( CAI_Relationship, m_iRank, FIELD_INTEGER, "rank" ),
+	DEFINE_KEYFIELD( CAI_Relationship, m_bReciprocal, FIELD_BOOLEAN, "Reciprocal" ),
+	DEFINE_KEYFIELD( CAI_Relationship, m_bStartActive, FIELD_BOOLEAN, "StartActive" ),
+	DEFINE_FIELD( CAI_Relationship, m_bActive, FIELD_BOOLEAN ),
+	DEFINE_THINKFUNC( CAI_Relationship, RefreshRelationships ),
 	DEFINE_FIELD( CAI_Relationship, m_iPreviousDisposition, FIELD_INTEGER ),
 
 
@@ -7931,10 +7943,55 @@ void CAI_Relationship::Spawn()
 {
 }
 
+void CAI_Relationship::Activate()
+{
+	BaseClass::Activate();
+	if ( m_bStartActive )
+	{
+		m_bStartActive = false;
+		inputdata_t input; InputApplyRelationship(input);
+	}
+}
+
+void CAI_Relationship::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( m_bActive ) gEntList.AddListenerEntity(this);
+}
+
+void CAI_Relationship::UpdateOnRemove()
+{
+	if ( m_bActive ) gEntList.RemoveListenerEntity(this);
+	BaseClass::UpdateOnRemove();
+}
+
+void CAI_Relationship::OnEntityCreated( CBaseEntity *entity )
+{
+	if ( m_bActive && (entity->MyNPCPointer() || entity->IsPlayer()) )
+	{
+		SetThink( &CAI_Relationship::RefreshRelationships );
+		SetNextThink( gpGlobals->curtime + 0.1f );
+	}
+}
+
+void CAI_Relationship::RefreshRelationships()
+{
+	SetThink(NULL);
+	if ( !m_bActive || m_iszSubject == NULL_STRING || m_iszTarget == NULL_STRING ) return;
+	if ( !gEntList.FindEntityByName(NULL,m_iszSubject,this) && !gEntList.FindEntityByClassname(NULL,STRING(m_iszSubject)) ) return;
+	if ( !gEntList.FindEntityByName(NULL,m_iszTarget,this) && !gEntList.FindEntityByClassname(NULL,STRING(m_iszTarget)) ) return;
+	ChangeRelationships( m_iDisposition, false );
+}
+
 //---------------------------------------------------------
 //---------------------------------------------------------
 void CAI_Relationship::InputApplyRelationship( inputdata_t &inputdata )
 {
+	// Saves predating Reciprocal did not retain this map key.
+	if ( !Q_stricmp(STRING(gpGlobals->mapname), "d1_trainstation_01") &&
+		( NameMatches("relation_barney_metropolice") || NameMatches("relation_barney_cameras") ) )
+		m_bReciprocal = true;
+	if ( !m_bActive ) { m_bActive = true; gEntList.AddListenerEntity(this); }
 	ChangeRelationships( m_iDisposition, false );
 }
 
@@ -7942,6 +7999,7 @@ void CAI_Relationship::InputApplyRelationship( inputdata_t &inputdata )
 //---------------------------------------------------------
 void CAI_Relationship::InputRevertRelationship( inputdata_t &inputdata )
 {
+	if ( m_bActive ) { m_bActive = false; gEntList.RemoveListenerEntity(this); SetThink(NULL); }
 	ChangeRelationships( m_iPreviousDisposition, true );
 }
 
@@ -8060,6 +8118,14 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 			}
 
 			pSubject->AddClassRelationship( pTarget->Classify(), (Disposition_t)disposition, m_iRank );
+			if ( m_bReciprocal )
+			{
+				for ( int j=0; j<numTargets; ++j )
+				{
+					CAI_BaseNPC *reverse = pTargetList[j]->MyNPCPointer();
+					if ( reverse ) reverse->AddEntityRelationship( pSubject, (Disposition_t)disposition, m_iRank );
+				}
+			}
 		}
 	}
 	else
@@ -8088,6 +8154,7 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 					}
 
 					pSubject->AddEntityRelationship( pTarget, (Disposition_t)disposition, m_iRank );
+					if ( m_bReciprocal ) pTarget->AddEntityRelationship( pSubject, (Disposition_t)disposition, m_iRank );
 				}
 				else
 				{

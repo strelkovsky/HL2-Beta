@@ -22,6 +22,7 @@
 #include "engine/IEngineSound.h"
 #include "ai_navigator.h"
 #include "saverestore_utlvector.h"
+#include "igamesystem.h"
 
 
 
@@ -1030,6 +1031,10 @@ void CSceneEntity::DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBa
 	{
 		if (actor2)
 		{
+			// A face event may overlap a scene move. Replacing the schedule
+			// or target here cancels that move; SE2007 blends facing with it.
+			if ( npc->IsCurSchedule(SCHED_SCENE_WALK) || npc->GetNavigator()->IsGoalActive() )
+				return;
 			npc->SetTarget(actor2);
 			npc->SetSchedule( SCHED_SCENE_FACE_TARGET );
 		}
@@ -1697,7 +1702,10 @@ bool CSceneEntity::CheckEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 			if (npc)
 			{
 				// check movement, check arrival
-				if (npc->GetNavigator()->IsGoalActive())
+				// The scene schedule can be set before its path task has run.
+				// Do not finish the move during that gap (see SE2007's
+				// CBaseFlex::CheckSceneEventCompletion).
+				if (npc->GetNavigator()->IsGoalActive() || npc->IsCurSchedule(SCHED_SCENE_WALK))
 				{
 					return false;
 				}
@@ -2377,3 +2385,37 @@ void CSceneManager::QueueRestoredSound( CBaseFlex *actor, char const *soundname,
 
 	m_QueuedSceneSounds.AddToTail( e );
 }
+
+// Recover saves made after the station's takeaway scene ended without its
+// citizen crossing the door trigger. The release map normally removes this
+// player clip through that trigger before starting Barney's scene.
+class CStationTakeawayRecovery : public CAutoGameSystem
+{
+ float m_flNextCheck;
+ bool m_bDone;
+ static bool HasTriggerModel( const char *model )
+ {
+  CBaseEntity *entity = NULL;
+  while ( (entity = gEntList.FindEntityByClassname(entity,"trigger_once")) != NULL )
+   if ( entity->GetModelName() != NULL_STRING && !Q_stricmp(STRING(entity->GetModelName()),model) ) return true;
+  return false;
+ }
+public:
+ void LevelInitPostEntity() { m_flNextCheck = gpGlobals->curtime + 5.0f; m_bDone = false; }
+ void FrameUpdatePostEntityThink()
+ {
+  if ( m_bDone || gpGlobals->curtime < m_flNextCheck || Q_stricmp(STRING(gpGlobals->mapname),"d1_trainstation_01") ) return;
+  m_flNextCheck = gpGlobals->curtime + 1.0f;
+  if ( !UTIL_PlayerByIndex(1) || !HasTriggerModel("*49") || !HasTriggerModel("*55") || HasTriggerModel("*54") ) return;
+  CBaseEntity *clip = gEntList.FindEntityByName(NULL,"cage_playerclip",NULL);
+  CSceneEntity *scene = dynamic_cast<CSceneEntity *>(gEntList.FindEntityByName(NULL,"customs_takeaway_vcd",NULL));
+  if ( !clip || !clip->IsSolid() || !scene || scene->m_bIsPlayingBack ||
+       gEntList.FindEntityByName(NULL,"customs_takeaway_citizen",NULL) ||
+       !gEntList.FindEntityByName(NULL,"pen_camera_1",NULL) ) return;
+  variant_t empty;
+  clip->AcceptInput("Disable",NULL,NULL,empty,0);
+  m_bDone = true;
+  DevMsg(1,"Recovered the station checkpoint after the takeaway scene.\n");
+ }
+};
+static CStationTakeawayRecovery g_StationTakeawayRecovery;

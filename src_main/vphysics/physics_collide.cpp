@@ -660,6 +660,7 @@ CPhysCollide *CPhysicsCollision::ConvertPolysoupToCollide( CPhysPolysoup *pSoup 
 				pTri = pTri->get_next_tri();
 			}
 		}
+		pTri = pLedge->get_first_triangle();
 		for ( int j = 0; j < triangleCount; j++ )
 		{
 			pTri->set_material_index( materialIndex );
@@ -802,6 +803,66 @@ float CPhysicsCollision::CollideSurfaceArea( CPhysCollide *pCollide )
 }
 
 
+// Convert the triangle ledges of a serialized MOPP into an IVP polygon surface.
+// The MOPP bytecode is not required; ledges share a single point array.
+static CPhysCollide *ConvertMoppToPolygon( CPhysicsCollision &collision, const char *data, int size )
+{
+	if ( size < 48 ) return NULL;
+	char *copy = (char *)ivp_malloc_aligned( size, 32 );
+	memcpy( copy, data, size );
+	const IVP_Compact_Mopp *mopp = reinterpret_cast<const IVP_Compact_Mopp *>(copy);
+	const int64 first64 = (int64)mopp->offset_ledges + mopp->size_convex_hull;
+	const int tree = mopp->offset_ledgetree_root;
+	if ( mopp->dummy != IVP_COMPACT_MOPP_ID || first64 < 48 || first64 > size - 16 || tree < first64 || tree > size || (first64 & 15) )
+	{ ivp_free_aligned(copy); return NULL; }
+	const int first = (int)first64;
+	const IVP_Compact_Ledge *initial = reinterpret_cast<const IVP_Compact_Ledge *>(copy + first);
+	const ptrdiff_t pointStart = reinterpret_cast<const char *>(initial->get_point_array()) - copy;
+	if ( pointStart <= first || pointStart > tree || (pointStart & 15) )
+	{ ivp_free_aligned(copy); return NULL; }
+	CPhysPolysoup *soup = collision.PolysoupCreate();
+	bool valid = true;
+	int triangles = 0;
+	for ( int offset = first; offset < pointStart && valid; )
+	{
+		if ( pointStart - offset < 16 ) { valid = false; break; }
+		const IVP_Compact_Ledge *ledge = reinterpret_cast<const IVP_Compact_Ledge *>(copy + offset);
+		const int ledgeSize = ledge->get_size();
+		const int count = ledge->get_n_triangles();
+		const ptrdiff_t points = reinterpret_cast<const char *>(ledge->get_point_array()) - copy;
+		if ( ledgeSize < 32 || (ledgeSize & 15) || ledgeSize > pointStart - offset || count < 1 || count > (ledgeSize - 16) / 16 || points < pointStart || points > tree )
+		{ valid = false; break; }
+		const IVP_Compact_Triangle *tri = ledge->get_first_triangle();
+		int previous[3] = {-1,-1,-1};
+		for ( int t = 0; t < count; ++t, tri = tri->get_next_tri() )
+		{
+			int indices[3]; Vector verts[3];
+			for ( int k = 0; k < 3; ++k )
+			{
+				indices[k] = tri->get_edge(k)->get_start_point_index();
+				if ( indices[k] > (tree - points) / 16 - 1 ) { valid = false; break; }
+				ConvertPositionToHL( *tri->get_edge(k)->get_start_point(ledge), verts[k] );
+			}
+			if ( !valid ) break;
+			// Two-sided IVP triangles are stored as two opposite windings.
+			bool duplicate = t == 1;
+			for ( int k = 0; k < 3 && duplicate; ++k )
+				if ( indices[k] != previous[0] && indices[k] != previous[1] && indices[k] != previous[2] ) duplicate = false;
+			if ( !duplicate )
+			{
+				collision.PolysoupAddTriangle( soup, verts[0], verts[1], verts[2], tri->get_material_index() );
+				++triangles;
+			}
+			for ( int k = 0; k < 3; ++k ) previous[k] = indices[k];
+		}
+		offset += ledgeSize;
+	}
+	CPhysCollide *result = valid && triangles ? collision.ConvertPolysoupToCollide(soup) : NULL;
+	collision.PolysoupDestroy(soup);
+	ivp_free_aligned(copy);
+	return result;
+}
+
 // loads a set of solids into a vcollide_t
 void CPhysicsCollision::VCollideLoad( vcollide_t *pOutput, int solidCount, const char *pBuffer, int bufferSize )
 {
@@ -816,11 +877,23 @@ void CPhysicsCollision::VCollideLoad( vcollide_t *pOutput, int solidCount, const
 	for ( int i = 0; i < solidCount; i++ )
 	{
 		int size;
+		if ( position > bufferSize - (int)sizeof(int) ) Error( "Truncated collision data\n" );
 		memcpy( &size, pBuffer + position, sizeof(int) );
 		position += sizeof(int);
+		if ( size == INT_MIN || size > bufferSize - position ) Error( "Invalid collision size\n" );
 
-		pOutput->solids[i] = (CPhysCollide *)ivp_malloc_aligned( size, 32 );
-		memcpy( pOutput->solids[i], pBuffer + position, size );
+		if ( size < 0 )
+		{
+			size = -size;
+			if ( size > bufferSize - position ) Error( "Invalid MOPP collision size\n" );
+			pOutput->solids[i] = ConvertMoppToPolygon( *this, pBuffer + position, size );
+			if ( !pOutput->solids[i] ) Error( "Unable to convert MOPP collision surface\n" );
+		}
+		else
+		{
+			pOutput->solids[i] = (CPhysCollide *)ivp_malloc_aligned( size, 32 );
+			memcpy( pOutput->solids[i], pBuffer + position, size );
+		}
 		position += size;
 	}
 

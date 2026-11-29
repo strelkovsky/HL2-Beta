@@ -59,6 +59,9 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "mdl44_modelcache.h"
+#include "utlbuffer.h"
+
+bool ConvertVPhysicsModelData( const byte *data, int size, int solidCount, CUtlBuffer &converted );
 
 #include "tier0/memdbgon.h"
 
@@ -230,8 +233,6 @@ void Mod_UnloadStudioModel(model_t *mod)
 //=============================================================================
 vcollide_t *Mod_VCollide( model_t *pModel )
 {
-	// Its legacy fallback header has no native v44 collision data.
-	if ( Mdl44ModelCacheHas( pModel ) ) return NULL;
 	if ( pModel->type != mod_studio )
 	{
 		return NULL;
@@ -262,6 +263,7 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 	if ( !buf )
 		return NULL;
 
+	if ( fileSize < (int)sizeof(phyheader_t) ) return NULL;
 	phyheader_t header;
 	memcpy( &header, buf, sizeof(header) );
 	buf += sizeof(header);
@@ -271,7 +273,20 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 		return NULL;
 
 	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)buf, fileSize );
+	if ( Mdl44ModelCacheHas( pModel ) )
+	{
+		// Multi-solid PHY files need v44 ragdoll bone/constraint support.
+		if ( header.solidCount != 1 ) return NULL;
+		Studio44::studiohdr_t modelHeader;
+		if ( !Mdl44ModelCacheHeader( pModel, modelHeader ) || modelHeader.checksum != header.checkSum )
+		{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
+		CUtlBuffer converted( 0, fileSize );
+		if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )
+		{ Warning( "Invalid VPHY data in %s\n", fileName ); return NULL; }
+		physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)converted.Base(), converted.TellPut() );
+	}
+	else
+		physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)buf, fileSize );
 	
 	return pCollide;
 }

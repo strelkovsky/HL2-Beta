@@ -1327,7 +1327,8 @@ public:
 	virtual void ParseKeyValue( void *pData, const char *pKey, const char *pValue )
 	{
 		breakmodel_t *pModel = (breakmodel_t *)pData;
-		if ( !strcmp( pKey, "model" ) )
+		// Retail PHY break blocks can name ragdoll debris instead of a model.
+		if ( !strcmpi( pKey, "model" ) || !strcmpi( pKey, "ragdoll" ) )
 		{
 			char tmp[1024];
 			Q_strncpy( tmp, pValue, sizeof(pModel->modelName) );
@@ -1407,6 +1408,7 @@ static void BreakModelList( CUtlVector<breakmodel_t> &list, int modelindex, floa
 			int index = list.AddToTail();
 			breakmodel_t &breakModel = list[index];
 			pParse->ParseCustom( &breakModel, &breakParser );
+			if ( !breakModel.modelName[0] ) list.Remove(index);
 		}
 		else
 		{

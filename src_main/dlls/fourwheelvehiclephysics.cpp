@@ -250,7 +250,11 @@ bool CFourWheelVehiclePhysics::ParseVehicleScript( const char *pScriptName, soli
 	m_debugRadius = vehicle.axles[0].wheels.radius;
 	CalcWheelData( vehicle );
 
-	PhysModelParseSolid( solid, m_pOuter, m_pOuter->GetModelIndex() );
+	if ( !PhysModelParseSolid( solid, m_pOuter, m_pOuter->GetModelIndex() ) )
+	{
+		Warning( "Vehicle %s: no usable physics model for %s\n", m_pOuter->GetDebugName(), STRING(m_pOuter->GetModelName()) );
+		return false;
+	}
 	
 	// Allow the script to shift the center of mass
 	if ( vehicle.body.massCenterOverride != vec3_origin )
@@ -405,9 +409,16 @@ bool CFourWheelVehiclePhysics::Initialize( const char *pVehicleScript, unsigned 
 	m_flMaxSpeed = vehicle.engine.maxSpeed;
 
 	IPhysicsObject *pBody = m_pOuter->VPhysicsInitNormal( SOLID_VPHYSICS, 0, false, &solid );
+	if ( !pBody )
+	{
+		Warning( "Vehicle %s: failed to create physics body\n", m_pOuter->GetDebugName() );
+		UTIL_Remove(m_pOuter);
+		return false;
+	}
 	m_pVehicle = physenv->CreateVehicleController( pBody, vehicle, nVehicleType, physgametrace );
 	PhysSetGameFlags( pBody, FVPHYSICS_MULTIOBJECT_ENTITY );
 	m_wheelCount = m_pVehicle->GetWheelCount();
+	DevMsg( 1, "Vehicle physics initialized: %s model=%s wheels=%d\n", m_pOuter->GetDebugName(), STRING(m_pOuter->GetModelName()), m_wheelCount );
 	for ( int i = 0; i < m_wheelCount; i++ )
 	{
 		m_pWheels[i] = m_pVehicle->GetWheel( i );

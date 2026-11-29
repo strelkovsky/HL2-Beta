@@ -513,7 +513,6 @@ IPhysicsObject *PhysCreateWorld_Shared( CBaseEntity *pWorld, vcollide_t *pWorldC
 		{
 			solid.params = defaultParams;
 			pParse->ParseSolid( &solid, &g_SolidSetup );
-			// BSP 19 maps may temporarily omit unsupported trailing MOPP solids.
 			if ( solid.index < 0 || solid.index >= pWorldCollide->solidCount )
 				continue;
 			solid.params.enableCollisions = true;
