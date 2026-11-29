@@ -94,6 +94,12 @@ void HostState_NewGame( char const *pMapName )
 // load a new game as soon as possible
 void HostState_LoadGame( char const *pSaveFileName )
 {
+#ifndef SWDS
+	// A saved game is a playable map, even if it was loaded from a menu map.
+	// Clear this before State_Run starts the loading plaque and later hides UI.
+	extern ConVar map_background_active;
+	map_background_active.SetValue( 0 );
+#endif
 	strcpy( g_HostState.m_saveName, pSaveFileName );
 	g_HostState.SetNextState( HS_LOAD_GAME );
 }
