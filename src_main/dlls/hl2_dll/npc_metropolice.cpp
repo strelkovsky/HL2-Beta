@@ -423,6 +423,12 @@ Disposition_t CNPC_MetroPolice::IRelationType(CBaseEntity *pTarget)
 	//
 	if (pTarget->Classify() == CLASS_PLAYER)
 	{
+		// SE2007 treats a policing target as temporarily hostile even before
+		// Gordon becomes a criminal. Otherwise AI immediately loses the enemy
+		// selected by the policing behavior and cannot attack.
+		if ( m_PolicingBehavior.IsEnabled() && m_PolicingBehavior.TargetIsHostile() &&
+			 m_PolicingBehavior.GetGoalTarget() == pTarget )
+			return D_HT;
 		if (GlobalEntity_GetState("gordon_precriminal") == GLOBAL_ON)
 		{
 			return(D_NU);

@@ -493,6 +493,14 @@ void CPlayerPickupController::Use( CBaseEntity *pActivator, CBaseEntity *pCaller
 			QAngle angles;
 			VectorTransform( m_positionPlayerSpace, tmp, position );
 			angles = TransformAnglesToWorldSpace( m_anglesPlayerSpace, tmp );
+			// Keep a held object above the player's feet even when looking down
+			// at a small object; otherwise it is dragged along the floor.
+			IPhysicsObject *pPhysics = pAttached->VPhysicsGetObject();
+			if ( pPhysics )
+			{
+				Vector bottom = physcollision->CollideGetExtent( pPhysics->GetCollide(), vec3_origin, angles, Vector(0,0,-1) );
+				position.z = max( position.z, m_pPlayer->GetAbsMins().z + 12.0f - bottom.z );
+			}
 			CheckObjectPosition( position, angles, pAttached->GetAbsOrigin() );
 
 			m_grabController.SetTargetPosition( position, angles );

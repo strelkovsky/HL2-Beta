@@ -580,6 +580,10 @@ int CAI_PolicingBehavior::SelectHarassSchedule( void )
 			m_nNumWarnings++;
 		}
 
+		// Show the initial warning before the target enters attack range.
+		if ( m_nNumWarnings == 1 && !HostBatonIsOn() )
+			HostSetBatonState( true );
+
 		// If we're over our limit, just suppress the offender
 		if ( m_nNumWarnings >= POLICE_MAX_WARNINGS )
 		{

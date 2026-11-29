@@ -52,7 +52,7 @@ public:
 
 	void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 private:
-	bool m_bActive;
+	CNetworkVar( bool, m_bActive );
 };
 
 BEGIN_DATADESC( CWeaponStunStick )
@@ -60,6 +60,7 @@ BEGIN_DATADESC( CWeaponStunStick )
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST(CWeaponStunStick, DT_WeaponStunStick)
+	SendPropInt( SENDINFO( m_bActive ), 1, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 
 LINK_ENTITY_TO_CLASS( weapon_stunstick, CWeaponStunStick );
@@ -132,9 +133,41 @@ void CWeaponStunStick::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseComba
 	{
 		case EVENT_WEAPON_MELEE_HIT:
 		{
-			Vector vecShootOrigin = pOperator->Weapon_ShootPosition();
-			CBaseEntity *pHurt = pOperator->CheckTraceHullAttack( 70, Vector(-16,-16,-16), Vector(16,16,16), sk_npc_dmg_stunstick.GetFloat(), DMG_SHOCK | DMG_CLUB );
-			
+			// Match the release swing: trace from the weapon's shoot position
+			// towards the enemy rather than starting a large hull inside the NPC.
+			Vector direction;
+			AngleVectors( pOperator->GetAbsAngles(), &direction );
+			CAI_BaseNPC *npc = pOperator->MyNPCPointer();
+			CBaseEntity *enemy = npc ? npc->GetEnemy() : NULL;
+			Vector start = pOperator->Weapon_ShootPosition();
+			if ( enemy )
+			{
+				Vector delta = enemy->WorldSpaceCenter() - start;
+				VectorNormalize( delta );
+				Vector facing2d(direction.x, direction.y, 0), delta2d(delta.x, delta.y, 0);
+				VectorNormalize( facing2d ); VectorNormalize( delta2d );
+				if ( DotProduct(facing2d, delta2d) > 0.8f ) direction = delta;
+			}
+			CBaseEntity *pHurt = pOperator->CheckTraceHullAttack( start, start + direction * 32.0f,
+				Vector(-16,-16,-40), Vector(16,16,16), sk_npc_dmg_stunstick.GetFloat(), DMG_SHOCK | DMG_CLUB );
+
+			// The wide release swing can begin inside level geometry when the
+			// officer stands against a wall. Fall back to a clear, short ray;
+			// it must hit the current hostile enemy directly.
+			if ( !pHurt && enemy && pOperator->IRelationType(enemy) == D_HT )
+			{
+				trace_t trace;
+				UTIL_TraceLine( start, start + direction * 48.0f, MASK_SHOT_HULL,
+					pOperator, COLLISION_GROUP_NONE, &trace );
+				if ( !trace.startsolid && trace.m_pEnt == enemy )
+				{
+					CTakeDamageInfo damage( pOperator, pOperator, sk_npc_dmg_stunstick.GetFloat(), DMG_SHOCK | DMG_CLUB );
+					CalculateMeleeDamageForce( &damage, direction, start );
+					enemy->TakeDamage( damage );
+					pHurt = enemy;
+				}
+			}
+
 			// did I hit someone?
 			if ( pHurt )
 			{
