@@ -87,6 +87,12 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 //-----------------------------------------------------------------------------
 // Some important enumerations
 //-----------------------------------------------------------------------------
+// SE2007 uses vendor-specific alpha-to-coverage for fine alpha-tested detail.
+// Limit this compatibility path to the retail chain-link materials.
+static D3DRENDERSTATETYPE s_FenceCoverageState = (D3DRENDERSTATETYPE)0;
+static DWORD s_FenceCoverageEnable = 0;
+static DWORD s_FenceCoverageDisable = 0;
+
 #define TEXTURE_AMBIENT_CUBE 0xFFFFFFFE
 
 enum
@@ -1673,19 +1679,25 @@ void CShaderAPIDX8::SetPresentParameters( const MaterialVideoMode_t &mode, int f
 		m_PresentParameters.BackBufferCount = 1;
 	}
 
-	if (flags & MATERIAL_VIDEO_MODE_ANTIALIAS)
+	if ( (flags & MATERIAL_VIDEO_MODE_ANTIALIAS) && nSampleCount > 1 )
 	{
-		DWORD nQualityLevel;
-		D3DMULTISAMPLE_TYPE multiSampleType = ComputeMultisampleType( nSampleCount );
-		hr = m_pD3D->CheckDeviceMultiSampleType( m_DisplayAdapter, m_DeviceType, 
-			m_PresentParameters.BackBufferFormat, m_PresentParameters.Windowed, 
-			multiSampleType, &nQualityLevel 
-			);
-
-		if (!FAILED(hr))
+		const D3DMULTISAMPLE_TYPE multiSampleType = ComputeMultisampleType( nSampleCount );
+		DWORD colorQuality = 0, depthQuality = 0;
+		const HRESULT colorResult = m_pD3D->CheckDeviceMultiSampleType( m_DisplayAdapter, m_DeviceType,
+			m_PresentParameters.BackBufferFormat, m_PresentParameters.Windowed, multiSampleType, &colorQuality );
+		const HRESULT depthResult = m_pD3D->CheckDeviceMultiSampleType( m_DisplayAdapter, m_DeviceType,
+			m_PresentParameters.AutoDepthStencilFormat, m_PresentParameters.Windowed, multiSampleType, &depthQuality );
+		if ( multiSampleType != D3DMULTISAMPLE_NONE && SUCCEEDED(colorResult) && SUCCEEDED(depthResult) && colorQuality && depthQuality )
 		{
+			// Direct3D does not support a lockable multisampled back buffer.
+			m_PresentParameters.Flags &= ~D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
 			m_PresentParameters.MultiSampleType = multiSampleType;
-			m_PresentParameters.MultiSampleQuality = nQualityLevel - 1;
+			m_PresentParameters.MultiSampleQuality = 0;
+			Msg( "MSAA: requested %dx, supported by color and depth buffers.\n", nSampleCount );
+		}
+		else
+		{
+			Warning( "MSAA: %dx is unsupported in this video mode; using no MSAA.\n", nSampleCount );
 		}
 	}
 }
@@ -2256,6 +2268,26 @@ bool CShaderAPIDX8::CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode
 	if (FAILED(hr))
 		return false;
 
+	s_FenceCoverageState = (D3DRENDERSTATETYPE)0;
+	if ( !CommandLine()->CheckParm("-mat_no_fence_a2c") )
+	{
+		if ( ident.VendorId == 0x10de && m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
+			D3DFMT_X8R8G8B8, 0, D3DRTYPE_SURFACE, (D3DFORMAT)MAKEFOURCC('A','T','O','C') ) == S_OK )
+		{
+			s_FenceCoverageState = D3DRS_ADAPTIVETESS_Y;
+			s_FenceCoverageEnable = MAKEFOURCC('A','T','O','C');
+			s_FenceCoverageDisable = (DWORD)D3DFMT_UNKNOWN;
+		}
+		else if ( ident.VendorId == 0x1002 )
+		{
+			s_FenceCoverageState = D3DRS_POINTSIZE;
+			s_FenceCoverageEnable = MAKEFOURCC('A','2','M','1');
+			s_FenceCoverageDisable = MAKEFOURCC('A','2','M','0');
+		}
+	}
+	if ( s_FenceCoverageState )
+		Msg( "Alpha-to-coverage available for chain-link fences.\n" );
+
 	m_HWnd = (HWND)hwnd;
 	m_DisplayLost = false;
 	m_ModeFlags = flags;
@@ -2290,6 +2322,17 @@ bool CShaderAPIDX8::CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode
 	IDirect3DDevice *pD3DDevice = NULL;
 	hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
 		m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
+
+	if ( FAILED(hr) && m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE )
+	{
+		Warning( "MSAA: device creation failed (0x%08lx); retrying without MSAA.\n", hr );
+		m_PresentParameters.MultiSampleType = D3DMULTISAMPLE_NONE;
+		m_PresentParameters.MultiSampleQuality = 0;
+		if ( m_DeviceSupportsCreateQuery != 1 )
+			m_PresentParameters.Flags |= D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+		hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
+			m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
+	}
 
 	if (FAILED(hr))
 	{
@@ -6017,13 +6060,13 @@ void CShaderAPIDX8::SetRenderTarget( unsigned int colorTexture, unsigned int dep
 	else
 	{
 		pZSurface = GetDepthTextureSurface( depthTexture );
-		pZSurface->AddRef();
 		if (!pZSurface)
 		{
 			// Refcount of color surface was increased above
 			pColorSurface->Release();
 			return;
 		}
+		pZSurface->AddRef();
 		usingTextureTarget = true;
 	}
 
@@ -7500,7 +7543,40 @@ void CShaderAPIDX8::RenderPass( )
 	}
 #endif
 
+	// Preserve the depth-writing alpha test; use coverage for the fractional
+	// edge alpha only when the driver exposes SE2007's MSAA extension.
+	const char *materialName = m_pMaterial ? m_pMaterial->GetName() : NULL;
+	const bool fence = materialName &&
+		( !Q_stricmp(materialName,"models/props_wasteland/fence_alpha") ||
+		  !Q_stricmp(materialName,"models/props_c17/fence_alpha") );
+	DWORD oldAlphaRef = 0, oldCoverageState = 0;
+	bool coverage = false;
+	if ( fence && m_pMaterial->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST) &&
+		s_FenceCoverageState && !m_UsingTextureRenderTarget &&
+		m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE &&
+		SUCCEEDED(m_pD3DDevice->GetRenderState(D3DRS_ALPHAREF, &oldAlphaRef)) &&
+		SUCCEEDED(m_pD3DDevice->GetRenderState(s_FenceCoverageState, &oldCoverageState)) &&
+		SUCCEEDED(m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageEnable)) )
+	{
+		if ( SUCCEEDED(m_pD3DDevice->SetRenderState(D3DRS_ALPHAREF, 0)) )
+		{
+			coverage = true;
+			static bool reported = false;
+			if ( !reported ) { DevMsg(1, "Alpha-to-coverage enabled for %s.\n", materialName); reported = true; }
+		}
+		else
+		{
+			m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageDisable);
+			m_pD3DDevice->SetRenderState(s_FenceCoverageState, oldCoverageState);
+		}
+	}
 	m_pRenderMesh->RenderPass();
+	if ( coverage )
+	{
+		m_pD3DDevice->SetRenderState(D3DRS_ALPHAREF, oldAlphaRef);
+		m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageDisable);
+		m_pD3DDevice->SetRenderState(s_FenceCoverageState, oldCoverageState);
+	}
 	m_nCurrentSnapshot = -1;
 }
 

@@ -124,8 +124,10 @@ ITexture *CreateCameraTexture( )
 	int width = 256;
 	int height = 256;
 	GetPowerOfTwoRenderTargetDimensionsSmallerOrEqualToFrameBuffer( width, height );
+	// The camera color texture is single-sampled. It needs its own compatible
+	// depth surface when the main back buffer uses MSAA.
 	return MaterialSystem()->CreateNamedRenderTargetTexture( "_rt_Camera",
-		width, height, MaterialSystem()->GetBackBufferFormat(), false, false );
+		width, height, MaterialSystem()->GetBackBufferFormat(), true, false );
 }
 
 ITexture *CreateSmallHDR0Texture( )
