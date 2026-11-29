@@ -507,6 +507,29 @@ CBaseEntity *CBasePlayer::FindUseEntity()
 	}
 
 
+#ifndef CLIENT_DLL
+	// Small physics props are easy to miss with the single use ray. As in
+	// SE2007, try a short hull trace, but retain the direct ray's priority
+	// and check line of sight so a prop behind a wall cannot be picked up.
+	if ( !pNearest )
+	{
+		trace_t hullTrace;
+		UTIL_TraceHull( searchCenter, searchCenter + forward * 72,
+			Vector(-16,-16,-16), Vector(16,16,16), MASK_SOLID | CONTENTS_DEBRIS,
+			this, COLLISION_GROUP_NONE, &hullTrace );
+		CBaseEntity *hit = hullTrace.m_pEnt;
+		if ( hit && hit->GetMoveType() == MOVETYPE_VPHYSICS && IsUseableEntity(hit, 0) )
+		{
+			trace_t visibility;
+			UTIL_TraceLine( searchCenter, hit->WorldSpaceCenter(), MASK_SOLID | CONTENTS_DEBRIS,
+				this, COLLISION_GROUP_NONE, &visibility );
+			if ( visibility.fraction == 1.0f || visibility.m_pEnt == hit )
+				return hit;
+		}
+	}
+#endif
+
+
 	// check ground entity first
 	// if you've got a useable ground entity, then shrink the cone of this search to 45 degrees
 	// otherwise, search out in a 90 degree cone (hemisphere)

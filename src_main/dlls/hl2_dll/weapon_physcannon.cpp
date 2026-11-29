@@ -27,6 +27,8 @@ ConVar	g_debug_physcannon( "g_debug_physcannon", "0" );
 
 #define	HOLDSOUND	"weapons/physcannon/hold_loop.wav"
 
+ConVar player_throwforce( "player_throwforce", "1000" );
+
 ConVar physcannon_minforce( "physcannon_minforce", "1000" );
 ConVar physcannon_maxforce( "physcannon_maxforce", "1500" );
 ConVar physcannon_maxmass( "physcannon_maxmass", "250" );
@@ -273,7 +275,7 @@ class CPlayerPickupController : public CBaseEntity
 	DECLARE_CLASS( CPlayerPickupController, CBaseEntity );
 public:
 	void Init( CBasePlayer *pPlayer, CBaseEntity *pObject );
-	void Shutdown();
+	void Shutdown( bool bThrown = false );
 	bool OnControls( CBaseEntity *pControls ) { return true; }
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void ComputePlayerMatrix( matrix3x4_t &out, bool init );
@@ -382,12 +384,12 @@ void CPlayerPickupController::Init( CBasePlayer *pPlayer, CBaseEntity *pObject )
 	pObject->OnPhysGunPickup( pPlayer );
 }
 
-void CPlayerPickupController::Shutdown()
+void CPlayerPickupController::Shutdown( bool bThrown )
 {
 	CBaseEntity *pObject = m_grabController.GetAttached();
 	if ( pObject != NULL )
 	{
-		pObject->OnPhysGunDrop( m_pPlayer, false );
+		pObject->OnPhysGunDrop( m_pPlayer, bThrown );
 	}
 
 	m_pPlayer->SetUseEntity( NULL );
@@ -463,10 +465,24 @@ void CPlayerPickupController::Use( CBaseEntity *pActivator, CBaseEntity *pCaller
 	{
 		CBaseEntity *pAttached = m_grabController.GetAttached();
 
-		if ( !pAttached || useType == USE_OFF || m_grabController.ComputeError() > 12 || (m_pPlayer->m_nButtons & (IN_ATTACK|IN_ATTACK2)) )
+		if ( !pAttached || useType == USE_OFF || m_grabController.ComputeError() > 12 || (m_pPlayer->m_nButtons & IN_ATTACK2) )
 		{
 			Shutdown();
 			return;
+		}
+		else if ( m_pPlayer->m_nButtons & IN_ATTACK )
+		{
+			IPhysicsObject *pPhysics = pAttached->VPhysicsGetObject();
+			Vector launch;
+			m_pPlayer->EyeVectors( &launch );
+			float massFactor = pPhysics ? clamp( pPhysics->GetMass(), 0.5f, 15.0f ) : 0.5f;
+			massFactor = RemapVal( massFactor, 0.5f, 15.0f, 0.5f, 4.0f );
+			Shutdown( true );
+			if ( pPhysics )
+			{
+				pPhysics->ApplyForceCenter( launch * player_throwforce.GetFloat() * massFactor );
+				pPhysics->ApplyTorqueCenter( RandomAngularImpulse( -10, 10 ) * massFactor );
+			}
 		}
 		else if ( useType == USE_SET )
 		{
