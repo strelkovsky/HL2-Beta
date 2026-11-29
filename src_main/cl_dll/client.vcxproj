@@ -2210,6 +2210,7 @@
     <ClCompile Include=".\fx_tracer.cpp" />
     <ClCompile Include=".\fx_water.cpp" />
     <ClCompile Include="..\game_shared\gamemovement.cpp" />
+    <ClCompile Include="..\game_shared\compat_ladder.cpp" />
     <ClCompile Include="..\game_shared\gamerules.cpp" />
     <ClInclude Include="..\game_shared\gamerules.h" />
     <ClCompile Include="..\game_shared\gamestringpool.cpp" />
@@ -2573,6 +2574,7 @@
     <ClInclude Include=".\fx_staticline.h" />
     <ClInclude Include="..\Public\GameBSPFile.h" />
     <ClInclude Include="..\game_shared\gamemovement.h" />
+    <ClInclude Include="..\game_shared\compat_ladder.h" />
     <ClInclude Include="..\public\gametrace.h" />
     <ClInclude Include="..\public\globalvars_base.h" />
     <ClInclude Include=".\history_resource.h" />

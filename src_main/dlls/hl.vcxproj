@@ -2652,7 +2652,9 @@
     <ClCompile Include=".\GameInterface.cpp" />
     <ClInclude Include=".\GameInterface.h" />
     <ClCompile Include="..\game_shared\gamemovement.cpp" />
+    <ClCompile Include="..\game_shared\compat_ladder.cpp" />
     <ClInclude Include="..\game_shared\gamemovement.h" />
+    <ClInclude Include="..\game_shared\compat_ladder.h" />
     <ClCompile Include="..\game_shared\gamerules.cpp" />
     <ClInclude Include="..\game_shared\gamerules.h" />
     <ClCompile Include="..\game_shared\gamestringpool.cpp" />

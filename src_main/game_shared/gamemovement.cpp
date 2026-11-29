@@ -6,6 +6,7 @@
 //=============================================================================
 #include "cbase.h"
 #include "gamemovement.h"
+#include "compat_ladder.h"
 #include "in_buttons.h"
 #include <stdarg.h>
 #include "movevars_shared.h"
@@ -2071,6 +2072,103 @@ bool CGameMovement::LadderMove( void )
 
 	if ( player->GetMoveType() == MOVETYPE_NOCLIP )
 		return false;
+
+	// Release maps use invisible, endpoint-based ladders. Their endpoints
+	// are networked so prediction and the server choose the same ladder.
+	CCompatLadder *usable = NULL;
+	float nearest = 40.0f * 40.0f;
+	for (int i=0; i<CCompatLadder::s_ladders.Count(); ++i)
+	{
+		CCompatLadder *candidate=CCompatLadder::s_ladders[i];
+		if (!candidate || !candidate->Enabled()) continue;
+		const Vector bottom=candidate->Bottom(), top=candidate->Top();
+		if (mv->m_vecOrigin.z < bottom.z-18 || mv->m_vecOrigin.z > top.z+4) continue;
+		Vector delta=bottom-mv->m_vecOrigin; delta.z=0;
+		float dist=delta.LengthSqr();
+		if (dist < nearest) { nearest=dist; usable=candidate; }
+	}
+	if (usable)
+	{
+		Vector toward=usable->Bottom()-mv->m_vecOrigin; toward.z=0;
+		float distance=VectorNormalize(toward);
+		Vector input=m_vecForward*mv->m_flForwardMove + m_vecRight*mv->m_flSideMove;
+		input.z=0;
+		const bool attached=player->GetMoveType()==MOVETYPE_LADDER;
+		bool canReach=true;
+		if (!attached)
+		{
+			// Like SE2007, do not mount through intervening world geometry.
+			Vector from=mv->m_vecOrigin+Vector(0,0,36);
+			Vector to=usable->Bottom(); to.z=from.z;
+			trace_t ladderTrace;
+			UTIL_TraceLine(from,to,MASK_PLAYERSOLID,player,COLLISION_GROUP_NONE,&ladderTrace);
+			canReach=(ladderTrace.fraction==1.0f);
+		}
+		if (attached || (canReach && distance>1 && DotProduct(input,toward)>0.0f))
+		{
+			Vector normal = distance>1 ? -toward : player->m_vecLadderNormal;
+			normal.z=0;
+			if (!attached)
+			{
+				player->m_vecLadderNormal=normal;
+				// Remember which end was used to mount so forward also descends
+				// when entering from the upper platform.
+				player->m_vecLadderNormal.z = mv->m_vecOrigin.z > usable->Top().z-48.0f ? -1.0f : 1.0f;
+			}
+			player->SetMoveType(MOVETYPE_LADDER);
+			player->SetMoveCollide(MOVECOLLIDE_DEFAULT);
+			player->SetGravity(0);
+			if (mv->m_nButtons & IN_JUMP)
+			{
+				player->SetMoveType(MOVETYPE_WALK); player->SetGravity(1);
+				mv->m_vecVelocity=normal*270.0f;
+				return true;
+			}
+			const bool forward=(mv->m_nButtons & IN_FORWARD)!=0;
+			const bool back=(mv->m_nButtons & IN_BACK)!=0;
+			const float mountSide=player->m_vecLadderNormal.z < 0 ? -1.0f : 1.0f;
+			const bool up=mountSide>0 ? forward : back;
+			const bool down=mountSide>0 ? back : forward;
+			Vector mountNormal=player->m_vecLadderNormal; mountNormal.z=0;
+			if (up && mv->m_vecOrigin.z >= usable->Top().z-8.0f)
+			{
+				Vector landing=usable->Top()-mountNormal*(28.0f*mountSide);
+				trace_t landingTrace;
+				TracePlayerBBox(landing,landing,MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,landingTrace);
+				if (!landingTrace.startsolid && !landingTrace.allsolid)
+				{
+					mv->m_vecOrigin=landing; mv->m_vecVelocity.Init();
+					player->SetMoveType(MOVETYPE_WALK); player->SetGravity(1);
+					return true;
+				}
+			}
+			if (down && mv->m_vecOrigin.z <= usable->Bottom().z+1.0f)
+			{
+				Vector landing=usable->Bottom()+mountNormal*(32.0f*mountSide);
+				landing.z += 4.0f; // Avoid starting the hull on the floor plane.
+				trace_t landingTrace;
+				TracePlayerBBox(landing,landing,MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,landingTrace);
+				if (!landingTrace.startsolid && !landingTrace.allsolid)
+				{
+					mv->m_vecOrigin=landing; mv->m_vecVelocity.Init();
+					player->SetMoveType(MOVETYPE_WALK); player->SetGravity(1);
+					return true;
+				}
+			}
+			mv->m_vecVelocity.Init();
+			if (up || down)
+			{
+				// Entering from the top must pass the ladder axis before descent;
+				// otherwise the upper platform blocks downward movement.
+				Vector relative=mv->m_vecOrigin-usable->Bottom(); relative.z=0;
+				const float align=DotProduct(relative,mountNormal);
+				const float desired=mountSide<0 ? -5.0f : 5.0f;
+				if (align>desired+0.5f) mv->m_vecVelocity=-mountNormal*90.0f;
+				else mv->m_vecVelocity.z=up ? MAX_CLIMB_SPEED : -MAX_CLIMB_SPEED;
+			}
+			return true;
+		}
+	}
 
 	// If I'm already moving on a ladder, use the previous ladder direction
 	if ( player->GetMoveType() == MOVETYPE_LADDER )
