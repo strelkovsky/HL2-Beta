@@ -874,17 +874,18 @@ void CTexture::SetFilterState()
 
 		// Determing the filtering mode
 		bool bIsAnisotropic = false, bIsTrilinear = false;
-		if ( g_config.m_nForceAnisotropicLevel && HardwareConfig()->MaximumAnisotropicLevel() )
+		if ( g_config.m_nForceAnisotropicLevel > 1 && HardwareConfig()->MaximumAnisotropicLevel() > 1 )
 		{
 			bIsAnisotropic = true;
 		}
 		else if ( g_config.m_bForceTrilinear )
 		{
+			bIsAnisotropic = (( m_nFlags & TEXTUREFLAGS_ANISOTROPIC ) != 0) && HardwareConfig()->MaximumAnisotropicLevel() > 1;
 			bIsTrilinear = true;
 		}
 		else if ( !g_config.m_bForceBilinear )
 		{
-			bIsAnisotropic = (( m_nFlags & TEXTUREFLAGS_ANISOTROPIC ) != 0) && HardwareConfig()->MaximumAnisotropicLevel();
+			bIsAnisotropic = (( m_nFlags & TEXTUREFLAGS_ANISOTROPIC ) != 0) && HardwareConfig()->MaximumAnisotropicLevel() > 1;
 			bIsTrilinear = ( m_nFlags & TEXTUREFLAGS_TRILINEAR ) != 0;
 		}
 
