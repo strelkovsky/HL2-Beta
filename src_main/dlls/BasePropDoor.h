@@ -32,6 +32,8 @@ public:
 	void Spawn();
 	void Precache();
 	void Activate();
+	// As in SE2007, doors may use models that contain physics prop data.
+	virtual bool OverridePropdata() { return true; }
 	int	ObjectCaps() { return BaseClass::ObjectCaps() | FCAP_IMPULSE_USE; };
 
 	void HandleAnimEvent( animevent_t *pEvent );

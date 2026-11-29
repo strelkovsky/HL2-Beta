@@ -325,6 +325,8 @@ const char *CModelInfo::GetModelKeyValueText( const model_t *model )
 {
 	if (!model || model->type != mod_studio)
 		return NULL;
+	if ( Mdl44ModelCacheHas( model ) )
+		return Mdl44ModelCacheKeyValueText( model );
 
 	studiohdr_t* pStudioHdr = (studiohdr_t*)GetModelExtraData( model );
 	if (!pStudioHdr)

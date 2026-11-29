@@ -1025,6 +1025,7 @@ BEGIN_DATADESC( CPhysicsProp )
 	DEFINE_KEYFIELD( CPhysicsProp, m_damageToEnableMotion, FIELD_INTEGER, "damagetoenablemotion" ), 
 	DEFINE_KEYFIELD( CPhysicsProp, m_flForceToEnableMotion, FIELD_FLOAT, "forcetoenablemotion" ), 
 	DEFINE_OUTPUT( CPhysicsProp, m_MotionEnabled, "OnMotionEnabled" ),
+	DEFINE_OUTPUT( CPhysicsProp, m_OnPhysGunPickup, "OnPhysGunPickup" ),
 
 END_DATADESC()
 
@@ -1185,6 +1186,7 @@ void CPhysicsProp::OnPhysGunPickup( CBasePlayer *pPhysGunUser )
 	{
 		EnableMotion();
 	}
+	m_OnPhysGunPickup.FireOutput( pPhysGunUser, this );
 }
 
 //-----------------------------------------------------------------------------
@@ -2651,6 +2653,40 @@ class CStationDoorSaveRepair : public CAutoGameSystem
    if ( children[i] ) { children[i]->SetParent(replacement); children[i]->SetAbsOrigin(childOrigins[i]); children[i]->SetAbsAngles(childAngles[i]); }
   DevMsg(1,"Recovered rotating door from saved game: %s\n",name);
  }
+ static void RepairStorageCrates()
+ {
+  // Older saves discarded every named storage crate before prop_data from v44
+  // models could be read. Do not recreate crates after the Barney scene starts.
+  if ( gEntList.FindEntityByName(NULL,"barney",NULL) ||
+       gEntList.FindEntityByName(NULL,"storage_room_crate",NULL) ) return;
+  const char *data = engine->GetMapEntitiesString();
+  char token[MAPKEY_MAXLENGTH];
+  while ( data && (data = engine->COM_ParseFile(const_cast<char *>(data),token)) != NULL )
+  {
+   if ( token[0] != '{' ) break;
+   const char *block = data;
+   CEntityMapData entityData( const_cast<char *>(block) );
+   char classname[MAPKEY_MAXLENGTH] = "", targetname[MAPKEY_MAXLENGTH] = "";
+   entityData.ExtractValue("classname",classname);
+   entityData.ExtractValue("targetname",targetname);
+   if ( !Q_stricmp(classname,"prop_physics") &&
+        (!Q_stricmp(targetname,"storage_room_crate") ||
+         (!Q_stricmp(targetname,"respawning_crate") && !gEntList.FindEntityByName(NULL,targetname,NULL))) )
+   {
+    CBaseEntity *crate = NULL;
+    MapEntity_ParseEntity(crate,block,NULL);
+    if ( crate )
+    {
+     crate->Spawn();
+     if ( !crate->IsMarkedForDeletion() ) { crate->Activate(); DevMsg(1,"Recovered storage crate from map data: %s\n",targetname); }
+    }
+   }
+   char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+   for ( bool ok=entityData.GetFirstKey(key,value); ok; ok=entityData.GetNextKey(key,value) ) {}
+   data = entityData.CurrentBufferPosition();
+   if ( !data || !(data=engine->COM_ParseFile(const_cast<char *>(data),token)) || token[0]!='}' ) break;
+  }
+ }
 public:
  void LevelInitPostEntity() { m_bDone=false; m_flCheckAt=gpGlobals->curtime+1.0f; }
  void FrameUpdatePostEntityThink()
@@ -2664,6 +2700,7 @@ public:
    CBaseEntity *hand = gEntList.FindEntityByName(NULL,"helmetFaceplate_hand",NULL);
    if ( hand ) hand->m_fEffects |= EF_NODRAW;
   }
+  RepairStorageCrates();
   RepairDoor("barney_door_1");
   RepairDoor("barney_door_2");
   RepairDoor("introom_door_1");

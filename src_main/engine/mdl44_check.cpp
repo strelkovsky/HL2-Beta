@@ -83,6 +83,7 @@ struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
+    std::string keyValueText;
     Studio44::studiohdr_t header;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
@@ -96,6 +97,11 @@ static Mdl44CachedModel *FindCached44(const model_t *identity)
     return NULL;
 }
 bool Mdl44ModelCacheHas(const model_t *model) { return FindCached44(model)!=NULL; }
+const char *Mdl44ModelCacheKeyValueText(const model_t *model)
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    return cached && !cached->keyValueText.empty() ? cached->keyValueText.c_str() : NULL;
+}
 bool Mdl44ModelCacheHeader(const model_t *model, Studio44::studiohdr_t &out)
 { Mdl44CachedModel *cached=FindCached44(model); if(!cached) return false; out=cached->header; return true; }
 void Mdl44ModelCacheDetach(model_t *model)
@@ -112,6 +118,17 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name)
     std::vector<std::string> stack; std::vector<unsigned char> root;
     if(!ReadModelFile44(name,root) || !Studio44::ReadHeader(root.data(),root.size(),sizeof(cached->header),cached->header) ||
        !LoadVirtualGroup44(name,cached->virtualModel,stack)) { delete cached; return; }
+    // Keep the root model's embedded prop_data alive for IVModelInfo users.
+    // The on-disk offsets are relative to the v44 header, not the v37 fallback.
+    const int32_t keyOffset=cached->header.keyvalueindex, keySize=cached->header.keyvaluesize;
+    const size_t mdlSize=static_cast<size_t>(cached->header.length);
+    if (keyOffset>0 && keySize>0 && mdlSize<=root.size() && static_cast<size_t>(keyOffset)<=mdlSize &&
+        static_cast<size_t>(keySize)<=mdlSize-static_cast<size_t>(keyOffset))
+    {
+        const char *text=reinterpret_cast<const char *>(root.data()+keyOffset);
+        const char *end=static_cast<const char *>(std::memchr(text,0,keySize));
+        cached->keyValueText.assign(text,end ? end : text+keySize);
+    }
     cached->flexValid=Mdl44Flex::Parse(root.data(),root.size(),cached->flex);
     cached->sources.resize(cached->virtualModel.Groups().size());
     s_Mdl44Models.push_back(cached);

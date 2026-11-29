@@ -379,7 +379,12 @@ CAI_Schedule *CAI_BaseNPC::GetNewSchedule( void )
 		if ( !m_bConditionsGathered ) // occurs if a schedule is exhausted within one think
 			GatherConditions();
 
-		scheduleType = SelectSchedule();
+		// Scripted and dead NPCs must bypass behavior-specific schedule selection,
+		// matching SE2007 so scripted_sequence can take control of the actor.
+		if ( m_NPCState == NPC_STATE_SCRIPT || m_NPCState == NPC_STATE_DEAD )
+			scheduleType = CAI_BaseNPC::SelectSchedule();
+		else
+			scheduleType = SelectSchedule();
 	}
 
 	return GetScheduleOfType( scheduleType );

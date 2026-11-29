@@ -208,6 +208,7 @@ public:
 	DECLARE_DATADESC();
 
 	COutputEvent m_MotionEnabled;
+	COutputEvent m_OnPhysGunPickup;
 
 	float		m_massScale;
 	float		m_inertiaScale;

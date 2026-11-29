@@ -2577,7 +2577,7 @@ CSaveRestoreData *SaveInit( int size )
 	CSaveRestoreData	*pSaveData;
 
 	if ( size <= 0 )
-		size = 0x80000;		// Reserve 512K for now, UNDONE: Shrink this after compressing strings
+		size = 0x200000;		// Release maps and their symbol tables exceed the old 512 KiB buffer.
 
 	int numentities;
 

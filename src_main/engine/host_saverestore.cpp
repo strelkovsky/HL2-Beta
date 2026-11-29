@@ -849,7 +849,9 @@ CSaveRestoreData *CSaveRestore::SaveGameState( void )
 		const char *pszToken = ( pSaveData->StringFromSymbol( i ) ) ? pSaveData->StringFromSymbol( i ) : "";
 		if ( !pSaveData->Write( pszToken, strlen(pszToken) + 1 ) )
 		{
-			break;
+			Warning( "Save buffer overflow while writing the level symbol table.\n" );
+			Finish( pSaveData );
+			return NULL;
 		}
 	}	
 

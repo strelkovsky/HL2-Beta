@@ -2022,6 +2022,11 @@ void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *
 	{
 		// save the current level's state
 		pSaveData = saverestore->SaveGameState();
+		if ( !pSaveData )
+		{
+			Warning( "Cannot change level: failed to save the current level state.\n" );
+			return;
+		}
 	}
 #endif
 	serverGameDLL->LevelShutdown();
