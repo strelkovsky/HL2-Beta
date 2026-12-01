@@ -340,9 +340,27 @@ void CBaseAnimatingOverlay::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 
 void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAnimating *pOwner )
 {
-	// v44 animation events have not yet been ported; never index a v37 header
-	// with a v44 virtual sequence number.
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( pOwner->GetModel() ) ) return;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( pOwner->GetModel() ) )
+	{
+		if ( m_flPlaybackRate == 0.0f ||
+		     g_pServerMdl44ModelInfo->SequenceEventCount( pOwner->GetModel(), m_nSequence ) <= 0 ) return;
+		const float rate = pOwner->GetSequenceCycleRate( m_nSequence ) * m_flPlaybackRate;
+		const float start = m_flLastEventCheck;
+		float end = m_flCycle;
+		if ( !m_bLooping )
+		{
+			float fadeOut;
+			if ( g_pServerMdl44ModelInfo->SequenceFadeOutTime( pOwner->GetModel(), m_nSequence, fadeOut ) &&
+			     (end >= 1.0f - fadeOut * rate || end < 0.0f) )
+			{
+				m_bSequenceFinished = true;
+				end = 1.0f;
+			}
+		}
+		m_flLastEventCheck = end;
+		pOwner->DispatchStudio44Events( eventHandler, m_nSequence, start, end, m_flCycle, rate, m_bLooping, true );
+		return;
+	}
   	animevent_t	event;
 
 	studiohdr_t *pstudiohdr = pOwner->GetModelPtr( );

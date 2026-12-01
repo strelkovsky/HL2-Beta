@@ -22,6 +22,7 @@
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
 #include "studio44_activity.h"
+#include "studio44_server_events.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBones, unsigned int &count );
@@ -743,6 +744,32 @@ bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 //=========================================================
 // DispatchAnimEvents
 //=========================================================
+void CBaseAnimating::DispatchStudio44Events( CBaseAnimating *eventHandler, int sequence, float start, float end,
+    float currentCycle, float cycleRate, bool looping, bool layer )
+{
+    if ( !eventHandler || !g_pServerMdl44ModelInfo ) return;
+    const model_t *model = GetModel();
+    const int count = g_pServerMdl44ModelInfo->SequenceEventCount( model, sequence );
+    for ( int i=0; i<count; ++i )
+    {
+        float cycle; int code, type; const char *options, *name;
+        if ( !g_pServerMdl44ModelInfo->SequenceEvent( model, sequence, i, cycle, code, type, options, name ) ||
+             !Studio44ServerEvents::Matches( cycle, start, end, looping ) ) continue;
+        const Studio44ServerEvents::Kind kind = Studio44ServerEvents::Classify( type, code, name );
+        if ( kind == Studio44ServerEvents::Ignore ) continue;
+        animevent_t event;
+        event.pSource = this; event.cycle = cycle; event.event = code;
+        event.options = const_cast<char *>( options ? options : "" );
+        float eventCycle = cycle;
+        // SE2007 accounts for the previous loop when timing layer events.
+        if ( layer && looping && end < start && eventCycle > currentCycle ) eventCycle -= 1.0f;
+        event.eventtime = cycleRate > 0.0f ? m_flAnimTime + (eventCycle - currentCycle) / cycleRate +
+            (layer ? GetAnimTimeInterval() : 0.0f) : gpGlobals->curtime;
+        if ( kind == Studio44ServerEvents::Named ) eventHandler->HandleNamedModelEvent( name, &event );
+        else eventHandler->HandleAnimEvent( &event );
+    }
+}
+
 void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 {
 	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
@@ -752,26 +779,7 @@ void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 		const float end = (!m_bSequenceLoops && m_bSequenceFinished) ? 1.0f : (float)m_flCycle;
 		m_flLastEventCheck = end;
 		const float rate = GetSequenceCycleRate(m_nSequence) * m_flPlaybackRate;
-		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),m_nSequence);
-		for ( int i=0; i<count; ++i )
-		{
-			float cycle; int code, type; const char *options, *name;
-			if ( !g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),m_nSequence,i,cycle,code,type,options,name) ) continue;
-			if ( !(cycle >= start && cycle < end) && !(m_bSequenceLoops && end < start && (cycle >= start || cycle < end)) ) continue;
-			animevent_t event; event.pSource=this; event.cycle=cycle; event.event=code; event.options=const_cast<char *>(options);
-			event.eventtime = rate != 0.0f ? m_flAnimTime + (cycle - m_flCycle) / rate : gpGlobals->curtime;
-			const int newEventSystem = 1 << 10, clientOnly = 1 << 1, server = 1 << 0;
-			if ( type & newEventSystem )
-			{
-				// Disk events carry the new-system bit; the registry in SE2007
-				// assigns server/client flags after resolving the name.
-				if ( name && *name && Q_strnicmp(name,"AE_CL_",6) &&
-					 (!(type & clientOnly) || (type & server)) )
-					eventHandler->HandleNamedModelEvent(name, &event);
-			}
-			else if ( type == 0 && code < EVENT_CLIENT )
-				eventHandler->HandleAnimEvent(&event);
-		}
+		DispatchStudio44Events( eventHandler, m_nSequence, start, end, m_flCycle, rate, m_bSequenceLoops, false );
 		return;
 	}
   	animevent_t	event;

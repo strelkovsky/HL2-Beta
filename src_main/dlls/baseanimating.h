@@ -112,6 +112,8 @@ public:
 
 	bool HasAnimEvent( int nSequence, int nEvent );
 	virtual	void DispatchAnimEvents ( CBaseAnimating *eventHandler ); // Handle events that have happend since last time called up until X seconds into the future
+	void DispatchStudio44Events( CBaseAnimating *eventHandler, int sequence, float start, float end,
+		float cycle, float cycleRate, bool looping, bool layer );
 	virtual void HandleAnimEvent( animevent_t *pEvent ) { return; };
 	// Named SE2007 model events are dispatched separately from legacy numbers.
 	virtual bool HandleNamedModelEvent( const char *name, animevent_t *pEvent ) { return false; }
