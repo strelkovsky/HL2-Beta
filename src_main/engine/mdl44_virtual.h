@@ -91,6 +91,13 @@ namespace Mdl44Virtual
         const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
         const std::vector<Entry> &Animations() const { return m_animations; }
+        const Mdl44Sequence::Sequence *GetSequence(size_t index) const
+        {
+            if(index>=m_sequences.size()) return NULL;
+            const Entry &entry=m_sequences[index];
+            if(entry.group>=m_groups.size() || entry.index>=m_groups[entry.group].sequences.sequences.size()) return NULL;
+            return &m_groups[entry.group].sequences.sequences[entry.index];
+        }
         bool GetSequenceInfo(size_t index, SequenceInfo &out) const
         {
             if(index>=m_sequences.size()) return false;

@@ -68,6 +68,16 @@ int main(int argc,char **argv)
     const Mdl44Virtual::Group &gesture=model.Groups()[3];
     assert(gesture.masterBone.size()==56 && gesture.boneMap.size()==70);
     for(size_t i=0;i<gesture.masterBone.size();++i) assert(gesture.masterBone[i]>=0 && gesture.boneMap[gesture.masterBone[i]]==int(i));
+    assert(model.GetSequence(size_t(head-&model.Sequences()[0])) == &model.Groups()[head->group].sequences.sequences[head->index]);
+    assert(model.GetSequence(model.Sequences().size()) == NULL);
+    bool foundActivity=false;
+    for(size_t i=0;i<model.Sequences().size();++i)
+    {
+        const Mdl44Sequence::Sequence *seq=model.GetSequence(i);
+        assert(seq);
+        if(!seq->activity.empty()) foundActivity=true;
+    }
+    assert(foundActivity);
     assert(!model.FindSequence("not_a_sequence"));
     std::printf("%u groups, %u virtual sequences, %u animations; G-Man gestures mapped to group %u\n",
         unsigned(model.Groups().size()),unsigned(model.Sequences().size()),unsigned(model.Animations().size()),unsigned(head->group));

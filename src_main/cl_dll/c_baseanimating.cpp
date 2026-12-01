@@ -2763,6 +2763,12 @@ float C_BaseAnimating::SetBoneController ( int iController, float flValue )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetSequenceName( int iSequence )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name = g_pClientMdl44ModelInfo->SequenceName( GetModel(), iSequence );
+		return name ? name : "Not Found!";
+	}
+
 	if( iSequence == -1 )
 	{
 		return "Not Found!";
@@ -2776,7 +2782,11 @@ const char *C_BaseAnimating::GetSequenceName( int iSequence )
 
 Activity C_BaseAnimating::GetSequenceActivity( int iSequence )
 {
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel())) return ACT_INVALID;
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
+		return name ? (Activity)ActivityList_IndexForName( name ) : ACT_INVALID;
+	}
 	if( iSequence == -1 )
 	{
 		return ACT_INVALID;

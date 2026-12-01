@@ -2177,7 +2177,11 @@ void CBaseAnimating::DisableServerIK()
 
 Activity CBaseAnimating::GetSequenceActivity( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return ACT_INVALID;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
+		return name ? (Activity)ActivityList_IndexForName( name ) : ACT_INVALID;
+	}
 	if( iSequence == -1 )
 	{
 		return ACT_INVALID;

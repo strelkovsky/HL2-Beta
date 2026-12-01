@@ -194,6 +194,11 @@ public:
         const Mdl44Virtual::Entry &entry=c->virtualModel.Sequences()[sequence];
         return c->virtualModel.Groups()[entry.group].sequences.sequences[entry.index].label.c_str();
     }
+    virtual const char *SequenceActivityName(const model_t *model, int sequence) const
+    {
+        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
+        return seq && !seq->activity.empty() ? seq->activity.c_str() : NULL;
+    }
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const
     {
         return Mdl44SequenceInfoForPose(FindCached44(model),sequence,NULL,0,flags,duration);
@@ -208,9 +213,7 @@ public:
     virtual bool SequenceMovement(const model_t *model,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw) const { return Mdl44SequenceMovement(FindCached44(model),sequence,pose,count,from,to,delta,yaw); }
     const Mdl44Sequence::Sequence *GetSequence(const model_t *model,int sequence) const {
         Mdl44CachedModel *c=FindCached44(model);
-        if(!c || sequence<0 || static_cast<size_t>(sequence)>=c->virtualModel.Sequences().size()) return NULL;
-        const Mdl44Virtual::Entry &e=c->virtualModel.Sequences()[sequence];
-        return &c->virtualModel.Groups()[e.group].sequences.sequences[e.index];
+        return c && sequence>=0 ? c->virtualModel.GetSequence(static_cast<size_t>(sequence)) : NULL;
     }
     virtual int SequenceEventCount(const model_t *model,int sequence) const {
         const Mdl44Sequence::Sequence *s=GetSequence(model,sequence); return s ? static_cast<int>(s->events.size()) : 0;

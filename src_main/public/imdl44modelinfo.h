@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo012"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo013"
 class IMdl44ModelInfo
 {
 public:
@@ -18,6 +18,8 @@ public:
     virtual int FindSequence(const model_t *model, const char *name) const = 0;
     virtual int FindActivity(const model_t *model, const char *activity) const = 0;
     virtual const char *SequenceName(const model_t *model, int sequence) const = 0;
+    // Name is owned by the model cache and is valid until unload/reload.
+    virtual const char *SequenceActivityName(const model_t *model, int sequence) const = 0;
     // SequenceInfo uses default pose values; SequenceInfoForPose uses the supplied pose.
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const = 0;
     virtual int PoseParameterCount(const model_t *model) const = 0;
