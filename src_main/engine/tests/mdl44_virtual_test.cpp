@@ -20,6 +20,21 @@ int main(int argc,char **argv)
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
+    const char *surfaceName=NULL;
+    assert(Studio44::SurfaceProperty(first.data(),first.size(),header,surfaceName));
+    assert(std::strcmp(surfaceName,"flesh")==0 && header.contents==1);
+    Studio44::studiohdr_t invalidSurface=header;
+    invalidSurface.surfacepropindex=-1;
+    assert(!Studio44::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
+    assert(std::strcmp(surfaceName,"flesh")==0);
+    invalidSurface=header; invalidSurface.surfacepropindex=header.length;
+    assert(!Studio44::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
+    std::vector<unsigned char> unterminated=first;
+    invalidSurface=header; invalidSurface.surfacepropindex=header.length-1;
+    unterminated[invalidSurface.surfacepropindex]='x';
+    assert(!Studio44::SurfaceProperty(unterminated.data(),unterminated.size(),invalidSurface,surfaceName));
+    assert(!Studio44::SurfaceProperty(first.data(),100,header,surfaceName));
+
     // The native header and all header-relative data share one owned buffer.
     StudioModelBuffer owned;
     assert(!owned.Header() && !owned.Data() && owned.Size()==0);

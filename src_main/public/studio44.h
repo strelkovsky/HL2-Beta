@@ -112,6 +112,18 @@ namespace Studio44
         out=box; name=text; return true;
     }
 
+    // Header surface-property names are relative to the MDL header.
+    // The returned pointer expires when the model cache is released.
+    inline bool SurfaceProperty(const unsigned char *bytes, size_t size, const studiohdr_t &header, const char *&name)
+    {
+        if(!bytes || header.length<0 || static_cast<size_t>(header.length)>size || header.surfacepropindex<=0) return false;
+        const size_t length=static_cast<size_t>(header.length), offset=static_cast<size_t>(header.surfacepropindex);
+        if(offset>=length) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+offset);
+        if(!std::memchr(text,0,length-offset)) return false;
+        name=text; return true;
+    }
+
     inline bool ValidVector(const float value[3])
     { return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]); }
     inline bool Bounds(const studiohdr_t &header, bool render, float mins[3], float maxs[3])
