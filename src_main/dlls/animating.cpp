@@ -431,7 +431,11 @@ const char *CBaseAnimating::GetSequenceName( int iSequence )
 //-----------------------------------------------------------------------------
 const char *CBaseAnimating::GetSequenceActivityName( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return "Not Found!";
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
+		return name ? name : "Not Found!";
+	}
 	if( iSequence == -1 )
 	{
 		return "Not Found!";

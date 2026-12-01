@@ -2293,10 +2293,8 @@ float C_BaseAnimating::GetSequenceGroundSpeed( int iSequence )
 //-----------------------------------------------------------------------------
 float C_BaseAnimating::GetSequenceMoveDist( int iSequence )
 {
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel())) return 0.0f;
 	Vector				vecReturn;
-	
-	::GetSequenceLinearMotion( GetModelPtr(), iSequence, m_flPoseParameter, &vecReturn );
+	GetSequenceLinearMotion( iSequence, &vecReturn );
 
 	return vecReturn.Length();
 }
@@ -2310,6 +2308,14 @@ float C_BaseAnimating::GetSequenceMoveDist( int iSequence )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		float yaw = 0.0f;
+		pVec->Init();
+		g_pClientMdl44ModelInfo->SequenceMovement( GetModel(), iSequence, m_flPoseParameter,
+			ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw );
+		return;
+	}
 	::GetSequenceLinearMotion( GetModelPtr(), iSequence, m_flPoseParameter, pVec );
 }
 
