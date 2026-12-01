@@ -53,11 +53,14 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 {
 	// Must add 'bin' to the path....
 	char* pPath = getenv("PATH");
+	if ( !pPath )
+		pPath = "";
 
 	// Use the .EXE name to determine the root directory
 	char moduleName[ MAX_PATH ];
 	char szBuffer[ 4096 ];
-	if ( !GetModuleFileName( hInstance, moduleName, MAX_PATH ) )
+	DWORD moduleLength = GetModuleFileName( hInstance, moduleName, MAX_PATH );
+	if ( !moduleLength || moduleLength >= MAX_PATH )
 	{
 		MessageBox( 0, "Failed calling GetModuleFileName", "Launcher Error", MB_OK );
 		return 0;
@@ -66,12 +69,12 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	// Get the root directory the .exe is in
 	char* pRootDir = GetBaseDir( moduleName );
 
-#ifdef _DEBUG
-	int len = 
-#endif
-	_snprintf( szBuffer, sizeof(szBuffer), "PATH=%s\\bin\\;%s", pRootDir, pPath );
-	szBuffer[sizeof(szBuffer) - 1] = '\0';
-	assert(len < sizeof(szBuffer));
+	int len = _snprintf( szBuffer, sizeof(szBuffer), "PATH=%s\\bin\\;%s", pRootDir, pPath );
+	if ( len < 0 || static_cast<size_t>( len ) >= sizeof(szBuffer) )
+	{
+		MessageBox( 0, "The PATH environment variable is too long.", "Launcher Error", MB_OK );
+		return 1;
+	}
 	_putenv( szBuffer );
 
 	// Assemble the full path to our "launcher.dll"
@@ -82,11 +85,11 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	HINSTANCE launcher = LoadLibraryEx(szBuffer, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 	if (!launcher)
 	{
-		char *pszError;
+		char *pszError = NULL;
 		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
 
 		char szBuf[1024];
-		_snprintf(szBuf, sizeof(szBuf), "Failed to load the launcher DLL:\n\n%s", pszError);
+		_snprintf(szBuf, sizeof(szBuf), "Failed to load the launcher DLL:\n\n%s", pszError ? pszError : "Unknown Windows error." );
 		szBuf[sizeof(szBuf) - 1] = '\0';
 		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
 
@@ -95,6 +98,12 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	}
 
 	LauncherMain_t main = (LauncherMain_t)GetProcAddress( launcher, "LauncherMain" );
+	if ( !main )
+	{
+		MessageBox( 0, "LauncherMain export was not found in launcher.dll.", "Launcher Error", MB_OK );
+		FreeLibrary( launcher );
+		return 1;
+	}
 	SetUnhandledExceptionFilter( LogUnhandledException );
 	__try
 	{
