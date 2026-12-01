@@ -1490,6 +1490,8 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		vshIndex = ComputeVertexLitShaderIndex( bVertexLitGeneric, hasBump, hasEnvmap, hasVertexColor, bHasNormal );
 
 		s_pShaderAPI->SetVertexShaderIndex( vshIndex );
+		const float halfLambert[4] = { bVertexLitGeneric && IS_FLAG_SET( MATERIAL_VAR_HALFLAMBERT ) ? 1.0f : 0.0f, 0, 0, 0 };
+		s_pShaderAPI->SetVertexShaderConstant( 96, halfLambert );
 		SetVertexShaderTextureTransform( 90, baseTextureTransformVar );
 		if( hasDetailTexture )
 		{

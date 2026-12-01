@@ -7,6 +7,9 @@
 
 //#define USE_CONDITIONALS
 
+// Per-material switch; keep existing combo numbering and unlit behaviour.
+#define ENABLE_HALF_LAMBERT
+const float4 cHalfLambert : register( c96 );
 #include "common_vs_fxc.h"
 
 static const int g_LightCombo		= LIGHT_COMBO;

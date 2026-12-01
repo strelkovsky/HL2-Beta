@@ -26,6 +26,8 @@
 #include "mdl44_group_source.h"
 #include "mdl44_movement.h"
 #include "mdl44_flex.h"
+#include "studio44_eye_glint.h"
+#include "render.h"
 #include "lightcache.h"
 #include "istudiorender.h"
 #include "bspfile.h"
@@ -480,7 +482,7 @@ private:
 // Eye projection follows R_StudioEyeballPosition in SE2007. Matrices and
 // view targets are world-space, as expected by the Eyes shader.
 static ConVar r_mdl44_eye_debug("r_mdl44_eye_debug", "0", 0, "Log the MDL 44 eye target and iris projection.");
-struct Studio44EyeState { Vector origin, up, worldUp, worldForward; float u[4], v[4]; bool valid; };
+struct Studio44EyeState { Vector origin, up, worldUp, worldForward; float u[4], v[4], glintU[4], glintV[4]; bool valid, glintValid; };
 static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding::Matrix &bone,
                                   const float *target, Studio44EyeState &out)
 {
@@ -501,6 +503,7 @@ static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding:
     for(int j=0;j<3;++j) { out.u[j]=-eye.irisScale*right[j]; out.v[j]=-eye.irisScale*up[j]; }
     out.u[3]=0.5f-DotProduct(origin,Vector(out.u[0],out.u[1],out.u[2]));
     out.v[3]=0.5f-DotProduct(origin,Vector(out.v[0],out.v[1],out.v[2]));
+    out.glintValid=Studio44EyeGlint::Project(origin.Base(),eye.radius,vright.Base(),vup.Base(),out.glintU,out.glintV);
     out.valid=true; return true;
 }
 static void Studio44SetEyeMaterial(IMaterial *material, const Studio44EyeState &eye)
@@ -509,6 +512,11 @@ static void Studio44SetEyeMaterial(IMaterial *material, const Studio44EyeState &
     var=material->FindVar("$eyeup",&found,false); if(found) var->SetVecValue(eye.up.Base(),3);
     var=material->FindVar("$irisu",&found,false); if(found) var->SetVecValue(eye.u,4);
     var=material->FindVar("$irisv",&found,false); if(found) var->SetVecValue(eye.v,4);
+    if (eye.glintValid)
+    {
+        var=material->FindVar("$glintu",&found,false); if(found) var->SetVecValue(eye.glintU,4);
+        var=material->FindVar("$glintv",&found,false); if(found) var->SetVecValue(eye.glintV,4);
+    }
 }
 
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };

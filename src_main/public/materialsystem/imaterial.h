@@ -153,6 +153,7 @@ enum MaterialVarFlags_t
 	MATERIAL_VAR_NEEDS_SOFTWARE_SKINNING = (1 << 24),
 	MATERIAL_VAR_OPAQUETEXTURE			= (1 << 25),
 	MATERIAL_VAR_ENVMAPMODE				= (1 << 26),
+	MATERIAL_VAR_HALFLAMBERT			= (1 << 27),
 
 	// NOTE: Only add flags here that either should be read from
 	// .vmts or can be set directly from client code. Other, internal

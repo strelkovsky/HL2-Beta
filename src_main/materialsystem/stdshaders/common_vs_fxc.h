@@ -324,6 +324,17 @@ float3 AmbientLight( const float3 worldNormal )
 	return linearColor;
 }
 
+// SE2007 uses squared, biased N dot L for $halflambert.
+float4 ApplyDiffuseTerm( float4 ndotl )
+{
+#ifdef ENABLE_HALF_LAMBERT
+    float4 halfLambert = saturate( ndotl * 0.5f + 0.5f );
+    return lerp( max( ndotl, 0.0f ), halfLambert * halfLambert, cHalfLambert.x );
+#else
+    return max( ndotl, 0.0f );
+#endif
+}
+
 float3 SpotLight( const float3 worldPos, const float3 worldNormal, int lightNum )
 {
 	// Direct mapping of current code
@@ -347,7 +358,7 @@ float3 SpotLight( const float3 worldPos, const float3 worldNormal, int lightNum 
 
 	// compute n dot l
 	float nDotL = dot( worldNormal, lightDir );
-	nDotL = max( cZero, nDotL );
+	nDotL = ApplyDiffuseTerm( nDotL.xxxx ).x;
 						 
 	// compute angular attenuation
 	float flCosTheta = dot( cLightInfo[lightNum].dir, -lightDir );
@@ -388,7 +399,7 @@ float3 PointLight( const float3 worldPos, const float3 worldNormal, int lightNum
 
 	// Compute N dot L
 	float NDotL = dot( worldNormal, lightDir );
-	NDotL = max( cZero, NDotL );
+	NDotL = ApplyDiffuseTerm( NDotL.xxxx ).x;
 
 	return cLightInfo[lightNum].color * NDotL * flDistanceAtten;
 }
@@ -397,7 +408,7 @@ float3 DirectionalLight( const float3 worldNormal, int lightNum )
 {
 	// Compute N dot L
 	float NDotL = dot( worldNormal, -cLightInfo[lightNum].dir );
-	NDotL = max( cZero, NDotL );
+	NDotL = ApplyDiffuseTerm( NDotL.xxxx ).x;
 	return cLightInfo[lightNum].color * NDotL;
 }
 
@@ -617,7 +628,7 @@ void AddBumpedSpotLight( const float3 worldPos, int lightNum, const float3 world
 		                          dot( worldBumpBasis2, lightDir ),
 				 				  dot( worldBumpBasis3, lightDir ),
 								  dot( worldNormal, lightDir ) );
-	lambertAtten = max( lambertAtten, 0.0 );
+	lambertAtten = ApplyDiffuseTerm( lambertAtten );
 
 	// Compute angular attenuation
 	float exponent = cLightInfo[lightNum].spotParams.x;
@@ -672,7 +683,7 @@ void AddBumpedPointLight( const float3 worldPos, int lightNum, const float3 worl
 		                          dot( worldBumpBasis2, lightDir ),
 				 				  dot( worldBumpBasis3, lightDir ),
 								  dot( worldNormal, lightDir ) );
-	lambertAtten = max( lambertAtten, 0.0 );
+	lambertAtten = ApplyDiffuseTerm( lambertAtten );
 
 	float3 color = cLightInfo[lightNum].color * distanceAtten;
 	color1 += color * lambertAtten.x;
@@ -710,7 +721,7 @@ void AddBumpedDirectionalLight( int lightNum, const float3 worldBumpBasis1,
 	NDotL.y = dot( worldBumpBasis2, -cLightInfo[lightNum].dir );
 	NDotL.z = dot( worldBumpBasis3, -cLightInfo[lightNum].dir );
 	NDotL.w = dot( worldNormal, -cLightInfo[lightNum].dir );
-	NDotL = max( 0.0f, NDotL );
+	NDotL = ApplyDiffuseTerm( NDotL );
 	color1 += NDotL.x * cLightInfo[lightNum].color;
 	color2 += NDotL.y * cLightInfo[lightNum].color;
 	color3 += NDotL.z * cLightInfo[lightNum].color;

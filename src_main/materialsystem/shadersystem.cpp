@@ -474,6 +474,7 @@ char const* CShaderSystem::ShaderStateString( int i )
 		"$softwareskin",
 		"$opaquetexture",
 		"$envmapmode",
+		"$halflambert",
 
 		""			// last one must be null
 	};
