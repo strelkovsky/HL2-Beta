@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo019"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo020"
 class IMdl44ModelInfo
 {
 public:
@@ -42,6 +42,7 @@ public:
     virtual bool BoneCollisionInfo(const model_t *model, int bone, int &contents, const char *&surfaceProperty) const = 0;
     // Model-space bone transform using the same pose as attachments.
     virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;
+    virtual bool BoneTransforms(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrices, unsigned int capacity, unsigned int &count) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;
     // Model-space attachment transform with the supported base pose and overlays.
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;

@@ -2807,7 +2807,7 @@ void Studio_InvalidateBoneCache( studiocache_t *pcache )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-static int ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *pbox, matrix3x4_t& matrix, trace_t &tr )
+int Studio_ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *pbox, matrix3x4_t& matrix, trace_t &tr )
 {
 	// scale by current t so hits shorten the ray and increase the likelihood of early outs
 	Vector delta2 = (0.5f * tr.fraction) * ray.m_Delta;
@@ -2910,7 +2910,7 @@ bool TraceToStudio( const Ray_t& ray, studiohdr_t *pStudioHdr, mstudiohitboxset_
 		// columns are axes of the bones in world space, translation is in world space
 		matrix3x4_t& matrix = *hitboxbones[i];
 
-		int side = ClipRayToHitbox( ray, pbox, matrix, tr );
+		int side = Studio_ClipRayToHitbox( ray, pbox, matrix, tr );
 		if ( side >= 0 )
 		{
 			hitbox = i;
