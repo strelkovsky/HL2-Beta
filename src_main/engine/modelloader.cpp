@@ -3370,6 +3370,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
 		result.version = nativeHeader.version;
 		result.flags = nativeHeader.flags;
+		result.bodyPartCount = nativeHeader.numbodyparts;
 		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
 		result.hasIllumination = Studio44::ValidVector( nativeHeader.illumposition );
 		if ( result.hasIllumination ) std::memcpy( result.illumination, nativeHeader.illumposition, sizeof(result.illumination) );
@@ -3379,6 +3380,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	{
 		result.version = legacy->version;
 		result.flags = legacy->flags;
+		result.bodyPartCount = legacy->numbodyparts;
 		result.hasIllumination = true;
 		std::memcpy( result.illumination, &legacy->illumposition.x, sizeof(result.illumination) );
 		for ( int i=0; i<legacy->numbodyparts; ++i )

@@ -1474,8 +1474,9 @@ void CModelRender::SetupModelState( IClientRenderable *pRenderable )
 	if (!pModel)
 		return;
 
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( const_cast<model_t*>(pModel) );
-	if (pStudioHdr->numbodyparts == 0)
+	StudioModelHeaderInfo headerInfo;
+	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t*>(pModel), headerInfo ) ||
+		headerInfo.bodyPartCount <= 0 )
 		return;
 
 #ifndef SWDS

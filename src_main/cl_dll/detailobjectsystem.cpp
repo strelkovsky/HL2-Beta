@@ -22,6 +22,9 @@
 #include "tier0/vprof.h"
 #include "engine/ivmodelinfo.h"
 #include "materialsystem/IMesh.h"
+#include "imdl44modelinfo.h"
+
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 
 //-----------------------------------------------------------------------------
@@ -302,7 +305,25 @@ bool CBaseStaticModel::UsesFrameBufferTexture()
 //-----------------------------------------------------------------------------
 bool CBaseStaticModel::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
-	if (!m_pModel)
+	if ( !m_pModel || !pBoneToWorldOut || nMaxBones < 0 )
+		return false;
+
+	int boneCount;
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( m_pModel ) )
+	{
+		Studio44::studiohdr_t header;
+		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( m_pModel, header ) )
+			return false;
+		boneCount = header.numbones;
+	}
+	else
+	{
+		studiohdr_t *header = modelinfo->GetStudiomodel( m_pModel );
+		if ( !header )
+			return false;
+		boneCount = header->numbones;
+	}
+	if ( boneCount < 0 || boneCount > MAXSTUDIOBONES || boneCount > nMaxBones )
 		return false;
 
 	// Setup our transform.
@@ -314,9 +335,8 @@ bool CBaseStaticModel::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, 
 	parentTransform[1][3] = vRenderOrigin.y;
 	parentTransform[2][3] = vRenderOrigin.z;
 
-	// Just copy it on down baby
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( m_pModel );
-	for (int i = 0; i < pStudioHdr->numbones; i++) 
+	// Static detail models use the same parent transform for each bone.
+	for (int i = 0; i < boneCount; i++)
 	{
 		MatrixCopy( parentTransform, pBoneToWorldOut[i] );
 	}

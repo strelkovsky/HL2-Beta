@@ -183,6 +183,13 @@ C_BaseAnimating::~C_BaseAnimating()
 
 bool C_BaseAnimating::UsesFrameBufferTexture( void )
 {
+	const model_t *model = GetModel();
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model ) )
+	{
+		Studio44::studiohdr_t header;
+		return g_pClientMdl44ModelInfo->GetStudioHeader( model, header ) &&
+			( header.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;
+	}
 	studiohdr_t *pmodel  = modelinfo->GetStudiomodel( GetModel() );
 	if ( !pmodel )
 		return false;
