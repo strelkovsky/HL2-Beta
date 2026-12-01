@@ -139,6 +139,23 @@ namespace Studio44
         return true;
     }
 
+    // The local attachment matrix is relative to its bone, not the animated pose.
+    // Records use the 92-byte retail v44/SE2007 mstudioattachment_t layout.
+    inline bool AttachmentLocalTransform(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                         int index, float *out)
+    {
+        if (!bytes || !out || header.length < 0 || static_cast<size_t>(header.length)>size ||
+            header.numlocalattachments<0 || header.localattachmentindex<0 ||
+            index<0 || index>=header.numlocalattachments) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localattachmentindex);
+        const size_t attachmentSize=92, matrixOffset=12;
+        if (start>length || static_cast<size_t>(header.numlocalattachments)>(length-start)/attachmentSize) return false;
+        float local[12];
+        std::memcpy(local,bytes+start+static_cast<size_t>(index)*attachmentSize+matrixOffset,sizeof(local));
+        for (int i=0;i<12;++i) if (!std::isfinite(local[i])) return false;
+        std::memcpy(out,local,sizeof(local)); return true;
+    }
+
     // Bodypart names are relative to the 16-byte bodypart record.
     struct bodypart_t { int32_t nameOffset, modelCount, base, modelOffset; };
     static_assert(sizeof(bodypart_t)==16,"MDL 44 bodypart layout");

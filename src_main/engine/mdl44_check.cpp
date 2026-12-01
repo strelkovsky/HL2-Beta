@@ -322,6 +322,7 @@ public:
     virtual bool BoneTransforms(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrices, unsigned int capacity, unsigned int &count) const;
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
+    virtual bool AttachmentLocalTransform(const model_t *model, int attachment, float *matrix3x4) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
@@ -785,6 +786,12 @@ static bool Mdl44AttachmentRecord(Mdl44CachedModel *cached, int index, size_t &o
     offset=start+static_cast<size_t>(index)*92;
     return true;
 }
+bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
+{
+    StudioModelData data;
+    return modelloader->GetStudioModelData(model,data) &&
+        Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,attachment,output);
+}
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
     Mdl44CachedModel *cached=FindCached44(model); if (!cached || !name) return -1;
@@ -873,8 +880,8 @@ bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, f
     int bone=Mdl44Skeleton::ReadI32(src->Data(),at+8);
     Mdl44Binding::Matrix world;
     if (!BoneTransform(model,bone,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,&world.m[0][0])) return false;
-    Mdl44Binding::Matrix local; std::memcpy(local.m,src->Data()+at+12,sizeof(local.m));
-    for(int r=0;r<3;++r) for(int c=0;c<4;++c) if(!std::isfinite(local.m[r][c])) return false;
+    Mdl44Binding::Matrix local;
+    if (!AttachmentLocalTransform(model,attachment,&local.m[0][0])) return false;
     world=Mdl44Binding::Multiply(world,local); std::memcpy(output,world.m,sizeof(world.m)); return true;
 }
 

@@ -19,6 +19,7 @@
 #include "vcollide_parse.h"
 #include "bone_setup.h"
 #include "studio.h"
+#include "imdl44modelinfo.h"
 #include "explode.h"
 #include "igamesystem.h"
 #include "utlrbtree.h"
@@ -29,6 +30,8 @@
 #include "mapentities.h"
 #include "entitymapdata.h"
 #include "igamesystem.h"
+
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 const char *GetMassEquivalent(float flMass);
 
@@ -1530,6 +1533,39 @@ void PropBreakablePrecacheAll( string_t modelName )
 	}
 }
 
+// placementOrigin is an attachment-local offset, not an animated bone transform.
+static bool PropPlacementOrigin( const model_t *model, Vector &origin )
+{
+	if ( !model ) return false;
+	matrix3x4_t local;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	{
+		const int index = g_pServerMdl44ModelInfo->FindAttachment( model, "placementOrigin" );
+		if ( index < 0 || !g_pServerMdl44ModelInfo->AttachmentLocalTransform( model, index, &local[0][0] ) ) return false;
+	}
+	else
+	{
+		studiohdr_t *header = static_cast<studiohdr_t *>( modelinfo->GetModelExtraData( model ) );
+		const int index = Studio_FindAttachment( header, "placementOrigin" );
+		if ( index < 0 ) return false;
+		GetAttachmentLocalSpace( header, index, local );
+	}
+	MatrixGetColumn( local, 3, origin );
+	return true;
+}
+
+static int PropModelSkinFamilies( const model_t *model )
+{
+	if ( !model ) return 0;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	{
+		Studio44::studiohdr_t header;
+		return g_pServerMdl44ModelInfo->GetStudioHeader( model, header ) ? max( 0, header.numskinfamilies ) : 0;
+	}
+	studiohdr_t *header = static_cast<studiohdr_t *>( modelinfo->GetModelExtraData( model ) );
+	return header ? max( 0, header->numskinfamilies ) : 0;
+}
+
 void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params )
 {
 	vcollide_t *pCollide = modelinfo->GetVCollide( modelindex );
@@ -1548,26 +1584,8 @@ void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const bre
 		}
 
 	}
-	matrix3x4_t localToWorld;
-
-	studiohdr_t *pStudioHdr = NULL;
-	const model_t *model = modelinfo->GetModel( modelindex );
-	if ( model )
-	{
-		pStudioHdr = static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) );
-	}
-
 	Vector parentOrigin = vec3_origin;
-	int parentAttachment = 	Studio_FindAttachment( pStudioHdr, "placementOrigin" ) + 1;
-	if ( parentAttachment > 0 )
-	{
-		GetAttachmentLocalSpace( pStudioHdr, parentAttachment, localToWorld );
-		MatrixGetColumn( localToWorld, 3, parentOrigin );
-	}
-	else
-	{
-		AngleMatrix( vec3_angle, localToWorld );
-	}
+	PropPlacementOrigin( modelinfo->GetModel( modelindex ), parentOrigin );
 	
 	matrix3x4_t matrix;
 	AngleMatrix( params.angles, params.origin, matrix );
@@ -1581,21 +1599,10 @@ void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const bre
 		if ( modelIndex <= 0 )
 			continue;
 		
-		studiohdr_t *pStudioHdr = NULL;
 		const model_t *model = modelinfo->GetModel( modelIndex );
-		if ( model )
-		{
-			pStudioHdr = static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) );
-		}
-
-		int placementIndex = Studio_FindAttachment( pStudioHdr, "placementOrigin" ) + 1;
 		Vector placementOrigin = parentOrigin;
-		if ( placementIndex > 0 )
-		{
-			GetAttachmentLocalSpace( pStudioHdr, placementIndex, localToWorld );
-			MatrixGetColumn( localToWorld, 3, placementOrigin );
+		if ( PropPlacementOrigin( model, placementOrigin ) )
 			placementOrigin -= parentOrigin;
-		}
 
 		Vector position;
 		VectorTransform( list[i].offset - placementOrigin, matrix, position );
@@ -1619,7 +1626,7 @@ void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const bre
 		}
 
 		int nActualSkin = nSkin;
-		if ( nActualSkin > pStudioHdr->numskinfamilies )
+		if ( nActualSkin > PropModelSkinFamilies( model ) )
 			nActualSkin = 0;
 
 		BreakModelCreateSingle( pOwnerEntity, &list[i], position, params.angles, objectVelocity, params.angularVelocity, nActualSkin, params );
