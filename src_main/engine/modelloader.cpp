@@ -3187,7 +3187,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	Studio44::studiohdr_t nativeHeader;
 	const bool isNative44 = buffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buffer,
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
-	if ( isNative44 ) Mdl44ModelCacheAttach( mod, mod->name );
+	if ( isNative44 ) Mdl44ModelCacheAttach( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
 
 	// Never pass a v44 buffer to the v37 converter or cast it to its header.
 	if( isNative44 || !Mod_LoadStudioModel( mod, buffer, false ) )

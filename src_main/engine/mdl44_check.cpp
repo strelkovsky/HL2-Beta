@@ -50,7 +50,8 @@ static bool ReadModelFile44( const std::string &name, std::vector<unsigned char>
 
 // Build a virtual model in the same depth-first include order as SE2007.
 // Used for native metadata caching and the standalone diagnostic.
-static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &model, std::vector<std::string> &stack)
+static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &model, std::vector<std::string> &stack,
+                               const unsigned char *rootBytes = NULL, size_t rootSize = 0)
 {
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
     for(size_t i=0;i<stack.size();++i)
@@ -58,9 +59,13 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
     std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
-    if(!ReadModelFile44(name,bytes) || !Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton) ||
-       !Mdl44Animation::Parse(bytes.data(),bytes.size(),anims) || !Mdl44Sequence::Parse(bytes.data(),bytes.size(),sequences) ||
-       !Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),poseParameters) ||
+    if(!rootBytes && !ReadModelFile44(name,bytes))
+    { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
+    const unsigned char *data = rootBytes ? rootBytes : bytes.data();
+    const size_t size = rootBytes ? rootSize : bytes.size();
+    if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
+       !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
+       !Mdl44Blend::ParseParameters(data,size,poseParameters) ||
        !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     stack.push_back(name);
@@ -110,27 +115,31 @@ void Mdl44ModelCacheDetach(model_t *model)
         if(s_Mdl44Models[i]->identity==model)
         { delete s_Mdl44Models[i]; s_Mdl44Models.erase(s_Mdl44Models.begin()+i); return; }
 }
-void Mdl44ModelCacheAttach(model_t *model, const char *name)
+void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
     Mdl44ModelCacheDetach(model);
-    if(!r_mdl44_modelcache.GetBool() || !model || !name || !*name) return;
+    if(!r_mdl44_modelcache.GetBool() || !model || !name || !*name || !bytes || !size) return;
     Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false;
-    std::vector<std::string> stack; std::vector<unsigned char> root;
-    if(!ReadModelFile44(name,root) || !Studio44::ReadHeader(root.data(),root.size(),sizeof(cached->header),cached->header) ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack)) { delete cached; return; }
+    std::vector<std::string> stack;
+    if(!Studio44::ReadHeader(bytes,size,sizeof(cached->header),cached->header) ||
+       !LoadVirtualGroup44(name,cached->virtualModel,stack,bytes,size)) { delete cached; return; }
     // Keep the root model's embedded prop_data alive for IVModelInfo users.
     // The on-disk offsets are relative to the v44 header, not the v37 fallback.
     const int32_t keyOffset=cached->header.keyvalueindex, keySize=cached->header.keyvaluesize;
     const size_t mdlSize=static_cast<size_t>(cached->header.length);
-    if (keyOffset>0 && keySize>0 && mdlSize<=root.size() && static_cast<size_t>(keyOffset)<=mdlSize &&
+    if (keyOffset>0 && keySize>0 && mdlSize<=size && static_cast<size_t>(keyOffset)<=mdlSize &&
         static_cast<size_t>(keySize)<=mdlSize-static_cast<size_t>(keyOffset))
     {
-        const char *text=reinterpret_cast<const char *>(root.data()+keyOffset);
+        const char *text=reinterpret_cast<const char *>(bytes+keyOffset);
         const char *end=static_cast<const char *>(std::memchr(text,0,keySize));
         cached->keyValueText.assign(text,end ? end : text+keySize);
     }
-    cached->flexValid=Mdl44Flex::Parse(root.data(),root.size(),cached->flex);
+    cached->flexValid=Mdl44Flex::Parse(bytes,size,cached->flex);
     cached->sources.resize(cached->virtualModel.Groups().size());
+    // The loader buffer is transient. Own the validated root MDL for later
+    // sequence and animation reads, just as the model cache owns its header.
+    if (!cached->sources.empty())
+        cached->sources[0].mdl.assign(bytes, bytes + cached->header.length);
     s_Mdl44Models.push_back(cached);
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
         static_cast<unsigned>(cached->virtualModel.Groups().size()),
@@ -555,7 +564,7 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
         source.attempted=true;
         const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[index];
         Studio44::studiohdr_t header;
-        if(ReadModelFile44(group.name,source.mdl) && Studio44::ReadHeader(source.mdl.data(),source.mdl.size(),sizeof(header),header) &&
+        if((!source.mdl.empty() || ReadModelFile44(group.name,source.mdl)) && Studio44::ReadHeader(source.mdl.data(),source.mdl.size(),sizeof(header),header) &&
            static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
         {
             source.valid=true;
