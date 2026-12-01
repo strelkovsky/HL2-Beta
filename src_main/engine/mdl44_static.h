@@ -15,7 +15,7 @@ namespace Mdl44Static
 {
     struct Mesh { uint32_t material, vertexOffset, vertexCount; };
     struct Model { uint32_t vertexOffset, vertexCount; std::vector<Mesh> meshes; };
-    struct BodyPart { std::vector<Model> models; };
+    struct BodyPart { int32_t base; std::vector<Model> models; };
     struct Description
     {
         Description() : checksum(0), boneCount(0), skinRefs(0), skinFamilies(0) {}
@@ -106,7 +106,8 @@ namespace Mdl44Static
             const uint32_t modelCount = Read32( p, body + 4 ); size_t modelStart;
             if ( !Relative( body, Read32( p, body + 12 ), size, modelStart ) ||
                  !Span( modelStart, modelCount, modelSize, size ) ) return false;
-            BodyPart part;
+            BodyPart part; part.base=static_cast<int32_t>(Read32(p,body+8));
+            if (part.base<=0 || modelCount==0 || modelCount>INT32_MAX) return false;
             for ( uint32_t j = 0; j < modelCount; ++j )
             {
                 const size_t model = modelStart + static_cast<size_t>( j ) * modelSize;

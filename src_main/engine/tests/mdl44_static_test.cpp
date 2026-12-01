@@ -32,6 +32,24 @@ int main( int argc, char **argv )
     if ( !Vvd4Converter::Convert( vvd.data(), vvd.size(), checksum, 0, vertices ) ) return 4;
     Mdl44Static::Description description;
     if ( !Mdl44Static::Parse( mdl.data(), mdl.size(), static_cast<uint32_t>( vertices.vertices.size() ), description ) ) return 5;
+    Studio44::studiohdr_t header;
+    assert( Studio44::ReadHeader(mdl.data(),mdl.size(),sizeof(header),header) );
+    for (size_t i=0;i<description.bodyParts.size();++i)
+    {
+        const char *name; int count, base;
+        assert(Studio44::BodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),name,count,base));
+        assert(base==description.bodyParts[i].base && static_cast<size_t>(count)==description.bodyParts[i].models.size());
+        for (int body=0;body<16;++body)
+            assert(Studio44::BodyGroupValue(body,count,base)==(body/base)%count);
+    }
+    if (!description.bodyParts.empty())
+    {
+        std::vector<unsigned char> bad=mdl;
+        const int32_t zero=0;
+        std::memcpy(bad.data()+header.bodypartindex+8,&zero,sizeof(zero));
+        Mdl44Static::Description rejected;
+        assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
+    }
     if ( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) ) return 6;
     Mdl44::StaticModel model;
     if ( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) ) return 7;
