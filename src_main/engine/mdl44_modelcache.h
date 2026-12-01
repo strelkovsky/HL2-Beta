@@ -10,4 +10,5 @@ void Mdl44ModelCacheDetach(model_t *model);
 bool Mdl44ModelCacheHas(const model_t *model);
 const char *Mdl44ModelCacheKeyValueText(const model_t *model);
 bool Mdl44ModelCacheHeader(const model_t *model, Studio44::studiohdr_t &out);
+bool Mdl44ModelCacheBodyVariations(const model_t *model, int &out);
 #endif

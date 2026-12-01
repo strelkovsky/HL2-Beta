@@ -73,6 +73,8 @@ public:
 
 	// Check cache for data, reload model if needed
 	void		*GetExtraData( model_t *model );
+	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
+	const char *GetStudioKeyValueText( model_t *model );
 
 	int			GetModelFileSize( char const *name );
 
@@ -3333,6 +3335,57 @@ void *CModelLoader::GetExtraData( model_t *model )
 	};
 
 	return NULL;
+}
+
+// Access common studio-header properties without exposing the v37 fallback
+// as the header of a v44 model. This is the first step towards the SE2007
+// model-cache interface; full native studiohdr_t access is not available yet.
+bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info )
+{
+	if ( !model || model->type != mod_studio ) return false;
+	StudioModelHeaderInfo result = {};
+	result.bodyVariations = 1;
+	Studio44::studiohdr_t nativeHeader;
+	bool hasNativeHeader = Mdl44ModelCacheHeader( model, nativeHeader );
+	studiohdr_t *legacy = NULL;
+	if ( !hasNativeHeader )
+	{
+		legacy = (studiohdr_t *)GetExtraData( model );
+		// Reloading the model can also restore its native header.
+		hasNativeHeader = Mdl44ModelCacheHeader( model, nativeHeader );
+	}
+	if ( hasNativeHeader )
+	{
+		result.version = nativeHeader.version;
+		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
+		result.hasIllumination = Studio44::ValidVector( nativeHeader.illumposition );
+		if ( result.hasIllumination ) std::memcpy( result.illumination, nativeHeader.illumposition, sizeof(result.illumination) );
+		Mdl44ModelCacheBodyVariations( model, result.bodyVariations );
+	}
+	else if ( legacy )
+	{
+		result.version = legacy->version;
+		result.hasIllumination = true;
+		std::memcpy( result.illumination, &legacy->illumposition.x, sizeof(result.illumination) );
+		for ( int i=0; i<legacy->numbodyparts; ++i )
+		{
+			int count = legacy->pBodypart(i)->nummodels;
+			if ( count <= 0 || result.bodyVariations > INT_MAX / count ) { result.bodyVariations = 1; break; }
+			result.bodyVariations *= count;
+		}
+	}
+	else return false;
+	info = result;
+	return true;
+}
+
+const char *CModelLoader::GetStudioKeyValueText( model_t *model )
+{
+	if ( !model || model->type != mod_studio ) return NULL;
+	if ( Mdl44ModelCacheHas( model ) ) return Mdl44ModelCacheKeyValueText( model );
+	studiohdr_t *legacy = (studiohdr_t *)GetExtraData( model );
+	if ( Mdl44ModelCacheHas( model ) ) return Mdl44ModelCacheKeyValueText( model );
+	return legacy ? legacy->KeyValueText() : NULL;
 }
 
 //-----------------------------------------------------------------------------

@@ -109,6 +109,13 @@ const char *Mdl44ModelCacheKeyValueText(const model_t *model)
 }
 bool Mdl44ModelCacheHeader(const model_t *model, Studio44::studiohdr_t &out)
 { Mdl44CachedModel *cached=FindCached44(model); if(!cached) return false; out=cached->header; return true; }
+bool Mdl44ModelCacheBodyVariations(const model_t *model, int &out)
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || cached->sources.empty() || cached->sources[0].mdl.empty()) return false;
+    const std::vector<unsigned char> &bytes=cached->sources[0].mdl;
+    return Studio44::BodyVariations(bytes.data(),bytes.size(),cached->header,out);
+}
 void Mdl44ModelCacheDetach(model_t *model)
 {
     for(size_t i=0;i<s_Mdl44Models.size();++i)

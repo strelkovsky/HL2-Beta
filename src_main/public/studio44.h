@@ -55,6 +55,29 @@ namespace Studio44
         return true;
     }
 
+    // Count bodygroup combinations using the v44 disk layout. Do not follow
+    // offsets from a header without checking them against its declared length.
+    inline bool BodyVariations(const unsigned char *bytes, size_t size, const studiohdr_t &header, int &out)
+    {
+        if (!bytes || header.length < 0 || static_cast<size_t>(header.length) > size ||
+            header.numbodyparts < 0 || header.bodypartindex < 0) return false;
+        const size_t length = static_cast<size_t>(header.length);
+        const size_t offset = static_cast<size_t>(header.bodypartindex);
+        const size_t count = static_cast<size_t>(header.numbodyparts);
+        const size_t bodypartSize = 16;
+        if (offset > length || count > (length - offset) / bodypartSize) return false;
+        int result = 1;
+        for (size_t i = 0; i < count; ++i)
+        {
+            int32_t models;
+            std::memcpy(&models, bytes + offset + i * bodypartSize + 4, sizeof(models));
+            if (models <= 0 || result > INT32_MAX / models) return false;
+            result *= models;
+        }
+        out = result;
+        return true;
+    }
+
     // Copy rather than cast: callers can provide unaligned, untrusted buffers.
     inline bool ReadHeader(const unsigned char *bytes, size_t size, size_t required, studiohdr_t &out)
     {

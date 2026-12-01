@@ -20,6 +20,21 @@ int main(int argc,char **argv)
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
     assert(!Studio44::ReadHeader(unaligned.data()+1,100,sizeof(header),header));
     assert(header.version==44 && header.numbones==70);
+    int bodyVariations=0;
+    assert(Studio44::BodyVariations(unaligned.data()+1,first.size(),header,bodyVariations));
+    assert(bodyVariations==2); // Retail G-Man has one bodygroup with two variants.
+    Studio44::studiohdr_t invalidBody=header;
+    invalidBody.bodypartindex=header.length-8;
+    assert(!Studio44::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
+    assert(bodyVariations==2); // Failed validation leaves the output unchanged.
+    invalidBody=header; invalidBody.numbodyparts=-1;
+    assert(!Studio44::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
+    std::vector<unsigned char> synthetic(32,0);
+    Studio44::studiohdr_t overflow={}; overflow.length=32; overflow.numbodyparts=2;
+    int32_t huge=INT32_MAX, two=2;
+    std::memcpy(synthetic.data()+4,&huge,sizeof(huge));
+    std::memcpy(synthetic.data()+20,&two,sizeof(two));
+    assert(!Studio44::BodyVariations(synthetic.data(),synthetic.size(),overflow,bodyVariations));
     float mins[3],maxs[3];
     assert(Studio44::Bounds(header,true,mins,maxs));
     Studio44::studiohdr_t view=header;

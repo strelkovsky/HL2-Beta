@@ -17,6 +17,17 @@ class IMaterial;
 #include "utlmemory.h"
 
 
+// Format-independent data copied from a studio model header. No pointers to
+// the model cache escape through this interface.
+struct StudioModelHeaderInfo
+{
+ int version;
+ int bodyVariations;
+ bool hasRenderBounds;
+ bool hasIllumination;
+ float renderMins[3], renderMaxs[3], illumination[3];
+};
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -52,6 +63,10 @@ public:
 
 	// Check for extra data, reload studio model if needed
 	virtual void		*GetExtraData( model_t *model ) = 0;
+
+	// Safe header values for model info; does not expose a legacy fallback.
+	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;
+	virtual const char *GetStudioKeyValueText( model_t *model ) = 0;
 
 	// Get disk size for model
 	virtual int			GetModelFileSize( char const *name ) = 0;

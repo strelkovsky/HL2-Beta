@@ -22,40 +22,7 @@
 #include "materialsystem/imaterial.h"
 #include "lightcache.h"
 #include "istudiorender.h"
-#include "mdl44_modelcache.h"
 
-
-//-----------------------------------------------------------------------------
-// Gets the lighting center
-//-----------------------------------------------------------------------------
-static void R_StudioGetLightingCenter( studiohdr_t* pStudioHdr, const Vector& origin,
-								const QAngle & angles, Vector* pLightingOrigin )
-{
-	Assert( pLightingOrigin );
-	matrix3x4_t matrix;
-	AngleMatrix( angles, origin, matrix );
-	R_StudioCenter( pStudioHdr, matrix, *pLightingOrigin );
-}
-
-static int R_StudioBodyVariations( studiohdr_t *pstudiohdr )
-{
-	mstudiobodyparts_t *pbodypart;
-	int i, count;
-
-	if ( !pstudiohdr )
-		return 0;
-
-	count = 1;
-	pbodypart = pstudiohdr->pBodypart( 0 );
-
-	// Each body part has nummodels variations so there are as many total variations as there
-	// are in a matrix of each part by each other part
-	for ( i = 0; i < pstudiohdr->numbodyparts; i++ )
-	{
-		count = count * pbodypart[i].nummodels;
-	}
-	return count;
-}
 
 static int ModelFrameCount( model_t *model )
 {
@@ -70,7 +37,9 @@ static int ModelFrameCount( model_t *model )
 	}
 	else if ( model->type == mod_studio )
 	{
-		count = R_StudioBodyVariations( ( studiohdr_t * )modelloader->GetExtraData( model ) );
+		StudioModelHeaderInfo info;
+		if ( modelloader->GetStudioHeaderInfo( model, info ) )
+			count = info.bodyVariations;
 	}
 
 	if ( count < 1 )
@@ -131,9 +100,13 @@ void CModelInfo::GetModelRenderBounds( const model_t *model, int sequence, Vecto
 		return;
 	}
 
-	Studio44::studiohdr_t nativeHeader;
-	if ( Mdl44ModelCacheHeader( model, nativeHeader ) && Studio44::Bounds( nativeHeader, true, &mins.x, &maxs.x ) )
+	StudioModelHeaderInfo info;
+	if ( model->type == mod_studio && modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasRenderBounds )
+	{
+		mins.Init( info.renderMins[0], info.renderMins[1], info.renderMins[2] );
+		maxs.Init( info.renderMaxs[0], info.renderMaxs[1], info.renderMaxs[2] );
 		return;
+	}
 
 	switch( model->type )
 	{
@@ -238,18 +211,14 @@ void CModelInfo::GetIlluminationPoint( const model_t *model, const Vector& origi
 	const QAngle& angles, Vector* pLightingOrigin )
 {
 	Assert( model->type == mod_studio );
-	Studio44::studiohdr_t nativeHeader;
-	if ( Mdl44ModelCacheHeader( model, nativeHeader ) && Studio44::ValidVector( nativeHeader.illumposition ) )
+	StudioModelHeaderInfo info;
+	if ( modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasIllumination )
 	{
 		matrix3x4_t matrix;
 		AngleMatrix( angles, origin, matrix );
-		Vector local( nativeHeader.illumposition[0], nativeHeader.illumposition[1], nativeHeader.illumposition[2] );
+		Vector local( info.illumination[0], info.illumination[1], info.illumination[2] );
 		VectorTransform( local, matrix, *pLightingOrigin );
-		return;
 	}
-	studiohdr_t* pStudioHdr = (studiohdr_t*)GetModelExtraData(model);
-	if (pStudioHdr)
-		R_StudioGetLightingCenter( pStudioHdr, origin, angles, pLightingOrigin );
 	else
 		*pLightingOrigin = origin;
 }
@@ -323,16 +292,7 @@ vcollide_t *CModelInfo::GetVCollide( int modelIndex ) const
 // Client must instantiate a KeyValues, which will be filled by this method
 const char *CModelInfo::GetModelKeyValueText( const model_t *model )
 {
-	if (!model || model->type != mod_studio)
-		return NULL;
-	if ( Mdl44ModelCacheHas( model ) )
-		return Mdl44ModelCacheKeyValueText( model );
-
-	studiohdr_t* pStudioHdr = (studiohdr_t*)GetModelExtraData( model );
-	if (!pStudioHdr)
-		return NULL;
-
-	return pStudioHdr->KeyValueText();
+	return modelloader->GetStudioKeyValueText( (model_t *)model );
 }
 
 //-----------------------------------------------------------------------------
