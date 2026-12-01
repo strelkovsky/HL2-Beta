@@ -2095,6 +2095,11 @@ void CBaseAnimating::DrawServerHitboxes( void )
 
 int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		Studio44::hitbox_t box; const char *name;
+		return g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, hitboxIndex, box, name ) ? box.bone : 0;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( pStudioHdr )
 	{
@@ -2125,6 +2130,24 @@ bool CBaseAnimating::LookupHitbox( const char *szName, int& outSet, int& outBox 
 
 	outSet = -1;
 	outBox = -1;
+
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !szName || !*szName ) return false;
+		const int sets = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
+		for ( int set=0; set<sets; ++set )
+		{
+			const char *setName; int count;
+			if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), set, setName, count ) ) continue;
+			for ( int i=0; i<count; ++i )
+			{
+				Studio44::hitbox_t box; const char *name;
+				if ( g_pServerMdl44ModelInfo->Hitbox( GetModel(), set, i, box, name ) && !Q_stricmp( name, szName ) )
+				{ outSet=set; outBox=i; return true; }
+			}
+		}
+		return false;
+	}
 
 	if( !pHdr )
 		return false;

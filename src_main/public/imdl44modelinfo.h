@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo016"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo017"
 class IMdl44ModelInfo
 {
 public:
@@ -35,6 +35,7 @@ public:
     virtual int HitboxSetCount(const model_t *model) const = 0;
     // The name is valid until the model is unloaded or reloaded.
     virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const = 0;
+    virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;
     // Model-space attachment transform with the supported base pose and overlays.
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;

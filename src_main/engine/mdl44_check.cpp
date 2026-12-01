@@ -249,6 +249,11 @@ public:
         StudioModelData data;
         return modelloader->GetStudioModelData(model,data) && Studio44::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
     }
+    virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const
+    {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) && Studio44::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
+    }
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
 };

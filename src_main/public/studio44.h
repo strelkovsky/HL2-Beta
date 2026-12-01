@@ -52,8 +52,8 @@ namespace Studio44
     static_assert(offsetof(studiohdr_t,constdirectionallightdot)==376,"MDL 44 lighting layout");
     static_assert(offsetof(studiohdr_t,reserved)==380,"MDL 44 reserved layout");
 
-    // On-disk layouts from mstudiohitboxset_t and mstudiobbox_t. The name
-    // offsets are relative to their own records, not the model header.
+    // Hitbox-set names are relative to the set; retail v44 hitbox names
+    // use an offset from the model header (unlike SE2007's newer format).
     struct hitboxset_t { int32_t nameOffset, count, hitboxOffset; };
     struct hitbox_t
     {
@@ -85,6 +85,31 @@ namespace Studio44
         if (!std::memchr(text,0,length-at-nameOffset) ||
             static_cast<size_t>(set.count)>(length-at-boxOffset)/sizeof(hitbox_t)) return false;
         name=text; boxCount=set.count; return true;
+    }
+
+    // Copy an individual record; its optional name remains owned by the cache.
+    inline bool Hitbox(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                       int setIndex, int index, hitbox_t &out, const char *&name)
+    {
+        const char *setName; int count;
+        if (!HitboxSet(bytes,size,header,setIndex,setName,count) || index<0 || index>=count) return false;
+        const size_t length=static_cast<size_t>(header.length);
+        const size_t setAt=static_cast<size_t>(header.hitboxsetindex)+static_cast<size_t>(setIndex)*sizeof(hitboxset_t);
+        hitboxset_t set; std::memcpy(&set,bytes+setAt,sizeof(set));
+        const size_t at=setAt+static_cast<size_t>(set.hitboxOffset)+static_cast<size_t>(index)*sizeof(hitbox_t);
+        hitbox_t box; std::memcpy(&box,bytes+at,sizeof(box));
+        if (box.bone<0 || box.bone>=header.numbones) return false;
+        for (int i=0;i<3;++i)
+            if (!std::isfinite(box.mins[i]) || !std::isfinite(box.maxs[i]) || box.mins[i]>box.maxs[i]) return false;
+        const char *text="";
+        if (box.nameOffset)
+        {
+            const int64_t nameAt=box.nameOffset;
+            if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
+            text=reinterpret_cast<const char *>(bytes+static_cast<size_t>(nameAt));
+            if (!std::memchr(text,0,length-static_cast<size_t>(nameAt))) return false;
+        }
+        out=box; name=text; return true;
     }
 
     inline bool ValidVector(const float value[3])
