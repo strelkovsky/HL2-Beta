@@ -305,16 +305,30 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
 
 CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
 {
-    if (Cmd_Argc()!=3) { Msg("Usage: mdl44_bone_check models/path/model.mdl bone_name\n"); return; }
+    if (Cmd_Argc()!=3 && Cmd_Argc()!=6) { Msg("Usage: mdl44_bone_check models/path/model.mdl bone_name [layer pose_parameter value]\n"); return; }
     for(size_t i=0;i<s_Mdl44Models.size();++i)
     {
         Mdl44CachedModel *c=s_Mdl44Models[i];
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
         const int bone=s_Mdl44ModelInfo.FindBone(c->identity,Cmd_Argv(2));
+        const int poseCount=s_Mdl44ModelInfo.PoseParameterCount(c->identity);
+        std::vector<float> pose(poseCount,0.5f);
+        Studio44Layer layer={}; unsigned int layerCount=0;
+        if(Cmd_Argc()==6)
+        {
+            layer.sequence=s_Mdl44ModelInfo.FindSequence(c->identity,Cmd_Argv(3)); layer.cycle=0.35f; layer.weight=1.0f;
+            int parameter=-1;
+            for(int j=0;j<poseCount;++j)
+            { const char *name; float start,end,loop; if(s_Mdl44ModelInfo.PoseParameter(c->identity,j,name,start,end,loop) && !Q_stricmp(name,Cmd_Argv(4))) { parameter=j; break; } }
+            const float value=static_cast<float>(atof(Cmd_Argv(5)));
+            if(layer.sequence<0 || parameter<0 || !std::isfinite(value) || value<0.0f || value>1.0f)
+            { Warning("MDL 44 bone: invalid layer, pose parameter or value\n"); return; }
+            pose[parameter]=value; layerCount=1;
+        }
         int phys=0, contents=0; const char *surface=NULL; float matrix[12];
         if(bone<0 || !s_Mdl44ModelInfo.PhysicsBone(c->identity,bone,phys) ||
            !s_Mdl44ModelInfo.BoneCollisionInfo(c->identity,bone,contents,surface) ||
-           !s_Mdl44ModelInfo.BoneTransform(c->identity,bone,0.0f,0,0.0f,NULL,0,NULL,0,matrix))
+           !s_Mdl44ModelInfo.BoneTransform(c->identity,bone,0.0f,0,0.0f,pose.empty()?NULL:pose.data(),static_cast<unsigned int>(pose.size()),&layer,layerCount,matrix))
         { Warning("MDL 44 bone: cannot evaluate %s on %s\n",Cmd_Argv(2),Cmd_Argv(1)); return; }
         Msg("MDL 44 bone: %s / %s: index %d, physics %d, contents 0x%x, surface %s, model position %.3f %.3f %.3f\n",
             Cmd_Argv(1),Cmd_Argv(2),bone,phys,contents,surface,matrix[3],matrix[7],matrix[11]); return;
@@ -750,16 +764,8 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     }
     if (_stricmp(cached->originalName.c_str(),"models/gman_high.mdl"))
         Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
-    if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i) {
-        const Studio44Layer &layer=layers[i];
-        if(layer.sequence<0 || static_cast<size_t>(layer.sequence)>=cached->virtualModel.Sequences().size()) continue;
-        const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[layer.sequence];
-        const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
-        Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,entry.group); if(!bytes) continue;
-        Mdl44Pose::Source source={bytes->mdl.data(),bytes->ani.empty()?NULL:bytes->ani.data(),bytes->mdl.size(),bytes->ani.size(),
-            &group.skeleton,&group.animations,&group.sequences,&group.masterBone};
-        Mdl44Pose::Accumulate(source,entry.index,layer.cycle,layer.weight,pose);
-    }
+    if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
+        Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     return true;
 }
 
@@ -995,11 +1001,7 @@ public:
                 if(layer.sequence<0 || static_cast<size_t>(layer.sequence)>=cached->virtualModel.Sequences().size()) continue;
                 const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[layer.sequence];
                 const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
-                Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,entry.group);
-                if(!bytes) continue;
-                Mdl44Pose::Source source={bytes->mdl.data(),bytes->ani.empty()?NULL:bytes->ani.data(),bytes->mdl.size(),bytes->ani.size(),
-                    &group.skeleton,&group.animations,&group.sequences,&group.masterBone};
-                if(Mdl44Pose::Accumulate(source,entry.index,layer.cycle,layer.weight,pose))
+                if(Mdl44ApplySequence(cached,layer.sequence,layer.cycle,layer.weight,poseParameters,poseCount,pose))
                 {
                     bool logged=false; for(size_t j=0;j<m_loggedSceneLayers.size();++j) if(m_loggedSceneLayers[j]==layer.sequence) logged=true;
                     if(!logged) { Msg("MDL 44 scene layer: %s\n",group.sequences.sequences[entry.index].label.c_str()); m_loggedSceneLayers.push_back(layer.sequence); }

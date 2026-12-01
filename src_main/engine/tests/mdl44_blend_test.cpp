@@ -62,6 +62,17 @@ int main(int argc,char **argv)
  assert(Mdl44Pose::Accumulate(source,index,0.35f,1.0f,composed));
  float applied=0; for(size_t i=0;i<composed.size();++i) for(int k=0;k<3;++k) applied+=std::fabs(composed[i].position[k]-skeleton.bones[i].position[k]);
  assert(applied>0.001f);
+ // A multi-animation sequence used as an overlay must receive pose parameters.
+ // The old collision/attachment path omitted the blend callback and skipped it.
+ std::vector<Mdl44Animation::LocalPose> unblended(skeleton.bones.size());
+ for(size_t i=0;i<unblended.size();++i) { std::memcpy(unblended[i].position,skeleton.bones[i].position,sizeof(unblended[i].position)); std::memcpy(unblended[i].rotation,skeleton.bones[i].quaternion,sizeof(unblended[i].rotation)); }
+ Mdl44Pose::Source withoutBlend=source; withoutBlend.sampleBlend=NULL;
+ assert(!Mdl44Pose::Accumulate(withoutBlend,index,0.35f,1.0f,unblended));
+ std::vector<Mdl44Animation::LocalPose> another=unblended;
+ values[grid.axis[0].parameter]=0.5f;
+ assert(Mdl44Pose::Accumulate(source,index,0.35f,1.0f,another));
+ float poseDifference=0; for(size_t i=0;i<another.size();++i) for(int k=0;k<3;++k) poseDifference+=std::fabs(another[i].position[k]-composed[i].position[k]);
+ assert(poseDifference>0.001f);
  // Exercise the two-dimensional case independently of the 9x1 retail walk grid.
  Mdl44Blend::Grid two; two.width=2; two.height=2;
  Mdl44Blend::PoseParameter px={"x",0.0f,1.0f,0.0f}, py={"y",0.0f,1.0f,0.0f};
