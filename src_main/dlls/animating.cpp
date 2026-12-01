@@ -583,8 +583,14 @@ float CBaseAnimating::GetSequenceCycleRate( int iSequence )
 
 float CBaseAnimating::GetLastVisibleCycle( int iSequence )
 {
-	// Avoid interpreting native indices as legacy sequence descriptors.
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) return 1.0f;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		float fadeOutTime;
+		if ( !(GetSequenceFlags( iSequence ) & STUDIO_LOOPING) &&
+			g_pServerMdl44ModelInfo->SequenceFadeOutTime( GetModel(), iSequence, fadeOutTime ) )
+			return 1.0f - fadeOutTime * GetSequenceCycleRate( iSequence ) * m_flPlaybackRate;
+		return 1.0f;
+	}
 	studiohdr_t* pstudiohdr = GetModelPtr( );
 	if ( !pstudiohdr )
 	{

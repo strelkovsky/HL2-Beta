@@ -15,6 +15,7 @@ int main(int argc,char **argv)
     if(!Mdl44Sequence::Parse(b.data(),b.size(),include)) { std::puts("included sequence parse failed"); return 1; }
     assert(master.sequences.size()==7 && master.includes.size()==3);
     assert(Mdl44Sequence::Find(master,"IDLE_SUBTLE") == &master.sequences[0]);
+    assert(std::fabs(master.sequences[0].fadeOutTime-0.2f)<0.0001f);
     assert(!Mdl44Sequence::Find(master,"no_such_sequence"));
     bool foundInclude=false,foundGesture=false;
     for(size_t i=0;i<master.includes.size();++i) if(Mdl44Sequence::EqualName(master.includes[i].name,"models/gman_gestures.mdl")) foundInclude=true;
@@ -22,6 +23,7 @@ int main(int argc,char **argv)
     assert(foundInclude && foundGesture);
     const Mdl44Sequence::Sequence *lean=Mdl44Sequence::Find(include,"P_leanback");
     assert(lean && lean->layers.size()==2 && lean->boneWeights.size()==56);
+    assert(std::fabs(lean->fadeOutTime-0.2f)<0.0001f);
     assert(Mdl44Sequence::EqualName(include.sequences[lean->layers[0].sequence].label,"P_leanbackapexDelta"));
     assert(Mdl44Sequence::EqualName(include.sequences[lean->layers[1].sequence].label,"P_leanbackloopDelta"));
     assert(lean->layers[1].flags==64);

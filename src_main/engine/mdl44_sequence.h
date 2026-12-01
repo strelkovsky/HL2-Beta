@@ -19,6 +19,7 @@ namespace Mdl44Sequence
     {
         std::string label, activity;
         int32_t flags, width, height, activityWeight;
+        float fadeOutTime;
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
@@ -51,6 +52,8 @@ namespace Mdl44Sequence
         {
             const size_t at=seqStart+i*seqSize;
             Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72); seq.activityWeight=ReadI32(p,at+20);
+            // mstudioseqdesc_t::fadeouttime in the SE2007 212-byte disk layout.
+            std::memcpy(&seq.fadeOutTime,p+at+108,sizeof(seq.fadeOutTime));
             const int32_t activityOffset=ReadI32(p,at+8);
             if(activityOffset && !RelativeString(p,length,at,activityOffset,seq.activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
