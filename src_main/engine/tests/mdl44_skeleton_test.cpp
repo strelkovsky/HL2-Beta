@@ -23,6 +23,8 @@ int main(int argc, char **argv)
     assert(result.bones[1].parent == 0);
     assert(result.bones[6].name == "ValveBiped.Bip01_Head1");
     assert(result.bones[6].parent == 5);
+    assert(result.bones[6].surfaceProperty == "flesh");
+    assert(result.bones[6].contents == 1);
 
     const size_t boneOffset = Mdl44Skeleton::ReadU32(data.data(), 160);
     const Mdl44Skeleton::Skeleton original = result;
@@ -31,6 +33,9 @@ int main(int argc, char **argv)
     std::vector<unsigned char> bad = data;
     WriteI32(bad, 160, 0x7fffffff);
     assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
+    bad = data; WriteI32(bad, boneOffset + 176, 0x7fffffff);
+    assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
+    assert(result.bones[6].surfaceProperty == "flesh");
     bad = data; WriteI32(bad, boneOffset, 0x7fffffff);
     assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
     bad = data; WriteI32(bad, boneOffset + 4, 1); // 0 -> 1 -> 0

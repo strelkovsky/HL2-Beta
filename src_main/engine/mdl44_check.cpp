@@ -268,6 +268,13 @@ public:
         if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
         physicsBone=c->virtualModel.Groups()[0].skeleton.bones[bone].physicsBone; return true;
     }
+    virtual bool BoneCollisionInfo(const model_t *model, int bone, int &contents, const char *&surfaceProperty) const
+    {
+        Mdl44CachedModel *c=FindCached44(model);
+        if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
+        const Mdl44Skeleton::Bone &b=c->virtualModel.Groups()[0].skeleton.bones[bone];
+        contents=b.contents; surfaceProperty=b.surfaceProperty.c_str(); return true;
+    }
     virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const;
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
@@ -303,12 +310,13 @@ CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
         Mdl44CachedModel *c=s_Mdl44Models[i];
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
         const int bone=s_Mdl44ModelInfo.FindBone(c->identity,Cmd_Argv(2));
-        int phys=0; float matrix[12];
+        int phys=0, contents=0; const char *surface=NULL; float matrix[12];
         if(bone<0 || !s_Mdl44ModelInfo.PhysicsBone(c->identity,bone,phys) ||
+           !s_Mdl44ModelInfo.BoneCollisionInfo(c->identity,bone,contents,surface) ||
            !s_Mdl44ModelInfo.BoneTransform(c->identity,bone,0.0f,0,0.0f,NULL,0,NULL,0,matrix))
         { Warning("MDL 44 bone: cannot evaluate %s on %s\n",Cmd_Argv(2),Cmd_Argv(1)); return; }
-        Msg("MDL 44 bone: %s / %s: index %d, physics %d, model position %.3f %.3f %.3f\n",
-            Cmd_Argv(1),Cmd_Argv(2),bone,phys,matrix[3],matrix[7],matrix[11]); return;
+        Msg("MDL 44 bone: %s / %s: index %d, physics %d, contents 0x%x, surface %s, model position %.3f %.3f %.3f\n",
+            Cmd_Argv(1),Cmd_Argv(2),bone,phys,contents,surface,matrix[3],matrix[7],matrix[11]); return;
     }
     Warning("MDL 44 bone: %s is not cached\n",Cmd_Argv(1));
 }

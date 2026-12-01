@@ -13,7 +13,7 @@ namespace Mdl44Skeleton
 {
     struct Bone
     {
-        std::string name;
+        std::string name, surfaceProperty;
         int32_t parent;
         int32_t controllers[6];
         float position[3], quaternion[4], rotation[3];
@@ -65,6 +65,15 @@ namespace Mdl44Skeleton
             std::memcpy(bone.alignment, data + base + 144, sizeof(bone.alignment));
             bone.flags = ReadI32(data, base + 160); bone.procedureType = ReadI32(data, base + 164);
             bone.procedureOffset = ReadI32(data, base + 168); bone.physicsBone = ReadI32(data, base + 172);
+            // As in SE2007, the surface-property offset is relative to the
+            // bone record; it is not relative to the model header.
+            const int32_t surfaceOffset=ReadI32(data,base+176);
+            const int64_t surfacePos=static_cast<int64_t>(base)+surfaceOffset;
+            if(surfacePos<0 || static_cast<uint64_t>(surfacePos)>=length) return false;
+            const char *surface=reinterpret_cast<const char *>(data+static_cast<size_t>(surfacePos));
+            const char *surfaceEnd=static_cast<const char *>(std::memchr(surface,0,length-static_cast<size_t>(surfacePos)));
+            if(!surfaceEnd) return false;
+            bone.surfaceProperty.assign(surface,surfaceEnd);
             bone.contents = ReadI32(data, base + 180);
             parsed.bones.push_back(bone);
         }

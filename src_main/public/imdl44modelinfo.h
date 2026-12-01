@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo018"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo019"
 class IMdl44ModelInfo
 {
 public:
@@ -38,6 +38,8 @@ public:
     virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const = 0;
     virtual int FindBone(const model_t *model, const char *name) const = 0;
     virtual bool PhysicsBone(const model_t *model, int bone, int &physicsBone) const = 0;
+    // Surface name belongs to the model cache and expires on unload.
+    virtual bool BoneCollisionInfo(const model_t *model, int bone, int &contents, const char *&surfaceProperty) const = 0;
     // Model-space bone transform using the same pose as attachments.
     virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;
