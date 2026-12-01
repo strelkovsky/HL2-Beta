@@ -12,6 +12,15 @@
 #include "solidsetdefaults.h"
 #include "model_types.h"
 #include "bone_setup.h"
+#include "imdl44modelinfo.h"
+
+#ifdef CLIENT_DLL
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
+#define g_pPhysicsMdl44ModelInfo g_pClientMdl44ModelInfo
+#else
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
+#define g_pPhysicsMdl44ModelInfo g_pServerMdl44ModelInfo
+#endif
 
 #ifndef CLIENT_DLL
 #include "physics_saverestore.h"
@@ -103,12 +112,21 @@ IPhysicsObject *PhysModelCreateBox( CBaseEntity *pEntity, const Vector &mins, co
 		{
 			if ( modelinfo->GetModelType( model ) == mod_studio )
 			{
-				studiohdr_t *pstudiohdr = static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) );
-				pSurfaceProps = Studio_GetDefaultSurfaceProps( pstudiohdr );
+				if ( g_pPhysicsMdl44ModelInfo && g_pPhysicsMdl44ModelInfo->HasModel( model ) )
+				{
+					const char *nativeSurface = NULL;
+					if ( g_pPhysicsMdl44ModelInfo->SurfaceProperty( model, nativeSurface ) && nativeSurface && *nativeSurface )
+						pSurfaceProps = nativeSurface;
+				}
+				else
+				{
+					studiohdr_t *pstudiohdr = static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) );
+					if ( pstudiohdr ) pSurfaceProps = Studio_GetDefaultSurfaceProps( pstudiohdr );
+				}
 			}
 		}
 	}
-	strcpy( solid.surfaceprop, pSurfaceProps );
+	Q_strncpy( solid.surfaceprop, pSurfaceProps, sizeof( solid.surfaceprop ) );
 
 	CPhysCollide *pCollide = PhysCreateBbox( mins, maxs );
 	if ( !pCollide )

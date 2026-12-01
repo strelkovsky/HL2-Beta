@@ -2,6 +2,9 @@
 #include "bone_setup.h"
 #include "physics_bone_follower.h"
 #include "vcollide_parse.h"
+#include "imdl44modelinfo.h"
+
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 #define VISUALIZE_FOLLOWERS 1
 //#define VISUALIZE_FOLLOWERS_BOUNDINGBOX 1
@@ -43,32 +46,35 @@ void CBoneFollowerManager::InitBoneFollowers( CBaseEntity *pEntity, int iNumBone
 //-----------------------------------------------------------------------------
 bool CBoneFollowerManager::CreatePhysicsFollower( physfollower_t &follow, const char *pBoneName )
 {
-	studiohdr_t *pStudioHdr = m_hOuter->GetModelPtr();
-	matrix3x4_t boneToWorld;
-	solid_t solid;
+	const model_t *model = m_hOuter->GetModel();
+	const bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model );
+	studiohdr_t *legacy = native ? NULL : m_hOuter->GetModelPtr();
+	if ( !native && !legacy ) return false;
+	const int boneIndex = native ? g_pServerMdl44ModelInfo->FindBone( model, pBoneName ) :
+		Studio_BoneIndexByName( legacy, pBoneName );
+	if ( boneIndex < 0 ) return false;
 
-	Vector bonePosition;
-	QAngle boneAngles;
-
-	int boneIndex = Studio_BoneIndexByName( pStudioHdr, pBoneName );
-
-	if ( boneIndex >= 0 )
+	int physicsBone;
+	if ( native )
 	{
-		mstudiobone_t *pBone = pStudioHdr->pBone( boneIndex );
-
-		int physicsBone = pBone->physicsbone;
-		if ( !PhysModelParseSolidByIndex( solid, m_hOuter, m_hOuter->GetModelIndex(), physicsBone ) )
-			return false;
-
-		// fixup in case ragdoll is assigned to a parent of the requested follower bone
-		follow.boneIndex = Studio_BoneIndexByName( pStudioHdr, solid.name );
-
-		m_hOuter->GetBoneTransform( follow.boneIndex, boneToWorld );
-		MatrixAngles( boneToWorld, boneAngles, bonePosition );
-		follow.hFollower = CBoneFollower::Create( m_hOuter, STRING(m_hOuter->GetModelName()), solid, bonePosition, boneAngles );
+		if ( !g_pServerMdl44ModelInfo->PhysicsBone( model, boneIndex, physicsBone ) ) return false;
 	}
+	else
+		physicsBone = legacy->pBone( boneIndex )->physicsbone;
 
-	return false;
+	solid_t solid;
+	if ( !PhysModelParseSolidByIndex( solid, m_hOuter, m_hOuter->GetModelIndex(), physicsBone ) ) return false;
+
+	// The physics solid can belong to a parent of the requested bone.
+	follow.boneIndex = native ? g_pServerMdl44ModelInfo->FindBone( model, solid.name ) :
+		Studio_BoneIndexByName( legacy, solid.name );
+	if ( follow.boneIndex < 0 ) follow.boneIndex = boneIndex;
+
+	matrix3x4_t boneToWorld; Vector bonePosition; QAngle boneAngles;
+	m_hOuter->GetBoneTransform( follow.boneIndex, boneToWorld );
+	MatrixAngles( boneToWorld, boneAngles, bonePosition );
+	follow.hFollower = CBoneFollower::Create( m_hOuter, STRING(m_hOuter->GetModelName()), solid, bonePosition, boneAngles );
+	return follow.hFollower != NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -176,26 +182,40 @@ bool CBoneFollower::ShouldTransmit( const edict_t *recipient, const void *pvs, i
 #endif
 }
 
+// Draw the hitboxes mapped to a physics solid without treating v44 as v37.
+static void DrawFollowerHitboxes( const model_t *model, int solidIndex, const Vector &position,
+	const QAngle &angles, int r, int g, int b, float duration )
+{
+	if ( !model ) return;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	{
+		const char *name; int count;
+		if ( !g_pServerMdl44ModelInfo->HitboxSet( model, 0, name, count ) ) return;
+		for ( int i=0; i<count; ++i )
+		{
+			Studio44::hitbox_t box; int physicsBone;
+			if ( !g_pServerMdl44ModelInfo->Hitbox( model, 0, i, box, name ) ||
+				!g_pServerMdl44ModelInfo->PhysicsBone( model, box.bone, physicsBone ) || physicsBone != solidIndex ) continue;
+			NDebugOverlay::BoxAngles( position, Vector(box.mins[0],box.mins[1],box.mins[2]),
+				Vector(box.maxs[0],box.maxs[1],box.maxs[2]), angles, r, g, b, 0, duration );
+		}
+		return;
+	}
+	studiohdr_t *header = (studiohdr_t *)modelinfo->GetModelExtraData( model );
+	if ( !header || header->numhitboxsets <= 0 ) return;
+	for ( int i=0; i<header->iHitboxCount(0); ++i )
+	{
+		mstudiobbox_t *box = header->pHitbox( i, 0 );
+		if ( box->bone >= 0 && box->bone < header->numbones && header->pBone(box->bone)->physicsbone == solidIndex )
+			NDebugOverlay::BoxAngles( position, box->bbmin, box->bbmax, angles, r, g, b, 0, duration );
+	}
+}
+
 void CBoneFollower::DrawDebugGeometryOverlays()
 {
 	if ( m_debugOverlays & (OVERLAY_BBOX_BIT|OVERLAY_ABSBOX_BIT) )
 	{
-		studiohdr_t *pStudioHdr = NULL;
-
-		const model_t *model = modelinfo->GetModel( m_modelIndex );
-		if ( model )
-		{
-			pStudioHdr = (studiohdr_t *)modelinfo->GetModelExtraData( model );
-		}
-		for ( int i = 0; i < pStudioHdr->iHitboxCount(0); i++ )
-		{
-			mstudiobbox_t *pbox = pStudioHdr->pHitbox( i, 0 );
-			mstudiobone_t *pBone = pStudioHdr->pBone( pbox->bone );
-			if ( pBone->physicsbone == m_solidIndex )
-			{
-				NDebugOverlay::BoxAngles( GetAbsOrigin(), pbox->bbmin, pbox->bbmax, GetAbsAngles(), 255, 255, 0, 0 ,0);
-			}
-		}
+		DrawFollowerHitboxes( modelinfo->GetModel( m_modelIndex ), m_solidIndex, GetAbsOrigin(), GetAbsAngles(), 255, 255, 0, 0 );
 	}
 	if ( m_debugOverlays & OVERLAY_ABSBOX_BIT )
 	{
@@ -276,32 +296,17 @@ void CBoneFollower::UpdateFollower( const Vector &position, const QAngle &orient
 	VPhysicsGetObject()->UpdateShadow( position, orientation, false, flInterval );
 
 #if VISUALIZE_FOLLOWERS_BOUNDINGBOX
-	studiohdr_t *pStudioHdr = NULL;
-
-	const model_t *model = modelinfo->GetModel( m_modelIndex );
-	if ( model )
-	{
-		pStudioHdr = (studiohdr_t *)modelinfo->GetModelExtraData( GetModel() );
-	}
-
-	for ( int i = 0; i < pStudioHdr->iHitboxCount(0); i++ )
-	{
-		mstudiobbox_t *pbox = pStudioHdr->pHitbox( i, 0 );
-		mstudiobone_t *pBone = pStudioHdr->pBone( pbox->bone );
-		if ( pBone->physicsbone == m_solidIndex )
-		{
-			NDebugOverlay::BoxAngles( position, pbox->bbmin, pbox->bbmax, orientation, 0, 0, 255, 0 ,0.1);
-		}
-	}
+	DrawFollowerHitboxes( modelinfo->GetModel( m_modelIndex ), m_solidIndex, position, orientation, 0, 0, 255, 0.1f );
 #endif
 }
 
 CBoneFollower *CBoneFollower::Create( CBaseEntity *pOwner, const char *pModelName, solid_t &solid, const Vector &position, const QAngle &orientation )
 {
 	CBoneFollower *pFollower = (CBoneFollower *)CreateEntityByName( "phys_bone_follower" );
-	if ( pFollower )
+	if ( pFollower && !pFollower->Init( pOwner, pModelName, solid, position, orientation ) )
 	{
-		pFollower->Init( pOwner, pModelName, solid, position, orientation );
+		UTIL_Remove( pFollower );
+		return NULL;
 	}
 	return pFollower;
 }

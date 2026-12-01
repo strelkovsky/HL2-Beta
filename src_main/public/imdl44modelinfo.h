@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo025"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo026"
 class IMdl44ModelInfo
 {
 public:
@@ -58,5 +58,7 @@ public:
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const = 0;
     // Unanimated bone-local attachment matrix; attachment is zero-based.
     virtual bool AttachmentLocalTransform(const model_t *model, int attachment, float *matrix3x4) const = 0;
+    // Header surface name belongs to the model cache until unload/reload.
+    virtual bool SurfaceProperty(const model_t *model, const char *&name) const = 0;
 };
 #endif

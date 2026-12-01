@@ -323,6 +323,12 @@ public:
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
     virtual bool AttachmentLocalTransform(const model_t *model, int attachment, float *matrix3x4) const;
+    virtual bool SurfaceProperty(const model_t *model, const char *&name) const
+    {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) &&
+            Studio44::SurfaceProperty(data.bytes,data.length,*data.header,name);
+    }
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
