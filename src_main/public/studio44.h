@@ -52,6 +52,41 @@ namespace Studio44
     static_assert(offsetof(studiohdr_t,constdirectionallightdot)==376,"MDL 44 lighting layout");
     static_assert(offsetof(studiohdr_t,reserved)==380,"MDL 44 reserved layout");
 
+    // On-disk layouts from mstudiohitboxset_t and mstudiobbox_t. The name
+    // offsets are relative to their own records, not the model header.
+    struct hitboxset_t { int32_t nameOffset, count, hitboxOffset; };
+    struct hitbox_t
+    {
+        int32_t bone, group;
+        float mins[3], maxs[3];
+        int32_t nameOffset, reserved[8];
+    };
+    static_assert(sizeof(hitboxset_t)==12,"MDL 44 hitbox set layout");
+    static_assert(sizeof(hitbox_t)==68,"MDL 44 hitbox layout");
+
+    // The returned name points into bytes and expires with the model cache.
+    inline bool HitboxSet(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                          int index, const char *&name, int &boxCount)
+    {
+        if (!bytes || header.length < 0 || static_cast<size_t>(header.length) > size ||
+            header.numhitboxsets < 0 || header.hitboxsetindex < 0 ||
+            index < 0 || index >= header.numhitboxsets) return false;
+        const size_t length=static_cast<size_t>(header.length);
+        const size_t start=static_cast<size_t>(header.hitboxsetindex);
+        const size_t count=static_cast<size_t>(header.numhitboxsets);
+        if (start>length || count>(length-start)/sizeof(hitboxset_t)) return false;
+        const size_t at=start+static_cast<size_t>(index)*sizeof(hitboxset_t);
+        hitboxset_t set; std::memcpy(&set,bytes+at,sizeof(set));
+        if (set.nameOffset<=0 || set.count<0 || set.hitboxOffset<0) return false;
+        const size_t nameOffset=static_cast<size_t>(set.nameOffset);
+        const size_t boxOffset=static_cast<size_t>(set.hitboxOffset);
+        if (nameOffset>=length-at || boxOffset>length-at) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+at+nameOffset);
+        if (!std::memchr(text,0,length-at-nameOffset) ||
+            static_cast<size_t>(set.count)>(length-at-boxOffset)/sizeof(hitbox_t)) return false;
+        name=text; boxCount=set.count; return true;
+    }
+
     inline bool ValidVector(const float value[3])
     { return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]); }
     inline bool Bounds(const studiohdr_t &header, bool render, float mins[3], float maxs[3])

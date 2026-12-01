@@ -1949,6 +1949,12 @@ void CBaseAnimating::GetInputDispatchEffectPosition( const char *sInputString, V
 //-----------------------------------------------------------------------------
 void CBaseAnimating::SetHitboxSet( int setnum )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
+		m_nHitboxSet = (setnum >= 0 && setnum < count) ? setnum : 0;
+		return;
+	}
 #ifdef _DEBUG
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( !pStudioHdr )
@@ -1976,6 +1982,18 @@ void CBaseAnimating::SetHitboxSet( int setnum )
 //-----------------------------------------------------------------------------
 void CBaseAnimating::SetHitboxSetByName( const char *setname )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
+		for ( int i=0; setname && i<count; ++i )
+		{
+			const char *name; int boxes;
+			if ( g_pServerMdl44ModelInfo->HitboxSet( GetModel(), i, name, boxes ) && !Q_stricmp( name, setname ) )
+			{ m_nHitboxSet = i; return; }
+		}
+		m_nHitboxSet = 0;
+		return;
+	}
 	Assert( GetModelPtr() );
 	m_nHitboxSet = FindHitboxSetByName( GetModelPtr(), setname );
 }
@@ -1995,6 +2013,11 @@ int CBaseAnimating::GetHitboxSet( void )
 //-----------------------------------------------------------------------------
 const char *CBaseAnimating::GetHitboxSetName( void )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name; int boxes;
+		return g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, boxes ) ? name : "";
+	}
 	Assert( GetModelPtr() );
 	return ::GetHitboxSetName( GetModelPtr(), m_nHitboxSet );
 }
@@ -2005,6 +2028,8 @@ const char *CBaseAnimating::GetHitboxSetName( void )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::GetHitboxSetCount( void )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+		return g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
 	Assert( GetModelPtr() );
 	return ::GetHitboxSetCount( GetModelPtr() );
 }

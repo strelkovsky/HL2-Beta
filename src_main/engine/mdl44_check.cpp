@@ -236,6 +236,19 @@ public:
         Mdl44CachedModel *c=FindCached44(model); if(!c || !c->flexValid || index<0 || static_cast<size_t>(index)>=c->flex.controllers.size()) return false;
         const Mdl44Flex::Controller &f=c->flex.controllers[index];name=f.name.c_str();type=f.type.c_str();minimum=f.min;maximum=f.max;return true;
     }
+    virtual int HitboxSetCount(const model_t *model) const
+    {
+        StudioModelData data;
+        if(!modelloader->GetStudioModelData(model,data) || data.header->numhitboxsets<0) return 0;
+        for(int i=0;i<data.header->numhitboxsets;++i)
+        { const char *name; int boxes; if(!Studio44::HitboxSet(data.bytes,data.length,*data.header,i,name,boxes)) return 0; }
+        return data.header->numhitboxsets;
+    }
+    virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const
+    {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) && Studio44::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
+    }
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
 };

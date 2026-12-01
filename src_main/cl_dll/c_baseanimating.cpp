@@ -2555,6 +2555,12 @@ int C_BaseAnimating::GetNumBodyGroups( void )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::SetHitboxSet( int setnum )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count = g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
+		m_nHitboxSet = (setnum >= 0 && setnum < count) ? setnum : 0;
+		return;
+	}
 #ifdef _DEBUG
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( !pStudioHdr )
@@ -2582,6 +2588,18 @@ void C_BaseAnimating::SetHitboxSet( int setnum )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::SetHitboxSetByName( const char *setname )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count = g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
+		for ( int i=0; setname && i<count; ++i )
+		{
+			const char *name; int boxes;
+			if ( g_pClientMdl44ModelInfo->HitboxSet( GetModel(), i, name, boxes ) && !Q_stricmp( name, setname ) )
+			{ m_nHitboxSet = i; return; }
+		}
+		m_nHitboxSet = 0;
+		return;
+	}
 	m_nHitboxSet = FindHitboxSetByName( GetModelPtr(), setname );
 }
 
@@ -2600,6 +2618,11 @@ int C_BaseAnimating::GetHitboxSet( void )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetHitboxSetName( void )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name; int boxes;
+		return g_pClientMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, boxes ) ? name : "";
+	}
 	return ::GetHitboxSetName( GetModelPtr(), m_nHitboxSet );
 }
 
@@ -2609,6 +2632,8 @@ const char *C_BaseAnimating::GetHitboxSetName( void )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::GetHitboxSetCount( void )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+		return g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
 	return ::GetHitboxSetCount( GetModelPtr() );
 }
 

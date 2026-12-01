@@ -19,6 +19,18 @@ int main(int argc,char **argv)
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
+    const char *hitboxName=NULL; int hitboxCount=-1;
+    assert(header.numhitboxsets==1);
+    assert(Studio44::HitboxSet(first.data(),first.size(),header,0,hitboxName,hitboxCount));
+    assert(std::strcmp(hitboxName,"default")==0 && hitboxCount==17);
+    assert(!Studio44::HitboxSet(first.data(),first.size(),header,-1,hitboxName,hitboxCount));
+    assert(!Studio44::HitboxSet(first.data(),first.size(),header,1,hitboxName,hitboxCount));
+    Studio44::studiohdr_t invalidSets=header; invalidSets.hitboxsetindex=header.length-4;
+    assert(!Studio44::HitboxSet(first.data(),first.size(),invalidSets,0,hitboxName,hitboxCount));
+    assert(std::strcmp(hitboxName,"default")==0 && hitboxCount==17);
+    std::vector<unsigned char> corruptSet=first; int32_t hugeCount=INT32_MAX;
+    std::memcpy(corruptSet.data()+header.hitboxsetindex+4,&hugeCount,sizeof(hugeCount));
+    assert(!Studio44::HitboxSet(corruptSet.data(),corruptSet.size(),header,0,hitboxName,hitboxCount));
     std::vector<unsigned char> partial(408, 0x7f);
     std::memcpy(partial.data(),first.data(),80);
     int32_t shortLength=80; std::memcpy(partial.data()+76,&shortLength,sizeof(shortLength));
