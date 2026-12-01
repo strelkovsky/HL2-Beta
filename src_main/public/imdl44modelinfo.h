@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo021"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo022"
 class IMdl44ModelInfo
 {
 public:
@@ -34,6 +34,9 @@ public:
     virtual bool SequenceEvent(const model_t *model, int sequence, int index, float &cycle, int &event, int &type, const char *&options, const char *&name) const = 0;
     virtual int FlexControllerCount(const model_t *model) const = 0;
     virtual bool FlexController(const model_t *model, int index, const char *&name, const char *&type, float &minimum, float &maximum) const = 0;
+    virtual int BodyGroupCount(const model_t *model) const = 0;
+    // Name is owned by the model cache and is valid until unload/reload.
+    virtual bool BodyGroup(const model_t *model, int index, const char *&name, int &modelCount, int &base) const = 0;
     virtual int HitboxSetCount(const model_t *model) const = 0;
     // The name is valid until the model is unloaded or reloaded.
     virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const = 0;

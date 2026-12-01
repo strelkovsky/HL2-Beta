@@ -127,6 +127,35 @@ namespace Studio44
         return true;
     }
 
+    // Bodypart names are relative to the 16-byte bodypart record.
+    struct bodypart_t { int32_t nameOffset, modelCount, base, modelOffset; };
+    static_assert(sizeof(bodypart_t)==16,"MDL 44 bodypart layout");
+    inline bool BodyPart(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                         int index, const char *&name, int &modelCount, int &base)
+    {
+        if (!bytes || header.length < 0 || static_cast<size_t>(header.length)>size ||
+            header.numbodyparts<0 || header.bodypartindex<0 || index<0 || index>=header.numbodyparts) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.bodypartindex);
+        if (start>length || static_cast<size_t>(header.numbodyparts)>(length-start)/sizeof(bodypart_t)) return false;
+        const size_t at=start+static_cast<size_t>(index)*sizeof(bodypart_t);
+        bodypart_t part; std::memcpy(&part,bytes+at,sizeof(part));
+        if (part.nameOffset<=0 || part.modelCount<=0 || part.base<=0 ||
+            static_cast<size_t>(part.nameOffset)>=length-at) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+at+static_cast<size_t>(part.nameOffset));
+        if (!std::memchr(text,0,length-at-static_cast<size_t>(part.nameOffset))) return false;
+        name=text; modelCount=part.modelCount; base=part.base; return true;
+    }
+
+    inline int BodyGroupValue(int body, int modelCount, int base)
+    { return body>=0 && modelCount>0 && base>0 ? (body/base)%modelCount : 0; }
+    inline int SetBodyGroupValue(int body, int modelCount, int base, int value)
+    {
+        if(body<0 || modelCount<=0 || base<=0 || value<0 || value>=modelCount) return body;
+        const int current=BodyGroupValue(body,modelCount,base);
+        const int64_t result=static_cast<int64_t>(body)+static_cast<int64_t>(value-current)*base;
+        return result>=0 && result<=INT32_MAX ? static_cast<int>(result) : body;
+    }
+
     // Count bodygroup combinations using the v44 disk layout. Do not follow
     // offsets from a header without checking them against its declared length.
     inline bool BodyVariations(const unsigned char *bytes, size_t size, const studiohdr_t &header, int &out)

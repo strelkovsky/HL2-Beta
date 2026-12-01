@@ -55,6 +55,24 @@ int main(int argc,char **argv)
     assert(!Studio44::ReadHeader(partial.data(),partial.size(),sizeof(partialHeader),partialHeader));
     assert(!Studio44::ReadHeader(unaligned.data()+1,100,sizeof(header),header));
     assert(header.version==44 && header.numbones==70);
+    const char *partName=NULL; int partModels=0, partBase=0;
+    assert(Studio44::BodyPart(first.data(),first.size(),header,1,partName,partModels,partBase));
+    assert(std::strcmp(partName,"briefcase")==0 && partModels==2 && partBase==1);
+    assert(Studio44::BodyGroupValue(1,partModels,partBase)==1);
+    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,0)==0);
+    assert(Studio44::SetBodyGroupValue(0,partModels,partBase,1)==1);
+    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,-1)==1);
+    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,2)==1);
+    assert(Studio44::SetBodyGroupValue(INT32_MAX-1,2,INT32_MAX,1)==INT32_MAX-1);
+    assert(!Studio44::BodyPart(first.data(),first.size(),header,-1,partName,partModels,partBase));
+    assert(!Studio44::BodyPart(first.data(),first.size(),header,2,partName,partModels,partBase));
+    std::vector<unsigned char> corruptBody=first; int32_t zeroBase=0;
+    std::memcpy(corruptBody.data()+header.bodypartindex+16+8,&zeroBase,sizeof(zeroBase));
+    assert(!Studio44::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
+    int32_t badBodyName=INT32_MAX;
+    std::memcpy(corruptBody.data()+header.bodypartindex+16,&badBodyName,sizeof(badBodyName));
+    std::memcpy(corruptBody.data()+header.bodypartindex+16+8,&partBase,sizeof(partBase));
+    assert(!Studio44::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
     int bodyVariations=0;
     assert(Studio44::BodyVariations(unaligned.data()+1,first.size(),header,bodyVariations));
     assert(bodyVariations==2); // Retail G-Man has one bodygroup with two variants.

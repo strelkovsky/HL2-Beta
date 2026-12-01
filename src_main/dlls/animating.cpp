@@ -18,6 +18,7 @@
 #include "npcevent.h"
 #include "isaverestore.h"
 #include "imdl44modelinfo.h"
+#include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
@@ -1356,6 +1357,12 @@ float CBaseAnimating::GetExitPhase( int iSequence )
 
 void CBaseAnimating::SetBodygroup( int iGroup, int iValue )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		int body = m_nBody;
+		m_nBody = Mdl44BodyGroups::Set( g_pServerMdl44ModelInfo, GetModel(), body, iGroup, iValue );
+		return;
+	}
 	Assert( GetModelPtr() );
 
 	int newBody = m_nBody;
@@ -1365,6 +1372,10 @@ void CBaseAnimating::SetBodygroup( int iGroup, int iValue )
 
 int CBaseAnimating::GetBodygroup( int iGroup )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		return Mdl44BodyGroups::Get( g_pServerMdl44ModelInfo, GetModel(), m_nBody, iGroup );
+	}
 	Assert( GetModelPtr() );
 
 	return ::GetBodygroup( GetModelPtr( ), m_nBody, iGroup );
@@ -1372,6 +1383,10 @@ int CBaseAnimating::GetBodygroup( int iGroup )
 
 const char *CBaseAnimating::GetBodygroupName( int iGroup )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		return Mdl44BodyGroups::Name( g_pServerMdl44ModelInfo, GetModel(), iGroup );
+	}
 	Assert( GetModelPtr() );
 
 	return ::GetBodygroupName( GetModelPtr( ), iGroup );
@@ -1379,6 +1394,10 @@ const char *CBaseAnimating::GetBodygroupName( int iGroup )
 
 int CBaseAnimating::FindBodygroupByName( const char *name )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		return Mdl44BodyGroups::Find( g_pServerMdl44ModelInfo, GetModel(), name );
+	}
 	Assert( GetModelPtr() );
 
 	return ::FindBodygroupByName( GetModelPtr( ), name );
@@ -1386,6 +1405,10 @@ int CBaseAnimating::FindBodygroupByName( const char *name )
 
 int CBaseAnimating::GetBodygroupCount( int iGroup )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		return Mdl44BodyGroups::ModelCount( g_pServerMdl44ModelInfo, GetModel(), iGroup );
+	}
 	Assert( GetModelPtr() );
 
 	return ::GetBodygroupCount( GetModelPtr( ), iGroup );
@@ -1393,6 +1416,10 @@ int CBaseAnimating::GetBodygroupCount( int iGroup )
 
 int CBaseAnimating::GetNumBodyGroups( void )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		return Mdl44BodyGroups::Count( g_pServerMdl44ModelInfo, GetModel() );
+	}
 	Assert( GetModelPtr() );
 
 	return ::GetNumBodyGroups( GetModelPtr( ) );
