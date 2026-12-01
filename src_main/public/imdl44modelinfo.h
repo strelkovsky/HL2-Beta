@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo028"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo029"
 class IMdl44ModelInfo
 {
 public:
@@ -63,5 +63,7 @@ public:
     virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const = 0;
     // Counts virtual animations, including included models. A sole clip can be static.
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const = 0;
+    // Position/quaternion arrays contain root-model local poses, including layers.
+    virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const = 0;
 };
 #endif

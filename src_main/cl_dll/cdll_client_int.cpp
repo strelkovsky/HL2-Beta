@@ -306,7 +306,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	}
 
 	g_pMdl44EntityPreview = (IMdl44EntityPreview *)appSystemFactory( MDL44_ENTITY_PREVIEW_VERSION, NULL );
-	// The MDL 44 interface version includes attachment, controller and animation metadata.
+	// The MDL 44 interface version includes metadata and local bone poses.
 	g_pClientMdl44ModelInfo = (IMdl44ModelInfo *)appSystemFactory( MDL44_MODEL_INFO_VERSION, NULL );
 
 	g_pMaterialSystemHardwareConfig = materials->GetHardwareConfig( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );

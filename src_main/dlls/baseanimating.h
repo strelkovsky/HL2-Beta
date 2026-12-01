@@ -101,6 +101,7 @@ public:
 	bool    CanBecomeRagdoll( void ); //Check if this entity will ragdoll when dead.
 
 	virtual	void GetSkeleton( Vector pos[], Quaternion q[], int boneMask );
+	bool GetStudio44Skeleton( Vector pos[], Quaternion q[], bool includeLayers );
 
 	virtual void GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld );
 	virtual void SetupBones( matrix3x4_t *pBoneToWorld, int boneMask );

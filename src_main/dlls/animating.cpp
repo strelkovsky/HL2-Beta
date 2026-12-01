@@ -1957,8 +1957,32 @@ void CBaseAnimating::GetVelocity(Vector *vVelocity, QAngle *vAngVelocity)
 //=========================================================
 //=========================================================
 
+// Use the same native local pose and ordered overlays as SetupBones.
+bool CBaseAnimating::GetStudio44Skeleton( Vector pos[], Quaternion q[], bool includeLayers )
+{
+	if ( !pos || !q || !g_pServerMdl44ModelInfo ) return false;
+	Studio44::studiohdr_t header;
+	if ( !g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+		header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return false;
+	static_assert(sizeof(Vector)==3*sizeof(float), "Vector array layout");
+	static_assert(sizeof(Quaternion)==4*sizeof(float), "Quaternion array layout");
+	Studio44Layer layers[8]; const int layerCount=includeLayers ? GetStudio44Layers( layers, ARRAYSIZE(layers) ) : 0;
+	unsigned int count=0;
+	if ( g_pServerMdl44ModelInfo->LocalBonePoses( GetModel(), gpGlobals->curtime, GetSequence(), m_flCycle,
+		GetPoseParameterArray(), NUM_POSEPAREMETERS, layers, layerCount, pos[0].Base(), &q[0].x, MAXSTUDIOBONES, count ) &&
+		count == static_cast<unsigned int>(header.numbones) ) return true;
+	// This API has no failure result; leave deterministic values for all bones.
+	for ( int i=0; i<header.numbones; ++i ) { pos[i].Init(); q[i].Init(0,0,0,1); }
+	return false;
+}
+
 void CBaseAnimating::GetSkeleton( Vector pos[], Quaternion q[], int boneMask )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !GetStudio44Skeleton( pos, q, false ) ) DevWarning( 2, "MDL 44: unable to evaluate local skeleton for %s\n", GetClassname() );
+		return;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if(!pStudioHdr)
 	{

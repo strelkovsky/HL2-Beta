@@ -63,6 +63,29 @@ namespace Mdl44Binding
         for(int i=0;i<3;++i) { if(!std::isfinite(pose.position[i])) return false; r.m[i][3]=pose.position[i]; }
         out=r; return true;
     }
+    // Export local poses only after validating the complete array. Normalize
+    // rotations exactly as LocalMatrix does for model-space bone matrices.
+    inline bool CopyLocalPoses(const std::vector<Mdl44Animation::LocalPose> &pose,
+                               float *positions, float *rotations, unsigned int capacity,
+                               unsigned int &count)
+    {
+        if (!positions || !rotations || pose.empty() || pose.size()>capacity) return false;
+        for (size_t i=0;i<pose.size();++i)
+        {
+            Matrix check;
+            if (!LocalMatrix(pose[i],check)) return false;
+        }
+        for (size_t i=0;i<pose.size();++i)
+        {
+            std::memcpy(positions+i*3,pose[i].position,sizeof(pose[i].position));
+            float length=0;
+            for(int j=0;j<4;++j) length+=pose[i].rotation[j]*pose[i].rotation[j];
+            const float scale=1.0f/std::sqrt(length);
+            for(int j=0;j<4;++j) rotations[i*4+j]=pose[i].rotation[j]*scale;
+        }
+        count=static_cast<unsigned int>(pose.size()); return true;
+    }
+
     // Produces model-space skin matrices: global animated bone * inverse bind.
     inline bool BuildSkinMatrices(const Mdl44Skeleton::Skeleton &skeleton,
                                   const std::vector<Mdl44Animation::LocalPose> &pose,

@@ -340,6 +340,7 @@ public:
         Mdl44CachedModel *cached=FindCached44(model);
         return cached && cached->virtualModel.AnimationSummary(count,singleFrame);
     }
+    virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
@@ -852,6 +853,16 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     return true;
+}
+
+bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || !positions || !rotations || cached->virtualModel.Groups().empty() ||
+        cached->virtualModel.Groups()[0].skeleton.bones.size()>capacity) return false;
+    std::vector<Mdl44Animation::LocalPose> local;
+    return Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,local) &&
+        Mdl44Binding::CopyLocalPoses(local,positions,rotations,capacity,count);
 }
 
 bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const

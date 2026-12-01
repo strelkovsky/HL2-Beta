@@ -400,6 +400,11 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 
 void CBaseAnimatingOverlay::GetSkeleton( Vector pos[], Quaternion q[], int boneMask )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !GetStudio44Skeleton( pos, q, true ) ) DevWarning( 2, "MDL 44: unable to evaluate local skeleton for %s\n", GetClassname() );
+		return;
+	}
 	studiohdr_t *pStudioHdr = (studiohdr_t *)modelinfo->GetModelExtraData( GetModel() );
 	if(!pStudioHdr)
 	{
@@ -413,8 +418,7 @@ void CBaseAnimatingOverlay::GetSkeleton( Vector pos[], Quaternion q[], int boneM
 	{
 		for (int i = 0; i < MAX_OVERLAYS; i++)
 		{
-			if (m_AnimOverlay[i].m_flWeight > 0 &&
-				!(g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())))
+			if (m_AnimOverlay[i].m_flWeight > 0)
 			{
 				// UNDONE: Is it correct to use overlay weight for IK too?
 				AccumulatePose( pStudioHdr, m_pIk, pos, q, m_AnimOverlay[i].m_nSequence, m_AnimOverlay[i].m_flCycle, GetPoseParameterArray(), boneMask, m_AnimOverlay[i].m_flWeight );
