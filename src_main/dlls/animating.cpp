@@ -2084,6 +2084,21 @@ static Vector	hullcolor[8] =
 	Vector( 1.0, 1.0, 1.0 )
 };
 
+// Calculate the model-44 pose once for all hitboxes. These matrices use the
+// same model space and entity transform as the server ray tracer.
+static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBones, unsigned int &count )
+{
+	if ( !anim || !worldBones || !g_pServerMdl44ModelInfo ) return false;
+	matrix3x4_t localBones[MAXSTUDIOBONES]; Studio44Layer layers[8];
+	const int layerCount=anim->GetStudio44Layers( layers, ARRAYSIZE(layers) );
+	if ( !g_pServerMdl44ModelInfo->BoneTransforms( anim->GetModel(), gpGlobals->curtime, anim->GetSequence(),
+		anim->m_flCycle, anim->GetPoseParameterArray(), CBaseAnimating::NUM_POSEPAREMETERS, layers, layerCount,
+		&localBones[0][0][0], MAXSTUDIOBONES, count ) ) return false;
+	for ( unsigned int i=0; i<count; ++i )
+		ConcatTransforms( anim->EntityToWorldTransform(), localBones[i], worldBones[i] );
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Send the current hitboxes for this model to the client ( to compare with
 //  r_drawentities 3 client side boxes ).
@@ -2091,6 +2106,26 @@ static Vector	hullcolor[8] =
 //-----------------------------------------------------------------------------
 void CBaseAnimating::DrawServerHitboxes( void )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *setName; int boxCount; unsigned int boneCount=0;
+		matrix3x4_t worldBones[MAXSTUDIOBONES];
+		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ||
+			!Studio44ServerWorldBones( this, worldBones, boneCount ) ) return;
+		for ( int b=0; b<boxCount; ++b )
+		{
+			Studio44::hitbox_t box; const char *name;
+			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
+				box.bone<0 || static_cast<unsigned int>(box.bone)>=boneCount ) continue;
+			Vector position; QAngle angles; MatrixAngles( worldBones[box.bone], angles, position );
+			const unsigned int color=static_cast<unsigned int>(box.group)%ARRAYSIZE(hullcolor);
+			const Vector mins(box.mins[0],box.mins[1],box.mins[2]), maxs(box.maxs[0],box.maxs[1],box.maxs[2]);
+			NDebugOverlay::BoxAngles( position, mins, maxs, angles,
+				static_cast<int>(255.0f*hullcolor[color][0]), static_cast<int>(255.0f*hullcolor[color][1]),
+				static_cast<int>(255.0f*hullcolor[color][2]), 0, 0 );
+		}
+		return;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( !pStudioHdr )
 		return;
@@ -2220,6 +2255,25 @@ void CBaseAnimating::CopyAnimationDataFrom( CBaseAnimating *pSource )
 
 int CBaseAnimating::GetHitboxesFrontside( int *boxList, int boxMax, const Vector &normal, float dist )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !boxList || boxMax<=0 ) return 0;
+		const char *setName; int boxCount; unsigned int boneCount=0;
+		matrix3x4_t worldBones[MAXSTUDIOBONES];
+		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ||
+			!Studio44ServerWorldBones( this, worldBones, boneCount ) ) return 0;
+		int count=0;
+		for ( int b=0; b<boxCount && count<boxMax; ++b )
+		{
+			Studio44::hitbox_t box; const char *name;
+			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
+				box.bone<0 || static_cast<unsigned int>(box.bone)>=boneCount ) continue;
+			const Vector center( (box.mins[0]+box.maxs[0])*0.5f, (box.mins[1]+box.maxs[1])*0.5f, (box.mins[2]+box.maxs[2])*0.5f );
+			Vector worldCenter; VectorTransform( center, worldBones[box.bone], worldCenter );
+			if ( DotProduct( worldCenter, normal )>=dist ) boxList[count++]=b;
+		}
+		return count;
+	}
 	int count = 0;
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( pStudioHdr )
