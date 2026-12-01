@@ -108,49 +108,11 @@ void CModelInfo::GetModelRenderBounds( const model_t *model, int sequence, Vecto
 		return;
 	}
 
-	// Never read the legacy stand-in for a native model with invalid bounds.
-	// Use the bounds stored on the loaded model as a fallback.
-	StudioModelData nativeData;
-	if ( model->type == mod_studio && modelloader->GetStudioModelData( model, nativeData ) )
-	{
-		VectorCopy( model->mins, mins );
-		VectorCopy( model->maxs, maxs );
-		return;
-	}
-
+	// As in SE2007, render bounds are independent of the current sequence.
+	// An invalid studio header falls back to the loaded model bounds.
 	switch( model->type )
 	{
 	case mod_studio:
-		{
-			studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( (model_t*)model );
-			Assert( pStudioHdr );
-
-			// NOTE: We're not looking at the sequence box here, although we could
-			if (!VectorCompare( vec3_origin, pStudioHdr->view_bbmin ))
-			{
-				// clipping bounding box
-				VectorCopy ( pStudioHdr->view_bbmin, mins);
-				VectorCopy ( pStudioHdr->view_bbmin, maxs);
-			}
-			else
-			{
-				// movement bounding box
-				VectorCopy ( pStudioHdr->hull_min, mins);
-				VectorCopy ( pStudioHdr->hull_max, maxs);
-			}
-
-			// construct the base bounding box for this frame
-			if ( sequence >= pStudioHdr->numseq) 
-			{
-				sequence = 0;
-			}
-
-			mstudioseqdesc_t *pseqdesc = pStudioHdr->pSeqdesc( sequence );
-			VectorMin( pseqdesc->bbmin, mins, mins );
-			VectorMax( pseqdesc->bbmax, maxs, maxs );
-		}
-		break;
-
 	case mod_brush:
 		VectorCopy( model->mins, mins );
 		VectorCopy( model->maxs, maxs );

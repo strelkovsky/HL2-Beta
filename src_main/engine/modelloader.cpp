@@ -75,6 +75,8 @@ public:
 	void		*GetExtraData( model_t *model );
 	bool GetStudioModelData( const model_t *model, StudioModelData &data );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
+	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
+	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
 	const char *GetStudioKeyValueText( model_t *model );
 
 	int			GetModelFileSize( char const *name );
@@ -3383,6 +3385,17 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 		result.bodyPartCount = legacy->numbodyparts;
 		result.hasIllumination = true;
 		std::memcpy( result.illumination, &legacy->illumposition.x, sizeof(result.illumination) );
+		// Match SE2007: use the view box when either end is nonzero.
+		const bool hasView = legacy->view_bbmin != vec3_origin || legacy->view_bbmax != vec3_origin;
+		const Vector &mins = hasView ? legacy->view_bbmin : legacy->hull_min;
+		const Vector &maxs = hasView ? legacy->view_bbmax : legacy->hull_max;
+		result.hasRenderBounds = mins.IsValid() && maxs.IsValid() &&
+			mins.x <= maxs.x && mins.y <= maxs.y && mins.z <= maxs.z;
+		if ( result.hasRenderBounds )
+		{
+			std::memcpy( result.renderMins, &mins.x, sizeof(result.renderMins) );
+			std::memcpy( result.renderMaxs, &maxs.x, sizeof(result.renderMaxs) );
+		}
 		for ( int i=0; i<legacy->numbodyparts; ++i )
 		{
 			int count = legacy->pBodypart(i)->nummodels;
@@ -3392,6 +3405,48 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	}
 	else return false;
 	info = result;
+	return true;
+}
+
+// Resolve the real cached header before considering the legacy representation.
+// Like GetExtraData, this reloads an evicted model when necessary.
+bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info )
+{
+	if ( !model || model->type != mod_studio ) return false;
+	StudioModelData nativeData;
+	bool hasNative = GetStudioModelData( model, nativeData );
+	studiohdr_t *legacy = NULL;
+	if ( !hasNative )
+	{
+		legacy = (studiohdr_t *)GetExtraData( model );
+		hasNative = GetStudioModelData( model, nativeData );
+	}
+	StudioModelCollisionInfo result = {};
+	result.isNative = hasNative;
+	result.surfaceProperty = "default";
+	if ( hasNative )
+	{
+		result.contents = nativeData.header->contents;
+		Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, result.surfaceProperty );
+	}
+	else if ( legacy )
+	{
+		result.contents = legacy->contents;
+		if ( legacy->surfacepropindex > 0 ) result.surfaceProperty = legacy->pszSurfaceProp();
+	}
+	else return false;
+	info = result;
+	return true;
+}
+
+bool CModelLoader::GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface )
+{
+	if ( !model || model->type != mod_studio ) return false;
+	StudioModelData nativeData;
+	if ( GetStudioModelData( model, nativeData ) ) return false;
+	studiohdr_t *legacy = (studiohdr_t *)GetExtraData( model );
+	if ( GetStudioModelData( model, nativeData ) || !legacy || bone < 0 || bone >= legacy->numbones ) return false;
+	surface = legacy->pBone(bone)->pszSurfaceProp();
 	return true;
 }
 

@@ -412,25 +412,21 @@ bool CEngineTrace::ClipRayToHitboxes( const Ray_t& ray, unsigned int fMask, ICol
 
 		// Fill out the surfaceprop details from the hitbox. Use the physics bone instead of the hitbox bone
 		const model_t *pModel = pCollideable->GetCollisionModel();
-		StudioModelData nativeData;
-		if (modelloader->GetStudioModelData(pModel,nativeData))
+		StudioModelCollisionInfo info;
+		if ( modelloader->GetStudioCollisionInfo( (model_t *)pModel, info ) )
 		{
-			// The native hitbox tracer already resolved the hit bone's surface;
-			// physicsbone is a physics index, not a native studio bone index.
-			pTrace->surface = hitboxTrace.surface;
-		}
-		else
-		{
-			studiohdr_t *pStudioHdr = (studiohdr_t *)modelloader->GetExtraData((model_t *)pModel);
-			// GetExtraData can reload a native model after its cache was flushed.
-			if (modelloader->GetStudioModelData(pModel,nativeData))
-				pTrace->surface = hitboxTrace.surface;
-			else if (pStudioHdr && pTrace->physicsbone>=0 && pTrace->physicsbone<pStudioHdr->numbones)
+			// Native tracing already resolves the actual hit bone; physicsbone is a
+			// physics index and cannot be used to index the native skeleton.
+			if ( info.isNative ) pTrace->surface = hitboxTrace.surface;
+			else
 			{
-				mstudiobone_t *pBone = pStudioHdr->pBone(pTrace->physicsbone);
-				pTrace->surface.name = "**studio**";
-				pTrace->surface.flags = SURF_HITBOX;
-				pTrace->surface.surfaceProps = physprop->GetSurfaceIndex(pBone->pszSurfaceProp());
+				const char *surface;
+				if ( modelloader->GetLegacyStudioBoneSurface( (model_t *)pModel, pTrace->physicsbone, surface ) )
+				{
+					pTrace->surface.name = "**studio**";
+					pTrace->surface.flags = SURF_HITBOX;
+					pTrace->surface.surfaceProps = physprop->GetSurfaceIndex(surface);
+				}
 			}
 		}
 	}
@@ -591,17 +587,9 @@ void CEngineTrace::ClipRayToCollideable( const Ray_t &ray, unsigned int fMask, I
 	const model_t *pModel = pEntity->GetCollisionModel();
 	bool bIsStudioModel = pModel && pModel->type == mod_studio;
 
-	// Use the original native header, not the legacy fallback, for collision
-	// contents and surface properties. Keep the legacy path for older models.
-	StudioModelData nativeData;
-	bool hasNative = bIsStudioModel && modelloader->GetStudioModelData(pModel,nativeData);
-	studiohdr_t *legacyHeader = NULL;
-	if (bIsStudioModel && !hasNative)
-	{
-		legacyHeader = (studiohdr_t *)modelloader->GetExtraData((model_t *)pModel);
-		hasNative = modelloader->GetStudioModelData(pModel,nativeData);
-	}
-	const int studioContents = hasNative ? nativeData.header->contents : (legacyHeader ? legacyHeader->contents : 0);
+	StudioModelCollisionInfo studioInfo = {};
+	const bool hasStudioInfo = bIsStudioModel && modelloader->GetStudioCollisionInfo( (model_t *)pModel, studioInfo );
+	const int studioContents = hasStudioInfo ? studioInfo.contents : 0;
 	if (bIsStudioModel && !(fMask & CONTENTS_HITBOX) && !(fMask & studioContents))
 		return;
 
@@ -649,11 +637,10 @@ void CEngineTrace::ClipRayToCollideable( const Ray_t &ray, unsigned int fMask, I
 	{
 		pTrace->contents = studioContents;
 		// Use the model's default surface when no hitbox supplied one.
-		const char *surfaceName = "default";
-		if (hasNative)
-			Studio44::SurfaceProperty(nativeData.bytes,nativeData.length,*nativeData.header,surfaceName);
-		else if (legacyHeader)
-			surfaceName = legacyHeader->pszSurfaceProp();
+		// Tracing can load or evict models; reacquire the cache-owned string.
+		StudioModelCollisionInfo surfaceInfo;
+		const char *surfaceName = modelloader->GetStudioCollisionInfo( (model_t *)pModel, surfaceInfo )
+			? surfaceInfo.surfaceProperty : "default";
 		pTrace->surface.name = "**studio**";
 		pTrace->surface.flags = 0;
 		pTrace->surface.surfaceProps = physprop->GetSurfaceIndex(surfaceName);
