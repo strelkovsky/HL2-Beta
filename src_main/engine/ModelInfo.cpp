@@ -108,6 +108,16 @@ void CModelInfo::GetModelRenderBounds( const model_t *model, int sequence, Vecto
 		return;
 	}
 
+	// Never read the legacy stand-in for a native model with invalid bounds.
+	// Use the bounds stored on the loaded model as a fallback.
+	StudioModelData nativeData;
+	if ( model->type == mod_studio && modelloader->GetStudioModelData( model, nativeData ) )
+	{
+		VectorCopy( model->mins, mins );
+		VectorCopy( model->maxs, maxs );
+		return;
+	}
+
 	switch( model->type )
 	{
 	case mod_studio:

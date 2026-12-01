@@ -485,16 +485,12 @@ bool CStaticProp::ShouldDraw()
 //-----------------------------------------------------------------------------
 bool CStaticProp::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
-	if (!m_pModel)
+	if ( !m_pModel || !pBoneToWorldOut || nMaxBones < 1 )
 		return false;
 
-	// Just copy it on down baby
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( m_pModel );
-	for (int i = 0; i < pStudioHdr->numbones; i++) 
-	{
-		MatrixCopy( m_ModelToWorld, pBoneToWorldOut[i] );
-	}
-
+	// Static props use the model-to-world transform as their single bone,
+	// as in SE2007. No studio header is needed to set it up.
+	MatrixCopy( m_ModelToWorld, pBoneToWorldOut[0] );
 	return true;
 }
 
@@ -665,11 +661,9 @@ int	CStaticProp::GetSolidFlags() const
 
 bool CStaticProp::UsesFrameBufferTexture( void )
 {
-	studiohdr_t *pmodel  = modelinfo->GetStudiomodel( m_pModel );
-	if ( !pmodel )
-		return false;
-
-	return ( pmodel->flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) ? true : false;
+	StudioModelHeaderInfo headerInfo;
+	return modelloader->GetStudioHeaderInfo( (model_t *)m_pModel, headerInfo ) &&
+		( headerInfo.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;
 }
 
 
