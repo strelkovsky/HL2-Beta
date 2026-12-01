@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo023"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo024"
 class IMdl44ModelInfo
 {
 public:
@@ -27,6 +27,9 @@ public:
     virtual bool SequenceFadeOutTime(const model_t *model, int sequence, float &seconds) const = 0;
     // Sequence-local bounds, including virtual sequences from included models.
     virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const = 0;
+    // Node IDs refer to the combined virtual model; zero means no node.
+    virtual bool SequenceNodes(const model_t *model, int sequence, int &entry, int &exit, int &flags, float &exitPhase) const = 0;
+    virtual int FindTransitionSequence(const model_t *model, int current, int goal, int &direction) const = 0;
     virtual int PoseParameterCount(const model_t *model) const = 0;
     virtual bool PoseParameter(const model_t *model, int index, const char *&name, float &start, float &end, float &loop) const = 0;
     virtual bool SequenceUsesPoseParameter(const model_t *model, int sequence, int parameter) const = 0;

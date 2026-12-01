@@ -1300,6 +1300,14 @@ void CBaseAnimating::GetEyeballs( Vector &origin, QAngle &angles )
 //=========================================================
 int CBaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSequence, int *piDir )
 {
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	{
+		int direction=piDir ? *piDir : 1;
+		const int sequence=g_pServerMdl44ModelInfo->FindTransitionSequence(GetModel(),iCurrentSequence,iGoalSequence,direction);
+		if (piDir) *piDir=direction;
+		else if (direction!=1) return -1;
+		return sequence;
+	}
 	Assert( GetModelPtr() );
 
 	if (piDir == NULL)
@@ -1319,6 +1327,11 @@ int CBaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSeque
 
 int CBaseAnimating::GetEntryNode( int iSequence )
 {
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	{
+		int entry,exit,flags; float phase;
+		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? entry : 0;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr();
 	if (! pstudiohdr)
 		return 0;
@@ -1331,6 +1344,11 @@ int CBaseAnimating::GetEntryNode( int iSequence )
 
 int CBaseAnimating::GetExitNode( int iSequence )
 {
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	{
+		int entry,exit,flags; float phase;
+		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? exit : 0;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr();
 	if (! pstudiohdr)
 		return 0;
@@ -1343,6 +1361,11 @@ int CBaseAnimating::GetExitNode( int iSequence )
 
 float CBaseAnimating::GetExitPhase( int iSequence )
 {
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	{
+		int entry,exit,flags; float phase;
+		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? phase : 0.0f;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr();
 	if (! pstudiohdr)
 		return 0;

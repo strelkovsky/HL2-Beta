@@ -150,6 +150,57 @@ int main(int argc,char **argv)
     for(size_t i=0;i<gesture.masterBone.size();++i) assert(gesture.masterBone[i]>=0 && gesture.boneMap[gesture.masterBone[i]]==int(i));
     assert(model.GetSequence(size_t(head-&model.Sequences()[0])) == &model.Groups()[head->group].sequences.sequences[head->index]);
     assert(model.GetSequence(model.Sequences().size()) == NULL);
+    // A standalone model follows its transition matrix, including reverse edges.
+    Mdl44Sequence::Data graph;
+    graph.nodes.push_back("standing"); graph.nodes.push_back("walking"); graph.nodes.push_back("crouching");
+    const unsigned char matrix[]={0,2,2, 1,0,3, 2,2,0};
+    graph.transitions.assign(matrix,matrix+sizeof(matrix));
+    const char *names[]={"idle_stand","idle_crouch","start_walk","walk_to_crouch","no_node"};
+    const int entries[]={1,3,1,2,0}, exits[]={1,3,2,3,0};
+    for(int i=0;i<5;++i)
+    {
+        Mdl44Sequence::Sequence seq={}; seq.label=names[i]; seq.entryNode=entries[i]; seq.exitNode=exits[i];
+        seq.nodeFlags=i==3 ? 1 : 0; seq.exitPhase=i==3 ? 0.75f : 0.0f;
+        graph.sequences.push_back(seq);
+    }
+    Mdl44Virtual::Model standalone;
+    assert(standalone.Append("synthetic",model.Groups()[0].skeleton,model.Groups()[0].animations,graph));
+    int direction=1;
+    assert(standalone.FindTransitionSequence(0,1,direction)==2 && direction==1);
+    direction=1; assert(standalone.FindTransitionSequence(2,1,direction)==3 && direction==1);
+    direction=1; assert(standalone.FindTransitionSequence(1,0,direction)==3 && direction==-1);
+    direction=-1; assert(standalone.FindTransitionSequence(0,4,direction)==4 && direction==1);
+    direction=1; assert(standalone.FindTransitionSequence(-1,1,direction)==1 && direction==1);
+    int entry,exit,flags; float phase;
+    assert(standalone.SequenceNodes(3,entry,exit,flags,phase));
+    assert(entry==2 && exit==3 && flags==1 && phase==0.75f);
+    assert(!standalone.SequenceNodes(5,entry,exit,flags,phase));
+
+    // Included groups merge node names case-insensitively as in AppendNodes.
+    Mdl44Sequence::Data rootGraph=graph;
+    Mdl44Sequence::Include include; include.name="child.mdl"; rootGraph.includes.push_back(include);
+    Mdl44Virtual::Model combined;
+    assert(combined.Append("root",model.Groups()[0].skeleton,model.Groups()[0].animations,rootGraph));
+    Mdl44Sequence::Data childGraph;
+    childGraph.nodes.push_back("WALKING"); childGraph.nodes.push_back("swimming");
+    childGraph.transitions.assign(4,0);
+    Mdl44Sequence::Sequence child={}; child.label="child_transition"; child.entryNode=1; child.exitNode=2;
+    childGraph.sequences.push_back(child);
+    assert(combined.Append("child",model.Groups()[0].skeleton,model.Groups()[0].animations,childGraph));
+    assert(combined.SequenceNodes(5,entry,exit,flags,phase));
+    assert(entry==2 && exit==4);
+    // SE2007 deliberately returns the goal node instead of a merged matrix.
+    direction=1; assert(combined.FindTransitionSequence(0,1,direction)==1 && direction==1);
+
+    // Invalid on-disk node references and out-of-range matrix entries are rejected.
+    std::vector<unsigned char> corruptNodes=first;
+    const int32_t badNode=header.numlocalnodes+1;
+    std::memcpy(corruptNodes.data()+header.localseqindex+112,&badNode,sizeof(badNode));
+    Mdl44Sequence::Data badGraph;
+    assert(!Mdl44Sequence::Parse(corruptNodes.data(),corruptNodes.size(),badGraph));
+    corruptNodes=first; corruptNodes[header.localnodeindex]=static_cast<unsigned char>(header.numlocalnodes+1);
+    assert(!Mdl44Sequence::Parse(corruptNodes.data(),corruptNodes.size(),badGraph));
+
     bool foundActivity=false;
     for(size_t i=0;i<model.Sequences().size();++i)
     {
@@ -173,6 +224,23 @@ int main(int argc,char **argv)
             assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),se));
             assert(citizen.Append(argv[i],sk,an,se));
         }
+        // Citizen activities are in included animation groups; verify remapping
+        // for every exposed sequence with a nonzero entry or exit node.
+        int mappedNodes=0, verifiedEdges=0;
+        for(size_t i=0;i<citizen.Sequences().size();++i)
+        {
+            const Mdl44Virtual::Entry &where=citizen.Sequences()[i];
+            const Mdl44Virtual::Group &group=citizen.Groups()[where.group];
+            const Mdl44Sequence::Sequence &seq=group.sequences.sequences[where.index];
+            int in,out,flags; float exitPhase;
+            assert(citizen.SequenceNodes(i,in,out,flags,exitPhase));
+            assert(in==(seq.entryNode ? group.masterNode[seq.entryNode-1]+1 : 0));
+            assert(out==(seq.exitNode ? group.masterNode[seq.exitNode-1]+1 : 0));
+            if(in || out) ++mappedNodes;
+            if(in && out && in!=out) ++verifiedEdges;
+        }
+        assert(mappedNodes>0 && verifiedEdges>0);
+        std::printf("citizen: %d node sequences, %d transition edges\n",mappedNodes,verifiedEdges);
         assert(citizen.Sequences().size()==812);
         assert(citizen.Sequences().size()>512 && citizen.Sequences().size()<=size_t(1<<ANIMATION_SEQUENCE_BITS));
         std::printf("citizen: %u virtual sequences fit the %d-bit network field\n",unsigned(citizen.Sequences().size()),ANIMATION_SEQUENCE_BITS);

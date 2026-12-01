@@ -16,7 +16,7 @@ namespace Mdl44Virtual
         Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
-        std::vector<int> masterPose;
+        std::vector<int> masterPose, masterNode;
         std::vector<size_t> masterSequence, masterAnimation;
     };
     class Model
@@ -26,10 +26,18 @@ namespace Mdl44Virtual
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL)
         {
-            if (!name || !*name || skeleton.bones.empty()) return false;
+            if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
+                sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
+            for(size_t i=0;i<sequences.transitions.size();++i)
+                if(sequences.transitions[i]>sequences.nodes.size()) return false;
             for(size_t i=0;i<sequences.sequences.size();++i)
-                for(size_t j=0;j<sequences.sequences[i].animations.size();++j)
-                    if(sequences.sequences[i].animations[j]>=animations.clips.size()) return false;
+            {
+                const Mdl44Sequence::Sequence &seq=sequences.sequences[i];
+                if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>sequences.nodes.size() ||
+                   static_cast<size_t>(seq.exitNode)>sequences.nodes.size()) return false;
+                for(size_t j=0;j<seq.animations.size();++j)
+                    if(seq.animations[j]>=animations.clips.size()) return false;
+            }
             Group group; group.name=name; group.skeleton=skeleton; group.animations=animations; group.sequences=sequences;
             const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;
             if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
@@ -46,6 +54,16 @@ namespace Mdl44Virtual
                     if(index==m_poseParameters.size()) m_poseParameters.push_back((*poses)[i]);
                     group.masterPose.push_back(static_cast<int>(index));
                 }
+            }
+            // SE2007 AppendNodes compares against previously appended groups.
+            const size_t oldNodeCount=m_nodes.size();
+            for(size_t i=0;i<sequences.nodes.size();++i)
+            {
+                size_t index=0;
+                for(;index<oldNodeCount;++index)
+                    if(Mdl44Sequence::EqualName(sequences.nodes[i],m_nodes[index])) break;
+                if(index==oldNodeCount) { index=m_nodes.size(); m_nodes.push_back(sequences.nodes[i]); }
+                group.masterNode.push_back(static_cast<int>(index));
             }
             const size_t groupIndex=m_groups.size(), oldSeq=m_sequences.size(), oldAnim=m_animations.size();
             m_groups.push_back(group);
@@ -98,6 +116,52 @@ namespace Mdl44Virtual
             if(entry.group>=m_groups.size() || entry.index>=m_groups[entry.group].sequences.sequences.size()) return NULL;
             return &m_groups[entry.group].sequences.sequences[entry.index];
         }
+        bool SequenceNodes(size_t index, int &entry, int &exit, int &flags, float &exitPhase) const
+        {
+            if(index>=m_sequences.size()) return false;
+            const Entry &where=m_sequences[index];
+            const Mdl44Sequence::Sequence *seq=GetSequence(index);
+            if(!seq || where.group>=m_groups.size()) return false;
+            const Group &group=m_groups[where.group];
+            if(seq->entryNode<0 || seq->exitNode<0 || static_cast<size_t>(seq->entryNode)>group.masterNode.size() ||
+               static_cast<size_t>(seq->exitNode)>group.masterNode.size()) return false;
+            entry=seq->entryNode ? group.masterNode[seq->entryNode-1]+1 : 0;
+            exit=seq->exitNode ? group.masterNode[seq->exitNode-1]+1 : 0;
+            flags=seq->nodeFlags;
+            exitPhase=std::isfinite(seq->exitPhase) ? seq->exitPhase : 0.0f;
+            return true;
+        }
+        // SE2007 uses the local transition table for standalone models. Its
+        // virtual-model transition graph is not connected and returns the goal node.
+        int FindTransitionSequence(int current, int goal, int &direction) const
+        {
+            if(current<0 || goal<0) return goal;
+            int currentEntry,currentExit,currentFlags,goalEntry,goalExit,goalFlags;
+            float currentPhase,goalPhase;
+            if(!SequenceNodes(static_cast<size_t>(current),currentEntry,currentExit,currentFlags,currentPhase) ||
+               !SequenceNodes(static_cast<size_t>(goal),goalEntry,goalExit,goalFlags,goalPhase)) return goal;
+            if(!currentEntry || !goalEntry) { direction=1; return goal; }
+            const int end=direction>0 ? currentExit : currentEntry;
+            if(end==goalEntry) { direction=1; return goal; }
+            if(end<=0 || m_groups.empty()) return goal;
+            int intermediate=goalEntry;
+            const Mdl44Sequence::Data &root=m_groups[0].sequences;
+            if(root.includes.empty())
+            {
+                const size_t count=root.nodes.size();
+                if(static_cast<size_t>(end)>count || static_cast<size_t>(goalEntry)>count) return goal;
+                intermediate=root.transitions[(static_cast<size_t>(end)-1)*count+static_cast<size_t>(goalEntry)-1];
+            }
+            if(!intermediate) return goal;
+            for(size_t i=0;i<m_sequences.size();++i)
+            {
+                int from,to,flags; float phase;
+                if(!SequenceNodes(i,from,to,flags,phase)) continue;
+                if(from==end && to==intermediate) { direction=1; return static_cast<int>(i); }
+                if(flags && to==end && from==intermediate) { direction=-1; return static_cast<int>(i); }
+            }
+            return goal;
+        }
         bool GetSequenceInfo(size_t index, SequenceInfo &out) const
         {
             if(index>=m_sequences.size()) return false;
@@ -127,6 +191,7 @@ namespace Mdl44Virtual
         }
     private:
         std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
+        std::vector<std::string> m_nodes;
         std::vector<Group> m_groups;
         std::vector<Entry> m_sequences, m_animations;
     };

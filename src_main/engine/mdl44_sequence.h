@@ -19,6 +19,8 @@ namespace Mdl44Sequence
     {
         std::string label, activity;
         int32_t flags, width, height, activityWeight;
+        int32_t entryNode, exitNode, nodeFlags;
+        float entryPhase, exitPhase;
         float fadeOutTime;
         float boundsMin[3], boundsMax[3];
         std::vector<unsigned int> animations;
@@ -27,7 +29,13 @@ namespace Mdl44Sequence
         std::vector<Event> events;
     };
     struct Include { std::string label, name; };
-    struct Data { std::vector<Sequence> sequences; std::vector<Include> includes; };
+    struct Data
+    {
+        std::vector<Sequence> sequences;
+        std::vector<Include> includes;
+        std::vector<std::string> nodes;
+        std::vector<unsigned char> transitions;
+    };
 
     inline bool RelativeString(const unsigned char *p, size_t size, size_t base, int32_t offset, std::string &out)
     {
@@ -49,10 +57,31 @@ namespace Mdl44Sequence
         if (length<344 || length>size || seqStart>length || seqCount>(length-seqStart)/seqSize ||
             includeStart>length || includeCount>(length-includeStart)/8) return false;
         Data parsed;
+        // Node names are header-relative; transitions are a square byte table.
+        if(header.numlocalnodes<0 || header.numlocalnodes>255 || header.localnodeindex<0 || header.localnodenameindex<0) return false;
+        const size_t nodeCount=static_cast<size_t>(header.numlocalnodes);
+        const size_t nodeStart=static_cast<size_t>(header.localnodeindex), nameStart=static_cast<size_t>(header.localnodenameindex);
+        if(nodeStart>length || nodeCount*nodeCount>length-nodeStart || nameStart>length || nodeCount>(length-nameStart)/4) return false;
+        for(size_t i=0;i<nodeCount;++i)
+        {
+            std::string name;
+            if(!RelativeString(p,length,0,ReadI32(p,nameStart+i*4),name) || name.empty()) return false;
+            parsed.nodes.push_back(name);
+        }
+        for(size_t i=0;i<nodeCount*nodeCount;++i)
+        {
+            const unsigned char node=p[nodeStart+i];
+            if(node>nodeCount) return false;
+            parsed.transitions.push_back(node);
+        }
         for(size_t i=0;i<seqCount;++i)
         {
             const size_t at=seqStart+i*seqSize;
             Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72); seq.activityWeight=ReadI32(p,at+20);
+            seq.entryNode=ReadI32(p,at+112); seq.exitNode=ReadI32(p,at+116); seq.nodeFlags=ReadI32(p,at+120);
+            std::memcpy(&seq.entryPhase,p+at+124,sizeof(seq.entryPhase));
+            std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
+            if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>nodeCount || static_cast<size_t>(seq.exitNode)>nodeCount) return false;
             // SE2007 mstudioseqdesc_t stores sequence bounds before the blend grid.
             std::memcpy(seq.boundsMin,p+at+32,sizeof(seq.boundsMin));
             std::memcpy(seq.boundsMax,p+at+44,sizeof(seq.boundsMax));

@@ -220,6 +220,16 @@ public:
         const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
         return seq && Mdl44Sequence::Bounds(*seq,mins,maxs);
     }
+    virtual bool SequenceNodes(const model_t *model,int sequence,int &entry,int &exit,int &flags,float &exitPhase) const
+    {
+        Mdl44CachedModel *cached=FindCached44(model);
+        return cached && sequence>=0 && cached->virtualModel.SequenceNodes(static_cast<size_t>(sequence),entry,exit,flags,exitPhase);
+    }
+    virtual int FindTransitionSequence(const model_t *model,int current,int goal,int &direction) const
+    {
+        Mdl44CachedModel *cached=FindCached44(model);
+        return cached ? cached->virtualModel.FindTransitionSequence(current,goal,direction) : goal;
+    }
     virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindCached44(model); return c ? static_cast<int>(c->virtualModel.PoseParameters().size()) : 0; }
     virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
         Mdl44CachedModel *c=FindCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->virtualModel.PoseParameters().size()) return false;
