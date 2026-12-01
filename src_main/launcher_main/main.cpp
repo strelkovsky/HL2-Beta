@@ -1,10 +1,13 @@
-//-----------------------------------------------------------------------------
-// This is just a little redirection tool so I can get all the dlls in bin
-//-----------------------------------------------------------------------------
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: A redirection tool that allows the DLLs to reside elsewhere.
+//
+//=====================================================================================//
 
 #include <windows.h>
 #include <stdio.h>
 #include <assert.h>
+#include <direct.h>
 
 LONG WINAPI LogUnhandledException(EXCEPTION_POINTERS *exception);
 
@@ -20,7 +23,7 @@ static char *GetBaseDir( const char *pszBuffer )
 {
 	static char	basedir[ MAX_PATH ];
 	char szBuffer[ MAX_PATH ];
-	int j;
+	size_t j;
 	char *pBuffer = NULL;
 
 	strcpy( szBuffer, pszBuffer );
@@ -66,18 +69,25 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 #ifdef _DEBUG
 	int len = 
 #endif
-		sprintf( szBuffer, "PATH=%s\\bin\\;%s", pRootDir, pPath );
-	assert( len < 4096 );
+	_snprintf( szBuffer, sizeof(szBuffer), "PATH=%s\\bin\\;%s", pRootDir, pPath );
+	szBuffer[sizeof(szBuffer) - 1] = '\0';
+	assert(len < sizeof(szBuffer));
 	_putenv( szBuffer );
 
-	HINSTANCE launcher = LoadLibrary("launcher.dll"); // STEAM OK ... filesystem not mounted yet
+	// Assemble the full path to our "launcher.dll"
+	_snprintf(szBuffer, sizeof(szBuffer), "%s\\bin\\launcher.dll", pRootDir);
+	szBuffer[sizeof(szBuffer) - 1] = '\0';
+
+	// STEAM OK ... filesystem not mounted yet
+	HINSTANCE launcher = LoadLibraryEx(szBuffer, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 	if (!launcher)
 	{
 		char *pszError;
 		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
 
 		char szBuf[1024];
-		sprintf(szBuf, "Failed to load the launcher DLL:\n\n%s", pszError);
+		_snprintf(szBuf, sizeof(szBuf), "Failed to load the launcher DLL:\n\n%s", pszError);
+		szBuf[sizeof(szBuf) - 1] = '\0';
 		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
 
 		LocalFree(pszError);

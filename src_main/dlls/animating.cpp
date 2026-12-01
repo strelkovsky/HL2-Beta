@@ -631,8 +631,8 @@ bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),nSequence);
 		for ( int i=0; i<count; ++i )
 		{
-			float cycle; int code, type; const char *options;
-			if ( g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),nSequence,i,cycle,code,type,options) && type == 0 && code == nEvent ) return true;
+			float cycle; int code, type; const char *options, *name;
+			if ( g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),nSequence,i,cycle,code,type,options,name) && type == 0 && code == nEvent ) return true;
 		}
 		return false;
 	}
@@ -672,12 +672,22 @@ void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),m_nSequence);
 		for ( int i=0; i<count; ++i )
 		{
-			float cycle; int code, type; const char *options;
-			if ( !g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),m_nSequence,i,cycle,code,type,options) || type != 0 || code >= EVENT_CLIENT ) continue;
+			float cycle; int code, type; const char *options, *name;
+			if ( !g_pServerMdl44ModelInfo->SequenceEvent(GetModel(),m_nSequence,i,cycle,code,type,options,name) ) continue;
 			if ( !(cycle >= start && cycle < end) && !(m_bSequenceLoops && end < start && (cycle >= start || cycle < end)) ) continue;
 			animevent_t event; event.pSource=this; event.cycle=cycle; event.event=code; event.options=const_cast<char *>(options);
 			event.eventtime = rate != 0.0f ? m_flAnimTime + (cycle - m_flCycle) / rate : gpGlobals->curtime;
-			eventHandler->HandleAnimEvent(&event);
+			const int newEventSystem = 1 << 10, clientOnly = 1 << 1, server = 1 << 0;
+			if ( type & newEventSystem )
+			{
+				// Disk events carry the new-system bit; the registry in SE2007
+				// assigns server/client flags after resolving the name.
+				if ( name && *name && Q_strnicmp(name,"AE_CL_",6) &&
+					 (!(type & clientOnly) || (type & server)) )
+					eventHandler->HandleNamedModelEvent(name, &event);
+			}
+			else if ( type == 0 && code < EVENT_CLIENT )
+				eventHandler->HandleAnimEvent(&event);
 		}
 		return;
 	}

@@ -215,10 +215,10 @@ public:
     virtual int SequenceEventCount(const model_t *model,int sequence) const {
         const Mdl44Sequence::Sequence *s=GetSequence(model,sequence); return s ? static_cast<int>(s->events.size()) : 0;
     }
-    virtual bool SequenceEvent(const model_t *model,int sequence,int index,float &cycle,int &event,int &type,const char *&options) const {
+    virtual bool SequenceEvent(const model_t *model,int sequence,int index,float &cycle,int &event,int &type,const char *&options,const char *&name) const {
         const Mdl44Sequence::Sequence *s=GetSequence(model,sequence);
         if(!s || index<0 || static_cast<size_t>(index)>=s->events.size()) return false;
-        const Mdl44Sequence::Event &e=s->events[index]; cycle=e.cycle;event=e.event;type=e.type;options=e.options.c_str();return true;
+        const Mdl44Sequence::Event &e=s->events[index]; cycle=e.cycle;event=e.event;type=e.type;options=e.options.c_str();name=e.name.c_str();return true;
     }
     virtual int FlexControllerCount(const model_t *model) const {
         Mdl44CachedModel *c=FindCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;

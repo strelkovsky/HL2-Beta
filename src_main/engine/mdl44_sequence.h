@@ -14,7 +14,7 @@ namespace Mdl44Sequence
         float start, peak, tail, end;
         bool validTiming;
     };
-    struct Event { float cycle; int32_t event, type; std::string options; };
+    struct Event { float cycle; int32_t event, type; std::string options, name; };
     struct Sequence
     {
         std::string label, activity;
@@ -77,7 +77,13 @@ namespace Mdl44Sequence
                 const char *options=reinterpret_cast<const char *>(p+pos+12);
                 const char *end=static_cast<const char *>(std::memchr(options,0,64));
                 if (!std::isfinite(e.cycle) || !end) return false;
-                e.options.assign(options,end); seq.events.push_back(e);
+                e.options.assign(options,end);
+                // SE2007 mstudioevent_t stores a relative event-name offset
+                // after options. Old numeric events can leave it at zero.
+                const int32_t nameOffset=ReadI32(p,pos+76);
+                if (nameOffset && !RelativeString(p,length,pos,nameOffset,e.name)) return false;
+                if ((e.type & (1 << 10)) && e.name.empty()) return false;
+                seq.events.push_back(e);
             }
             const int32_t layerCount=ReadI32(p,at+148), layerOffset=ReadI32(p,at+152);
             const int32_t weightOffset=ReadI32(p,at+156);

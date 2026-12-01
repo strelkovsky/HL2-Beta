@@ -1,4 +1,4 @@
-// mdl44_sequence_test <master.mdl> <included.mdl>
+// mdl44_sequence_test <master.mdl> <included.mdl> [police_animations.mdl]
 #include "../mdl44_sequence.h"
 #include <cassert>
 #include <cstdio>
@@ -8,7 +8,7 @@ static std::vector<unsigned char> Read(const char *path)
 { std::ifstream f(path,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>()); }
 int main(int argc,char **argv)
 {
-    if(argc!=3) return 2;
+    if(argc!=3 && argc!=4) return 2;
     std::vector<unsigned char> a=Read(argv[1]),b=Read(argv[2]);
     Mdl44Sequence::Data master,include;
     if(!Mdl44Sequence::Parse(a.data(),a.size(),master)) { std::puts("master sequence parse failed"); return 1; }
@@ -33,6 +33,33 @@ int main(int argc,char **argv)
     std::vector<unsigned char> corrupt=a; uint32_t bad=0x7fffffff; std::memcpy(corrupt.data()+192,&bad,4);
     assert(!Mdl44Sequence::Parse(corrupt.data(),corrupt.size(),master));
     assert(master.sequences.size()==7);
+    if (argc==4)
+    {
+        std::vector<unsigned char> police=Read(argv[3]); Mdl44Sequence::Data data;
+        assert(Mdl44Sequence::Parse(police.data(),police.size(),data));
+        const Mdl44Sequence::Sequence *on=Mdl44Sequence::Find(data,"activatebaton");
+        const Mdl44Sequence::Sequence *off=Mdl44Sequence::Find(data,"deactivatebaton");
+        const Mdl44Sequence::Sequence *swing=Mdl44Sequence::Find(data,"swing");
+        assert(on && on->events.size()==1 && on->events[0].name=="AE_METROPOLICE_BATON_ON");
+        assert(off && off->events.size()==1 && off->events[0].name=="AE_METROPOLICE_BATON_OFF");
+        assert((on->events[0].type & (1 << 10)) != 0);
+        assert(swing && swing->events.size()==1 && swing->events[0].event==3001 && swing->events[0].name.empty());
+        Studio44::studiohdr_t policeHeader={};
+        assert(Studio44::ReadHeader(police.data(),police.size(),344,policeHeader));
+        bool corrupted=false;
+        for (int i=0;i<policeHeader.numlocalseq;++i)
+        {
+            size_t seq=static_cast<size_t>(policeHeader.localseqindex)+static_cast<size_t>(i)*212;
+            std::string name;
+            assert(Mdl44Sequence::RelativeString(police.data(),police.size(),seq,Mdl44Skeleton::ReadI32(police.data(),seq+4),name));
+            if (!Mdl44Sequence::EqualName(name,"activatebaton")) continue;
+            size_t event=seq+static_cast<size_t>(Mdl44Skeleton::ReadI32(police.data(),seq+28));
+            int32_t badName=INT32_MAX;
+            std::memcpy(police.data()+event+76,&badName,sizeof(badName)); corrupted=true; break;
+        }
+        assert(corrupted && !Mdl44Sequence::Parse(police.data(),police.size(),data));
+        assert(Mdl44Sequence::Find(data,"activatebaton")); // failed parse leaves output intact
+    }
     std::printf("master: %u sequences, %u includes; gestures: %u sequences; %u/%u bones mapped\n",
         unsigned(master.sequences.size()),unsigned(master.includes.size()),unsigned(include.sequences.size()),unsigned(matched),unsigned(map.size()));
 }

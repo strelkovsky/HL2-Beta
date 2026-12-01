@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo011"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo012"
 class IMdl44ModelInfo
 {
 public:
@@ -26,7 +26,7 @@ public:
     virtual bool SequenceInfoForPose(const model_t *model, int sequence, const float *pose, unsigned int count, int &flags, float &duration) const = 0;
     virtual bool SequenceMovement(const model_t *model, int sequence, const float *pose, unsigned int count, float from, float to, float *delta, float &yaw) const = 0;
     virtual int SequenceEventCount(const model_t *model, int sequence) const = 0;
-    virtual bool SequenceEvent(const model_t *model, int sequence, int index, float &cycle, int &event, int &type, const char *&options) const = 0;
+    virtual bool SequenceEvent(const model_t *model, int sequence, int index, float &cycle, int &event, int &type, const char *&options, const char *&name) const = 0;
     virtual int FlexControllerCount(const model_t *model) const = 0;
     virtual bool FlexController(const model_t *model, int index, const char *&name, const char *&type, float &minimum, float &maximum) const = 0;
     virtual int FindAttachment(const model_t *model, const char *name) const = 0;

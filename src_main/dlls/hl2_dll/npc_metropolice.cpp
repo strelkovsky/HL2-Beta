@@ -462,6 +462,21 @@ void CNPC_MetroPolice::OnStateChange( NPC_STATE OldState, NPC_STATE NewState )
 // Input  : *pEvent - 
 //
 //-----------------------------------------------------------------------------
+bool CNPC_MetroPolice::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	if ( !Q_stricmp(name, "AE_METROPOLICE_BATON_ON") )
+	{
+		SetBatonState( true );
+		return true;
+	}
+	if ( !Q_stricmp(name, "AE_METROPOLICE_BATON_OFF") )
+	{
+		SetBatonState( false );
+		return true;
+	}
+	return BaseClass::HandleNamedModelEvent( name, pEvent );
+}
+
 void CNPC_MetroPolice::HandleAnimEvent( animevent_t *pEvent )
 {
 	switch( pEvent->event )

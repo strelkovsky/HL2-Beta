@@ -38,6 +38,7 @@ public:
 	Disposition_t IRelationType(CBaseEntity *pTarget); // Why do people insist on trying to columnize class member names?
 	float		MaxYawSpeed( void );
 	void		HandleAnimEvent( animevent_t *pEvent );
+	bool		HandleNamedModelEvent( const char *name, animevent_t *pEvent );
 	int			OnTakeDamage_Alive( const CTakeDamageInfo &info );
 	void		AlertSound( void );
 	void		PainSound( void );
