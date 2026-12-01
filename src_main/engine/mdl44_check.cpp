@@ -23,6 +23,7 @@
 #include "mdl44_controllers.h"
 #include "mdl44_pose.h"
 #include "mdl44_blend_pose.h"
+#include "mdl44_group_source.h"
 #include "mdl44_movement.h"
 #include "mdl44_flex.h"
 #include "lightcache.h"
@@ -81,16 +82,6 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
 // Metadata is attached to the engine model object, not its mutable legacy name.
 // Kept separate until all users of studiohdr_t are migrated.
 static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Cache native v44 sequence metadata when models load.");
-struct Mdl44GroupSource
-{
-    bool attempted, valid;
-    std::vector<unsigned char> mdl, ani;
-    const unsigned char *rootData;
-    size_t rootSize;
-    Mdl44GroupSource() : attempted(false), valid(false), rootData(NULL), rootSize(0) {}
-    const unsigned char *Data() const { return rootData ? rootData : (mdl.empty() ? NULL : mdl.data()); }
-    size_t Size() const { return rootData ? rootSize : mdl.size(); }
-};
 struct Mdl44CachedModel
 {
     model_t *identity;
@@ -1235,8 +1226,7 @@ static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cyc
     Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,entry.group); if(!bytes) return false;
     std::vector<float> local(group.masterPose.size(),0.0f);
     for(size_t i=0;i<local.size();++i) if(poseParameters && group.masterPose[i]>=0 && static_cast<unsigned int>(group.masterPose[i])<poseCount) local[i]=poseParameters[group.masterPose[i]];
-    Mdl44Pose::Source source={bytes->mdl.data(),bytes->ani.empty()?NULL:bytes->ani.data(),bytes->mdl.size(),bytes->ani.size(),
-        &group.skeleton,&group.animations,&group.sequences,&group.masterBone,local.empty()?NULL:&local[0],local.size(),&Mdl44Blend::SampleGrid};
+    Mdl44Pose::Source source=bytes->PoseSource(group,local);
     return Mdl44Pose::Accumulate(source,entry.index,clamp(cycle,0.0f,1.0f),clamp(weight,0.0f,1.0f),pose);
 }
 // SE2007 samples light in the reference space, then moves light positions

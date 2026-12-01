@@ -1,0 +1,46 @@
+// mdl44_group_source_test <model.mdl> <model.ani> <sequence>
+#include "../mdl44_group_source.h"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+static std::vector<unsigned char> Read(const char *path)
+{
+    std::ifstream file(path,std::ios::binary);
+    return std::vector<unsigned char>((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+}
+int main(int argc,char **argv)
+{
+    if(argc!=4) return 2;
+    const std::vector<unsigned char> bytes=Read(argv[1]), ani=Read(argv[2]);
+    Mdl44Virtual::Group group;
+    assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),group.skeleton));
+    assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),group.animations));
+    assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));
+    assert(Mdl44Sequence::MapBones(group.skeleton,group.skeleton,group.masterBone));
+    const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,argv[3]);
+    if(!seq) { std::fprintf(stderr,"missing sequence %s\n",argv[3]); return 3; }
+    const size_t sequence=seq-&group.sequences.sequences[0];
+    std::vector<float> local(32,0.0f);
+    Mdl44GroupSource borrowed; borrowed.rootData=bytes.data(); borrowed.rootSize=bytes.size(); borrowed.ani=ani;
+    Mdl44GroupSource owned; owned.mdl=bytes; owned.ani=ani;
+    const Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
+    assert(root.mdl==bytes.data() && root.mdlSize==bytes.size() && borrowed.mdl.empty());
+    assert(included.mdl==owned.mdl.data() && included.mdlSize==bytes.size());
+    std::vector<Mdl44Animation::LocalPose> bind(group.skeleton.bones.size());
+    for(size_t i=0;i<bind.size();++i)
+    {
+        std::memcpy(bind[i].position,group.skeleton.bones[i].position,sizeof(bind[i].position));
+        std::memcpy(bind[i].rotation,group.skeleton.bones[i].quaternion,sizeof(bind[i].rotation));
+    }
+    std::vector<Mdl44Animation::LocalPose> a=bind,b=bind;
+    if(!Mdl44Pose::Accumulate(root,sequence,0.35f,1.0f,a) || !Mdl44Pose::Accumulate(included,sequence,0.35f,1.0f,b))
+    { std::fprintf(stderr,"could not sample %s\n",argv[3]); return 4; }
+    for(size_t i=0;i<a.size();++i)
+    {
+        for(int j=0;j<3;++j) assert(std::fabs(a[i].position[j]-b[i].position[j])<0.00001f);
+        for(int j=0;j<4;++j) assert(std::fabs(a[i].rotation[j]-b[i].rotation[j])<0.00001f);
+    }
+    std::printf("%s: both source storage modes sampled %u bones\n",argv[3],unsigned(a.size()));
+    return 0;
+}
