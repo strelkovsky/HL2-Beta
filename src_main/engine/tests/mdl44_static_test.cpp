@@ -42,6 +42,12 @@ int main( int argc, char **argv )
         for (int body=0;body<16;++body)
             assert(Studio44::BodyGroupValue(body,count,base)==(body/base)%count);
     }
+    int64_t actualVertices = -1, expectedVertices = 0;
+    for (size_t i=0; i<description.bodyParts.size(); ++i)
+        for (size_t j=0; j<description.bodyParts[i].models.size(); ++j)
+            expectedVertices += description.bodyParts[i].models[j].vertexCount;
+    assert(Studio44::VertexCount(mdl.data(),mdl.size(),header,actualVertices));
+    assert(actualVertices==expectedVertices);
     if (!description.bodyParts.empty())
     {
         std::vector<unsigned char> bad=mdl;

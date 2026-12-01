@@ -2257,23 +2257,24 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	m_ModelInstances[handle].m_ppColorMeshes = NULL;
 	m_ModelInstances[handle].m_flLightingTime = CURRENT_LIGHTING_UNINITIALIZED;
 
-	studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( m_ModelInstances[handle].m_pModel );
-	studiohwdata_t *pStudioHWData = &m_ModelInstances[handle].m_pModel->studio.hardwareData;
-	Assert( pStudioHdr && pStudioHWData );
-	if( !pStudioHdr || !pStudioHWData )
+	model_t *pModel = m_ModelInstances[handle].m_pModel;
+	StudioModelHeaderInfo headerInfo;
+	const bool hasHeader = modelloader->GetStudioHeaderInfo( pModel, headerInfo );
+	Assert( hasHeader );
+	if( !hasHeader )
 	{
 		return MODEL_INSTANCE_INVALID;
 	}
-	if( bStaticProp && !( pStudioHdr->flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
+	if( bStaticProp && !( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		static int bitchCount = 0;
 		if( bitchCount < 100 )
 		{
-			Warning( "model %s used as a static prop, but not compiled as a static prop\n", pStudioHdr->name );
+			Warning( "model %s used as a static prop, but not compiled as a static prop\n", pModel->name );
 			bitchCount++;
 		}
 	}
-	if( pStudioHdr && pStudioHWData && bStaticProp )
+	if( bStaticProp )
 	{
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
@@ -2288,15 +2289,16 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 // This gets called when overbright, etc gets changed to recompute static prop lighting.
 void CModelRender::RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle )
 {
-	studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( m_ModelInstances[handle].m_pModel );
-	studiohwdata_t *pStudioHWData = &m_ModelInstances[handle].m_pModel->studio.hardwareData;
-	Assert( pStudioHdr && pStudioHWData );
-	if( pStudioHdr && pStudioHWData && pStudioHdr->flags & STUDIOHDR_FLAGS_STATIC_PROP )
+	StudioModelHeaderInfo headerInfo;
+	const bool hasHeader = modelloader->GetStudioHeaderInfo( m_ModelInstances[handle].m_pModel, headerInfo );
+	Assert( hasHeader );
+	if( hasHeader && ( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
-			// FIXME: Should destroy in reverse order and the recreate.
-			DestroyStaticPropColorData( handle );
+			// A model instance may not have had color meshes created yet.
+			if ( m_ModelInstances[handle].m_ppColorMeshes )
+				DestroyStaticPropColorData( handle );
 			CreateStaticPropColorData( handle );
 			UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
 		}

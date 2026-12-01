@@ -158,6 +158,34 @@ namespace Studio44
         name=text; modelCount=part.modelCount; base=part.base; return true;
     }
 
+    // Count vertices in every submodel, as in SE2007's static-prop stats.
+    // Bodypart model offsets are relative to the bodypart record.
+    inline bool VertexCount(const unsigned char *bytes, size_t size, const studiohdr_t &header, int64_t &out)
+    {
+        if (!bytes || header.length < 0 || static_cast<size_t>(header.length) > size ||
+            header.numbodyparts < 0 || header.bodypartindex < 0) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.bodypartindex);
+        const size_t modelSize=148, vertexCountOffset=80;
+        if (start>length || static_cast<size_t>(header.numbodyparts)>(length-start)/sizeof(bodypart_t)) return false;
+        int64_t total=0;
+        for (int i=0; i<header.numbodyparts; ++i)
+        {
+            const size_t at=start+static_cast<size_t>(i)*sizeof(bodypart_t);
+            bodypart_t part; std::memcpy(&part,bytes+at,sizeof(part));
+            if (part.modelCount<0 || part.modelOffset<0 || static_cast<size_t>(part.modelOffset)>length-at) return false;
+            const size_t models=at+static_cast<size_t>(part.modelOffset);
+            if (static_cast<size_t>(part.modelCount)>(length-models)/modelSize) return false;
+            for (int j=0; j<part.modelCount; ++j)
+            {
+                int32_t count;
+                std::memcpy(&count,bytes+models+static_cast<size_t>(j)*modelSize+vertexCountOffset,sizeof(count));
+                if (count<0 || total>INT64_MAX-count) return false;
+                total+=count;
+            }
+        }
+        out=total; return true;
+    }
+
     inline int BodyGroupValue(int body, int modelCount, int base)
     { return body>=0 && modelCount>0 && base>0 ? (body/base)%modelCount : 0; }
     inline int SetBodyGroupValue(int body, int modelCount, int base, int value)
