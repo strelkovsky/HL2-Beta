@@ -18,6 +18,14 @@ int main(int argc,char **argv)
     Studio44::studiohdr_t header={};
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
+    assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
+    std::vector<unsigned char> partial(408, 0x7f);
+    std::memcpy(partial.data(),first.data(),80);
+    int32_t shortLength=80; std::memcpy(partial.data()+76,&shortLength,sizeof(shortLength));
+    Studio44::studiohdr_t partialHeader={};
+    assert(Studio44::ReadHeader(partial.data(),partial.size(),80,partialHeader));
+    assert(partialHeader.bonetablebynameindex==0 && partialHeader.reserved[6]==0);
+    assert(!Studio44::ReadHeader(partial.data(),partial.size(),sizeof(partialHeader),partialHeader));
     assert(!Studio44::ReadHeader(unaligned.data()+1,100,sizeof(header),header));
     assert(header.version==44 && header.numbones==70);
     int bodyVariations=0;

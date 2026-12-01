@@ -19,7 +19,7 @@ class IMaterial;
 
 
 // A view of the real v44 MDL owned by the model cache. The header is a
-// validated copy; its offsets are relative to bytes, not to the copy itself.
+// validated disk-header copy; its offsets are relative to bytes, not to the copy itself.
 // Both pointers expire when the model is unloaded or reloaded. Do not retain
 // the view across level changes, cache invalidation or model reload.
 struct StudioModelData

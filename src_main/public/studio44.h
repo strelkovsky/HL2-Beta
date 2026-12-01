@@ -29,8 +29,15 @@ namespace Studio44
         int32_t contents, numincludemodels, includemodelindex;
         uint32_t virtualModel; // 32-bit runtime slot in the disk format, never dereference.
         int32_t szanimblocknameindex, numanimblocks, animblockindex;
+        uint32_t animblockModel; // 32-bit runtime slot, never dereference.
+        int32_t bonetablebynameindex;
+        uint32_t vertexBase, indexBase; // 32-bit runtime slots, never dereference.
+        uint8_t constdirectionallightdot, rootLOD, numAllowedRootLODs, unused;
+        // Reserved in v44. SE2007 reuses part of this space in later versions;
+        // do not interpret those newer fields in a retail v44 file.
+        uint32_t reserved[7];
     };
-    static_assert(sizeof(studiohdr_t)==360,"MDL 44 header prefix layout");
+    static_assert(sizeof(studiohdr_t)==408,"MDL 44 disk header layout");
     static_assert(offsetof(studiohdr_t,length)==76,"MDL 44 length layout");
     static_assert(offsetof(studiohdr_t,numbones)==156,"MDL 44 bone layout");
     static_assert(offsetof(studiohdr_t,numlocalanim)==180,"MDL 44 animation layout");
@@ -39,6 +46,11 @@ namespace Studio44
     static_assert(offsetof(studiohdr_t,numbodyparts)==232,"MDL 44 body layout");
     static_assert(offsetof(studiohdr_t,numincludemodels)==336,"MDL 44 include layout");
     static_assert(offsetof(studiohdr_t,numanimblocks)==352,"MDL 44 block layout");
+    static_assert(offsetof(studiohdr_t,animblockModel)==360,"MDL 44 anim block runtime slot");
+    static_assert(offsetof(studiohdr_t,bonetablebynameindex)==364,"MDL 44 bone table layout");
+    static_assert(offsetof(studiohdr_t,vertexBase)==368,"MDL 44 vertex runtime slot");
+    static_assert(offsetof(studiohdr_t,constdirectionallightdot)==376,"MDL 44 lighting layout");
+    static_assert(offsetof(studiohdr_t,reserved)==380,"MDL 44 reserved layout");
 
     inline bool ValidVector(const float value[3])
     { return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]); }
@@ -83,9 +95,12 @@ namespace Studio44
     {
         if (!bytes || required<80 || required>sizeof(out) || size<required || std::memcmp(bytes,"IDST",4)) return false;
         studiohdr_t header={};
-        std::memcpy(&header,bytes,size<sizeof(header)?size:sizeof(header));
+        // Read the fixed prefix first; never copy bytes outside the declared MDL.
+        std::memcpy(&header,bytes,80);
         if(header.version!=44 || header.length<0 || static_cast<size_t>(header.length)<required ||
            static_cast<size_t>(header.length)>size) return false;
+        const size_t length=static_cast<size_t>(header.length);
+        std::memcpy(&header,bytes,length<sizeof(header)?length:sizeof(header));
         out=header; return true;
     }
 }

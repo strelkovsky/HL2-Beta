@@ -5,12 +5,12 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo014"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo015"
 class IMdl44ModelInfo
 {
 public:
     virtual bool HasModel(const model_t *model) const = 0;
-    // Copies the validated v44 on-disk header prefix, not a legacy v37 header.
+    // Copies the validated v44 on-disk header, not a legacy v37 header.
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const = 0;
     // The returned name remains valid only until the model is unloaded.
     virtual const char *OriginalName(const model_t *model) const = 0;
