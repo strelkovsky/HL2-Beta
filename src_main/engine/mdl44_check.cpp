@@ -189,6 +189,20 @@ public:
         }
         return best;
     }
+    virtual int ActivitySequences(const model_t *model, const char *activity, Studio44ActivitySequence *out, unsigned int capacity) const
+    {
+        Mdl44CachedModel *c=FindCached44(model);
+        if(!c || !activity || !*activity || (capacity && !out)) return 0;
+        int count=0;
+        for(size_t i=0;i<c->virtualModel.Sequences().size();++i)
+        {
+            const Mdl44Sequence::Sequence *seq=c->virtualModel.GetSequence(i);
+            if(!seq || seq->activity.empty() || !Mdl44Sequence::EqualName(seq->activity,activity)) continue;
+            if(static_cast<unsigned int>(count)<capacity) { out[count].sequence=static_cast<int>(i); out[count].weight=seq->activityWeight; }
+            ++count;
+        }
+        return count;
+    }
     virtual const char *SequenceName(const model_t *model, int sequence) const
     {
         Mdl44CachedModel *c=FindCached44(model);

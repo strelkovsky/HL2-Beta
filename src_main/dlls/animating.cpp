@@ -21,6 +21,7 @@
 #include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
+#include "studio44_activity.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBones, unsigned int &count );
@@ -259,19 +260,56 @@ void CBaseAnimating::StudioFrameAdvance()
 	// Msg("%s : %s : %5.1f\n", GetClassname(), GetSequenceName( m_nSequence ), m_flCycle );
 }
 
+// Resolve activity metadata from the actual cached model. Loading the legacy
+// cache may also restore a native model, so check the native cache again.
+static bool ResolveStudio44ActivityModel( CBaseAnimating *anim, studiohdr_t *&legacy )
+{
+	legacy = NULL;
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
+	if ( !native )
+	{
+		legacy = anim->GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
+	}
+	return native;
+}
+
+static int Studio44ServerActivityForName( const char *name )
+{
+	if ( !name || !*name ) return ACT_INVALID;
+	const int index = ActivityList_IndexForName( name );
+	return index != ACT_INVALID ? index : ActivityList_RegisterPrivateActivity( name );
+}
+
 //=========================================================
 // SelectWeightedSequence
 //=========================================================
 int CBaseAnimating::SelectWeightedSequence ( Activity activity )
 {
 	Assert( activity != ACT_INVALID );
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
-		const char *name=ActivityList_NameForIndex(activity);
-		return name ? g_pServerMdl44ModelInfo->FindActivity(GetModel(),name) : -1;
+		const char *activityName = ActivityList_NameForIndex( activity );
+		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
+		Studio44Activity::WeightedSelection selection;
+		Studio44ActivitySequence localEntries[32];
+		CUtlVector<Studio44ActivitySequence> overflow;
+		Studio44ActivitySequence *entries = localEntries;
+		const int count = g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, ARRAYSIZE(localEntries) );
+		if ( count < 0 || count > g_pServerMdl44ModelInfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
+		if ( count > ARRAYSIZE(localEntries) )
+		{
+			overflow.SetCount( count ); entries = overflow.Base();
+			if ( g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, count ) != count ) return ACTIVITY_NOT_AVAILABLE;
+		}
+		const int sticky = Studio44Activity::FindSticky( entries, count, m_nSequence );
+		if ( sticky >= 0 ) return sticky;
+		for ( int i=0; i<count; ++i )
+			selection.Add( entries[i].sequence, entries[i].weight, -1, [](int max) { return random->RandomInt(0,max); } );
+		return selection.Result();
 	}
-	Assert( GetModelPtr() );
-	return ::SelectWeightedSequence( GetModelPtr(), activity, m_nSequence );
+	return legacy ? ::SelectWeightedSequence( legacy, activity, m_nSequence ) : ACTIVITY_NOT_AVAILABLE;
 }
 
 //=========================================================
@@ -279,8 +317,9 @@ int CBaseAnimating::SelectWeightedSequence ( Activity activity )
 //=========================================================
 void CBaseAnimating::ResetActivityIndexes ( void )
 {
-	Assert( GetModelPtr() );
-	::ResetActivityIndexes( GetModelPtr() );
+	studiohdr_t *legacy;
+	// Native sequence activities are resolved by name and have no indexed cache.
+	if ( !ResolveStudio44ActivityModel( this, legacy ) && legacy ) ::ResetActivityIndexes( legacy );
 }
 
 //=========================================================
@@ -291,8 +330,26 @@ void CBaseAnimating::ResetActivityIndexes ( void )
 //=========================================================
 int CBaseAnimating::SelectHeaviestSequence ( Activity activity )
 {
-	Assert( GetModelPtr() );
-	return ::SelectHeaviestSequence( GetModelPtr(), activity );
+	studiohdr_t *legacy;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	{
+		const char *activityName = ActivityList_NameForIndex( activity );
+		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
+		Studio44Activity::HeaviestSelection selection;
+		Studio44ActivitySequence localEntries[32];
+		CUtlVector<Studio44ActivitySequence> overflow;
+		Studio44ActivitySequence *entries = localEntries;
+		const int count = g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, ARRAYSIZE(localEntries) );
+		if ( count < 0 || count > g_pServerMdl44ModelInfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
+		if ( count > ARRAYSIZE(localEntries) )
+		{
+			overflow.SetCount( count ); entries = overflow.Base();
+			if ( g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, count ) != count ) return ACTIVITY_NOT_AVAILABLE;
+		}
+		for ( int i=0; i<count; ++i ) selection.Add( entries[i].sequence, entries[i].weight );
+		return selection.Result();
+	}
+	return legacy ? ::SelectHeaviestSequence( legacy, activity ) : ACTIVITY_NOT_AVAILABLE;
 }
 
 
@@ -303,8 +360,14 @@ int CBaseAnimating::SelectHeaviestSequence ( Activity activity )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::LookupActivity( const char *label )
 {
-	Assert( GetModelPtr() );
-	return ::LookupActivity( GetModelPtr(), label );
+	if ( !label || !*label ) return ACT_INVALID;
+	studiohdr_t *legacy;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	{
+		const int sequence = g_pServerMdl44ModelInfo->FindActivity( GetModel(), label );
+		return sequence >= 0 ? Studio44ServerActivityForName( g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
+	}
+	return legacy ? ::LookupActivity( legacy, label ) : ACT_INVALID;
 }
 
 //=========================================================
@@ -326,10 +389,16 @@ int CBaseAnimating::LookupSequence( const char *label )
 				Msg( "MDL 44 server lookup: %s / %s = %d (duration unavailable)\n", g_pServerMdl44ModelInfo->OriginalName( model ), label, nativeSequence );
 		}
 	}
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
-		return g_pServerMdl44ModelInfo->FindSequence(GetModel(),label);
-	Assert( GetModelPtr() );
-	return ::LookupSequence( GetModelPtr(), label );
+	if ( !label || !*label ) return ACT_INVALID;
+	studiohdr_t *legacy;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	{
+		const int sequence = g_pServerMdl44ModelInfo->FindSequence( GetModel(), label );
+		if ( sequence >= 0 ) return sequence;
+		const int activity = LookupActivity( label );
+		return activity != ACT_INVALID ? SelectWeightedSequence( (Activity)activity ) : ACT_INVALID;
+	}
+	return legacy ? ::LookupSequence( legacy, label ) : ACT_INVALID;
 }
 
 //-----------------------------------------------------------------------------
@@ -2566,7 +2635,7 @@ Activity CBaseAnimating::GetSequenceActivity( int iSequence )
 	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
 	{
 		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
-		return name ? (Activity)ActivityList_IndexForName( name ) : ACT_INVALID;
+		return (Activity)Studio44ServerActivityForName( name );
 	}
 	if( iSequence == -1 )
 	{
