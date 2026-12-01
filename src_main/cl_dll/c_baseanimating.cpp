@@ -227,11 +227,17 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 
 	InvalidateBoneCache();
 
-	// Make sure m_CachedBones has space.
-	if ( m_CachedBones.Count() != hdr->numbones )
+	// The native model's bone count can differ from the legacy fallback.
+	int boneCount=hdr->numbones;
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 	{
-		m_CachedBones.SetSize( hdr->numbones );
+		Studio44::studiohdr_t nativeHeader;
+		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
+			nativeHeader.numbones<0 || nativeHeader.numbones>MAXSTUDIOBONES ) return NULL;
+		boneCount=nativeHeader.numbones;
 	}
+	if ( m_CachedBones.Count() != boneCount )
+		m_CachedBones.SetSize( boneCount );
 
 	// Don't reallocate unless a different size. 
 	if ( m_Attachments.Count() != hdr->numattachments)
@@ -983,6 +989,33 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 	VPROF_BUDGET( "C_BaseAnimating::SetupBones", VPROF_BUDGETGROUP_OTHER_ANIMATION );
 
 	Assert( IsBoneAccessAllowed() );
+
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		// Physics-driven ragdoll matrices are not part of the native path yet.
+		if ( m_pRagdoll ) return false;
+		Studio44::studiohdr_t header;
+		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+			header.numbones<=0 || header.numbones>MAXSTUDIOBONES ) return false;
+		if ( pBoneToWorldOut && nMaxBones<header.numbones )
+		{
+			Warning( "SetupBones: invalid bone array size (%d - needs %d)\n", nMaxBones, header.numbones );
+			return false;
+		}
+		matrix3x4_t localBones[MAXSTUDIOBONES], parentTransform;
+		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
+		unsigned int boneCount=0;
+		if ( !g_pClientMdl44ModelInfo->BoneTransforms( GetModel(), currentTime, m_nSequence, m_flCycle,
+			m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount,
+			&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount!=static_cast<unsigned int>(header.numbones) ) return false;
+		if ( m_CachedBones.Count()!=header.numbones ) m_CachedBones.SetSize( header.numbones );
+		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
+		for ( unsigned int i=0; i<boneCount; ++i ) ConcatTransforms( parentTransform, localBones[i], m_CachedBones[i] );
+		if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
+		m_iMostRecentModelBoneCounter=g_iModelBoneCounter;
+		m_CachedBoneFlags=BONE_USED_BY_ANYTHING;
+		return true;
+	}
 
 	boneMask = BONE_USED_BY_ANYTHING; // HACK HACK - this is a temp fix until we have accessors for bones to find out where problems are.
 	
