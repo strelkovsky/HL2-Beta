@@ -58,7 +58,6 @@
 #include "ModelInfo.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "mdl44_modelcache.h"
 #include "utlbuffer.h"
 
 bool ConvertVPhysicsModelData( const byte *data, int size, int solidCount, CUtlBuffer &converted );
@@ -273,12 +272,12 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 		return NULL;
 
 	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	if ( Mdl44ModelCacheHas( pModel ) )
+	StudioModelData modelData;
+	if ( modelloader->GetStudioModelData( pModel, modelData ) )
 	{
 		// Multi-solid PHY files need v44 ragdoll bone/constraint support.
 		if ( header.solidCount != 1 ) return NULL;
-		Studio44::studiohdr_t modelHeader;
-		if ( !Mdl44ModelCacheHeader( pModel, modelHeader ) || modelHeader.checksum != header.checkSum )
+		if ( modelData.header->checksum != header.checkSum )
 		{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
 		CUtlBuffer converted( 0, fileSize );
 		if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )

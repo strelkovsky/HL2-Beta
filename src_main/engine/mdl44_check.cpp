@@ -10,6 +10,7 @@
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
+#include "modelloader.h"
 #include "interface.h"
 #include "mdl44_model.h"
 #include "mdl44_mapcache.h"
@@ -107,14 +108,14 @@ const char *Mdl44ModelCacheKeyValueText(const model_t *model)
     Mdl44CachedModel *cached=FindCached44(model);
     return cached && !cached->keyValueText.empty() ? cached->keyValueText.c_str() : NULL;
 }
-bool Mdl44ModelCacheHeader(const model_t *model, Studio44::studiohdr_t &out)
-{ Mdl44CachedModel *cached=FindCached44(model); if(!cached) return false; out=cached->header; return true; }
-bool Mdl44ModelCacheBodyVariations(const model_t *model, int &out)
+bool Mdl44ModelCacheGetData(const model_t *model, StudioModelData &out)
 {
     Mdl44CachedModel *cached=FindCached44(model);
     if (!cached || cached->sources.empty() || cached->sources[0].mdl.empty()) return false;
     const std::vector<unsigned char> &bytes=cached->sources[0].mdl;
-    return Studio44::BodyVariations(bytes.data(),bytes.size(),cached->header,out);
+    StudioModelData data = { &cached->header, bytes.data(), bytes.size() };
+    out = data;
+    return true;
 }
 void Mdl44ModelCacheDetach(model_t *model)
 {
@@ -161,7 +162,7 @@ class Mdl44ModelInfo : public IMdl44ModelInfo
 public:
     virtual bool HasModel(const model_t *model) const { return FindCached44(model)!=NULL; }
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
-    { Mdl44CachedModel *c=FindCached44(model); if(!c) return false; out=c->header; return true; }
+    { StudioModelData data; if(!modelloader->GetStudioModelData(model,data)) return false; out=*data.header; return true; }
     virtual const char *OriginalName(const model_t *model) const
     { Mdl44CachedModel *c=FindCached44(model); return c ? c->originalName.c_str() : NULL; }
     virtual int SequenceCount(const model_t *model) const

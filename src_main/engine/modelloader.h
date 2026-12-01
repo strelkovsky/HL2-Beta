@@ -15,7 +15,19 @@ class IMaterial;
 
 
 #include "utlmemory.h"
+#include "studio44.h"
 
+
+// A view of the real v44 MDL owned by the model cache. The header is a
+// validated copy; its offsets are relative to bytes, not to the copy itself.
+// Both pointers expire when the model is unloaded or reloaded. Do not retain
+// the view across level changes, cache invalidation or model reload.
+struct StudioModelData
+{
+ const Studio44::studiohdr_t *header;
+ const unsigned char *bytes;
+ size_t length;
+};
 
 // Format-independent data copied from a studio model header. No pointers to
 // the model cache escape through this interface.
@@ -63,6 +75,10 @@ public:
 
 	// Check for extra data, reload studio model if needed
 	virtual void		*GetExtraData( model_t *model ) = 0;
+
+	// The native view is available only while a v44 model is cached. Unlike
+	// GetExtraData, this does not return the temporary v37 fallback or reload.
+	virtual bool GetStudioModelData( const model_t *model, StudioModelData &data ) = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;

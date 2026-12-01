@@ -73,6 +73,7 @@ public:
 
 	// Check cache for data, reload model if needed
 	void		*GetExtraData( model_t *model );
+	bool GetStudioModelData( const model_t *model, StudioModelData &data );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	const char *GetStudioKeyValueText( model_t *model );
 
@@ -3209,9 +3210,9 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	}
 
 	// The fallback header is v37, but the model's spatial data belongs to v44.
-	Studio44::studiohdr_t boundsHeader;
+	StudioModelData nativeData;
 	float mins[3], maxs[3];
-	if ( Mdl44ModelCacheHeader( mod, boundsHeader ) && Studio44::Bounds( boundsHeader, false, mins, maxs ) )
+	if ( GetStudioModelData( mod, nativeData ) && Studio44::Bounds( *nativeData.header, false, mins, maxs ) )
 	{
 		mod->radius = 0;
 		for ( int i=0; i<3; ++i )
@@ -3337,6 +3338,12 @@ void *CModelLoader::GetExtraData( model_t *model )
 	return NULL;
 }
 
+bool CModelLoader::GetStudioModelData( const model_t *model, StudioModelData &data )
+{
+	if ( !model || model->type != mod_studio ) return false;
+	return Mdl44ModelCacheGetData( model, data );
+}
+
 // Access common studio-header properties without exposing the v37 fallback
 // as the header of a v44 model. This is the first step towards the SE2007
 // model-cache interface; full native studiohdr_t access is not available yet.
@@ -3345,22 +3352,23 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelHeaderInfo result = {};
 	result.bodyVariations = 1;
-	Studio44::studiohdr_t nativeHeader;
-	bool hasNativeHeader = Mdl44ModelCacheHeader( model, nativeHeader );
+	StudioModelData nativeData;
+	bool hasNativeHeader = GetStudioModelData( model, nativeData );
 	studiohdr_t *legacy = NULL;
 	if ( !hasNativeHeader )
 	{
 		legacy = (studiohdr_t *)GetExtraData( model );
 		// Reloading the model can also restore its native header.
-		hasNativeHeader = Mdl44ModelCacheHeader( model, nativeHeader );
+		hasNativeHeader = GetStudioModelData( model, nativeData );
 	}
 	if ( hasNativeHeader )
 	{
+		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
 		result.version = nativeHeader.version;
 		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
 		result.hasIllumination = Studio44::ValidVector( nativeHeader.illumposition );
 		if ( result.hasIllumination ) std::memcpy( result.illumination, nativeHeader.illumposition, sizeof(result.illumination) );
-		Mdl44ModelCacheBodyVariations( model, result.bodyVariations );
+		Studio44::BodyVariations( nativeData.bytes, nativeData.length, nativeHeader, result.bodyVariations );
 	}
 	else if ( legacy )
 	{
