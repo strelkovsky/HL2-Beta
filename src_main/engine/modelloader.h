@@ -34,6 +34,7 @@ struct StudioModelData
 struct StudioModelHeaderInfo
 {
  int version;
+ int flags;
  int bodyVariations;
  bool hasRenderBounds;
  bool hasIllumination;

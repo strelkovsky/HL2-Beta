@@ -2451,8 +2451,10 @@ void Mod_RecomputeTranslucency( model_t* mod )
 
 	case mod_studio:
 		{
-			studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
-			if (pStudioHdr->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)
+			StudioModelHeaderInfo headerInfo;
+			if ( !modelloader->GetStudioHeaderInfo( mod, headerInfo ) )
+				return;
+			if (headerInfo.flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)
 				return;
 
 			for( int lodID = 0; lodID < mod->studio.hardwareData.m_NumLODs; lodID++ )
@@ -3086,10 +3088,12 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned
 
 static void ComputeFlags( model_t* mod )
 {
-	studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
-	bool forceOpaque = (pStudioHdr->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
+	StudioModelHeaderInfo headerInfo;
+	if ( !modelloader->GetStudioHeaderInfo( mod, headerInfo ) )
+		return;
+	bool forceOpaque = (headerInfo.flags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
 
-	if (pStudioHdr->flags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
+	if (headerInfo.flags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
 		mod->flags |= MODELFLAG_TRANSLUCENT_TWOPASS;
 
 	int lodID;
@@ -3365,6 +3369,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	{
 		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
 		result.version = nativeHeader.version;
+		result.flags = nativeHeader.flags;
 		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
 		result.hasIllumination = Studio44::ValidVector( nativeHeader.illumposition );
 		if ( result.hasIllumination ) std::memcpy( result.illumination, nativeHeader.illumposition, sizeof(result.illumination) );
@@ -3373,6 +3378,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	else if ( legacy )
 	{
 		result.version = legacy->version;
+		result.flags = legacy->flags;
 		result.hasIllumination = true;
 		std::memcpy( result.illumination, &legacy->illumposition.x, sizeof(result.illumination) );
 		for ( int i=0; i<legacy->numbodyparts; ++i )
