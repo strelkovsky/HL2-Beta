@@ -32,6 +32,7 @@
 #include "networkstringtable_clientdll.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
+#include "studio44_trace.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
@@ -2144,6 +2145,16 @@ bool C_BaseAnimating::TestCollision( const Ray_t &ray, unsigned int fContentsMas
 bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, trace_t& tr )
 {
 	VPROF( "C_BaseAnimating::TestCollision" );
+
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
+		const bool handled=Studio44_TraceHitboxes( g_pClientMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
+			gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter),
+			layers, layerCount, physprops, ray, fContentsMask, tr );
+		if ( handled && tr.DidHit() ) m_lastPhysicsBone=tr.physicsbone;
+		return handled;
+	}
 
 	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( GetModel() );
 	if (!pStudioHdr)

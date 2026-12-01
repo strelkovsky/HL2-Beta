@@ -2513,6 +2513,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClInclude Include="..\game_shared\bone_setup.h" />
+    <ClInclude Include="..\game_shared\studio44_trace.h" />
     <ClCompile Include=".\buttons.cpp" />
     <ClInclude Include=".\buttons.h" />
     <ClCompile Include=".\cbase.cpp" />

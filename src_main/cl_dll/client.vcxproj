@@ -2467,6 +2467,7 @@
     <ClInclude Include="..\Public\bitbuf.h" />
     <ClInclude Include="..\Public\bitvec.h" />
     <ClInclude Include="..\game_shared\bone_setup.h" />
+    <ClInclude Include="..\game_shared\studio44_trace.h" />
     <ClInclude Include="..\Public\BSPFILE.H" />
     <ClInclude Include=".\..\Public\bspflags.h" />
     <ClInclude Include="..\Public\BSPTreeData.h" />
