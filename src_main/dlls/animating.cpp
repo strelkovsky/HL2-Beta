@@ -2331,28 +2331,67 @@ int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 }
 
 
+bool CBaseAnimating::TryGetPhysicsBone( int boneIndex, int &physicsBone )
+{
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *legacy = NULL;
+	if ( !native )
+	{
+		legacy = GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	}
+	if ( native ) return g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), boneIndex, physicsBone );
+	if ( !legacy || boneIndex < 0 || boneIndex >= legacy->numbones ) return false;
+	physicsBone = legacy->pBone( boneIndex )->physicsbone;
+	return true;
+}
+
 int CBaseAnimating::GetPhysicsBone( int boneIndex )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	int physicsBone;
+	return TryGetPhysicsBone( boneIndex, physicsBone ) ? physicsBone : 0;
+}
+
+// Find the first bone in the active set assigned to the requested hitgroup.
+int CBaseAnimating::FindHitboxBoneByGroup( int hitgroup )
+{
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *legacy = NULL;
+	if ( !native )
 	{
-		int physicsBone;
-		return g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), boneIndex, physicsBone ) ? physicsBone : 0;
+		legacy = GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr();
-	if ( pStudioHdr )
+	if ( native )
 	{
-		if ( boneIndex >= 0 && boneIndex < pStudioHdr->numbones )
-			return pStudioHdr->pBone( boneIndex )->physicsbone;
+		const char *name; int count;
+		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, count ) ) return -1;
+		for ( int i=0; i<count; ++i )
+		{
+			Studio44::hitbox_t box;
+			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, i, box, name ) ) return -1;
+			if ( box.group == hitgroup ) return box.bone;
+		}
+		return -1;
 	}
-	return 0;
+	if ( !legacy || m_nHitboxSet < 0 || m_nHitboxSet >= legacy->numhitboxsets ) return -1;
+	mstudiohitboxset_t *set = legacy->pHitboxSet( m_nHitboxSet );
+	if ( !set ) return -1;
+	for ( int i=0; i<set->numhitboxes; ++i )
+	{
+		mstudiobbox_t *box = set->pHitbox( i );
+		if ( box && box->group == hitgroup && box->bone >= 0 && box->bone < legacy->numbones ) return box->bone;
+	}
+	return -1;
 }
 
 bool CBaseAnimating::LookupHitbox( const char *szName, int& outSet, int& outBox )
 {
-	studiohdr_t* pHdr = GetModelPtr();
-
+	studiohdr_t *pHdr = NULL;
 	outSet = -1;
 	outBox = -1;
+	if ( !(g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() )) )
+		pHdr = GetModelPtr();
 
 	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
 	{

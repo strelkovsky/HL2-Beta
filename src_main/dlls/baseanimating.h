@@ -128,6 +128,7 @@ public:
 	void GetBonePosition( const char *szName, Vector &origin, QAngle &angles );
 	void GetBonePosition( int iBone, Vector &origin, QAngle &angles );
 	int	GetPhysicsBone( int boneIndex );
+	bool TryGetPhysicsBone( int boneIndex, int &physicsBone );
 
 	int GetNumBones ( void );
 
@@ -170,6 +171,7 @@ public:
 	char const				*GetHitboxSetName( void );
 	int						GetHitboxSetCount( void );
 	int						GetHitboxBone( int hitboxIndex );
+	int FindHitboxBoneByGroup( int hitgroup );
 	bool					LookupHitbox( const char *szName, int& outSet, int& outBox );
 	
 	// Clone a CBaseAnimating from another (copies model & sequence data)

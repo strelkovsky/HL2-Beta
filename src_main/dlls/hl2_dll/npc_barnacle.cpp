@@ -466,10 +466,11 @@ void CNPC_Barnacle::LiftPrey( void )
 			}
 
 			// Get the velocity of the bone we've grabbed, and only bite when it's not moving much
-			studiohdr_t *pStudioHdr = m_hRagdoll->GetModelPtr();
-			mstudiobone_t *pBone = pStudioHdr->pBone( m_iGrabbedBoneIndex );
-			int iBoneIndex = pBone->physicsbone;
+			int iBoneIndex;
 			ragdoll_t *pRagdoll = m_hRagdoll->GetRagdoll();
+			if ( !m_hRagdoll->TryGetPhysicsBone( m_iGrabbedBoneIndex, iBoneIndex ) ||
+				 !pRagdoll || iBoneIndex < 0 || iBoneIndex >= pRagdoll->listCount ||
+				 !pRagdoll->list[iBoneIndex].pObject ) return;
 			IPhysicsObject *pRagdollPhys = pRagdoll->list[iBoneIndex].pObject;
 			pRagdollPhys->GetVelocity( &vecVelocity, &angVel );
 			if ( vecVelocity.Length() > 5 )
@@ -577,26 +578,9 @@ void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrab
 			pTouchEnt->Relink();
 
 			// Find his head bone
-			m_iGrabbedBoneIndex = -1;
+			m_iGrabbedBoneIndex = pAnimating->FindHitboxBoneByGroup( HITGROUP_HEAD );
 			Vector vecNeckOffset = (pTouchEnt->EyePosition() - m_hTongueTip->GetAbsOrigin());
-			studiohdr_t *pHdr = pAnimating->GetModelPtr();
-			if ( pHdr )
-			{
-				int set = pAnimating->GetHitboxSet();
-				for( int i = 0; i < pHdr->iHitboxCount(set); i++ )
-				{
-					mstudiobbox_t *pBox = pHdr->pHitbox( i, set );
-					if ( !pBox )
-						continue;
-					
-					if ( pBox->group == HITGROUP_HEAD )
-					{
-						m_iGrabbedBoneIndex = pBox->bone;
-						break;
-					}
-				}
-			}
-			
+
 			// HACK: Until we have correctly assigned hitgroups on our models, lookup the bones
 			//		 for the models that we know are in the barnacle maps.
 			//m_iGrabbedBoneIndex = pAnimating->LookupBone( "Bip01 L Foot" );
