@@ -2316,11 +2316,10 @@ void C_BaseAnimating::StudioFrameAdvance()
 	if ( m_bClientSideAnimation )
 		return;
 
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
+	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
 		return;
 
-	bool watch = 0;//Q_strstr( hdr->name, "objects/human_obj_powerpack_build.mdl" ) ? true : false;
+	bool watch = false;
 
 	//if (!anim.prevanimtime)
 	//{
@@ -2418,10 +2417,9 @@ void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 //-----------------------------------------------------------------------------
 float C_BaseAnimating::FrameAdvance( float flInterval )
 {
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
+	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
 		return 0.0f;
-	bool watch = false; // Q_strstr( hdr->name, "commando" ) ? true : false;
+	bool watch = false;
 
 	float curtime = gpGlobals->curtime;
 
@@ -2578,11 +2576,23 @@ float C_BaseAnimating::SequenceDuration( int iSequence )
 
 int C_BaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSequence, int *piDir )
 {
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
+	bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *hdr = NULL;
+	if ( !native )
 	{
-		return -1;
+		// Loading the old cache can also restore the model's native metadata.
+		hdr = GetModelPtr();
+		native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
 	}
+	if ( native )
+	{
+		int direction = piDir ? *piDir : 1;
+		const int sequence = g_pClientMdl44ModelInfo->FindTransitionSequence( GetModel(), iCurrentSequence, iGoalSequence, direction );
+		if ( piDir ) *piDir = direction;
+		else if ( direction != 1 ) return -1;
+		return sequence;
+	}
+	if ( !hdr ) return -1;
 
 	if (piDir == NULL)
 	{
