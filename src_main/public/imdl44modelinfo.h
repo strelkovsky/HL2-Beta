@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo020"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo021"
 class IMdl44ModelInfo
 {
 public:
@@ -20,6 +20,8 @@ public:
     virtual const char *SequenceName(const model_t *model, int sequence) const = 0;
     // Name is owned by the model cache and is valid until unload/reload.
     virtual const char *SequenceActivityName(const model_t *model, int sequence) const = 0;
+    // Returns the signed activity weight from the virtual sequence group.
+    virtual bool SequenceActivityWeight(const model_t *model, int sequence, int &weight) const = 0;
     // SequenceInfo uses default pose values; SequenceInfoForPose uses the supplied pose.
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const = 0;
     virtual bool SequenceFadeOutTime(const model_t *model, int sequence, float &seconds) const = 0;

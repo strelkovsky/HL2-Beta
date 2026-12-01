@@ -2696,10 +2696,41 @@ int C_BaseAnimating::GetHitboxSetCount( void )
 // Input  : activity - 
 // Output : int C_BaseAnimating::SelectWeightedSequence
 //-----------------------------------------------------------------------------
+static int ClientMdl44ActivityForName( const char *name )
+{
+	if ( !name || !*name ) return ACT_INVALID;
+	const int activity = ActivityList_IndexForName( name );
+	return activity != ACT_INVALID ? activity : ActivityList_RegisterPrivateActivity( name );
+}
+
 int C_BaseAnimating::SelectWeightedSequence ( int activity )
 {
 	Assert( activity != ACT_INVALID );
 
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *activityName = ActivityList_NameForIndex( activity );
+		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
+		int selected = ACTIVITY_NOT_AVAILABLE;
+		int total = 0;
+		const int count = g_pClientMdl44ModelInfo->SequenceCount( GetModel() );
+		for ( int i = 0; i < count; ++i )
+		{
+			const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), i );
+			int signedWeight;
+			if ( !name || Q_stricmp( name, activityName ) ||
+				!g_pClientMdl44ModelInfo->SequenceActivityWeight( GetModel(), i, signedWeight ) ) continue;
+			// Limit malformed weights before taking their absolute value or adding them.
+			const __int64 magnitude = signedWeight < 0 ? -(__int64)signedWeight : signedWeight;
+			const int weight = (int)min( magnitude, (__int64)(INT_MAX - total) );
+			total += weight;
+			if ( !total ) { selected = i; continue; }
+			const int choice = C_BaseEntity::GetPredictionPlayer() ?
+				SharedRandomInt( __FILE__, __LINE__, 0, total - 1, i ) : random->RandomInt( 0, total - 1 );
+			if ( choice < weight ) selected = i;
+		}
+		return selected;
+	}
 	return ::SelectWeightedSequence( GetModelPtr(), activity );
 
 }
@@ -2786,6 +2817,14 @@ float C_BaseAnimating::SetPoseParameter( int iParameter, float flValue )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupSequence( const char *label )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !label ) return ACT_INVALID;
+		const int sequence = g_pClientMdl44ModelInfo->FindSequence( GetModel(), label );
+		if ( sequence >= 0 ) return sequence;
+		const int activity = LookupActivity( label );
+		return activity != ACT_INVALID ? SelectWeightedSequence( activity ) : ACT_INVALID;
+	}
 	Assert( GetModelPtr() );
 	return ::LookupSequence( GetModelPtr(), label );
 }
@@ -2823,6 +2862,12 @@ void C_BaseAnimating::ClearRagdoll()
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupActivity( const char *label )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !label ) return ACT_INVALID;
+		const int sequence = g_pClientMdl44ModelInfo->FindActivity( GetModel(), label );
+		return sequence >= 0 ? ClientMdl44ActivityForName( g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
+	}
 	Assert( GetModelPtr() );
 	return ::LookupActivity( GetModelPtr(), label );
 }
@@ -2836,6 +2881,12 @@ int C_BaseAnimating::LookupActivity( const char *label )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
+		if ( name ) return name;
+		return iSequence >= 0 && iSequence < g_pClientMdl44ModelInfo->SequenceCount( GetModel() ) ? "" : "Not Found!";
+	}
 	if( iSequence == -1 )
 	{
 		return "Not Found!";
@@ -2894,7 +2945,7 @@ Activity C_BaseAnimating::GetSequenceActivity( int iSequence )
 	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 	{
 		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
-		return name ? (Activity)ActivityList_IndexForName( name ) : ACT_INVALID;
+		return (Activity)ClientMdl44ActivityForName( name );
 	}
 	if( iSequence == -1 )
 	{

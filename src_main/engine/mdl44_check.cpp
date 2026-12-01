@@ -199,6 +199,12 @@ public:
         const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
         return seq && !seq->activity.empty() ? seq->activity.c_str() : NULL;
     }
+    virtual bool SequenceActivityWeight(const model_t *model, int sequence, int &weight) const
+    {
+        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
+        if(!seq) return false;
+        weight=seq->activityWeight; return true;
+    }
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const
     {
         return Mdl44SequenceInfoForPose(FindCached44(model),sequence,NULL,0,flags,duration);
