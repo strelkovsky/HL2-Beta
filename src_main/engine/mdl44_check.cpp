@@ -86,7 +86,6 @@ struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
-    std::string keyValueText;
     StudioModelBuffer nativeModel;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
@@ -100,11 +99,6 @@ static Mdl44CachedModel *FindCached44(const model_t *identity)
     return NULL;
 }
 bool Mdl44ModelCacheHas(const model_t *model) { return FindCached44(model)!=NULL; }
-const char *Mdl44ModelCacheKeyValueText(const model_t *model)
-{
-    Mdl44CachedModel *cached=FindCached44(model);
-    return cached && !cached->keyValueText.empty() ? cached->keyValueText.c_str() : NULL;
-}
 bool Mdl44ModelCacheGetData(const model_t *model, StudioModelData &out)
 {
     Mdl44CachedModel *cached=FindCached44(model);
@@ -127,18 +121,6 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     std::vector<std::string> stack;
     if(!cached->nativeModel.Assign(bytes,size) ||
        !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel.Data(),cached->nativeModel.Size())) { delete cached; return; }
-    const Studio44::studiohdr_t &header=*cached->nativeModel.Header();
-    // Keep the root model's embedded prop_data alive for IVModelInfo users.
-    // The on-disk offsets are relative to the v44 header, not the v37 fallback.
-    const int32_t keyOffset=header.keyvalueindex, keySize=header.keyvaluesize;
-    const size_t mdlSize=static_cast<size_t>(header.length);
-    if (keyOffset>0 && keySize>0 && mdlSize<=size && static_cast<size_t>(keyOffset)<=mdlSize &&
-        static_cast<size_t>(keySize)<=mdlSize-static_cast<size_t>(keyOffset))
-    {
-        const char *text=reinterpret_cast<const char *>(bytes+keyOffset);
-        const char *end=static_cast<const char *>(std::memchr(text,0,keySize));
-        cached->keyValueText.assign(text,end ? end : text+keySize);
-    }
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel.Data(),cached->nativeModel.Size(),cached->flex);
     cached->sources.resize(cached->virtualModel.Groups().size());
     // The root sequence source borrows the cache-owned MDL; included groups

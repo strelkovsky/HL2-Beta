@@ -3453,9 +3453,13 @@ bool CModelLoader::GetLegacyStudioBoneSurface( model_t *model, int bone, const c
 const char *CModelLoader::GetStudioKeyValueText( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return NULL;
-	if ( Mdl44ModelCacheHas( model ) ) return Mdl44ModelCacheKeyValueText( model );
+	StudioModelData nativeData;
+	if ( GetStudioModelData( model, nativeData ) )
+		return nativeData.header->KeyValueText( nativeData.length );
 	studiohdr_t *legacy = (studiohdr_t *)GetExtraData( model );
-	if ( Mdl44ModelCacheHas( model ) ) return Mdl44ModelCacheKeyValueText( model );
+	// GetExtraData can reload the native model as a side effect.
+	if ( GetStudioModelData( model, nativeData ) )
+		return nativeData.header->KeyValueText( nativeData.length );
 	return legacy ? legacy->KeyValueText() : NULL;
 }
 

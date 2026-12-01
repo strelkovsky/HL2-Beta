@@ -36,6 +36,20 @@ namespace Studio44
         // Reserved in v44. SE2007 reuses part of this space in later versions;
         // do not interpret those newer fields in a retail v44 file.
         uint32_t reserved[7];
+
+        // As in SE2007, the key-value block is relative to this header.
+        // Check the available model bytes before exposing it as a C string.
+        const char *KeyValueText(size_t available) const
+        {
+            if (length < 0 || static_cast<size_t>(length) > available ||
+                keyvalueindex <= 0 || keyvaluesize <= 0) return NULL;
+            const size_t total = static_cast<size_t>(length);
+            const size_t offset = static_cast<size_t>(keyvalueindex);
+            const size_t count = static_cast<size_t>(keyvaluesize);
+            if (offset > total || count > total - offset) return NULL;
+            const char *text = reinterpret_cast<const char *>(this) + offset;
+            return *text && std::memchr(text, 0, count) ? text : NULL;
+        }
     };
     static_assert(sizeof(studiohdr_t)==408,"MDL 44 disk header layout");
     static_assert(offsetof(studiohdr_t,length)==76,"MDL 44 length layout");

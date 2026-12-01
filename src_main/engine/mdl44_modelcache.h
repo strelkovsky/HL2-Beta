@@ -9,6 +9,5 @@ struct StudioModelData;
 void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size);
 void Mdl44ModelCacheDetach(model_t *model);
 bool Mdl44ModelCacheHas(const model_t *model);
-const char *Mdl44ModelCacheKeyValueText(const model_t *model);
 bool Mdl44ModelCacheGetData(const model_t *model, StudioModelData &out);
 #endif
