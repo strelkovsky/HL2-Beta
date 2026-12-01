@@ -18,6 +18,9 @@
 #include "bone_setup.h"
 #include "collisionutils.h"
 #include "animation.h"
+#include "imdl44modelinfo.h"
+
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 ConVar g_debug_vehiclesound( "g_debug_vehiclesound", "0", FCVAR_CHEAT );
 
@@ -444,22 +447,57 @@ int CBaseServerVehicle::GetEntryAnimForPoint( const Vector &vecEyePoint )
 	if ( !pAnimating )
 		return 0;
 
-	studiohdr_t *pStudioHdr = pAnimating->GetModelPtr();
-	if (!pStudioHdr)
-		return 0;
-	int iHitboxSet = FindHitboxSetByName( pStudioHdr, "entryboxes" );
-	mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( iHitboxSet );
-	if ( !set || !set->numhitboxes )
-		return 0;
-
-	// Loop through the hitboxes and find out which one we're in
-	for ( int i = 0; i < set->numhitboxes; i++ )
+	const model_t *model = pAnimating->GetModel();
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model );
+	studiohdr_t *legacy = NULL;
+	if ( !native )
 	{
-		mstudiobbox_t *pbox = set->pHitbox( i );
+		// The old lookup can reload a native model as a side effect.
+		legacy = pAnimating->GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model );
+	}
+	int hitboxSet = -1, hitboxCount = 0;
+	mstudiohitboxset_t *legacySet = NULL;
+	if ( native )
+	{
+		const int count = g_pServerMdl44ModelInfo->HitboxSetCount( model );
+		for ( int i = 0; i < count; ++i )
+		{
+			const char *name; int boxes;
+			if ( !g_pServerMdl44ModelInfo->HitboxSet( model, i, name, boxes ) ) return ACTIVITY_NOT_AVAILABLE;
+			if ( !Q_stricmp( name, "entryboxes" ) ) { hitboxSet = i; hitboxCount = boxes; break; }
+		}
+	}
+	else if ( legacy )
+	{
+		hitboxSet = FindHitboxSetByName( legacy, "entryboxes" );
+		if ( hitboxSet >= 0 ) legacySet = legacy->pHitboxSet( hitboxSet );
+		if ( legacySet ) hitboxCount = legacySet->numhitboxes;
+	}
+	if ( hitboxSet < 0 || hitboxCount <= 0 ) return 0;
+
+	// Find the player's eye point in the animated bone-local entry boxes.
+	for ( int i = 0; i < hitboxCount; i++ )
+	{
+		int bone, group; Vector mins, maxs;
+		if ( native )
+		{
+			Studio44::hitbox_t box; const char *name;
+			if ( !g_pServerMdl44ModelInfo->Hitbox( model, hitboxSet, i, box, name ) ) return ACTIVITY_NOT_AVAILABLE;
+			bone = box.bone; group = box.group;
+			mins.Init( box.mins[0], box.mins[1], box.mins[2] );
+			maxs.Init( box.maxs[0], box.maxs[1], box.maxs[2] );
+		}
+		else
+		{
+			mstudiobbox_t *box = legacySet->pHitbox( i );
+			if ( !box || box->bone < 0 || box->bone >= legacy->numbones ) return ACTIVITY_NOT_AVAILABLE;
+			bone = box->bone; group = box->group; mins = box->bbmin; maxs = box->bbmax;
+		}
 
 		Vector vecPosition;
 		QAngle vecAngles;
-		pAnimating->GetBonePosition( pbox->bone, vecPosition, vecAngles );
+		pAnimating->GetBonePosition( bone, vecPosition, vecAngles );
 
 		// Build a rotation matrix from orientation
 		matrix3x4_t fRotateMatrix;
@@ -467,13 +505,13 @@ int CBaseServerVehicle::GetEntryAnimForPoint( const Vector &vecEyePoint )
 
 		Vector localEyePoint;
 		VectorITransform( vecEyePoint, fRotateMatrix, localEyePoint );
-		if ( IsPointInBox( localEyePoint, pbox->bbmin, pbox->bbmax ) )
+		if ( IsPointInBox( localEyePoint, mins, maxs ) )
 		{
 			// Find the entry animation for this hitbox
 			int iCount = m_EntryAnimations.Count();
 			for ( int entry = 0; entry < iCount; entry++ )
 			{
-				if ( m_EntryAnimations[entry].iHitboxGroup == pbox->group )
+				if ( m_EntryAnimations[entry].iHitboxGroup == group )
 				{
 					// Get the sequence for the animation
 					return pAnimating->LookupSequence( m_EntryAnimations[entry].szAnimName );
@@ -508,9 +546,9 @@ int CBaseServerVehicle::GetExitAnimToUse( void )
 	if ( !pAnimating )
 		return ACTIVITY_NOT_AVAILABLE;
 
-	studiohdr_t *pStudioHdr = pAnimating->GetModelPtr();
-	if (!pStudioHdr)
-		return 0;
+	// MDL 44 attachment and sequence lookups do not need a legacy header.
+	if ( !(g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( pAnimating->GetModel() )) &&
+		 !pAnimating->GetModelPtr() ) return 0;
 
 	bool bUpright = IsVehicleUpright();
 
