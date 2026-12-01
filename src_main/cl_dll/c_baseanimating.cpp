@@ -1489,9 +1489,10 @@ void C_BaseAnimating::DoAnimationEvents( void )
 			{
 				float cycle; int event, type; const char *options, *name;
 				if ( !g_pClientMdl44ModelInfo->SequenceEvent( GetModel(), m_nSequence, i, cycle, event, type, options, name ) ||
-					 !Studio44ClientEvents::IsLegacyClientEvent( type, event ) ||
 					 !Studio44ClientEvents::Matches( window, cycle, pass ) ) continue;
-				FireEvent( GetAbsOrigin(), GetAbsAngles(), event, options );
+				const int resolved = Studio44ClientEvents::Resolve( type, event, name );
+				if ( resolved != Studio44ClientEvents::InvalidEvent )
+					FireEvent( GetAbsOrigin(), GetAbsAngles(), resolved, options ? options : "" );
 			}
 		}
 		m_flPrevEventCycle = window.current;
@@ -1618,6 +1619,58 @@ void C_BaseAnimating::FireEvent( const Vector& origin, const QAngle& angles, int
 
 	switch( event )
 	{
+	case Studio44ClientEvents::PlaySound:
+		if ( options && *options )
+		{
+			CLocalPlayerFilter filter;
+			if ( GetAttachment( 1, attachOrigin, attachAngles ) )
+				EmitSound( filter, entindex(), options, &attachOrigin );
+			else
+				EmitSound( filter, entindex(), options );
+		}
+		break;
+
+	case Studio44ClientEvents::StopSound:
+		if ( options && *options ) StopSound( options );
+		break;
+
+	case Studio44ClientEvents::MuzzleFlash:
+	case Studio44ClientEvents::NpcMuzzleFlash:
+		{
+			char weapon[128], attachment[128];
+			if ( !options || sscanf( options, "%127s %127s", weapon, attachment ) != 2 ) break;
+			int muzzleType;
+			if ( !Q_stricmp( weapon, "COMBINE" ) ) muzzleType = MUZZLEFLASH_AR2;
+			else if ( !Q_stricmp( weapon, "SMG1" ) ) muzzleType = MUZZLEFLASH_SMG1;
+			else if ( !Q_stricmp( weapon, "SHOTGUN" ) ) muzzleType = MUZZLEFLASH_SHOTGUN;
+			else if ( !Q_stricmp( weapon, "PISTOL" ) || !Q_stricmp( weapon, "357" ) ) muzzleType = MUZZLEFLASH_PISTOL;
+			else break; // The old effects system has no RPG muzzle flash.
+			int index = LookupAttachment( attachment );
+			if ( index > 0 && GetAttachment( index, attachOrigin, attachAngles ) )
+				tempents->MuzzleFlash( attachOrigin, attachAngles, muzzleType, entindex(), event == Studio44ClientEvents::MuzzleFlash );
+		}
+		break;
+
+	case Studio44ClientEvents::EnableBodygroup:
+	case Studio44ClientEvents::DisableBodygroup:
+		if ( options && *options )
+		{
+			int index = FindBodygroupByName( options );
+			if ( index >= 0 ) SetBodygroup( index, event == Studio44ClientEvents::EnableBodygroup ? 1 : 0 );
+		}
+		break;
+
+	case Studio44ClientEvents::SetBodygroupValue:
+		{
+			char group[256]; int value = 0;
+			if ( options && sscanf( options, "%255s %d", group, &value ) >= 1 )
+			{
+				int index = FindBodygroupByName( group );
+				if ( index >= 0 ) SetBodygroup( index, value );
+			}
+		}
+		break;
+
 	// Spark
 	case CL_EVENT_SPARK0:
 		GetAttachment( 1, attachOrigin, attachAngles );
