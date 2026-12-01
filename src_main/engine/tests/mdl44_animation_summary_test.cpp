@@ -1,0 +1,40 @@
+// Validate virtual-animation summaries used by client shadow classification.
+#include "../mdl44_virtual.h"
+#include <cassert>
+int main()
+{
+    Mdl44Virtual::Model empty;
+    int count=123; bool singleFrame=true;
+    assert(!empty.AnimationSummary(count,singleFrame));
+    assert(count==123 && singleFrame);
+    Mdl44Skeleton::Skeleton skeleton={};
+    Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.parent=-1;
+    skeleton.bones.push_back(bone);
+    Mdl44Sequence::Data sequences;
+    Mdl44Animation::Animations none;
+    assert(empty.Append("root",skeleton,none,sequences));
+    assert(empty.AnimationSummary(count,singleFrame) && count==0 && !singleFrame);
+    Mdl44Animation::Animations staticAnim;
+    Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1;
+    staticAnim.clips.push_back(clip);
+    Mdl44Virtual::Model one;
+    assert(one.Append("root",skeleton,staticAnim,sequences));
+    assert(one.AnimationSummary(count,singleFrame) && count==1 && singleFrame);
+    Mdl44Animation::Animations movingAnim;
+    clip.name="walk"; clip.frames=12; movingAnim.clips.push_back(clip);
+    Mdl44Virtual::Model moving;
+    assert(moving.Append("root",skeleton,movingAnim,sequences));
+    assert(moving.AnimationSummary(count,singleFrame) && count==1 && !singleFrame);
+    assert(one.Append("included",skeleton,movingAnim,sequences));
+    assert(one.AnimationSummary(count,singleFrame) && count==2 && !singleFrame);
+    Mdl44Virtual::Model included;
+    assert(included.Append("root",skeleton,none,sequences));
+    assert(included.Append("included",skeleton,staticAnim,sequences));
+    assert(included.AnimationSummary(count,singleFrame) && count==1 && singleFrame);
+    Mdl44Animation::Animations invalid;
+    clip.name="bad"; clip.frames=0; invalid.clips.push_back(clip);
+    Mdl44Virtual::Model malformed;
+    assert(malformed.Append("root",skeleton,invalid,sequences));
+    count=9; singleFrame=true;
+    assert(!malformed.AnimationSummary(count,singleFrame) && count==9 && singleFrame);
+}

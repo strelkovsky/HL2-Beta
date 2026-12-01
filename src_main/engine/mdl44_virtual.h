@@ -109,6 +109,22 @@ namespace Mdl44Virtual
         const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
         const std::vector<Entry> &Animations() const { return m_animations; }
+        // A sole one-frame clip is static even when it comes from an included group.
+        bool AnimationSummary(int &count, bool &singleFrame) const
+        {
+            if (m_groups.empty() || m_animations.size()>static_cast<size_t>(INT32_MAX)) return false;
+            const int result=static_cast<int>(m_animations.size());
+            bool oneFrame=false;
+            if (result==1)
+            {
+                const Entry &where=m_animations[0];
+                if (where.group>=m_groups.size() || where.index>=m_groups[where.group].animations.clips.size()) return false;
+                const int frames=m_groups[where.group].animations.clips[where.index].frames;
+                if (frames<=0) return false;
+                oneFrame=frames==1;
+            }
+            count=result; singleFrame=oneFrame; return true;
+        }
         const Mdl44Sequence::Sequence *GetSequence(size_t index) const
         {
             if(index>=m_sequences.size()) return NULL;

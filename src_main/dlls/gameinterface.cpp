@@ -307,7 +307,7 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 	}
 
 	// Optional until the server's animation code supports native v44 models.
-	// The MDL 44 interface version includes attachment and bone-controller metadata.
+	// The MDL 44 interface version includes attachment, controller and animation metadata.
 	g_pServerMdl44ModelInfo = (IMdl44ModelInfo *)engineFactory( MDL44_MODEL_INFO_VERSION, NULL );
 
 	// cache the globals

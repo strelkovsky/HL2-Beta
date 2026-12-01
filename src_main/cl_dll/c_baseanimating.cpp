@@ -202,12 +202,32 @@ bool C_BaseAnimating::UsesFrameBufferTexture( void )
 //-----------------------------------------------------------------------------
 ShadowType_t C_BaseAnimating::ShadowCastType()
 {
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
+	const model_t *model = GetModel();
+	if ( !model || IsEffectActive(EF_NODRAW | EF_NOSHADOW) )
 		return SHADOWS_NONE;
 
-	if ( IsEffectActive(EF_NODRAW | EF_NOSHADOW) )
-		return SHADOWS_NONE;
+	bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model );
+	studiohdr_t *hdr = NULL;
+	if ( !mdl44 )
+	{
+		hdr = GetModelPtr();
+		// Loading the legacy cache can also restore the native model.
+		mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model );
+	}
+	if ( mdl44 )
+	{
+		Studio44::studiohdr_t nativeHeader; int animationCount; bool singleFrame;
+		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( model, nativeHeader ) ) return SHADOWS_NONE;
+		// SE2007 also treats pose parameters, controllers and IK as dynamic.
+		// This older shadow manager needs animated clips marked dynamic as well.
+		if ( IsRagdoll() || nativeHeader.numbonecontrollers != 0 || nativeHeader.numikchains != 0 ||
+			g_pClientMdl44ModelInfo->PoseParameterCount( model ) != 0 ||
+			!g_pClientMdl44ModelInfo->AnimationSummary( model, animationCount, singleFrame ) )
+			return SHADOWS_RENDER_TO_TEXTURE_DYNAMIC;
+		return animationCount == 0 || ( animationCount == 1 && singleFrame ) ?
+			SHADOWS_RENDER_TO_TEXTURE : SHADOWS_RENDER_TO_TEXTURE_DYNAMIC;
+	}
+	if ( !hdr ) return SHADOWS_NONE;
 
 	if (hdr->numanim == 0)
 		return SHADOWS_RENDER_TO_TEXTURE;

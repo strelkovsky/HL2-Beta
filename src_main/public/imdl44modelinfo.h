@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo027"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo028"
 class IMdl44ModelInfo
 {
 public:
@@ -61,5 +61,7 @@ public:
     // Header surface name belongs to the model cache until unload/reload.
     virtual bool SurfaceProperty(const model_t *model, const char *&name) const = 0;
     virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const = 0;
+    // Counts virtual animations, including included models. A sole clip can be static.
+    virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const = 0;
 };
 #endif

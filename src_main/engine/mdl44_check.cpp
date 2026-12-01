@@ -335,6 +335,11 @@ public:
         return modelloader->GetStudioModelData(model,data) &&
             Studio44::BoneController(data.bytes,data.length,*data.header,index,out);
     }
+    virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const
+    {
+        Mdl44CachedModel *cached=FindCached44(model);
+        return cached && cached->virtualModel.AnimationSummary(count,singleFrame);
+    }
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
