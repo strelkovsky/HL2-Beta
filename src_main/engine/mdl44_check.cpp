@@ -10,6 +10,7 @@
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
+#include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
 #include "mdl44_model.h"
@@ -83,14 +84,18 @@ struct Mdl44GroupSource
 {
     bool attempted, valid;
     std::vector<unsigned char> mdl, ani;
-    Mdl44GroupSource() : attempted(false), valid(false) {}
+    const unsigned char *rootData;
+    size_t rootSize;
+    Mdl44GroupSource() : attempted(false), valid(false), rootData(NULL), rootSize(0) {}
+    const unsigned char *Data() const { return rootData ? rootData : (mdl.empty() ? NULL : mdl.data()); }
+    size_t Size() const { return rootData ? rootSize : mdl.size(); }
 };
 struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
     std::string keyValueText;
-    Studio44::studiohdr_t header;
+    StudioModelBuffer nativeModel;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
     bool flexValid;
@@ -111,9 +116,8 @@ const char *Mdl44ModelCacheKeyValueText(const model_t *model)
 bool Mdl44ModelCacheGetData(const model_t *model, StudioModelData &out)
 {
     Mdl44CachedModel *cached=FindCached44(model);
-    if (!cached || cached->sources.empty() || cached->sources[0].mdl.empty()) return false;
-    const std::vector<unsigned char> &bytes=cached->sources[0].mdl;
-    StudioModelData data = { &cached->header, bytes.data(), bytes.size() };
+    if (!cached || !cached->nativeModel.Header()) return false;
+    StudioModelData data = { cached->nativeModel.Header(), cached->nativeModel.Data(), cached->nativeModel.Size() };
     out = data;
     return true;
 }
@@ -129,12 +133,13 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     if(!r_mdl44_modelcache.GetBool() || !model || !name || !*name || !bytes || !size) return;
     Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false;
     std::vector<std::string> stack;
-    if(!Studio44::ReadHeader(bytes,size,sizeof(cached->header),cached->header) ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack,bytes,size)) { delete cached; return; }
+    if(!cached->nativeModel.Assign(bytes,size) ||
+       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel.Data(),cached->nativeModel.Size())) { delete cached; return; }
+    const Studio44::studiohdr_t &header=*cached->nativeModel.Header();
     // Keep the root model's embedded prop_data alive for IVModelInfo users.
     // The on-disk offsets are relative to the v44 header, not the v37 fallback.
-    const int32_t keyOffset=cached->header.keyvalueindex, keySize=cached->header.keyvaluesize;
-    const size_t mdlSize=static_cast<size_t>(cached->header.length);
+    const int32_t keyOffset=header.keyvalueindex, keySize=header.keyvaluesize;
+    const size_t mdlSize=static_cast<size_t>(header.length);
     if (keyOffset>0 && keySize>0 && mdlSize<=size && static_cast<size_t>(keyOffset)<=mdlSize &&
         static_cast<size_t>(keySize)<=mdlSize-static_cast<size_t>(keyOffset))
     {
@@ -142,12 +147,15 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
         const char *end=static_cast<const char *>(std::memchr(text,0,keySize));
         cached->keyValueText.assign(text,end ? end : text+keySize);
     }
-    cached->flexValid=Mdl44Flex::Parse(bytes,size,cached->flex);
+    cached->flexValid=Mdl44Flex::Parse(cached->nativeModel.Data(),cached->nativeModel.Size(),cached->flex);
     cached->sources.resize(cached->virtualModel.Groups().size());
-    // The loader buffer is transient. Own the validated root MDL for later
-    // sequence and animation reads, just as the model cache owns its header.
+    // The root sequence source borrows the cache-owned MDL; included groups
+    // retain their own lazily loaded buffers.
     if (!cached->sources.empty())
-        cached->sources[0].mdl.assign(bytes, bytes + cached->header.length);
+    {
+        cached->sources[0].rootData=cached->nativeModel.Data();
+        cached->sources[0].rootSize=cached->nativeModel.Size();
+    }
     s_Mdl44Models.push_back(cached);
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
         static_cast<unsigned>(cached->virtualModel.Groups().size()),
@@ -708,14 +716,14 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
         source.attempted=true;
         const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[index];
         Studio44::studiohdr_t header;
-        if((!source.mdl.empty() || ReadModelFile44(group.name,source.mdl)) && Studio44::ReadHeader(source.mdl.data(),source.mdl.size(),sizeof(header),header) &&
+        if((source.Data() || ReadModelFile44(group.name,source.mdl)) && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
            static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
         {
             source.valid=true;
             if(header.szanimblocknameindex>0)
             {
                 std::string aniName;
-                if(Mdl44Sequence::RelativeString(source.mdl.data(),static_cast<size_t>(header.length),0,header.szanimblocknameindex,aniName) && !aniName.empty())
+                if(Mdl44Sequence::RelativeString(source.Data(),static_cast<size_t>(header.length),0,header.szanimblocknameindex,aniName) && !aniName.empty())
                     ReadModelFile44(aniName,source.ani);
             }
         }
@@ -729,7 +737,7 @@ static bool Mdl44GridForSequence(Mdl44CachedModel *cached,int sequence,Mdl44Blen
     const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
     group=&cached->virtualModel.Groups()[entry.group]; seq=&group->sequences.sequences[entry.index];
     Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
-    return source && Mdl44Blend::ParseGrid(source->mdl.data(),source->mdl.size(),entry.index,grid);
+    return source && Mdl44Blend::ParseGrid(source->Data(),source->Size(),entry.index,grid);
 }
 static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter)
 {
@@ -763,30 +771,30 @@ static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const fl
     if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
     const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
     Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group); Mdl44Movement::Motion result;
-    if(!source || !Mdl44Movement::Sequence(source->mdl.data(),source->mdl.size(),*group,*seq,grid,pose,count,from,to,result)) return false;
+    if(!source || !Mdl44Movement::Sequence(source->Data(),source->Size(),*group,*seq,grid,pose,count,from,to,result)) return false;
     for(int i=0;i<3;++i) delta[i]=result.position[i]; yaw=result.yaw; return true;
 }
 
 // Local attachment records follow the 92-byte SE2007 mstudioattachment_t layout.
 static bool Mdl44AttachmentRecord(Mdl44CachedModel *cached, int index, size_t &offset, Mdl44GroupSource *&source)
 {
-    if (!cached || index < 0 || index >= cached->header.numlocalattachments || cached->header.localattachmentindex < 0) return false;
+    if (!cached || index < 0 || index >= cached->nativeModel.Header()->numlocalattachments || cached->nativeModel.Header()->localattachmentindex < 0) return false;
     source=Mdl44GetGroupSource(cached,0); if (!source) return false;
-    const size_t length=static_cast<size_t>(cached->header.length), start=static_cast<size_t>(cached->header.localattachmentindex);
-    if (length>source->mdl.size() || start>length || static_cast<size_t>(cached->header.numlocalattachments)>(length-start)/92) return false;
+    const size_t length=static_cast<size_t>(cached->nativeModel.Header()->length), start=static_cast<size_t>(cached->nativeModel.Header()->localattachmentindex);
+    if (length>source->Size() || start>length || static_cast<size_t>(cached->nativeModel.Header()->numlocalattachments)>(length-start)/92) return false;
     offset=start+static_cast<size_t>(index)*92;
     return true;
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
     Mdl44CachedModel *cached=FindCached44(model); if (!cached || !name) return -1;
-    for(int i=0;i<cached->header.numlocalattachments;++i)
+    for(int i=0;i<cached->nativeModel.Header()->numlocalattachments;++i)
     {
         size_t at; Mdl44GroupSource *src;
         if (!Mdl44AttachmentRecord(cached,i,at,src)) return -1;
         std::string candidate;
-        if (Mdl44Sequence::RelativeString(src->mdl.data(),static_cast<size_t>(cached->header.length),at,
-                                         Mdl44Skeleton::ReadI32(src->mdl.data(),at),candidate) &&
+        if (Mdl44Sequence::RelativeString(src->Data(),static_cast<size_t>(cached->nativeModel.Header()->length),at,
+                                         Mdl44Skeleton::ReadI32(src->Data(),at),candidate) &&
             Mdl44Sequence::EqualName(candidate,name)) return i;
     }
     return -1;
@@ -811,7 +819,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
             const Mdl44Animation::Descriptor &clip=root.animations.clips[seq->animations[0]];
             Mdl44Animation::Data data; std::vector<Mdl44Animation::LocalPose> sampled;
             const int frame=std::isfinite(time) && time>0 ? static_cast<int>(std::fmod(double(time)*clip.fps,clip.frames)) : 0;
-            if (Mdl44Animation::Resolve(src->mdl.data(),src->mdl.size(),src->ani.empty()?NULL:src->ani.data(),src->ani.size(),root.animations,clip,data) &&
+            if (Mdl44Animation::Resolve(src->Data(),src->Size(),src->ani.empty()?NULL:src->ani.data(),src->ani.size(),root.animations,clip,data) &&
                 Mdl44Animation::SamplePose(data,clip,skeleton,frame,sampled)) pose.swap(sampled);
         }
     }
@@ -862,10 +870,10 @@ bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, f
 {
     Mdl44CachedModel *cached=FindCached44(model); size_t at; Mdl44GroupSource *src;
     if (!output || !Mdl44AttachmentRecord(cached,attachment,at,src)) return false;
-    int bone=Mdl44Skeleton::ReadI32(src->mdl.data(),at+8);
+    int bone=Mdl44Skeleton::ReadI32(src->Data(),at+8);
     Mdl44Binding::Matrix world;
     if (!BoneTransform(model,bone,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,&world.m[0][0])) return false;
-    Mdl44Binding::Matrix local; std::memcpy(local.m,src->mdl.data()+at+12,sizeof(local.m));
+    Mdl44Binding::Matrix local; std::memcpy(local.m,src->Data()+at+12,sizeof(local.m));
     for(int r=0;r<3;++r) for(int c=0;c<4;++c) if(!std::isfinite(local.m[r][c])) return false;
     world=Mdl44Binding::Multiply(world,local); std::memcpy(output,world.m,sizeof(world.m)); return true;
 }
@@ -901,10 +909,10 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
                 const int attachment=s_Mdl44ModelInfo.FindAttachment(identity,"eyes"); size_t at; Mdl44GroupSource *source;
                 if(Mdl44AttachmentRecord(cached,attachment,at,source))
                 {
-                    const int bone=Mdl44Skeleton::ReadI32(source->mdl.data(),at+8);
+                    const int bone=Mdl44Skeleton::ReadI32(source->Data(),at+8);
                     if(bone>=0 && static_cast<size_t>(bone)<animatedBones.size())
                     {
-                        Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,source->mdl.data()+at+12,sizeof(attachmentLocal.m));
+                        Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,source->Data()+at+12,sizeof(attachmentLocal.m));
                         const Mdl44Binding::Matrix world=Mdl44Binding::Multiply(Mdl44Binding::Multiply(modelToWorld,animatedBones[bone]),attachmentLocal);
                         matrix3x4_t attachmentWorld; std::memcpy(&attachmentWorld[0][0],world.m,sizeof(world.m));
                         Vector local; VectorITransform(Vector(viewTarget[0],viewTarget[1],viewTarget[2]),attachmentWorld,local);
@@ -1077,8 +1085,8 @@ public:
         {
             Vector position;
             for(int r=0;r<3;++r)
-                position[r]=transform[r*4+3] + transform[r*4]*cached->header.illumposition[0] +
-                    transform[r*4+1]*cached->header.illumposition[1] + transform[r*4+2]*cached->header.illumposition[2];
+                position[r]=transform[r*4+3] + transform[r*4]*cached->nativeModel.Header()->illumposition[0] +
+                    transform[r*4+1]*cached->nativeModel.Header()->illumposition[1] + transform[r*4+2]*cached->nativeModel.Header()->illumposition[2];
             LightingState_t lighting;
             ITexture *cubemap=LightcacheGet(position,lighting);
             if (cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
@@ -1243,8 +1251,8 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(g_pStudioRender && materialSystemInterface)
     {
         Vector position;
-        for(int r=0;r<3;++r) position[r]=transform[r*4+3]+transform[r*4]*cached->header.illumposition[0]+
-            transform[r*4+1]*cached->header.illumposition[1]+transform[r*4+2]*cached->header.illumposition[2];
+        for(int r=0;r<3;++r) position[r]=transform[r*4+3]+transform[r*4]*cached->nativeModel.Header()->illumposition[0]+
+            transform[r*4+1]*cached->nativeModel.Header()->illumposition[1]+transform[r*4+2]*cached->nativeModel.Header()->illumposition[2];
         if(lightingOffset) { Vector adjusted; for(int r=0;r<3;++r) adjusted[r]=lightingOffset[r*4+3]+lightingOffset[r*4]*position.x+lightingOffset[r*4+1]*position.y+lightingOffset[r*4+2]*position.z; position=adjusted; }
         LightingState_t light; ITexture *cubemap=LightcacheGet(position,light);
         if(cubemap) materialSystemInterface->BindLocalCubemap(cubemap);

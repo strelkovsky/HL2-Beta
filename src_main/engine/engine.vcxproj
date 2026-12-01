@@ -459,6 +459,7 @@
     <ClInclude Include="..\Public\mem_fgets.h" />
     <ClInclude Include=".\MODELGEN.H" />
     <ClInclude Include=".\modelloader.h" />
+    <ClInclude Include=".\studio_model_buffer.h" />
     <ClInclude Include=".\mdl44_static.h" />
     <ClInclude Include=".\mdl44_model.h" />
     <ClInclude Include=".\mdl44_mapcache.h" />

@@ -1,5 +1,6 @@
 // mdl44_virtual_test <gman_high.mdl> <male_shared.mdl> <breen_anims.mdl> <gman_gestures.mdl>
 #include "../mdl44_virtual.h"
+#include "../studio_model_buffer.h"
 #include "../../game_shared/shareddefs.h"
 #include <cassert>
 #include <cstdio>
@@ -19,6 +20,23 @@ int main(int argc,char **argv)
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
+    // The native header and all header-relative data share one owned buffer.
+    StudioModelBuffer owned;
+    assert(!owned.Header() && !owned.Data() && owned.Size()==0);
+    assert(owned.Assign(unaligned.data()+1,first.size()));
+    assert(reinterpret_cast<const void *>(owned.Header())==reinterpret_cast<const void *>(owned.Data()));
+    assert(reinterpret_cast<uintptr_t>(owned.Header())%alignof(Studio44::studiohdr_t)==0);
+    assert(owned.Size()==static_cast<size_t>(header.length));
+    assert(std::memcmp(owned.Data(),first.data(),owned.Size())==0);
+    const char *partNameOwned=NULL; int modelCountOwned=0,baseOwned=0;
+    assert(Studio44::BodyPart(owned.Data(),owned.Size(),*owned.Header(),1,partNameOwned,modelCountOwned,baseOwned));
+    assert(std::strcmp(partNameOwned,"briefcase")==0 && modelCountOwned==2);
+    const unsigned char *oldOwned=owned.Data();
+    assert(!owned.Assign(first.data(),100));
+    assert(owned.Data()==oldOwned && owned.Header()->version==44);
+    assert(owned.Assign(owned.Data(),owned.Size()));
+    assert(owned.Header()->checksum==header.checksum && std::memcmp(owned.Data(),first.data(),owned.Size())==0);
+
     const char *hitboxName=NULL; int hitboxCount=-1;
     assert(header.numhitboxsets==1);
     assert(Studio44::HitboxSet(first.data(),first.size(),header,0,hitboxName,hitboxCount));
