@@ -35,6 +35,8 @@
 #include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
+#include "studio44_client_events.h"
+#include "soundemittersystembase.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
@@ -1430,24 +1432,18 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::DoAnimationEvents( void )
 {
-	// Native v44 events cannot be read from the legacy fallback header.
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel())) return;
 	// don't fire events when paused
-	if ( gpGlobals->frametime == 0.0f  )
-		return;
-
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
+	if ( gpGlobals->frametime == 0.0f ) return;
+	bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *hdr = NULL;
+	if ( !native )
 	{
-		return;
+		hdr = GetModelPtr();
+		native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+		if ( !native && !hdr ) return;
 	}
 
-	bool watch = false; // Q_strstr( hdr->name, "rifle" ) ? true : false;
-
-	Assert( hdr );
-
-	float		poseparam[MAXSTUDIOPOSEPARAM];
-	GetPoseParameters( poseparam );
+	bool watch = false;
 
 	// build root animation
 	float flEventCycle = m_flCycle;
@@ -1475,6 +1471,32 @@ void C_BaseAnimating::DoAnimationEvents( void )
 	// If we're invisible, don't process animation events.
 	if ( !ShouldDraw() && !IsViewModel() )
 		return;
+
+	if ( native )
+	{
+		const int count = g_pClientMdl44ModelInfo->SequenceEventCount( GetModel(), m_nSequence );
+		if ( count <= 0 ) return;
+		const bool reset = m_nResetEventsParity != m_nPrevResetEventsParity;
+		m_nPrevResetEventsParity = m_nResetEventsParity;
+		const bool restarted = m_nEventSequence != m_nSequence || reset;
+		if ( restarted ) m_nEventSequence = m_nSequence;
+		Studio44ClientEvents::Window window;
+		if ( !Studio44ClientEvents::Prepare( m_flPrevEventCycle, flEventCycle, restarted, window ) ) return;
+		// Dispatch the tail of a loop before its beginning, as in SE2007.
+		for ( int pass=0; pass<(window.wrapped ? 2 : 1); ++pass )
+		{
+			for ( int i=0; i<count; ++i )
+			{
+				float cycle; int event, type; const char *options, *name;
+				if ( !g_pClientMdl44ModelInfo->SequenceEvent( GetModel(), m_nSequence, i, cycle, event, type, options, name ) ||
+					 !Studio44ClientEvents::IsLegacyClientEvent( type, event ) ||
+					 !Studio44ClientEvents::Matches( window, cycle, pass ) ) continue;
+				FireEvent( GetAbsOrigin(), GetAbsAngles(), event, options );
+			}
+		}
+		m_flPrevEventCycle = window.current;
+		return;
+	}
 
 	mstudioseqdesc_t *pseqdesc = hdr->pSeqdesc(  m_nSequence );
 	mstudioevent_t *pevent = pseqdesc->pEvent( 0 );
@@ -1617,6 +1639,26 @@ void C_BaseAnimating::FireEvent( const Vector& origin, const QAngle& angles, int
 			{
 				EmitSound( filter, entId, options );
 			}
+		}
+		break;
+
+	// Retail client animation events 6004/6005 name a footstep sound prefix.
+	case CL_EVENT_FOOTSTEP_LEFT:
+	case CL_EVENT_FOOTSTEP_RIGHT:
+		{
+			const char *prefix = options && *options ? options : "NPC_CombineS";
+			const char *side = event == CL_EVENT_FOOTSTEP_LEFT ? "Left" : "Right";
+			Vector velocity; EstimateAbsVelocity( velocity );
+			const bool running = velocity.x * velocity.x + velocity.y * velocity.y > 150.0f * 150.0f;
+			char soundName[256];
+			Q_snprintf( soundName, sizeof(soundName), "%s.%sFootstep%s", prefix, running ? "Run" : "", side );
+			if ( running )
+			{
+				CSoundParameters params;
+				if ( !GetParametersForSound( soundName, params ) )
+					Q_snprintf( soundName, sizeof(soundName), "%s.Footstep%s", prefix, side );
+			}
+			EmitSound( soundName );
 		}
 		break;
 
@@ -1828,11 +1870,8 @@ bool C_BaseAnimating::Interpolate( float currentTime )
 	if ( GetPredictable() || IsClientCreated() )
 		return true;
 
-	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
-	{
-		return 0.0f;
-	}
+	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
+		return false;
 	
 	m_iv_flPoseParameter.Interpolate( this, currentTime );
 	m_iv_flEncodedController.Interpolate( this, currentTime );

@@ -34,6 +34,8 @@
 #define CL_EVENT_NPC_MUZZLEFLASH3	5033	// Muzzleflash on attachment 3 for third person views
 #define CL_EVENT_SOUND				5004	// Emit a sound 
 #define CL_EVENT_EJECTBRASS1		6001	// Eject a brass shell from attachment 1
+#define CL_EVENT_FOOTSTEP_LEFT			6004
+#define CL_EVENT_FOOTSTEP_RIGHT			6005
 
 #define CL_EVENT_DISPATCHEFFECT0	9001	// Hook into a DispatchEffect on attachment 0
 #define CL_EVENT_DISPATCHEFFECT1	9011	// Hook into a DispatchEffect on attachment 1
