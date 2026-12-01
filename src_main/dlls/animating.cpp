@@ -21,6 +21,7 @@
 #include "studio44_trace.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
+static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBones, unsigned int &count );
 static ConVar sv_mdl44_sequence_debug( "sv_mdl44_sequence_debug", "0", 0, "Log native MDL 44 sequence lookups without changing playback." );
 
 class CIKSaveRestoreOps : public CClassPtrSaveRestoreOps
@@ -1020,6 +1021,20 @@ void CBaseAnimating::CalculateIKLocks( float currentTime )
 
 void CBaseAnimating::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !pBoneToWorld ) return;
+		unsigned int boneCount=0;
+		if ( !Studio44ServerWorldBones( this, pBoneToWorld, boneCount ) )
+		{
+			// This API has no failure result. Leave deterministic transforms for
+			// callers rather than exposing uninitialised stack memory.
+			const int fallbackCount=GetNumBones();
+			for ( int i=0; i<fallbackCount; ++i ) MatrixCopy( EntityToWorldTransform(), pBoneToWorld[i] );
+			DevWarning( 2, "MDL 44: unable to evaluate bones for %s\n", GetClassname() );
+		}
+		return;
+	}
 	Assert( GetModelPtr() );
 
 	studiohdr_t *pStudioHdr = GetModelPtr( );
@@ -1056,6 +1071,11 @@ void CBaseAnimating::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 //=========================================================
 int CBaseAnimating::GetNumBones ( void )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		Studio44::studiohdr_t header;
+		return g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) && header.numbones>=0 && header.numbones<=MAXSTUDIOBONES ? header.numbones : 0;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
 	if(pStudioHdr)
 	{
