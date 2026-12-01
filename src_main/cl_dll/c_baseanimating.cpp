@@ -245,16 +245,20 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 // Purpose: convert axis rotations to a quaternion
 //-----------------------------------------------------------------------------
 
-studiohdr_t *C_BaseAnimating::OnNewModel()
+bool C_BaseAnimating::OnNewModel()
 {
 	if ( !GetModel() )
-		return NULL;
+		return false;
 	
-	studiohdr_t *hdr = modelinfo->GetStudiomodel( GetModel() );
-	if (hdr == NULL)
-		return NULL;
-
-	const bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *hdr = NULL;
+	if ( !mdl44 )
+	{
+		// The legacy lookup may reload an evicted native model.
+		hdr = modelinfo->GetStudiomodel( GetModel() );
+		mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+		if ( !mdl44 && !hdr ) return false;
+	}
 	int boneCount, attachmentCount, boneControllerCount;
 	int controllerTypes[MAXSTUDIOBONECTRLS] = {};
 	if ( mdl44 )
@@ -262,14 +266,14 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 		Studio44::studiohdr_t nativeHeader;
 		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
 			nativeHeader.numbones < 0 || nativeHeader.numbones > MAXSTUDIOBONES ||
-			nativeHeader.numbonecontrollers < 0 || !Studio44::AttachmentTableValid( nativeHeader ) ) return NULL;
+			nativeHeader.numbonecontrollers < 0 || !Studio44::AttachmentTableValid( nativeHeader ) ) return false;
 		boneCount = nativeHeader.numbones;
 		attachmentCount = nativeHeader.numlocalattachments;
 		boneControllerCount = min( nativeHeader.numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
 		for ( int i=0; i<boneControllerCount; ++i )
 		{
 			Studio44::bonecontroller_t controller;
-			if ( !g_pClientMdl44ModelInfo->BoneController( GetModel(), i, controller ) ) return NULL;
+			if ( !g_pClientMdl44ModelInfo->BoneController( GetModel(), i, controller ) ) return false;
 			controllerTypes[i] = controller.type;
 		}
 	}
@@ -322,7 +326,7 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 	}
 
 	InitRopes();
-	return hdr;
+	return true;
 }
 
 

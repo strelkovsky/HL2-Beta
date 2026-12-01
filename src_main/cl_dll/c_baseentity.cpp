@@ -1957,9 +1957,9 @@ bool C_BaseEntity::Interpolate( float currentTime )
 	return true;
 }
 
-studiohdr_t *C_BaseEntity::OnNewModel()
+bool C_BaseEntity::OnNewModel()
 {
-	return NULL;
+	return false;
 }
 
 // Above this velocity and we'll assume a warp/teleport

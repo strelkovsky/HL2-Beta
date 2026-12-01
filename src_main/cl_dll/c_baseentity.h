@@ -595,7 +595,7 @@ public:
 	// Set appropriate flags and store off data when these fields are about to change
 	virtual	void					OnLatchInterpolatedVariables( int flags );
 	// Initialize things given a new model.
-	virtual studiohdr_t				*OnNewModel();
+	virtual bool					OnNewModel();
 
 	bool							IsSimulatedEveryTick() const;
 	bool							IsAnimatedEveryTick() const;

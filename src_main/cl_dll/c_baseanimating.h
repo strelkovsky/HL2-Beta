@@ -128,7 +128,7 @@ public:
 	// virtual	void AllocateMaterials( void );
 	// virtual	void FreeMaterials( void );
 
-	virtual studiohdr_t *OnNewModel( void );
+	virtual bool OnNewModel( void );
 	studiohdr_t	*GetModelPtr();
 
 	// C_BaseClientShader **p_ClientShaders;

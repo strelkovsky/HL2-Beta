@@ -13,6 +13,10 @@
 #include "engine/ivmodelinfo.h"
 #include "iviewrender.h"
 #include "tier0/vprof.h"
+#include "imdl44modelinfo.h"
+#include "vcollide_parse.h"
+
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 #define RAGDOLL_VISUALIZE	0
 class CRagdoll : public IRagdoll
@@ -262,19 +266,46 @@ public:
 	}
 
 
-	virtual studiohdr_t *OnNewModel( void )
+	virtual bool OnNewModel( void )
 	{
-		studiohdr_t *hdr = BaseClass::OnNewModel();
+		if ( !BaseClass::OnNewModel() ) return false;
 
 		if ( !m_elementCount )
 		{
 			vcollide_t *pCollide = modelinfo->GetVCollide( GetModelIndex() );
 			if ( !pCollide )
-				Error( "C_ServerRagdoll::InitModel: missing vcollide data" );
-
-			m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide );
+			{
+				Warning( "C_ServerRagdoll::InitModel: %s missing vcollide data\n", modelinfo->GetModelName( GetModel() ) );
+				return true;
+			}
+			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+			{
+				// As in SE2007 RagdollExtractBoneIndices, physics solid names identify
+				// bones in the actual model, not in the temporary legacy placeholder.
+				IVPhysicsKeyParser *parser = physcollision->VPhysicsKeyParserCreate( pCollide->pKeyValues );
+				if ( !parser ) return false;
+				while ( !parser->Finished() )
+				{
+					if ( !Q_stricmp( parser->GetCurrentBlockName(), "solid" ) )
+					{
+						solid_t solid; parser->ParseSolid( &solid, NULL );
+						if ( solid.index >= 0 && solid.index < pCollide->solidCount && m_elementCount < RAGDOLL_MAX_ELEMENTS )
+							m_boneIndex[m_elementCount++] = g_pClientMdl44ModelInfo->FindBone( GetModel(), solid.name );
+					}
+					else parser->SkipBlock();
+				}
+				physcollision->VPhysicsKeyParserDestroy( parser );
+			}
+			else
+			{
+				studiohdr_t *hdr = GetModelPtr();
+				if ( !hdr ) return false;
+				m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide );
+			}
+			m_iv_ragPos.SetMaxCount( m_elementCount );
+			m_iv_ragAngles.SetMaxCount( m_elementCount );
 		}
-		return hdr;
+		return true;
 	}
 
 	studiovisible_t TestVisibility( void )
