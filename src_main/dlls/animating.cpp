@@ -1427,6 +1427,8 @@ int CBaseAnimating::GetNumBodyGroups( void )
 
 int CBaseAnimating::ExtractBbox( int sequence, Vector& mins, Vector& maxs )
 {
+	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+		return g_pServerMdl44ModelInfo->SequenceBounds(GetModel(),sequence,mins.Base(),maxs.Base()) ? 1 : 0;
 	Assert( GetModelPtr() );
 
 	return ::ExtractBbox( GetModelPtr( ), sequence, mins, maxs );

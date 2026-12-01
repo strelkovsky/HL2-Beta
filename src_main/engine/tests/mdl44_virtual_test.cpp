@@ -114,6 +114,33 @@ int main(int argc,char **argv)
     const Mdl44Virtual::Entry *head=model.FindSequence("HG_headback");
     const Mdl44Virtual::Entry *lean=model.FindSequence("P_leanback");
     assert(idle && idle->group==0 && head && head->group==3 && lean && lean->group==3);
+    // Bounds come from the selected virtual sequence's own MDL group.
+    const size_t idleIndex=size_t(idle-&model.Sequences()[0]);
+    const size_t headIndex=size_t(head-&model.Sequences()[0]);
+    const Mdl44Sequence::Sequence *idleSequence=model.GetSequence(idleIndex);
+    const Mdl44Sequence::Sequence *headSequence=model.GetSequence(headIndex);
+    float seqMin[3],seqMax[3];
+    assert(idleSequence && headSequence && Mdl44Sequence::Bounds(*idleSequence,seqMin,seqMax));
+    assert(seqMin[0]<-8.3f && seqMin[0]>-8.4f && seqMax[2]>72.8f && seqMax[2]<72.9f);
+    assert(Mdl44Sequence::Bounds(*headSequence,seqMin,seqMax));
+    const std::vector<unsigned char> gestureBytes=Read(argv[4]);
+    Studio44::studiohdr_t gestureHeader;
+    assert(Studio44::ReadHeader(gestureBytes.data(),gestureBytes.size(),sizeof(gestureHeader),gestureHeader));
+    const size_t at=static_cast<size_t>(gestureHeader.localseqindex)+head->index*212;
+    float expectedMin[3],expectedMax[3];
+    std::memcpy(expectedMin,gestureBytes.data()+at+32,sizeof(expectedMin));
+    std::memcpy(expectedMax,gestureBytes.data()+at+44,sizeof(expectedMax));
+    for(int i=0;i<3;++i) { assert(seqMin[i]==expectedMin[i]); assert(seqMax[i]==expectedMax[i]); }
+    Mdl44Sequence::Sequence invalidBounds=*idleSequence;
+    invalidBounds.boundsMin[0]=std::numeric_limits<float>::quiet_NaN();
+    seqMin[0]=123.0f; seqMax[0]=456.0f;
+    assert(!Mdl44Sequence::Bounds(invalidBounds,seqMin,seqMax));
+    assert(seqMin[0]==123.0f && seqMax[0]==456.0f);
+    invalidBounds=*idleSequence; invalidBounds.boundsMin[1]=invalidBounds.boundsMax[1]+1.0f;
+    assert(!Mdl44Sequence::Bounds(invalidBounds,seqMin,seqMax));
+    assert(!Mdl44Sequence::Bounds(*idleSequence,NULL,seqMax));
+    assert(model.GetSequence(model.Sequences().size())==NULL);
+
     Mdl44Virtual::SequenceInfo info;
     assert(model.GetSequenceInfo(size_t(head-&model.Sequences()[0]),info) && info.hasDuration);
     assert(std::fabs(info.duration-2.3f)<0.001f && info.flags==0);

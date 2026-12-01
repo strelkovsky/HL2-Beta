@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo022"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo023"
 class IMdl44ModelInfo
 {
 public:
@@ -25,6 +25,8 @@ public:
     // SequenceInfo uses default pose values; SequenceInfoForPose uses the supplied pose.
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const = 0;
     virtual bool SequenceFadeOutTime(const model_t *model, int sequence, float &seconds) const = 0;
+    // Sequence-local bounds, including virtual sequences from included models.
+    virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const = 0;
     virtual int PoseParameterCount(const model_t *model) const = 0;
     virtual bool PoseParameter(const model_t *model, int index, const char *&name, float &start, float &end, float &loop) const = 0;
     virtual bool SequenceUsesPoseParameter(const model_t *model, int sequence, int parameter) const = 0;

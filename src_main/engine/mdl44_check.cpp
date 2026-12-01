@@ -215,6 +215,11 @@ public:
         if(!seq || !std::isfinite(seq->fadeOutTime) || seq->fadeOutTime<0.0f) return false;
         seconds=seq->fadeOutTime; return true;
     }
+    virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const
+    {
+        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
+        return seq && Mdl44Sequence::Bounds(*seq,mins,maxs);
+    }
     virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindCached44(model); return c ? static_cast<int>(c->virtualModel.PoseParameters().size()) : 0; }
     virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
         Mdl44CachedModel *c=FindCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->virtualModel.PoseParameters().size()) return false;

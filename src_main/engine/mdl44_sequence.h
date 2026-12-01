@@ -20,6 +20,7 @@ namespace Mdl44Sequence
         std::string label, activity;
         int32_t flags, width, height, activityWeight;
         float fadeOutTime;
+        float boundsMin[3], boundsMax[3];
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
@@ -52,6 +53,9 @@ namespace Mdl44Sequence
         {
             const size_t at=seqStart+i*seqSize;
             Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72); seq.activityWeight=ReadI32(p,at+20);
+            // SE2007 mstudioseqdesc_t stores sequence bounds before the blend grid.
+            std::memcpy(seq.boundsMin,p+at+32,sizeof(seq.boundsMin));
+            std::memcpy(seq.boundsMax,p+at+44,sizeof(seq.boundsMax));
             // mstudioseqdesc_t::fadeouttime in the SE2007 212-byte disk layout.
             std::memcpy(&seq.fadeOutTime,p+at+108,sizeof(seq.fadeOutTime));
             const int32_t activityOffset=ReadI32(p,at+8);
@@ -125,6 +129,17 @@ namespace Mdl44Sequence
             parsed.includes.push_back(item);
         }
         out=parsed; return true;
+    }
+    // Invalid bounds should not invalidate the entire model or overwrite callers' outputs.
+    inline bool Bounds(const Sequence &sequence, float *mins, float *maxs)
+    {
+        if(!mins || !maxs) return false;
+        for(int i=0;i<3;++i)
+            if(!std::isfinite(sequence.boundsMin[i]) || !std::isfinite(sequence.boundsMax[i]) ||
+               sequence.boundsMin[i]>sequence.boundsMax[i]) return false;
+        std::memcpy(mins,sequence.boundsMin,sizeof(sequence.boundsMin));
+        std::memcpy(maxs,sequence.boundsMax,sizeof(sequence.boundsMax));
+        return true;
     }
     inline bool EqualName(const std::string &a, const std::string &b)
     {
