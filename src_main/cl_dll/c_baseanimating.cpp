@@ -233,24 +233,41 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 	if (hdr == NULL)
 		return NULL;
 
-	InvalidateBoneCache();
-
-	// The native model's bone count can differ from the legacy fallback.
-	int boneCount=hdr->numbones;
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	const bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	int boneCount, attachmentCount, boneControllerCount;
+	int controllerTypes[MAXSTUDIOBONECTRLS] = {};
+	if ( mdl44 )
 	{
 		Studio44::studiohdr_t nativeHeader;
 		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
-			nativeHeader.numbones<0 || nativeHeader.numbones>MAXSTUDIOBONES ) return NULL;
-		boneCount=nativeHeader.numbones;
+			nativeHeader.numbones < 0 || nativeHeader.numbones > MAXSTUDIOBONES ||
+			nativeHeader.numbonecontrollers < 0 || !Studio44::AttachmentTableValid( nativeHeader ) ) return NULL;
+		boneCount = nativeHeader.numbones;
+		attachmentCount = nativeHeader.numlocalattachments;
+		boneControllerCount = min( nativeHeader.numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
+		for ( int i=0; i<boneControllerCount; ++i )
+		{
+			Studio44::bonecontroller_t controller;
+			if ( !g_pClientMdl44ModelInfo->BoneController( GetModel(), i, controller ) ) return NULL;
+			controllerTypes[i] = controller.type;
+		}
 	}
+	else
+	{
+		boneCount = hdr->numbones;
+		attachmentCount = hdr->numattachments;
+		boneControllerCount = min( hdr->numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
+		for ( int i=0; i<boneControllerCount; ++i ) controllerTypes[i] = hdr->pBonecontroller(i)->type;
+	}
+
+	InvalidateBoneCache();
 	if ( m_CachedBones.Count() != boneCount )
 		m_CachedBones.SetSize( boneCount );
 
-	// Don't reallocate unless a different size. 
-	if ( m_Attachments.Count() != hdr->numattachments)
+	// Don't reallocate unless a different size.
+	if ( m_Attachments.Count() != attachmentCount )
 	{
-		m_Attachments.SetSize( hdr->numattachments );
+		m_Attachments.SetSize( attachmentCount );
 
 #ifdef _DEBUG
 		// This is to make sure we don't use the attachment before its been set up
@@ -265,9 +282,7 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 
 	}
 
-	Assert( hdr->numposeparameters <= ARRAYSIZE( m_flPoseParameter ) );
-
-	const bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel());
+	if ( !mdl44 ) Assert( hdr->numposeparameters <= ARRAYSIZE( m_flPoseParameter ) );
 	const int poseCount = mdl44 ? min(ARRAYSIZE(m_flPoseParameter), g_pClientMdl44ModelInfo->PoseParameterCount(GetModel())) : hdr->numposeparameters;
 	m_iv_flPoseParameter.SetMaxCount( poseCount );
 	int i;
@@ -277,13 +292,11 @@ studiohdr_t *C_BaseAnimating::OnNewModel()
 		else m_iv_flPoseParameter.SetLooping( i, hdr->pPoseParameter(i)->loop != 0.0f );
 	}
 
-	int boneControllerCount = min( hdr->numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
-
 	m_iv_flEncodedController.SetMaxCount( boneControllerCount );
 
 	for ( i = 0; i < boneControllerCount ; i++ )
 	{
-		bool loop = (hdr->pBonecontroller( i )->type & (STUDIO_XR | STUDIO_YR | STUDIO_ZR)) != 0;
+		bool loop = (controllerTypes[i] & (STUDIO_XR | STUDIO_YR | STUDIO_ZR)) != 0;
 		m_iv_flEncodedController.SetLooping( i, loop );
 	}
 

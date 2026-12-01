@@ -329,6 +329,12 @@ public:
         return modelloader->GetStudioModelData(model,data) &&
             Studio44::SurfaceProperty(data.bytes,data.length,*data.header,name);
     }
+    virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const
+    {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) &&
+            Studio44::BoneController(data.bytes,data.length,*data.header,index,out);
+    }
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);

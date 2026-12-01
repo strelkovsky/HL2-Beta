@@ -139,17 +139,44 @@ namespace Studio44
         return true;
     }
 
+    // Controller records use the 56-byte SE2007 mstudiobonecontroller_t layout.
+    struct bonecontroller_t
+    {
+        int32_t bone, type;
+        float start, end;
+        int32_t rest, inputfield, reserved[8];
+    };
+    static_assert(sizeof(bonecontroller_t)==56,"MDL 44 bone controller layout");
+    static_assert(offsetof(bonecontroller_t,type)==4,"MDL 44 bone controller type offset");
+    inline bool BoneController(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                               int index, bonecontroller_t &out)
+    {
+        if (!bytes || header.length < 0 || static_cast<size_t>(header.length)>size ||
+            header.numbonecontrollers<0 || header.bonecontrollerindex<0 ||
+            index<0 || index>=header.numbonecontrollers) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.bonecontrollerindex);
+        if (start>length || static_cast<size_t>(header.numbonecontrollers)>(length-start)/sizeof(bonecontroller_t)) return false;
+        bonecontroller_t value;
+        std::memcpy(&value,bytes+start+static_cast<size_t>(index)*sizeof(value),sizeof(value));
+        out=value; return true;
+    }
+
+    inline bool AttachmentTableValid(const studiohdr_t &header)
+    {
+        if (header.length<0 || header.numlocalattachments<0 || header.localattachmentindex<0) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localattachmentindex);
+        return start<=length && static_cast<size_t>(header.numlocalattachments)<=(length-start)/92;
+    }
+
     // The local attachment matrix is relative to its bone, not the animated pose.
     // Records use the 92-byte retail v44/SE2007 mstudioattachment_t layout.
     inline bool AttachmentLocalTransform(const unsigned char *bytes, size_t size, const studiohdr_t &header,
                                          int index, float *out)
     {
-        if (!bytes || !out || header.length < 0 || static_cast<size_t>(header.length)>size ||
-            header.numlocalattachments<0 || header.localattachmentindex<0 ||
+        if (!bytes || !out || !AttachmentTableValid(header) || static_cast<size_t>(header.length)>size ||
             index<0 || index>=header.numlocalattachments) return false;
-        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localattachmentindex);
+        const size_t start=static_cast<size_t>(header.localattachmentindex);
         const size_t attachmentSize=92, matrixOffset=12;
-        if (start>length || static_cast<size_t>(header.numlocalattachments)>(length-start)/attachmentSize) return false;
         float local[12];
         std::memcpy(local,bytes+start+static_cast<size_t>(index)*attachmentSize+matrixOffset,sizeof(local));
         for (int i=0;i<12;++i) if (!std::isfinite(local[i])) return false;
