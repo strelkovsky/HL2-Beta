@@ -18,6 +18,7 @@
 #include "npcevent.h"
 #include "isaverestore.h"
 #include "imdl44modelinfo.h"
+#include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
 
@@ -1893,12 +1894,23 @@ void CBaseAnimating::InitBoneControllers ( void ) // FIXME: rename
 //=========================================================
 float CBaseAnimating::SetBoneController ( int iController, float flValue )
 {
-	Assert( GetModelPtr() );
-
-	studiohdr_t *pmodel = (studiohdr_t*)GetModelPtr();
-
-	Assert(iController >= 0 && iController < NUM_BONECTRLS);
-
+	if ( iController < 0 || iController >= NUM_BONECTRLS ) return flValue;
+	bool mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *pmodel = NULL;
+	if ( !mdl44 )
+	{
+		pmodel = GetModelPtr();
+		mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	}
+	if ( mdl44 )
+	{
+		Studio44::bonecontroller_t controller; float encoded=0, value=flValue;
+		if ( Studio44Controller::Find( g_pServerMdl44ModelInfo, GetModel(), iController, controller ) == Studio44Controller::Found )
+			Studio44Controller::Encode( controller, flValue, encoded, value );
+		m_flEncodedController.Set( iController, encoded );
+		return value;
+	}
+	if ( !pmodel ) return flValue;
 	float newValue;
 	float retVal = Studio_SetController( pmodel, iController, flValue, newValue );
 	m_flEncodedController.Set( iController, newValue );
@@ -1910,11 +1922,22 @@ float CBaseAnimating::SetBoneController ( int iController, float flValue )
 //=========================================================
 float CBaseAnimating::GetBoneController ( int iController )
 {
-	Assert( GetModelPtr() );
-
-	studiohdr_t *pmodel = (studiohdr_t*)GetModelPtr();
-
-	return Studio_GetController( pmodel, iController, m_flEncodedController[iController] );
+	if ( iController < 0 || iController >= NUM_BONECTRLS ) return 0.0f;
+	bool mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *pmodel = NULL;
+	if ( !mdl44 )
+	{
+		pmodel = GetModelPtr();
+		mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	}
+	if ( mdl44 )
+	{
+		Studio44::bonecontroller_t controller; float value=0;
+		if ( Studio44Controller::Find( g_pServerMdl44ModelInfo, GetModel(), iController, controller ) == Studio44Controller::Found )
+			Studio44Controller::Decode( controller, m_flEncodedController[iController], value );
+		return value;
+	}
+	return pmodel ? Studio_GetController( pmodel, iController, m_flEncodedController[iController] ) : 0.0f;
 }
 
 //------------------------------------------------------------------------------
