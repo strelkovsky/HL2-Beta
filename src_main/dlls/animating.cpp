@@ -1115,6 +1115,32 @@ int CBaseAnimating::LookupAttachment( const char *szName )
 }
 
 
+// Bind-pose offset used by physics constraints, independent of animation.
+bool CBaseAnimating::GetAttachmentPositionInBoneSpace( const char *name, int bone, Vector &position )
+{
+	if ( !name ) return false;
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *legacy = NULL;
+	if ( !native )
+	{
+		legacy = GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	}
+	if ( native )
+	{
+		const int attachment = g_pServerMdl44ModelInfo->FindAttachment( GetModel(), name );
+		return attachment >= 0 && g_pServerMdl44ModelInfo->AttachmentPositionInBoneSpace( GetModel(), attachment, bone, position.Base() );
+	}
+	if ( !legacy || bone < 0 || bone >= legacy->numbones ) return false;
+	const int attachment = Studio_FindAttachment( legacy, name );
+	if ( attachment < 0 || attachment >= legacy->numattachments ) return false;
+	mstudioattachment_t *entry = legacy->pAttachment( attachment );
+	if ( !entry || entry->bone < 0 || entry->bone >= legacy->numbones ) return false;
+	Vector local; MatrixGetColumn( entry->local, 3, local );
+	matrix3x4_t transform; Studio_CalcBoneToBoneTransform( legacy, entry->bone, bone, transform );
+	VectorTransform( local, transform, position ); return true;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Returns the world location and world angles of an attachment
 // Input  : attachment name

@@ -315,6 +315,7 @@ public:
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *matrix3x4) const;
     virtual bool AttachmentLocalTransform(const model_t *model, int attachment, float *matrix3x4) const;
+    virtual bool AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const;
     virtual bool SurfaceProperty(const model_t *model, const char *&name) const
     {
         StudioModelData data;
@@ -801,6 +802,15 @@ bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachme
     StudioModelData data;
     return modelloader->GetStudioModelData(model,data) &&
         Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,attachment,output);
+}
+bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
+{
+    Mdl44CachedModel *cached=FindCached44(model); Mdl44GroupSource *source; size_t at;
+    if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44AttachmentRecord(cached,attachment,at,source)) return false;
+    const int inputBone=Mdl44Skeleton::ReadI32(source->Data(),at+8);
+    Mdl44Binding::Matrix local;
+    return AttachmentLocalTransform(model,attachment,&local.m[0][0]) &&
+        Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,inputBone,bone,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {

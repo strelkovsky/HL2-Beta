@@ -142,6 +142,7 @@ public:
 	virtual int GetStudio44Layers( Studio44Layer *layers, int capacity ) const { return 0; }
 
 	int LookupAttachment( const char *szName );
+	bool GetAttachmentPositionInBoneSpace( const char *name, int bone, Vector &position );
 
 	// These return the attachment in world space
 	bool GetAttachment( const char *szName, Vector &absOrigin, QAngle &absAngles );

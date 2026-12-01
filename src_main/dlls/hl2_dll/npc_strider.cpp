@@ -1939,32 +1939,16 @@ void CNPC_Strider::MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, in
 }
 
 
-static Vector GetAttachmentPositionInSpaceOfBone( studiohdr_t *pStudioHdr, const char *pAttachmentName, int outputBoneIndex )
-{
-	int attachment = Studio_FindAttachment( pStudioHdr, pAttachmentName );
-
-	Vector localAttach;
-	mstudioattachment_t *pAttachment = pStudioHdr->pAttachment(attachment);
-	MatrixGetColumn( pAttachment->local, 3, localAttach );
-
-	matrix3x4_t inputToOutputBone;
-	Studio_CalcBoneToBoneTransform( pStudioHdr, pAttachment->bone, outputBoneIndex, inputToOutputBone );
-	
-	Vector out;
-	VectorTransform( localAttach, inputToOutputBone, out );
-
-	return out;
-}
-
-
 void CNPC_Strider::StompHit( int followerBoneIndex )
 {
-	studiohdr_t *pStudioHdr = GetModelPtr();
-	physfollower_t *bone = m_BoneFollowerManager.GetBoneFollower( followerBoneIndex );
-
 	const char *pBoneNames[] = {"left skewer", "right skewer" };
-	Vector localHit = GetAttachmentPositionInSpaceOfBone( pStudioHdr, pBoneNames[followerBoneIndex], bone->boneIndex );
+	if ( followerBoneIndex < 0 || followerBoneIndex >= ARRAYSIZE(pBoneNames) ) return;
+	physfollower_t *bone = m_BoneFollowerManager.GetBoneFollower( followerBoneIndex );
+	if ( !bone || !bone->hFollower ) return;
+	Vector localHit;
+	if ( !GetAttachmentPositionInBoneSpace( pBoneNames[followerBoneIndex], bone->boneIndex, localHit ) ) return;
 	IPhysicsObject *pLegPhys = bone->hFollower->VPhysicsGetObject();
+	if ( !pLegPhys ) return;
 
 	// now transform into the worldspace of the current position of the leg's physics
 	matrix3x4_t legToWorld;

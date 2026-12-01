@@ -119,7 +119,7 @@ void CBoneFollowerManager::DestroyBoneFollowers( void )
 //-----------------------------------------------------------------------------
 physfollower_t *CBoneFollowerManager::GetBoneFollower( int iFollowerIndex )
 {
-	Assert( iFollowerIndex >= 0 && iFollowerIndex < m_iNumBones );
+	if ( iFollowerIndex < 0 || iFollowerIndex >= m_iNumBones ) return NULL;
 	return &m_physBones[iFollowerIndex];
 }
 
