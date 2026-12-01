@@ -15,6 +15,7 @@
 #include "iefx.h"
 #include "dlight.h"
 #include "bone_setup.h"
+#include "studio_hitbox_data.h"
 #include "c_rope.h"
 #include "fx_line.h"
 #include "c_sprite.h"
@@ -635,38 +636,19 @@ void C_Strider::ClientThink()
 	int i;
 	Vector vecMins, vecMaxs;
 	Vector vecAbsMins, vecAbsMaxs;
-	studiocache_t *pcache;
-	int boneMask;
-	matrix3x4_t	*hitboxbones[MAXSTUDIOBONES];
+	ClientStudioHitboxData hitboxes[MAXSTUDIOBONES];
+	int hitboxCount;
 	matrix3x4_t worldToStrider, hitboxToStrider;
 	Vector vecBoxMins, vecBoxMaxs;
 	Vector vecBoxAbsMins, vecBoxAbsMaxs;
-	mstudiohitboxset_t *set;
 
 	// The reason why this is here, as opposed to in SetObjectCollisionBox,
 	// is because of IK. The code below recomputes bones so as to get at the hitboxes,
 	// which causes IK to trigger, which causes raycasts against the other entities to occur,
 	// which is illegal to do while in the Relink phase.
 
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( GetModel() );
-	if (!pStudioHdr)
+	if ( !CollectClientStudioHitboxes( this, hitboxes, hitboxCount ) )
 		goto doneWithComputation;
-
-	set = pStudioHdr->pHitboxSet( m_nHitboxSet );
-	if ( !set || !set->numhitboxes )
-		goto doneWithComputation;
-
-	boneMask = BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT;
-	pcache = Studio_GetBoneCache( pStudioHdr, GetSequence(), m_flAnimTime, GetAbsAngles(), GetAbsOrigin(), boneMask );
-	if ( !pcache )
-	{
-		matrix3x4_t bonetoworld[MAXSTUDIOBONES];
-
-		// FIXME: Do I need to update m_CachedBoneFlags here?
-		SetupBones( bonetoworld, MAXSTUDIOBONES, boneMask, gpGlobals->curtime );
-		pcache = Studio_SetBoneCache( pStudioHdr, GetSequence(), m_flAnimTime, GetAbsAngles(), GetAbsOrigin(), boneMask, bonetoworld );
-	}
-	Studio_LinkHitboxCache( hitboxbones, pcache, pStudioHdr, set );
 
 	// Compute a box in world space that surrounds this entity
 	vecAbsMins.Init( FLT_MAX, FLT_MAX, FLT_MAX );
@@ -676,16 +658,16 @@ void C_Strider::ClientThink()
 
 	MatrixInvert( EntityToWorldTransform(), worldToStrider );
 
-	for ( i = 0; i < set->numhitboxes; i++ )
+	for ( i = 0; i < hitboxCount; i++ )
 	{
-		mstudiobbox_t *pbox = set->pHitbox(i);
-		ConcatTransforms( worldToStrider, *hitboxbones[i], hitboxToStrider );
+		const ClientStudioHitboxData &box = hitboxes[i];
+		ConcatTransforms( worldToStrider, box.boneToWorld, hitboxToStrider );
 
-		TransformAABB( *hitboxbones[i], pbox->bbmin, pbox->bbmax, vecBoxAbsMins, vecBoxAbsMaxs );
+		TransformAABB( box.boneToWorld, box.mins, box.maxs, vecBoxAbsMins, vecBoxAbsMaxs );
 		VectorMin( vecAbsMins, vecBoxAbsMins, vecAbsMins );
 		VectorMax( vecAbsMaxs, vecBoxAbsMaxs, vecAbsMaxs );
 
-		TransformAABB( hitboxToStrider, pbox->bbmin, pbox->bbmax, vecBoxMins, vecBoxMaxs );
+		TransformAABB( hitboxToStrider, box.mins, box.maxs, vecBoxMins, vecBoxMaxs );
 		VectorMin( m_vecRenderMins, vecBoxMins, m_vecRenderMins );
 		VectorMax( m_vecRenderMaxs, vecBoxMaxs, m_vecRenderMaxs );
 	}
