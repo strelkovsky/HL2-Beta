@@ -1084,8 +1084,8 @@ void CFlexCycler :: GenericCyclerSpawn(char *szModel, Vector vecMin, Vector vecM
 
 	UTIL_SetSize(this, vecMin, vecMax);
 
-	Vector vecEyeOffset;
-	GetEyePosition( GetModelPtr(), vecEyeOffset );
+	Vector vecEyeOffset( 0, 0, 0 );
+	GetModelEyePosition( vecEyeOffset );
 	SetViewOffset( vecEyeOffset );
 
 	InitBoneControllers();

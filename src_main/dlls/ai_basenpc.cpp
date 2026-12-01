@@ -4086,7 +4086,7 @@ void CAI_BaseNPC::SetupVPhysicsHull()
 	IPhysicsObject *pPhysObj = VPhysicsGetObject();
 	if ( pPhysObj )
 	{
-		float mass = Studio_GetMass(GetModelPtr());
+		float mass = GetModelMass();
 		if ( mass > 0 )
 		{
 			pPhysObj->SetMass( mass );
@@ -4945,7 +4945,8 @@ float CAI_BaseNPC::CalcIdealYaw( const Vector &vecTarget )
 //=========================================================
 void CAI_BaseNPC::SetDefaultEyeOffset ( void )
 {
-	GetEyePosition( GetModelPtr(), m_vDefaultEyeOffset );
+	if ( !GetModelEyePosition( m_vDefaultEyeOffset ) )
+		m_vDefaultEyeOffset.Init();
 
 	if ( m_vDefaultEyeOffset == vec3_origin )
 	{

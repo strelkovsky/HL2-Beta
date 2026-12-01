@@ -1770,6 +1770,43 @@ studiohdr_t *CBaseAnimating::GetModelPtr( void )
 	return static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) ); 
 }
 
+// Resolve the native model before inspecting legacy data; the old lookup can
+// reload the model and populate its native cache as a side effect.
+static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_t &nativeHeader,
+                                      studiohdr_t *&legacyHeader, bool &isNative )
+{
+	legacyHeader = NULL;
+	isNative = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
+	if ( !isNative )
+	{
+		legacyHeader = anim->GetModelPtr();
+		isNative = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
+	}
+	if ( isNative ) return g_pServerMdl44ModelInfo->GetStudioHeader( anim->GetModel(), nativeHeader );
+	return legacyHeader != NULL;
+}
+
+bool CBaseAnimating::GetModelEyePosition( Vector &position )
+{
+	Studio44::studiohdr_t nativeHeader; studiohdr_t *legacy; bool native;
+	if ( !GetAnimationModelHeaders( this, nativeHeader, legacy, native ) ) return false;
+	if ( native )
+	{
+		if ( !Studio44::ValidVector( nativeHeader.eyeposition ) ) return false;
+		position.Init( nativeHeader.eyeposition[0], nativeHeader.eyeposition[1], nativeHeader.eyeposition[2] );
+	}
+	else position = legacy->eyeposition;
+	return true;
+}
+
+float CBaseAnimating::GetModelMass()
+{
+	Studio44::studiohdr_t nativeHeader; studiohdr_t *legacy; bool native;
+	if ( !GetAnimationModelHeaders( this, nativeHeader, legacy, native ) ) return 0.0f;
+	const float mass = native ? nativeHeader.mass : legacy->mass;
+	return IsFinite( mass ) ? mass : 0.0f;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: return the index to the shared bone cache
 // Output :

@@ -570,7 +570,7 @@ CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, con
 		int count = pAnimating->GetHitboxesFrontside( boxList, ARRAYSIZE(boxList), normal, DotProduct( normal, info.GetDamagePosition() ) );
 		
 		// distribute force over mass of entire character
-		float massScale = Studio_GetMass(pAnimating->GetModelPtr());
+		float massScale = pAnimating->GetModelMass();
 		massScale = clamp( massScale, 1, 1e4 );
 		massScale = 1 / massScale;
 

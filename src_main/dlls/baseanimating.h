@@ -42,6 +42,9 @@ public:
 	virtual void SetTransmit( CCheckTransmitInfo *pInfo );
 
 	studiohdr_t *GetModelPtr( void );
+	// Model-local eye offset and mass from the actual studio model header.
+	bool GetModelEyePosition( Vector &position );
+	float GetModelMass();
 
 	virtual CBaseAnimating*	GetBaseAnimating() { return this; }
 
