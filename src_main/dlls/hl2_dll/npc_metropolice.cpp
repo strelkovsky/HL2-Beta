@@ -474,6 +474,18 @@ bool CNPC_MetroPolice::HandleNamedModelEvent( const char *name, animevent_t *pEv
 		SetBatonState( false );
 		return true;
 	}
+	int eventId = 0;
+	if ( !Q_stricmp( name, "AE_METROPOLICE_DRAW_PISTOL" ) )
+		eventId = METROPOLICE_AE_DRAW_PISTOL;
+	else if ( !Q_stricmp( name, "AE_METROPOLICE_DEPLOY_MANHACK" ) )
+		eventId = METROPOLICE_AE_DEPLOY_MANHACK;
+	if ( eventId )
+	{
+		animevent_t event = *pEvent;
+		event.event = eventId;
+		HandleAnimEvent( &event );
+		return true;
+	}
 	return BaseClass::HandleNamedModelEvent( name, pEvent );
 }
 

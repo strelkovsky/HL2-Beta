@@ -346,6 +346,7 @@ public:
 	virtual void		RunTask( const Task_t *pTask );
 
 	virtual void		HandleAnimEvent( animevent_t *pEvent );
+	virtual bool		HandleNamedModelEvent( const char *name, animevent_t *pEvent );
 
 	bool				IsInterruptable();
 

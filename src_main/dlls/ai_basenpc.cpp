@@ -4982,6 +4982,30 @@ Vector CAI_BaseNPC::EyeOffset( Activity nActivity )
 // Input   :
 // Output  :
 //------------------------------------------------------------------------------
+bool CAI_BaseNPC::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	struct EventMapping { const char *name; int event; };
+	static const EventMapping events[] = {
+		{ "AE_NPC_LEFTFOOT", NPC_EVENT_LEFTFOOT },
+		{ "AE_NPC_RIGHTFOOT", NPC_EVENT_RIGHTFOOT },
+		{ "AE_NPC_BODYDROP_LIGHT", NPC_EVENT_BODYDROP_LIGHT },
+		{ "AE_NPC_BODYDROP_HEAVY", NPC_EVENT_BODYDROP_HEAVY },
+		{ "AE_NPC_SWISHSOUND", NPC_EVENT_SWISHSOUND },
+		{ "AE_NPC_180TURN", NPC_EVENT_180TURN },
+	};
+	for ( int i = 0; i < ARRAYSIZE( events ); ++i )
+	{
+		if ( !Q_stricmp( name, events[i].name ) )
+		{
+			animevent_t event = *pEvent;
+			event.event = events[i].event;
+			HandleAnimEvent( &event );
+			return true;
+		}
+	}
+	return BaseClass::HandleNamedModelEvent( name, pEvent );
+}
+
 void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 {
 	switch( pEvent->event )
