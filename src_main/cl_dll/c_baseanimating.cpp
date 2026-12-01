@@ -346,6 +346,13 @@ void C_BaseAnimating::GetBoneControllers(float controllers[MAXSTUDIOBONECTRLS])
 
 void C_BaseAnimating::GetPoseParameters( float poseParameter[MAXSTUDIOPOSEPARAM])
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const int count=min( MAXSTUDIOPOSEPARAM, g_pClientMdl44ModelInfo->PoseParameterCount( GetModel() ) );
+		for ( int i=0; i<count; ++i ) poseParameter[i]=m_flPoseParameter[i];
+		for ( int i=count; i<MAXSTUDIOPOSEPARAM; ++i ) poseParameter[i]=0.0f;
+		return;
+	}
 	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
@@ -928,6 +935,8 @@ void C_BaseAnimating::CalculateIKLocks( float currentTime )
 
 mstudioposeparamdesc_t *C_BaseAnimating::GetPoseParameterPtr( const char *pName )
 {
+	// The native descriptor has a different layout from the legacy type.
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) return NULL;
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -2699,6 +2708,17 @@ int C_BaseAnimating::SelectWeightedSequence ( int activity )
 //=========================================================
 int C_BaseAnimating::LookupPoseParameter( const char *szName )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		if ( !szName ) return -1;
+		const int count=min( MAXSTUDIOPOSEPARAM, g_pClientMdl44ModelInfo->PoseParameterCount( GetModel() ) );
+		for ( int i=0; i<count; ++i )
+		{
+			const char *name; float start,end,loop;
+			if ( g_pClientMdl44ModelInfo->PoseParameter( GetModel(), i, name, start, end, loop ) && !Q_stricmp( name, szName ) ) return i;
+		}
+		return -1;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
@@ -2727,6 +2747,20 @@ float C_BaseAnimating::SetPoseParameter( const char *szName, float flValue )
 
 float C_BaseAnimating::SetPoseParameter( int iParameter, float flValue )
 {
+	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const char *name; float start,end,loop;
+		if ( iParameter<0 || iParameter>=MAXSTUDIOPOSEPARAM ||
+			!g_pClientMdl44ModelInfo->PoseParameter( GetModel(), iParameter, name, start, end, loop ) || end==start ) return flValue;
+		if ( loop!=0.0f )
+		{
+			const float wrap=(start+end)*0.5f+loop*0.5f;
+			flValue-=loop*floor((flValue+loop-wrap)/loop);
+		}
+		const float value=clamp((flValue-start)/(end-start),0.0f,1.0f);
+		m_flPoseParameter[iParameter]=value;
+		return value*(end-start)+start;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 
 	if ( !pstudiohdr )
