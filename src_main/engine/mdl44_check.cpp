@@ -250,6 +250,10 @@ public:
         if(!s || index<0 || static_cast<size_t>(index)>=s->events.size()) return false;
         const Mdl44Sequence::Event &e=s->events[index]; cycle=e.cycle;event=e.event;type=e.type;options=e.options.c_str();name=e.name.c_str();return true;
     }
+    virtual bool FlexDescription(const model_t *model, int index, const char *&name) const {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) && Studio44::FlexDescription(data.bytes,data.length,*data.header,index,name);
+    }
     virtual int FlexControllerCount(const model_t *model) const {
         Mdl44CachedModel *c=FindCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;
     }

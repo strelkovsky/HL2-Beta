@@ -1585,13 +1585,20 @@ int CBaseAnimating::GetNumFlexControllers( void )
 
 const char *CBaseAnimating::GetFlexDescFacs( int iFlexDesc )
 {
-	studiohdr_t *pstudiohdr = GetModelPtr( );
-	if (! pstudiohdr)
-		return 0;
-
-	mstudioflexdesc_t *pflexdesc = pstudiohdr->pFlexdesc( iFlexDesc );
-
-	return pflexdesc->pszFACS( );
+	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *legacy = NULL;
+	if ( !native )
+	{
+		legacy = GetModelPtr();
+		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
+	}
+	if ( native )
+	{
+		const char *name;
+		return g_pServerMdl44ModelInfo->FlexDescription( GetModel(), iFlexDesc, name ) ? name : NULL;
+	}
+	if ( !legacy || iFlexDesc < 0 || iFlexDesc >= legacy->numflexdesc ) return NULL;
+	return legacy->pFlexdesc( iFlexDesc )->pszFACS();
 }
 
 const char *CBaseAnimating::GetFlexControllerName( int iFlexController )

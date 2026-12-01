@@ -139,6 +139,23 @@ namespace Studio44
         return true;
     }
 
+    // Flex description names are relative to each 4-byte description record.
+    // The returned name belongs to the model buffer and expires with it.
+    inline bool FlexDescription(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                int index, const char *&name)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numflexdesc<0 || header.flexdescindex<0 || index<0 || index>=header.numflexdesc) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.flexdescindex);
+        if (start>length || static_cast<size_t>(header.numflexdesc)>(length-start)/sizeof(int32_t)) return false;
+        const size_t at=start+static_cast<size_t>(index)*sizeof(int32_t);
+        int32_t offset; std::memcpy(&offset,bytes+at,sizeof(offset));
+        if (offset<=0 || static_cast<size_t>(offset)>=length-at) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+at+static_cast<size_t>(offset));
+        if (!std::memchr(text,0,length-at-static_cast<size_t>(offset))) return false;
+        name=text; return true;
+    }
+
     // Controller records use the 56-byte SE2007 mstudiobonecontroller_t layout.
     struct bonecontroller_t
     {

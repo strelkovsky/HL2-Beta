@@ -170,7 +170,8 @@ float CBaseFlex::GetFlexWeight( int index )
 		if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
 		{
 			const char *name,*type; float lo,hi;
-			return g_pServerMdl44ModelInfo->FlexController(GetModel(),index,name,type,lo,hi) ? m_flexWeight[index]*(hi-lo)+lo : 0.0f;
+			if ( !g_pServerMdl44ModelInfo->FlexController(GetModel(),index,name,type,lo,hi) ) return 0.0f;
+			return hi != lo ? m_flexWeight[index]*(hi-lo)+lo : m_flexWeight[index];
 		}
 		studiohdr_t *pstudiohdr = GetModelPtr( );
 		if (! pstudiohdr)
@@ -564,17 +565,23 @@ void CBaseFlex::AddSceneExpressions( void )
 						{
 							flexsettinghdr_t  *pOverrideHdr = NULL;
 							
-							// Find overrides, if any exist
-							studiohdr_t	*hdr = GetModelPtr();
-							
-							if ( hdr && scene_allowoverrides.GetBool() )
+							// Use the original model identity, not its temporary legacy placeholder.
+							const char *modelName = NULL;
+							if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+								modelName = g_pServerMdl44ModelInfo->OriginalName( GetModel() );
+							else
+							{
+								studiohdr_t *hdr = GetModelPtr();
+								if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+									modelName = g_pServerMdl44ModelInfo->OriginalName( GetModel() );
+								else if ( hdr ) modelName = hdr->name;
+							}
+							if ( modelName && *modelName && scene_allowoverrides.GetBool() )
 							{
 								char overridefile[ 512 ];
 								char shortname[ 128 ];
 								char modelname[ 128 ];
-								
-								//Q_strncpy( modelname, modelinfo->GetModelName( model ) ,sizeof(modelname));
-								Q_strncpy( modelname, hdr->name ,sizeof(modelname));
+								Q_strncpy( modelname, modelName, sizeof(modelname) );
 								
 								// Fix up the name
 								Extract_FileBase( modelname, shortname );
