@@ -156,6 +156,8 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index);
 static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration);
 static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw);
+static bool Mdl44SequenceVelocity(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float cycle,float *velocity);
+static bool Mdl44SequenceDistanceCycle(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float distance,float &cycle);
 static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter);
 class Mdl44ModelInfo : public IMdl44ModelInfo
 {
@@ -238,6 +240,8 @@ public:
     virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindCached44(model),sequence,parameter); }
     virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindCached44(model),sequence,pose,count,flags,duration); }
     virtual bool SequenceMovement(const model_t *model,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw) const { return Mdl44SequenceMovement(FindCached44(model),sequence,pose,count,from,to,delta,yaw); }
+    virtual bool SequenceVelocity(const model_t *model,int sequence,const float *pose,unsigned int count,float cycle,float *velocity) const { return Mdl44SequenceVelocity(FindCached44(model),sequence,pose,count,cycle,velocity); }
+    virtual bool SequenceDistanceCycle(const model_t *model,int sequence,const float *pose,unsigned int count,float distance,float &cycle) const { return Mdl44SequenceDistanceCycle(FindCached44(model),sequence,pose,count,distance,cycle); }
     const Mdl44Sequence::Sequence *GetSequence(const model_t *model,int sequence) const {
         Mdl44CachedModel *c=FindCached44(model);
         return c && sequence>=0 ? c->virtualModel.GetSequence(static_cast<size_t>(sequence)) : NULL;
@@ -789,6 +793,23 @@ static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const fl
     Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group); Mdl44Movement::Motion result;
     if(!source || !Mdl44Movement::Sequence(source->Data(),source->Size(),*group,*seq,grid,pose,count,from,to,result)) return false;
     for(int i=0;i<3;++i) delta[i]=result.position[i]; yaw=result.yaw; return true;
+}
+
+static bool Mdl44SequenceVelocity(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float cycle,float *velocity)
+{
+    Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
+    return source && Mdl44Movement::SequenceVelocity(source->Data(),source->Size(),*group,*seq,grid,pose,count,cycle,velocity);
+}
+static bool Mdl44SequenceDistanceCycle(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float distance,float &cycle)
+{
+    Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
+    return source && Mdl44Movement::SequenceDistanceCycle(source->Data(),source->Size(),*group,*seq,grid,pose,count,distance,cycle);
 }
 
 // Local attachment records follow the 92-byte SE2007 mstudioattachment_t layout.

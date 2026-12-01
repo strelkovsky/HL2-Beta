@@ -1654,6 +1654,14 @@ Vector CBaseAnimating::GetGroundSpeedVelocity( void )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetInstantaneousVelocity( float flInterval )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		const float nextCycle = m_flCycle + flInterval * GetSequenceCycleRate( m_nSequence ) * m_flPlaybackRate;
+		Vector velocity;
+		if ( !g_pServerMdl44ModelInfo->SequenceVelocity( GetModel(), m_nSequence, GetPoseParameterArray(),
+			NUM_POSEPAREMETERS, nextCycle, velocity.Base() ) ) return 0.0f;
+		return (velocity * m_flPlaybackRate).Length();
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 	if (! pstudiohdr)
 		return 0;
@@ -1733,6 +1741,12 @@ bool CBaseAnimating::GetIntervalMovement( float flIntervalUsed, bool &bMoveSeqFi
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetMovementFrame( float flDist )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		float cycle;
+		return g_pServerMdl44ModelInfo->SequenceDistanceCycle( GetModel(), m_nSequence, GetPoseParameterArray(),
+			NUM_POSEPAREMETERS, flDist, cycle ) ? cycle : 0.0f;
+	}
 	studiohdr_t *pstudiohdr = GetModelPtr( );
 	if (! pstudiohdr)
 		return 0;

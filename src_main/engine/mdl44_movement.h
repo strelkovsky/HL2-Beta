@@ -58,6 +58,102 @@ namespace Mdl44Movement
         out.position[0]=x*c-y*s; out.position[1]=x*s+y*c; out.position[2]=b.position[2]-a.position[2]; out.yaw=b.yaw-a.yaw;
         return std::isfinite(out.position[0]) && std::isfinite(out.position[1]) && std::isfinite(out.position[2]) && std::isfinite(out.yaw);
     }
+    // Resolve a validated movement table without retaining pointers beyond the MDL buffer.
+    inline bool MovementTable(const unsigned char *p,size_t size,const Mdl44Animation::Descriptor &clip,size_t &base,int &count)
+    {
+        if(!p || !Mdl44Animation::Span(clip.offset,28,size)) return false;
+        count=Mdl44Skeleton::ReadI32(p,clip.offset+20);
+        const int relative=Mdl44Skeleton::ReadI32(p,clip.offset+24);
+        if(count<0 || relative<0) return false;
+        if(!count) { base=0; return true; }
+        if(!relative || clip.frames<2 || static_cast<size_t>(relative)>size-clip.offset) return false;
+        base=clip.offset+static_cast<size_t>(relative);
+        return static_cast<size_t>(count)<=(size-base)/44;
+    }
+    // SE2007 Studio_AnimVelocity: movement values are per block and are
+    // converted to units/second using the animation fps and frame span.
+    inline bool Velocity(const unsigned char *p,size_t size,const Mdl44Animation::Descriptor &clip,float cycle,float *velocity,bool &moving)
+    {
+        if(!velocity || !std::isfinite(cycle) || std::fabs(cycle)>1000000.0f || !std::isfinite(clip.fps) || clip.fps<0) return false;
+        size_t base; int count; if(!MovementTable(p,size,clip,base,count)) return false;
+        float result[3]={}; moving=false;
+        if(!count) { std::memcpy(velocity,result,sizeof(result)); return true; }
+        float frame=cycle*(clip.frames-1);
+        frame-=static_cast<int>(frame/(clip.frames-1));
+        float previous=0;
+        for(int i=0;i<count;++i)
+        {
+            size_t at=base+static_cast<size_t>(i)*44; int end=Mdl44Skeleton::ReadI32(p,at); float v0,v1,dir[3];
+            if(end<=previous || end>clip.frames-1 || !ReadFloat(p,size,at+8,v0) || !ReadFloat(p,size,at+12,v1)) return false;
+            for(int j=0;j<3;++j) if(!ReadFloat(p,size,at+20+j*4,dir[j])) return false;
+            if(end>=frame)
+            {
+                float f=(frame-previous)/(end-previous);
+                float speed=(v0*(1-f)+v1*f)*clip.fps/(end-previous);
+                for(int j=0;j<3;++j) { result[j]=dir[j]*speed; if(!std::isfinite(result[j])) return false; }
+                moving=true; break;
+            }
+            previous=static_cast<float>(end);
+        }
+        std::memcpy(velocity,result,sizeof(result)); return true;
+    }
+    // SE2007 Studio_FindAnimDistance: integrate each movement block and solve
+    // its quadratic; an animation without movement returns 1 for positive distance.
+    inline bool DistanceCycle(const unsigned char *p,size_t size,const Mdl44Animation::Descriptor &clip,float distance,float &cycle)
+    {
+        if(!std::isfinite(distance)) return false;
+        size_t base; int count; if(!MovementTable(p,size,clip,base,count)) return false;
+        if(distance<=0) { cycle=0; return true; }
+        float previous=0;
+        for(int i=0;i<count;++i)
+        {
+            size_t at=base+static_cast<size_t>(i)*44; int end=Mdl44Skeleton::ReadI32(p,at); float v0,v1;
+            if(end<=previous || end>clip.frames-1 || !ReadFloat(p,size,at+8,v0) || !ReadFloat(p,size,at+12,v1)) return false;
+            float movement=(v0+v1)*0.5f;
+            if(movement>=distance)
+            {
+                const float a=0.5f*(v1-v0), b=v0, c=-distance;
+                float root=0;
+                if(a==0) { if(b!=0) root=-c/b; else { cycle=0; return true; } }
+                else { float d=b*b-4*a*c; if(d<0 || !std::isfinite(d)) { cycle=0; return true; } root=(-b+std::sqrt(d))/(2*a); }
+                const float result=(previous+root*(end-previous))/(clip.frames-1);
+                if(!std::isfinite(result)) return false; cycle=result; return true;
+            }
+            distance-=movement; previous=static_cast<float>(end);
+        }
+        cycle=1.0f; return true;
+    }
+    inline bool SequenceVelocity(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float cycle,float *velocity)
+    {
+        if(!velocity) return false;
+        std::vector<float> local(group.masterPose.size(),0.0f);
+        for(size_t i=0;i<local.size();++i) if(pose && group.masterPose[i]>=0 && static_cast<size_t>(group.masterPose[i])<count) local[i]=pose[group.masterPose[i]];
+        Mdl44Blend::Weights weights; if(!Mdl44Blend::Calculate(grid,local.empty()?NULL:&local[0],local.size(),weights)) return false;
+        float result[3]={}; bool found=false;
+        for(int i=0;i<4;++i) if(weights.weight[i]>0)
+        {
+            if(weights.animation[i]>=seq.animations.size() || seq.animations[weights.animation[i]]>=group.animations.clips.size()) return false;
+            float v[3]; bool moving;
+            if(!Velocity(p,size,group.animations.clips[seq.animations[weights.animation[i]]],cycle,v,moving)) return false;
+            if(moving) { found=true; for(int j=0;j<3;++j) result[j]+=weights.weight[i]*v[j]; }
+        }
+        for(int j=0;j<3;++j) if(!std::isfinite(result[j])) return false;
+        std::memcpy(velocity,result,sizeof(result)); return found;
+    }
+    inline bool SequenceDistanceCycle(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float distance,float &cycle)
+    {
+        std::vector<float> local(group.masterPose.size(),0.0f);
+        for(size_t i=0;i<local.size();++i) if(pose && group.masterPose[i]>=0 && static_cast<size_t>(group.masterPose[i])<count) local[i]=pose[group.masterPose[i]];
+        Mdl44Blend::Weights weights; if(!Mdl44Blend::Calculate(grid,local.empty()?NULL:&local[0],local.size(),weights)) return false;
+        float result=0;
+        for(int i=0;i<4;++i) if(weights.weight[i]>0)
+        {
+            if(weights.animation[i]>=seq.animations.size() || seq.animations[weights.animation[i]]>=group.animations.clips.size()) return false;
+            float t; if(!DistanceCycle(p,size,group.animations.clips[seq.animations[weights.animation[i]]],distance,t)) return false;
+            result+=weights.weight[i]*t;
+        }
+        if(!std::isfinite(result)) return false; cycle=result; return true;
+    }
     inline bool Sequence(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float from,float to,Motion &out)
     {
         Clear(out); std::vector<float> local(group.masterPose.size(),0.0f);

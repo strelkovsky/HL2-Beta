@@ -32,7 +32,42 @@ int main(int argc,char **argv)
  pose[grid.axis[0].parameter]=0.5625f;
  assert(Mdl44Movement::Sequence(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0,1,blended));
  for(int i=0;i<3;++i) assert(std::fabs(blended.position[i]-(center.position[i]+adjacent.position[i])*0.5f)<0.01f);
+ // Synthetic multi-block data exercises SE2007 velocity and distance math.
+ std::vector<unsigned char> synthetic(28+2*44,0);
+ int tableCount=2,tableOffset=28,endA=5,endB=10; float v0=10,v1=20,v2=0,one=1;
+ std::memcpy(synthetic.data()+20,&tableCount,4);std::memcpy(synthetic.data()+24,&tableOffset,4);
+ std::memcpy(synthetic.data()+28,&endA,4);std::memcpy(synthetic.data()+36,&v0,4);std::memcpy(synthetic.data()+40,&v1,4);std::memcpy(synthetic.data()+48,&one,4);
+ std::memcpy(synthetic.data()+72,&endB,4);std::memcpy(synthetic.data()+80,&v1,4);std::memcpy(synthetic.data()+84,&v2,4);std::memcpy(synthetic.data()+92,&one,4);
+ Mdl44Animation::Descriptor test={};test.offset=0;test.frames=11;test.fps=10;
+ float velocity[3],phase; bool moving=false;
+ assert(Mdl44Movement::Velocity(synthetic.data(),synthetic.size(),test,0.25f,velocity,moving) && moving && std::fabs(velocity[0]-30)<0.001f);
+ assert(Mdl44Movement::Velocity(synthetic.data(),synthetic.size(),test,0.75f,velocity,moving) && moving && std::fabs(velocity[0]-20)<0.001f);
+ assert(Mdl44Movement::DistanceCycle(synthetic.data(),synthetic.size(),test,0,phase) && phase==0);
+ assert(Mdl44Movement::DistanceCycle(synthetic.data(),synthetic.size(),test,15,phase) && std::fabs(phase-0.5f)<0.001f);
+ assert(Mdl44Movement::DistanceCycle(synthetic.data(),synthetic.size(),test,25,phase) && std::fabs(phase-1.0f)<0.001f);
+ assert(Mdl44Movement::DistanceCycle(synthetic.data(),synthetic.size(),test,30,phase) && phase==1);
+ phase=0.25f;assert(!Mdl44Movement::DistanceCycle(synthetic.data(),synthetic.size()-1,test,5,phase) && phase==0.25f);
+ std::vector<unsigned char> constant=synthetic;std::memcpy(constant.data()+40,&v0,4);
+ assert(Mdl44Movement::DistanceCycle(constant.data(),constant.size(),test,5,phase) && std::fabs(phase-0.25f)<0.001f);
+ std::vector<unsigned char> stationary=synthetic;int zero=0;std::memcpy(stationary.data()+20,&zero,4);
+ assert(Mdl44Movement::DistanceCycle(stationary.data(),stationary.size(),test,5,phase) && phase==1);
+ assert(Mdl44Movement::Velocity(stationary.data(),stationary.size(),test,0.5f,velocity,moving) && !moving && velocity[0]==0);
+ // The mixed sequence uses the same pose weights for velocity and distance as movement.
+ float centerV[3],adjacentV[3],blendedV[3],centerT,adjacentT,blendedT;
+ pose[grid.axis[0].parameter]=0.5f;
+ assert(Mdl44Movement::SequenceVelocity(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0.25f,centerV));
+ assert(Mdl44Movement::SequenceDistanceCycle(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),10,centerT));
+ pose[grid.axis[0].parameter]=0.625f;
+ assert(Mdl44Movement::SequenceVelocity(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0.25f,adjacentV));
+ assert(Mdl44Movement::SequenceDistanceCycle(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),10,adjacentT));
+ pose[grid.axis[0].parameter]=0.5625f;
+ assert(Mdl44Movement::SequenceVelocity(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0.25f,blendedV));
+ assert(Mdl44Movement::SequenceDistanceCycle(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),10,blendedT));
+ for(int i=0;i<3;++i) assert(std::fabs(blendedV[i]-(centerV[i]+adjacentV[i])*0.5f)<0.01f);
+ assert(std::fabs(blendedT-(centerT+adjacentT)*0.5f)<0.001f);
  std::vector<unsigned char> broken=data; int bad=0x7fffffff; std::memcpy(broken.data()+walk->offset+24,&bad,4);
  assert(!Mdl44Movement::Delta(broken.data(),broken.size(),*walk,0,1,loop,found));
+ assert(!Mdl44Movement::Velocity(broken.data(),broken.size(),*walk,0.5f,velocity,moving));
+ assert(!Mdl44Movement::DistanceCycle(broken.data(),broken.size(),*walk,10,phase));
  std::printf("%s: walk distance %.3f, half %.3f, looping and bounds verified\n",argv[1],full.position[0],half.position[0]);
 }

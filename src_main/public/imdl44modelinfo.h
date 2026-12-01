@@ -5,7 +5,7 @@
 #include "studio44.h"
 #include "imdl44entitypreview.h"
 struct model_t;
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo032"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo033"
 class IMdl44ModelInfo
 {
 public:
@@ -35,6 +35,8 @@ public:
     virtual bool SequenceUsesPoseParameter(const model_t *model, int sequence, int parameter) const = 0;
     virtual bool SequenceInfoForPose(const model_t *model, int sequence, const float *pose, unsigned int count, int &flags, float &duration) const = 0;
     virtual bool SequenceMovement(const model_t *model, int sequence, const float *pose, unsigned int count, float from, float to, float *delta, float &yaw) const = 0;
+    virtual bool SequenceVelocity(const model_t *model, int sequence, const float *pose, unsigned int count, float cycle, float *velocity) const = 0;
+    virtual bool SequenceDistanceCycle(const model_t *model, int sequence, const float *pose, unsigned int count, float distance, float &cycle) const = 0;
     virtual int SequenceEventCount(const model_t *model, int sequence) const = 0;
     virtual bool SequenceEvent(const model_t *model, int sequence, int index, float &cycle, int &event, int &type, const char *&options, const char *&name) const = 0;
     // Description names are cache-owned and expire on model unload/reload.
