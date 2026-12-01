@@ -904,6 +904,8 @@ bool CBaseAnimating::HasPoseParameter( int iSequence, int iParameter )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::LookupBone( const char *szName )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+		return g_pServerMdl44ModelInfo->FindBone( GetModel(), szName );
 	Assert( GetModelPtr() );
 
 	return Studio_BoneIndexByName( GetModelPtr(), szName );
@@ -914,6 +916,13 @@ int CBaseAnimating::LookupBone( const char *szName )
 //=========================================================
 void CBaseAnimating::GetBonePosition ( int iBone, Vector &origin, QAngle &angles )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		matrix3x4_t boneToWorld;
+		GetBoneTransform( iBone, boneToWorld );
+		MatrixAngles( boneToWorld, angles, origin );
+		return;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
 	if (!pStudioHdr)
 	{
@@ -940,6 +949,16 @@ void CBaseAnimating::GetBonePosition ( int iBone, Vector &origin, QAngle &angles
 
 void CBaseAnimating::GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		matrix3x4_t local; Studio44Layer layers[8];
+		const int layerCount = GetStudio44Layers( layers, 8 );
+		if ( g_pServerMdl44ModelInfo->BoneTransform( GetModel(), iBone, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) )
+			ConcatTransforms( EntityToWorldTransform(), local, pBoneToWorld );
+		else
+			MatrixCopy( EntityToWorldTransform(), pBoneToWorld );
+		return;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
 
 	if (!pStudioHdr)
@@ -2115,6 +2134,11 @@ int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 
 int CBaseAnimating::GetPhysicsBone( int boneIndex )
 {
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		int physicsBone;
+		return g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), boneIndex, physicsBone ) ? physicsBone : 0;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr();
 	if ( pStudioHdr )
 	{

@@ -254,6 +254,21 @@ public:
         StudioModelData data;
         return modelloader->GetStudioModelData(model,data) && Studio44::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
     }
+    virtual int FindBone(const model_t *model, const char *name) const
+    {
+        Mdl44CachedModel *c=FindCached44(model);
+        if(!c || !name || c->virtualModel.Groups().empty()) return -1;
+        const Mdl44Skeleton::Skeleton &s=c->virtualModel.Groups()[0].skeleton;
+        for(size_t i=0;i<s.bones.size();++i) if(!_stricmp(s.bones[i].name.c_str(),name)) return static_cast<int>(i);
+        return -1;
+    }
+    virtual bool PhysicsBone(const model_t *model, int bone, int &physicsBone) const
+    {
+        Mdl44CachedModel *c=FindCached44(model);
+        if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
+        physicsBone=c->virtualModel.Groups()[0].skeleton.bones[bone].physicsBone; return true;
+    }
+    virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const;
     virtual int FindAttachment(const model_t *model, const char *name) const;
     virtual bool AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *matrix3x4) const;
 };
@@ -278,6 +293,24 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
         return;
     }
     Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
+}
+
+CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
+{
+    if (Cmd_Argc()!=3) { Msg("Usage: mdl44_bone_check models/path/model.mdl bone_name\n"); return; }
+    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    {
+        Mdl44CachedModel *c=s_Mdl44Models[i];
+        if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
+        const int bone=s_Mdl44ModelInfo.FindBone(c->identity,Cmd_Argv(2));
+        int phys=0; float matrix[12];
+        if(bone<0 || !s_Mdl44ModelInfo.PhysicsBone(c->identity,bone,phys) ||
+           !s_Mdl44ModelInfo.BoneTransform(c->identity,bone,0.0f,0,0.0f,NULL,0,NULL,0,matrix))
+        { Warning("MDL 44 bone: cannot evaluate %s on %s\n",Cmd_Argv(2),Cmd_Argv(1)); return; }
+        Msg("MDL 44 bone: %s / %s: index %d, physics %d, model position %.3f %.3f %.3f\n",
+            Cmd_Argv(1),Cmd_Argv(2),bone,phys,matrix[3],matrix[7],matrix[11]); return;
+    }
+    Warning("MDL 44 bone: %s is not cached\n",Cmd_Argv(1));
 }
 
 CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual sequences." )
@@ -684,13 +717,13 @@ int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose);
-bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const
+bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); size_t at; Mdl44GroupSource *src;
-    if (!output || !Mdl44AttachmentRecord(cached,attachment,at,src)) return false;
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || !output || cached->virtualModel.Groups().empty() || layerCount>8 || (layerCount && !layers)) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
-    int bone=Mdl44Skeleton::ReadI32(src->mdl.data(),at+8);
     if (bone<0 || static_cast<size_t>(bone)>=skeleton.bones.size()) return false;
+    Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
     std::vector<Mdl44Animation::LocalPose> pose(skeleton.bones.size());
     for(size_t i=0;i<skeleton.bones.size();++i) {
         std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
@@ -731,6 +764,16 @@ bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, f
         Mdl44Binding::Matrix local; if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
         world=Mdl44Binding::Multiply(world,local);
     }
+    std::memcpy(output,world.m,sizeof(world.m)); return true;
+}
+
+bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, float *output) const
+{
+    Mdl44CachedModel *cached=FindCached44(model); size_t at; Mdl44GroupSource *src;
+    if (!output || !Mdl44AttachmentRecord(cached,attachment,at,src)) return false;
+    int bone=Mdl44Skeleton::ReadI32(src->mdl.data(),at+8);
+    Mdl44Binding::Matrix world;
+    if (!BoneTransform(model,bone,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,&world.m[0][0])) return false;
     Mdl44Binding::Matrix local; std::memcpy(local.m,src->mdl.data()+at+12,sizeof(local.m));
     for(int r=0;r<3;++r) for(int c=0;c<4;++c) if(!std::isfinite(local.m[r][c])) return false;
     world=Mdl44Binding::Multiply(world,local); std::memcpy(output,world.m,sizeof(world.m)); return true;
