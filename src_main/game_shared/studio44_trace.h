@@ -9,7 +9,7 @@ extern int Studio_ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *box, matrix3
 
 static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
     const matrix3x4_t &entityToWorld, float time, int sequence, float cycle, const float *pose, unsigned int poseCount,
-    const Studio44Layer *layers, unsigned int layerCount, IPhysicsSurfaceProps *surfaceProps,
+    const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, IPhysicsSurfaceProps *surfaceProps,
     const Ray_t &ray, unsigned int fContentsMask, trace_t &tr )
 {
 	if ( !ray.m_IsRay ) return false; // Hull traces still use vcollide.
@@ -19,7 +19,7 @@ static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model,
 	matrix3x4_t localBones[MAXSTUDIOBONES], worldBones[MAXSTUDIOBONES];
 	unsigned int boneCount=0;
 	if ( !info->BoneTransforms( model, time, sequence, cycle,
-		pose, poseCount, layers, layerCount,
+		pose, poseCount, layers, layerCount, controllers, controllerCount,
 		&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) ) return false;
 	for ( unsigned int i=0; i<boneCount; ++i )
 		ConcatTransforms( entityToWorld, localBones[i], worldBones[i] );

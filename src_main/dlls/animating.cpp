@@ -957,7 +957,7 @@ void CBaseAnimating::GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld )
 	{
 		matrix3x4_t local; Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, 8 );
-		if ( g_pServerMdl44ModelInfo->BoneTransform( GetModel(), iBone, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) )
+		if ( g_pServerMdl44ModelInfo->BoneTransform( GetModel(), iBone, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, &local[0][0] ) )
 			ConcatTransforms( EntityToWorldTransform(), local, pBoneToWorld );
 		else
 			MatrixCopy( EntityToWorldTransform(), pBoneToWorld );
@@ -1157,7 +1157,7 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 	{
 		matrix3x4_t local; Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, 8 );
-		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) ) return false;
+		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, &local[0][0] ) ) return false;
 		ConcatTransforms( EntityToWorldTransform(), local, attachmentToWorld );
 		return true;
 	}
@@ -1839,7 +1839,7 @@ bool CBaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask,
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
 		return Studio44_TraceHitboxes( g_pServerMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
 			gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter),
-			layers, layerCount, physprops, ray, fContentsMask, tr );
+			layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, physprops, ray, fContentsMask, tr );
 	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
 	if (!pStudioHdr)
@@ -1992,7 +1992,7 @@ bool CBaseAnimating::GetStudio44Skeleton( Vector pos[], Quaternion q[], bool inc
 	Studio44Layer layers[8]; const int layerCount=includeLayers ? GetStudio44Layers( layers, ARRAYSIZE(layers) ) : 0;
 	unsigned int count=0;
 	if ( g_pServerMdl44ModelInfo->LocalBonePoses( GetModel(), gpGlobals->curtime, GetSequence(), m_flCycle,
-		GetPoseParameterArray(), NUM_POSEPAREMETERS, layers, layerCount, pos[0].Base(), &q[0].x, MAXSTUDIOBONES, count ) &&
+		GetPoseParameterArray(), NUM_POSEPAREMETERS, layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, pos[0].Base(), &q[0].x, MAXSTUDIOBONES, count ) &&
 		count == static_cast<unsigned int>(header.numbones) ) return true;
 	// This API has no failure result; leave deterministic values for all bones.
 	for ( int i=0; i<header.numbones; ++i ) { pos[i].Init(); q[i].Init(0,0,0,1); }
@@ -2211,7 +2211,7 @@ static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBo
 	matrix3x4_t localBones[MAXSTUDIOBONES]; Studio44Layer layers[8];
 	const int layerCount=anim->GetStudio44Layers( layers, ARRAYSIZE(layers) );
 	if ( !g_pServerMdl44ModelInfo->BoneTransforms( anim->GetModel(), gpGlobals->curtime, anim->GetSequence(),
-		anim->m_flCycle, anim->GetPoseParameterArray(), CBaseAnimating::NUM_POSEPAREMETERS, layers, layerCount,
+		anim->m_flCycle, anim->GetPoseParameterArray(), CBaseAnimating::NUM_POSEPAREMETERS, layers, layerCount, anim->GetEncodedControllerArray(), CBaseAnimating::NUM_BONECTRLS,
 		&localBones[0][0][0], MAXSTUDIOBONES, count ) ) return false;
 	for ( unsigned int i=0; i<count; ++i )
 		ConcatTransforms( anim->EntityToWorldTransform(), localBones[i], worldBones[i] );

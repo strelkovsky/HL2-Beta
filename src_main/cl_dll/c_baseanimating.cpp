@@ -833,7 +833,8 @@ bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 		matrix3x4_t local;
 		Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, ARRAYSIZE( layers ) );
-		if ( !g_pClientMdl44ModelInfo->AttachmentTransform( GetModel(), number - 1, gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, &local[0][0] ) )
+		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
+		if ( !g_pClientMdl44ModelInfo->AttachmentTransform( GetModel(), number - 1, gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers), &local[0][0] ) )
 			return false;
 		ConcatTransforms( EntityToWorldTransform(), local, matrix );
 		return true;
@@ -1045,8 +1046,9 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 		matrix3x4_t localBones[MAXSTUDIOBONES], parentTransform;
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
 		unsigned int boneCount=0;
+		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 		if ( !g_pClientMdl44ModelInfo->BoneTransforms( GetModel(), currentTime, m_nSequence, m_flCycle,
-			m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount,
+			m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers),
 			&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount!=static_cast<unsigned int>(header.numbones) ) return false;
 		if ( m_CachedBones.Count()!=header.numbones ) m_CachedBones.SetSize( header.numbones );
 		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
@@ -1335,12 +1337,13 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			const int layerCount = GetStudio44Layers( layers, 8 );
 			float flexWeights[64];
 			const int flexCount = GetStudio44FlexWeights( flexWeights, 64 );
+			float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 			float viewTarget[3];
 			const bool hasTarget = GetStudio44ViewTarget( viewTarget );
             matrix3x4_t lightingOffset;
             C_InfoLightingRelative *relative=static_cast<C_InfoLightingRelative *>(m_hLightingOriginRelative.Get());
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);
-			if ( g_pMdl44EntityPreview->Draw( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter) ) )
+			if ( g_pMdl44EntityPreview->Draw( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers) ) )
 				return 1;
 		}
 	}
@@ -2222,9 +2225,10 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 	{
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
+		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 		const bool handled=Studio44_TraceHitboxes( g_pClientMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
 			gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter),
-			layers, layerCount, physprops, ray, fContentsMask, tr );
+			layers, layerCount, controllers, ARRAYSIZE(controllers), physprops, ray, fContentsMask, tr );
 		if ( handled && tr.DidHit() ) m_lastPhysicsBone=tr.physicsbone;
 		return handled;
 	}
