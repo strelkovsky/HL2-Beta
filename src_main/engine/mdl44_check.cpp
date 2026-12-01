@@ -242,6 +242,20 @@ public:
         Mdl44CachedModel *c=FindCached44(model); if(!c || !c->flexValid || index<0 || static_cast<size_t>(index)>=c->flex.controllers.size()) return false;
         const Mdl44Flex::Controller &f=c->flex.controllers[index];name=f.name.c_str();type=f.type.c_str();minimum=f.min;maximum=f.max;return true;
     }
+    virtual int BodyGroupCount(const model_t *model) const
+    {
+        StudioModelData data; if(!modelloader->GetStudioModelData(model,data)) return 0;
+        const Studio44::studiohdr_t &h=*data.header;
+        if(h.length<0 || static_cast<size_t>(h.length)>data.length || h.numbodyparts<0 || h.bodypartindex<0 ||
+           static_cast<size_t>(h.bodypartindex)>static_cast<size_t>(h.length) ||
+           static_cast<size_t>(h.numbodyparts)>(static_cast<size_t>(h.length)-static_cast<size_t>(h.bodypartindex))/sizeof(Studio44::bodypart_t)) return 0;
+        return h.numbodyparts;
+    }
+    virtual bool BodyGroup(const model_t *model,int index,const char *&name,int &modelCount,int &base) const
+    {
+        StudioModelData data;
+        return modelloader->GetStudioModelData(model,data) && Studio44::BodyPart(data.bytes,data.length,*data.header,index,name,modelCount,base);
+    }
     virtual int HitboxSetCount(const model_t *model) const
     {
         StudioModelData data;
