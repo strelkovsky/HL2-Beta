@@ -226,6 +226,7 @@ public:
 	void R_ComputeLightAtPoint3( const Vector &pos, const Vector &norm, Vector &color );
 
 	void GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf = NULL ) const;
+	virtual IMaterial *FindModelMaterial( const StudioMaterialView &materials, const char *name, bool bareWhenNoPaths, bool *found );
 private:
 	enum
 	{

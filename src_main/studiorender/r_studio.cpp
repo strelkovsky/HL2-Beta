@@ -133,6 +133,22 @@ static const char *GetTextureName( const StudioMaterialView &materials, Optimize
 	return materials.MaterialName( inMaterialID );
 }
 
+// Shared by the legacy loader and the MDL 44 geometry adapter. The returned
+// pointer is borrowed; each owner keeps its own reference as needed.
+IMaterial *CStudioRender::FindModelMaterial( const StudioMaterialView &materials, const char *name,
+    bool bareWhenNoPaths, bool *found )
+{
+    IMaterial *material = NULL;
+    bool matched = false;
+    if ( m_pMaterialSystem )
+        StudioMaterialSearch::Visit( materials, name, bareWhenNoPaths, [&]( const char *path ) {
+            material = m_pMaterialSystem->FindMaterial( path, &matched, false );
+            return matched;
+        } );
+    if ( found ) *found = matched;
+    return material;
+}
+
 /*
 =================
 R_StudioLoadMaterials
@@ -171,13 +187,9 @@ void CStudioRender::LoadMaterials( studiohdr_t *phdr, OptimizedModel::FileHeader
 	{
 		for( i = 0; i < phdr->numtextures; i++ )
 		{
-			IMaterial *pMaterial = NULL;
 			bool found = false;
 			const char *textureName = GetTextureName( materials, pVtxHeader, lodID, i );
-			StudioMaterialSearch::Visit( materials, textureName, false, [&]( const char *path ) {
-				pMaterial = m_pMaterialSystem->FindMaterial( path, &found, false );
-				return found;
-			} );
+			IMaterial *pMaterial = FindModelMaterial( materials, textureName, false, &found );
 			if ( !found )
 			{
 				// Ask the material system to report each failed candidate, as before.

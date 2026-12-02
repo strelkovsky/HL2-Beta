@@ -14,7 +14,6 @@
 #include "modelloader.h"
 #include "interface.h"
 #include "mdl44_model.h"
-#include "studio_material_search.h"
 #include "mdl44_mapcache.h"
 #include "mdl44_skeleton.h"
 #include "mdl44_animation.h"
@@ -691,14 +690,9 @@ static IMaterial *FindStudio44Material( const Mdl44::StaticModel &model, size_t 
     const char *name = model.MaterialName( lod, material );
     if ( !name ) return NULL;
     const StudioMaterialView view = model.Materials();
-    IMaterial *result = NULL;
-    StudioMaterialSearch::Visit( view, name, true, [&]( const char *path ) {
-        bool found = false;
-        IMaterial *candidate = materialSystemInterface->FindMaterial( path, &found, false );
-        if ( found && candidate ) { result = candidate; return true; }
-        return false;
-    } );
-    if ( result ) return result;
+    bool found = false;
+    IMaterial *result = g_pStudioRender ? g_pStudioRender->FindModelMaterial( view, name, true, &found ) : NULL;
+    if ( found && result ) return result;
     Warning( "mdl44_upload: material %s was not found for LOD %u\n", name, static_cast<unsigned>( lod ) );
     return NULL;
 }

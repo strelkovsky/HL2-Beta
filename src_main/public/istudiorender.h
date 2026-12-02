@@ -74,7 +74,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender011"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender012"
+#define STUDIO_RENDER_LEGACY_INTERFACE_VERSION "VStudioRender011"
 
 typedef unsigned short StudioDecalHandle_t;
 
@@ -148,6 +149,8 @@ struct DrawModelInfo_t
 //-----------------------------------------------------------------------------
 // Studio render interface
 //-----------------------------------------------------------------------------
+class StudioMaterialView;
+
 class IStudioRender
 {
 public:
@@ -250,6 +253,9 @@ public:
 	// 1) effective triangle count (factors in batch sizes, state changes, etc)
 	// 2) texture memory usage
 	virtual void GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf = NULL ) const = 0;
+
+	// Returns a borrowed material; the caller owns any required reference.
+	virtual IMaterial *FindModelMaterial( const StudioMaterialView &materials, const char *name, bool bareWhenNoPaths, bool *found ) = 0;
 };
 
 extern IStudioRender *g_pStudioRender;
