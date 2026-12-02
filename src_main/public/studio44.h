@@ -245,6 +245,38 @@ namespace Studio44
         return start<=length && static_cast<size_t>(header.numlocalattachments)<=(length-start)/92;
     }
 
+    // Attachment names are relative to their 92-byte records and belong to the MDL buffer.
+    inline bool AttachmentName(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                               int index, const char *&out)
+    {
+        if (!bytes || !AttachmentTableValid(header) || static_cast<size_t>(header.length)>size ||
+            index<0 || index>=header.numlocalattachments) return false;
+        const size_t length=static_cast<size_t>(header.length);
+        const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(index)*92;
+        int32_t offset; std::memcpy(&offset,bytes+at,sizeof(offset));
+        const int64_t nameAt=static_cast<int64_t>(at)+offset;
+        if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
+        const char *name=reinterpret_cast<const char *>(bytes+static_cast<size_t>(nameAt));
+        if (!std::memchr(name,0,length-static_cast<size_t>(nameAt))) return false;
+        out=name; return true;
+    }
+
+    inline int MatchingAttachments(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                   const char *substring, int *out, unsigned int capacity)
+    {
+        if (!bytes || !substring || (capacity && !out) || !AttachmentTableValid(header) ||
+            static_cast<size_t>(header.length)>size) return 0;
+        int count=0;
+        for (int i=0;i<header.numlocalattachments;++i)
+        {
+            const char *name;
+            if (!AttachmentName(bytes,size,header,i,name) || !std::strstr(name,substring)) continue;
+            if (static_cast<unsigned int>(count)<capacity) out[count]=i;
+            ++count;
+        }
+        return count;
+    }
+
     // The local attachment matrix is relative to its bone, not the animated pose.
     // Records use the 92-byte retail v44/SE2007 mstudioattachment_t layout.
     inline bool AttachmentLocalTransform(const unsigned char *bytes, size_t size, const studiohdr_t &header,

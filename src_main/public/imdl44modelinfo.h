@@ -6,7 +6,8 @@
 #include "imdl44entitypreview.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo034"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo035"
+#define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo034"
 class IMdl44ModelInfo
 {
 public:
@@ -74,5 +75,7 @@ public:
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const = 0;
     // Position/quaternion arrays contain root-model local poses, including layers.
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const = 0;
+    // Returns the number of local matches; writes zero-based indices up to capacity.
+    virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const = 0;
 };
 #endif

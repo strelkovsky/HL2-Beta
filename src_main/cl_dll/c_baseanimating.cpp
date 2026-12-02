@@ -2238,7 +2238,17 @@ int C_BaseAnimating::LookupAttachment( const char *pAttachmentName )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupRandomAttachment( const char *pAttachmentNameSubstring )
 {
-	studiohdr_t *hdr = GetModelPtr();
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
+	{
+		if ( !pAttachmentNameSubstring ) return 0;
+		const int count = g_pClientMdl44ModelInfo->FindMatchingAttachments( GetModel(), pAttachmentNameSubstring, NULL, 0 );
+		if ( count <= 0 ) return 0;
+		CUtlVector<int> matches; matches.SetCount( count );
+		const int available = g_pClientMdl44ModelInfo->FindMatchingAttachments( GetModel(), pAttachmentNameSubstring, matches.Base(), count );
+		if ( available <= 0 || available > count ) return 0;
+		return matches[RandomInt( 0, available-1 )] + 1;
+	}
 	if ( !hdr )
 	{
 		return -1;

@@ -346,9 +346,12 @@ public:
         return cached && cached->virtualModel.AnimationSummary(count,singleFrame);
     }
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
+    virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
+static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
 
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
@@ -798,17 +801,19 @@ bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int att
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); if (!cached || !name) return -1;
-    for(int i=0;i<cached->nativeModel->Header()->numlocalattachments;++i)
+    StudioModelData data; if (!name || !modelloader->GetStudioModelData(model,data)) return -1;
+    for(int i=0;i<data.header->numlocalattachments;++i)
     {
-        size_t at; Mdl44GroupSource *src;
-        if (!Mdl44AttachmentRecord(cached,i,at,src)) return -1;
-        std::string candidate;
-        if (Mdl44Sequence::RelativeString(src->Data(),static_cast<size_t>(cached->nativeModel->Header()->length),at,
-                                         Mdl44Skeleton::ReadI32(src->Data(),at),candidate) &&
-            Mdl44Sequence::EqualName(candidate,name)) return i;
+        const char *candidate;
+        if (Studio44::AttachmentName(data.bytes,data.length,*data.header,i,candidate) && !Q_stricmp(candidate,name)) return i;
     }
     return -1;
+}
+int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const
+{
+    StudioModelData data;
+    return modelloader->GetStudioModelData(model,data) ?
+        Studio44::MatchingAttachments(data.bytes,data.length,*data.header,substring,out,capacity) : 0;
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose);
