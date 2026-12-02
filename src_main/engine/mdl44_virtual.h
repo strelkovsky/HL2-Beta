@@ -8,6 +8,25 @@
 namespace Mdl44Virtual
 {
     struct Entry { size_t group, index; };
+    struct Attachment { std::string name; int bone; float local[12]; bool valid; };
+    inline bool ReadAttachments(const unsigned char *bytes, size_t size, std::vector<Attachment> &out)
+    {
+        Studio44::studiohdr_t header;
+        if (!Studio44::ReadHeader(bytes,size,sizeof(header),header) || !Studio44::AttachmentTableValid(header)) return false;
+        std::vector<Attachment> result;
+        for (int i=0;i<header.numlocalattachments;++i)
+        {
+            Attachment item={}; const char *name=NULL;
+            const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(i)*92;
+            std::memcpy(&item.bone,bytes+at+8,sizeof(item.bone));
+            item.valid=item.bone>=0 && item.bone<header.numbones &&
+                Studio44::AttachmentName(bytes,size,header,i,name) &&
+                Studio44::AttachmentLocalTransform(bytes,size,header,i,item.local);
+            if (item.valid) item.name=name;
+            result.push_back(item);
+        }
+        out.swap(result); return true;
+    }
     struct SequenceInfo { int flags; float duration; bool hasDuration; };
     struct Group
     {
@@ -16,6 +35,7 @@ namespace Mdl44Virtual
         Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
+        std::vector<Attachment> attachments;
         std::vector<int> masterPose, masterNode;
         std::vector<size_t> masterSequence, masterAnimation;
     };
@@ -24,7 +44,8 @@ namespace Mdl44Virtual
     public:
         bool Append(const char *name, const Mdl44Skeleton::Skeleton &skeleton,
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
-                    const std::vector<Mdl44Blend::PoseParameter> *poses = NULL)
+                    const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
+                    const std::vector<Attachment> *attachments = NULL)
         {
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
@@ -39,6 +60,7 @@ namespace Mdl44Virtual
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }
             Group group; group.name=name; group.skeleton=skeleton; group.animations=animations; group.sequences=sequences;
+            if (attachments) group.attachments=*attachments;
             const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;
             if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
             group.boneMap.assign(master.bones.size(),-1);
@@ -68,6 +90,20 @@ namespace Mdl44Virtual
             const size_t groupIndex=m_groups.size(), oldSeq=m_sequences.size(), oldAnim=m_animations.size();
             m_groups.push_back(group);
             Group &added=m_groups.back();
+            // SE2007 compares names against attachments from earlier groups only.
+            const size_t oldAttachments=m_attachments.size();
+            for (size_t i=0;i<added.attachments.size();++i)
+            {
+                const Attachment &candidate=added.attachments[i];
+                if (!candidate.valid || candidate.bone<0 || static_cast<size_t>(candidate.bone)>=added.masterBone.size() || added.masterBone[candidate.bone]<0) continue;
+                size_t j=0;
+                for (;j<oldAttachments;++j)
+                {
+                    const Entry &previous=m_attachments[j];
+                    if (Mdl44Sequence::EqualName(candidate.name,m_groups[previous.group].attachments[previous.index].name)) break;
+                }
+                if (j==oldAttachments) { Entry entry={groupIndex,i}; m_attachments.push_back(entry); }
+            }
             // As in SE2007, duplicates are looked up among previously added groups.
             for(size_t i=0;i<sequences.sequences.size();++i)
             {
@@ -109,6 +145,18 @@ namespace Mdl44Virtual
         const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
         const std::vector<Entry> &Animations() const { return m_animations; }
+        const std::vector<Entry> &Attachments() const { return m_attachments; }
+        bool GetAttachment(size_t index, const Attachment *&attachment, int &masterBone) const
+        {
+            if (index>=m_attachments.size()) return false;
+            const Entry &entry=m_attachments[index];
+            if (entry.group>=m_groups.size()) return false;
+            const Group &group=m_groups[entry.group];
+            if (entry.index>=group.attachments.size()) return false;
+            const Attachment &item=group.attachments[entry.index];
+            if (!item.valid || item.bone<0 || static_cast<size_t>(item.bone)>=group.masterBone.size() || group.masterBone[item.bone]<0) return false;
+            attachment=&item; masterBone=group.masterBone[item.bone]; return true;
+        }
         // A sole one-frame clip is static even when it comes from an included group.
         bool AnimationSummary(int &count, bool &singleFrame) const
         {
@@ -209,7 +257,7 @@ namespace Mdl44Virtual
         std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
         std::vector<std::string> m_nodes;
         std::vector<Group> m_groups;
-        std::vector<Entry> m_sequences, m_animations;
+        std::vector<Entry> m_sequences, m_animations, m_attachments;
     };
 }
 #endif

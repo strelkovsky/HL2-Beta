@@ -271,7 +271,7 @@ bool C_BaseAnimating::OnNewModel()
 			nativeHeader.numbones < 0 || nativeHeader.numbones > MAXSTUDIOBONES ||
 			nativeHeader.numbonecontrollers < 0 || !Studio44::AttachmentTableValid( nativeHeader ) ) return false;
 		boneCount = nativeHeader.numbones;
-		attachmentCount = nativeHeader.numlocalattachments;
+		attachmentCount = g_pClientMdl44ModelInfo->AttachmentCount( GetModel() );
 		boneControllerCount = min( nativeHeader.numbonecontrollers, ARRAYSIZE( m_flEncodedController ) );
 		for ( int i=0; i<boneControllerCount; ++i )
 		{

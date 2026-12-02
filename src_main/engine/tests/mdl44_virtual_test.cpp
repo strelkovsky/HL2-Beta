@@ -140,9 +140,40 @@ int main(int argc,char **argv)
         const bool se=Mdl44Sequence::Parse(bytes.data(),bytes.size(),seqs);
         if(!sk || !an || !se)
         { std::fprintf(stderr,"could not parse %s: skeleton=%d anim=%d sequences=%d\n",argv[i],sk,an,se); return 1; }
-        assert(model.Append(argv[i],skeleton,anims,seqs));
+        std::vector<Mdl44Virtual::Attachment> attachments;
+        assert(Mdl44Virtual::ReadAttachments(bytes.data(),bytes.size(),attachments));
+        assert(model.Append(argv[i],skeleton,anims,seqs,NULL,&attachments));
     }
     assert(model.Groups().size()==4);
+    // SE2007: remap bones by name, skip unmapped bones, and deduplicate only
+    // against prior groups (not attachments within the same group).
+    {
+        Mdl44Skeleton::Skeleton root,child;
+        Mdl44Skeleton::Bone bone={}; bone.name="root"; root.bones.push_back(bone);
+        bone.name="head"; root.bones.push_back(bone);
+        bone.name="HEAD"; child.bones.push_back(bone);
+        bone.name="missing"; child.bones.push_back(bone);
+        bone.name="root"; child.bones.push_back(bone);
+        Mdl44Virtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
+        eyes.name="eyes";eyes.bone=1;eyes.valid=true;eyes.local[3]=3;
+        same.name="same";same.bone=0;same.valid=true;
+        duplicate=same;
+        childEyes.name="EYES";childEyes.bone=0;childEyes.valid=true;
+        socket.name="child_socket";socket.bone=0;socket.valid=true;socket.local[7]=7;
+        lost.name="lost";lost.bone=1;lost.valid=true;
+        other.name="other";other.bone=2;other.valid=true;
+        std::vector<Mdl44Virtual::Attachment> rootAttachments={eyes,same,duplicate};
+        std::vector<Mdl44Virtual::Attachment> childAttachments={childEyes,socket,lost,other};
+        Mdl44Virtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
+        assert(combined.Append("root",root,anims,seqs,NULL,&rootAttachments));
+        assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
+        assert(combined.Attachments().size()==5);
+        const Mdl44Virtual::Attachment *attachment=NULL;int mapped=-1;
+        assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1 && attachment->local[3]==3);
+        assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1 && attachment->local[7]==7);
+        assert(combined.GetAttachment(4,attachment,mapped) && attachment->name=="other" && mapped==0);
+        assert(!combined.GetAttachment(5,attachment,mapped));
+    }
     const Mdl44Virtual::Entry *idle=model.FindSequence("idle_subtle");
     const Mdl44Virtual::Entry *head=model.FindSequence("HG_headback");
     const Mdl44Virtual::Entry *lean=model.FindSequence("P_leanback");

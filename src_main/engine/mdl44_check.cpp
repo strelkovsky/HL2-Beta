@@ -65,14 +65,15 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
     std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
+    std::vector<Mdl44Virtual::Attachment> attachments;
     if(!rootBytes && !ReadModelFile44(name,bytes))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     const unsigned char *data = rootBytes ? rootBytes : bytes.data();
     const size_t size = rootBytes ? rootSize : bytes.size();
     if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
        !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
-       !Mdl44Blend::ParseParameters(data,size,poseParameters) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters))
+       !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
+       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
@@ -347,11 +348,14 @@ public:
     }
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
+    virtual int AttachmentCount(const model_t *model) const
+    { Mdl44CachedModel *cached=FindCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
+static InterfaceReg s_LegacyMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_LEGACY_VERSION);
 
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
@@ -774,46 +778,49 @@ static bool Mdl44SequenceDistanceCycle(Mdl44CachedModel *cached,int sequence,con
     return source && Mdl44Movement::SequenceDistanceCycle(source->Data(),source->Size(),*group,*seq,grid,pose,count,distance,cycle);
 }
 
-// Local attachment records follow the 92-byte SE2007 mstudioattachment_t layout.
-static bool Mdl44AttachmentRecord(Mdl44CachedModel *cached, int index, size_t &offset, Mdl44GroupSource *&source)
+// Attachment indices refer to the merged virtual model. The local matrix is
+// retained from its source group; its bone is remapped to the root skeleton.
+static bool Mdl44VirtualAttachment(Mdl44CachedModel *cached, int index,
+                                   const Mdl44Virtual::Attachment *&attachment, int &bone)
 {
-    if (!cached || index < 0 || index >= cached->nativeModel->Header()->numlocalattachments || cached->nativeModel->Header()->localattachmentindex < 0) return false;
-    source=Mdl44GetGroupSource(cached,0); if (!source) return false;
-    const size_t length=static_cast<size_t>(cached->nativeModel->Header()->length), start=static_cast<size_t>(cached->nativeModel->Header()->localattachmentindex);
-    if (length>source->Size() || start>length || static_cast<size_t>(cached->nativeModel->Header()->numlocalattachments)>(length-start)/92) return false;
-    offset=start+static_cast<size_t>(index)*92;
-    return true;
+    return cached && index>=0 && cached->virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone);
 }
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
-    StudioModelData data;
-    return modelloader->GetStudioModelData(model,data) &&
-        Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,attachment,output);
+    const Mdl44Virtual::Attachment *record; int bone;
+    if (!output || !Mdl44VirtualAttachment(FindCached44(model),attachment,record,bone)) return false;
+    std::memcpy(output,record->local,sizeof(record->local)); return true;
 }
 bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); Mdl44GroupSource *source; size_t at;
-    if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44AttachmentRecord(cached,attachment,at,source)) return false;
-    const int inputBone=Mdl44Skeleton::ReadI32(source->Data(),at+8);
-    Mdl44Binding::Matrix local;
-    return AttachmentLocalTransform(model,attachment,&local.m[0][0]) &&
-        Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,inputBone,bone,local,position);
+    Mdl44CachedModel *cached=FindCached44(model); const Mdl44Virtual::Attachment *record; int masterBone;
+    if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
+    Mdl44Binding::Matrix local; std::memcpy(local.m,record->local,sizeof(local.m));
+    return Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,masterBone,bone,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
-    StudioModelData data; if (!name || !modelloader->GetStudioModelData(model,data)) return -1;
-    for(int i=0;i<data.header->numlocalattachments;++i)
+    Mdl44CachedModel *cached=FindCached44(model); if (!cached || !name) return -1;
+    for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
     {
-        const char *candidate;
-        if (Studio44::AttachmentName(data.bytes,data.length,*data.header,i,candidate) && !Q_stricmp(candidate,name)) return i;
+        const Mdl44Virtual::Attachment *record; int bone;
+        if (cached->virtualModel.GetAttachment(i,record,bone) && !Q_stricmp(record->name.c_str(),name)) return static_cast<int>(i);
     }
     return -1;
 }
 int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const
 {
-    StudioModelData data;
-    return modelloader->GetStudioModelData(model,data) ?
-        Studio44::MatchingAttachments(data.bytes,data.length,*data.header,substring,out,capacity) : 0;
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || !substring || (capacity && !out)) return 0;
+    int count=0;
+    for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
+    {
+        const Mdl44Virtual::Attachment *record; int bone;
+        if (!cached->virtualModel.GetAttachment(i,record,bone) || !std::strstr(record->name.c_str(),substring)) continue;
+        if (static_cast<unsigned int>(count)<capacity) out[count]=static_cast<int>(i);
+        ++count;
+    }
+    return count;
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose);
@@ -894,9 +901,8 @@ bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequen
 
 bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); size_t at; Mdl44GroupSource *src;
-    if (!output || !Mdl44AttachmentRecord(cached,attachment,at,src)) return false;
-    int bone=Mdl44Skeleton::ReadI32(src->Data(),at+8);
+    Mdl44CachedModel *cached=FindCached44(model); const Mdl44Virtual::Attachment *record; int bone;
+    if (!output || !Mdl44VirtualAttachment(cached,attachment,record,bone)) return false;
     Mdl44Binding::Matrix world;
     if (!BoneTransform(model,bone,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,&world.m[0][0])) return false;
     Mdl44Binding::Matrix local;
@@ -937,13 +943,13 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
             const float *eyeTarget=viewTarget;
             if(viewTarget && (viewTarget[0]!=0 || viewTarget[1]!=0 || viewTarget[2]!=0))
             {
-                const int attachment=s_Mdl44ModelInfo.FindAttachment(identity,"eyes"); size_t at; Mdl44GroupSource *source;
-                if(Mdl44AttachmentRecord(cached,attachment,at,source))
+                const int attachment=s_Mdl44ModelInfo.FindAttachment(identity,"eyes");
+                const Mdl44Virtual::Attachment *record; int bone;
+                if(Mdl44VirtualAttachment(cached,attachment,record,bone))
                 {
-                    const int bone=Mdl44Skeleton::ReadI32(source->Data(),at+8);
                     if(bone>=0 && static_cast<size_t>(bone)<animatedBones.size())
                     {
-                        Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,source->Data()+at+12,sizeof(attachmentLocal.m));
+                        Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,record->local,sizeof(attachmentLocal.m));
                         const Mdl44Binding::Matrix world=Mdl44Binding::Multiply(Mdl44Binding::Multiply(modelToWorld,animatedBones[bone]),attachmentLocal);
                         matrix3x4_t attachmentWorld; std::memcpy(&attachmentWorld[0][0],world.m,sizeof(world.m));
                         Vector local; VectorITransform(Vector(viewTarget[0],viewTarget[1],viewTarget[2]),attachmentWorld,local);
