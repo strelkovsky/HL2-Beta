@@ -15,6 +15,7 @@
 #include "studio.h"
 #include "studio_vertex_view.h"
 #include "studio_material_view.h"
+#include "studio_mesh_upload.h"
 #include "optimize.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialvar.h"
@@ -235,100 +236,16 @@ void CStudioRender::LoadMaterials( studiohdr_t *phdr, OptimizedModel::FileHeader
 //-----------------------------------------------------------------------------
 // Adds a vertex to the meshbuilder...
 //-----------------------------------------------------------------------------
-bool CStudioRender::R_AddVertexToMesh( CMeshBuilder& meshBuilder, 
-	OptimizedModel::Vertex_t* pVertex, const StudioVertexView::Mesh& mesh, bool hwSkin )
+bool CStudioRender::R_AddVertexToMesh( CMeshBuilder& meshBuilder,
+    OptimizedModel::Vertex_t* pVertex, const StudioVertexView::Mesh& mesh, bool hwSkin )
 {
-	bool ok = true;
-	int idx = pVertex->origMeshVertID;
-
-	StudioVertexView::Vertex vert;
-	const float *tangent = mesh.Tangent( idx );
-	if ( !tangent || !mesh.Read( idx, vert ) )
-		return false;
-
-	meshBuilder.Position3fv( vert.position );
-	meshBuilder.Normal3fv( vert.normal );
-	meshBuilder.TexCoord2fv( 0, vert.texcoord );
-
-#ifdef _DEBUG
-//	float w = pMesh->TangentS( idx )->w;
-//	Assert( w == 1.0f || w == -1.0f );
-#endif
-	// send down tangent S as a 4D userdata vect.
-	meshBuilder.UserData( tangent );
-
-	// Just in case we get hooked to a material that wants per-vertex color
-	meshBuilder.Color4ub( 255, 255, 255, 255 );
-
-	if (hwSkin)
-	{
-		// sum up weights..
-		int i;
-
-		// We have to do this because since we're potentially dropping bones
-		// to get them to fit in hardware, we'll need to renormalize based on
-		// the actual total.
-
-		// NOTE: We use pVertex->numbones because that's the number of bones actually influencing this
-		// vertex. Note that pVertex->numBones is not necessary the *desired* # of bones influencing this
-		// vertex; we could have collapsed some of those bones out. pBoneWeight->numbones stures the desired #
-		float totalWeight = 0;
-		for (i = 0; i < pVertex->numBones; ++i)
-		{
-			totalWeight += vert.weights[pVertex->boneWeightIndex[i]];
-		}
-
-		// The only way we should not add up to 1 is if there's more than 3 *desired* bones
-		// and more than 1 *actual* bone (we can have 0	vertex bones in the case of static props
-		if ( (pVertex->numBones > 0) && (vert.boneCount <= 3) && fabs(totalWeight - 1.0f) > 1e-5 )
-		{
-			ok = false;
-			totalWeight = 1.0f;
-		}
-
-		// Fix up the static prop case
-		if ( totalWeight == 0.0f )
-		{
-			totalWeight = 1.0f;
-		}
-
-		float invTotalWeight = 1.0f / totalWeight;
-
-		// It is essential to iterate over all actual bones so that the bone indices
-		// are set correctly, even though the last bone weight is computed in a shader program
-		for (i = 0; i < pVertex->numBones; ++i)
-		{
-			if (pVertex->boneID[i] == -1)
-			{
-				meshBuilder.BoneWeight( i, 0.0f );
-				meshBuilder.BoneMatrix( i, BONE_MATRIX_INDEX_INVALID );
-			}
-			else
-			{
-				float weight = vert.weights[pVertex->boneWeightIndex[i]];
-				meshBuilder.BoneWeight( i, weight * invTotalWeight );
-				meshBuilder.BoneMatrix( i, pVertex->boneID[i] );
-			}
-		}
-		for( ; i < MAX_NUM_BONE_INDICES; i++ )
-		{
-			meshBuilder.BoneWeight( i, 0.0f );
-			meshBuilder.BoneMatrix( i, BONE_MATRIX_INDEX_INVALID );
-		}
-	}
-	else
-	{
-		for (int i = 0; i < MAX_NUM_BONE_INDICES/*meshBuilder.NumBoneWeights()*/; ++i)
-		{
-			meshBuilder.BoneWeight( i, (i == 0) ? 1.0f : 0.0f );
-			meshBuilder.BoneMatrix( i, BONE_MATRIX_INDEX_INVALID );
-		}
-	}
-
-	meshBuilder.AdvanceVertex();
-	return ok;
+    const int idx = pVertex->origMeshVertID;
+    StudioVertexView::Vertex vertex;
+    const float *tangent = mesh.Tangent( idx );
+    if ( !tangent || !mesh.Read( idx, vertex ) ) return false;
+    return StudioMeshUpload::Write( meshBuilder, vertex, tangent, pVertex->boneWeightIndex,
+        pVertex->boneID, pVertex->numBones, hwSkin, true );
 }
-
 
 //-----------------------------------------------------------------------------
 // Builds the group

@@ -1,5 +1,6 @@
 #include "istudiorender44.h"
 #include "studio44_transform.h"
+#include "studio_mesh_upload.h"
 #include "interface.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
@@ -51,8 +52,13 @@ namespace
                     for ( unsigned int j=0; j<v.vertex.boneCount; ++j )
                         if ( v.vertex.bones[j] < 0 || v.vertex.bones[j] >= 128 || !std::isfinite(v.vertex.weights[j]) || v.vertex.weights[j] < 0.0f ) return NULL;
                 }
-                else for ( unsigned int j = 0; j < v.boneCount; ++j )
-                    if ( v.weightIndex[j] >= v.vertex.boneCount || v.boneId[j] < -1 || v.boneId[j] >= NUM_MODEL_TRANSFORMS ) return NULL;
+                else
+                {
+                    for ( unsigned int j = 0; j < v.boneCount; ++j )
+                        if ( v.weightIndex[j] >= v.vertex.boneCount || v.boneId[j] < -1 || v.boneId[j] >= NUM_MODEL_TRANSFORMS ) return NULL;
+                    StudioMeshWeights::Result weights;
+                    if ( !StudioMeshWeights::Prepare(v.vertex,v.weightIndex,v.boneId,v.boneCount,true,false,weights) ) return NULL;
+                }
             }
             for ( unsigned int i = 0; i < indexCount; ++i )
                 if ( !source.Index( i, indices[i] ) || indices[i] >= vertexCount ) return NULL;
@@ -93,34 +99,14 @@ namespace
             for ( unsigned int i = 0; i < vertexCount; ++i )
             {
                 const Studio44UploadVertex &v = vertices[i];
-                builder.Position3fv( v.vertex.position );
-                builder.Normal3fv( v.vertex.normal );
-                builder.TexCoord2fv( 0, v.vertex.texcoord );
-                builder.UserData( v.tangent );
-                builder.Color4ub( 255, 255, 255, 255 );
-                float total = 0.0f;
-                for ( unsigned int j = 0; j < v.boneCount; ++j ) total += v.vertex.weights[v.weightIndex[j]];
-                if ( total == 0.0f ) total = 1.0f;
-                unsigned int j = 0;
-                for ( ; j < v.boneCount; ++j )
+                if ( !StudioMeshUpload::Write( builder, v.vertex, v.tangent, v.weightIndex,
+                        v.boneId, v.boneCount, true, false ) )
                 {
-                    if ( v.boneId[j] == -1 )
-                    {
-                        builder.BoneWeight( j, 0.0f );
-                        builder.BoneMatrix( j, BONE_MATRIX_INDEX_INVALID );
-                    }
-                    else
-                    {
-                        builder.BoneWeight( j, v.vertex.weights[v.weightIndex[j]] / total );
-                        builder.BoneMatrix( j, v.boneId[j] );
-                    }
+                    builder.End();
+                    materials->DestroyStaticMesh( mesh );
+                    delete result;
+                    return NULL;
                 }
-                for ( ; j < 4; ++j )
-                {
-                    builder.BoneWeight( j, 0.0f );
-                    builder.BoneMatrix( j, BONE_MATRIX_INDEX_INVALID );
-                }
-                builder.AdvanceVertex();
             }
             for ( unsigned int i = 0; i < indexCount; ++i )
             {
