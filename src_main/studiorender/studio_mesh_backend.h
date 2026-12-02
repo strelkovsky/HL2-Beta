@@ -1,0 +1,12 @@
+#ifndef STUDIO_MESH_BACKEND_H
+#define STUDIO_MESH_BACKEND_H
+class IMaterialSystem;
+class IMaterial;
+#include "studio_mesh_source.h"
+
+void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software );
+void StudioMeshBackendDestroy( void *handle );
+bool StudioMeshBackendDraw( void *handle, IMaterial *material, const float *transform, float alpha );
+bool StudioMeshBackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
+    const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount );
+#endif

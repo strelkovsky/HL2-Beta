@@ -34,9 +34,4 @@ public:
     virtual bool BoneState( unsigned int strip, unsigned int i, int32_t &hardware, int32_t &bone ) const = 0;
 };
 
-// Source-compatible aliases for VStudioRender44_007 and VStudioRender013.
-typedef StudioMeshVertex Studio44UploadVertex;
-typedef StudioMeshVertexDelta Studio44VertexDelta;
-typedef StudioMeshStrip Studio44Strip;
-typedef IStudioMeshSource IStudio44MeshSource;
 #endif

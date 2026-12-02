@@ -81,7 +81,7 @@
     <ClCompile Include="..\Public\Mathlib.cpp" />
     <ClCompile Include="..\public\tier0\memoverride.cpp" />
     <ClCompile Include=".\r_studio.cpp" />
-    <ClCompile Include=".\studiorender44.cpp" />
+    <ClCompile Include=".\studio_mesh_backend.cpp" />
     <ClCompile Include=".\r_studiodecal.cpp" />
     <ClCompile Include=".\r_studiodraw.cpp" />
     <ClCompile Include=".\r_studioflex.cpp" />
@@ -100,7 +100,6 @@
     <ClInclude Include="..\Public\ImageLoader.h" />
     <ClInclude Include="..\Public\interface.h" />
     <ClInclude Include="..\Public\IStudioRender.h" />
-    <ClInclude Include="..\Public\istudiorender44.h" />
     <ClInclude Include="..\Public\studio_mesh_source.h" />
     <ClInclude Include="..\Public\MATHLIB.H" />
     <ClInclude Include="..\Public\measure_section.h" />
@@ -111,7 +110,7 @@
     <ClInclude Include="..\Public\studio.h" />
     <ClInclude Include="..\Public\studio_vertex_view.h" />
     <ClInclude Include=".\studio44_transform.h" />
-    <ClInclude Include=".\studio44_backend.h" />
+    <ClInclude Include=".\studio_mesh_backend.h" />
     <ClInclude Include=".\studio_mesh_upload.h" />
     <ClInclude Include=".\studio_mesh_build.h" />
     <ClInclude Include=".\studio_mesh_weights.h" />

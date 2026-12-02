@@ -1,11 +1,9 @@
 #include <vector>
 #include <cmath>
-#include "istudiorender44.h"
 #include "studio44_transform.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_build.h"
-#include "studio44_backend.h"
-#include "interface.h"
+#include "studio_mesh_backend.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imesh.h"
@@ -236,38 +234,19 @@ namespace
     };
 }
 
-// Legacy interface is only an adapter; the main renderer and old clients
-// call the same stateless implementation and share the same mesh handles.
-class CStudioRender44Compat : public IStudioRender44
-{
-public:
-    virtual void *CreateMesh( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source )
-    { return Studio44BackendCreate( materials, material, source, false ); }
-    virtual void *CreateSoftwareMesh( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source )
-    { return Studio44BackendCreate( materials, material, source, true ); }
-    virtual void DestroyMesh( void *handle ) { Studio44BackendDestroy( handle ); }
-    virtual bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha )
-    { return Studio44BackendDraw( handle, material, transform, alpha ); }
-    virtual bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
-        const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
-    { return Studio44BackendDrawSkinned( handle, material, transform, bones, boneCount, alpha, deltas, deltaCount ); }
-};
-EXPOSE_SINGLE_INTERFACE( CStudioRender44Compat, IStudioRender44, STUDIO_RENDER_44_INTERFACE_VERSION );
-
-// The main renderer owns the material-system connection. Keep the old 44
-// interface exported for existing binaries while new callers use IStudioRender.
-void *Studio44BackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software )
+// Mesh operations owned by the shared StudioRender implementation.
+void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software )
 {
     return StudioMeshImplementation::Create( materials, material, source, software );
 }
 
-void Studio44BackendDestroy( void *handle )
+void StudioMeshBackendDestroy( void *handle )
 { StudioMeshImplementation::DestroyMesh( handle ); }
 
-bool Studio44BackendDraw( void *handle, IMaterial *material, const float *transform, float alpha )
+bool StudioMeshBackendDraw( void *handle, IMaterial *material, const float *transform, float alpha )
 { return StudioMeshImplementation::DrawMesh( handle, material, transform, alpha ); }
 
-bool Studio44BackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
+bool StudioMeshBackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
     const float *boneMatrices, unsigned int boneCount, float alpha,
     const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
 { return StudioMeshImplementation::DrawSkinnedMesh( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }

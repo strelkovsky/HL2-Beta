@@ -19,7 +19,7 @@
 #include "tier0/memalloc.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "studio44_backend.h"
+#include "studio_mesh_backend.h"
 #include "tier0/memdbgon.h"
 
 //-----------------------------------------------------------------------------
@@ -963,15 +963,15 @@ void CStudioRender::GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf ) 
 
 
 void *CStudioRender::CreateModelMesh( IMaterial *material, const IStudioMeshSource &source, bool software )
-{ return Studio44BackendCreate( m_pMaterialSystem, material, source, software ); }
+{ return StudioMeshBackendCreate( m_pMaterialSystem, material, source, software ); }
 
 void CStudioRender::DestroyModelMesh( void *handle )
-{ Studio44BackendDestroy( handle ); }
+{ StudioMeshBackendDestroy( handle ); }
 
 bool CStudioRender::DrawModelMesh( void *handle, IMaterial *material, const float *transform, float alpha )
-{ return Studio44BackendDraw( handle, material, transform, alpha ); }
+{ return StudioMeshBackendDraw( handle, material, transform, alpha ); }
 
 bool CStudioRender::DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
     const float *boneMatrices, unsigned int boneCount, float alpha,
     const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
-{ return Studio44BackendDrawSkinned( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
+{ return StudioMeshBackendDrawSkinned( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
