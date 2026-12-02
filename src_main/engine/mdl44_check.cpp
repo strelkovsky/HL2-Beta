@@ -522,14 +522,13 @@ public:
     bool SetBodyParts( const Mdl44::StudioModel &model )
     {
         const Studio44::studiohdr_t *header = model.Header();
-        if ( !header || header->numbodyparts < 0 ) return false;
-        m_bodyParts.clear();
+        if ( !m_handles || !header || header->numbodyparts < 0 ) return false;
+        m_handles->ClearBodyParts();
         for ( int i = 0; i < header->numbodyparts; ++i )
         {
             Studio44::bodypart_t source;
             if ( !model.BodyPart( i, source ) ) return false;
-            BodyPart part = { source.base, static_cast<size_t>(source.modelCount) };
-            m_bodyParts.push_back( part );
+            if ( !m_handles->AddBodyPart( source.base, static_cast<unsigned int>(source.modelCount) ) ) return false;
         }
         return true;
     }
@@ -541,35 +540,16 @@ public:
         return count;
     }
     bool HasSkin( unsigned int skin, int body = 0 ) const
-    {
-        bool found = false;
-        for ( unsigned int i = 0; i < Count(); ++i )
-        {
-            Entry entry;
-            if ( !m_handles->Get(i,entry) ) return false;
-            if ( Selected(entry,body) && entry.lod == 0 )
-            {
-                found = true;
-                if ( !Material( entry, skin ) ) return false;
-            }
-        }
-        return found;
-    }
-    bool HasOpaque( unsigned int skin ) const { return HasPass( skin, false ); }
-    bool HasTranslucent( unsigned int skin ) const { return HasPass( skin, true ); }
+    { return m_handles && m_handles->HasSkin( skin, body ); }
+    bool HasOpaque( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, false ); }
+    bool HasTranslucent( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, true ); }
     bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0 ) const
     {
-        bool drawn = false;
-        for ( unsigned int i = 0; i < Count(); ++i )
-        {
-            Entry entry;
-            if ( !m_handles->Get(i,entry) ) return false;
-            IMaterial *material = Material( entry, skin );
-            if ( Selected(entry,body) && entry.lod == 0 && material &&
-                 ( pass == MDL44_DRAW_ALL || ( pass == MDL44_DRAW_TRANSLUCENT ) == material->IsTranslucent() ) )
-                drawn = m_renderer->DrawModelMesh( entry.handle, material, transform, alpha ) || drawn;
-        }
-        return drawn;
+        if ( !m_handles ) return false;
+        StudioMeshDrawPass renderPass = STUDIO_MESH_ALL;
+        if ( pass == MDL44_DRAW_OPAQUE ) renderPass = STUDIO_MESH_OPAQUE;
+        else if ( pass == MDL44_DRAW_TRANSLUCENT ) renderPass = STUDIO_MESH_TRANSLUCENT;
+        return m_handles->Draw( transform, skin, alpha, renderPass, body );
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
@@ -578,10 +558,8 @@ public:
         bool drawn = false;
         for ( unsigned int i=0; i<Count(); ++i )
         {
-            Entry entry;
-            if ( !m_handles->Get(i,entry) ) return false;
-            IMaterial *material=Material(entry,skin);
-            if ( Selected(entry,body) && entry.lod == 0 && material )
+            Entry entry; IMaterial *material=NULL;
+            if ( m_handles->Select(i,body,skin,0,entry,material) )
             {
                 if (flexData && eyes) for(size_t j=0;j<flexData->eyeMeshes.size();++j)
                 {
@@ -629,30 +607,6 @@ private:
     Studio44MeshOwner &operator=( const Studio44MeshOwner & );
     IStudioRender *m_renderer;
     typedef StudioMeshGroupInfo Entry;
-    struct BodyPart { int base; size_t modelCount; };
-    bool Selected(const Entry &entry, int body) const
-    {
-        if (body<0 || entry.body>=m_bodyParts.size()) return false;
-        const BodyPart &part=m_bodyParts[entry.body];
-        return part.base>0 && part.modelCount && entry.model==static_cast<size_t>(Studio44::BodyGroupValue(body,static_cast<int>(part.modelCount),part.base));
-    }
-    std::vector<BodyPart> m_bodyParts;
-    static IMaterial *Material( const Entry &entry, unsigned int skin )
-    {
-        if ( !entry.materials || !entry.materialCount ) return NULL;
-        return entry.materials[skin < entry.materialCount ? skin : 0];
-    }
-    bool HasPass( unsigned int skin, bool translucent ) const
-    {
-        for ( unsigned int i = 0; i < Count(); ++i )
-        {
-            Entry entry;
-            if ( !m_handles->Get(i,entry) ) return false;
-            IMaterial *material = Material( entry, skin );
-            if ( entry.model == 0 && entry.lod == 0 && material && material->IsTranslucent() == translucent ) return true;
-        }
-        return false;
-    }
     IStudioMeshCollection *m_handles;
 };
 

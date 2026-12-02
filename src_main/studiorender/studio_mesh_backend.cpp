@@ -2,6 +2,7 @@
 #include <cmath>
 #include "studio44_transform.h"
 #include "studio_mesh_upload.h"
+#include "studio_mesh_selection.h"
 #include "studio_mesh_build.h"
 #include "studio_mesh_backend.h"
 #include "materialsystem/imaterialsystem.h"
@@ -274,7 +275,62 @@ public:
         out.materialCount=static_cast<unsigned int>(entry.materials.size()); out.software=entry.software;
         return true;
     }
+    virtual void ClearBodyParts() { m_bodyParts.clear(); }
+    virtual bool AddBodyPart( int base, unsigned int modelCount )
+    {
+        if ( base <= 0 || !modelCount ) return false;
+        BodyPart part = { base, modelCount }; m_bodyParts.push_back(part); return true;
+    }
+    virtual bool Select( unsigned int index, int body, unsigned int skin, unsigned int lod,
+                         StudioMeshGroupInfo &out, IMaterial *&material ) const
+    {
+        if ( index >= m_entries.size() ) return false;
+        const Entry &entry=m_entries[index];
+        if ( entry.lod != lod || entry.body >= m_bodyParts.size() ) return false;
+        const BodyPart &part=m_bodyParts[entry.body];
+        if ( !StudioMeshSelection::Selected(body,part.base,part.modelCount,entry.model) ) return false;
+        material=StudioMeshSelection::Skin(entry.materials.empty() ? NULL : &entry.materials[0], static_cast<unsigned int>(entry.materials.size()), skin);
+        return material && Get(index,out);
+    }
+    virtual bool HasSkin( unsigned int skin, int body ) const
+    {
+        bool found=false;
+        for (size_t i=0;i<m_entries.size();++i)
+        {
+            const Entry &entry=m_entries[i];
+            if ( entry.lod != 0 || entry.body >= m_bodyParts.size() ) continue;
+            const BodyPart &part=m_bodyParts[entry.body];
+            if ( !StudioMeshSelection::Selected(body,part.base,part.modelCount,entry.model) ) continue;
+            found=true;
+            if ( !StudioMeshSelection::Skin(entry.materials.empty() ? NULL : &entry.materials[0],static_cast<unsigned int>(entry.materials.size()),skin) ) return false;
+        }
+        return found;
+    }
+    virtual bool HasPass( unsigned int skin, bool translucent ) const
+    {
+        for (size_t i=0;i<m_entries.size();++i)
+        {
+            const Entry &entry=m_entries[i];
+            IMaterial *material=StudioMeshSelection::Skin(entry.materials.empty() ? NULL : &entry.materials[0],static_cast<unsigned int>(entry.materials.size()),skin);
+            if ( entry.model == 0 && entry.lod == 0 && material && material->IsTranslucent() == translucent ) return true;
+        }
+        return false;
+    }
+    virtual bool Draw( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body ) const
+    {
+        if ( !transform || pass < STUDIO_MESH_ALL || pass > STUDIO_MESH_TRANSLUCENT ) return false;
+        bool drawn=false;
+        for (unsigned int i=0;i<Count();++i)
+        {
+            StudioMeshGroupInfo entry; IMaterial *material=NULL;
+            if ( !Select(i,body,skin,0,entry,material) ) continue;
+            if ( pass == STUDIO_MESH_ALL || ( pass == STUDIO_MESH_TRANSLUCENT ) == material->IsTranslucent() )
+                drawn=StudioMeshImplementation::DrawMesh(entry.handle,material,transform,alpha) || drawn;
+        }
+        return drawn;
+    }
 private:
+    struct BodyPart { int base; unsigned int modelCount; };
     struct Entry
     {
         void *handle;
@@ -284,6 +340,7 @@ private:
     };
     IMaterialSystem *m_materials;
     std::vector<Entry> m_entries;
+    std::vector<BodyPart> m_bodyParts;
 };
 
 IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials )

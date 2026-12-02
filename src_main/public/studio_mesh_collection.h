@@ -13,6 +13,8 @@ struct StudioMeshGroupInfo
     bool software;
 };
 
+enum StudioMeshDrawPass { STUDIO_MESH_ALL, STUDIO_MESH_OPAQUE, STUDIO_MESH_TRANSLUCENT };
+
 // Views returned by Get remain valid until the next mutation or destruction.
 // Destroy the collection before StudioRender and the material system shut down.
 class IStudioMeshCollection
@@ -24,5 +26,12 @@ public:
     virtual void Clear() = 0;
     virtual unsigned int Count() const = 0;
     virtual bool Get( unsigned int index, StudioMeshGroupInfo &out ) const = 0;
+    virtual void ClearBodyParts() = 0;
+    virtual bool AddBodyPart( int base, unsigned int modelCount ) = 0;
+    virtual bool Select( unsigned int index, int body, unsigned int skin, unsigned int lod,
+                         StudioMeshGroupInfo &out, IMaterial *&material ) const = 0;
+    virtual bool HasSkin( unsigned int skin, int body ) const = 0;
+    virtual bool HasPass( unsigned int skin, bool translucent ) const = 0;
+    virtual bool Draw( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body ) const = 0;
 };
 #endif
