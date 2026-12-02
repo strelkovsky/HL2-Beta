@@ -454,46 +454,6 @@ static bool LoadModelGeometry44( const std::string &name, Mdl44::StudioModel &mo
 static bool LoadStaticModel44( const std::string &name, Mdl44::StaticModel &model, const model_t *identity = NULL )
 { return LoadModelGeometry44( name, model, true, identity ); }
 
-class StudioModelMeshSource : public IStudioMeshSource
-{
-public:
-    StudioModelMeshSource( const StudioVertexView::Mesh &mesh, const Mdl44::GroupView &group )
-        : m_mesh( mesh ), m_group( group ) {}
-    virtual unsigned int VertexCount() const { return static_cast<unsigned int>( m_group.VertexCount() ); }
-    virtual unsigned int IndexCount() const { return static_cast<unsigned int>( m_group.IndexCount() ); }
-    virtual bool Vertex( unsigned int i, StudioMeshVertex &out ) const
-    {
-        Mdl44::OptimizedVertex optimized;
-        if ( !m_group.Vertex( i, optimized ) || !m_mesh.Read( optimized.meshVertex, out.vertex ) ) return false;
-        for ( unsigned int j=0; j<optimized.boneCount; ++j )
-            if ( optimized.weightIndex[j] >= out.vertex.boneCount ) return false;
-        const float *tangent = m_mesh.Tangent( optimized.meshVertex );
-        if ( !tangent ) return false;
-        std::memcpy( out.tangent, tangent, sizeof( out.tangent ) );
-        std::memcpy( out.weightIndex, optimized.weightIndex, sizeof( out.weightIndex ) );
-        std::memcpy( out.boneId, optimized.boneId, sizeof( out.boneId ) );
-        out.boneCount = optimized.boneCount;
-        out.meshVertex = optimized.meshVertex;
-        return true;
-    }
-    virtual bool Index( unsigned int i, uint16_t &out ) const { return m_group.Index( i, out ); }
-    virtual unsigned int StripCount() const { return static_cast<unsigned int>( m_group.StripCount() ); }
-    virtual bool Strip( unsigned int i, StudioMeshStrip &out ) const
-    {
-        Mdl44::Strip s;
-        if ( !m_group.GetStrip( i, s ) ) return false;
-        out.indexCount = s.indexCount; out.indexOffset = s.indexOffset;
-        out.vertexCount = s.vertexCount; out.vertexOffset = s.vertexOffset;
-        out.boneStateCount = s.boneStateCount; out.boneCount = s.boneCount; out.flags = s.flags;
-        return true;
-    }
-    virtual bool BoneState( unsigned int strip, unsigned int i, int32_t &hardware, int32_t &bone ) const
-    { return m_group.BoneState( strip, i, hardware, bone ); }
-private:
-    StudioVertexView::Mesh m_mesh;
-    Mdl44::GroupView m_group;
-};
-
 // Eye projection follows R_StudioEyeballPosition in SE2007. Matrices and
 // view targets are world-space, as expected by the Eyes shader.
 static ConVar r_mdl44_eye_debug("r_mdl44_eye_debug", "0", 0, "Log the MDL 44 eye target and iris projection.");
@@ -727,7 +687,7 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                         if (flexData) for(size_t i=0;i<flexData->meshes.size();++i) if(flexData->meshes[i].body==b && flexData->meshes[i].model==m && flexData->meshes[i].mesh==k) { flexMesh=true; break; }
                         const bool software = !( group.Flags() & 2 ) || flexMesh;
                         if ( software && !allowSoftware ) { ++skipped; continue; }
-                        StudioModelMeshSource source( mesh, group );
+                        Mdl44::MeshSource source( mesh, group );
                         if ( !handles.Add( variants, source, b, m, k, lod, software ) ) return false;
                     }
                 }

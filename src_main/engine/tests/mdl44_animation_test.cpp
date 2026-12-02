@@ -58,7 +58,7 @@ int main(int argc, char **argv)
             ++hardwareGroups; int palette[16]; for(int i=0;i<16;++i) palette[i]=-1;
             for(size_t s=0;s<group.StripCount();++s)
             {
-                Mdl44::Strip strip; assert(group.GetStrip(s,strip));
+                StudioMeshStrip strip; assert(group.GetStrip(s,strip));
                 for(size_t j=0;j<strip.boneStateCount;++j)
                 {
                     int32_t hardware,bone; assert(group.BoneState(s,j,hardware,bone));

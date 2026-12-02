@@ -7,6 +7,7 @@
 #include "vvd4_native.h"
 #include "../public/studio_vertex_view.h"
 #include "../public/studio_material_view.h"
+#include "../public/studio_mesh_source.h"
 
 namespace Mdl44
 {
@@ -15,13 +16,6 @@ namespace Mdl44
         unsigned char weightIndex[3], boneCount;
         uint16_t meshVertex;
         int8_t boneId[3];
-    };
-
-    struct Strip
-    {
-        uint32_t indexCount, indexOffset, vertexCount, vertexOffset, boneStateCount;
-        uint16_t boneCount;
-        unsigned char flags;
     };
 
     struct MaterialReplacement { uint16_t material; std::string name; };
@@ -48,7 +42,7 @@ namespace Mdl44
             if ( !m_data || i >= m_indexCount ) return false;
             std::memcpy( &out, m_data + m_indexStart + i * 2, 2 ); return true;
         }
-        bool GetStrip( size_t i, Strip &out ) const
+        bool GetStrip( size_t i, StudioMeshStrip &out ) const
         {
             if ( !m_data || i >= m_stripCount ) return false;
             const size_t at = m_stripStart + i * 27;
@@ -63,7 +57,7 @@ namespace Mdl44
         }
         bool BoneState( size_t strip, size_t i, int32_t &hardwareId, int32_t &boneId ) const
         {
-            Strip info;
+            StudioMeshStrip info;
             if ( !GetStrip( strip, info ) || i >= info.boneStateCount ) return false;
             const size_t at = m_stripStart + strip * 27;
             const size_t change = at + Vtx7Converter::Read32( m_data, at + 23 ) + i * 8;
@@ -76,6 +70,39 @@ namespace Mdl44
         const unsigned char *m_data;
         size_t m_vertexStart, m_vertexCount, m_indexStart, m_indexCount, m_stripStart, m_stripCount;
         unsigned char m_flags;
+    };
+
+    // Both the mesh vertices and VTX group remain owned by StudioModel.
+    // StudioRender borrows this adapter only while creating a GPU mesh.
+    class MeshSource : public IStudioMeshSource
+    {
+    public:
+        MeshSource(const StudioVertexView::Mesh &mesh, const GroupView &group) : m_mesh(mesh), m_group(group) {}
+        virtual unsigned int VertexCount() const { return static_cast<unsigned int>(m_group.VertexCount()); }
+        virtual unsigned int IndexCount() const { return static_cast<unsigned int>(m_group.IndexCount()); }
+        virtual bool Vertex(unsigned int i, StudioMeshVertex &out) const
+        {
+            OptimizedVertex optimized;
+            if (!m_group.Vertex(i,optimized) || optimized.boneCount>3 || !m_mesh.Read(optimized.meshVertex,out.vertex)) return false;
+            for (unsigned int j=0;j<optimized.boneCount;++j)
+                if (optimized.weightIndex[j]>=out.vertex.boneCount) return false;
+            const float *tangent=m_mesh.Tangent(optimized.meshVertex);
+            if (!tangent) return false;
+            std::memcpy(out.tangent,tangent,sizeof(out.tangent));
+            std::memcpy(out.weightIndex,optimized.weightIndex,sizeof(out.weightIndex));
+            std::memcpy(out.boneId,optimized.boneId,sizeof(out.boneId));
+            out.boneCount=optimized.boneCount;
+            out.meshVertex=optimized.meshVertex;
+            return true;
+        }
+        virtual bool Index(unsigned int i, uint16_t &out) const { return m_group.Index(i,out); }
+        virtual unsigned int StripCount() const { return static_cast<unsigned int>(m_group.StripCount()); }
+        virtual bool Strip(unsigned int i, StudioMeshStrip &out) const { return m_group.GetStrip(i,out); }
+        virtual bool BoneState(unsigned int strip, unsigned int i, int32_t &hardware, int32_t &bone) const
+        { return m_group.BoneState(strip,i,hardware,bone); }
+    private:
+        StudioVertexView::Mesh m_mesh;
+        GroupView m_group;
     };
 
     class StudioModel

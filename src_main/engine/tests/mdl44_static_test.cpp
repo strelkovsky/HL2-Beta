@@ -116,12 +116,42 @@ int main( int argc, char **argv )
                     {
                         Mdl44::GroupView group;
                         if ( !model.Group( b, m, lod, k, g, group ) ) break;
+                        Mdl44::MeshSource source(mesh,group);
+                        assert(source.VertexCount()==group.VertexCount());
+                        assert(source.IndexCount()==group.IndexCount());
+                        assert(source.StripCount()==group.StripCount());
                         for ( size_t i = 0; i < group.VertexCount(); ++i )
                         {
                             Mdl44::OptimizedVertex optimized;
                             StudioVertexView::Vertex vertex;
                             assert( group.Vertex( i, optimized ) );
                             assert( mesh.Read( optimized.meshVertex, vertex ) );
+                            StudioMeshVertex uploaded;
+                            assert(source.Vertex(static_cast<unsigned int>(i),uploaded));
+                            assert(uploaded.meshVertex==optimized.meshVertex && uploaded.boneCount==optimized.boneCount);
+                            assert(std::memcmp(uploaded.vertex.position,vertex.position,sizeof(vertex.position))==0);
+                            assert(std::memcmp(uploaded.weightIndex,optimized.weightIndex,sizeof(optimized.weightIndex))==0);
+                        }
+                        StudioMeshVertex invalidVertex;
+                        assert(!source.Vertex(source.VertexCount(),invalidVertex));
+                        for (unsigned int i=0;i<source.IndexCount();++i)
+                        {
+                            uint16_t expected,actual;
+                            assert(group.Index(i,expected) && source.Index(i,actual) && expected==actual);
+                        }
+                        uint16_t invalidIndex; assert(!source.Index(source.IndexCount(),invalidIndex));
+                        for (unsigned int i=0;i<source.StripCount();++i)
+                        {
+                            StudioMeshStrip expected,actual;
+                            assert(group.GetStrip(i,expected) && source.Strip(i,actual));
+                            assert(expected.indexCount==actual.indexCount && expected.indexOffset==actual.indexOffset &&
+                                   expected.boneStateCount==actual.boneStateCount && expected.flags==actual.flags);
+                            for (unsigned int j=0;j<actual.boneStateCount;++j)
+                            {
+                                int32_t expectedHw,expectedBone,hw,bone;
+                                assert(group.BoneState(i,j,expectedHw,expectedBone));
+                                assert(source.BoneState(i,j,hw,bone) && hw==expectedHw && bone==expectedBone);
+                            }
                         }
                         for ( size_t i = 0; i < group.IndexCount(); ++i )
                         {
@@ -130,7 +160,7 @@ int main( int argc, char **argv )
                         }
                         for ( size_t i = 0; i < group.StripCount(); ++i )
                         {
-                            Mdl44::Strip strip;
+                            StudioMeshStrip strip;
                             assert( group.GetStrip( i, strip ) );
                             assert( strip.indexOffset <= group.IndexCount() && strip.indexCount <= group.IndexCount() - strip.indexOffset );
                             assert( strip.vertexOffset <= group.VertexCount() && strip.vertexCount <= group.VertexCount() - strip.vertexOffset );
