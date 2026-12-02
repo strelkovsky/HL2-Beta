@@ -263,6 +263,68 @@ namespace Studio44
     // Bodypart names are relative to the 16-byte bodypart record.
     struct bodypart_t { int32_t nameOffset, modelCount, base, modelOffset; };
     static_assert(sizeof(bodypart_t)==16,"MDL 44 bodypart layout");
+
+    // Relevant prefix of retail v44 mstudiomodel_t and mstudiomesh_t.
+    // Opaque fields retain their on-disk sizes; runtime pointers are not used.
+    struct model_t
+    {
+        char name[64]; int32_t type; float radius;
+        int32_t meshCount, meshOffset, vertexCount, vertexOffset;
+        uint8_t reserved[60];
+    };
+    struct mesh_t
+    {
+        int32_t material, modelOffset, vertexCount, vertexOffset;
+        uint8_t reserved[100];
+    };
+    static_assert(sizeof(model_t)==148 && offsetof(model_t,meshCount)==72 && offsetof(model_t,vertexCount)==80,"MDL 44 model layout");
+    static_assert(sizeof(mesh_t)==116 && offsetof(mesh_t,vertexCount)==8,"MDL 44 mesh layout");
+
+    inline bool GeometryBodyPart(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                 int index, bodypart_t &out)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numbodyparts<0 || header.bodypartindex<0 || index<0 || index>=header.numbodyparts) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.bodypartindex);
+        if (start>length || static_cast<size_t>(header.numbodyparts)>(length-start)/sizeof(bodypart_t)) return false;
+        const size_t at=start+static_cast<size_t>(index)*sizeof(bodypart_t);
+        bodypart_t part; std::memcpy(&part,bytes+at,sizeof(part));
+        if (part.modelCount<=0 || part.base<=0 || part.modelOffset<0 || static_cast<size_t>(part.modelOffset)>length-at) return false;
+        const size_t models=at+static_cast<size_t>(part.modelOffset);
+        if (static_cast<size_t>(part.modelCount)>(length-models)/sizeof(model_t)) return false;
+        out=part; return true;
+    }
+
+    inline bool GeometryModel(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                              int body, int index, model_t &out)
+    {
+        bodypart_t part;
+        if (!GeometryBodyPart(bytes,size,header,body,part) || index<0 || index>=part.modelCount) return false;
+        const size_t length=static_cast<size_t>(header.length);
+        const size_t at=static_cast<size_t>(header.bodypartindex)+static_cast<size_t>(body)*sizeof(bodypart_t)+
+            static_cast<size_t>(part.modelOffset)+static_cast<size_t>(index)*sizeof(model_t);
+        model_t model; std::memcpy(&model,bytes+at,sizeof(model));
+        if (model.meshCount<0 || model.meshOffset<0 || model.vertexCount<0 || model.vertexOffset<0 ||
+            static_cast<size_t>(model.meshOffset)>length-at) return false;
+        const size_t meshes=at+static_cast<size_t>(model.meshOffset);
+        if (static_cast<size_t>(model.meshCount)>(length-meshes)/sizeof(mesh_t)) return false;
+        out=model; return true;
+    }
+
+    inline bool GeometryMesh(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                             int body, int modelIndex, int index, mesh_t &out)
+    {
+        bodypart_t part; model_t model;
+        if (!GeometryBodyPart(bytes,size,header,body,part) || !GeometryModel(bytes,size,header,body,modelIndex,model) ||
+            index<0 || index>=model.meshCount) return false;
+        const size_t modelAt=static_cast<size_t>(header.bodypartindex)+static_cast<size_t>(body)*sizeof(bodypart_t)+
+            static_cast<size_t>(part.modelOffset)+static_cast<size_t>(modelIndex)*sizeof(model_t);
+        const size_t at=modelAt+static_cast<size_t>(model.meshOffset)+static_cast<size_t>(index)*sizeof(mesh_t);
+        mesh_t mesh; std::memcpy(&mesh,bytes+at,sizeof(mesh));
+        if (mesh.material<0 || mesh.vertexCount<0 || mesh.vertexOffset<0) return false;
+        out=mesh; return true;
+    }
+
     inline bool BodyPart(const unsigned char *bytes, size_t size, const studiohdr_t &header,
                          int index, const char *&name, int &modelCount, int &base)
     {

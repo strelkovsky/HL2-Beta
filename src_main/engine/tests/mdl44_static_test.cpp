@@ -75,6 +75,30 @@ int main( int argc, char **argv )
         const char *name; int count, base;
         assert(Studio44::BodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),name,count,base));
         assert(base==description.bodyParts[i].base && static_cast<size_t>(count)==description.bodyParts[i].models.size());
+        Studio44::bodypart_t part;
+        assert(Studio44::GeometryBodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),part));
+        for (int j=0;j<part.modelCount;++j)
+        {
+            Studio44::model_t sourceModel;
+            assert(Studio44::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel));
+            const Mdl44Static::Model &parsed=description.bodyParts[i].models[static_cast<size_t>(j)];
+            assert(static_cast<size_t>(sourceModel.meshCount)==parsed.meshes.size());
+            assert(static_cast<uint32_t>(sourceModel.vertexCount)==parsed.vertexCount &&
+                   static_cast<uint32_t>(sourceModel.vertexOffset)/48==parsed.vertexOffset);
+            for (int k=0;k<sourceModel.meshCount;++k)
+            {
+                Studio44::mesh_t sourceMesh;
+                assert(Studio44::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,k,sourceMesh));
+                const Mdl44Static::Mesh &mesh=parsed.meshes[static_cast<size_t>(k)];
+                assert(static_cast<uint32_t>(sourceMesh.material)==mesh.material &&
+                       static_cast<uint32_t>(sourceMesh.vertexCount)==mesh.vertexCount &&
+                       static_cast<uint32_t>(sourceMesh.vertexOffset)==mesh.vertexOffset);
+            }
+            Studio44::mesh_t invalidMesh;
+            assert(!Studio44::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel.meshCount,invalidMesh));
+        }
+        Studio44::model_t invalidModel;
+        assert(!Studio44::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),part.modelCount,invalidModel));
         for (int body=0;body<16;++body)
             assert(Studio44::BodyGroupValue(body,count,base)==(body/base)%count);
     }
@@ -90,6 +114,12 @@ int main( int argc, char **argv )
         const int32_t zero=0;
         std::memcpy(bad.data()+header.bodypartindex+8,&zero,sizeof(zero));
         Mdl44Static::Description rejected;
+        assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
+        bad=mdl;
+        const int32_t negative=-1;
+        std::memcpy(bad.data()+header.bodypartindex+offsetof(Studio44::bodypart_t,modelOffset),&negative,sizeof(negative));
+        Studio44::bodypart_t invalidPart;
+        assert(!Studio44::GeometryBodyPart(bad.data(),bad.size(),header,0,invalidPart));
         assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
     }
     if ( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) ) return 6;

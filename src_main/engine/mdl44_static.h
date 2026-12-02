@@ -55,7 +55,7 @@ namespace Mdl44Static
                        Description &output, bool staticOnly = true )
     {
         const size_t headerSize = 240, textureSize = 64, bodySize = 16;
-        const size_t modelSize = 148, meshSize = 116, vertexSize = 48;
+        const size_t vertexSize = 48;
         Studio44::studiohdr_t header;
         if (!Studio44::ReadHeader(p,size,headerSize,header) || (staticOnly && !(header.flags & 16))) return false;
         const uint32_t length=static_cast<uint32_t>(header.length);
@@ -101,27 +101,23 @@ namespace Mdl44Static
             }
         for ( uint32_t i = 0; i < bodies; ++i )
         {
-            const size_t body = bodyStart + static_cast<size_t>( i ) * bodySize;
-            const uint32_t modelCount = Read32( p, body + 4 ); size_t modelStart;
-            if ( !Relative( body, Read32( p, body + 12 ), size, modelStart ) ||
-                 !Span( modelStart, modelCount, modelSize, size ) ) return false;
-            BodyPart part; part.base=static_cast<int32_t>(Read32(p,body+8));
-            if (part.base<=0 || modelCount==0 || modelCount>INT32_MAX) return false;
-            for ( uint32_t j = 0; j < modelCount; ++j )
+            Studio44::bodypart_t sourcePart;
+            if ( !Studio44::GeometryBodyPart( p, size, header, static_cast<int>(i), sourcePart ) ) return false;
+            BodyPart part; part.base=sourcePart.base;
+            for ( int j = 0; j < sourcePart.modelCount; ++j )
             {
-                const size_t model = modelStart + static_cast<size_t>( j ) * modelSize;
-                const uint32_t meshCount = Read32( p, model + 72 ); size_t meshStart;
-                Model item; item.vertexCount = Read32( p, model + 80 );
-                const uint32_t vertexBytes = Read32( p, model + 84 );
+                Studio44::model_t sourceModel;
+                if ( !Studio44::GeometryModel( p, size, header, static_cast<int>(i), j, sourceModel ) ) return false;
+                Model item; item.vertexCount = static_cast<uint32_t>(sourceModel.vertexCount);
+                const uint32_t vertexBytes = static_cast<uint32_t>(sourceModel.vertexOffset);
                 if ( vertexBytes % vertexSize ) return false;
                 item.vertexOffset = vertexBytes / vertexSize;
-                if ( item.vertexOffset > vertexLimit || item.vertexCount > vertexLimit - item.vertexOffset ||
-                     !Relative( model, Read32( p, model + 76 ), size, meshStart ) ||
-                     !Span( meshStart, meshCount, meshSize, size ) ) return false;
-                for ( uint32_t k = 0; k < meshCount; ++k )
+                if ( item.vertexOffset > vertexLimit || item.vertexCount > vertexLimit - item.vertexOffset ) return false;
+                for ( int k = 0; k < sourceModel.meshCount; ++k )
                 {
-                    const size_t mesh = meshStart + static_cast<size_t>( k ) * meshSize;
-                    Mesh m = { Read32( p, mesh ), Read32( p, mesh + 12 ), Read32( p, mesh + 8 ) };
+                    Studio44::mesh_t sourceMesh;
+                    if ( !Studio44::GeometryMesh( p, size, header, static_cast<int>(i), j, k, sourceMesh ) ) return false;
+                    Mesh m = { static_cast<uint32_t>(sourceMesh.material), static_cast<uint32_t>(sourceMesh.vertexOffset), static_cast<uint32_t>(sourceMesh.vertexCount) };
                     if ( m.material >= result.skinRefs || m.vertexOffset > item.vertexCount ||
                          m.vertexCount > item.vertexCount - m.vertexOffset ) return false;
                     item.meshes.push_back( m );
