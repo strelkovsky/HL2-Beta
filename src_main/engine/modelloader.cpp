@@ -2552,9 +2552,14 @@ int Mod_GetMaterialCount( model_t* mod )
 
 	case mod_studio:
 		{
-			// FIXME: This should return the list of all materials
-			// across all LODs if we every decide to implement this
-			Assert(0);
+			CUtlVector<IMaterial*> uniqueMaterials;
+			if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
+				if ( material && uniqueMaterials.Find( material ) < 0 )
+					uniqueMaterials.AddToTail( material );
+				return true;
+			} ) )
+				return uniqueMaterials.Count();
+			Assert(0); // Legacy studio material enumeration is not implemented.
 		}
 		break;
 
@@ -2573,6 +2578,7 @@ int Mod_GetMaterialCount( model_t* mod )
   
 void Mod_GetModelMaterials( model_t* mod, int count, IMaterial** ppMaterial )
 {
+	if ( !mod || count <= 0 || !ppMaterial ) return;
 	switch( mod->type )
 	{
 	case mod_brush:
@@ -2607,9 +2613,15 @@ void Mod_GetModelMaterials( model_t* mod, int count, IMaterial** ppMaterial )
 
 	case mod_studio:
 		{
-			// FIXME: This should return the list of all materials
-			// across all LODs if we every decide to implement this
-			Assert(0);
+			int found = 0;
+			if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
+				if ( !material ) return true;
+				for ( int i = 0; i < found; ++i )
+					if ( ppMaterial[i] == material ) return true;
+				ppMaterial[found++] = material;
+				return found < count;
+			} ) ) return;
+			Assert(0); // Legacy studio material enumeration is not implemented.
 		}
 		break;
 
