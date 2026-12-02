@@ -8,7 +8,7 @@
 namespace Mdl44Virtual
 {
     struct Entry { size_t group, index; };
-    struct Attachment { std::string name; int bone; float local[12]; bool valid; };
+    struct Attachment { std::string name; int flags, bone; float local[12]; bool valid; };
     inline bool ReadAttachments(const unsigned char *bytes, size_t size, std::vector<Attachment> &out)
     {
         Studio44::studiohdr_t header;
@@ -18,6 +18,7 @@ namespace Mdl44Virtual
         {
             Attachment item={}; const char *name=NULL;
             const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(i)*92;
+            std::memcpy(&item.flags,bytes+at+4,sizeof(item.flags));
             std::memcpy(&item.bone,bytes+at+8,sizeof(item.bone));
             item.valid=item.bone>=0 && item.bone<header.numbones &&
                 Studio44::AttachmentName(bytes,size,header,i,name) &&

@@ -6,9 +6,10 @@
 #include "imdl44entitypreview.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo036"
-#define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo035"
-#define MDL44_MODEL_INFO_LEGACY_VERSION "Mdl44ModelInfo034"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo037"
+#define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo036"
+#define MDL44_MODEL_INFO_LEGACY_VERSION "Mdl44ModelInfo035"
+#define MDL44_MODEL_INFO_OLDEST_VERSION "Mdl44ModelInfo034"
 class IMdl44ModelInfo
 {
 public:
@@ -80,5 +81,6 @@ public:
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const = 0;
     // Number of attachments in the merged virtual model.
     virtual int AttachmentCount(const model_t *model) const = 0;
+    virtual int AttachmentFlags(const model_t *model, int attachment) const = 0;
 };
 #endif

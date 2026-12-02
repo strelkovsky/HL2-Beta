@@ -1,5 +1,6 @@
-// mdl44_virtual_test <gman_high.mdl> <male_shared.mdl> <breen_anims.mdl> <gman_gestures.mdl>
+// mdl44_virtual_test <gman_high.mdl> <male_shared.mdl> <breen_anims.mdl> <gman_gestures.mdl> [combine_apc.mdl]
 #include "../mdl44_virtual.h"
+#include "../../public/studio44_attachment.h"
 #include "../studio_model_buffer.h"
 #include "../../game_shared/shareddefs.h"
 #include <cassert>
@@ -11,7 +12,7 @@ static std::vector<unsigned char> Read(const char *p)
 { std::ifstream f(p,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>()); }
 int main(int argc,char **argv)
 {
-    if(argc!=5 && argc!=10) return 2;
+    if(argc!=5 && argc!=6 && argc!=10) return 2;
     Mdl44Virtual::Model model;
     // Header decoding also accepts unaligned buffers and rejects truncation.
     std::vector<unsigned char> first=Read(argv[1]), unaligned(first.size()+1);
@@ -19,6 +20,24 @@ int main(int argc,char **argv)
     Studio44::studiohdr_t header={};
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
+    assert(header.numlocalattachments>0);
+    std::vector<unsigned char> flagged=first;
+    const int32_t attachmentFlags=Studio44::ATTACHMENT_WORLD_ALIGN;
+    std::memcpy(flagged.data()+header.localattachmentindex+4,&attachmentFlags,sizeof(attachmentFlags));
+    std::vector<Mdl44Virtual::Attachment> decodedAttachments;
+    assert(Mdl44Virtual::ReadAttachments(flagged.data(),flagged.size(),decodedAttachments));
+    assert(decodedAttachments[0].valid && decodedAttachments[0].flags==attachmentFlags);
+    if (argc==6)
+    {
+        std::vector<unsigned char> apc=Read(argv[5]);
+        std::vector<Mdl44Virtual::Attachment> apcAttachments;
+        assert(Mdl44Virtual::ReadAttachments(apc.data(),apc.size(),apcAttachments));
+        int aligned=0;
+        for (size_t i=0;i<apcAttachments.size();++i)
+            if (apcAttachments[i].valid && apcAttachments[i].name.find("damage")==0 &&
+                (apcAttachments[i].flags & Studio44::ATTACHMENT_WORLD_ALIGN)) ++aligned;
+        assert(aligned==4);
+    }
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
     const char *surfaceName=NULL;
     assert(Studio44::SurfaceProperty(first.data(),first.size(),header,surfaceName));
@@ -159,7 +178,7 @@ int main(int argc,char **argv)
         same.name="same";same.bone=0;same.valid=true;
         duplicate=same;
         childEyes.name="EYES";childEyes.bone=0;childEyes.valid=true;
-        socket.name="child_socket";socket.bone=0;socket.valid=true;socket.local[7]=7;
+        socket.name="child_socket";socket.bone=0;socket.valid=true;socket.local[7]=7;socket.flags=Studio44::ATTACHMENT_WORLD_ALIGN;
         lost.name="lost";lost.bone=1;lost.valid=true;
         other.name="other";other.bone=2;other.valid=true;
         std::vector<Mdl44Virtual::Attachment> rootAttachments={eyes,same,duplicate};
@@ -171,6 +190,14 @@ int main(int argc,char **argv)
         const Mdl44Virtual::Attachment *attachment=NULL;int mapped=-1;
         assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1 && attachment->local[3]==3);
         assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1 && attachment->local[7]==7);
+        assert(attachment->flags==Studio44::ATTACHMENT_WORLD_ALIGN);
+        float world[12]={0,-1,0,10, 1,0,0,20, 0,0,1,30};
+        Studio44::AlignAttachmentToWorld(0,world);
+        assert(world[1]==-1 && world[4]==1 && world[3]==10 && world[7]==20 && world[11]==30);
+        Studio44::AlignAttachmentToWorld(attachment->flags,world);
+        assert(world[0]==1 && world[1]==0 && world[2]==0 && world[3]==10 &&
+               world[4]==0 && world[5]==1 && world[6]==0 && world[7]==20 &&
+               world[8]==0 && world[9]==0 && world[10]==1 && world[11]==30);
         assert(combined.GetAttachment(4,attachment,mapped) && attachment->name=="other" && mapped==0);
         assert(!combined.GetAttachment(5,attachment,mapped));
     }

@@ -32,6 +32,7 @@
 #include "networkstringtable_clientdll.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
+#include "studio44_attachment.h"
 #include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
@@ -845,6 +846,7 @@ bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 		if ( !g_pClientMdl44ModelInfo->AttachmentTransform( GetModel(), number - 1, gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers), &local[0][0] ) )
 			return false;
 		ConcatTransforms( EntityToWorldTransform(), local, matrix );
+		Studio44::AlignAttachmentToWorld( g_pClientMdl44ModelInfo->AttachmentFlags( GetModel(), number - 1 ), &matrix[0][0] );
 		return true;
 	}
 	if ( number < 1 || number > m_Attachments.Count() )

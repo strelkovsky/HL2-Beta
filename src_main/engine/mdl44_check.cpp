@@ -9,6 +9,7 @@
 #include "studio_mesh_collection.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
+#include "studio44_attachment.h"
 #include "mdl44_modelcache.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
@@ -350,12 +351,14 @@ public:
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
     virtual int AttachmentCount(const model_t *model) const
     { Mdl44CachedModel *cached=FindCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
+    virtual int AttachmentFlags(const model_t *model, int attachment) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
 static InterfaceReg s_LegacyMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_LEGACY_VERSION);
+static InterfaceReg s_OldestMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_OLDEST_VERSION);
 
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
@@ -785,6 +788,11 @@ static bool Mdl44VirtualAttachment(Mdl44CachedModel *cached, int index,
 {
     return cached && index>=0 && cached->virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone);
 }
+int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
+{
+    const Mdl44Virtual::Attachment *record; int bone;
+    return Mdl44VirtualAttachment(FindCached44(model),attachment,record,bone) ? record->flags : 0;
+}
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
     const Mdl44Virtual::Attachment *record; int bone;
@@ -952,6 +960,7 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
                         Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,record->local,sizeof(attachmentLocal.m));
                         const Mdl44Binding::Matrix world=Mdl44Binding::Multiply(Mdl44Binding::Multiply(modelToWorld,animatedBones[bone]),attachmentLocal);
                         matrix3x4_t attachmentWorld; std::memcpy(&attachmentWorld[0][0],world.m,sizeof(world.m));
+                        Studio44::AlignAttachmentToWorld(record->flags,&attachmentWorld[0][0]);
                         Vector local; VectorITransform(Vector(viewTarget[0],viewTarget[1],viewTarget[2]),attachmentWorld,local);
                         if(local.x<6) local.x=6;
                         const float distance=VectorNormalize(local);

@@ -18,6 +18,7 @@
 #include "npcevent.h"
 #include "isaverestore.h"
 #include "imdl44modelinfo.h"
+#include "studio44_attachment.h"
 #include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
@@ -1262,6 +1263,7 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 		const int layerCount = GetStudio44Layers( layers, 8 );
 		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, &local[0][0] ) ) return false;
 		ConcatTransforms( EntityToWorldTransform(), local, attachmentToWorld );
+		Studio44::AlignAttachmentToWorld( g_pServerMdl44ModelInfo->AttachmentFlags( GetModel(), iAttachment - 1 ), &attachmentToWorld[0][0] );
 		return true;
 	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
