@@ -44,7 +44,7 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 #include "tier0/memdbgon.h"
 
 
-static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Experimental G-Man MDL 44 animation preview." );
+static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Draw rigid MDL 44 entity models when the legacy loader substitutes ERROR." );
 
 static const char *Mdl44FallbackOriginalName( C_BaseAnimating *entity )
@@ -1334,8 +1334,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	if ( ( flags & STUDIO_RENDER ) && g_pMdl44EntityPreview )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
-		const bool isGman = name && !Q_stricmp( name, "models/gman_high.mdl" );
-		if ( name && ( isGman ? r_mdl44_gman_preview.GetBool() : r_mdl44_rigid_entities.GetBool() ) )
+		if ( name && r_mdl44_rigid_entities.GetBool() )
 		{
 			matrix3x4_t transform;
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );

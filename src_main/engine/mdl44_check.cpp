@@ -1051,8 +1051,7 @@ static bool Mdl44RigidEntityBounds(const char *name, float *mins, float *maxs);
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
 
-// A deliberately isolated preview while sequence selection and VCD playback
-// are being implemented. It does not change the legacy model loader.
+// Optional gesture preview; ordinary G-Man rendering uses the shared model path.
 static ConVar r_mdl44_gman_gesture("r_mdl44_gman_gesture", "", 0, "Preview a G-Man gesture by name (not VCD playback).");
 static ConVar r_mdl44_gman_gesture_cycle("r_mdl44_gman_gesture_cycle", "-1", 0, "G-Man gesture cycle 0..1; -1 plays a loop.");
 class Mdl44EntityPreview : public IMdl44EntityPreview
@@ -1072,7 +1071,7 @@ public:
                       int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount)
     {
         if (!name || !transform) return false;
-        if (_stricmp(name,"models/gman_high.mdl"))
+        if (_stricmp(name,"models/gman_high.mdl") || !*r_mdl44_gman_gesture.GetString())
             return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount) ||
                    Mdl44RigidEntityDraw(name,transform,skin,body,lightingOffset);
         if (!m_attempted)
