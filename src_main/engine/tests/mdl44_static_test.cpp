@@ -133,6 +133,23 @@ int main( int argc, char **argv )
         assert(owned.Assign(mdl.data(),mdl.size()));
         assert(cachedGeometry.Load(owned.Data(),owned.Size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));
     }
+    // Geometry and the model cache share the same allocation; the geometry
+    // must keep it alive if the cache entry disappears first.
+    {
+        std::shared_ptr<StudioModelBuffer> owned( new StudioModelBuffer );
+        assert( owned->Assign(mdl.data(), mdl.size()) );
+        std::weak_ptr<StudioModelBuffer> lifetime = owned;
+        Mdl44::StudioModel sharedGeometry;
+        assert( sharedGeometry.Load(owned->Data(), owned->Size(), vvd.data(), vvd.size(), vtx.data(), vtx.size(), true, owned) );
+        assert( sharedGeometry.Header() == owned->Header() );
+        assert( !sharedGeometry.Load(mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size(), true, owned) );
+        owned.reset();
+        assert( !lifetime.expired() && sharedGeometry.Header() );
+        if ( !description.materials.empty() )
+            assert( std::strcmp(sharedGeometry.MaterialName(0,0), description.materials[0].c_str()) == 0 );
+        sharedGeometry.Clear();
+        assert( lifetime.expired() && !sharedGeometry.Header() );
+    }
     assert(cachedGeometry.LodCount()==model.LodCount());
     assert(cachedGeometry.Header() && static_cast<size_t>(cachedGeometry.Header()->numbodyparts)==description.bodyParts.size());
     assert(cachedGeometry.Materials().MaterialCount()==description.materials.size());
