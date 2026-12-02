@@ -2378,12 +2378,12 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 //-----------------------------------------------------------------------------
 float C_BaseAnimating::GetSequenceCycleRate( int iSequence )
 {
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		int flags=0; float duration=0;
 		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) && duration>0 ? 1.0f/duration : 0.0f;
 	}
-	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
 		return 0.0f;
@@ -2491,7 +2491,8 @@ float C_BaseAnimating::GetSequenceMoveDist( int iSequence )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		float yaw = 0.0f;
 		pVec->Init();
@@ -2499,7 +2500,7 @@ void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 			ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw );
 		return;
 	}
-	::GetSequenceLinearMotion( GetModelPtr(), iSequence, m_flPoseParameter, pVec );
+	::GetSequenceLinearMotion( hdr, iSequence, m_flPoseParameter, pVec );
 }
 
 //-----------------------------------------------------------------------------
@@ -2629,12 +2630,13 @@ void C_BaseAnimating::ResetSequenceInfo( void )
 
 int C_BaseAnimating::GetSequenceFlags( int iSequence )
 {
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		int flags=0; float duration=0;
 		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) ? flags : 0;
 	}
-	return ::GetSequenceFlags( GetModelPtr(), iSequence );
+	return ::GetSequenceFlags( hdr, iSequence );
 }
 
 bool C_BaseAnimating::IsSequenceLooping( int iSequence )
@@ -2644,12 +2646,12 @@ bool C_BaseAnimating::IsSequenceLooping( int iSequence )
 
 float C_BaseAnimating::SequenceDuration( int iSequence )
 {
-	if (g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		int flags=0; float duration=0;
 		return g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),iSequence,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) ? duration : 0.0f;
 	}
-	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
 		return 0.1f;
@@ -2884,7 +2886,8 @@ int C_BaseAnimating::SelectWeightedSequence ( int activity )
 {
 	Assert( activity != ACT_INVALID );
 
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *activityName = ActivityList_NameForIndex( activity );
 		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
@@ -2908,7 +2911,7 @@ int C_BaseAnimating::SelectWeightedSequence ( int activity )
 		}
 		return selected;
 	}
-	return ::SelectWeightedSequence( GetModelPtr(), activity );
+	return ::SelectWeightedSequence( hdr, activity );
 
 }
 
@@ -2916,7 +2919,8 @@ int C_BaseAnimating::SelectWeightedSequence ( int activity )
 //=========================================================
 int C_BaseAnimating::LookupPoseParameter( const char *szName )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		if ( !szName ) return -1;
 		const int count=min( MAXSTUDIOPOSEPARAM, g_pClientMdl44ModelInfo->PoseParameterCount( GetModel() ) );
@@ -2927,7 +2931,7 @@ int C_BaseAnimating::LookupPoseParameter( const char *szName )
 		}
 		return -1;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = hdr;
 
 	if ( !pstudiohdr )
 	{
@@ -2955,7 +2959,8 @@ float C_BaseAnimating::SetPoseParameter( const char *szName, float flValue )
 
 float C_BaseAnimating::SetPoseParameter( int iParameter, float flValue )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *name; float start,end,loop;
 		if ( iParameter<0 || iParameter>=MAXSTUDIOPOSEPARAM ||
@@ -2969,7 +2974,7 @@ float C_BaseAnimating::SetPoseParameter( int iParameter, float flValue )
 		m_flPoseParameter[iParameter]=value;
 		return value*(end-start)+start;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = hdr;
 
 	if ( !pstudiohdr )
 	{
@@ -2994,7 +2999,8 @@ float C_BaseAnimating::SetPoseParameter( int iParameter, float flValue )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupSequence( const char *label )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		if ( !label ) return ACT_INVALID;
 		const int sequence = g_pClientMdl44ModelInfo->FindSequence( GetModel(), label );
@@ -3002,8 +3008,8 @@ int C_BaseAnimating::LookupSequence( const char *label )
 		const int activity = LookupActivity( label );
 		return activity != ACT_INVALID ? SelectWeightedSequence( activity ) : ACT_INVALID;
 	}
-	Assert( GetModelPtr() );
-	return ::LookupSequence( GetModelPtr(), label );
+	Assert( hdr );
+	return ::LookupSequence( hdr, label );
 }
 
 void C_BaseAnimating::Release()
@@ -3039,14 +3045,15 @@ void C_BaseAnimating::ClearRagdoll()
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupActivity( const char *label )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		if ( !label ) return ACT_INVALID;
 		const int sequence = g_pClientMdl44ModelInfo->FindActivity( GetModel(), label );
 		return sequence >= 0 ? ClientMdl44ActivityForName( g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
 	}
-	Assert( GetModelPtr() );
-	return ::LookupActivity( GetModelPtr(), label );
+	Assert( hdr );
+	return ::LookupActivity( hdr, label );
 }
 
 //-----------------------------------------------------------------------------
@@ -3058,7 +3065,8 @@ int C_BaseAnimating::LookupActivity( const char *label )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		if ( name ) return name;
@@ -3069,10 +3077,10 @@ const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 		return "Not Found!";
 	}
 
-	if ( !GetModelPtr() )
+	if ( !hdr )
 		return "No model!";
 
-	return ::GetSequenceActivityName( GetModelPtr(), iSequence );
+	return ::GetSequenceActivityName( hdr, iSequence );
 }
 
 //=========================================================
@@ -3111,7 +3119,8 @@ float C_BaseAnimating::SetBoneController ( int iController, float flValue )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetSequenceName( int iSequence )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *name = g_pClientMdl44ModelInfo->SequenceName( GetModel(), iSequence );
 		return name ? name : "Not Found!";
@@ -3122,15 +3131,16 @@ const char *C_BaseAnimating::GetSequenceName( int iSequence )
 		return "Not Found!";
 	}
 
-	if ( !GetModelPtr() )
+	if ( !hdr )
 		return "No model!";
 
-	return ::GetSequenceName( GetModelPtr(), iSequence );
+	return ::GetSequenceName( hdr, iSequence );
 }
 
 Activity C_BaseAnimating::GetSequenceActivity( int iSequence )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		return (Activity)ClientMdl44ActivityForName( name );
@@ -3140,10 +3150,10 @@ Activity C_BaseAnimating::GetSequenceActivity( int iSequence )
 		return ACT_INVALID;
 	}
 
-	if ( !GetModelPtr() )
+	if ( !hdr )
 		return ACT_INVALID;
 
-	return (Activity)::GetSequenceActivity( GetModelPtr(), iSequence );
+	return (Activity)::GetSequenceActivity( hdr, iSequence );
 }
 
 
