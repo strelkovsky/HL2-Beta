@@ -384,14 +384,14 @@ void C_BaseAnimating::GetBoneControllers(float controllers[MAXSTUDIOBONECTRLS])
 
 void C_BaseAnimating::GetPoseParameters( float poseParameter[MAXSTUDIOPOSEPARAM])
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const int count=min( MAXSTUDIOPOSEPARAM, g_pClientMdl44ModelInfo->PoseParameterCount( GetModel() ) );
 		for ( int i=0; i<count; ++i ) poseParameter[i]=m_flPoseParameter[i];
 		for ( int i=count; i<MAXSTUDIOPOSEPARAM; ++i ) poseParameter[i]=0.0f;
 		return;
 	}
-	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
 		return;
@@ -835,7 +835,8 @@ bool C_BaseAnimating::GetAttachment( int number, Vector &origin, QAngle &angles 
 //			Attachments begin as matrices!!
 bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		matrix3x4_t local;
 		Studio44Layer layers[8];
@@ -900,7 +901,9 @@ bool C_BaseAnimating::IsViewModel() const
 //-----------------------------------------------------------------------------
 mstudiohitboxset_t *C_BaseAnimating::GetTransformedHitboxSet( int nBoneMask )
 {
-	studiohdr_t *hdr = GetModelPtr();
+	studiohdr_t *hdr;
+	// The native hitbox layout cannot be returned as a legacy set.
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) ) return NULL;
 	if ( !hdr )
 	{
 		return NULL;
@@ -975,8 +978,8 @@ void C_BaseAnimating::CalculateIKLocks( float currentTime )
 mstudioposeparamdesc_t *C_BaseAnimating::GetPoseParameterPtr( const char *pName )
 {
 	// The native descriptor has a different layout from the legacy type.
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) return NULL;
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pstudiohdr ) ) return NULL;
 
 	if ( !pstudiohdr )
 		  return NULL;
@@ -1038,7 +1041,8 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 
 	Assert( IsBoneAccessAllowed() );
 
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		// Physics-driven ragdoll matrices are not part of the native path yet.
 		if ( m_pRagdoll ) return false;
@@ -1068,7 +1072,6 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 
 	boneMask = BONE_USED_BY_ANYTHING; // HACK HACK - this is a temp fix until we have accessors for bones to find out where problems are.
 	
-	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
 		return false;
@@ -2215,10 +2218,10 @@ void C_BaseAnimating::AddEntity( void )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::LookupAttachment( const char *pAttachmentName )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 		return g_pClientMdl44ModelInfo->FindAttachment( GetModel(), pAttachmentName ) + 1;
 
-	studiohdr_t *hdr = GetModelPtr();
 	if ( !hdr )
 	{
 		return -1;
