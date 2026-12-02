@@ -2702,70 +2702,76 @@ int C_BaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSequ
 
 void C_BaseAnimating::SetBodygroup( int iGroup, int iValue )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		int body = m_nBody;
 		m_nBody = Mdl44BodyGroups::Set( g_pClientMdl44ModelInfo, GetModel(), body, iGroup, iValue );
 		return;
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	::SetBodygroup( GetModelPtr( ), m_nBody, iGroup, iValue );
+	::SetBodygroup( hdr, m_nBody, iGroup, iValue );
 }
 
 int C_BaseAnimating::GetBodygroup( int iGroup )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		return Mdl44BodyGroups::Get( g_pClientMdl44ModelInfo, GetModel(), m_nBody, iGroup );
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	return ::GetBodygroup( GetModelPtr( ), m_nBody, iGroup );
+	return ::GetBodygroup( hdr, m_nBody, iGroup );
 }
 
 const char *C_BaseAnimating::GetBodygroupName( int iGroup )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		return Mdl44BodyGroups::Name( g_pClientMdl44ModelInfo, GetModel(), iGroup );
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	return ::GetBodygroupName( GetModelPtr( ), iGroup );
+	return ::GetBodygroupName( hdr, iGroup );
 }
 
 int C_BaseAnimating::FindBodygroupByName( const char *name )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		return Mdl44BodyGroups::Find( g_pClientMdl44ModelInfo, GetModel(), name );
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	return ::FindBodygroupByName( GetModelPtr( ), name );
+	return ::FindBodygroupByName( hdr, name );
 }
 
 int C_BaseAnimating::GetBodygroupCount( int iGroup )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		return Mdl44BodyGroups::ModelCount( g_pClientMdl44ModelInfo, GetModel(), iGroup );
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	return ::GetBodygroupCount( GetModelPtr( ), iGroup );
+	return ::GetBodygroupCount( hdr, iGroup );
 }
 
 int C_BaseAnimating::GetNumBodyGroups( void )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		return Mdl44BodyGroups::Count( g_pClientMdl44ModelInfo, GetModel() );
 	}
-	Assert( GetModelPtr() );
+	Assert( hdr );
 
-	return ::GetNumBodyGroups( GetModelPtr( ) );
+	return ::GetNumBodyGroups( hdr );
 }
 
 
@@ -2775,14 +2781,15 @@ int C_BaseAnimating::GetNumBodyGroups( void )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::SetHitboxSet( int setnum )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const int count = g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
 		m_nHitboxSet = (setnum >= 0 && setnum < count) ? setnum : 0;
 		return;
 	}
 #ifdef _DEBUG
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = hdr;
 	if ( !pStudioHdr )
 		return;
 
@@ -2808,7 +2815,8 @@ void C_BaseAnimating::SetHitboxSet( int setnum )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::SetHitboxSetByName( const char *setname )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const int count = g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
 		for ( int i=0; setname && i<count; ++i )
@@ -2820,7 +2828,7 @@ void C_BaseAnimating::SetHitboxSetByName( const char *setname )
 		m_nHitboxSet = 0;
 		return;
 	}
-	m_nHitboxSet = FindHitboxSetByName( GetModelPtr(), setname );
+	m_nHitboxSet = FindHitboxSetByName( hdr, setname );
 }
 
 //-----------------------------------------------------------------------------
@@ -2838,12 +2846,13 @@ int C_BaseAnimating::GetHitboxSet( void )
 //-----------------------------------------------------------------------------
 const char *C_BaseAnimating::GetHitboxSetName( void )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		const char *name; int boxes;
 		return g_pClientMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, boxes ) ? name : "";
 	}
-	return ::GetHitboxSetName( GetModelPtr(), m_nHitboxSet );
+	return ::GetHitboxSetName( hdr, m_nHitboxSet );
 }
 
 //-----------------------------------------------------------------------------
@@ -2852,9 +2861,10 @@ const char *C_BaseAnimating::GetHitboxSetName( void )
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::GetHitboxSetCount( void )
 {
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *hdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 		return g_pClientMdl44ModelInfo->HitboxSetCount( GetModel() );
-	return ::GetHitboxSetCount( GetModelPtr() );
+	return ::GetHitboxSetCount( hdr );
 }
 
 
