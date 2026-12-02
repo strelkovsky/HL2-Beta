@@ -793,10 +793,10 @@ void C_BaseAnimating::SetupBones_AttachmentHelper()
 		ConcatTransforms( m_CachedBones[ pattachment[i].bone ], pattachment[i].local, world ); 
 
 		// FIXME: this shouldn't be here, it should client side on-demand only and hooked into the bone cache!!
+		FormatViewModelAttachment( i, world );
 		QAngle angles;
 		Vector origin;
 		MatrixAngles( world, angles, origin );
-		FormatViewModelAttachment( i, origin, angles );
 		PutAttachment( i + 1, origin, angles );
 	}
 }
@@ -847,6 +847,7 @@ bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 			return false;
 		ConcatTransforms( EntityToWorldTransform(), local, matrix );
 		Studio44::AlignAttachmentToWorld( g_pClientMdl44ModelInfo->AttachmentFlags( GetModel(), number - 1 ), &matrix[0][0] );
+		FormatViewModelAttachment( number - 1, matrix );
 		return true;
 	}
 	if ( number < 1 || number > m_Attachments.Count() )

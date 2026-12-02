@@ -127,7 +127,7 @@ public:
 protected:
 
 	// (inherited from C_BaseAnimating)
-	virtual void			FormatViewModelAttachment( int nAttachment, Vector &vecOrigin, QAngle &angle );
+	virtual void			FormatViewModelAttachment( int nAttachment, matrix3x4_t &attachmentToWorld );
 	virtual bool			IsViewModel() const;
 
 private:
