@@ -2,10 +2,11 @@
 #define STUDIO_MESH_BACKEND_H
 class IMaterialSystem;
 class IMaterial;
+class IStudioRender;
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
 
-IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials );
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer );
 void StudioMeshCollectionDestroy( IStudioMeshCollection *collection );
 
 void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software );

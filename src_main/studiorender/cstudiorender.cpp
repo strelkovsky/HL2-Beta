@@ -46,6 +46,7 @@ static InterfaceReg s_FaceStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_
 static InterfaceReg s_EyeStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYE_INTERFACE_VERSION );
 static InterfaceReg s_EyelidStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYELID_INTERFACE_VERSION );
 static InterfaceReg s_MouthStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MOUTH_INTERFACE_VERSION );
+static InterfaceReg s_SkinningStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SKINNING_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -986,7 +987,7 @@ void CStudioRender::ComputeMouth( const StudioMouthInput &input, StudioMouthOutp
 { StudioMouthLighting::Compute( input, output ); }
 
 IStudioMeshCollection *CStudioRender::CreateModelMeshCollection()
-{ return StudioMeshCollectionCreate( m_pMaterialSystem ); }
+{ return StudioMeshCollectionCreate( m_pMaterialSystem, this ); }
 
 void CStudioRender::DestroyModelMeshCollection( IStudioMeshCollection *collection )
 { StudioMeshCollectionDestroy( collection ); }

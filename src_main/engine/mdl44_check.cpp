@@ -581,6 +581,14 @@ public:
     explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
+    bool ResolveMaterials( const StudioMaterialView &view, const std::vector<const char *> &names,
+                           size_t lod, std::vector<IMaterial *> &out ) const
+    {
+        if (!m_handles || names.empty() || names.size()>UINT_MAX || lod>UINT_MAX) return false;
+        out.resize(names.size());
+        return m_handles->ResolveModelMaterials(view,&names[0],static_cast<unsigned int>(names.size()),
+            static_cast<unsigned int>(lod),&out[0]);
+    }
     bool Add( const std::vector<IMaterial *> &variants,
               const IStudioMeshSource &source, size_t body, size_t model, size_t mesh, size_t lod,
               bool hasHardwareData, bool hasFlex, bool allowSoftware, bool &skipped )
@@ -638,18 +646,6 @@ private:
     IStudioMeshCollection *m_handles;
 };
 
-static IMaterial *FindStudio44Material( const Mdl44::StaticModel &model, size_t lod, uint16_t material )
-{
-    const char *name = model.MaterialName( lod, material );
-    if ( !name ) return NULL;
-    const StudioMaterialView view = model.Materials();
-    bool found = false;
-    IMaterial *result = g_pStudioRender ? g_pStudioRender->FindModelMaterial( view, name, true, &found ) : NULL;
-    if ( found && result ) return result;
-    Warning( "mdl44_upload: material %s was not found for LOD %u\n", name, static_cast<unsigned>( lod ) );
-    return NULL;
-}
-
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOwner &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     const Studio44::studiohdr_t *header = model.Header();
@@ -668,16 +664,15 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                 if ( !model.Mesh( b, m, k, mesh ) ) return false;
                 for ( size_t lod = 0; lod < model.LodCount(); ++lod )
                 {
-                    std::vector<IMaterial *> variants;
+                    std::vector<const char *> names;
                     for ( int skin = 0; skin < header->numskinfamilies; ++skin )
                     {
                         uint16_t materialIndex;
                         if ( !model.MeshMaterial( b, m, k, skin, materialIndex ) ) return false;
-                        IMaterial *material = FindStudio44Material( model, lod, materialIndex );
-                        if ( material && material->NeedsFrameBufferTexture() ) material = NULL;
-                        variants.push_back( material );
+                        names.push_back( model.MaterialName( lod, materialIndex ) );
                     }
-                    if ( variants.empty() || !variants[0] ) return false;
+                    std::vector<IMaterial *> variants;
+                    if ( !handles.ResolveMaterials( model.Materials(), names, lod, variants ) ) return false;
                     for ( size_t g = 0; ; ++g )
                     {
                         Mdl44::GroupView group;

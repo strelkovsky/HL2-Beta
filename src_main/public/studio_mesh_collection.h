@@ -4,6 +4,7 @@
 #include "studio_mesh_source.h"
 #include "studio_mesh_flex.h"
 #include "studio_mesh_face.h"
+#include "studio_material_view.h"
 class IMaterial;
 
 struct StudioMeshGroupInfo
@@ -70,5 +71,9 @@ public:
         const IStudioMeshSource &source, unsigned int body, unsigned int model,
         unsigned int mesh, unsigned int lod, bool hasHardwareData, bool hasFlex,
         bool allowSoftware, bool &skipped ) = 0;
+    // Names and the model view are borrowed only for this call. Material
+    // pointers remain owned by the material system until added to a group.
+    virtual bool ResolveModelMaterials( const StudioMaterialView &view,
+        const char *const *names, unsigned int count, unsigned int lod, IMaterial **out ) const = 0;
 };
 #endif

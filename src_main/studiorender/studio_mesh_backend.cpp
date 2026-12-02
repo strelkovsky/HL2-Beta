@@ -7,6 +7,8 @@
 #include "studio_mesh_face_apply.h"
 #include "studio_mesh_build.h"
 #include "studio_mesh_backend.h"
+#include "studio_mesh_materials.h"
+#include "istudiorender.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imaterialvar.h"
@@ -242,7 +244,7 @@ namespace
 class StudioMeshCollection : public IStudioMeshCollection
 {
 public:
-    explicit StudioMeshCollection( IMaterialSystem *materials ) : m_materials( materials ) {}
+    StudioMeshCollection( IMaterialSystem *materials, IStudioRender *renderer ) : m_materials( materials ), m_renderer( renderer ) {}
     ~StudioMeshCollection() { Clear(); }
     virtual bool Add( IMaterial *const *materials, unsigned int materialCount, const IStudioMeshSource &source,
                       unsigned int body, unsigned int model, unsigned int mesh, unsigned int lod, bool software )
@@ -267,6 +269,22 @@ public:
         skipped=(mode==StudioMeshSelection::SKIP_SOFTWARE);
         if (skipped) return true;
         return Add(materials,materialCount,source,body,model,mesh,lod,mode==StudioMeshSelection::SOFTWARE);
+    }
+    virtual bool ResolveModelMaterials( const StudioMaterialView &view, const char *const *names,
+                                        unsigned int count, unsigned int lod, IMaterial **out ) const
+    {
+        if (!m_renderer) return false;
+        return StudioMeshMaterials::ResolveVariants(names,count,out,[&](const char *name) -> IMaterial * {
+            bool found=false;
+            IMaterial *material=m_renderer->FindModelMaterial(view,name,true,&found);
+            if (!found || !material)
+            {
+                Warning("mdl44_upload: material %s was not found for LOD %u\n",name,lod);
+                material=NULL;
+            }
+            else if (material->NeedsFrameBufferTexture()) material=NULL;
+            return material;
+        });
     }
     virtual void Clear()
     {
@@ -409,12 +427,13 @@ private:
         bool software;
     };
     IMaterialSystem *m_materials;
+    IStudioRender *m_renderer;
     std::vector<Entry> m_entries;
     std::vector<BodyPart> m_bodyParts;
 };
 
-IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials )
-{ return materials ? new StudioMeshCollection( materials ) : NULL; }
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer )
+{ return materials && renderer ? new StudioMeshCollection( materials, renderer ) : NULL; }
 
 void StudioMeshCollectionDestroy( IStudioMeshCollection *collection )
 { delete static_cast<StudioMeshCollection *>( collection ); }
