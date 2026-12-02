@@ -233,6 +233,7 @@ public:
 	virtual bool DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
 		const float *boneMatrices, unsigned int boneCount, float alpha,
 		const StudioMeshVertexDelta *deltas, unsigned int deltaCount );
+	virtual int GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out );
 private:
 	enum
 	{

@@ -2457,12 +2457,12 @@ static bool VisitNativeStudioMaterials( model_t *model, Visitor visitor )
          ( data.header->numcdtextures && !Studio44::TexturePath( data.bytes, data.length, *data.header, data.header->numcdtextures - 1, unused ) ) ) return true;
     StudioMaterialView materials( &data, data.header->numtextures, data.header->numcdtextures,
         NativeStudioMaterialName, NativeStudioMaterialPath );
-    for ( size_t i = 0; i < materials.MaterialCount(); ++i )
-    {
-        const char *name = materials.MaterialName( i );
-        IMaterial *material = name && g_pStudioRender ? g_pStudioRender->FindModelMaterial( materials, name, true, NULL ) : NULL;
-        if ( !visitor( material ) ) break;
-    }
+    if ( !g_pStudioRender || !materials.MaterialCount() ) return true;
+    CUtlVector<IMaterial*> resolved;
+    resolved.SetCount( static_cast<int>(materials.MaterialCount()) );
+    const int count = g_pStudioRender->GetModelMaterialList( materials, resolved.Count(), resolved.Base() );
+    for ( int i = 0; i < count; ++i )
+        if ( !visitor( resolved[i] ) ) break;
     return true;
 }
 

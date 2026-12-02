@@ -149,6 +149,13 @@ IMaterial *CStudioRender::FindModelMaterial( const StudioMaterialView &materials
     return material;
 }
 
+int CStudioRender::GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out )
+{
+    return StudioMaterialSearch::Collect( materials, capacity, out, [&]( const char *name ) {
+        return FindModelMaterial( materials, name, true, NULL );
+    } );
+}
+
 /*
 =================
 R_StudioLoadMaterials

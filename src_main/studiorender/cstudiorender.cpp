@@ -33,6 +33,7 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender,
 static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &g_StudioRender ); }
 static InterfaceReg s_LegacyStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LEGACY_INTERFACE_VERSION );
 static InterfaceReg s_PreviousStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION );
+static InterfaceReg s_MeshStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MESH_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------

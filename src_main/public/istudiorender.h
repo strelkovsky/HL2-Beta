@@ -75,7 +75,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender013"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender014"
+#define STUDIO_RENDER_MESH_INTERFACE_VERSION "VStudioRender013"
 #define STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION "VStudioRender012"
 #define STUDIO_RENDER_LEGACY_INTERFACE_VERSION "VStudioRender011"
 
@@ -266,6 +267,9 @@ public:
 	virtual bool DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
 		const float *boneMatrices, unsigned int boneCount, float alpha,
 		const StudioMeshVertexDelta *deltas, unsigned int deltaCount ) = 0;
+
+	// Returns unique borrowed materials in header order, up to capacity.
+	virtual int GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out ) = 0;
 };
 
 extern IStudioRender *g_pStudioRender;
