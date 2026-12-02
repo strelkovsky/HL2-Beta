@@ -8,6 +8,7 @@
 #include "vvd4_native.h"
 #include "studio_model_buffer.h"
 #include <memory>
+#include <cmath>
 #include "vtx7_format.h"
 #include "../public/studio_vertex_view.h"
 #include "../public/studio_material_view.h"
@@ -170,6 +171,19 @@ namespace Mdl44
             return Header() && Studio44::GeometryModel( m_studio->Data(), m_studio->Size(), *Header(), body, index, out );
         }
         size_t LodCount() const { return m_replacements.size(); }
+        // SE2007 obtains the switch points from bodypart 0, model 0.
+        bool LodSwitchPoint( size_t lod, float &out ) const
+        {
+            if (m_vtx.size()<sizeof(Vtx7::FileHeader) || lod>=LodCount()) return false;
+            const unsigned char *p=m_vtx.data(); const size_t size=m_vtx.size();
+            size_t start; uint32_t count;
+            if (!Vtx7Converter::Child(p,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),start,count) || !count) return false;
+            if (!Vtx7Converter::Child(p,size,start,offsetof(Vtx7::BodyPart,numModels),offsetof(Vtx7::BodyPart,modelOffset),sizeof(Vtx7::Model),start,count) || !count) return false;
+            if (!Vtx7Converter::Child(p,size,start,offsetof(Vtx7::Model,numLODs),offsetof(Vtx7::Model,lodOffset),sizeof(Vtx7::ModelLod),start,count) || lod>=count) return false;
+            float value; std::memcpy(&value,p+start+lod*sizeof(Vtx7::ModelLod)+offsetof(Vtx7::ModelLod,switchPoint),sizeof(value));
+            if (!std::isfinite(value)) return false;
+            out=value; return true;
+        }
         bool ReplacementCount( size_t lod, size_t &count ) const
         {
             if (lod>=m_replacements.size()) return false;

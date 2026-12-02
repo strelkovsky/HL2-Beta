@@ -9,6 +9,7 @@
 #include "studio_mesh_backend.h"
 #include "studio_mesh_materials.h"
 #include "studio_mesh_model_load.h"
+#include "studio_mesh_lod.h"
 #include "istudiorender.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
@@ -291,6 +292,21 @@ public:
     { return StudioMeshModelLoad::Load<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
     virtual bool LoadModelWithReplacements( IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped )
     { return StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
+    virtual bool LoadModelWithLods( IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped )
+    {
+        unsigned int bodies,skins,lods;
+        if (!source.Counts(bodies,skins,lods) || !lods) return false;
+        std::vector<float> switches(lods);
+        for (unsigned int i=0;i<lods;++i)
+            if (!source.LodSwitchPoint(i,switches[i]) || !std::isfinite(switches[i])) return false;
+        if (!StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped)) return false;
+        m_lodSwitches.swap(switches); return true;
+    }
+    virtual unsigned int LodCount() const { return static_cast<unsigned int>(m_lodSwitches.size()); }
+    virtual bool LodSwitchPoint( unsigned int lod, float &out ) const
+    { if (lod>=m_lodSwitches.size()) return false; out=m_lodSwitches[lod]; return true; }
+    virtual bool LodForPixelWidth( float pixels, unsigned int &lod, float &metric ) const
+    { return !m_lodSwitches.empty() && StudioMeshLod::Select(&m_lodSwitches[0],LodCount(),pixels,lod,metric); }
     virtual void Clear()
     {
         for ( size_t i = 0; i < m_entries.size(); ++i )
@@ -300,6 +316,7 @@ public:
                 if ( m_entries[i].materials[j] ) m_entries[i].materials[j]->DecrementReferenceCount();
         }
         m_entries.clear();
+        m_lodSwitches.clear();
     }
     virtual unsigned int Count() const { return static_cast<unsigned int>(m_entries.size()); }
     virtual bool Get( unsigned int index, StudioMeshGroupInfo &out ) const
@@ -435,6 +452,7 @@ private:
     IStudioRender *m_renderer;
     std::vector<Entry> m_entries;
     std::vector<BodyPart> m_bodyParts;
+    std::vector<float> m_lodSwitches;
 };
 
 IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer )

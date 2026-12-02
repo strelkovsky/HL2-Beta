@@ -26,4 +26,10 @@ public:
     virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const = 0;
     virtual bool Replacement(unsigned int lod, unsigned int entry, unsigned int &material, const char *&name) const = 0;
 };
+
+class IStudioMeshModelSource3 : public IStudioMeshModelSource2
+{
+public:
+    virtual bool LodSwitchPoint(unsigned int lod, float &out) const = 0;
+};
 #endif

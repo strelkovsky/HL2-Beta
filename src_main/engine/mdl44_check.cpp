@@ -575,7 +575,7 @@ private:
 };
 
 // Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class Studio44MeshModelSource : public IStudioMeshModelSource2
+class Studio44MeshModelSource : public IStudioMeshModelSource3
 {
 public:
     Studio44MeshModelSource(const Mdl44::StudioModel &model, const Mdl44Flex::Data *flex)
@@ -629,6 +629,7 @@ public:
         if (!m_model.Replacement(lod,entry,index,name)) return false;
         material=index; return true;
     }
+    virtual bool LodSwitchPoint(unsigned int lod, float &out) const { return m_model.LodSwitchPoint(lod,out); }
     virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
     {
         m_group.reset(); Mdl44::GroupView view;
@@ -651,9 +652,11 @@ public:
     explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
-    bool Load(IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped)
-    { return m_handles && m_handles->LoadModelWithReplacements(source,allowSoftware,skipped); }
+    bool Load(IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped)
+    { return m_handles && m_handles->LoadModelWithLods(source,allowSoftware,skipped); }
     size_t Count() const { return m_handles ? m_handles->Count() : 0; }
+    bool LodForPixelWidth(float pixels, unsigned int &lod, float &metric) const
+    { return m_handles && m_handles->LodForPixelWidth(pixels,lod,metric); }
     size_t SoftwareCount() const
     {
         size_t count=0;
@@ -1680,7 +1683,7 @@ CON_COMMAND( mdl44_check, "Validate and inspect a static MDL 44 model and its VV
 
 CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshes." )
 {
-    if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_upload models/path/model.mdl\n" ); return; }
+    if ( Cmd_Argc() != 2 && Cmd_Argc() != 3 ) { Msg( "Usage: mdl44_upload models/path/model.mdl [unit_sphere_pixels]\n" ); return; }
     const std::string name( Cmd_Argv( 1 ) );
     Mdl44::StaticModel model;
     if ( !LoadStaticModel44( name, model ) ) { Warning( "mdl44_upload: could not load static model %s\n", name.c_str() ); return; }
@@ -1691,6 +1694,13 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
     size_t skipped = 0;
     const bool ok = UploadStaticModel44( model, handles, skipped );
     const size_t uploaded = handles.Count();
+    if (ok && Cmd_Argc()==3)
+    {
+        const float pixels=static_cast<float>(atof(Cmd_Argv(2))); unsigned int lod; float metric;
+        if (handles.LodForPixelWidth(pixels,lod,metric))
+            Msg("mdl44_upload: %s unit sphere %.3f pixels, metric %.3f, candidate LOD %u (rendering still uses LOD 0)\n",name.c_str(),pixels,metric,lod);
+        else Warning("mdl44_upload: invalid pixel width or LOD data\n");
+    }
     handles.Clear();
     if ( ok && uploaded )
         Msg( "mdl44_upload: %s OK: created and released %u GPU meshes with materials, skipped %u groups\n", name.c_str(), static_cast<unsigned>( uploaded ), static_cast<unsigned>( skipped ) );

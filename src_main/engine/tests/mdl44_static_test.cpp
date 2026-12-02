@@ -140,6 +140,19 @@ int main( int argc, char **argv )
     }
     Mdl44::StaticModel model;
     if ( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) ) return 7;
+    size_t bodyStart,modelStart,lodStart; uint32_t vtxBodyCount,vtxModelCount,vtxLodCount;
+    assert(Vtx7Converter::Child(vtx.data(),vtx.size(),0,28,32,sizeof(Vtx7::BodyPart),bodyStart,vtxBodyCount) && vtxBodyCount);
+    assert(Vtx7Converter::Child(vtx.data(),vtx.size(),bodyStart,0,4,sizeof(Vtx7::Model),modelStart,vtxModelCount) && vtxModelCount);
+    assert(Vtx7Converter::Child(vtx.data(),vtx.size(),modelStart,0,4,sizeof(Vtx7::ModelLod),lodStart,vtxLodCount));
+    assert(model.LodCount()==vtxLodCount);
+    for (size_t lod=0;lod<vtxLodCount;++lod)
+    {
+        float expected,actual;
+        std::memcpy(&expected,vtx.data()+lodStart+lod*sizeof(Vtx7::ModelLod)+offsetof(Vtx7::ModelLod,switchPoint),sizeof(expected));
+        assert(model.LodSwitchPoint(lod,actual) && actual==expected);
+    }
+    float untouched=123.0f;
+    assert(!model.LodSwitchPoint(vtxLodCount,untouched) && untouched==123.0f);
     // Geometry built from the model loader's owned header must remain valid
     // after that buffer is released; the geometry cache owns its own data.
     Mdl44::StaticModel cachedGeometry;

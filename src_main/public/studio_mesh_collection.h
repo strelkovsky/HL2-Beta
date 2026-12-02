@@ -78,5 +78,9 @@ public:
         const char *const *names, unsigned int count, unsigned int lod, IMaterial **out ) const = 0;
     virtual bool LoadModel( IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped ) = 0;
     virtual bool LoadModelWithReplacements( IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped ) = 0;
+    virtual bool LoadModelWithLods( IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped ) = 0;
+    virtual unsigned int LodCount() const = 0;
+    virtual bool LodSwitchPoint( unsigned int lod, float &out ) const = 0;
+    virtual bool LodForPixelWidth( float unitSpherePixels, unsigned int &lod, float &metric ) const = 0;
 };
 #endif
