@@ -2,6 +2,7 @@
 #include "../mdl44_static.h"
 #include "../vvd4_converter.h"
 #include "../mdl44_model.h"
+#include "../studio_model_buffer.h"
 #include "../../public/studio_material_view.h"
 #include <cassert>
 #include <cstdio>
@@ -59,6 +60,19 @@ int main( int argc, char **argv )
     if ( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) ) return 6;
     Mdl44::StaticModel model;
     if ( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) ) return 7;
+    // Geometry built from the model loader's owned header must remain valid
+    // after that buffer is released; the geometry cache owns its own data.
+    Mdl44::StaticModel cachedGeometry;
+    {
+        StudioModelBuffer owned;
+        assert(owned.Assign(mdl.data(),mdl.size()));
+        assert(cachedGeometry.Load(owned.Data(),owned.Size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));
+    }
+    assert(cachedGeometry.LodCount()==model.LodCount());
+    assert(cachedGeometry.Description().bodyParts.size()==description.bodyParts.size());
+    assert(cachedGeometry.Materials().MaterialCount()==description.materials.size());
+    if (!description.materials.empty())
+        assert(std::strcmp(cachedGeometry.MaterialName(0,0),model.MaterialName(0,0))==0);
     StudioMaterialView linkedMaterials = model.Materials();
     assert( linkedMaterials.MaterialCount() == description.materials.size() );
     if ( !description.materials.empty() )

@@ -1025,9 +1025,9 @@ void CStaticPropMgr::UnserializeModelDict( CUtlBuffer& buf )
 		buf.Get( &lump, sizeof(StaticPropDictLump_t) );
 		
 		StaticPropDict_t dict;
-		dict.m_pModel44 = r_mdl44_precache.GetBool() ? Mdl44MapCacheCreate( lump.m_Name ) : NULL;
 		dict.m_pModel = (model_t *)modelloader->GetModelForName(
 			lump.m_Name, IModelLoader::FMODELLOADER_STATICPROP );
+		dict.m_pModel44 = r_mdl44_precache.GetBool() ? Mdl44MapCacheCreate( lump.m_Name, dict.m_pModel ) : NULL;
 		m_StaticPropDict.AddToTail( dict );
 	}
 }

@@ -423,21 +423,36 @@ CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual se
     }
 }
 
-static bool LoadModelGeometry44( const std::string &name, Mdl44::StudioModel &model, bool staticOnly )
+static bool LoadModelGeometry44( const std::string &name, Mdl44::StudioModel &model, bool staticOnly, const model_t *identity = NULL )
 {
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
     const std::string base = name.substr( 0, name.size() - 4 );
-    std::vector<unsigned char> mdl, vvd, vtx;
-    if ( !ReadModelFile44( name, mdl ) || mdl.size() < 156 || std::memcmp( mdl.data(), "IDST", 4 ) ||
-         Mdl44Static::Read32( mdl.data(), 4 ) != 44 ||
-         ( staticOnly && !( Mdl44Static::Read32( mdl.data(), 152 ) & 16 ) ) ) return false;
+    std::vector<unsigned char> diskMdl, vvd, vtx;
+    StudioModelData cached;
+    const unsigned char *mdl = NULL;
+    size_t mdlSize = 0;
+    if ( identity && modelloader->GetStudioModelData( identity, cached ) )
+    {
+        mdl = cached.bytes; mdlSize = cached.length;
+    }
+    else
+    {
+        // Standalone diagnostics and models outside the native cache still
+        // need the filesystem path. The model loader remains authoritative
+        // whenever it has a validated header for this identity.
+        if ( !ReadModelFile44( name, diskMdl ) ) return false;
+        mdl = diskMdl.data(); mdlSize = diskMdl.size();
+    }
+    if ( mdlSize < 156 || std::memcmp( mdl, "IDST", 4 ) ||
+         Mdl44Static::Read32( mdl, 4 ) != 44 ||
+         ( staticOnly && !( Mdl44Static::Read32( mdl, 152 ) & 16 ) ) ) return false;
     return ReadModelFile44( base + ".vvd", vvd ) &&
            ReadModelFile44( base + ".dx80.vtx", vtx ) &&
-           model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size(), staticOnly );
+           model.Load( mdl, mdlSize, vvd.data(), vvd.size(), vtx.data(), vtx.size(), staticOnly );
 }
 
-static bool LoadStaticModel44( const std::string &name, Mdl44::StaticModel &model )
-{ return LoadModelGeometry44( name, model, true ); }
+static bool LoadStaticModel44( const std::string &name, Mdl44::StaticModel &model, const model_t *identity = NULL )
+{ return LoadModelGeometry44( name, model, true, identity ); }
 
 class Studio44MeshSource : public IStudio44MeshSource
 {
@@ -1066,7 +1081,7 @@ public:
             if (!ReadModelFile44(name,m_mdl) || !Mdl44Skeleton::Parse(m_mdl.data(),m_mdl.size(),m_skeleton) ||
                 !Mdl44Animation::Parse(m_mdl.data(),m_mdl.size(),m_anims) || m_anims.clips.empty() ||
                 !Mdl44Sequence::Parse(m_mdl.data(),m_mdl.size(),m_sequences) || m_sequences.sequences.empty() ||
-                !LoadModelGeometry44(name,m_model,false))
+                !LoadModelGeometry44(name,m_model,false,identity))
             { Warning("MDL 44 G-Man preview: unable to load model or animation data\n"); return false; }
             ReadModelFile44("models/gman_high.ani",m_ani); m_valid=true;
         }
@@ -1289,7 +1304,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(!entry->attempted)
     {
         entry->attempted=true;
-        entry->valid=LoadModelGeometry44(name,entry->model,false);
+        entry->valid=LoadModelGeometry44(name,entry->model,false,identity);
         if(!entry->valid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
     }
     if(!entry->valid) return false;
@@ -1360,12 +1375,12 @@ struct Mdl44MapCache
     Mdl44MapCache() : gpu( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
 };
 
-Mdl44MapCache *Mdl44MapCacheCreate( const char *name )
+Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
 {
     if ( !name ) return NULL;
     Mdl44MapCache *cache = new Mdl44MapCache;
     if ( !cache ) return NULL;
-    if ( !LoadStaticModel44( name, cache->model ) ) { delete cache; return NULL; }
+    if ( !LoadStaticModel44( name, cache->model, identity ) ) { delete cache; return NULL; }
     cache->name = name;
     return cache;
 }
