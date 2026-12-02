@@ -4,6 +4,7 @@
 #define ENGINE_MDL44_FLEX_H
 #include "mdl44_animation.h"
 #include "mdl44_sequence.h"
+#include "studio_mesh_flex.h"
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -12,7 +13,7 @@ namespace Mdl44Flex
     struct Controller { std::string name, type; float min, max; };
     struct Op { int code, index; float value; };
     struct Rule { int flex; std::vector<Op> ops; };
-    struct Delta { unsigned short index; unsigned char speed, side; float position[3], normal[3]; };
+    typedef StudioFlexVertexDelta Delta;
     struct Flex { int desc, pair; float target[4]; std::vector<Delta> deltas; };
     struct Mesh { unsigned body, model, mesh, vertexCount; std::vector<Flex> flexes; };
     struct Eye { unsigned body, model; int bone; float origin[3], up[3], forward[3], zoffset, radius, irisScale; int upper[3], lower[3], upperLid, lowerLid; float upperTarget[3], lowerTarget[3]; bool nonFACS; };

@@ -1,4 +1,16 @@
 #include "../mdl44_flex.h"
+#include "../../studiorender/studio_mesh_flex_blend.h"
+struct TestFlexSource : IStudioMeshFlexSource {
+ const Mdl44Flex::Mesh &mesh; const std::vector<float> &weights;
+ TestFlexSource(const Mdl44Flex::Mesh &m,const std::vector<float> &w):mesh(m),weights(w) {}
+ unsigned int VertexCount() const { return mesh.vertexCount; }
+ unsigned int FlexCount() const { return static_cast<unsigned int>(mesh.flexes.size()); }
+ bool Flex(unsigned int i,StudioMeshFlex &out) const {
+  if(i>=mesh.flexes.size())return false; const Mdl44Flex::Flex &f=mesh.flexes[i];
+  std::memcpy(out.target,f.target,sizeof(out.target));out.leftWeight=weights[f.desc];out.rightWeight=f.pair?weights[f.pair]:out.leftWeight;
+  out.deltas=f.deltas.empty()?NULL:&f.deltas[0];out.deltaCount=static_cast<unsigned int>(f.deltas.size());return true;
+ }
+};
 #include <fstream>
 #include <cstdio>
 #include <cassert>
@@ -31,6 +43,24 @@ int main(int argc,char **argv) {
    if(std::fabs(delta.position[0])+std::fabs(delta.position[1])+std::fabs(delta.position[2])>0.0001f) ++moved;
  }
  std::printf("jaw_drop changes %zu vertex deltas\n",moved);assert(moved>0);
+ // The renderer's generic blend must match the former MDL 44 calculation.
+ for(const auto &mesh:data.meshes) {
+  TestFlexSource source(mesh,output);std::vector<StudioMeshVertexDelta> actual,expected(mesh.vertexCount);
+  assert(StudioMeshFlexBlend::Build(source,actual));
+  for(const auto &flex:mesh.flexes) {
+   const float left=Mdl44Flex::Ramp(flex,output[flex.desc]);
+   const float right=flex.pair?Mdl44Flex::Ramp(flex,output[flex.pair]):left;
+   for(const auto &delta:flex.deltas) {
+    const float side=delta.side/255.0f,weight=left*(1-side)+right*side;
+    for(int axis=0;axis<3;++axis) { expected[delta.index].position[axis]+=weight*delta.position[axis];expected[delta.index].normal[axis]+=weight*delta.normal[axis]; }
+   }
+  }
+  assert(actual.size()==expected.size());
+  for(size_t i=0;i<actual.size();++i) for(int axis=0;axis<3;++axis) {
+   assert(std::fabs(actual[i].position[axis]-expected[i].position[axis])<0.00001f);
+   assert(std::fabs(actual[i].normal[axis]-expected[i].normal[axis])<0.00001f);
+  }
+ }
  // A neutral lid controller must move the eyelid outputs, as in SE2007.
  const Mdl44Flex::Eye &eye=data.eyes[0];std::vector<float> face(data.descriptions.size(),0);
  face[eye.upper[1]]=1;face[eye.lower[1]]=1;const float up[3]={eye.up[0],eye.up[1],eye.up[2]};

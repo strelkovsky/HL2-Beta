@@ -503,15 +503,41 @@ static void Studio44SetEyeMaterial(IMaterial *material, const Studio44EyeState &
 
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };
 
-// Supplies format-specific face deformation while StudioRender owns the draw loop.
-class Studio44MeshDrawCallback : public IStudioMeshDrawCallback
+// Exposes validated MDL 44 flex records without transferring their ownership.
+class Studio44MeshFlexSource : public IStudioMeshFlexSource
+{
+public:
+    Studio44MeshFlexSource() : m_mesh(NULL), m_weights(NULL) {}
+    void Set( const Mdl44Flex::Mesh *mesh, const std::vector<float> *weights ) { m_mesh=mesh; m_weights=weights; }
+    virtual unsigned int VertexCount() const { return m_mesh ? m_mesh->vertexCount : 0; }
+    virtual unsigned int FlexCount() const { return m_mesh ? static_cast<unsigned int>(m_mesh->flexes.size()) : 0; }
+    virtual bool Flex( unsigned int index, StudioMeshFlex &out ) const
+    {
+        if ( !m_mesh || !m_weights || index>=m_mesh->flexes.size() ) return false;
+        const Mdl44Flex::Flex &flex=m_mesh->flexes[index];
+        if ( flex.desc<0 || static_cast<size_t>(flex.desc)>=m_weights->size() ||
+             flex.pair<0 || static_cast<size_t>(flex.pair)>=m_weights->size() ) return false;
+        std::memcpy(out.target,flex.target,sizeof(out.target));
+        out.leftWeight=(*m_weights)[flex.desc];
+        out.rightWeight=flex.pair ? (*m_weights)[flex.pair] : out.leftWeight;
+        out.deltas=flex.deltas.empty() ? NULL : &flex.deltas[0];
+        out.deltaCount=static_cast<unsigned int>(flex.deltas.size());
+        return true;
+    }
+private:
+    const Mdl44Flex::Mesh *m_mesh;
+    const std::vector<float> *m_weights;
+};
+
+// Supplies format-specific face data while StudioRender owns blending and drawing.
+class Studio44MeshDrawCallback : public IStudioMeshFlexCallback
 {
 public:
     Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights,
         const std::vector<Studio44EyeState> *eyes, const Studio44MouthState *mouth )
         : m_data(data), m_weights(weights), m_eyes(eyes), m_mouth(mouth) {}
     virtual bool Prepare( const StudioMeshGroupInfo &entry, IMaterial *material,
-                          const StudioMeshVertexDelta *&deltas, unsigned int &count )
+                          const IStudioMeshFlexSource *&flex )
     {
         if (m_data && m_eyes) for (size_t j=0;j<m_data->eyeMeshes.size();++j)
         {
@@ -526,28 +552,13 @@ public:
             IMaterialVar *illum=material->FindVar("$illumfactor",&foundIllum,false);
             if(foundForward && foundIllum) { forward->SetVecValue(m_mouth->forward.Base(),3); illum->SetFloatValue(m_mouth->illumination); }
         }
-        m_deltas.clear();
+        flex=NULL;
         if (m_data && m_weights) for (size_t i=0;i<m_data->meshes.size();++i)
         {
             const Mdl44Flex::Mesh &mesh=m_data->meshes[i];
             if (mesh.body!=entry.body || mesh.model!=entry.model || mesh.mesh!=entry.mesh) continue;
-            m_deltas.resize(mesh.vertexCount);
-            for (size_t f=0;f<mesh.flexes.size();++f)
-            {
-                const Mdl44Flex::Flex &flex=mesh.flexes[f];
-                const float left=Mdl44Flex::Ramp(flex,(*m_weights)[flex.desc]);
-                const float right=flex.pair ? Mdl44Flex::Ramp(flex,(*m_weights)[flex.pair]) : left;
-                for (size_t j=0;j<flex.deltas.size();++j)
-                {
-                    const Mdl44Flex::Delta &delta=flex.deltas[j];
-                    const float side=delta.side/255.0f, weight=left*(1-side)+right*side;
-                    for (int axis=0;axis<3;++axis) { m_deltas[delta.index].position[axis]+=weight*delta.position[axis]; m_deltas[delta.index].normal[axis]+=weight*delta.normal[axis]; }
-                }
-            }
-            break;
+            m_source.Set(&mesh,m_weights); flex=&m_source; break;
         }
-        deltas=m_deltas.empty() ? NULL : &m_deltas[0];
-        count=static_cast<unsigned int>(m_deltas.size());
         return true;
     }
 private:
@@ -555,7 +566,7 @@ private:
     const std::vector<float> *m_weights;
     const std::vector<Studio44EyeState> *m_eyes;
     const Studio44MouthState *m_mouth;
-    std::vector<StudioMeshVertexDelta> m_deltas;
+    Studio44MeshFlexSource m_source;
 };
 
 // The owner must be destroyed before StudioRender and the material system.
@@ -612,7 +623,7 @@ public:
     {
         if ( !m_handles ) return false;
         Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
-        return m_handles->DrawSkinned( transform, skin, bones, boneCount, body, &callback );
+        return m_handles->DrawSkinnedFlex( transform, skin, bones, boneCount, body, &callback );
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );

@@ -3,6 +3,7 @@
 #include "studio44_transform.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_selection.h"
+#include "studio_mesh_flex_blend.h"
 #include "studio_mesh_build.h"
 #include "studio_mesh_backend.h"
 #include "materialsystem/imaterialsystem.h"
@@ -341,6 +342,26 @@ public:
             const StudioMeshVertexDelta *deltas=NULL; unsigned int deltaCount=0;
             if ( callback && !callback->Prepare(entry,material,deltas,deltaCount) ) return false;
             if ( !StudioMeshImplementation::DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,deltas,deltaCount) ) return false;
+            drawn=true;
+        }
+        return drawn;
+    }
+    virtual bool DrawSkinnedFlex( const float *transform, unsigned int skin, const float *bones,
+                                  unsigned int boneCount, int body, IStudioMeshFlexCallback *callback ) const
+    {
+        if ( !transform || !bones || !boneCount || boneCount > 128 ) return false;
+        bool drawn=false;
+        std::vector<StudioMeshVertexDelta> deltas;
+        for ( unsigned int i=0; i<Count(); ++i )
+        {
+            StudioMeshGroupInfo entry; IMaterial *material=NULL;
+            if ( !Select(i,body,skin,0,entry,material) ) continue;
+            const IStudioMeshFlexSource *flex=NULL;
+            if ( callback && !callback->Prepare(entry,material,flex) ) return false;
+            deltas.clear();
+            if ( flex && !StudioMeshFlexBlend::Build(*flex,deltas) ) return false;
+            if ( !StudioMeshImplementation::DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,
+                    deltas.empty() ? NULL : &deltas[0], static_cast<unsigned int>(deltas.size())) ) return false;
             drawn=true;
         }
         return drawn;

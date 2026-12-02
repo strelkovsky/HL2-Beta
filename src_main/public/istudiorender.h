@@ -76,7 +76,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender017"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender018"
+#define STUDIO_RENDER_SKIN_INTERFACE_VERSION "VStudioRender017"
 #define STUDIO_RENDER_SELECTION_INTERFACE_VERSION "VStudioRender016"
 #define STUDIO_RENDER_COLLECTION_INTERFACE_VERSION "VStudioRender015"
 #define STUDIO_RENDER_MATERIAL_INTERFACE_VERSION "VStudioRender014"

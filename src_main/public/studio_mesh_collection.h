@@ -2,6 +2,7 @@
 #ifndef STUDIO_MESH_COLLECTION_H
 #define STUDIO_MESH_COLLECTION_H
 #include "studio_mesh_source.h"
+#include "studio_mesh_flex.h"
 class IMaterial;
 
 struct StudioMeshGroupInfo
@@ -24,6 +25,14 @@ public:
                           const StudioMeshVertexDelta *&deltas, unsigned int &count ) = 0;
 };
 
+// Both the callback and its returned flex source are borrowed for one draw.
+class IStudioMeshFlexCallback
+{
+public:
+    virtual bool Prepare( const StudioMeshGroupInfo &group, IMaterial *material,
+                          const IStudioMeshFlexSource *&flex ) = 0;
+};
+
 // Views returned by Get remain valid until the next mutation or destruction.
 // Destroy the collection before StudioRender and the material system shut down.
 class IStudioMeshCollection
@@ -44,5 +53,7 @@ public:
     virtual bool Draw( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body ) const = 0;
     virtual bool DrawSkinned( const float *transform, unsigned int skin, const float *bones,
                               unsigned int boneCount, int body, IStudioMeshDrawCallback *callback ) const = 0;
+    virtual bool DrawSkinnedFlex( const float *transform, unsigned int skin, const float *bones,
+                                  unsigned int boneCount, int body, IStudioMeshFlexCallback *callback ) const = 0;
 };
 #endif
