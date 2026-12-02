@@ -915,10 +915,15 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
                 if(static_cast<size_t>(mouth.bone)<animatedBones.size())
                 {
                     const Mdl44Binding::Matrix world=Mdl44Binding::Multiply(modelToWorld,animatedBones[mouth.bone]);
-                    for(int axis=0;axis<3;++axis)
-                        mouthState.forward[axis]=-(world.m[axis][0]*mouth.forward[0]+world.m[axis][1]*mouth.forward[1]+world.m[axis][2]*mouth.forward[2]);
-                    mouthState.illumination=haveFlex ? clamp(flexResult[mouth.flexdesc],0.0f,1.0f) : 0.0f;
-                    mouthState.valid=true;
+                    if (g_pStudioRender)
+                    {
+                        StudioMouthInput input={}; std::memcpy(input.bone,world.m,sizeof(input.bone));
+                        std::memcpy(input.forward,mouth.forward,sizeof(input.forward));
+                        input.flexWeight=haveFlex ? flexResult[mouth.flexdesc] : 0.0f;
+                        StudioMouthOutput output; g_pStudioRender->ComputeMouth(input,output);
+                        mouthState.forward.Init(output.forward[0],output.forward[1],output.forward[2]);
+                        mouthState.illumination=output.illumination; mouthState.valid=true;
+                    }
                 }
             }
             // SE2007 applies the animated eye controls and clamps the target

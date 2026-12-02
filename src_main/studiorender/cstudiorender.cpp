@@ -22,6 +22,7 @@
 #include "studio_mesh_backend.h"
 #include "studio_eye_projection_impl.h"
 #include "studio_eye_eyelids.h"
+#include "studio_mouth_lighting.h"
 #include "tier0/memdbgon.h"
 
 //-----------------------------------------------------------------------------
@@ -43,6 +44,7 @@ static InterfaceReg s_SkinStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_
 static InterfaceReg s_FlexStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FLEX_INTERFACE_VERSION );
 static InterfaceReg s_FaceStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FACE_INTERFACE_VERSION );
 static InterfaceReg s_EyeStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYE_INTERFACE_VERSION );
+static InterfaceReg s_EyelidStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYELID_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -978,6 +980,9 @@ bool CStudioRender::ComputeEyeProjection( const StudioEyeInput &input, StudioEye
 bool CStudioRender::ComputeEyelids( const StudioEyelidInput &input, const float *localUp, const float *localForward,
     float *weights, unsigned int count ) const
 { return StudioEyeEyelids::Compute( input, localUp, localForward, weights, count ); }
+
+void CStudioRender::ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const
+{ StudioMouthLighting::Compute( input, output ); }
 
 IStudioMeshCollection *CStudioRender::CreateModelMeshCollection()
 { return StudioMeshCollectionCreate( m_pMaterialSystem ); }

@@ -20,6 +20,7 @@
 #include "materialsystem/itexture.h"
 #include "mathlib.h"
 #include "cstudiorender.h"
+#include "studio_mouth_lighting.h"
 #include "pixelwriter.h"
 #include "vtf/vtf.h"
 
@@ -675,24 +676,22 @@ void CStudioRender::R_MouthSetupVertexShader( IMaterial* pMaterial )
 
 	// Don't deal with illum gamma, we apply it at a different point
 	// for vertex shaders
-	float fIllum = m_FlexWeights[pMouth->flexdesc];
-	if (fIllum < 0) fIllum = 0;
-	if (fIllum > 1) fIllum = 1;
-
-	Vector forward;
-	VectorRotate( pMouth->forward, m_BoneToWorld[ pMouth->bone ], forward );
-	forward *= -1;
+	StudioMouthInput input={};
+	std::memcpy(input.bone, &m_BoneToWorld[pMouth->bone][0][0], sizeof(input.bone));
+	std::memcpy(input.forward, pMouth->forward.Base(), sizeof(input.forward));
+	input.flexWeight=m_FlexWeights[pMouth->flexdesc];
+	StudioMouthOutput output; StudioMouthLighting::Compute(input,output);
 
 	bool found;
 	IMaterialVar* pIllumVar = pMaterial->FindVar( "$illumfactor", &found, false );
 	if (found)
 	{
-		pIllumVar->SetFloatValue( fIllum );
+		pIllumVar->SetFloatValue( output.illumination );
 	}
 
 	IMaterialVar* pFowardVar = pMaterial->FindVar( "$forward", &found, false );
 	if (found)
 	{
-		pFowardVar->SetVecValue( forward.Base(), 3 );
+		pFowardVar->SetVecValue( output.forward, 3 );
 	}
 }
