@@ -227,12 +227,12 @@ public:
 
 	void GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf = NULL ) const;
 	virtual IMaterial *FindModelMaterial( const StudioMaterialView &materials, const char *name, bool bareWhenNoPaths, bool *found );
-	virtual void *CreateModelMesh( IMaterial *material, const IStudio44MeshSource &source, bool software );
+	virtual void *CreateModelMesh( IMaterial *material, const IStudioMeshSource &source, bool software );
 	virtual void DestroyModelMesh( void *handle );
 	virtual bool DrawModelMesh( void *handle, IMaterial *material, const float *transform, float alpha );
 	virtual bool DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
 		const float *boneMatrices, unsigned int boneCount, float alpha,
-		const Studio44VertexDelta *deltas, unsigned int deltaCount );
+		const StudioMeshVertexDelta *deltas, unsigned int deltaCount );
 private:
 	enum
 	{

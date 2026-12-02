@@ -14,6 +14,7 @@
 #include "interface.h"
 #include "vector.h"
 #include "utlbuffer.h"
+#include "studio_mesh_source.h"
 
 //-----------------------------------------------------------------------------
 // forward declarations
@@ -151,8 +152,6 @@ struct DrawModelInfo_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 class StudioMaterialView;
-class IStudio44MeshSource;
-struct Studio44VertexDelta;
 
 class IStudioRender
 {
@@ -261,12 +260,12 @@ public:
 	virtual IMaterial *FindModelMaterial( const StudioMaterialView &materials, const char *name, bool bareWhenNoPaths, bool *found ) = 0;
 
 	// Model mesh handles belong to StudioRender and must be released before shutdown.
-	virtual void *CreateModelMesh( IMaterial *material, const IStudio44MeshSource &source, bool software ) = 0;
+	virtual void *CreateModelMesh( IMaterial *material, const IStudioMeshSource &source, bool software ) = 0;
 	virtual void DestroyModelMesh( void *handle ) = 0;
 	virtual bool DrawModelMesh( void *handle, IMaterial *material, const float *transform, float alpha ) = 0;
 	virtual bool DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
 		const float *boneMatrices, unsigned int boneCount, float alpha,
-		const Studio44VertexDelta *deltas, unsigned int deltaCount ) = 0;
+		const StudioMeshVertexDelta *deltas, unsigned int deltaCount ) = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

@@ -16,14 +16,14 @@
 namespace
 {
     struct BoneState { int32_t hardware, bone; };
-    struct StripData { Studio44Strip strip; std::vector<BoneState> states; };
+    struct StripData { StudioMeshStrip strip; std::vector<BoneState> states; };
     struct UploadedMesh
     {
         IMaterialSystem *materials;
         IMaterial *material;
         IMesh *mesh;
         bool software;
-        std::vector<Studio44UploadVertex> sourceVertices;
+        std::vector<StudioMeshVertex> sourceVertices;
         std::vector<uint16_t> sourceIndices;
         std::vector<StripData> strips;
     };
@@ -32,15 +32,15 @@ namespace
     class StudioMeshImplementation
     {
     public:
-        static void *Create( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
+        static void *Create( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software )
         {
             const unsigned int vertexCount = source.VertexCount(), indexCount = source.IndexCount();
             if ( !materials || !material || !vertexCount || vertexCount > 65535 || !indexCount || indexCount > 0x7fffffff ) return NULL;
-            std::vector<Studio44UploadVertex> vertices( vertexCount );
+            std::vector<StudioMeshVertex> vertices( vertexCount );
             std::vector<uint16_t> indices( indexCount );
             for ( unsigned int i = 0; i < vertexCount; ++i )
             {
-                Studio44UploadVertex &v = vertices[i];
+                StudioMeshVertex &v = vertices[i];
                 if ( !source.Vertex( i, v ) || v.boneCount > 3 || v.vertex.boneCount > 3 ) return NULL;
                 if ( software )
                 {
@@ -94,7 +94,7 @@ namespace
             const bool built = StudioMeshBuild::Build( builder, mesh, MATERIAL_HETEROGENOUS,
                 static_cast<int>( vertexCount ), static_cast<int>( indexCount ),
                 [&]( CMeshBuilder &out, int i ) {
-                    const Studio44UploadVertex &v = vertices[i];
+                    const StudioMeshVertex &v = vertices[i];
                     return StudioMeshUpload::Write( out, v.vertex, v.tangent, v.weightIndex,
                         v.boneId, v.boneCount, true, false );
                 },
@@ -128,7 +128,7 @@ namespace
 
         static bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
                                       const float *boneMatrices, unsigned int boneCount, float alpha,
-                                      const Studio44VertexDelta *deltas, unsigned int deltaCount )
+                                      const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
         {
             if ( !boneMatrices || !boneCount || boneCount > 128 ) return false;
             return Draw( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount );
@@ -136,13 +136,13 @@ namespace
 
     private:
         static bool DrawSoftware( UploadedMesh *mesh, IMaterial *material, const float *transform,
-                           const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
+                           const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
         {
             if ( !bones || !boneCount ) return false;
-            std::vector<Studio44UploadVertex> transformed=mesh->sourceVertices;
+            std::vector<StudioMeshVertex> transformed=mesh->sourceVertices;
             for ( size_t i=0; i<transformed.size(); ++i )
             {
-                Studio44UploadVertex &v=transformed[i]; const Studio44UploadVertex &src=mesh->sourceVertices[i];
+                StudioMeshVertex &v=transformed[i]; const StudioMeshVertex &src=mesh->sourceVertices[i];
                 StudioVertexView::Vertex morphed=src.vertex;
                 float tangent[4]; std::memcpy(tangent,src.tangent,sizeof(tangent));
                 if (deltas && src.meshVertex<deltaCount)
@@ -165,7 +165,7 @@ namespace
             CMeshBuilder builder; builder.Begin(dynamic,MATERIAL_HETEROGENOUS,static_cast<int>(transformed.size()),static_cast<int>(mesh->sourceIndices.size()));
             for(size_t i=0;i<transformed.size();++i)
             {
-                const Studio44UploadVertex &v=transformed[i];
+                const StudioMeshVertex &v=transformed[i];
                 builder.Position3fv(v.vertex.position); builder.Normal3fv(v.vertex.normal); builder.TexCoord2fv(0,v.vertex.texcoord);
                 if (material->NeedsTangentSpace()) builder.UserData(v.tangent);
                 builder.Color4ub(255,255,255,255); builder.AdvanceVertex();
@@ -174,7 +174,7 @@ namespace
             builder.End();
             for(size_t i=0;i<mesh->strips.size();++i)
             {
-                const Studio44Strip &strip=mesh->strips[i].strip;
+                const StudioMeshStrip &strip=mesh->strips[i].strip;
                 dynamic->SetPrimitiveType(strip.flags & 2 ? MATERIAL_TRIANGLE_STRIP : MATERIAL_TRIANGLES);
                 dynamic->SetColorMesh(NULL); dynamic->Draw(strip.indexOffset,strip.indexCount);
             }
@@ -183,7 +183,7 @@ namespace
         }
 
         static bool Draw( void *handle, IMaterial *material, const float *transform,
-                   const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
+                   const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
         {
             UploadedMesh *mesh = static_cast<UploadedMesh *>( handle );
             if ( !mesh || !material || !transform ) return false;
@@ -241,22 +241,22 @@ namespace
 class CStudioRender44Compat : public IStudioRender44
 {
 public:
-    virtual void *CreateMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
+    virtual void *CreateMesh( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source )
     { return Studio44BackendCreate( materials, material, source, false ); }
-    virtual void *CreateSoftwareMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
+    virtual void *CreateSoftwareMesh( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source )
     { return Studio44BackendCreate( materials, material, source, true ); }
     virtual void DestroyMesh( void *handle ) { Studio44BackendDestroy( handle ); }
     virtual bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha )
     { return Studio44BackendDraw( handle, material, transform, alpha ); }
     virtual bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
-        const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
+        const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
     { return Studio44BackendDrawSkinned( handle, material, transform, bones, boneCount, alpha, deltas, deltaCount ); }
 };
 EXPOSE_SINGLE_INTERFACE( CStudioRender44Compat, IStudioRender44, STUDIO_RENDER_44_INTERFACE_VERSION );
 
 // The main renderer owns the material-system connection. Keep the old 44
 // interface exported for existing binaries while new callers use IStudioRender.
-void *Studio44BackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
+void *Studio44BackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software )
 {
     return StudioMeshImplementation::Create( materials, material, source, software );
 }
@@ -269,5 +269,5 @@ bool Studio44BackendDraw( void *handle, IMaterial *material, const float *transf
 
 bool Studio44BackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
     const float *boneMatrices, unsigned int boneCount, float alpha,
-    const Studio44VertexDelta *deltas, unsigned int deltaCount )
+    const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
 { return StudioMeshImplementation::DrawSkinnedMesh( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }

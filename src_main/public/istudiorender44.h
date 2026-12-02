@@ -2,44 +2,12 @@
 #ifndef ISTUDIORENDER44_H
 #define ISTUDIORENDER44_H
 
-#include "studio_vertex_view.h"
-#include <cstdint>
+#include "studio_mesh_source.h"
 
 #define STUDIO_RENDER_44_INTERFACE_VERSION "VStudioRender44_007"
 
 class IMaterialSystem;
 class IMaterial;
-
-struct Studio44UploadVertex
-{
-    StudioVertexView::Vertex vertex;
-    float tangent[4];
-    uint32_t meshVertex;
-    unsigned char weightIndex[3], boneCount;
-    int8_t boneId[3];
-};
-
-struct Studio44VertexDelta { float position[3], normal[3]; };
-
-struct Studio44Strip
-{
-    uint32_t indexCount, indexOffset, vertexCount, vertexOffset, boneStateCount;
-    uint16_t boneCount;
-    unsigned char flags;
-};
-
-// Source data are borrowed only for the duration of CreateMesh.
-class IStudio44MeshSource
-{
-public:
-    virtual unsigned int VertexCount() const = 0;
-    virtual unsigned int IndexCount() const = 0;
-    virtual bool Vertex( unsigned int i, Studio44UploadVertex &out ) const = 0;
-    virtual bool Index( unsigned int i, uint16_t &out ) const = 0;
-    virtual unsigned int StripCount() const = 0;
-    virtual bool Strip( unsigned int i, Studio44Strip &out ) const = 0;
-    virtual bool BoneState( unsigned int strip, unsigned int i, int32_t &hardware, int32_t &bone ) const = 0;
-};
 
 class IStudioRender44
 {

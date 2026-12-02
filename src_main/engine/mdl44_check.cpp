@@ -5,7 +5,7 @@
 #include "filesystem.h"
 #include "filesystem_engine.h"
 #include "gl_matsysiface.h"
-#include "istudiorender44.h"
+#include "studio_mesh_source.h"
 #include "materialsystem/imaterialvar.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
@@ -454,14 +454,14 @@ static bool LoadModelGeometry44( const std::string &name, Mdl44::StudioModel &mo
 static bool LoadStaticModel44( const std::string &name, Mdl44::StaticModel &model, const model_t *identity = NULL )
 { return LoadModelGeometry44( name, model, true, identity ); }
 
-class Studio44MeshSource : public IStudio44MeshSource
+class StudioModelMeshSource : public IStudioMeshSource
 {
 public:
-    Studio44MeshSource( const StudioVertexView::Mesh &mesh, const Mdl44::GroupView &group )
+    StudioModelMeshSource( const StudioVertexView::Mesh &mesh, const Mdl44::GroupView &group )
         : m_mesh( mesh ), m_group( group ) {}
     virtual unsigned int VertexCount() const { return static_cast<unsigned int>( m_group.VertexCount() ); }
     virtual unsigned int IndexCount() const { return static_cast<unsigned int>( m_group.IndexCount() ); }
-    virtual bool Vertex( unsigned int i, Studio44UploadVertex &out ) const
+    virtual bool Vertex( unsigned int i, StudioMeshVertex &out ) const
     {
         Mdl44::OptimizedVertex optimized;
         if ( !m_group.Vertex( i, optimized ) || !m_mesh.Read( optimized.meshVertex, out.vertex ) ) return false;
@@ -478,7 +478,7 @@ public:
     }
     virtual bool Index( unsigned int i, uint16_t &out ) const { return m_group.Index( i, out ); }
     virtual unsigned int StripCount() const { return static_cast<unsigned int>( m_group.StripCount() ); }
-    virtual bool Strip( unsigned int i, Studio44Strip &out ) const
+    virtual bool Strip( unsigned int i, StudioMeshStrip &out ) const
     {
         Mdl44::Strip s;
         if ( !m_group.GetStrip( i, s ) ) return false;
@@ -553,7 +553,7 @@ public:
         m_handles.clear();
     }
     bool Add( const std::vector<IMaterial *> &variants,
-              const IStudio44MeshSource &source, size_t body, size_t model, size_t mesh, size_t lod, bool software )
+              const IStudioMeshSource &source, size_t body, size_t model, size_t mesh, size_t lod, bool software )
     {
         if ( variants.empty() || !variants[0] ) return false;
         void *handle = m_renderer->CreateModelMesh( variants[0], source, software );
@@ -625,7 +625,7 @@ public:
                     IMaterialVar *illum=material->FindVar("$illumfactor",&foundIllum,false);
                     if(foundForward && foundIllum) { forward->SetVecValue(mouth->forward.Base(),3); illum->SetFloatValue(mouth->illumination); }
                 }
-                std::vector<Studio44VertexDelta> deltas;
+                std::vector<StudioMeshVertexDelta> deltas;
                 if ( flexData && flexWeights )
                     for ( size_t meshIndex=0; meshIndex<flexData->meshes.size(); ++meshIndex )
                     {
@@ -727,7 +727,7 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                         if (flexData) for(size_t i=0;i<flexData->meshes.size();++i) if(flexData->meshes[i].body==b && flexData->meshes[i].model==m && flexData->meshes[i].mesh==k) { flexMesh=true; break; }
                         const bool software = !( group.Flags() & 2 ) || flexMesh;
                         if ( software && !allowSoftware ) { ++skipped; continue; }
-                        Studio44MeshSource source( mesh, group );
+                        StudioModelMeshSource source( mesh, group );
                         if ( !handles.Add( variants, source, b, m, k, lod, software ) ) return false;
                     }
                 }

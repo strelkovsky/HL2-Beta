@@ -962,7 +962,7 @@ void CStudioRender::GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf ) 
 }
 
 
-void *CStudioRender::CreateModelMesh( IMaterial *material, const IStudio44MeshSource &source, bool software )
+void *CStudioRender::CreateModelMesh( IMaterial *material, const IStudioMeshSource &source, bool software )
 { return Studio44BackendCreate( m_pMaterialSystem, material, source, software ); }
 
 void CStudioRender::DestroyModelMesh( void *handle )
@@ -973,5 +973,5 @@ bool CStudioRender::DrawModelMesh( void *handle, IMaterial *material, const floa
 
 bool CStudioRender::DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
     const float *boneMatrices, unsigned int boneCount, float alpha,
-    const Studio44VertexDelta *deltas, unsigned int deltaCount )
+    const StudioMeshVertexDelta *deltas, unsigned int deltaCount )
 { return Studio44BackendDrawSkinned( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
