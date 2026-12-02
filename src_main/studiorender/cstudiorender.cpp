@@ -19,6 +19,7 @@
 #include "tier0/memalloc.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
+#include "studio44_backend.h"
 #include "tier0/memdbgon.h"
 
 //-----------------------------------------------------------------------------
@@ -31,6 +32,7 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender,
 // Older tools use the unchanged prefix of IStudioRender.
 static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &g_StudioRender ); }
 static InterfaceReg s_LegacyStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LEGACY_INTERFACE_VERSION );
+static InterfaceReg s_PreviousStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -958,3 +960,18 @@ void CStudioRender::GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf ) 
 		}
 	}	
 }
+
+
+void *CStudioRender::CreateModelMesh( IMaterial *material, const IStudio44MeshSource &source, bool software )
+{ return Studio44BackendCreate( m_pMaterialSystem, material, source, software ); }
+
+void CStudioRender::DestroyModelMesh( void *handle )
+{ Studio44BackendDestroy( handle ); }
+
+bool CStudioRender::DrawModelMesh( void *handle, IMaterial *material, const float *transform, float alpha )
+{ return Studio44BackendDraw( handle, material, transform, alpha ); }
+
+bool CStudioRender::DrawModelSkinnedMesh( void *handle, IMaterial *material, const float *transform,
+    const float *boneMatrices, unsigned int boneCount, float alpha,
+    const Studio44VertexDelta *deltas, unsigned int deltaCount )
+{ return Studio44BackendDrawSkinned( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }

@@ -540,24 +540,23 @@ struct Studio44MouthState { Vector forward; float illumination; bool valid; Stud
 class Studio44MeshOwner
 {
 public:
-    explicit Studio44MeshOwner( IStudioRender44 *renderer ) : m_renderer( renderer ) {}
+    explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ) {}
     ~Studio44MeshOwner() { Clear(); }
     void Clear()
     {
         for ( size_t i = 0; i < m_handles.size(); ++i )
         {
-            m_renderer->DestroyMesh( m_handles[i].handle );
+            m_renderer->DestroyModelMesh( m_handles[i].handle );
             for ( size_t j = 0; j < m_handles[i].materials.size(); ++j )
                 if ( m_handles[i].materials[j] ) m_handles[i].materials[j]->DecrementReferenceCount();
         }
         m_handles.clear();
     }
-    bool Add( IMaterialSystem *materials, const std::vector<IMaterial *> &variants,
+    bool Add( const std::vector<IMaterial *> &variants,
               const IStudio44MeshSource &source, size_t body, size_t model, size_t mesh, size_t lod, bool software )
     {
         if ( variants.empty() || !variants[0] ) return false;
-        void *handle = software ? m_renderer->CreateSoftwareMesh( materials, variants[0], source ) :
-                                  m_renderer->CreateMesh( materials, variants[0], source );
+        void *handle = m_renderer->CreateModelMesh( variants[0], source, software );
         if ( !handle ) return false;
         Entry entry; entry.handle = handle; entry.body = body; entry.model = model; entry.mesh = mesh; entry.lod = lod; entry.materials = variants; entry.software = software;
         for ( size_t i = 0; i < variants.size(); ++i )
@@ -599,7 +598,7 @@ public:
             IMaterial *material = Material( entry, skin );
             if ( Selected(entry,body) && entry.lod == 0 && material &&
                  ( pass == MDL44_DRAW_ALL || ( pass == MDL44_DRAW_TRANSLUCENT ) == material->IsTranslucent() ) )
-                drawn = m_renderer->DrawMesh( entry.handle, material, transform, alpha ) || drawn;
+                drawn = m_renderer->DrawModelMesh( entry.handle, material, transform, alpha ) || drawn;
         }
         return drawn;
     }
@@ -647,7 +646,7 @@ public:
                         }
                         break;
                     }
-                if ( !m_renderer->DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,
+                if ( !m_renderer->DrawModelSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,
                       deltas.empty() ? NULL : &deltas[0],static_cast<unsigned int>(deltas.size())) ) return false;
                 drawn = true;
             }
@@ -657,7 +656,7 @@ public:
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );
     Studio44MeshOwner &operator=( const Studio44MeshOwner & );
-    IStudioRender44 *m_renderer;
+    IStudioRender *m_renderer;
     struct Entry { void *handle; size_t body, model, mesh, lod; std::vector<IMaterial *> materials; bool software; };
     struct BodyPart { int base; size_t modelCount; };
     bool Selected(const Entry &entry, int body) const
@@ -729,7 +728,7 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                         const bool software = !( group.Flags() & 2 ) || flexMesh;
                         if ( software && !allowSoftware ) { ++skipped; continue; }
                         Studio44MeshSource source( mesh, group );
-                        if ( !handles.Add( materialSystemInterface, variants, source, b, m, k, lod, software ) ) return false;
+                        if ( !handles.Add( variants, source, b, m, k, lod, software ) ) return false;
                     }
                 }
             }
@@ -1143,8 +1142,7 @@ public:
         if (!Mdl44Binding::BuildSkinMatrices(m_skeleton,pose,matrices,&animatedBones) || matrices.empty()) return false;
         if (!m_gpu)
         {
-            CreateInterfaceFn factory=Sys_GetFactory("studiorender.dll");
-            IStudioRender44 *renderer=factory ? static_cast<IStudioRender44 *>(factory(STUDIO_RENDER_44_INTERFACE_VERSION,NULL)) : NULL;
+            IStudioRender *renderer = g_pStudioRender;
             if (!renderer || !materialSystemInterface) return false;
             Studio44MeshOwner *gpu=new Studio44MeshOwner(renderer); size_t skipped=0;
             if (!UploadStaticModel44(m_model,*gpu,skipped,true,cached && cached->flexValid ? &cached->flex : NULL) || skipped) { delete gpu; return false; }
@@ -1299,8 +1297,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(!entry->valid) return false;
     if(!entry->gpu)
     {
-        CreateInterfaceFn factory=Sys_GetFactory("studiorender.dll");
-        IStudioRender44 *renderer=factory ? static_cast<IStudioRender44 *>(factory(STUDIO_RENDER_44_INTERFACE_VERSION,NULL)) : NULL;
+        IStudioRender *renderer = g_pStudioRender;
         if(!renderer || !materialSystemInterface) return false;
         Studio44MeshOwner *gpu=new Studio44MeshOwner(renderer); size_t skipped=0;
         if(!UploadStaticModel44(entry->model,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
@@ -1378,8 +1375,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
 {
     if ( !cache ) return false;
     if ( cache->gpu ) return true;
-    CreateInterfaceFn factory = Sys_GetFactory( "studiorender.dll" );
-    IStudioRender44 *renderer = factory ? static_cast<IStudioRender44 *>( factory( STUDIO_RENDER_44_INTERFACE_VERSION, NULL ) ) : NULL;
+    IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) return false;
     Studio44MeshOwner *gpu = new Studio44MeshOwner( renderer );
     if ( !gpu ) return false;
@@ -1631,8 +1627,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),anims,clip,data) ||
         !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
-    CreateInterfaceFn factory=Sys_GetFactory("studiorender.dll");
-    IStudioRender44 *renderer=factory ? static_cast<IStudioRender44 *>(factory(STUDIO_RENDER_44_INTERFACE_VERSION,NULL)) : NULL;
+    IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
     Studio44MeshOwner gpu(renderer); size_t skipped=0;
     if (!UploadStaticModel44(model,gpu,skipped,true)) { Warning("mdl44_skin_draw_test: upload failed\n"); return; }
@@ -1679,8 +1674,7 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
     const std::string name( Cmd_Argv( 1 ) );
     Mdl44::StaticModel model;
     if ( !LoadStaticModel44( name, model ) ) { Warning( "mdl44_upload: could not load static model %s\n", name.c_str() ); return; }
-    CreateInterfaceFn factory = Sys_GetFactory( "studiorender.dll" );
-    IStudioRender44 *renderer = factory ? static_cast<IStudioRender44 *>( factory( STUDIO_RENDER_44_INTERFACE_VERSION, NULL ) ) : NULL;
+    IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) { Warning( "mdl44_upload: StudioRender 44 is unavailable\n" ); return; }
 
     Studio44MeshOwner handles( renderer );

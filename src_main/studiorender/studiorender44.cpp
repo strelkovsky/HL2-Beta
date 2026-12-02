@@ -1,13 +1,14 @@
+#include <vector>
+#include <cmath>
 #include "istudiorender44.h"
 #include "studio44_transform.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_build.h"
+#include "studio44_backend.h"
 #include "interface.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imesh.h"
-#include <vector>
-#include <cmath>
 
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
@@ -242,3 +243,22 @@ namespace
 }
 
 EXPOSE_SINGLE_INTERFACE( CStudioRender44, IStudioRender44, STUDIO_RENDER_44_INTERFACE_VERSION );
+
+// The main renderer owns the material-system connection. Keep the old 44
+// interface exported for existing binaries while new callers use IStudioRender.
+void *Studio44BackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
+{
+    return software ? __g_CStudioRender44_singleton.CreateSoftwareMesh( materials, material, source ) :
+                      __g_CStudioRender44_singleton.CreateMesh( materials, material, source );
+}
+
+void Studio44BackendDestroy( void *handle )
+{ __g_CStudioRender44_singleton.DestroyMesh( handle ); }
+
+bool Studio44BackendDraw( void *handle, IMaterial *material, const float *transform, float alpha )
+{ return __g_CStudioRender44_singleton.DrawMesh( handle, material, transform, alpha ); }
+
+bool Studio44BackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
+    const float *boneMatrices, unsigned int boneCount, float alpha,
+    const Studio44VertexDelta *deltas, unsigned int deltaCount )
+{ return __g_CStudioRender44_singleton.DrawSkinnedMesh( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
