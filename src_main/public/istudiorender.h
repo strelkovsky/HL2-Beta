@@ -31,6 +31,8 @@ class IMaterialSystem;
 struct matrix3x4_t;
 class IMesh;
 class IStudioMeshCollection;
+struct StudioEyeInput;
+struct StudioEyeOutput;
 
 
 // undone: what's the standard for function type naming?
@@ -76,7 +78,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender019"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender020"
+#define STUDIO_RENDER_FACE_INTERFACE_VERSION "VStudioRender019"
 #define STUDIO_RENDER_FLEX_INTERFACE_VERSION "VStudioRender018"
 #define STUDIO_RENDER_SKIN_INTERFACE_VERSION "VStudioRender017"
 #define STUDIO_RENDER_SELECTION_INTERFACE_VERSION "VStudioRender016"
@@ -280,6 +283,7 @@ public:
 	// Collections and their mesh/material references are owned by StudioRender.
 	virtual IStudioMeshCollection *CreateModelMeshCollection() = 0;
 	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection ) = 0;
+	virtual bool ComputeEyeProjection( const StudioEyeInput &input, StudioEyeOutput &output ) const = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

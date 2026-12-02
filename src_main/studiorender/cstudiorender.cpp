@@ -20,6 +20,7 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "studio_mesh_backend.h"
+#include "studio_eye_projection_impl.h"
 #include "tier0/memdbgon.h"
 
 //-----------------------------------------------------------------------------
@@ -39,6 +40,7 @@ static InterfaceReg s_CollectionStudioRender( CreateLegacyStudioRender, STUDIO_R
 static InterfaceReg s_SelectionStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SELECTION_INTERFACE_VERSION );
 static InterfaceReg s_SkinStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SKIN_INTERFACE_VERSION );
 static InterfaceReg s_FlexStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FLEX_INTERFACE_VERSION );
+static InterfaceReg s_FaceStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FACE_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -967,6 +969,9 @@ void CStudioRender::GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf ) 
 	}	
 }
 
+
+bool CStudioRender::ComputeEyeProjection( const StudioEyeInput &input, StudioEyeOutput &output ) const
+{ return StudioEyeProjection::Compute( input, output ); }
 
 IStudioMeshCollection *CStudioRender::CreateModelMeshCollection()
 { return StudioMeshCollectionCreate( m_pMaterialSystem ); }

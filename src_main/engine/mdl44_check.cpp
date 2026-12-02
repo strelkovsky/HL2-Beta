@@ -26,7 +26,7 @@
 #include "mdl44_group_source.h"
 #include "mdl44_movement.h"
 #include "mdl44_flex.h"
-#include "studio44_eye_glint.h"
+#include "studio_eye_projection.h"
 #include "render.h"
 #include "lightcache.h"
 #include "istudiorender.h"
@@ -467,24 +467,26 @@ struct Studio44EyeState { Vector origin, up, worldUp, worldForward; float u[4], 
 static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding::Matrix &bone,
                                   const float *target, Studio44EyeState &out)
 {
-    Vector origin, up, forward, right;
-    for(int r=0;r<3;++r)
-    {
-        origin[r]=bone.m[r][3]; up[r]=0; forward[r]=0;
-        for(int c=0;c<3;++c) { origin[r]+=bone.m[r][c]*eye.origin[c]; up[r]+=bone.m[r][c]*eye.up[c]; forward[r]-=bone.m[r][c]*eye.forward[c]; }
-    }
-    if(target && std::isfinite(target[0]) && std::isfinite(target[1]) && std::isfinite(target[2]) &&
-       (target[0]!=0 || target[1]!=0 || target[2]!=0)) forward=Vector(target[0],target[1],target[2])-origin;
-    if(VectorNormalize(forward)<0.001f || VectorNormalize(up)<0.001f) return false;
-    CrossProduct(forward,up,right); if(VectorNormalize(right)<0.001f) return false;
-    forward+=right*(eye.zoffset*2); if(VectorNormalize(forward)<0.001f) return false;
-    CrossProduct(forward,up,right); if(VectorNormalize(right)<0.001f) return false;
-    CrossProduct(right,forward,up); if(VectorNormalize(up)<0.001f) return false;
-    out.origin=origin; out.up=Vector(eye.up[0],eye.up[1],eye.up[2]); out.worldUp=up; out.worldForward=forward;
-    for(int j=0;j<3;++j) { out.u[j]=-eye.irisScale*right[j]; out.v[j]=-eye.irisScale*up[j]; }
-    out.u[3]=0.5f-DotProduct(origin,Vector(out.u[0],out.u[1],out.u[2]));
-    out.v[3]=0.5f-DotProduct(origin,Vector(out.v[0],out.v[1],out.v[2]));
-    out.glintValid=Studio44EyeGlint::Project(origin.Base(),eye.radius,vright.Base(),vup.Base(),out.glintU,out.glintV);
+    if (!g_pStudioRender) return false;
+    StudioEyeInput input={};
+    std::memcpy(input.bone,bone.m,sizeof(input.bone));
+    std::memcpy(input.origin,eye.origin,sizeof(input.origin));
+    std::memcpy(input.up,eye.up,sizeof(input.up));
+    std::memcpy(input.forward,eye.forward,sizeof(input.forward));
+    input.zOffset=eye.zoffset; input.radius=eye.radius; input.irisScale=eye.irisScale;
+    input.hasTarget=target!=NULL;
+    if (target) std::memcpy(input.target,target,sizeof(input.target));
+    std::memcpy(input.viewRight,vright.Base(),sizeof(input.viewRight));
+    std::memcpy(input.viewUp,vup.Base(),sizeof(input.viewUp));
+    StudioEyeOutput result;
+    if (!g_pStudioRender->ComputeEyeProjection(input,result)) return false;
+    out.origin.Init(result.origin[0],result.origin[1],result.origin[2]);
+    out.up.Init(result.localUp[0],result.localUp[1],result.localUp[2]);
+    out.worldUp.Init(result.worldUp[0],result.worldUp[1],result.worldUp[2]);
+    out.worldForward.Init(result.worldForward[0],result.worldForward[1],result.worldForward[2]);
+    std::memcpy(out.u,result.irisU,sizeof(out.u)); std::memcpy(out.v,result.irisV,sizeof(out.v));
+    out.glintValid=result.glintValid;
+    if (out.glintValid) { std::memcpy(out.glintU,result.glintU,sizeof(out.glintU)); std::memcpy(out.glintV,result.glintV,sizeof(out.glintV)); }
     out.valid=true; return true;
 }
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };

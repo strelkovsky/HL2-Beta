@@ -236,6 +236,7 @@ public:
 	virtual int GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out );
 	virtual IStudioMeshCollection *CreateModelMeshCollection();
 	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection );
+	virtual bool ComputeEyeProjection( const StudioEyeInput &input, StudioEyeOutput &output ) const;
 private:
 	enum
 	{
