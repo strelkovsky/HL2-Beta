@@ -16,6 +16,7 @@
 #include "studio_vertex_view.h"
 #include "studio_material_view.h"
 #include "studio_mesh_upload.h"
+#include "studio_mesh_build.h"
 #include "optimize.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialvar.h"
@@ -270,28 +271,11 @@ void CStudioRender::R_StudioBuildMeshGroup( studiomeshgroup_t* pMeshGroup,
 
 	// This mesh could have tristrips or trilists in it
 	CMeshBuilder meshBuilder;
-	meshBuilder.Begin( pMeshGroup->m_pMesh, MATERIAL_HETEROGENOUS, 
-		hwSkin ? pStripGroup->numVerts : 0, pStripGroup->numIndices );
-
+	const bool ok = StudioMeshBuild::Build( meshBuilder, pMeshGroup->m_pMesh, MATERIAL_HETEROGENOUS,
+		hwSkin ? pStripGroup->numVerts : 0, pStripGroup->numIndices,
+		[&]( CMeshBuilder &builder, int index ) { return R_AddVertexToMesh( builder, pStripGroup->pVertex(index), mesh, hwSkin ); },
+		[&]( int index ) { return *pStripGroup->pIndex(index); } );
 	int i;
-	bool ok = true;
-	if (hwSkin)
-	{
-		for (i = 0; i < pStripGroup->numVerts; ++i)
-		{
-			if (!R_AddVertexToMesh( meshBuilder, pStripGroup->pVertex(i), mesh, hwSkin ))
-				ok = false;
-		}
-	}
-
-	for (i = 0; i < pStripGroup->numIndices; ++i)
-	{
-		meshBuilder.Index( *pStripGroup->pIndex(i) );
-		meshBuilder.AdvanceIndex();
-	}
-
-	meshBuilder.End();
-
 	// Copy over the strip indices. We need access to the indices for decals
 	pMeshGroup->m_pIndices = new unsigned short[ pStripGroup->numIndices ];
 	memcpy( pMeshGroup->m_pIndices, pStripGroup->pIndex(0), 

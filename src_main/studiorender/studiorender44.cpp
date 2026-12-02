@@ -1,6 +1,7 @@
 #include "istudiorender44.h"
 #include "studio44_transform.h"
 #include "studio_mesh_upload.h"
+#include "studio_mesh_build.h"
 #include "interface.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
@@ -95,24 +96,20 @@ namespace
             IMesh *mesh = materials->CreateStaticMesh( MATERIAL_VERTEX_FORMAT_MODEL, false );
             if ( !mesh ) { delete result; return NULL; }
             CMeshBuilder builder;
-            builder.Begin( mesh, MATERIAL_HETEROGENOUS, static_cast<int>( vertexCount ), static_cast<int>( indexCount ) );
-            for ( unsigned int i = 0; i < vertexCount; ++i )
+            const bool built = StudioMeshBuild::Build( builder, mesh, MATERIAL_HETEROGENOUS,
+                static_cast<int>( vertexCount ), static_cast<int>( indexCount ),
+                [&]( CMeshBuilder &out, int i ) {
+                    const Studio44UploadVertex &v = vertices[i];
+                    return StudioMeshUpload::Write( out, v.vertex, v.tangent, v.weightIndex,
+                        v.boneId, v.boneCount, true, false );
+                },
+                [&]( int i ) { return indices[i]; } );
+            if ( !built )
             {
-                const Studio44UploadVertex &v = vertices[i];
-                if ( !StudioMeshUpload::Write( builder, v.vertex, v.tangent, v.weightIndex,
-                        v.boneId, v.boneCount, true, false ) )
-                {
-                    builder.End();
-                    materials->DestroyStaticMesh( mesh );
-                    delete result;
-                    return NULL;
-                }
+                materials->DestroyStaticMesh( mesh );
+                delete result;
+                return NULL;
             }
-            for ( unsigned int i = 0; i < indexCount; ++i )
-            {
-                builder.Index( indices[i] ); builder.AdvanceIndex();
-            }
-            builder.End();
             material->IncrementReferenceCount();
             result->material = material;
             result->mesh = mesh;
