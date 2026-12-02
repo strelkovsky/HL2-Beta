@@ -575,7 +575,7 @@ private:
 };
 
 // Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class Studio44MeshModelSource : public IStudioMeshModelSource
+class Studio44MeshModelSource : public IStudioMeshModelSource2
 {
 public:
     Studio44MeshModelSource(const Mdl44::StudioModel &model, const Mdl44Flex::Data *flex)
@@ -611,6 +611,24 @@ public:
         if (!m_model.MeshMaterial(m_body,m_submodel,m_meshIndex,skin,index)) return false;
         name=m_model.MaterialName(lod,index); return true;
     }
+    virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const
+    {
+        uint16_t index;
+        if (!m_model.MeshMaterial(m_body,m_submodel,m_meshIndex,skin,index)) return false;
+        material=index; return true;
+    }
+    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
+    {
+        size_t size;
+        if (!m_model.ReplacementCount(lod,size) || size>UINT_MAX) return false;
+        count=static_cast<unsigned int>(size); return true;
+    }
+    virtual bool Replacement(unsigned int lod, unsigned int entry, unsigned int &material, const char *&name) const
+    {
+        uint16_t index;
+        if (!m_model.Replacement(lod,entry,index,name)) return false;
+        material=index; return true;
+    }
     virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
     {
         m_group.reset(); Mdl44::GroupView view;
@@ -633,8 +651,8 @@ public:
     explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
-    bool Load(IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped)
-    { return m_handles && m_handles->LoadModel(source,allowSoftware,skipped); }
+    bool Load(IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped)
+    { return m_handles && m_handles->LoadModelWithReplacements(source,allowSoftware,skipped); }
     size_t Count() const { return m_handles ? m_handles->Count() : 0; }
     size_t SoftwareCount() const
     {

@@ -16,6 +16,7 @@
 #include "studio_vertex_view.h"
 #include "studio_material_view.h"
 #include "studio_material_search.h"
+#include "studio_material_replacement.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_build.h"
 #include "optimize.h"
@@ -117,20 +118,15 @@ static const char *Studio37MaterialPath( const void *context, size_t index )
 static const char *GetTextureName( const StudioMaterialView &materials, OptimizedModel::FileHeader_t *pVtxHeader,
 								   int lodID, int inMaterialID )
 {
-	OptimizedModel::MaterialReplacementListHeader_t *materialReplacementList = 
-		pVtxHeader->pMaterialReplacementList( lodID );
-	int i;
-	for( i = 0; i < materialReplacementList->numReplacements; i++ )
-	{
-		OptimizedModel::MaterialReplacementHeader_t *materialReplacement =
-			materialReplacementList->pMaterialReplacement( i );
-		if( materialReplacement->materialID == inMaterialID )
-		{
-			const char *str = materialReplacement->pMaterialReplacementName();
-			return str;
-		}
-	}
-	return materials.MaterialName( inMaterialID );
+	OptimizedModel::MaterialReplacementListHeader_t *list = pVtxHeader->pMaterialReplacementList( lodID );
+	const unsigned int count = list->numReplacements > 0 ? static_cast<unsigned int>(list->numReplacements) : 0;
+	const char *name = NULL;
+	StudioMaterialReplacement::Select( materials, static_cast<unsigned int>(inMaterialID), count,
+		[&](unsigned int entry, unsigned int &material, const char *&replacement) {
+			OptimizedModel::MaterialReplacementHeader_t *item = list->pMaterialReplacement( entry );
+			material = static_cast<unsigned int>(item->materialID); replacement = item->pMaterialReplacementName(); return true;
+		}, name );
+	return name;
 }
 
 // Shared by the legacy loader and the MDL 44 geometry adapter. The returned

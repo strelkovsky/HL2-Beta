@@ -13,17 +13,23 @@ public:
     virtual bool Strip(unsigned int, StudioMeshStrip &) const { return false; }
     virtual bool BoneState(unsigned int, unsigned int, int32_t &, int32_t &) const { return false; }
 };
-class Model : public IStudioMeshModelSource
+class Model : public IStudioMeshModelSource2
 {
 public:
-    bool invalidMaterial=false; Mesh mesh;
+    bool invalidMaterial=false, invalidReplacement=false; Mesh mesh;
+    static const char *Lookup(const void *,size_t i) { return i==0 ? "lod0" : "alternate"; }
     virtual bool Counts(unsigned int &b, unsigned int &s, unsigned int &l) const { b=1;s=2;l=2;return true; }
     virtual bool BodyPart(unsigned int b,int &base,unsigned int &m) const { base=1;m=1;return b==0; }
     virtual bool MeshCount(unsigned int,unsigned int,unsigned int &m) const { m=1;return true; }
     virtual bool PrepareMesh(unsigned int,unsigned int,unsigned int) { return true; }
-    virtual StudioMaterialView Materials() const { return StudioMaterialView(NULL,0,0,NULL,NULL); }
+    virtual StudioMaterialView Materials() const { return StudioMaterialView(NULL,2,0,Lookup,NULL); }
     virtual bool MaterialName(unsigned int skin,unsigned int lod,const char *&name) const
     { if (invalidMaterial) return false; name=skin==0 ? (lod ? "lod1" : "lod0") : "alternate"; return true; }
+    virtual bool MaterialIndex(unsigned int skin,unsigned int &material) const
+    { if (invalidMaterial) return false; material=skin; return true; }
+    virtual bool ReplacementCount(unsigned int lod,unsigned int &count) const { count=lod ? 2 : 0;return true; }
+    virtual bool Replacement(unsigned int,unsigned int entry,unsigned int &material,const char *&name) const
+    { if(invalidReplacement) return false; material=0;name=entry==0 ? "lod1" : "ignored_duplicate";return true; }
     virtual const IStudioMeshSource *Group(unsigned int,unsigned int i,bool &hardware,bool &flex)
     { hardware=(i==0); flex=false; return i<2 ? &mesh : NULL; }
 };
@@ -51,6 +57,12 @@ int main()
     Collection software; skipped=0;
     assert((StudioMeshModelLoad::Load<Collection,int>(model,software,true,skipped)));
     assert(software.added==4 && skipped==0);
+    Collection replacement; skipped=0;
+    assert((StudioMeshModelLoad::LoadWithReplacements<Collection,int>(model,replacement,true,skipped)));
+    assert(replacement.resolved==2 && replacement.added==4 && skipped==0);
+    Collection badReplacement; model.invalidReplacement=true;
+    assert((!StudioMeshModelLoad::LoadWithReplacements<Collection,int>(model,badReplacement,true,skipped)));
+    assert(badReplacement.added==2); model.invalidReplacement=false;
     Collection invalid; model.invalidMaterial=true;
     assert((!StudioMeshModelLoad::Load<Collection,int>(model,invalid,true,skipped)));
     assert(invalid.added==0);

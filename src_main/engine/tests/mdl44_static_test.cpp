@@ -4,6 +4,7 @@
 #include "../mdl44_model.h"
 #include "../studio_model_buffer.h"
 #include "../../public/studio_material_view.h"
+#include "../../public/studio_material_replacement.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -211,6 +212,19 @@ int main( int argc, char **argv )
         std::memcpy( replacement.data() + 24, &listOffset, 4 );
         Mdl44::StaticModel alternate;
         assert( alternate.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), replacement.data(), replacement.size() ) );
+        size_t replacementCount=0; uint16_t replacementMaterial=999; const char *replacementName=NULL;
+        assert(alternate.ReplacementCount(0,replacementCount) && replacementCount==1);
+        assert(alternate.Replacement(0,0,replacementMaterial,replacementName));
+        assert(replacementMaterial==0 && std::strcmp(replacementName,name)==0);
+        const char *selected=NULL;
+        assert(StudioMaterialReplacement::Select(alternate.Materials(),0,static_cast<unsigned int>(replacementCount),
+            [&](unsigned int entry,unsigned int &material,const char *&value) {
+                uint16_t index; if (!alternate.Replacement(0,entry,index,value)) return false;
+                material=index; return true;
+            },selected));
+        assert(std::strcmp(selected,name)==0);
+        assert(!alternate.Replacement(0,1,replacementMaterial,replacementName));
+        assert(!alternate.ReplacementCount(lods,replacementCount));
         assert( std::strcmp( alternate.MaterialName( 0, 0 ), name ) == 0 );
         if ( lods > 1 ) assert( std::strcmp( alternate.MaterialName( 1, 0 ), description.materials[0].c_str() ) == 0 );
         replacement[entry] = 0xff; replacement[entry + 1] = 0xff;

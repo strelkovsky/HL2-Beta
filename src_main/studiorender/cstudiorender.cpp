@@ -48,6 +48,7 @@ static InterfaceReg s_EyelidStudioRender( CreateLegacyStudioRender, STUDIO_RENDE
 static InterfaceReg s_MouthStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MOUTH_INTERFACE_VERSION );
 static InterfaceReg s_SkinningStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SKINNING_INTERFACE_VERSION );
 static InterfaceReg s_MaterialsStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MATERIALS_INTERFACE_VERSION );
+static InterfaceReg s_ModelLoadStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MODELLOAD_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------

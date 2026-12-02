@@ -17,4 +17,13 @@ public:
     virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group,
                                           bool &hardware, bool &flex) = 0;
 };
+
+// VTX replacement entries remain owned by the model source.
+class IStudioMeshModelSource2 : public IStudioMeshModelSource
+{
+public:
+    virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const = 0;
+    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const = 0;
+    virtual bool Replacement(unsigned int lod, unsigned int entry, unsigned int &material, const char *&name) const = 0;
+};
 #endif

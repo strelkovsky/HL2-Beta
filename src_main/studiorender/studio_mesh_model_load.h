@@ -1,12 +1,13 @@
 #ifndef STUDIO_MESH_MODEL_LOAD_H
 #define STUDIO_MESH_MODEL_LOAD_H
 #include "studio_mesh_model_source.h"
+#include "studio_material_replacement.h"
 #include <vector>
 
 namespace StudioMeshModelLoad
 {
-    template<typename Collection, typename Material>
-    bool Load(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped)
+    template<typename Collection, typename Material, typename MaterialName>
+    bool LoadWithNames(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped, const MaterialName &materialName)
     {
         unsigned int bodies, skins, lods;
         if (!source.Counts(bodies,skins,lods)) return false;
@@ -31,7 +32,7 @@ namespace StudioMeshModelLoad
                     {
                         std::vector<const char *> names(skins);
                         for (unsigned int skin=0;skin<skins;++skin)
-                            if (!source.MaterialName(skin,lod,names[skin])) return false;
+                            if (!materialName(skin,lod,names[skin])) return false;
                         if (names.empty()) return false;
                         std::vector<Material *> materials(skins);
                         if (!collection.ResolveModelMaterials(source.Materials(),&names[0],skins,lod,&materials[0])) return false;
@@ -50,6 +51,25 @@ namespace StudioMeshModelLoad
             }
         }
         return collection.Count()!=0;
+    }
+    template<typename Collection, typename Material>
+    bool Load(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped)
+    {
+        return LoadWithNames<Collection,Material>(source,collection,allowSoftware,skipped,
+            [&](unsigned int skin,unsigned int lod,const char *&name) { return source.MaterialName(skin,lod,name); });
+    }
+    template<typename Collection, typename Material>
+    bool LoadWithReplacements(IStudioMeshModelSource2 &source, Collection &collection, bool allowSoftware, unsigned int &skipped)
+    {
+        return LoadWithNames<Collection,Material>(source,collection,allowSoftware,skipped,
+            [&](unsigned int skin,unsigned int lod,const char *&name) {
+                unsigned int material,count;
+                if (!source.MaterialIndex(skin,material) || !source.ReplacementCount(lod,count)) return false;
+                return StudioMaterialReplacement::Select(source.Materials(),material,count,
+                    [&](unsigned int entry,unsigned int &index,const char *&replacement) {
+                        return source.Replacement(lod,entry,index,replacement);
+                    },name);
+            });
     }
 }
 #endif

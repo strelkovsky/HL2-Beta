@@ -289,6 +289,8 @@ public:
     }
     virtual bool LoadModel( IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped )
     { return StudioMeshModelLoad::Load<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
+    virtual bool LoadModelWithReplacements( IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped )
+    { return StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
     virtual void Clear()
     {
         for ( size_t i = 0; i < m_entries.size(); ++i )

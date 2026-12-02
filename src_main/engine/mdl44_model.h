@@ -170,6 +170,17 @@ namespace Mdl44
             return Header() && Studio44::GeometryModel( m_studio->Data(), m_studio->Size(), *Header(), body, index, out );
         }
         size_t LodCount() const { return m_replacements.size(); }
+        bool ReplacementCount( size_t lod, size_t &count ) const
+        {
+            if (lod>=m_replacements.size()) return false;
+            count=m_replacements[lod].size(); return true;
+        }
+        bool Replacement( size_t lod, size_t entry, uint16_t &material, const char *&name ) const
+        {
+            if (lod>=m_replacements.size() || entry>=m_replacements[lod].size()) return false;
+            const MaterialReplacement &item=m_replacements[lod][entry];
+            material=item.material; name=item.name.c_str(); return true;
+        }
         StudioMaterialView Materials() const
         {
             const Studio44::studiohdr_t *header = Header();

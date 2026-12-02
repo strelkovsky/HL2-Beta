@@ -77,5 +77,6 @@ public:
     virtual bool ResolveModelMaterials( const StudioMaterialView &view,
         const char *const *names, unsigned int count, unsigned int lod, IMaterial **out ) const = 0;
     virtual bool LoadModel( IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped ) = 0;
+    virtual bool LoadModelWithReplacements( IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped ) = 0;
 };
 #endif
