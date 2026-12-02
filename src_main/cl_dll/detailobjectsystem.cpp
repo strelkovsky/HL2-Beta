@@ -23,6 +23,7 @@
 #include "engine/ivmodelinfo.h"
 #include "materialsystem/IMesh.h"
 #include "imdl44modelinfo.h"
+#include "client_studio_header.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
@@ -309,7 +310,8 @@ bool CBaseStaticModel::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, 
 		return false;
 
 	int boneCount;
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( m_pModel ) )
+	studiohdr_t *legacyHeader;
+	if ( ResolveClientStudioHeader( m_pModel, modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
 	{
 		Studio44::studiohdr_t header;
 		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( m_pModel, header ) )
@@ -318,10 +320,9 @@ bool CBaseStaticModel::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, 
 	}
 	else
 	{
-		studiohdr_t *header = modelinfo->GetStudiomodel( m_pModel );
-		if ( !header )
+		if ( !legacyHeader )
 			return false;
-		boneCount = header->numbones;
+		boneCount = legacyHeader->numbones;
 	}
 	if ( boneCount < 0 || boneCount > MAXSTUDIOBONES || boneCount > nMaxBones )
 		return false;

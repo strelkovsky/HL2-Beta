@@ -5,6 +5,7 @@
 #include "bone_setup.h"
 #include "engine/ivmodelinfo.h"
 #include "imdl44modelinfo.h"
+#include "client_studio_header.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
@@ -20,7 +21,8 @@ static bool CollectClientStudioHitboxes( C_BaseAnimating *animating, ClientStudi
 	if ( !animating || !animating->GetModel() ) return false;
 	const model_t *model = animating->GetModel();
 	const int mask = BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT;
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model ) )
+	studiohdr_t *header;
+	if ( ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, header ) )
 	{
 		Studio44::studiohdr_t header; const char *name; int boxCount;
 		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( model, header ) ||
@@ -43,7 +45,6 @@ static bool CollectClientStudioHitboxes( C_BaseAnimating *animating, ClientStudi
 		}
 		count = boxCount; return true;
 	}
-	studiohdr_t *header = modelinfo->GetStudiomodel( model );
 	if ( !header || animating->m_nHitboxSet < 0 || animating->m_nHitboxSet >= header->numhitboxsets ) return false;
 	mstudiohitboxset_t *set = header->pHitboxSet( animating->m_nHitboxSet );
 	if ( !set || set->numhitboxes <= 0 || set->numhitboxes > MAXSTUDIOBONES ) return false;

@@ -36,6 +36,7 @@
 #include "mdl44_bodygroups.h"
 #include "studio44_trace.h"
 #include "studio44_client_events.h"
+#include "client_studio_header.h"
 #include "soundemittersystembase.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
@@ -187,13 +188,13 @@ C_BaseAnimating::~C_BaseAnimating()
 bool C_BaseAnimating::UsesFrameBufferTexture( void )
 {
 	const model_t *model = GetModel();
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model ) )
+	studiohdr_t *pmodel;
+	if ( ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, pmodel ) )
 	{
 		Studio44::studiohdr_t header;
 		return g_pClientMdl44ModelInfo->GetStudioHeader( model, header ) &&
 			( header.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;
 	}
-	studiohdr_t *pmodel  = modelinfo->GetStudiomodel( GetModel() );
 	if ( !pmodel )
 		return false;
 
@@ -2317,7 +2318,8 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 {
 	VPROF( "C_BaseAnimating::TestCollision" );
 
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *pStudioHdr;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pStudioHdr ) )
 	{
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
 		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
@@ -2328,7 +2330,6 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 		return handled;
 	}
 
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( GetModel() );
 	if (!pStudioHdr)
 		return false;
 
