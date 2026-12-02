@@ -503,6 +503,61 @@ static void Studio44SetEyeMaterial(IMaterial *material, const Studio44EyeState &
 
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };
 
+// Supplies format-specific face deformation while StudioRender owns the draw loop.
+class Studio44MeshDrawCallback : public IStudioMeshDrawCallback
+{
+public:
+    Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights,
+        const std::vector<Studio44EyeState> *eyes, const Studio44MouthState *mouth )
+        : m_data(data), m_weights(weights), m_eyes(eyes), m_mouth(mouth) {}
+    virtual bool Prepare( const StudioMeshGroupInfo &entry, IMaterial *material,
+                          const StudioMeshVertexDelta *&deltas, unsigned int &count )
+    {
+        if (m_data && m_eyes) for (size_t j=0;j<m_data->eyeMeshes.size();++j)
+        {
+            const Mdl44Flex::EyeMesh &binding=m_data->eyeMeshes[j];
+            if (binding.body==entry.body && binding.model==entry.model && binding.mesh==entry.mesh && binding.eye<m_eyes->size() && (*m_eyes)[binding.eye].valid)
+            { Studio44SetEyeMaterial(material,(*m_eyes)[binding.eye]); break; }
+        }
+        if (m_mouth && m_mouth->valid)
+        {
+            bool foundForward=false, foundIllum=false;
+            IMaterialVar *forward=material->FindVar("$forward",&foundForward,false);
+            IMaterialVar *illum=material->FindVar("$illumfactor",&foundIllum,false);
+            if(foundForward && foundIllum) { forward->SetVecValue(m_mouth->forward.Base(),3); illum->SetFloatValue(m_mouth->illumination); }
+        }
+        m_deltas.clear();
+        if (m_data && m_weights) for (size_t i=0;i<m_data->meshes.size();++i)
+        {
+            const Mdl44Flex::Mesh &mesh=m_data->meshes[i];
+            if (mesh.body!=entry.body || mesh.model!=entry.model || mesh.mesh!=entry.mesh) continue;
+            m_deltas.resize(mesh.vertexCount);
+            for (size_t f=0;f<mesh.flexes.size();++f)
+            {
+                const Mdl44Flex::Flex &flex=mesh.flexes[f];
+                const float left=Mdl44Flex::Ramp(flex,(*m_weights)[flex.desc]);
+                const float right=flex.pair ? Mdl44Flex::Ramp(flex,(*m_weights)[flex.pair]) : left;
+                for (size_t j=0;j<flex.deltas.size();++j)
+                {
+                    const Mdl44Flex::Delta &delta=flex.deltas[j];
+                    const float side=delta.side/255.0f, weight=left*(1-side)+right*side;
+                    for (int axis=0;axis<3;++axis) { m_deltas[delta.index].position[axis]+=weight*delta.position[axis]; m_deltas[delta.index].normal[axis]+=weight*delta.normal[axis]; }
+                }
+            }
+            break;
+        }
+        deltas=m_deltas.empty() ? NULL : &m_deltas[0];
+        count=static_cast<unsigned int>(m_deltas.size());
+        return true;
+    }
+private:
+    const Mdl44Flex::Data *m_data;
+    const std::vector<float> *m_weights;
+    const std::vector<Studio44EyeState> *m_eyes;
+    const Studio44MouthState *m_mouth;
+    std::vector<StudioMeshVertexDelta> m_deltas;
+};
+
 // The owner must be destroyed before StudioRender and the material system.
 class Studio44MeshOwner
 {
@@ -536,7 +591,7 @@ public:
     size_t SoftwareCount() const
     {
         size_t count=0;
-        for (unsigned int i=0;i<Count();++i) { Entry entry; if (m_handles->Get(i,entry) && entry.software) ++count; }
+        for (unsigned int i=0;i<Count();++i) { StudioMeshGroupInfo entry; if (m_handles->Get(i,entry) && entry.software) ++count; }
         return count;
     }
     bool HasSkin( unsigned int skin, int body = 0 ) const
@@ -555,58 +610,14 @@ public:
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
                       const std::vector<Studio44EyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0 ) const
     {
-        bool drawn = false;
-        for ( unsigned int i=0; i<Count(); ++i )
-        {
-            Entry entry; IMaterial *material=NULL;
-            if ( m_handles->Select(i,body,skin,0,entry,material) )
-            {
-                if (flexData && eyes) for(size_t j=0;j<flexData->eyeMeshes.size();++j)
-                {
-                    const Mdl44Flex::EyeMesh &binding=flexData->eyeMeshes[j];
-                    if(binding.body==entry.body && binding.model==entry.model && binding.mesh==entry.mesh && binding.eye<eyes->size() && (*eyes)[binding.eye].valid)
-                    { Studio44SetEyeMaterial(material,(*eyes)[binding.eye]); break; }
-                }
-                if (mouth && mouth->valid)
-                {
-                    bool foundForward=false, foundIllum=false;
-                    IMaterialVar *forward=material->FindVar("$forward",&foundForward,false);
-                    IMaterialVar *illum=material->FindVar("$illumfactor",&foundIllum,false);
-                    if(foundForward && foundIllum) { forward->SetVecValue(mouth->forward.Base(),3); illum->SetFloatValue(mouth->illumination); }
-                }
-                std::vector<StudioMeshVertexDelta> deltas;
-                if ( flexData && flexWeights )
-                    for ( size_t meshIndex=0; meshIndex<flexData->meshes.size(); ++meshIndex )
-                    {
-                        const Mdl44Flex::Mesh &mesh=flexData->meshes[meshIndex];
-                        if (mesh.body!=entry.body || mesh.model!=entry.model || mesh.mesh!=entry.mesh) continue;
-                        deltas.resize(mesh.vertexCount);
-                        for(size_t f=0; f<mesh.flexes.size(); ++f)
-                        {
-                            const Mdl44Flex::Flex &flex=mesh.flexes[f];
-                            const float left=Mdl44Flex::Ramp(flex,(*flexWeights)[flex.desc]);
-                            const float right=flex.pair ? Mdl44Flex::Ramp(flex,(*flexWeights)[flex.pair]) : left;
-                            for(size_t j=0;j<flex.deltas.size();++j)
-                            {
-                                const Mdl44Flex::Delta &d=flex.deltas[j];
-                                const float side=d.side/255.0f, weight=left*(1-side)+right*side;
-                                for(int axis=0;axis<3;++axis) { deltas[d.index].position[axis]+=weight*d.position[axis]; deltas[d.index].normal[axis]+=weight*d.normal[axis]; }
-                            }
-                        }
-                        break;
-                    }
-                if ( !m_renderer->DrawModelSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,
-                      deltas.empty() ? NULL : &deltas[0],static_cast<unsigned int>(deltas.size())) ) return false;
-                drawn = true;
-            }
-        }
-        return drawn;
+        if ( !m_handles ) return false;
+        Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
+        return m_handles->DrawSkinned( transform, skin, bones, boneCount, body, &callback );
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );
     Studio44MeshOwner &operator=( const Studio44MeshOwner & );
     IStudioRender *m_renderer;
-    typedef StudioMeshGroupInfo Entry;
     IStudioMeshCollection *m_handles;
 };
 

@@ -329,6 +329,22 @@ public:
         }
         return drawn;
     }
+    virtual bool DrawSkinned( const float *transform, unsigned int skin, const float *bones,
+                              unsigned int boneCount, int body, IStudioMeshDrawCallback *callback ) const
+    {
+        if ( !transform || !bones || !boneCount || boneCount > 128 ) return false;
+        bool drawn=false;
+        for ( unsigned int i=0; i<Count(); ++i )
+        {
+            StudioMeshGroupInfo entry; IMaterial *material=NULL;
+            if ( !Select(i,body,skin,0,entry,material) ) continue;
+            const StudioMeshVertexDelta *deltas=NULL; unsigned int deltaCount=0;
+            if ( callback && !callback->Prepare(entry,material,deltas,deltaCount) ) return false;
+            if ( !StudioMeshImplementation::DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,deltas,deltaCount) ) return false;
+            drawn=true;
+        }
+        return drawn;
+    }
 private:
     struct BodyPart { int base; unsigned int modelCount; };
     struct Entry

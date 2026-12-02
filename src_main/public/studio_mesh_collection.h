@@ -15,6 +15,15 @@ struct StudioMeshGroupInfo
 
 enum StudioMeshDrawPass { STUDIO_MESH_ALL, STUDIO_MESH_OPAQUE, STUDIO_MESH_TRANSLUCENT };
 
+// Called synchronously before a selected skinned mesh is drawn. The delta
+// buffer remains owned by the caller and must survive until the next callback.
+class IStudioMeshDrawCallback
+{
+public:
+    virtual bool Prepare( const StudioMeshGroupInfo &group, IMaterial *material,
+                          const StudioMeshVertexDelta *&deltas, unsigned int &count ) = 0;
+};
+
 // Views returned by Get remain valid until the next mutation or destruction.
 // Destroy the collection before StudioRender and the material system shut down.
 class IStudioMeshCollection
@@ -33,5 +42,7 @@ public:
     virtual bool HasSkin( unsigned int skin, int body ) const = 0;
     virtual bool HasPass( unsigned int skin, bool translucent ) const = 0;
     virtual bool Draw( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body ) const = 0;
+    virtual bool DrawSkinned( const float *transform, unsigned int skin, const float *bones,
+                              unsigned int boneCount, int body, IStudioMeshDrawCallback *callback ) const = 0;
 };
 #endif
