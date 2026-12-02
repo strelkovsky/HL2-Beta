@@ -83,7 +83,7 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
 
 // Metadata is attached to the engine model object, not its mutable legacy name.
 // Kept separate until all users of studiohdr_t are migrated.
-static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Cache native v44 sequence metadata when models load.");
+static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Compatibility option; native MDL 44 model caching is always enabled.");
 struct Mdl44CachedModel
 {
     model_t *identity;
@@ -123,7 +123,7 @@ void Mdl44ModelCacheDetach(model_t *model)
 void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
     Mdl44ModelCacheDetach(model);
-    if(!r_mdl44_modelcache.GetBool() || !model || !name || !*name || !bytes || !size) return;
+    if(!model || !name || !*name || !bytes || !size) return;
     Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false;
     cached->nativeModel.reset(new StudioModelBuffer);
     std::vector<std::string> stack;

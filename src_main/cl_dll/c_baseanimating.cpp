@@ -46,7 +46,7 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 
 static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
-static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Draw rigid MDL 44 entity models when the legacy loader substitutes ERROR." );
+static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
 
 static const char *Mdl44FallbackOriginalName( C_BaseAnimating *entity )
 {
@@ -1335,7 +1335,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	if ( ( flags & STUDIO_RENDER ) && g_pMdl44EntityPreview )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
-		if ( name && r_mdl44_rigid_entities.GetBool() )
+		if ( name )
 		{
 			matrix3x4_t transform;
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );
@@ -1951,9 +1951,9 @@ bool C_BaseAnimating::IsRagdoll() const
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::GetRenderBounds( Vector& theMins, Vector& theMaxs )
 {
-	// Native cached models use IVModelInfo's v44 bounds below. This fallback
-	// remains for the opt-out mode where the native model cache is disabled.
-	if ( !IsRagdoll() && r_mdl44_rigid_entities.GetBool() && g_pMdl44EntityPreview &&
+	// Native cached models use IVModelInfo's v44 bounds below. Retain the
+	// fallback for models that could not be attached to the native cache.
+	if ( !IsRagdoll() && g_pMdl44EntityPreview &&
 		!( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
