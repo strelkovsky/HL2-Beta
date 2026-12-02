@@ -462,6 +462,7 @@
     <ClInclude Include=".\studio_model_buffer.h" />
     <ClInclude Include=".\mdl44_static.h" />
     <ClInclude Include=".\mdl44_model.h" />
+    <ClInclude Include=".\mdl44_native_validate.h" />
     <ClInclude Include=".\mdl44_mapcache.h" />
     <ClInclude Include=".\mdl44_skeleton.h" />
     <ClInclude Include=".\mdl44_animation.h" />

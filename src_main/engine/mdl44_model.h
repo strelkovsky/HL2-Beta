@@ -4,6 +4,7 @@
 #define ENGINE_MDL44_MODEL_H
 
 #include "mdl44_static.h"
+#include "mdl44_native_validate.h"
 #include "vvd4_native.h"
 #include "studio_model_buffer.h"
 #include <memory>
@@ -132,12 +133,12 @@ namespace Mdl44
             if ( !mdl || mdlSize < 12 || !vtx ) return false;
             const uint32_t checksum = Mdl44Static::Read32( mdl, 8 );
             Vvd4Native::Vertices vertices;
-            Mdl44Static::Description description;
+            Studio44::studiohdr_t header;
             std::vector< std::vector<MaterialReplacement> > replacements;
             if ( !Vvd4Native::Load( vvd, vvdSize, checksum, 0, vertices ) ||
-                 !Mdl44Static::Parse( mdl, mdlSize, static_cast<uint32_t>( vertices.vertices.size() ), description, staticOnly ) ||
-                 !Mdl44Static::ValidateVtx( vtx, vtxSize, description ) ||
-                 !ReadReplacements( vtx, vtxSize, description.materials.size(), replacements ) ) return false;
+                 !Mdl44NativeValidate::Header( mdl, mdlSize, static_cast<uint32_t>( vertices.vertices.size() ), staticOnly, header ) ||
+                 !Mdl44NativeValidate::Optimized( vtx, vtxSize, mdl, mdlSize, header ) ||
+                 !ReadReplacements( vtx, vtxSize, static_cast<size_t>(header.numtextures), replacements ) ) return false;
             std::vector<unsigned char> optimized( vtx, vtx + vtxSize );
             if ( sharedStudio )
             {

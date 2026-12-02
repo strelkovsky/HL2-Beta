@@ -123,6 +123,20 @@ int main( int argc, char **argv )
         assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
     }
     if ( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) ) return 6;
+    Studio44::studiohdr_t nativeHeader;
+    assert( Mdl44NativeValidate::Header(mdl.data(),mdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
+    assert( Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),mdl.data(),mdl.size(),nativeHeader) );
+    assert( !Mdl44NativeValidate::Header(mdl.data(),mdl.size(),0,true,nativeHeader) );
+    {
+        std::vector<unsigned char> invalidMdl=mdl;
+        const int32_t negative=-1;
+        std::memcpy(invalidMdl.data()+offsetof(Studio44::studiohdr_t,textureindex),&negative,sizeof(negative));
+        assert( !Mdl44NativeValidate::Header(invalidMdl.data(),invalidMdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
+        invalidMdl=mdl;
+        const int32_t excessive=0x7fffffff;
+        std::memcpy(invalidMdl.data()+offsetof(Studio44::studiohdr_t,numskinfamilies),&excessive,sizeof(excessive));
+        assert( !Mdl44NativeValidate::Header(invalidMdl.data(),invalidMdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
+    }
     Mdl44::StaticModel model;
     if ( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) ) return 7;
     // Geometry built from the model loader's owned header must remain valid
@@ -287,6 +301,7 @@ int main( int argc, char **argv )
     assert( description.checksum == checksum );
     std::printf( "%zu vertices, %zu body parts, %zu materials\n", vertices.vertices.size(), description.bodyParts.size(), description.materials.size() );
     // Failure must leave the previously parsed description intact.
+    const std::vector<unsigned char> originalMdl = mdl;
     const size_t bodyCount = description.bodyParts.size();
     const uint32_t invalid = 0xffffffffu;
     std::memcpy( mdl.data() + 208, &invalid, 4 );
@@ -306,9 +321,11 @@ int main( int argc, char **argv )
     const unsigned char original0 = vtx[verts + 4], original1 = vtx[verts + 5];
     vtx[verts + 4] = vtx[verts + 5] = 0xff;
     assert( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) );
+    assert( !Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),originalMdl.data(),originalMdl.size(),nativeHeader) );
     vtx[verts + 4] = original0; vtx[verts + 5] = original1;
     vtx[16] ^= 1;
     assert( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) );
+    assert( !Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),originalMdl.data(),originalMdl.size(),nativeHeader) );
     assert( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) );
     assert( model.Materials().MaterialCount() == description.materials.size() );
     model.Clear();
