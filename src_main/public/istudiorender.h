@@ -33,6 +33,7 @@ class IMesh;
 class IStudioMeshCollection;
 struct StudioEyeInput;
 struct StudioEyeOutput;
+struct StudioEyelidInput;
 
 
 // undone: what's the standard for function type naming?
@@ -78,7 +79,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender020"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender021"
+#define STUDIO_RENDER_EYE_INTERFACE_VERSION "VStudioRender020"
 #define STUDIO_RENDER_FACE_INTERFACE_VERSION "VStudioRender019"
 #define STUDIO_RENDER_FLEX_INTERFACE_VERSION "VStudioRender018"
 #define STUDIO_RENDER_SKIN_INTERFACE_VERSION "VStudioRender017"
@@ -284,6 +286,8 @@ public:
 	virtual IStudioMeshCollection *CreateModelMeshCollection() = 0;
 	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection ) = 0;
 	virtual bool ComputeEyeProjection( const StudioEyeInput &input, StudioEyeOutput &output ) const = 0;
+	virtual bool ComputeEyelids( const StudioEyelidInput &input, const float *localUp, const float *localForward,
+		float *weights, unsigned int count ) const = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

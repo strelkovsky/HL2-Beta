@@ -973,7 +973,12 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
                             localUp[j]+=eyeBone.m[r][j]*eyeStates[i].worldUp[r];
                             localForward[j]+=eyeBone.m[r][j]*eyeStates[i].worldForward[r];
                         }
-                        Mdl44Flex::Eyelids(eye,localUp,localForward,flexResult);
+                        StudioEyelidInput input={}; input.radius=eye.radius; input.nonFACS=eye.nonFACS;
+                        std::memcpy(input.up,eye.up,sizeof(input.up));
+                        std::memcpy(input.upper,eye.upper,sizeof(input.upper)); std::memcpy(input.lower,eye.lower,sizeof(input.lower));
+                        std::memcpy(input.upperTarget,eye.upperTarget,sizeof(input.upperTarget)); std::memcpy(input.lowerTarget,eye.lowerTarget,sizeof(input.lowerTarget));
+                        input.upperLid=eye.upperLid; input.lowerLid=eye.lowerLid;
+                        g_pStudioRender->ComputeEyelids(input,localUp,localForward,flexResult.empty()?NULL:&flexResult[0],static_cast<unsigned int>(flexResult.size()));
                     }
                 }
             }

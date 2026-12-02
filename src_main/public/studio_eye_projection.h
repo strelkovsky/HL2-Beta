@@ -8,6 +8,12 @@ struct StudioEyeInput
     bool hasTarget;
     float target[3], viewRight[3], viewUp[3];
 };
+struct StudioEyelidInput
+{
+    float radius, up[3], upperTarget[3], lowerTarget[3];
+    int upper[3], lower[3], upperLid, lowerLid;
+    bool nonFACS;
+};
 struct StudioEyeOutput
 {
     float origin[3], localUp[3], worldUp[3], worldForward[3];

@@ -123,23 +123,6 @@ namespace Mdl44Flex
         out.swap(result);return true;
     }
     // Matches SE2007 R_StudioEyelidFACS; directions are in the eye bone's local space.
-    inline bool Eyelids(const Eye &eye, const float localUp[3], const float localForward[3], std::vector<float> &weights) {
-        if(eye.nonFACS) return true;
-        if(eye.radius<=0 || eye.upperLid<0 || eye.lowerLid<0 || size_t(eye.upperLid)>=weights.size() || size_t(eye.lowerLid)>=weights.size()) return false;
-        float upper=0, lower=0;
-        for(int i=0;i<3;++i) {
-            if(eye.upper[i]<0 || eye.lower[i]<0 || size_t(eye.upper[i])>=weights.size() || size_t(eye.lower[i])>=weights.size()) return false;
-            upper+=weights[eye.upper[i]]*std::asin(Clamp(eye.upperTarget[i]/eye.radius,-1,1));
-            lower+=weights[eye.lower[i]]*std::asin(Clamp(eye.lowerTarget[i]/eye.radius,-1,1));
-        }
-        float lidUpper=0,lidLower=0;
-        for(int i=0;i<3;++i) {
-            lidUpper+=eye.radius*(std::sin(upper)*localUp[i]+std::cos(upper)*localForward[i])*eye.up[i];
-            lidLower+=eye.radius*(std::sin(lower)*localUp[i]+std::cos(lower)*localForward[i])*eye.up[i];
-        }
-        if(!std::isfinite(lidUpper) || !std::isfinite(lidLower)) return false;
-        weights[eye.upperLid]=lidUpper; weights[eye.lowerLid]=lidLower; return true;
-    }
     inline float Ramp(const Flex &f,float value) {
         if(value<=f.target[0]||value>=f.target[3])return 0;
         if(value<f.target[1])return (value-f.target[0])/(f.target[1]-f.target[0]);

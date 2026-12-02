@@ -237,6 +237,8 @@ public:
 	virtual IStudioMeshCollection *CreateModelMeshCollection();
 	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection );
 	virtual bool ComputeEyeProjection( const StudioEyeInput &input, StudioEyeOutput &output ) const;
+	virtual bool ComputeEyelids( const StudioEyelidInput &input, const float *localUp, const float *localForward,
+		float *weights, unsigned int count ) const;
 private:
 	enum
 	{

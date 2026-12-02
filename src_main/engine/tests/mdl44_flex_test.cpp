@@ -1,5 +1,12 @@
 #include "../mdl44_flex.h"
 #include "../../studiorender/studio_mesh_flex_blend.h"
+#include "../../studiorender/studio_eye_eyelids.h"
+static StudioEyelidInput EyelidInput(const Mdl44Flex::Eye &eye) {
+ StudioEyelidInput input={};input.radius=eye.radius;input.nonFACS=eye.nonFACS;
+ std::memcpy(input.up,eye.up,sizeof(input.up));std::memcpy(input.upper,eye.upper,sizeof(input.upper));std::memcpy(input.lower,eye.lower,sizeof(input.lower));
+ std::memcpy(input.upperTarget,eye.upperTarget,sizeof(input.upperTarget));std::memcpy(input.lowerTarget,eye.lowerTarget,sizeof(input.lowerTarget));
+ input.upperLid=eye.upperLid;input.lowerLid=eye.lowerLid;return input;
+}
 struct TestFlexSource : IStudioMeshFlexSource {
  const Mdl44Flex::Mesh &mesh; const std::vector<float> &weights;
  TestFlexSource(const Mdl44Flex::Mesh &m,const std::vector<float> &w):mesh(m),weights(w) {}
@@ -65,7 +72,14 @@ int main(int argc,char **argv) {
  const Mdl44Flex::Eye &eye=data.eyes[0];std::vector<float> face(data.descriptions.size(),0);
  face[eye.upper[1]]=1;face[eye.lower[1]]=1;const float up[3]={eye.up[0],eye.up[1],eye.up[2]};
  const float forward[3]={eye.forward[0],eye.forward[1],eye.forward[2]};
- assert(Mdl44Flex::Eyelids(eye,up,forward,face));
+ const StudioEyelidInput eyelids=EyelidInput(eye);
+ assert(StudioEyeEyelids::Compute(eyelids,up,forward,face.data(),static_cast<unsigned int>(face.size())));
+ // Baseline from the previous engine implementation on the retail model.
+ assert(std::fabs(face[eye.upperLid]-0.1493f)<0.0001f);
+ assert(std::fabs(face[eye.lowerLid]+0.2398f)<0.0001f);
+ auto invalidEye=eyelids;invalidEye.upperLid=static_cast<int>(face.size());auto unchanged=face;
+ assert(!StudioEyeEyelids::Compute(invalidEye,up,forward,face.data(),static_cast<unsigned int>(face.size())) && face==unchanged);
+ invalidEye=eyelids;invalidEye.nonFACS=true;assert(StudioEyeEyelids::Compute(invalidEye,NULL,NULL,NULL,0));
  std::printf("neutral eyelids: %.4f %.4f\n",face[eye.upperLid],face[eye.lowerLid]);
  assert(std::fabs(face[eye.upperLid])+std::fabs(face[eye.lowerLid])>0.001f);
  auto invalid=bytes; std::memset(invalid.data()+276,0xff,4); Mdl44Flex::Data parsed;assert(!Mdl44Flex::Parse(invalid.data(),invalid.size(),parsed));return 0;
