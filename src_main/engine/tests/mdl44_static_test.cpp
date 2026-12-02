@@ -35,6 +35,41 @@ int main( int argc, char **argv )
     if ( !Mdl44Static::Parse( mdl.data(), mdl.size(), static_cast<uint32_t>( vertices.vertices.size() ), description ) ) return 5;
     Studio44::studiohdr_t header;
     assert( Studio44::ReadHeader(mdl.data(),mdl.size(),sizeof(header),header) );
+    for (int i=0;i<header.numtextures;++i)
+    {
+        const char *name;
+        assert(Studio44::TextureName(mdl.data(),mdl.size(),header,i,name));
+        assert(description.materials[static_cast<size_t>(i)]==name);
+    }
+    for (int i=0;i<header.numcdtextures;++i)
+    {
+        const char *path;
+        assert(Studio44::TexturePath(mdl.data(),mdl.size(),header,i,path));
+        assert(description.materialPaths[static_cast<size_t>(i)]==path);
+    }
+    for (int family=0;family<header.numskinfamilies;++family)
+        for (int ref=0;ref<header.numskinref;++ref)
+        {
+            uint16_t material;
+            assert(Studio44::SkinMaterial(mdl.data(),mdl.size(),header,family,ref,material));
+            assert(material==description.skins[static_cast<size_t>(family)*header.numskinref+ref]);
+        }
+    const char *invalidName; uint16_t invalidSkin;
+    assert(!Studio44::TextureName(mdl.data(),mdl.size(),header,header.numtextures,invalidName));
+    assert(!Studio44::TexturePath(mdl.data(),mdl.size(),header,header.numcdtextures,invalidName));
+    assert(!Studio44::SkinMaterial(mdl.data(),mdl.size(),header,header.numskinfamilies,0,invalidSkin));
+    if (header.numtextures>0)
+    {
+        std::vector<unsigned char> broken=mdl; const uint32_t invalidOffset=0xffffffffu;
+        std::memcpy(broken.data()+header.textureindex,&invalidOffset,sizeof(invalidOffset));
+        assert(!Studio44::TextureName(broken.data(),broken.size(),header,0,invalidName));
+    }
+    if (header.numskinref>0 && header.numskinfamilies>0 && header.numtextures<65535)
+    {
+        std::vector<unsigned char> broken=mdl; const uint16_t invalidValue=0xffff;
+        std::memcpy(broken.data()+header.skinindex,&invalidValue,sizeof(invalidValue));
+        assert(!Studio44::SkinMaterial(broken.data(),broken.size(),header,0,0,invalidSkin));
+    }
     for (size_t i=0;i<description.bodyParts.size();++i)
     {
         const char *name; int count, base;

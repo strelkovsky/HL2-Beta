@@ -61,11 +61,11 @@ namespace Mdl44Static
         const uint32_t length=static_cast<uint32_t>(header.length);
         size = length;
         Description result;
-        std::memcpy( result.illumination, p + 92, 12 );
-        std::memcpy( result.hullMin, p + 104, 12 );
-        std::memcpy( result.hullMax, p + 116, 12 );
-        std::memcpy( result.viewMin, p + 128, 12 );
-        std::memcpy( result.viewMax, p + 140, 12 );
+        std::memcpy( result.illumination, header.illumposition, sizeof(result.illumination) );
+        std::memcpy( result.hullMin, header.hull_min, sizeof(result.hullMin) );
+        std::memcpy( result.hullMax, header.hull_max, sizeof(result.hullMax) );
+        std::memcpy( result.viewMin, header.view_bbmin, sizeof(result.viewMin) );
+        std::memcpy( result.viewMax, header.view_bbmax, sizeof(result.viewMax) );
         result.checksum = static_cast<uint32_t>(header.checksum); result.boneCount = static_cast<uint32_t>(header.numbones);
         // The legacy static path remains restricted to rigid, one-bone models.
         if ( staticOnly ? result.boneCount != 1 : result.boneCount == 0 || result.boneCount > 128 ) return false;
@@ -82,24 +82,23 @@ namespace Mdl44Static
              !Span( skinStart, static_cast<size_t>( result.skinRefs ) * result.skinFamilies, 2, size ) ) return false;
         for ( uint32_t i = 0; i < textures; ++i )
         {
-            const size_t tex = textureStart + static_cast<size_t>( i ) * textureSize;
-            size_t name; std::string value;
-            if ( !Relative( tex, Read32( p, tex ), size, name ) || !ReadString( p, size, name, value ) ) return false;
-            result.materials.push_back( value );
+            const char *name;
+            if ( !Studio44::TextureName( p, size, header, static_cast<int>(i), name ) ) return false;
+            result.materials.push_back( name );
         }
         for ( uint32_t i = 0; i < paths; ++i )
         {
-            std::string value;
-            if ( !ReadString( p, size, Read32( p, pathStart + static_cast<size_t>( i ) * 4 ), value ) ) return false;
-            result.materialPaths.push_back( value );
+            const char *path;
+            if ( !Studio44::TexturePath( p, size, header, static_cast<int>(i), path ) ) return false;
+            result.materialPaths.push_back( path );
         }
-        const size_t skinCount = static_cast<size_t>( result.skinRefs ) * result.skinFamilies;
-        for ( size_t i = 0; i < skinCount; ++i )
-        {
-            uint16_t skin; std::memcpy( &skin, p + skinStart + i * 2, 2 );
-            if ( skin >= textures ) return false;
-            result.skins.push_back( skin );
-        }
+        for ( uint32_t family = 0; family < result.skinFamilies; ++family )
+            for ( uint32_t reference = 0; reference < result.skinRefs; ++reference )
+            {
+                uint16_t skin;
+                if ( !Studio44::SkinMaterial( p, size, header, static_cast<int>(family), static_cast<int>(reference), skin ) ) return false;
+                result.skins.push_back( skin );
+            }
         for ( uint32_t i = 0; i < bodies; ++i )
         {
             const size_t body = bodyStart + static_cast<size_t>( i ) * bodySize;

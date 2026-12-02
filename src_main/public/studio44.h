@@ -66,6 +66,52 @@ namespace Studio44
     static_assert(offsetof(studiohdr_t,constdirectionallightdot)==376,"MDL 44 lighting layout");
     static_assert(offsetof(studiohdr_t,reserved)==380,"MDL 44 reserved layout");
 
+    // SE2007 pTexture/pCdtexture/pSkinref equivalents with bounds checks.
+    // Returned strings belong to bytes and expire with the model cache.
+    inline bool TextureName(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                            int index, const char *&name)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numtextures<0 || header.textureindex<0 || index<0 || index>=header.numtextures) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.textureindex);
+        const size_t recordSize=64;
+        if (start>length || static_cast<size_t>(header.numtextures)>(length-start)/recordSize) return false;
+        const size_t at=start+static_cast<size_t>(index)*recordSize;
+        uint32_t offset; std::memcpy(&offset,bytes+at,sizeof(offset));
+        if (offset>=length-at) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+at+offset);
+        if (!std::memchr(text,0,length-at-offset)) return false;
+        name=text; return true;
+    }
+
+    inline bool TexturePath(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                            int index, const char *&path)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numcdtextures<0 || header.cdtextureindex<0 || index<0 || index>=header.numcdtextures) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.cdtextureindex);
+        if (start>length || static_cast<size_t>(header.numcdtextures)>(length-start)/sizeof(uint32_t)) return false;
+        uint32_t offset; std::memcpy(&offset,bytes+start+static_cast<size_t>(index)*sizeof(offset),sizeof(offset));
+        if (offset>=length) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+offset);
+        if (!std::memchr(text,0,length-offset)) return false;
+        path=text; return true;
+    }
+
+    inline bool SkinMaterial(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                             int family, int reference, uint16_t &material)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numtextures<0 || header.numskinref<0 || header.numskinfamilies<0 || header.skinindex<0 ||
+            family<0 || family>=header.numskinfamilies || reference<0 || reference>=header.numskinref) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.skinindex);
+        const size_t refs=static_cast<size_t>(header.numskinref), families=static_cast<size_t>(header.numskinfamilies);
+        if (start>length || (families && refs>(length-start)/sizeof(uint16_t)/families)) return false;
+        uint16_t value; std::memcpy(&value,bytes+start+(static_cast<size_t>(family)*refs+static_cast<size_t>(reference))*sizeof(value),sizeof(value));
+        if (value>=header.numtextures) return false;
+        material=value; return true;
+    }
+
     // Hitbox-set names are relative to the set; retail v44 hitbox names
     // use an offset from the model header (unlike SE2007's newer format).
     struct hitboxset_t { int32_t nameOffset, count, hitboxOffset; };
