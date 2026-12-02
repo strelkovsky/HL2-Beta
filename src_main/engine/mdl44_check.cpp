@@ -1014,7 +1014,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
                                     const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
-static bool Mdl44RigidEntityDraw(const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset);
+static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset);
 static bool Mdl44RigidEntityBounds(const char *name, float *mins, float *maxs);
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
@@ -1041,7 +1041,7 @@ public:
         if (!name || !transform) return false;
         if (_stricmp(name,"models/gman_high.mdl") || !*r_mdl44_gman_gesture.GetString())
             return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount) ||
-                   Mdl44RigidEntityDraw(name,transform,skin,body,lightingOffset);
+                   Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset);
         if (!m_attempted)
         {
             m_attempted=true;
@@ -1216,6 +1216,7 @@ struct Mdl44AnimatedEntry
 {
     std::string name;
     Mdl44::StudioModel model;
+    std::shared_ptr<const StudioModelBuffer> source;
     Studio44MeshOwner *gpu;
     bool attempted, valid, logged, poseWarning;
     Mdl44AnimatedEntry() : gpu(NULL), attempted(false), valid(false), logged(false), poseWarning(false) {}
@@ -1267,6 +1268,16 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if(skeleton.bones.empty()) return false;
     Mdl44AnimatedEntry *entry=GetAnimatedEntity44(name);
+    // Model identities can be reloaded while this name-based geometry cache
+    // survives. Do not combine the new skeleton with an older mesh buffer.
+    if ( entry->source != cached->nativeModel )
+    {
+        if ( entry->source ) Con_DPrintf( "MDL 44 animated geometry reloaded: %s\n", name );
+        delete entry->gpu; entry->gpu=NULL;
+        entry->model.Clear();
+        entry->source=cached->nativeModel;
+        entry->attempted=false; entry->valid=false; entry->logged=false; entry->poseWarning=false;
+    }
     if(!entry->attempted)
     {
         entry->attempted=true;
@@ -1412,14 +1423,28 @@ bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin 
 
 // Rigid v44 models are safe to draw with the existing static-prop renderer.
 // Cache failed lookups too, since ordinary animated entities are not supported here.
-struct Mdl44RigidEntry { std::string name; Mdl44MapCache *cache; bool logged; };
+struct Mdl44RigidEntry { std::string name; std::shared_ptr<const StudioModelBuffer> source; Mdl44MapCache *cache; bool logged; };
 static std::vector<Mdl44RigidEntry> s_Mdl44RigidEntities;
-static Mdl44RigidEntry *GetRigidEntity44(const char *name)
+static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identity)
 {
     if (!name || !*name) return NULL;
+    const std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(identity);
     for(size_t i=0;i<s_Mdl44RigidEntities.size();++i)
-        if(Mdl44Sequence::EqualName(s_Mdl44RigidEntities[i].name,name)) return &s_Mdl44RigidEntities[i];
-    Mdl44RigidEntry entry; entry.name=name; entry.logged=false; entry.cache=Mdl44MapCacheCreate(name);
+    {
+        Mdl44RigidEntry &entry=s_Mdl44RigidEntities[i];
+        if(!Mdl44Sequence::EqualName(entry.name,name)) continue;
+        if ( source && entry.source != source )
+        {
+            if ( entry.source ) Con_DPrintf( "MDL 44 rigid geometry reloaded: %s\n", name );
+            Mdl44MapCacheDestroy(entry.cache);
+            entry.cache=Mdl44MapCacheCreate(name,identity);
+            entry.source=source; entry.logged=false;
+            if (entry.cache && (!entry.cache->model.Header() || entry.cache->model.Header()->numbones!=1))
+            { Mdl44MapCacheDestroy(entry.cache); entry.cache=NULL; }
+        }
+        return &entry;
+    }
+    Mdl44RigidEntry entry; entry.name=name; entry.source=source; entry.logged=false; entry.cache=Mdl44MapCacheCreate(name,identity);
     if (entry.cache && (!entry.cache->model.Header() || entry.cache->model.Header()->numbones!=1))
     { Mdl44MapCacheDestroy(entry.cache); entry.cache=NULL; }
     s_Mdl44RigidEntities.push_back(entry);
@@ -1427,12 +1452,12 @@ static Mdl44RigidEntry *GetRigidEntity44(const char *name)
 }
 static bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
-    Mdl44RigidEntry *entry=GetRigidEntity44(name); float illumination[3];
+    Mdl44RigidEntry *entry=GetRigidEntity44(name,NULL); float illumination[3];
     return entry && entry->cache && Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination);
 }
-static bool Mdl44RigidEntityDraw(const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset)
+static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset)
 {
-    Mdl44RigidEntry *entry=GetRigidEntity44(name);
+    Mdl44RigidEntry *entry=GetRigidEntity44(name,identity);
     if(!entry || !entry->cache || !Mdl44MapCacheCreateGpu(entry->cache)) return false;
     // Rigid entities bypass the normal studio renderer's lighting setup.
     // Recompute it for this instance instead of inheriting the previous draw.
