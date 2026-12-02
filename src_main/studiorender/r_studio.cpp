@@ -15,6 +15,7 @@
 #include "studio.h"
 #include "studio_vertex_view.h"
 #include "studio_material_view.h"
+#include "studio_material_search.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_build.h"
 #include "optimize.h"
@@ -156,7 +157,7 @@ void CStudioRender::LoadMaterials( studiohdr_t *phdr, OptimizedModel::FileHeader
 	lodData.pMaterialFlags = new int[lodData.numMaterials];
 	Assert( lodData.pMaterialFlags );
 
-	int					i, j;
+	int i;
 
 	Assert( phdr );
 
@@ -170,31 +171,21 @@ void CStudioRender::LoadMaterials( studiohdr_t *phdr, OptimizedModel::FileHeader
 	{
 		for( i = 0; i < phdr->numtextures; i++ )
 		{
-			char szPath[256];
 			IMaterial *pMaterial = NULL;
 			bool found = false;
-			// search through all specified directories until a valid material is found
-			for( j = 0; j < static_cast<int>( materials.PathCount() ) && !found; j++ )
+			const char *textureName = GetTextureName( materials, pVtxHeader, lodID, i );
+			StudioMaterialSearch::Visit( materials, textureName, false, [&]( const char *path ) {
+				pMaterial = m_pMaterialSystem->FindMaterial( path, &found, false );
+				return found;
+			} );
+			if ( !found )
 			{
-				strcpy( szPath, materials.Path( j ) );
-				const char *textureName = GetTextureName( materials, pVtxHeader, lodID, i );
-				strcat( szPath, textureName );
-
-				pMaterial = m_pMaterialSystem->FindMaterial( szPath, &found, false );
+				// Ask the material system to report each failed candidate, as before.
+				StudioMaterialSearch::Visit( materials, textureName, false, [&]( const char *path ) {
+					m_pMaterialSystem->FindMaterial( path, NULL, true );
+					return false;
+				} );
 			}
-			if( !found )
-			{
-				// hack - if it isn't found, go through the motions of looking for it again
-				// so that the materialsystem will give an error.
-				for( j = 0; j < static_cast<int>( materials.PathCount() ); j++ )
-				{
-					strcpy( szPath, materials.Path( j ) );
-					const char *textureName = GetTextureName( materials, pVtxHeader, lodID, i );
-					strcat( szPath, textureName );
-					m_pMaterialSystem->FindMaterial( szPath, NULL, true );
-				}
-			}
-
 			lodData.ppMaterials[i] = pMaterial;
 			
 			// Increment the reference count for the material.

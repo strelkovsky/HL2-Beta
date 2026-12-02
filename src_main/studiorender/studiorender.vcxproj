@@ -114,6 +114,7 @@
     <ClInclude Include=".\studio_mesh_build.h" />
     <ClInclude Include=".\studio_mesh_weights.h" />
     <ClInclude Include="..\Public\studio_material_view.h" />
+    <ClInclude Include="..\Public\studio_material_search.h" />
     <ClInclude Include=".\StudioStats.h" />
     <ClInclude Include="..\Public\utllinkedlist.h" />
     <ClInclude Include="..\Public\UtlMemory.h" />
