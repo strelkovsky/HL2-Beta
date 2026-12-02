@@ -34,6 +34,7 @@
 #include "mdl44_mapcache.h"
 #include "mdl44_modelcache.h"
 #include "studio44.h"
+#include "studio_material_view.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -2426,6 +2427,45 @@ static void Mod_ComputeBrushModelFlags( model_t *mod )
 	}
 }
 
+// Borrow model-cache data only for this lookup. Material classification must
+// use the real model's materials, not those of the legacy fallback model.
+static const char *NativeStudioMaterialName( const void *context, size_t index )
+{
+    const StudioModelData &data = *static_cast<const StudioModelData *>( context );
+    const char *name = NULL;
+    return Studio44::TextureName( data.bytes, data.length, *data.header, static_cast<int>( index ), name ) ? name : NULL;
+}
+
+static const char *NativeStudioMaterialPath( const void *context, size_t index )
+{
+    const StudioModelData &data = *static_cast<const StudioModelData *>( context );
+    const char *path = NULL;
+    return Studio44::TexturePath( data.bytes, data.length, *data.header, static_cast<int>( index ), path ) ? path : NULL;
+}
+
+template <typename Visitor>
+static bool VisitNativeStudioMaterials( model_t *model, Visitor visitor )
+{
+    if ( !model || model->type != mod_studio ) return false;
+    StudioModelHeaderInfo headerInfo;
+    if ( !modelloader->GetStudioHeaderInfo( model, headerInfo ) ) return false;
+    StudioModelData data;
+    if ( !modelloader->GetStudioModelData( model, data ) ) return false;
+    if ( data.header->numtextures < 0 || data.header->numcdtextures < 0 ) return true;
+    const char *unused;
+    if ( ( data.header->numtextures && !Studio44::TextureName( data.bytes, data.length, *data.header, data.header->numtextures - 1, unused ) ) ||
+         ( data.header->numcdtextures && !Studio44::TexturePath( data.bytes, data.length, *data.header, data.header->numcdtextures - 1, unused ) ) ) return true;
+    StudioMaterialView materials( &data, data.header->numtextures, data.header->numcdtextures,
+        NativeStudioMaterialName, NativeStudioMaterialPath );
+    for ( size_t i = 0; i < materials.MaterialCount(); ++i )
+    {
+        const char *name = materials.MaterialName( i );
+        IMaterial *material = name && g_pStudioRender ? g_pStudioRender->FindModelMaterial( materials, name, true, NULL ) : NULL;
+        if ( !visitor( material ) ) break;
+    }
+    return true;
+}
+
 //-----------------------------------------------------------------------------
 // Recomputes translucency for the model...
 //-----------------------------------------------------------------------------
@@ -2458,6 +2498,11 @@ void Mod_RecomputeTranslucency( model_t* mod )
 				return;
 			if (headerInfo.flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)
 				return;
+
+			if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
+				if ( material && material->IsTranslucent() ) { mod->flags |= MODELFLAG_TRANSLUCENT; return false; }
+				return true;
+			} ) ) return;
 
 			for( int lodID = 0; lodID < mod->studio.hardwareData.m_NumLODs; lodID++ )
 			{
@@ -3097,6 +3142,16 @@ static void ComputeFlags( model_t* mod )
 
 	if (headerInfo.flags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
 		mod->flags |= MODELFLAG_TRANSLUCENT_TWOPASS;
+
+	if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
+		if ( material )
+		{
+			if ( material->IsVertexLit() ) mod->flags |= MODELFLAG_VERTEXLIT;
+			if ( !forceOpaque && material->IsTranslucent() ) mod->flags |= MODELFLAG_TRANSLUCENT;
+			if ( material->HasProxy() ) mod->flags |= MODELFLAG_MATERIALPROXY;
+		}
+		return true;
+	} ) ) return;
 
 	int lodID;
 	for( lodID = 0; lodID < mod->studio.hardwareData.m_NumLODs; lodID++ )
