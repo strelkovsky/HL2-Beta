@@ -50,7 +50,8 @@ extern float g_lightmapScale;
 static ConVar r_DrawSpecificStaticProp( "r_DrawSpecificStaticProp", "-1" );
 static ConVar r_drawstaticprops( "r_drawstaticprops", "1" );
 static ConVar r_colorstaticprops( "r_colorstaticprops", "0" );
-static ConVar r_mdl44_precache( "r_mdl44_precache", "0", 0, "Experimentally cache release static-model data and GPU meshes." );
+// Retained for old launch scripts; release static models are always loaded.
+static ConVar r_mdl44_precache( "r_mdl44_precache", "1", 0, "Compatibility option; release static models are always loaded." );
 static ConVar vcollide_wireframe( "vcollide_wireframe", "0" );
 
 
@@ -1027,7 +1028,7 @@ void CStaticPropMgr::UnserializeModelDict( CUtlBuffer& buf )
 		StaticPropDict_t dict;
 		dict.m_pModel = (model_t *)modelloader->GetModelForName(
 			lump.m_Name, IModelLoader::FMODELLOADER_STATICPROP );
-		dict.m_pModel44 = r_mdl44_precache.GetBool() ? Mdl44MapCacheCreate( lump.m_Name, dict.m_pModel ) : NULL;
+		dict.m_pModel44 = Mdl44MapCacheCreate( lump.m_Name, dict.m_pModel );
 		m_StaticPropDict.AddToTail( dict );
 	}
 }
@@ -1190,16 +1191,13 @@ void CStaticPropMgr::LevelInitClient()
 	if (cls.state != ca_dedicated)
 	{
 		// Material classification must be known before the client creates render handles.
-		if ( r_mdl44_precache.GetBool() )
+		int candidates = 0, uploaded = 0;
+		for ( int i = 0; i < m_StaticPropDict.Count(); ++i )
 		{
-			int candidates = 0, uploaded = 0;
-			for ( int i = 0; i < m_StaticPropDict.Count(); ++i )
-			{
-				Mdl44MapCache *cache = m_StaticPropDict[i].m_pModel44;
-				if ( cache ) { ++candidates; if ( Mdl44MapCacheCreateGpu( cache ) ) ++uploaded; }
-			}
-			Msg( "MDL 44 static prop cache: %d loaded, %d uploaded\n", candidates, uploaded );
+			Mdl44MapCache *cache = m_StaticPropDict[i].m_pModel44;
+			if ( cache ) { ++candidates; if ( Mdl44MapCacheCreateGpu( cache ) ) ++uploaded; }
 		}
+		Msg( "MDL 44 static prop cache: %d loaded, %d uploaded\n", candidates, uploaded );
 		// Since the client will be ready at a later time than the server
 		// to set up its data, we need a separate call to handle that
 		int nCount = m_StaticProps.Count();
