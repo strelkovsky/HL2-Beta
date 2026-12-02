@@ -5,6 +5,7 @@
 
 #include "mdl44_static.h"
 #include "vvd4_native.h"
+#include "vtx7_format.h"
 #include "../public/studio_vertex_view.h"
 #include "../public/studio_material_view.h"
 #include "../public/studio_mesh_source.h"
@@ -31,10 +32,12 @@ namespace Mdl44
         bool Vertex( size_t i, OptimizedVertex &out ) const
         {
             if ( !m_data || i >= m_vertexCount ) return false;
-            const unsigned char *p = m_data + m_vertexStart + i * 9;
-            std::memcpy( out.weightIndex, p, 3 ); out.boneCount = p[3];
-            std::memcpy( &out.meshVertex, p + 4, 2 );
-            std::memcpy( out.boneId, p + 6, 3 );
+            Vtx7::Vertex vertex;
+            std::memcpy( &vertex, m_data + m_vertexStart + i * sizeof(vertex), sizeof(vertex) );
+            std::memcpy( out.weightIndex, vertex.boneWeightIndex, sizeof(out.weightIndex) );
+            out.boneCount = vertex.numBones;
+            out.meshVertex = vertex.origMeshVertID;
+            std::memcpy( out.boneId, vertex.boneID, sizeof(out.boneId) );
             return true;
         }
         bool Index( size_t i, uint16_t &out ) const
@@ -45,24 +48,29 @@ namespace Mdl44
         bool GetStrip( size_t i, StudioMeshStrip &out ) const
         {
             if ( !m_data || i >= m_stripCount ) return false;
-            const size_t at = m_stripStart + i * 27;
-            out.indexCount = Vtx7Converter::Read32( m_data, at );
-            out.indexOffset = Vtx7Converter::Read32( m_data, at + 4 );
-            out.vertexCount = Vtx7Converter::Read32( m_data, at + 8 );
-            out.vertexOffset = Vtx7Converter::Read32( m_data, at + 12 );
-            std::memcpy( &out.boneCount, m_data + at + 16, 2 );
-            out.flags = m_data[at + 18];
-            out.boneStateCount = Vtx7Converter::Read32( m_data, at + 19 );
+            Vtx7::Strip strip;
+            std::memcpy( &strip, m_data + m_stripStart + i * sizeof(strip), sizeof(strip) );
+            out.indexCount = strip.numIndices;
+            out.indexOffset = strip.indexOffset;
+            out.vertexCount = strip.numVerts;
+            out.vertexOffset = strip.vertOffset;
+            out.boneCount = strip.numBones;
+            out.flags = strip.flags;
+            out.boneStateCount = strip.numBoneStateChanges;
             return true;
         }
         bool BoneState( size_t strip, size_t i, int32_t &hardwareId, int32_t &boneId ) const
         {
             StudioMeshStrip info;
             if ( !GetStrip( strip, info ) || i >= info.boneStateCount ) return false;
-            const size_t at = m_stripStart + strip * 27;
-            const size_t change = at + Vtx7Converter::Read32( m_data, at + 23 ) + i * 8;
-            std::memcpy( &hardwareId, m_data + change, 4 );
-            std::memcpy( &boneId, m_data + change + 4, 4 );
+            const size_t at = m_stripStart + strip * sizeof(Vtx7::Strip);
+            Vtx7::Strip stripData;
+            std::memcpy( &stripData, m_data + at, sizeof(stripData) );
+            const size_t change = at + static_cast<uint32_t>(stripData.boneStateChangeOffset) + i * sizeof(Vtx7::BoneStateChange);
+            Vtx7::BoneStateChange state;
+            std::memcpy( &state, m_data + change, sizeof(state) );
+            hardwareId = state.hardwareID;
+            boneId = state.newBoneID;
             return true;
         }
     private:
@@ -180,9 +188,9 @@ namespace Mdl44
             if ( !Vtx7Converter::Child( p, size, start + mesh * 9, 0, 4, 25, start, count ) || group >= count ) return false;
             const size_t header = start + group * 25;
             GroupView result; size_t vertices, indices, strips; uint32_t nVertices, nIndices, nStrips;
-            if ( !Vtx7Converter::Child( p, size, header, 0, 4, 9, vertices, nVertices ) ||
+            if ( !Vtx7Converter::Child( p, size, header, 0, 4, sizeof(Vtx7::Vertex), vertices, nVertices ) ||
                  !Vtx7Converter::Child( p, size, header, 8, 12, 2, indices, nIndices ) ||
-                 !Vtx7Converter::Child( p, size, header, 16, 20, 27, strips, nStrips ) ) return false;
+                 !Vtx7Converter::Child( p, size, header, 16, 20, sizeof(Vtx7::Strip), strips, nStrips ) ) return false;
             result.m_data = p; result.m_vertexStart = vertices; result.m_vertexCount = nVertices;
             result.m_indexStart = indices; result.m_indexCount = nIndices;
             result.m_stripStart = strips; result.m_stripCount = nStrips; result.m_flags = p[header + 24];
