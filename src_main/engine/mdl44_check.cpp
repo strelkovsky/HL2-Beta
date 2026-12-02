@@ -1010,7 +1010,7 @@ public:
     void ReleaseGpu() { delete m_gpu; m_gpu=NULL; }
     void Shutdown()
     {
-        ReleaseGpu(); m_model=Mdl44::StudioModel(); m_mdl.clear(); m_ani.clear();
+        ReleaseGpu(); m_model.Clear(); m_mdl.clear(); m_ani.clear();
         m_skeleton=Mdl44Skeleton::Skeleton(); m_anims=Mdl44Animation::Animations(); m_sequences=Mdl44Sequence::Data();
         m_gestureMdl.clear(); m_gestureAni.clear(); m_gestureMap.clear(); m_gestureName.clear(); m_loggedSceneLayers.clear();
         m_gestureSkeleton=Mdl44Skeleton::Skeleton(); m_gestureAnims=Mdl44Animation::Animations(); m_gestureSequences=Mdl44Sequence::Data();

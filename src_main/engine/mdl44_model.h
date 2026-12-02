@@ -5,6 +5,7 @@
 
 #include "mdl44_static.h"
 #include "vvd4_native.h"
+#include "studio_model_buffer.h"
 #include "vtx7_format.h"
 #include "../public/studio_vertex_view.h"
 #include "../public/studio_material_view.h"
@@ -116,6 +117,13 @@ namespace Mdl44
     class StudioModel
     {
     public:
+        void Clear()
+        {
+            m_studio.Clear();
+            m_description = Mdl44Static::Description();
+            m_vertices.vertices.clear(); m_vertices.tangents.clear();
+            m_vtx.clear(); m_replacements.clear();
+        }
         bool Load( const unsigned char *mdl, size_t mdlSize,
                    const unsigned char *vvd, size_t vvdSize,
                    const unsigned char *vtx, size_t vtxSize, bool staticOnly = true )
@@ -130,6 +138,7 @@ namespace Mdl44
                  !Mdl44Static::ValidateVtx( vtx, vtxSize, description ) ||
                  !ReadReplacements( vtx, vtxSize, description.materials.size(), replacements ) ) return false;
             std::vector<unsigned char> optimized( vtx, vtx + vtxSize );
+            if ( !m_studio.Assign( mdl, mdlSize ) ) return false;
             m_description = description;
             m_vertices.vertices.swap( vertices.vertices );
             m_vertices.tangents.swap( vertices.tangents );
@@ -142,38 +151,43 @@ namespace Mdl44
         size_t LodCount() const { return m_replacements.size(); }
         StudioMaterialView Materials() const
         {
-            return StudioMaterialView( &m_description, m_description.materials.size(),
-                m_description.materialPaths.size(), LookupMaterialName, LookupMaterialPath );
+            const Studio44::studiohdr_t *header = m_studio.Header();
+            return StudioMaterialView( this, header ? header->numtextures : 0,
+                header ? header->numcdtextures : 0, LookupMaterialName, LookupMaterialPath );
         }
         const char *MaterialName( size_t lod, size_t material ) const
         {
-            if ( lod >= m_replacements.size() || material >= m_description.materials.size() ) return NULL;
+            const Studio44::studiohdr_t *header = m_studio.Header();
+            if ( !header || lod >= m_replacements.size() || material >= static_cast<size_t>(header->numtextures) ) return NULL;
             for ( size_t i = 0; i < m_replacements[lod].size(); ++i )
                 if ( m_replacements[lod][i].material == material ) return m_replacements[lod][i].name.c_str();
-            return m_description.materials[material].c_str();
+            return LookupMaterialName( this, material );
         }
         bool Mesh( size_t body, size_t model, size_t mesh, StudioVertexView::Mesh &out ) const
         {
-            if ( body >= m_description.bodyParts.size() ||
-                 model >= m_description.bodyParts[body].models.size() ) return false;
-            const Mdl44Static::Model &m = m_description.bodyParts[body].models[model];
-            if ( mesh >= m.meshes.size() ) return false;
-            const Mdl44Static::Mesh &part = m.meshes[mesh];
-            const size_t start = static_cast<size_t>( m.vertexOffset ) + part.vertexOffset;
-            if ( start > m_vertices.vertices.size() || part.vertexCount > m_vertices.vertices.size() - start ) return false;
-            const void *vertices = part.vertexCount ? &m_vertices.vertices[start] : NULL;
-            const float *tangents = part.vertexCount && !m_vertices.tangents.empty() ? m_vertices.tangents[start].data : NULL;
-            out = StudioVertexView::Mesh( StudioVertexView::Mesh::Vvd4, vertices, tangents, part.vertexCount );
+            const Studio44::studiohdr_t *header = m_studio.Header();
+            if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX ) return false;
+            Studio44::model_t sourceModel;
+            Studio44::mesh_t sourceMesh;
+            if ( !Studio44::GeometryModel( m_studio.Data(), m_studio.Size(), *header, static_cast<int>(body), static_cast<int>(model), sourceModel ) ||
+                 !Studio44::GeometryMesh( m_studio.Data(), m_studio.Size(), *header, static_cast<int>(body), static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) ||
+                 sourceModel.vertexOffset < 0 || sourceModel.vertexOffset % 48 || sourceMesh.vertexOffset < 0 || sourceMesh.vertexCount < 0 ) return false;
+            const size_t start = static_cast<size_t>(sourceModel.vertexOffset / 48) + static_cast<size_t>(sourceMesh.vertexOffset);
+            const size_t count = static_cast<size_t>(sourceMesh.vertexCount);
+            if ( start > m_vertices.vertices.size() || count > m_vertices.vertices.size() - start ) return false;
+            const void *vertices = count ? &m_vertices.vertices[start] : NULL;
+            const float *tangents = count && !m_vertices.tangents.empty() ? m_vertices.tangents[start].data : NULL;
+            out = StudioVertexView::Mesh( StudioVertexView::Mesh::Vvd4, vertices, tangents, count );
             return true;
         }
         bool MeshMaterial( size_t body, size_t model, size_t mesh, size_t skin, uint16_t &out ) const
         {
-            if ( body >= m_description.bodyParts.size() || model >= m_description.bodyParts[body].models.size() ) return false;
-            const Mdl44Static::Model &m = m_description.bodyParts[body].models[model];
-            if ( mesh >= m.meshes.size() || skin >= m_description.skinFamilies ) return false;
-            const size_t index = skin * m_description.skinRefs + m.meshes[mesh].material;
-            if ( index >= m_description.skins.size() ) return false;
-            out = m_description.skins[index]; return true;
+            const Studio44::studiohdr_t *header = m_studio.Header();
+            if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX || skin > INT_MAX ) return false;
+            Studio44::mesh_t sourceMesh;
+            return Studio44::GeometryMesh( m_studio.Data(), m_studio.Size(), *header, static_cast<int>(body),
+                static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) &&
+                Studio44::SkinMaterial( m_studio.Data(), m_studio.Size(), *header, static_cast<int>(skin), sourceMesh.material, out );
         }
 
         bool Group( size_t body, size_t model, size_t lod, size_t mesh, size_t group, GroupView &out ) const
@@ -236,9 +250,18 @@ namespace Mdl44
             out.swap( result ); return true;
         }
         static const char *LookupMaterialName( const void *p, size_t i )
-        { return static_cast<const Mdl44Static::Description *>( p )->materials[i].c_str(); }
+        {
+            const StudioModel &model = *static_cast<const StudioModel *>( p );
+            const char *name = NULL;
+            return i <= INT_MAX && model.m_studio.Header() && Studio44::TextureName( model.m_studio.Data(), model.m_studio.Size(), *model.m_studio.Header(), static_cast<int>(i), name ) ? name : NULL;
+        }
         static const char *LookupMaterialPath( const void *p, size_t i )
-        { return static_cast<const Mdl44Static::Description *>( p )->materialPaths[i].c_str(); }
+        {
+            const StudioModel &model = *static_cast<const StudioModel *>( p );
+            const char *path = NULL;
+            return i <= INT_MAX && model.m_studio.Header() && Studio44::TexturePath( model.m_studio.Data(), model.m_studio.Size(), *model.m_studio.Header(), static_cast<int>(i), path ) ? path : NULL;
+        }
+        StudioModelBuffer m_studio;
         Mdl44Static::Description m_description;
         Vvd4Native::Vertices m_vertices;
         std::vector<unsigned char> m_vtx;

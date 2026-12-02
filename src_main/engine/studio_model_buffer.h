@@ -10,7 +10,8 @@ class StudioModelBuffer
 {
 public:
     StudioModelBuffer() : m_bytes(NULL), m_length(0) {}
-    ~StudioModelBuffer() { delete[] m_bytes; }
+    ~StudioModelBuffer() { Clear(); }
+    void Clear() { delete[] m_bytes; m_bytes = NULL; m_length = 0; }
 
     bool Assign(const unsigned char *source, size_t size)
     {

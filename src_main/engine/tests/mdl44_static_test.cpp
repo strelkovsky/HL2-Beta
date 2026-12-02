@@ -140,6 +140,10 @@ int main( int argc, char **argv )
         assert(std::strcmp(cachedGeometry.MaterialName(0,0),model.MaterialName(0,0))==0);
     StudioMaterialView linkedMaterials = model.Materials();
     assert( linkedMaterials.MaterialCount() == description.materials.size() );
+    for ( size_t i = 0; i < linkedMaterials.MaterialCount(); ++i )
+        assert( std::strcmp( linkedMaterials.MaterialName(i), description.materials[i].c_str() ) == 0 );
+    for ( size_t i = 0; i < linkedMaterials.PathCount(); ++i )
+        assert( std::strcmp( linkedMaterials.Path(i), description.materialPaths[i].c_str() ) == 0 );
     if ( !description.materials.empty() )
     {
         assert( std::strcmp( model.MaterialName( 0, 0 ), description.materials[0].c_str() ) == 0 );
@@ -175,6 +179,8 @@ int main( int argc, char **argv )
                     uint16_t material;
                     assert( model.MeshMaterial( b, m, k, skin, material ) );
                     assert( material < linkedMaterials.MaterialCount() );
+                    const size_t reference = description.bodyParts[b].models[m].meshes[k].material;
+                    assert( material == description.skins[skin * description.skinRefs + reference] );
                 }
                 for ( uint32_t lod = 0; lod < Mdl44Static::Read32( vtx.data(), 20 ); ++lod )
                     for ( size_t g = 0; ; ++g )
@@ -271,4 +277,9 @@ int main( int argc, char **argv )
     assert( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) );
     assert( !model.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size() ) );
     assert( model.Materials().MaterialCount() == description.materials.size() );
+    model.Clear();
+    assert( model.Materials().MaterialCount() == 0 );
+    assert( !model.MaterialName(0,0) );
+    uint16_t ignored;
+    assert( !model.MeshMaterial(0,0,0,0,ignored) );
 }
