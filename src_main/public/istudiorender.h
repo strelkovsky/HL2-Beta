@@ -30,6 +30,7 @@ class Vector4D;
 class IMaterialSystem;
 struct matrix3x4_t;
 class IMesh;
+class IStudioMeshCollection;
 
 
 // undone: what's the standard for function type naming?
@@ -75,7 +76,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender014"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender015"
+#define STUDIO_RENDER_MATERIAL_INTERFACE_VERSION "VStudioRender014"
 #define STUDIO_RENDER_MESH_INTERFACE_VERSION "VStudioRender013"
 #define STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION "VStudioRender012"
 #define STUDIO_RENDER_LEGACY_INTERFACE_VERSION "VStudioRender011"
@@ -270,6 +272,10 @@ public:
 
 	// Returns unique borrowed materials in header order, up to capacity.
 	virtual int GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out ) = 0;
+
+	// Collections and their mesh/material references are owned by StudioRender.
+	virtual IStudioMeshCollection *CreateModelMeshCollection() = 0;
+	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection ) = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

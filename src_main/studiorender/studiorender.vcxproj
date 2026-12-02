@@ -101,6 +101,7 @@
     <ClInclude Include="..\Public\interface.h" />
     <ClInclude Include="..\Public\IStudioRender.h" />
     <ClInclude Include="..\Public\studio_mesh_source.h" />
+    <ClInclude Include="..\Public\studio_mesh_collection.h" />
     <ClInclude Include="..\Public\MATHLIB.H" />
     <ClInclude Include="..\Public\measure_section.h" />
     <ClInclude Include="..\Public\model_types.h" />

@@ -34,6 +34,7 @@ static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &
 static InterfaceReg s_LegacyStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LEGACY_INTERFACE_VERSION );
 static InterfaceReg s_PreviousStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION );
 static InterfaceReg s_MeshStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MESH_INTERFACE_VERSION );
+static InterfaceReg s_MaterialStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MATERIAL_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
@@ -962,6 +963,12 @@ void CStudioRender::GetPerfStats( DrawModelInfo_t &info, CUtlBuffer *pSpewBuf ) 
 	}	
 }
 
+
+IStudioMeshCollection *CStudioRender::CreateModelMeshCollection()
+{ return StudioMeshCollectionCreate( m_pMaterialSystem ); }
+
+void CStudioRender::DestroyModelMeshCollection( IStudioMeshCollection *collection )
+{ StudioMeshCollectionDestroy( collection ); }
 
 void *CStudioRender::CreateModelMesh( IMaterial *material, const IStudioMeshSource &source, bool software )
 { return StudioMeshBackendCreate( m_pMaterialSystem, material, source, software ); }

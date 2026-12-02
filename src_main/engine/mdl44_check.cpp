@@ -6,6 +6,7 @@
 #include "filesystem_engine.h"
 #include "gl_matsysiface.h"
 #include "studio_mesh_source.h"
+#include "studio_mesh_collection.h"
 #include "materialsystem/imaterialvar.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
@@ -506,29 +507,17 @@ struct Studio44MouthState { Vector forward; float illumination; bool valid; Stud
 class Studio44MeshOwner
 {
 public:
-    explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ) {}
-    ~Studio44MeshOwner() { Clear(); }
-    void Clear()
-    {
-        for ( size_t i = 0; i < m_handles.size(); ++i )
-        {
-            m_renderer->DestroyModelMesh( m_handles[i].handle );
-            for ( size_t j = 0; j < m_handles[i].materials.size(); ++j )
-                if ( m_handles[i].materials[j] ) m_handles[i].materials[j]->DecrementReferenceCount();
-        }
-        m_handles.clear();
-    }
+    explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
+    ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
+    void Clear() { if ( m_handles ) m_handles->Clear(); }
     bool Add( const std::vector<IMaterial *> &variants,
               const IStudioMeshSource &source, size_t body, size_t model, size_t mesh, size_t lod, bool software )
     {
-        if ( variants.empty() || !variants[0] ) return false;
-        void *handle = m_renderer->CreateModelMesh( variants[0], source, software );
-        if ( !handle ) return false;
-        Entry entry; entry.handle = handle; entry.body = body; entry.model = model; entry.mesh = mesh; entry.lod = lod; entry.materials = variants; entry.software = software;
-        for ( size_t i = 0; i < variants.size(); ++i )
-            if ( variants[i] ) variants[i]->IncrementReferenceCount();
-        m_handles.push_back( entry );
-        return true;
+        if ( !m_handles || variants.empty() || variants.size() > UINT_MAX ||
+             body > UINT_MAX || model > UINT_MAX || mesh > UINT_MAX || lod > UINT_MAX ) return false;
+        return m_handles->Add( &variants[0], static_cast<unsigned int>(variants.size()), source,
+            static_cast<unsigned int>(body), static_cast<unsigned int>(model),
+            static_cast<unsigned int>(mesh), static_cast<unsigned int>(lod), software );
     }
     bool SetBodyParts( const Mdl44::StudioModel &model )
     {
@@ -544,18 +533,26 @@ public:
         }
         return true;
     }
-    size_t Count() const { return m_handles.size(); }
+    size_t Count() const { return m_handles ? m_handles->Count() : 0; }
     size_t SoftwareCount() const
-    { size_t count=0; for(size_t i=0;i<m_handles.size();++i) if(m_handles[i].software) ++count; return count; }
+    {
+        size_t count=0;
+        for (unsigned int i=0;i<Count();++i) { Entry entry; if (m_handles->Get(i,entry) && entry.software) ++count; }
+        return count;
+    }
     bool HasSkin( unsigned int skin, int body = 0 ) const
     {
         bool found = false;
-        for ( size_t i = 0; i < m_handles.size(); ++i )
-            if ( Selected(m_handles[i],body) && m_handles[i].lod == 0 )
+        for ( unsigned int i = 0; i < Count(); ++i )
+        {
+            Entry entry;
+            if ( !m_handles->Get(i,entry) ) return false;
+            if ( Selected(entry,body) && entry.lod == 0 )
             {
                 found = true;
-                if ( !Material( m_handles[i], skin ) ) return false;
+                if ( !Material( entry, skin ) ) return false;
             }
+        }
         return found;
     }
     bool HasOpaque( unsigned int skin ) const { return HasPass( skin, false ); }
@@ -563,9 +560,10 @@ public:
     bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0 ) const
     {
         bool drawn = false;
-        for ( size_t i = 0; i < m_handles.size(); ++i )
+        for ( unsigned int i = 0; i < Count(); ++i )
         {
-            const Entry &entry = m_handles[i];
+            Entry entry;
+            if ( !m_handles->Get(i,entry) ) return false;
             IMaterial *material = Material( entry, skin );
             if ( Selected(entry,body) && entry.lod == 0 && material &&
                  ( pass == MDL44_DRAW_ALL || ( pass == MDL44_DRAW_TRANSLUCENT ) == material->IsTranslucent() ) )
@@ -578,9 +576,11 @@ public:
                       const std::vector<Studio44EyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0 ) const
     {
         bool drawn = false;
-        for ( size_t i=0; i<m_handles.size(); ++i )
+        for ( unsigned int i=0; i<Count(); ++i )
         {
-            const Entry &entry=m_handles[i]; IMaterial *material=Material(entry,skin);
+            Entry entry;
+            if ( !m_handles->Get(i,entry) ) return false;
+            IMaterial *material=Material(entry,skin);
             if ( Selected(entry,body) && entry.lod == 0 && material )
             {
                 if (flexData && eyes) for(size_t j=0;j<flexData->eyeMeshes.size();++j)
@@ -628,7 +628,7 @@ private:
     Studio44MeshOwner( const Studio44MeshOwner & );
     Studio44MeshOwner &operator=( const Studio44MeshOwner & );
     IStudioRender *m_renderer;
-    struct Entry { void *handle; size_t body, model, mesh, lod; std::vector<IMaterial *> materials; bool software; };
+    typedef StudioMeshGroupInfo Entry;
     struct BodyPart { int base; size_t modelCount; };
     bool Selected(const Entry &entry, int body) const
     {
@@ -639,20 +639,21 @@ private:
     std::vector<BodyPart> m_bodyParts;
     static IMaterial *Material( const Entry &entry, unsigned int skin )
     {
-        if ( entry.materials.empty() ) return NULL;
-        return entry.materials[skin < entry.materials.size() ? skin : 0];
+        if ( !entry.materials || !entry.materialCount ) return NULL;
+        return entry.materials[skin < entry.materialCount ? skin : 0];
     }
     bool HasPass( unsigned int skin, bool translucent ) const
     {
-        for ( size_t i = 0; i < m_handles.size(); ++i )
+        for ( unsigned int i = 0; i < Count(); ++i )
         {
-            const Entry &entry = m_handles[i];
+            Entry entry;
+            if ( !m_handles->Get(i,entry) ) return false;
             IMaterial *material = Material( entry, skin );
             if ( entry.model == 0 && entry.lod == 0 && material && material->IsTranslucent() == translucent ) return true;
         }
         return false;
     }
-    std::vector<Entry> m_handles;
+    IStudioMeshCollection *m_handles;
 };
 
 static IMaterial *FindStudio44Material( const Mdl44::StaticModel &model, size_t lod, uint16_t material )

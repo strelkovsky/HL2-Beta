@@ -234,6 +234,8 @@ public:
 		const float *boneMatrices, unsigned int boneCount, float alpha,
 		const StudioMeshVertexDelta *deltas, unsigned int deltaCount );
 	virtual int GetModelMaterialList( const StudioMaterialView &materials, int capacity, IMaterial **out );
+	virtual IStudioMeshCollection *CreateModelMeshCollection();
+	virtual void DestroyModelMeshCollection( IStudioMeshCollection *collection );
 private:
 	enum
 	{

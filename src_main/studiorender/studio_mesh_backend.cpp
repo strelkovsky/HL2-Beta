@@ -234,6 +234,64 @@ namespace
     };
 }
 
+// Owns mesh handles and their material references in the renderer module.
+class StudioMeshCollection : public IStudioMeshCollection
+{
+public:
+    explicit StudioMeshCollection( IMaterialSystem *materials ) : m_materials( materials ) {}
+    ~StudioMeshCollection() { Clear(); }
+    virtual bool Add( IMaterial *const *materials, unsigned int materialCount, const IStudioMeshSource &source,
+                      unsigned int body, unsigned int model, unsigned int mesh, unsigned int lod, bool software )
+    {
+        if ( !materials || !materialCount || !materials[0] ) return false;
+        void *handle = StudioMeshImplementation::Create( m_materials, materials[0], source, software );
+        if ( !handle ) return false;
+        Entry entry;
+        entry.handle = handle; entry.body = body; entry.model = model; entry.mesh = mesh; entry.lod = lod; entry.software = software;
+        entry.materials.assign( materials, materials + materialCount );
+        for ( size_t i = 0; i < entry.materials.size(); ++i )
+            if ( entry.materials[i] ) entry.materials[i]->IncrementReferenceCount();
+        m_entries.push_back( entry );
+        return true;
+    }
+    virtual void Clear()
+    {
+        for ( size_t i = 0; i < m_entries.size(); ++i )
+        {
+            StudioMeshImplementation::DestroyMesh( m_entries[i].handle );
+            for ( size_t j = 0; j < m_entries[i].materials.size(); ++j )
+                if ( m_entries[i].materials[j] ) m_entries[i].materials[j]->DecrementReferenceCount();
+        }
+        m_entries.clear();
+    }
+    virtual unsigned int Count() const { return static_cast<unsigned int>(m_entries.size()); }
+    virtual bool Get( unsigned int index, StudioMeshGroupInfo &out ) const
+    {
+        if ( index >= m_entries.size() ) return false;
+        const Entry &entry = m_entries[index];
+        out.handle=entry.handle; out.body=entry.body; out.model=entry.model; out.mesh=entry.mesh; out.lod=entry.lod;
+        out.materials=entry.materials.empty() ? NULL : &entry.materials[0];
+        out.materialCount=static_cast<unsigned int>(entry.materials.size()); out.software=entry.software;
+        return true;
+    }
+private:
+    struct Entry
+    {
+        void *handle;
+        unsigned int body, model, mesh, lod;
+        std::vector<IMaterial *> materials;
+        bool software;
+    };
+    IMaterialSystem *m_materials;
+    std::vector<Entry> m_entries;
+};
+
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials )
+{ return materials ? new StudioMeshCollection( materials ) : NULL; }
+
+void StudioMeshCollectionDestroy( IStudioMeshCollection *collection )
+{ delete static_cast<StudioMeshCollection *>( collection ); }
+
 // Mesh operations owned by the shared StudioRender implementation.
 void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software )
 {

@@ -3,6 +3,10 @@
 class IMaterialSystem;
 class IMaterial;
 #include "studio_mesh_source.h"
+#include "studio_mesh_collection.h"
+
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials );
+void StudioMeshCollectionDestroy( IStudioMeshCollection *collection );
 
 void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software );
 void StudioMeshBackendDestroy( void *handle );
