@@ -1,0 +1,55 @@
+#ifndef STUDIO_MESH_MODEL_LOAD_H
+#define STUDIO_MESH_MODEL_LOAD_H
+#include "studio_mesh_model_source.h"
+#include <vector>
+
+namespace StudioMeshModelLoad
+{
+    template<typename Collection, typename Material>
+    bool Load(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped)
+    {
+        unsigned int bodies, skins, lods;
+        if (!source.Counts(bodies,skins,lods)) return false;
+        collection.ClearBodyParts();
+        for (unsigned int b=0;b<bodies;++b)
+        {
+            int base; unsigned int models;
+            if (!source.BodyPart(b,base,models) || !collection.AddBodyPart(base,models)) return false;
+        }
+        for (unsigned int b=0;b<bodies;++b)
+        {
+            int base; unsigned int models;
+            if (!source.BodyPart(b,base,models)) return false;
+            for (unsigned int m=0;m<models;++m)
+            {
+                unsigned int meshes;
+                if (!source.MeshCount(b,m,meshes)) return false;
+                for (unsigned int k=0;k<meshes;++k)
+                {
+                    if (!source.PrepareMesh(b,m,k)) return false;
+                    for (unsigned int lod=0;lod<lods;++lod)
+                    {
+                        std::vector<const char *> names(skins);
+                        for (unsigned int skin=0;skin<skins;++skin)
+                            if (!source.MaterialName(skin,lod,names[skin])) return false;
+                        if (names.empty()) return false;
+                        std::vector<Material *> materials(skins);
+                        if (!collection.ResolveModelMaterials(source.Materials(),&names[0],skins,lod,&materials[0])) return false;
+                        for (unsigned int group=0;;++group)
+                        {
+                            bool hardware=false, flex=false;
+                            const IStudioMeshSource *mesh=source.Group(lod,group,hardware,flex);
+                            if (!mesh) break;
+                            if (!mesh->VertexCount() || !mesh->IndexCount()) continue;
+                            bool groupSkipped=false;
+                            if (!collection.AddModelGroup(&materials[0],skins,*mesh,b,m,k,lod,hardware,flex,allowSoftware,groupSkipped)) return false;
+                            if (groupSkipped) ++skipped;
+                        }
+                    }
+                }
+            }
+        }
+        return collection.Count()!=0;
+    }
+}
+#endif

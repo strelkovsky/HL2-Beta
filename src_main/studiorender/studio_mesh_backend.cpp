@@ -8,6 +8,7 @@
 #include "studio_mesh_build.h"
 #include "studio_mesh_backend.h"
 #include "studio_mesh_materials.h"
+#include "studio_mesh_model_load.h"
 #include "istudiorender.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
@@ -286,6 +287,8 @@ public:
             return material;
         });
     }
+    virtual bool LoadModel( IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped )
+    { return StudioMeshModelLoad::Load<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
     virtual void Clear()
     {
         for ( size_t i = 0; i < m_entries.size(); ++i )

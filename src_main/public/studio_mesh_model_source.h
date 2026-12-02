@@ -1,0 +1,20 @@
+#ifndef STUDIO_MESH_MODEL_SOURCE_H
+#define STUDIO_MESH_MODEL_SOURCE_H
+#include "studio_mesh_source.h"
+#include "studio_material_view.h"
+
+// Non-owning model data adapter. A returned group is valid until the next
+// Group or PrepareMesh call, and only needs to survive synchronous upload.
+class IStudioMeshModelSource
+{
+public:
+    virtual bool Counts(unsigned int &bodies, unsigned int &skins, unsigned int &lods) const = 0;
+    virtual bool BodyPart(unsigned int body, int &base, unsigned int &models) const = 0;
+    virtual bool MeshCount(unsigned int body, unsigned int model, unsigned int &meshes) const = 0;
+    virtual bool PrepareMesh(unsigned int body, unsigned int model, unsigned int mesh) = 0;
+    virtual StudioMaterialView Materials() const = 0;
+    virtual bool MaterialName(unsigned int skin, unsigned int lod, const char *&name) const = 0;
+    virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group,
+                                          bool &hardware, bool &flex) = 0;
+};
+#endif

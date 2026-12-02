@@ -1,0 +1,57 @@
+#include "../studio_mesh_model_load.h"
+#include <cassert>
+#include <cstring>
+
+class Mesh : public IStudioMeshSource
+{
+public:
+    virtual unsigned int VertexCount() const { return 3; }
+    virtual unsigned int IndexCount() const { return 3; }
+    virtual bool Vertex(unsigned int, StudioMeshVertex &) const { return false; }
+    virtual bool Index(unsigned int, uint16_t &) const { return false; }
+    virtual unsigned int StripCount() const { return 0; }
+    virtual bool Strip(unsigned int, StudioMeshStrip &) const { return false; }
+    virtual bool BoneState(unsigned int, unsigned int, int32_t &, int32_t &) const { return false; }
+};
+class Model : public IStudioMeshModelSource
+{
+public:
+    bool invalidMaterial=false; Mesh mesh;
+    virtual bool Counts(unsigned int &b, unsigned int &s, unsigned int &l) const { b=1;s=2;l=2;return true; }
+    virtual bool BodyPart(unsigned int b,int &base,unsigned int &m) const { base=1;m=1;return b==0; }
+    virtual bool MeshCount(unsigned int,unsigned int,unsigned int &m) const { m=1;return true; }
+    virtual bool PrepareMesh(unsigned int,unsigned int,unsigned int) { return true; }
+    virtual StudioMaterialView Materials() const { return StudioMaterialView(NULL,0,0,NULL,NULL); }
+    virtual bool MaterialName(unsigned int skin,unsigned int lod,const char *&name) const
+    { if (invalidMaterial) return false; name=skin==0 ? (lod ? "lod1" : "lod0") : "alternate"; return true; }
+    virtual const IStudioMeshSource *Group(unsigned int,unsigned int i,bool &hardware,bool &flex)
+    { hardware=(i==0); flex=false; return i<2 ? &mesh : NULL; }
+};
+class Collection
+{
+public:
+    unsigned int added=0, parts=0, resolved=0; int material=1;
+    void ClearBodyParts() { parts=0; }
+    bool AddBodyPart(int base,unsigned int models) { ++parts;return base==1 && models==1; }
+    bool ResolveModelMaterials(const StudioMaterialView &,const char *const *names,unsigned int count,unsigned int lod,int **out)
+    {
+        ++resolved; assert(count==2 && !std::strcmp(names[0],lod ? "lod1" : "lod0"));
+        assert(!std::strcmp(names[1],"alternate")); out[0]=&material;out[1]=&material;return true;
+    }
+    bool AddModelGroup(int *const *,unsigned int,const IStudioMeshSource &,unsigned int,unsigned int,unsigned int,unsigned int,
+                       bool hardware,bool,bool allowSoftware,bool &skipped)
+    { skipped=!hardware && !allowSoftware; if(!skipped) ++added; return true; }
+    unsigned int Count() const { return added; }
+};
+int main()
+{
+    Model model; Collection hardware; unsigned int skipped=0;
+    assert((StudioMeshModelLoad::Load<Collection,int>(model,hardware,false,skipped)));
+    assert(hardware.parts==1 && hardware.resolved==2 && hardware.added==2 && skipped==2);
+    Collection software; skipped=0;
+    assert((StudioMeshModelLoad::Load<Collection,int>(model,software,true,skipped)));
+    assert(software.added==4 && skipped==0);
+    Collection invalid; model.invalidMaterial=true;
+    assert((!StudioMeshModelLoad::Load<Collection,int>(model,invalid,true,skipped)));
+    assert(invalid.added==0);
+}
