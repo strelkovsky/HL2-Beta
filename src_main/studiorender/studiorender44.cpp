@@ -28,17 +28,11 @@ namespace
         std::vector<StripData> strips;
     };
 
-    class CStudioRender44 : public IStudioRender44
+    // Stateless mesh operations shared by IStudioRender and its compatibility adapter.
+    class StudioMeshImplementation
     {
     public:
-        virtual void *CreateMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
-        { return Create( materials, material, source, false ); }
-
-        virtual void *CreateSoftwareMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
-        { return Create( materials, material, source, true ); }
-
-    private:
-        void *Create( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
+        static void *Create( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
         {
             const unsigned int vertexCount = source.VertexCount(), indexCount = source.IndexCount();
             if ( !materials || !material || !vertexCount || vertexCount > 65535 || !indexCount || indexCount > 0x7fffffff ) return NULL;
@@ -118,7 +112,7 @@ namespace
         }
 
     public:
-        virtual void DestroyMesh( void *handle )
+        static void DestroyMesh( void *handle )
         {
             UploadedMesh *mesh = static_cast<UploadedMesh *>( handle );
             if ( !mesh ) return;
@@ -127,12 +121,12 @@ namespace
             delete mesh;
         }
 
-        virtual bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha )
+        static bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha )
         {
             return Draw( handle, material, transform, NULL, 0, alpha, NULL, 0 );
         }
 
-        virtual bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
+        static bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
                                       const float *boneMatrices, unsigned int boneCount, float alpha,
                                       const Studio44VertexDelta *deltas, unsigned int deltaCount )
         {
@@ -141,7 +135,7 @@ namespace
         }
 
     private:
-        bool DrawSoftware( UploadedMesh *mesh, IMaterial *material, const float *transform,
+        static bool DrawSoftware( UploadedMesh *mesh, IMaterial *material, const float *transform,
                            const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
         {
             if ( !bones || !boneCount ) return false;
@@ -188,7 +182,7 @@ namespace
             return true;
         }
 
-        bool Draw( void *handle, IMaterial *material, const float *transform,
+        static bool Draw( void *handle, IMaterial *material, const float *transform,
                    const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
         {
             UploadedMesh *mesh = static_cast<UploadedMesh *>( handle );
@@ -242,23 +236,38 @@ namespace
     };
 }
 
-EXPOSE_SINGLE_INTERFACE( CStudioRender44, IStudioRender44, STUDIO_RENDER_44_INTERFACE_VERSION );
+// Legacy interface is only an adapter; the main renderer and old clients
+// call the same stateless implementation and share the same mesh handles.
+class CStudioRender44Compat : public IStudioRender44
+{
+public:
+    virtual void *CreateMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
+    { return Studio44BackendCreate( materials, material, source, false ); }
+    virtual void *CreateSoftwareMesh( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source )
+    { return Studio44BackendCreate( materials, material, source, true ); }
+    virtual void DestroyMesh( void *handle ) { Studio44BackendDestroy( handle ); }
+    virtual bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha )
+    { return Studio44BackendDraw( handle, material, transform, alpha ); }
+    virtual bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
+        const float *bones, unsigned int boneCount, float alpha, const Studio44VertexDelta *deltas, unsigned int deltaCount )
+    { return Studio44BackendDrawSkinned( handle, material, transform, bones, boneCount, alpha, deltas, deltaCount ); }
+};
+EXPOSE_SINGLE_INTERFACE( CStudioRender44Compat, IStudioRender44, STUDIO_RENDER_44_INTERFACE_VERSION );
 
 // The main renderer owns the material-system connection. Keep the old 44
 // interface exported for existing binaries while new callers use IStudioRender.
 void *Studio44BackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudio44MeshSource &source, bool software )
 {
-    return software ? __g_CStudioRender44_singleton.CreateSoftwareMesh( materials, material, source ) :
-                      __g_CStudioRender44_singleton.CreateMesh( materials, material, source );
+    return StudioMeshImplementation::Create( materials, material, source, software );
 }
 
 void Studio44BackendDestroy( void *handle )
-{ __g_CStudioRender44_singleton.DestroyMesh( handle ); }
+{ StudioMeshImplementation::DestroyMesh( handle ); }
 
 bool Studio44BackendDraw( void *handle, IMaterial *material, const float *transform, float alpha )
-{ return __g_CStudioRender44_singleton.DrawMesh( handle, material, transform, alpha ); }
+{ return StudioMeshImplementation::DrawMesh( handle, material, transform, alpha ); }
 
 bool Studio44BackendDrawSkinned( void *handle, IMaterial *material, const float *transform,
     const float *boneMatrices, unsigned int boneCount, float alpha,
     const Studio44VertexDelta *deltas, unsigned int deltaCount )
-{ return __g_CStudioRender44_singleton.DrawSkinnedMesh( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
+{ return StudioMeshImplementation::DrawSkinnedMesh( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount ); }
