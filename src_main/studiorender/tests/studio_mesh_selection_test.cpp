@@ -3,6 +3,15 @@
 
 int main()
 {
+    using namespace StudioMeshSelection;
+    assert(Skinning(true,false,false)==HARDWARE);
+    assert(Skinning(true,false,true)==HARDWARE);
+    assert(Skinning(true,true,false)==SKIP_SOFTWARE);
+    assert(Skinning(true,true,true)==SOFTWARE);
+    assert(Skinning(false,false,false)==SKIP_SOFTWARE);
+    assert(Skinning(false,false,true)==SOFTWARE);
+    assert(Skinning(false,true,false)==SKIP_SOFTWARE);
+    assert(Skinning(false,true,true)==SOFTWARE);
     // Two body groups: body = group0 + 2 * group1.
     assert( StudioMeshSelection::Selected(0,1,2,0) );
     assert( StudioMeshSelection::Selected(1,1,2,1) );

@@ -45,6 +45,7 @@ static InterfaceReg s_FlexStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_
 static InterfaceReg s_FaceStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FACE_INTERFACE_VERSION );
 static InterfaceReg s_EyeStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYE_INTERFACE_VERSION );
 static InterfaceReg s_EyelidStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_EYELID_INTERFACE_VERSION );
+static InterfaceReg s_MouthStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MOUTH_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------

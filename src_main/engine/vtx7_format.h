@@ -7,6 +7,7 @@
 
 namespace Vtx7
 {
+    enum StripGroupFlags { STRIPGROUP_IS_HWSKINNED = 0x02 };
 #pragma pack(push, 1)
     struct Vertex
     {

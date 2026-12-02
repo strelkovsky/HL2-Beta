@@ -582,13 +582,14 @@ public:
     ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
     bool Add( const std::vector<IMaterial *> &variants,
-              const IStudioMeshSource &source, size_t body, size_t model, size_t mesh, size_t lod, bool software )
+              const IStudioMeshSource &source, size_t body, size_t model, size_t mesh, size_t lod,
+              bool hasHardwareData, bool hasFlex, bool allowSoftware, bool &skipped )
     {
         if ( !m_handles || variants.empty() || variants.size() > UINT_MAX ||
              body > UINT_MAX || model > UINT_MAX || mesh > UINT_MAX || lod > UINT_MAX ) return false;
-        return m_handles->Add( &variants[0], static_cast<unsigned int>(variants.size()), source,
+        return m_handles->AddModelGroup( &variants[0], static_cast<unsigned int>(variants.size()), source,
             static_cast<unsigned int>(body), static_cast<unsigned int>(model),
-            static_cast<unsigned int>(mesh), static_cast<unsigned int>(lod), software );
+            static_cast<unsigned int>(mesh), static_cast<unsigned int>(lod), hasHardwareData, hasFlex, allowSoftware, skipped );
     }
     bool SetBodyParts( const Mdl44::StudioModel &model )
     {
@@ -684,10 +685,10 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                         if ( !group.VertexCount() || !group.IndexCount() ) continue;
                         bool flexMesh=false;
                         if (flexData) for(size_t i=0;i<flexData->meshes.size();++i) if(flexData->meshes[i].body==b && flexData->meshes[i].model==m && flexData->meshes[i].mesh==k) { flexMesh=true; break; }
-                        const bool software = !( group.Flags() & 2 ) || flexMesh;
-                        if ( software && !allowSoftware ) { ++skipped; continue; }
                         Mdl44::MeshSource source( mesh, group );
-                        if ( !handles.Add( variants, source, b, m, k, lod, software ) ) return false;
+                        bool groupSkipped=false;
+                        if ( !handles.Add( variants, source, b, m, k, lod, (group.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0, flexMesh, allowSoftware, groupSkipped ) ) return false;
+                        if ( groupSkipped ) ++skipped;
                     }
                 }
             }

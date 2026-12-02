@@ -81,7 +81,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender022"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender023"
+#define STUDIO_RENDER_MOUTH_INTERFACE_VERSION "VStudioRender022"
 #define STUDIO_RENDER_EYELID_INTERFACE_VERSION "VStudioRender021"
 #define STUDIO_RENDER_EYE_INTERFACE_VERSION "VStudioRender020"
 #define STUDIO_RENDER_FACE_INTERFACE_VERSION "VStudioRender019"

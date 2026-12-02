@@ -3,6 +3,13 @@
 #define STUDIO_MESH_SELECTION_H
 namespace StudioMeshSelection
 {
+    enum SkinningMode { SKIP_SOFTWARE = -1, HARDWARE = 0, SOFTWARE = 1 };
+    // Flexes are currently blended on the CPU; StudioRender chooses the path.
+    inline SkinningMode Skinning( bool hasHardwareData, bool hasFlex, bool allowSoftware )
+    {
+        if (hasHardwareData && !hasFlex) return HARDWARE;
+        return allowSoftware ? SOFTWARE : SKIP_SOFTWARE;
+    }
     inline bool Selected( int body, int base, unsigned int modelCount, unsigned int model )
     {
         return body >= 0 && base > 0 && modelCount &&

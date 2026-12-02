@@ -65,5 +65,10 @@ public:
                                   unsigned int boneCount, int body, IStudioMeshFlexCallback *callback ) const = 0;
     virtual bool DrawSkinnedFace( const float *transform, unsigned int skin, const float *bones,
                                   unsigned int boneCount, int body, IStudioMeshFaceCallback *callback ) const = 0;
+    // Reports groups skipped when the caller accepts only hardware skinning.
+    virtual bool AddModelGroup( IMaterial *const *materials, unsigned int materialCount,
+        const IStudioMeshSource &source, unsigned int body, unsigned int model,
+        unsigned int mesh, unsigned int lod, bool hasHardwareData, bool hasFlex,
+        bool allowSoftware, bool &skipped ) = 0;
 };
 #endif

@@ -258,6 +258,16 @@ public:
         m_entries.push_back( entry );
         return true;
     }
+    virtual bool AddModelGroup( IMaterial *const *materials, unsigned int materialCount,
+                               const IStudioMeshSource &source, unsigned int body, unsigned int model,
+                               unsigned int mesh, unsigned int lod, bool hasHardwareData, bool hasFlex,
+                               bool allowSoftware, bool &skipped )
+    {
+        const StudioMeshSelection::SkinningMode mode=StudioMeshSelection::Skinning(hasHardwareData,hasFlex,allowSoftware);
+        skipped=(mode==StudioMeshSelection::SKIP_SOFTWARE);
+        if (skipped) return true;
+        return Add(materials,materialCount,source,body,model,mesh,lod,mode==StudioMeshSelection::SOFTWARE);
+    }
     virtual void Clear()
     {
         for ( size_t i = 0; i < m_entries.size(); ++i )
