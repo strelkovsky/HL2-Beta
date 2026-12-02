@@ -3,6 +3,7 @@
 #define STUDIO_MESH_COLLECTION_H
 #include "studio_mesh_source.h"
 #include "studio_mesh_flex.h"
+#include "studio_mesh_face.h"
 class IMaterial;
 
 struct StudioMeshGroupInfo
@@ -33,6 +34,13 @@ public:
                           const IStudioMeshFlexSource *&flex ) = 0;
 };
 
+class IStudioMeshFaceCallback
+{
+public:
+    virtual bool Prepare( const StudioMeshGroupInfo &group, const IStudioMeshFlexSource *&flex,
+                          StudioMeshFace &face ) = 0;
+};
+
 // Views returned by Get remain valid until the next mutation or destruction.
 // Destroy the collection before StudioRender and the material system shut down.
 class IStudioMeshCollection
@@ -55,5 +63,7 @@ public:
                               unsigned int boneCount, int body, IStudioMeshDrawCallback *callback ) const = 0;
     virtual bool DrawSkinnedFlex( const float *transform, unsigned int skin, const float *bones,
                                   unsigned int boneCount, int body, IStudioMeshFlexCallback *callback ) const = 0;
+    virtual bool DrawSkinnedFace( const float *transform, unsigned int skin, const float *bones,
+                                  unsigned int boneCount, int body, IStudioMeshFaceCallback *callback ) const = 0;
 };
 #endif

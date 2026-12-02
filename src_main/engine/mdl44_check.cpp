@@ -7,7 +7,6 @@
 #include "gl_matsysiface.h"
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
-#include "materialsystem/imaterialvar.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
@@ -488,19 +487,6 @@ static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding:
     out.glintValid=Studio44EyeGlint::Project(origin.Base(),eye.radius,vright.Base(),vup.Base(),out.glintU,out.glintV);
     out.valid=true; return true;
 }
-static void Studio44SetEyeMaterial(IMaterial *material, const Studio44EyeState &eye)
-{
-    bool found; IMaterialVar *var=material->FindVar("$eyeorigin",&found,false); if(found) var->SetVecValue(eye.origin.Base(),3);
-    var=material->FindVar("$eyeup",&found,false); if(found) var->SetVecValue(eye.up.Base(),3);
-    var=material->FindVar("$irisu",&found,false); if(found) var->SetVecValue(eye.u,4);
-    var=material->FindVar("$irisv",&found,false); if(found) var->SetVecValue(eye.v,4);
-    if (eye.glintValid)
-    {
-        var=material->FindVar("$glintu",&found,false); if(found) var->SetVecValue(eye.glintU,4);
-        var=material->FindVar("$glintv",&found,false); if(found) var->SetVecValue(eye.glintV,4);
-    }
-}
-
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };
 
 // Exposes validated MDL 44 flex records without transferring their ownership.
@@ -530,27 +516,34 @@ private:
 };
 
 // Supplies format-specific face data while StudioRender owns blending and drawing.
-class Studio44MeshDrawCallback : public IStudioMeshFlexCallback
+class Studio44MeshDrawCallback : public IStudioMeshFaceCallback
 {
 public:
     Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights,
         const std::vector<Studio44EyeState> *eyes, const Studio44MouthState *mouth )
         : m_data(data), m_weights(weights), m_eyes(eyes), m_mouth(mouth) {}
-    virtual bool Prepare( const StudioMeshGroupInfo &entry, IMaterial *material,
-                          const IStudioMeshFlexSource *&flex )
+    virtual bool Prepare( const StudioMeshGroupInfo &entry, const IStudioMeshFlexSource *&flex,
+                          StudioMeshFace &face )
     {
         if (m_data && m_eyes) for (size_t j=0;j<m_data->eyeMeshes.size();++j)
         {
             const Mdl44Flex::EyeMesh &binding=m_data->eyeMeshes[j];
             if (binding.body==entry.body && binding.model==entry.model && binding.mesh==entry.mesh && binding.eye<m_eyes->size() && (*m_eyes)[binding.eye].valid)
-            { Studio44SetEyeMaterial(material,(*m_eyes)[binding.eye]); break; }
+            {
+                const Studio44EyeState &eye=(*m_eyes)[binding.eye];
+                face.eye=true; face.glint=eye.glintValid;
+                std::memcpy(face.eyeOrigin,eye.origin.Base(),sizeof(face.eyeOrigin));
+                std::memcpy(face.eyeUp,eye.up.Base(),sizeof(face.eyeUp));
+                std::memcpy(face.irisU,eye.u,sizeof(face.irisU)); std::memcpy(face.irisV,eye.v,sizeof(face.irisV));
+                if (face.glint) { std::memcpy(face.glintU,eye.glintU,sizeof(face.glintU)); std::memcpy(face.glintV,eye.glintV,sizeof(face.glintV)); }
+                break;
+            }
         }
         if (m_mouth && m_mouth->valid)
         {
-            bool foundForward=false, foundIllum=false;
-            IMaterialVar *forward=material->FindVar("$forward",&foundForward,false);
-            IMaterialVar *illum=material->FindVar("$illumfactor",&foundIllum,false);
-            if(foundForward && foundIllum) { forward->SetVecValue(m_mouth->forward.Base(),3); illum->SetFloatValue(m_mouth->illumination); }
+            face.mouth=true;
+            std::memcpy(face.mouthForward,m_mouth->forward.Base(),sizeof(face.mouthForward));
+            face.mouthIllumination=m_mouth->illumination;
         }
         flex=NULL;
         if (m_data && m_weights) for (size_t i=0;i<m_data->meshes.size();++i)
@@ -623,7 +616,7 @@ public:
     {
         if ( !m_handles ) return false;
         Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
-        return m_handles->DrawSkinnedFlex( transform, skin, bones, boneCount, body, &callback );
+        return m_handles->DrawSkinnedFace( transform, skin, bones, boneCount, body, &callback );
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );

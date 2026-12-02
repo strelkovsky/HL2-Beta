@@ -104,6 +104,8 @@
     <ClInclude Include="..\Public\studio_mesh_collection.h" />
     <ClInclude Include="..\Public\studio_mesh_selection.h" />
     <ClInclude Include="..\Public\studio_mesh_flex.h" />
+    <ClInclude Include="..\Public\studio_mesh_face.h" />
+    <ClInclude Include=".\studio_mesh_face_apply.h" />
     <ClInclude Include=".\studio_mesh_flex_blend.h" />
     <ClInclude Include="..\Public\MATHLIB.H" />
     <ClInclude Include="..\Public\measure_section.h" />

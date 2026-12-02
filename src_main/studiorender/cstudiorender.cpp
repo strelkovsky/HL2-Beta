@@ -38,6 +38,7 @@ static InterfaceReg s_MaterialStudioRender( CreateLegacyStudioRender, STUDIO_REN
 static InterfaceReg s_CollectionStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_COLLECTION_INTERFACE_VERSION );
 static InterfaceReg s_SelectionStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SELECTION_INTERFACE_VERSION );
 static InterfaceReg s_SkinStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_SKIN_INTERFACE_VERSION );
+static InterfaceReg s_FlexStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_FLEX_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------
