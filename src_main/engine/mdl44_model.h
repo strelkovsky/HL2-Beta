@@ -120,7 +120,6 @@ namespace Mdl44
         void Clear()
         {
             m_studio.Clear();
-            m_description = Mdl44Static::Description();
             m_vertices.vertices.clear(); m_vertices.tangents.clear();
             m_vtx.clear(); m_replacements.clear();
         }
@@ -139,7 +138,6 @@ namespace Mdl44
                  !ReadReplacements( vtx, vtxSize, description.materials.size(), replacements ) ) return false;
             std::vector<unsigned char> optimized( vtx, vtx + vtxSize );
             if ( !m_studio.Assign( mdl, mdlSize ) ) return false;
-            m_description = description;
             m_vertices.vertices.swap( vertices.vertices );
             m_vertices.tangents.swap( vertices.tangents );
             m_vtx.swap( optimized );
@@ -147,7 +145,16 @@ namespace Mdl44
             return true;
         }
 
-        const Mdl44Static::Description &Description() const { return m_description; }
+        // The returned header belongs to this model and expires on Clear or Load.
+        const Studio44::studiohdr_t *Header() const { return m_studio.Header(); }
+        bool BodyPart( int index, Studio44::bodypart_t &out ) const
+        {
+            return Header() && Studio44::GeometryBodyPart( m_studio.Data(), m_studio.Size(), *Header(), index, out );
+        }
+        bool SubModel( int body, int index, Studio44::model_t &out ) const
+        {
+            return Header() && Studio44::GeometryModel( m_studio.Data(), m_studio.Size(), *Header(), body, index, out );
+        }
         size_t LodCount() const { return m_replacements.size(); }
         StudioMaterialView Materials() const
         {
@@ -262,7 +269,6 @@ namespace Mdl44
             return i <= INT_MAX && model.m_studio.Header() && Studio44::TexturePath( model.m_studio.Data(), model.m_studio.Size(), *model.m_studio.Header(), static_cast<int>(i), path ) ? path : NULL;
         }
         StudioModelBuffer m_studio;
-        Mdl44Static::Description m_description;
         Vvd4Native::Vertices m_vertices;
         std::vector<unsigned char> m_vtx;
         std::vector< std::vector<MaterialReplacement> > m_replacements;

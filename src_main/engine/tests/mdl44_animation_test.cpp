@@ -44,9 +44,10 @@ int main(int argc, char **argv)
     Mdl44::StudioModel geometry;
     assert(!geometry.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));
     assert(geometry.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size(),false));
-    assert(geometry.Description().boneCount==70);
+    assert(geometry.Header() && geometry.Header()->numbones==70);
     size_t hardwareGroups=0, softwareGroups=0, checkedInfluences=0;
-    const Mdl44Static::Description &description=geometry.Description();
+    Mdl44Static::Description description;
+    assert(Mdl44Static::Parse(mdl.data(),mdl.size(),static_cast<uint32_t>(vertices.vertices.size()),description,false));
     for(size_t b=0;b<description.bodyParts.size();++b) for(size_t m=0;m<description.bodyParts[b].models.size();++m)
     for(size_t k=0;k<description.bodyParts[b].models[m].meshes.size();++k)
     {

@@ -134,11 +134,28 @@ int main( int argc, char **argv )
         assert(cachedGeometry.Load(owned.Data(),owned.Size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));
     }
     assert(cachedGeometry.LodCount()==model.LodCount());
-    assert(cachedGeometry.Description().bodyParts.size()==description.bodyParts.size());
+    assert(cachedGeometry.Header() && static_cast<size_t>(cachedGeometry.Header()->numbodyparts)==description.bodyParts.size());
     assert(cachedGeometry.Materials().MaterialCount()==description.materials.size());
     if (!description.materials.empty())
         assert(std::strcmp(cachedGeometry.MaterialName(0,0),model.MaterialName(0,0))==0);
     StudioMaterialView linkedMaterials = model.Materials();
+    assert( model.Header() && static_cast<size_t>(model.Header()->numbodyparts) == description.bodyParts.size() );
+    for ( size_t b = 0; b < description.bodyParts.size(); ++b )
+    {
+        Studio44::bodypart_t part;
+        assert( model.BodyPart(static_cast<int>(b), part) );
+        assert( part.base == description.bodyParts[b].base && static_cast<size_t>(part.modelCount) == description.bodyParts[b].models.size() );
+        for ( int m = 0; m < part.modelCount; ++m )
+        {
+            Studio44::model_t submodel;
+            assert( model.SubModel(static_cast<int>(b), m, submodel) );
+            assert( static_cast<size_t>(submodel.meshCount) == description.bodyParts[b].models[m].meshes.size() );
+        }
+        Studio44::model_t invalid;
+        assert( !model.SubModel(static_cast<int>(b), part.modelCount, invalid) );
+    }
+    Studio44::bodypart_t invalidPart;
+    assert( !model.BodyPart(model.Header()->numbodyparts, invalidPart) );
     assert( linkedMaterials.MaterialCount() == description.materials.size() );
     for ( size_t i = 0; i < linkedMaterials.MaterialCount(); ++i )
         assert( std::strcmp( linkedMaterials.MaterialName(i), description.materials[i].c_str() ) == 0 );

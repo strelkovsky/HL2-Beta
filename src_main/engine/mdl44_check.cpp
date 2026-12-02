@@ -524,14 +524,19 @@ public:
         m_handles.push_back( entry );
         return true;
     }
-    void SetBodyParts(const Mdl44Static::Description &description)
+    bool SetBodyParts( const Mdl44::StudioModel &model )
     {
+        const Studio44::studiohdr_t *header = model.Header();
+        if ( !header || header->numbodyparts < 0 ) return false;
         m_bodyParts.clear();
-        for (size_t i=0;i<description.bodyParts.size();++i)
+        for ( int i = 0; i < header->numbodyparts; ++i )
         {
-            BodyPart part = {description.bodyParts[i].base, description.bodyParts[i].models.size()};
-            m_bodyParts.push_back(part);
+            Studio44::bodypart_t source;
+            if ( !model.BodyPart( i, source ) ) return false;
+            BodyPart part = { source.base, static_cast<size_t>(source.modelCount) };
+            m_bodyParts.push_back( part );
         }
+        return true;
     }
     size_t Count() const { return m_handles.size(); }
     size_t SoftwareCount() const
@@ -658,18 +663,24 @@ static IMaterial *FindStudio44Material( const Mdl44::StaticModel &model, size_t 
 
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOwner &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
-    const Mdl44Static::Description &description = model.Description();
-    handles.SetBodyParts(description);
-    for ( size_t b = 0; b < description.bodyParts.size(); ++b )
-        for ( size_t m = 0; m < description.bodyParts[b].models.size(); ++m )
-            for ( size_t k = 0; k < description.bodyParts[b].models[m].meshes.size(); ++k )
+    const Studio44::studiohdr_t *header = model.Header();
+    if ( !header || header->numbodyparts < 0 || header->numskinfamilies < 0 || !handles.SetBodyParts( model ) ) return false;
+    for ( int b = 0; b < header->numbodyparts; ++b )
+    {
+        Studio44::bodypart_t part;
+        if ( !model.BodyPart( b, part ) ) return false;
+        for ( int m = 0; m < part.modelCount; ++m )
+        {
+            Studio44::model_t submodel;
+            if ( !model.SubModel( b, m, submodel ) ) return false;
+            for ( int k = 0; k < submodel.meshCount; ++k )
             {
                 StudioVertexView::Mesh mesh( StudioVertexView::Mesh::Vvd4, NULL, NULL, 0 );
                 if ( !model.Mesh( b, m, k, mesh ) ) return false;
                 for ( size_t lod = 0; lod < model.LodCount(); ++lod )
                 {
                     std::vector<IMaterial *> variants;
-                    for ( size_t skin = 0; skin < description.skinFamilies; ++skin )
+                    for ( int skin = 0; skin < header->numskinfamilies; ++skin )
                     {
                         uint16_t materialIndex;
                         if ( !model.MeshMaterial( b, m, k, skin, materialIndex ) ) return false;
@@ -692,6 +703,8 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOw
                     }
                 }
             }
+        }
+    }
     return handles.Count() != 0;
 }
 
@@ -1362,12 +1375,9 @@ void Mdl44MapCacheDestroy( Mdl44MapCache *cache )
 bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, float *illumination )
 {
     if ( !cache || !mins || !maxs || !illumination ) return false;
-    const Mdl44Static::Description &d = cache->model.Description();
-    const bool hasViewBounds = d.viewMin[0] != 0 || d.viewMin[1] != 0 || d.viewMin[2] != 0 ||
-                               d.viewMax[0] != 0 || d.viewMax[1] != 0 || d.viewMax[2] != 0;
-    std::memcpy( mins, hasViewBounds ? d.viewMin : d.hullMin, 12 );
-    std::memcpy( maxs, hasViewBounds ? d.viewMax : d.hullMax, 12 );
-    std::memcpy( illumination, d.illumination, 12 );
+    const Studio44::studiohdr_t *header = cache->model.Header();
+    if ( !header || !Studio44::Bounds( *header, true, mins, maxs ) || !Studio44::ValidVector( header->illumposition ) ) return false;
+    std::memcpy( illumination, header->illumposition, sizeof(header->illumposition) );
     return true;
 }
 
@@ -1404,7 +1414,7 @@ static Mdl44RigidEntry *GetRigidEntity44(const char *name)
     for(size_t i=0;i<s_Mdl44RigidEntities.size();++i)
         if(Mdl44Sequence::EqualName(s_Mdl44RigidEntities[i].name,name)) return &s_Mdl44RigidEntities[i];
     Mdl44RigidEntry entry; entry.name=name; entry.logged=false; entry.cache=Mdl44MapCacheCreate(name);
-    if (entry.cache && entry.cache->model.Description().boneCount!=1)
+    if (entry.cache && (!entry.cache->model.Header() || entry.cache->model.Header()->numbones!=1))
     { Mdl44MapCacheDestroy(entry.cache); entry.cache=NULL; }
     s_Mdl44RigidEntities.push_back(entry);
     return &s_Mdl44RigidEntities.back();
@@ -1618,14 +1628,23 @@ CON_COMMAND( mdl44_check, "Validate and inspect a static MDL 44 model and its VV
         Warning( "mdl44_check: unsupported or inconsistent static model %s\n", name.c_str() );
         return;
     }
-    const Mdl44Static::Description &description = model.Description();
+    const Studio44::studiohdr_t *header = model.Header();
+    if ( !header ) return;
     size_t meshes = 0;
-    for ( size_t b = 0; b < description.bodyParts.size(); ++b )
-        for ( size_t m = 0; m < description.bodyParts[b].models.size(); ++m )
-            meshes += description.bodyParts[b].models[m].meshes.size();
+    for ( int b = 0; b < header->numbodyparts; ++b )
+    {
+        Studio44::bodypart_t part;
+        if ( !model.BodyPart( b, part ) ) return;
+        for ( int m = 0; m < part.modelCount; ++m )
+        {
+            Studio44::model_t submodel;
+            if ( !model.SubModel( b, m, submodel ) ) return;
+            meshes += submodel.meshCount;
+        }
+    }
     Msg( "mdl44_check: %s OK: %u body parts, %u meshes, %u materials, %u skin families\n",
-         name.c_str(), static_cast<unsigned>( description.bodyParts.size() ), static_cast<unsigned>( meshes ),
-         static_cast<unsigned>( description.materials.size() ), description.skinFamilies );
+         name.c_str(), static_cast<unsigned>( header->numbodyparts ), static_cast<unsigned>( meshes ),
+         static_cast<unsigned>( header->numtextures ), static_cast<unsigned>( header->numskinfamilies ) );
 }
 
 CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshes." )
