@@ -91,6 +91,7 @@ namespace Mdl44NativeValidate
                     {
                         Studio44::mesh_t mesh;
                         if (!Studio44::GeometryMesh(mdl,mdlSize,header,static_cast<int>(b),static_cast<int>(m),static_cast<int>(k),mesh)) return false;
+                        if (l>=8 || mesh.lodVertexCount[l]<0 || mesh.lodVertexCount[l]>mesh.vertexCount) return false;
                         size_t groups; uint32_t groupCount;
                         if (!Vtx7Converter::Child(vtx,size,meshes+size_t(k)*sizeof(Vtx7::Mesh),0,4,sizeof(Vtx7::StripGroup),groups,groupCount)) return false;
                         for (uint32_t g=0;g<groupCount;++g)
@@ -101,7 +102,7 @@ namespace Mdl44NativeValidate
                             {
                                 Vtx7::Vertex vertex;
                                 std::memcpy(&vertex,vtx+vertices+size_t(i)*sizeof(vertex),sizeof(vertex));
-                                if (vertex.origMeshVertID>=static_cast<uint32_t>(mesh.vertexCount)) return false;
+                                if (vertex.origMeshVertID>=static_cast<uint32_t>(mesh.lodVertexCount[l])) return false;
                             }
                         }
                     }

@@ -127,6 +127,36 @@ int main( int argc, char **argv )
     Studio44::studiohdr_t nativeHeader;
     assert( Mdl44NativeValidate::Header(mdl.data(),mdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
     assert( Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),mdl.data(),mdl.size(),nativeHeader) );
+    // Reject a VTX index which is inside the LOD 0 mesh but outside the
+    // declared vertex prefix for this LOD.
+    if (header.numbodyparts>0)
+    {
+        Studio44::bodypart_t part; Studio44::model_t submodel;
+        if (Studio44::GeometryBodyPart(mdl.data(),mdl.size(),header,0,part) &&
+            Studio44::GeometryModel(mdl.data(),mdl.size(),header,0,0,submodel) && submodel.meshCount>0)
+        {
+            Studio44::mesh_t mesh;
+            assert(Studio44::GeometryMesh(mdl.data(),mdl.size(),header,0,0,0,mesh));
+            if (mesh.vertexCount>0)
+            {
+                std::vector<unsigned char> bad=mdl;
+                const size_t meshAt=static_cast<size_t>(header.bodypartindex)+part.modelOffset+submodel.meshOffset;
+                const int32_t negative=-1;
+                std::memcpy(bad.data()+meshAt+offsetof(Studio44::mesh_t,lodVertexCount),&negative,sizeof(negative));
+                assert(!Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),bad.data(),bad.size(),nativeHeader));
+                const int32_t zero=0;
+                std::memcpy(bad.data()+meshAt+offsetof(Studio44::mesh_t,lodVertexCount),&zero,sizeof(zero));
+                size_t bodies,models,lods,meshes,groups,verts; uint32_t nb,nm,nl,nk,ng,nv;
+                if (Vtx7Converter::Child(vtx.data(),vtx.size(),0,28,32,sizeof(Vtx7::BodyPart),bodies,nb) && nb &&
+                    Vtx7Converter::Child(vtx.data(),vtx.size(),bodies,0,4,sizeof(Vtx7::Model),models,nm) && nm &&
+                    Vtx7Converter::Child(vtx.data(),vtx.size(),models,0,4,sizeof(Vtx7::ModelLod),lods,nl) && nl &&
+                    Vtx7Converter::Child(vtx.data(),vtx.size(),lods,0,4,sizeof(Vtx7::Mesh),meshes,nk) && nk &&
+                    Vtx7Converter::Child(vtx.data(),vtx.size(),meshes,0,4,sizeof(Vtx7::StripGroup),groups,ng) && ng &&
+                    Vtx7Converter::Child(vtx.data(),vtx.size(),groups,0,4,sizeof(Vtx7::Vertex),verts,nv) && nv)
+                    assert(!Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),bad.data(),bad.size(),nativeHeader));
+            }
+        }
+    }
     assert( !Mdl44NativeValidate::Header(mdl.data(),mdl.size(),0,true,nativeHeader) );
     {
         std::vector<unsigned char> invalidMdl=mdl;

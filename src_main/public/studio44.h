@@ -307,10 +307,14 @@ namespace Studio44
     struct mesh_t
     {
         int32_t material, modelOffset, vertexCount, vertexOffset;
-        uint8_t reserved[100];
+        int32_t flexCount, flexOffset, materialType, materialParam, meshId;
+        float center[3];
+        uint32_t runtimeVertexData;
+        int32_t lodVertexCount[8];
+        uint8_t reserved[32];
     };
     static_assert(sizeof(model_t)==148 && offsetof(model_t,meshCount)==72 && offsetof(model_t,vertexCount)==80,"MDL 44 model layout");
-    static_assert(sizeof(mesh_t)==116 && offsetof(mesh_t,vertexCount)==8,"MDL 44 mesh layout");
+    static_assert(sizeof(mesh_t)==116 && offsetof(mesh_t,vertexCount)==8 && offsetof(mesh_t,lodVertexCount)==52,"MDL 44 mesh layout");
 
     inline bool GeometryBodyPart(const unsigned char *bytes, size_t size, const studiohdr_t &header,
                                  int index, bodypart_t &out)
