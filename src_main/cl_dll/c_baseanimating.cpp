@@ -1351,7 +1351,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			const int flexCount = GetStudio44FlexWeights( flexWeights, 64 );
 			float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 			float viewTarget[3];
-			const bool hasTarget = GetStudio44ViewTarget( viewTarget );
+			const bool hasTarget = GetStudio44ViewTarget( viewTarget, flexWeights, flexCount );
             matrix3x4_t lightingOffset;
             C_InfoLightingRelative *relative=static_cast<C_InfoLightingRelative *>(m_hLightingOriginRelative.Get());
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);

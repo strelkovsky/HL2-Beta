@@ -2469,6 +2469,7 @@
     <ClInclude Include="..\game_shared\bone_setup.h" />
     <ClInclude Include="..\game_shared\studio44_trace.h" />
     <ClInclude Include="..\game_shared\studio44_client_events.h" />
+    <ClInclude Include=".\studio_eye_target.h" />
     <ClInclude Include="..\game_shared\studio44_controller.h" />
     <ClInclude Include="..\Public\BSPFILE.H" />
     <ClInclude Include=".\..\Public\bspflags.h" />

@@ -47,7 +47,7 @@ public:
 	// model specific
 	virtual	void	SetupWeights( );
 	virtual int GetStudio44FlexWeights( float *weights, int capacity );
-	virtual bool GetStudio44ViewTarget( float *target ) const;
+	virtual bool GetStudio44ViewTarget( float *target, const float *weights, int count );
 
 	virtual void	RunFlexRules( float *dest );
 

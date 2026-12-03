@@ -10,7 +10,6 @@
 #include "studio_mesh_lod_choice.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
-#include "studio44_attachment.h"
 #include "mdl44_modelcache.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
@@ -942,9 +941,9 @@ bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, f
 }
 
 // Apply the same SE2007 eye and mouth setup to every animated MDL 44 model.
-static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identity, const float *transform,
-    const std::vector<Mdl44Binding::Matrix> &animatedBones, const float *viewTarget, const float *flexWeights,
-    unsigned int flexCount, bool haveFlex, std::vector<float> &flexResult,
+static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform,
+    const std::vector<Mdl44Binding::Matrix> &animatedBones, const float *viewTarget,
+    bool haveFlex, std::vector<float> &flexResult,
     std::vector<Studio44EyeState> &eyeStates, Studio44MouthState &mouthState)
 {
         if(cached && cached->flexValid)
@@ -968,44 +967,8 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const model_t *identit
                     }
                 }
             }
-            // SE2007 applies the animated eye controls and clamps the target
-            // in the space of the model's eyes attachment before projecting.
-            Vector adjustedTarget;
+            // C_BaseFlex supplies the attachment-space adjusted target, as in SE2007.
             const float *eyeTarget=viewTarget;
-            if(viewTarget && (viewTarget[0]!=0 || viewTarget[1]!=0 || viewTarget[2]!=0))
-            {
-                const int attachment=s_Mdl44ModelInfo.FindAttachment(identity,"eyes");
-                const Mdl44Virtual::Attachment *record; int bone;
-                if(Mdl44VirtualAttachment(cached,attachment,record,bone))
-                {
-                    if(bone>=0 && static_cast<size_t>(bone)<animatedBones.size())
-                    {
-                        Mdl44Binding::Matrix attachmentLocal; std::memcpy(attachmentLocal.m,record->local,sizeof(attachmentLocal.m));
-                        const Mdl44Binding::Matrix world=Mdl44Binding::Multiply(Mdl44Binding::Multiply(modelToWorld,animatedBones[bone]),attachmentLocal);
-                        matrix3x4_t attachmentWorld; std::memcpy(&attachmentWorld[0][0],world.m,sizeof(world.m));
-                        Studio44::AlignAttachmentToWorld(record->flags,&attachmentWorld[0][0]);
-                        Vector local; VectorITransform(Vector(viewTarget[0],viewTarget[1],viewTarget[2]),attachmentWorld,local);
-                        if(local.x<6) local.x=6;
-                        const float distance=VectorNormalize(local);
-                        QAngle eyeAngles(0,0,0);
-                        if(flexWeights) for(size_t i=0;i<cached->flex.controllers.size() && i<flexCount;++i)
-                        {
-                            if(!_stricmp(cached->flex.controllers[i].name.c_str(),"eyes_updown")) eyeAngles.x=flexWeights[i];
-                            if(!_stricmp(cached->flex.controllers[i].name.c_str(),"eyes_rightleft")) eyeAngles.y=flexWeights[i];
-                        }
-                        Vector deflection; AngleVectors(eyeAngles,&deflection); deflection.x=0;
-                        local+=deflection*(local.x*local.x); VectorNormalize(local);
-                        const float maxDeflection=0.866f;
-                        if(local.x<maxDeflection)
-                        {
-                            const float side=local.y*local.y+local.z*local.z;
-                            if(side>0) { const float scale=std::sqrt((1-maxDeflection*maxDeflection)/side); local.x=maxDeflection; local.y*=scale; local.z*=scale; }
-                            else local.Init(1,0,0);
-                        }
-                        local*=distance; VectorTransform(local,attachmentWorld,adjustedTarget); eyeTarget=adjustedTarget.Base();
-                    }
-                }
-            }
             for(size_t i=0;i<eyeStates.size();++i)
             {
                 const Mdl44Flex::Eye &eye=cached->flex.eyes[i];
@@ -1191,7 +1154,7 @@ public:
             Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flexResult);
         std::vector<Studio44EyeState> eyeStates;
         Studio44MouthState mouthState;
-        Studio44PrepareFace(cached,identity,transform,animatedBones,viewTarget,flexWeights,flexCount,haveFlex,flexResult,eyeStates,mouthState);
+        Studio44PrepareFace(cached,transform,animatedBones,viewTarget,haveFlex,flexResult,eyeStates,mouthState);
         if (r_mdl44_eye_debug.GetBool() && !eyeStates.empty())
         {
             static float nextEyeLog=0;
@@ -1356,7 +1319,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     std::vector<float> flex;
     bool hasFlex=cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
     std::vector<Studio44EyeState> eyeStates; Studio44MouthState mouthState;
-    Studio44PrepareFace(cached,identity,transform,animatedBones,viewTarget,flexWeights,flexCount,hasFlex,flex,eyeStates,mouthState);
+    Studio44PrepareFace(cached,transform,animatedBones,viewTarget,hasFlex,flex,eyeStates,mouthState);
     if(r_mdl44_eye_debug.GetBool() && !eyeStates.empty()) {
         static double nextEyeLog=0; double now=Plat_FloatTime();
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }

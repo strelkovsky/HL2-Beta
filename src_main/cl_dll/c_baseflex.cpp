@@ -10,6 +10,7 @@
 #include "hud_closecaption.h"
 #include "engine/ivmodelinfo.h"
 #include "imdl44modelinfo.h"
+#include "studio_eye_target.h"
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 ConVar r_mdl44_flex_debug( "r_mdl44_flex_debug", "0", 0, "Log MDL 44 facial animation state." );
 
@@ -731,9 +732,29 @@ void C_BaseFlex::ProcessVisemes( Emphasized_Phoneme *classes )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-bool C_BaseFlex::GetStudio44ViewTarget( float *target ) const
+bool C_BaseFlex::GetStudio44ViewTarget( float *target, const float *weights, int count )
 {
-    for (int i=0;i<3;++i) target[i]=m_viewtarget[i];
+    if (!target) return false;
+    Vector result=m_viewtarget;
+    if (g_pClientMdl44ModelInfo && GetModel() && (result.x!=0 || result.y!=0 || result.z!=0))
+    {
+        const int attachment=LookupAttachment("eyes");
+        matrix3x4_t attachmentWorld;
+        if (attachment>0 && GetAttachment(attachment,attachmentWorld))
+        {
+            float pitch=0, yaw=0;
+            const int controllers=g_pClientMdl44ModelInfo->FlexControllerCount(GetModel());
+            for (int i=0;weights && i<count && i<controllers;++i)
+            {
+                const char *name, *type; float minimum, maximum;
+                if (!g_pClientMdl44ModelInfo->FlexController(GetModel(),i,name,type,minimum,maximum) || !name) continue;
+                if (!Q_stricmp(name,"eyes_updown")) pitch=weights[i];
+                if (!Q_stricmp(name,"eyes_rightleft")) yaw=weights[i];
+            }
+            result=StudioEyeTarget::Adjust(result,attachmentWorld,pitch,yaw);
+        }
+    }
+    for (int i=0;i<3;++i) target[i]=result[i];
     return true;
 }
 
