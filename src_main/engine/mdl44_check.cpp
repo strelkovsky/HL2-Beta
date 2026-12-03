@@ -7,7 +7,6 @@
 #include "gl_matsysiface.h"
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
-#include "studio_mesh_lod_choice.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
@@ -669,24 +668,23 @@ public:
     { return m_handles && m_handles->HasSkin( skin, body ); }
     bool HasOpaque( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, false ); }
     bool HasTranslucent( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, true ); }
-    unsigned int SelectLod(const float *transform, unsigned int skin, int body, const char *name) const
+    float LodPixels(const float *transform, int forced) const
     {
-        if (!m_handles || !transform || !m_handles->LodCount()) return 0;
-        float metric=0.0f, pixels=0.0f;
-        const int forced=r_lod.GetInt();
-        if (forced==-1 && g_EngineRenderer)
+        if (transform && forced==-1 && g_EngineRenderer)
         {
             const Vector origin(transform[3],transform[7],transform[11]);
-            pixels=g_EngineRenderer->GetScreenSize(origin,0.5f);
+            return g_EngineRenderer->GetScreenSize(origin,0.5f);
         }
-        const unsigned int lod=StudioMeshLodChoice::Select(*m_handles,pixels,forced,skin,body,metric);
+        return 0.0f;
+    }
+    void LogLod(const char *name, unsigned int lod, int forced, float pixels, float metric) const
+    {
         const char *filter=r_mdl44_lod_debug.GetString();
         if (name && filter && *filter && std::strstr(name,filter))
         {
             static double nextLog=0; const double now=Plat_FloatTime();
             if (now>=nextLog) { Msg("MDL 44 LOD: %s: %u (forced %d, pixels %.3f, metric %.3f)\n",name,lod,forced,pixels,metric); nextLog=now+1; }
         }
-        return lod;
     }
     bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0, const char *name = NULL ) const
     {
@@ -694,7 +692,10 @@ public:
         StudioMeshDrawPass renderPass = STUDIO_MESH_ALL;
         if ( pass == MDL44_DRAW_OPAQUE ) renderPass = STUDIO_MESH_OPAQUE;
         else if ( pass == MDL44_DRAW_TRANSLUCENT ) renderPass = STUDIO_MESH_TRANSLUCENT;
-        return m_handles->DrawAtLod( transform, skin, alpha, renderPass, body, SelectLod(transform,skin,body,name) );
+        const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
+        unsigned int lod=0; float metric=0;
+        const bool drawn=m_handles->DrawModelWithLod(transform,skin,alpha,renderPass,body,pixels,forced,lod,metric);
+        LogLod(name,lod,forced,pixels,metric); return drawn;
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
@@ -702,7 +703,10 @@ public:
     {
         if ( !m_handles ) return false;
         Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
-        return m_handles->DrawSkinnedFaceAtLod( transform, skin, bones, boneCount, body, &callback, SelectLod(transform,skin,body,name) );
+        const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
+        unsigned int lod=0; float metric=0;
+        const bool drawn=m_handles->DrawSkinnedModelWithLod(transform,skin,bones,boneCount,body,&callback,pixels,forced,lod,metric);
+        LogLod(name,lod,forced,pixels,metric); return drawn;
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );

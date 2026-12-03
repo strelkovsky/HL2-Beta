@@ -10,6 +10,7 @@
 #include "studio_mesh_materials.h"
 #include "studio_mesh_model_load.h"
 #include "studio_mesh_lod.h"
+#include "studio_mesh_lod_choice.h"
 #include "istudiorender.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterial.h"
@@ -446,6 +447,19 @@ public:
             drawn=true;
         }
         return drawn;
+    }
+    virtual bool DrawModelWithLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
+        int body, float pixels, int forcedLod, unsigned int &selected, float &metric ) const
+    {
+        selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
+        return DrawAtLod(transform,skin,alpha,pass,body,selected);
+    }
+    virtual bool DrawSkinnedModelWithLod( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float pixels,
+        int forcedLod, unsigned int &selected, float &metric ) const
+    {
+        selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
+        return DrawSkinnedFaceAtLod(transform,skin,bones,boneCount,body,callback,selected);
     }
 private:
     struct BodyPart { int base; unsigned int modelCount; };

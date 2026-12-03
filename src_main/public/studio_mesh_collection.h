@@ -86,5 +86,11 @@ public:
     virtual bool DrawAtLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body, unsigned int lod ) const = 0;
     virtual bool DrawSkinnedFaceAtLod( const float *transform, unsigned int skin, const float *bones,
         unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod ) const = 0;
+    // StudioRender selects a visible LOD and reports it for diagnostics.
+    virtual bool DrawModelWithLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
+        int body, float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric ) const = 0;
+    virtual bool DrawSkinnedModelWithLod( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float unitSpherePixels,
+        int forcedLod, unsigned int &selected, float &metric ) const = 0;
 };
 #endif

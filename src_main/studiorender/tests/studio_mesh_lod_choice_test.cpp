@@ -1,4 +1,4 @@
-#include "../../public/studio_mesh_lod_choice.h"
+#include "../studio_mesh_lod_choice.h"
 #include <cassert>
 struct Collection
 {
