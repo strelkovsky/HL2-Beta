@@ -6,7 +6,8 @@ class IStudioRender;
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
 
-IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer );
+typedef IMaterial *(*StudioMeshMaterialResolver)( IStudioRender *renderer, IMaterial *original, bool prepare );
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver );
 void StudioMeshCollectionDestroy( IStudioMeshCollection *collection );
 
 void *StudioMeshBackendCreate( IMaterialSystem *materials, IMaterial *material, const IStudioMeshSource &source, bool software );

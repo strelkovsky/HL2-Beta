@@ -123,6 +123,7 @@
     <ClInclude Include=".\studio44_transform.h" />
     <ClInclude Include=".\studio_mesh_backend.h" />
     <ClInclude Include=".\studio_mesh_material_state.h" />
+    <ClInclude Include=".\studio_mesh_override.h" />
     <ClInclude Include=".\studio_mesh_pass.h" />
     <ClInclude Include=".\studio_mesh_upload.h" />
     <ClInclude Include=".\studio_mesh_build.h" />

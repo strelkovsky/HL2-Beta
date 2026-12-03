@@ -19,6 +19,7 @@
 #include "studio_material_replacement.h"
 #include "studio_mesh_upload.h"
 #include "studio_mesh_build.h"
+#include "studio_mesh_override.h"
 #include "optimize.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialvar.h"
@@ -41,6 +42,18 @@ void CStudioRender::ForcedMaterialOverride( IMaterial *newMaterial, OverrideType
 	m_nForcedMaterialType = nOverrideType;
 }
 
+// Resolve material overrides for both legacy studio meshes and MDL 44 meshes.
+IMaterial *CStudioRender::GetModelMeshMaterial( IMaterial *original ) const
+{
+	return StudioMeshOverride::Select( original, m_pForcedMaterial );
+}
+
+IMaterial *CStudioRender::PrepareModelMeshMaterial( IMaterial *original, void *clientEntity )
+{
+	return StudioMeshOverride::Prepare( original, m_pForcedMaterial,
+		m_nForcedMaterialType == OVERRIDE_BUILD_SHADOWS, m_pMaterialSystem, clientEntity );
+}
+
 IMaterial* CStudioRender::R_StudioSetupSkin( int index, IMaterial **ppMaterials,  
 	void /*IClientEntity*/ *pClientEntity )
 {
@@ -56,34 +69,7 @@ IMaterial* CStudioRender::R_StudioSetupSkin( int index, IMaterial **ppMaterials,
 		return m_pMaterialModelEnvCubemap;
 	}
 
-	IMaterial *pMaterial;
-	if ( !m_pForcedMaterial )
-	{
-		pMaterial = ppMaterials[index];
-	}
-	else
-	{
-		pMaterial = m_pForcedMaterial;
-		if (m_nForcedMaterialType == OVERRIDE_BUILD_SHADOWS)
-		{
-			// Connect the original material up to the shadow building material
-			// Also bind the original material so its proxies are in the correct state
-			bool bFound;
-			IMaterialVar *pOriginalMaterialVar = pMaterial->FindVar("$translucent_material", &bFound );
-			Assert( bFound );
-			IMaterial *pOriginalMaterial = ppMaterials[index];
-			if (pOriginalMaterial && (pOriginalMaterial->IsTranslucent() || pOriginalMaterial->IsAlphaTested()))
-			{
-				m_pMaterialSystem->Bind( pOriginalMaterial, pClientEntity );
-				pOriginalMaterialVar->SetMaterialValue( pOriginalMaterial );
-			}
-			else
-			{
-				pOriginalMaterialVar->SetMaterialValue( NULL );
-			}
-		}
-	}
-
+	IMaterial *pMaterial = PrepareModelMeshMaterial( ppMaterials[index], pClientEntity );
 	if( !pMaterial )
 	{
 		Assert( 0 );

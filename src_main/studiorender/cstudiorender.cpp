@@ -993,8 +993,14 @@ bool CStudioRender::ComputeEyelids( const StudioEyelidInput &input, const float 
 void CStudioRender::ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const
 { StudioMouthLighting::Compute( input, output ); }
 
+static IMaterial *ResolveStudioMeshMaterial( IStudioRender *renderer, IMaterial *original, bool prepare )
+{
+    CStudioRender *studio = static_cast<CStudioRender *>( renderer );
+    return prepare ? studio->PrepareModelMeshMaterial( original ) : studio->GetModelMeshMaterial( original );
+}
+
 IStudioMeshCollection *CStudioRender::CreateModelMeshCollection()
-{ return StudioMeshCollectionCreate( m_pMaterialSystem, this ); }
+{ return StudioMeshCollectionCreate( m_pMaterialSystem, this, ResolveStudioMeshMaterial ); }
 
 void CStudioRender::DestroyModelMeshCollection( IStudioMeshCollection *collection )
 { StudioMeshCollectionDestroy( collection ); }

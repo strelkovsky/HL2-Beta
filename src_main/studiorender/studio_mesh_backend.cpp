@@ -248,7 +248,7 @@ namespace
 class StudioMeshCollection : public IStudioMeshCollection
 {
 public:
-    StudioMeshCollection( IMaterialSystem *materials, IStudioRender *renderer ) : m_materials( materials ), m_renderer( renderer ) {}
+    StudioMeshCollection( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver ) : m_materials( materials ), m_renderer( renderer ), m_resolver( resolver ) {}
     ~StudioMeshCollection() { Clear(); }
     virtual bool Add( IMaterial *const *materials, unsigned int materialCount, const IStudioMeshSource &source,
                       unsigned int body, unsigned int model, unsigned int mesh, unsigned int lod, bool software )
@@ -388,10 +388,12 @@ public:
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
             present=true;
-            if ( StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),material->IsTranslucent()) )
+            IMaterial *effective=m_resolver(m_renderer,material,false);
+            if ( StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),effective->IsTranslucent()) )
             {
                 attempted=true;
-                drawn=StudioMeshImplementation::DrawMesh(entry.handle,material,transform,alpha,color) || drawn;
+                effective=m_resolver(m_renderer,material,true);
+                drawn=StudioMeshImplementation::DrawMesh(entry.handle,effective,transform,alpha,color) || drawn;
             }
         }
         return StudioMeshPass::Handled(present,attempted,drawn);
@@ -405,6 +407,7 @@ public:
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,0,entry,material) ) continue;
+            material=m_resolver(m_renderer,material,true);
             const StudioMeshVertexDelta *deltas=NULL; unsigned int deltaCount=0;
             if ( callback && !callback->Prepare(entry,material,deltas,deltaCount) ) return false;
             if ( !StudioMeshImplementation::DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,1.0f,deltas,deltaCount) ) return false;
@@ -422,6 +425,7 @@ public:
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,0,entry,material) ) continue;
+            material=m_resolver(m_renderer,material,true);
             const IStudioMeshFlexSource *flex=NULL;
             if ( callback && !callback->Prepare(entry,material,flex) ) return false;
             deltas.clear();
@@ -451,8 +455,10 @@ public:
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
             present=true;
-            if (!StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),material->IsTranslucent())) continue;
+            IMaterial *effective=m_resolver(m_renderer,material,false);
+            if (!StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),effective->IsTranslucent())) continue;
             attempted=true;
+            material=m_resolver(m_renderer,material,true);
             const IStudioMeshFlexSource *flex=NULL; StudioMeshFace face={};
             if ( callback && !callback->Prepare(entry,flex,face) ) return false;
             StudioMeshFaceApply::Apply(material,face);
@@ -508,13 +514,14 @@ private:
     };
     IMaterialSystem *m_materials;
     IStudioRender *m_renderer;
+    StudioMeshMaterialResolver m_resolver;
     std::vector<Entry> m_entries;
     std::vector<BodyPart> m_bodyParts;
     std::vector<float> m_lodSwitches;
 };
 
-IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer )
-{ return materials && renderer ? new StudioMeshCollection( materials, renderer ) : NULL; }
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver )
+{ return materials && renderer && resolver ? new StudioMeshCollection( materials, renderer, resolver ) : NULL; }
 
 void StudioMeshCollectionDestroy( IStudioMeshCollection *collection )
 { delete static_cast<StudioMeshCollection *>( collection ); }

@@ -180,6 +180,8 @@ public:
 		int *pLodUsed, float *pMetric, int flags = STUDIORENDER_DRAW_ENTIRE_MODEL );
 
 	virtual void ForcedMaterialOverride( IMaterial *newMaterial, OverrideType_t nOverrideType = OVERRIDE_NORMAL );
+	IMaterial *GetModelMeshMaterial( IMaterial *original ) const;
+	IMaterial *PrepareModelMeshMaterial( IMaterial *original, void *clientEntity = NULL );
 
 	// Create, destroy list of decals for a particular model
 	virtual StudioDecalHandle_t CreateDecalList( studiohwdata_t *pHardwareData );
