@@ -52,6 +52,7 @@ static InterfaceReg s_ModelLoadStudioRender( CreateLegacyStudioRender, STUDIO_RE
 static InterfaceReg s_ReplacementsStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_REPLACEMENTS_INTERFACE_VERSION );
 static InterfaceReg s_LodDataStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LODDATA_INTERFACE_VERSION );
 static InterfaceReg s_DrawWithLodStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_DRAWWITHLOD_INTERFACE_VERSION );
+static InterfaceReg s_LodSelectStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LODSELECT_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------

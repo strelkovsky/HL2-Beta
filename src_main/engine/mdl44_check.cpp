@@ -677,16 +677,16 @@ public:
         }
         return 0.0f;
     }
-    void LogLod(const char *name, unsigned int lod, int forced, float pixels, float metric) const
+    void LogLod(const char *name, unsigned int lod, int forced, float pixels, float metric, float alpha, const float *color) const
     {
         const char *filter=r_mdl44_lod_debug.GetString();
         if (name && filter && *filter && std::strstr(name,filter))
         {
             static double nextLog=0; const double now=Plat_FloatTime();
-            if (now>=nextLog) { Msg("MDL 44 LOD: %s: %u (forced %d, pixels %.3f, metric %.3f)\n",name,lod,forced,pixels,metric); nextLog=now+1; }
+            if (now>=nextLog) { Msg("MDL 44 LOD: %s: %u (forced %d, pixels %.3f, metric %.3f, alpha %.3f, color %.3f %.3f %.3f)\n",name,lod,forced,pixels,metric,alpha,color ? color[0] : 1.0f,color ? color[1] : 1.0f,color ? color[2] : 1.0f); nextLog=now+1; }
         }
     }
-    bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0, const char *name = NULL ) const
+    bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0, const char *name = NULL, const float *color = NULL ) const
     {
         if ( !m_handles ) return false;
         StudioMeshDrawPass renderPass = STUDIO_MESH_ALL;
@@ -694,8 +694,8 @@ public:
         else if ( pass == MDL44_DRAW_TRANSLUCENT ) renderPass = STUDIO_MESH_TRANSLUCENT;
         const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
         unsigned int lod=0; float metric=0;
-        const bool drawn=m_handles->DrawModelWithLod(transform,skin,alpha,renderPass,body,pixels,forced,lod,metric);
-        LogLod(name,lod,forced,pixels,metric); return drawn;
+        const bool drawn=m_handles->DrawModelWithRenderState(transform,skin,alpha,color,renderPass,body,pixels,forced,lod,metric);
+        LogLod(name,lod,forced,pixels,metric,alpha,color); return drawn;
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
@@ -705,8 +705,8 @@ public:
         Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
         const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
         unsigned int lod=0; float metric=0;
-        const bool drawn=m_handles->DrawSkinnedModelWithLod(transform,skin,bones,boneCount,body,&callback,pixels,forced,lod,metric);
-        LogLod(name,lod,forced,pixels,metric); return drawn;
+        const bool drawn=m_handles->DrawSkinnedModelWithRenderState(transform,skin,bones,boneCount,body,&callback,r_blend,r_colormod,pixels,forced,lod,metric);
+        LogLod(name,lod,forced,pixels,metric,r_blend,r_colormod); return drawn;
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );
@@ -1390,9 +1390,9 @@ bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, 
     return true;
 }
 
-bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body )
+bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body, const float *color )
 {
-    if ( !cache || !cache->gpu || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str() ) ) return false;
+    if ( !cache || !cache->gpu || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str(),color ) ) return false;
     if ( pass != MDL44_DRAW_TRANSLUCENT && cache->gpu->HasOpaque( skin ) && !cache->loggedOpaque )
     { Msg( "MDL 44 static prop opaque pass: %s\n", cache->name.c_str() ); cache->loggedOpaque = true; }
     if ( pass != MDL44_DRAW_OPAQUE && cache->gpu->HasTranslucent( skin ) && !cache->loggedTranslucent )
@@ -1494,7 +1494,7 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
             }
         }
     }
-    if(!Mdl44MapCacheDraw(entry->cache,transform,skin,1.0f,MDL44_DRAW_ALL,body)) return false;
+    if(!Mdl44MapCacheDraw(entry->cache,transform,skin,r_blend,MDL44_DRAW_ALL,body,r_colormod)) return false;
     if(!entry->logged) { Msg("MDL 44 rigid entity: %s\n",name); entry->logged=true; }
     return true;
 }

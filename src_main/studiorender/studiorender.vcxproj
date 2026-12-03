@@ -122,6 +122,7 @@
     <ClInclude Include="..\Public\studio_vertex_view.h" />
     <ClInclude Include=".\studio44_transform.h" />
     <ClInclude Include=".\studio_mesh_backend.h" />
+    <ClInclude Include=".\studio_mesh_material_state.h" />
     <ClInclude Include=".\studio_mesh_upload.h" />
     <ClInclude Include=".\studio_mesh_build.h" />
     <ClInclude Include=".\studio_mesh_weights.h" />
