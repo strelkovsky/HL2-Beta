@@ -7,7 +7,7 @@
 #define MDL44_ENTITY_PREVIEW_LEGACY_VERSION "Mdl44EntityPreview010"
 struct model_t;
 struct Studio44Layer { int sequence; float cycle, weight; };
-enum Studio44RenderPass { STUDIO44_DRAW_ALL, STUDIO44_DRAW_OPAQUE, STUDIO44_DRAW_TRANSLUCENT };
+enum Studio44RenderPass { STUDIO44_DRAW_ALL, STUDIO44_DRAW_OPAQUE, STUDIO44_DRAW_TRANSLUCENT, STUDIO44_DRAW_SHADOW };
 class IMdl44EntityPreview
 {
 public:

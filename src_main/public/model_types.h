@@ -25,6 +25,8 @@
 #define STUDIO_TWOPASS					0x00000010
 #define STUDIO_STATIC_LIGHTING			0x00000020
 #define STUDIO_OCCLUSIONCULL			0x00000040
+// Render a studio model into the shadow texture, without facial flexes.
+#define STUDIO_SHADOW_RENDER			0x00000080
 
 // Not a studio flag, but used to flag model as a non-sorting brush model
 #define STUDIO_TRANSPARENCY				0x80000000

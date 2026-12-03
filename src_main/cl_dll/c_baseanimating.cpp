@@ -1267,7 +1267,7 @@ int C_BaseAnimating::DrawModel( int flags )
 		render->BeginDrawMRM();
 		engineCache->EnterCriticalSection( );
 
-		if ( !IsFollowingEntity() )
+		if ( !IsFollowingEntity() || ( flags & STUDIO_SHADOW_RENDER ) )
 		{
 			drawn = InternalDrawModel( flags );
 		}
@@ -1417,10 +1417,14 @@ int C_BaseAnimating::InternalDrawModel( int flags )
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);
 			Studio44RenderPass pass=STUDIO44_DRAW_ALL;
 			if (flags & STUDIO_TWOPASS) pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO44_DRAW_TRANSLUCENT : STUDIO44_DRAW_OPAQUE;
+			if ( flags & STUDIO_SHADOW_RENDER ) pass = STUDIO44_DRAW_SHADOW;
 			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) )
 				return 1;
 		}
 	}
+
+	// Never hand a native model to the legacy shadow renderer on failure.
+	if ( flags & STUDIO_SHADOW_RENDER ) return 0;
 
 	// This should never happen, but if the server class hierarchy has bmodel entities derived from CBaseAnimating or does a
 	//  SetModel with the wrong type of model, this could occur.

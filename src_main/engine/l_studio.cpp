@@ -1744,10 +1744,11 @@ int CModelRender::DrawModel(
 //-----------------------------------------------------------------------------
 // Shadow rendering
 //-----------------------------------------------------------------------------
+ConVar r_shadowlod("r_shadowlod", "-1");
+
 void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 {
 #ifndef SWDS
-	static ConVar r_shadowlod("r_shadowlod", "-1");
 	static ConVar r_shadowlodbias("r_shadowlodbias", "2");
 
 	MEASURE_TIMED_STAT( ENGINE_STATS_SHADOW_TRIANGLE_TIME ); 
@@ -1760,8 +1761,26 @@ void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 	if (pModel->type == mod_brush)
 		return;
 
+	// Native models provide their current animated pose through the renderable.
+	StudioModelHeaderInfo nativeInfo;
+	StudioModelData nativeData;
+	if ( modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), nativeInfo ) &&
+		modelloader->GetStudioModelData( pModel, nativeData ) )
+	{
+		if ( !nativeData.header || nativeData.header->numbodyparts <= 0 ) return;
+		Vector white( 1, 1, 1 );
+		g_pStudioRender->SetColorModulation( white.Base() );
+		g_pStudioRender->SetAlphaModulation( 1.0f );
+		if ( !( nativeData.header->flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS ) )
+			g_pStudioRender->ForcedMaterialOverride( g_pMaterialShadowBuild, OVERRIDE_BUILD_SHADOWS );
+		pRenderable->DrawModel( STUDIO_RENDER | STUDIO_SHADOW_RENDER );
+		g_pStudioRender->ForcedMaterialOverride( NULL );
+		return;
+	}
+
 	DrawModelInfo_t info;
 	info.m_pStudioHdr = modelinfo->GetStudiomodel( pModel );
+	if ( !info.m_pStudioHdr ) return;
 	info.m_ppColorMeshes = NULL;
 
 	// quick exit

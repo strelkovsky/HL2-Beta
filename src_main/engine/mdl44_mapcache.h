@@ -3,7 +3,7 @@
 #define ENGINE_MDL44_MAPCACHE_H
 struct Mdl44MapCache;
 struct model_t;
-enum Mdl44DrawPass { MDL44_DRAW_ALL, MDL44_DRAW_OPAQUE, MDL44_DRAW_TRANSLUCENT };
+enum Mdl44DrawPass { MDL44_DRAW_ALL, MDL44_DRAW_OPAQUE, MDL44_DRAW_TRANSLUCENT, MDL44_DRAW_SHADOW };
 Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *model = 0 );
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache );
 bool Mdl44MapCacheReleaseGpu( Mdl44MapCache *cache );
