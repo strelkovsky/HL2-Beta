@@ -20,6 +20,8 @@ struct matrix3x4_t;
 
 struct vcollide_t;
 struct studiohdr_t;
+struct model_t;
+class IMdl44ModelInfo;
 
 #include "vector.h"
 
@@ -49,6 +51,8 @@ struct ragdollparams_t
 	void		*pGameData;
 	vcollide_t	*pCollide;
 	studiohdr_t *pStudioHdr;
+	const model_t *pNativeModel;
+	IMdl44ModelInfo *pNativeModelInfo;
 	Vector		forceVector;
 	int			forceBoneIndex;
 	matrix3x4_t	*pPrevBones;

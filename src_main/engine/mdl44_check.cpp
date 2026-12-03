@@ -1035,7 +1035,7 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass);
+                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
 static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, Mdl44DrawPass pass);
@@ -1073,12 +1073,15 @@ public:
     { return DrawWithPass(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,STUDIO44_DRAW_ALL); }
     virtual bool DrawWithPass(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
                       int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass)
+    { return DrawWithBones(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,drawPass,NULL,0); }
+    virtual bool DrawWithBones(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
+                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass, const float *worldBones, unsigned int boneCount)
     {
-        if (!name || !transform || drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW) return false;
+        if (!name || !transform || drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW || (!worldBones && boneCount)) return false;
         const Mdl44DrawPass pass=drawPass==STUDIO44_DRAW_SHADOW ? MDL44_DRAW_SHADOW : drawPass==STUDIO44_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE : drawPass==STUDIO44_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
-        if (_stricmp(name,"models/gman_high.mdl") || !*r_mdl44_gman_gesture.GetString())
-            return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,pass) ||
-                   Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset,pass);
+        if (worldBones || _stricmp(name,"models/gman_high.mdl") || !*r_mdl44_gman_gesture.GetString())
+            return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,pass,worldBones,boneCount) ||
+                   (!worldBones && Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset,pass));
         if (!m_attempted)
         {
             m_attempted=true;
@@ -1247,6 +1250,7 @@ static Mdl44EntityPreview s_Mdl44EntityPreview;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44EntityPreview, IMdl44EntityPreview, MDL44_ENTITY_PREVIEW_VERSION, s_Mdl44EntityPreview);
 static void *CreatePreviousMdl44EntityPreview() { return static_cast<IMdl44EntityPreview *>(&s_Mdl44EntityPreview); }
 static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_PREVIOUS_VERSION);
+static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
 void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); }
@@ -1301,7 +1305,7 @@ static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingO
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass)
+                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount)
 {
     Mdl44CachedModel *cached=FindCached44(identity);
     if(!cached || cached->virtualModel.Groups().empty()) return false;
@@ -1334,18 +1338,27 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         { delete gpu; if(!entry->poseWarning) { Warning("MDL 44 animated entity: cannot upload %s\n",name); entry->poseWarning=true; } return false; }
         entry->gpu=gpu;
     }
-    std::vector<Mdl44Animation::LocalPose> pose(skeleton.bones.size());
-    for(size_t i=0;i<pose.size();++i) {
-        std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
-        std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
-    }
-    const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
-    if(!animated && !entry->poseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); entry->poseWarning=true; }
-    if(layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
-        Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
-    if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose)) return false;
+    bool animated=true;
     std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
-    if(!Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones) || matrices.empty()) return false;
+    if (worldBones)
+    {
+        if (!Mdl44Binding::BuildSkinMatricesFromWorld(skeleton,transform,worldBones,boneCount,matrices,animatedBones)) return false;
+    }
+    else
+    {
+        std::vector<Mdl44Animation::LocalPose> pose(skeleton.bones.size());
+        for(size_t i=0;i<pose.size();++i) {
+            std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
+            std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
+        }
+        animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
+        if(!animated && !entry->poseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); entry->poseWarning=true; }
+        if(layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
+            Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
+        if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose) ||
+            !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones)) return false;
+    }
+    if (matrices.empty()) return false;
     if(pass!=MDL44_DRAW_SHADOW && g_pStudioRender && materialSystemInterface)
     {
         Vector position;

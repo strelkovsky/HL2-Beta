@@ -275,8 +275,6 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 	StudioModelData modelData;
 	if ( modelloader->GetStudioModelData( pModel, modelData ) )
 	{
-		// Multi-solid PHY files need v44 ragdoll bone/constraint support.
-		if ( header.solidCount != 1 ) return NULL;
 		if ( modelData.header->checksum != header.checkSum )
 		{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
 		CUtlBuffer converted( 0, fileSize );

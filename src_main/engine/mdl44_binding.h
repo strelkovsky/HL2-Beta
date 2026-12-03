@@ -156,6 +156,34 @@ namespace Mdl44Binding
         }
         out.swap(result); if(animatedBones) animatedBones->swap(world); return true;
     }
+    // Physical bones arrive in world space. Convert them to model space before
+    // multiplying by poseToBone, matching the ordinary StudioRender skin path.
+    inline bool BuildSkinMatricesFromWorld(const Mdl44Skeleton::Skeleton &skeleton, const float *modelToWorld,
+        const float *worldBones, unsigned int count, std::vector<Matrix> &skin, std::vector<Matrix> &modelBones)
+    {
+        if (!modelToWorld || !worldBones || count!=skeleton.bones.size() || !count) return false;
+        Matrix inverse={};
+        for (int i=0;i<3;++i) for(int j=0;j<4;++j)
+            if (!std::isfinite(modelToWorld[i*4+j])) return false;
+        for (int i=0;i<3;++i)
+        {
+            for(int j=0;j<3;++j) inverse.m[i][j]=modelToWorld[j*4+i];
+            inverse.m[i][3]=-(inverse.m[i][0]*modelToWorld[3]+inverse.m[i][1]*modelToWorld[7]+inverse.m[i][2]*modelToWorld[11]);
+        }
+        std::vector<Matrix> result(count), local(count);
+        for (unsigned int i=0;i<count;++i)
+        {
+            Matrix world, bind;
+            std::memcpy(world.m,worldBones+i*12,sizeof(world.m));
+            std::memcpy(bind.m,skeleton.bones[i].poseToBone,sizeof(bind.m));
+            for(int r=0;r<3;++r) for(int c=0;c<4;++c)
+                if (!std::isfinite(world.m[r][c]) || !std::isfinite(bind.m[r][c])) return false;
+            local[i]=Multiply(inverse,world); result[i]=Multiply(local[i],bind);
+            for(int r=0;r<3;++r) for(int c=0;c<4;++c)
+                if (!std::isfinite(result[i].m[r][c])) return false;
+        }
+        skin.swap(result); modelBones.swap(local); return true;
+    }
     inline bool DeformPosition(const StudioVertexView::Vertex &vertex, const Vertex &binding,
                                const std::vector<Matrix> &matrices, float result[3])
     {

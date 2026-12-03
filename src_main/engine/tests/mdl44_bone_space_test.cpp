@@ -35,6 +35,19 @@ int main(int argc,char **argv)
     float point[3]={};
     assert(Mdl44Binding::AttachmentPositionInBoneSpace(synthetic,0,1,attachment,point));
     assert(Near(point[0],-6) && Near(point[1],7) && Near(point[2],6));
+    // Physical bone matrices in world coordinates must produce the same skin
+    // transforms as model-space matrices, including a rotated model origin.
+    const float modelToWorld[12]={0,-1,0,20, 1,0,0,30, 0,0,1,40};
+    const float physicalWorld[24]={0,-1,0,18, 1,0,0,31, 0,0,1,43,
+                                   0,-1,0,19, 1,0,0,34, 0,0,1,45};
+    std::vector<Mdl44Binding::Matrix> skin, modelBones;
+    assert(Mdl44Binding::BuildSkinMatricesFromWorld(synthetic,modelToWorld,physicalWorld,2,skin,modelBones));
+    assert(Near(modelBones[0].m[0][3],1) && Near(modelBones[0].m[1][3],2) && Near(modelBones[0].m[2][3],3));
+    assert(Near(modelBones[1].m[0][3],4) && Near(modelBones[1].m[1][3],1) && Near(modelBones[1].m[2][3],5));
+    Mdl44Binding::Matrix reference=Mdl44Binding::Multiply(modelBones[0],Mdl44Binding::Matrix{ {{0,-1,0,2},{1,0,0,3},{0,0,1,4}} });
+    for(int i=0;i<3;++i) for(int j=0;j<4;++j) assert(Near(skin[0].m[i][j],reference.m[i][j]));
+    assert(!Mdl44Binding::BuildSkinMatricesFromWorld(synthetic,modelToWorld,physicalWorld,1,skin,modelBones));
+    assert(skin.size()==2 && modelBones.size()==2);
     Mdl44Binding::Matrix unchanged=m;
     assert(!Mdl44Binding::BoneToBone(synthetic,-1,1,m));
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));

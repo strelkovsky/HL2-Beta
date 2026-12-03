@@ -64,10 +64,12 @@ IPhysicsObject *CRagdoll::GetElement( int elementNum )
 
 void CRagdoll::Init( C_BaseEntity *ent, studiohdr_t *pstudiohdr, const Vector &forceVector, int forceBone, matrix3x4_t *pPrevBones, matrix3x4_t *pBoneToWorld, float dt )
 {
-	ragdollparams_t params;
+	ragdollparams_t params = {};
 	params.pGameData = static_cast<void *>( ent );
 	params.pCollide = modelinfo->GetVCollide( ent->GetModelIndex() );
 	params.pStudioHdr = pstudiohdr;
+	if ( !pstudiohdr && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( ent->GetModel() ) )
+	{ params.pNativeModel = ent->GetModel(); params.pNativeModelInfo = g_pClientMdl44ModelInfo; }
 	params.forceVector = forceVector;
 	params.forceBoneIndex = forceBone;
 	params.forcePosition.Init();
@@ -104,10 +106,9 @@ void CRagdoll::RagdollBone( C_BaseEntity *ent, mstudiobone_t *pbones, int boneCo
 {
 	for ( int i = 0; i < m_ragdoll.listCount; i++ )
 	{
-		if ( RagdollGetBoneMatrix( m_ragdoll, pBoneToWorld, i ) )
-		{
-			boneSimulated[m_ragdoll.boneIndex[i]] = true;
-		}
+		const int bone=m_ragdoll.boneIndex[i];
+		if ( bone >= 0 && bone < boneCount && RagdollGetBoneMatrix( m_ragdoll, pBoneToWorld, i ) )
+			boneSimulated[bone] = true;
 	}
 }
 
@@ -189,7 +190,7 @@ IRagdoll *CreateRagdoll( C_BaseEntity *ent, studiohdr_t *pstudiohdr, const Vecto
 
 	if ( !pRagdoll->IsValid() )
 	{
-		Msg("Bad ragdoll for %s\n", pstudiohdr->name );
+		Msg("Bad ragdoll for %s\n", pstudiohdr ? pstudiohdr->name : modelinfo->GetModelName( ent->GetModel() ) );
 		delete pRagdoll;
 		pRagdoll = NULL;
 	}
@@ -304,6 +305,20 @@ public:
 			}
 			m_iv_ragPos.SetMaxCount( m_elementCount );
 			m_iv_ragAngles.SetMaxCount( m_elementCount );
+		}
+		return true;
+	}
+
+	virtual bool HasStudio44PhysicsBones() const { return m_elementCount > 0; }
+	virtual bool GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count )
+	{
+		if ( !bones || !simulated || m_elementCount <= 0 ) return false;
+		for ( int i=0; i<m_elementCount; ++i )
+		{
+			const int bone=m_boneIndex[i];
+			if ( bone<0 || bone>=count ) continue;
+			AngleMatrix( m_ragAngles[i], m_ragPos[i], bones[bone] );
+			simulated[bone]=true;
 		}
 		return true;
 	}

@@ -6,22 +6,36 @@
 
 #include "cbase.h"
 #include "ragdoll_shared.h"
+#include "imdl44modelinfo.h"
 #include "bone_setup.h"
 #include "vphysics/constraints.h"
 #include "vcollide_parse.h"
 #include "vphysics_interface.h"
 
-static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnvironment *pPhysEnv, IPhysicsSurfaceProps *pSurfaceDatabase, ragdoll_t &ragdoll, const ragdollparams_t &params )
+static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnvironment *pPhysEnv, IPhysicsSurfaceProps *pSurfaceDatabase, ragdoll_t &ragdoll, const ragdollparams_t &params )
 {
 	ragdoll.listCount = 0;
 	ragdoll.pGroup = NULL;
 	memset( ragdoll.list, 0, sizeof(ragdoll.list) );
-	if ( !params.pCollide || params.pCollide->solidCount > RAGDOLL_MAX_ELEMENTS )
-		return;
+	if ( !pPhysCollision || !pPhysEnv || !pSurfaceDatabase || !params.pCurrentBones || !params.pPrevBones ||
+		!params.pCollide || !params.pCollide->pKeyValues || params.pCollide->solidCount <= 0 ||
+		params.pCollide->solidCount > RAGDOLL_MAX_ELEMENTS || (!params.pStudioHdr && !params.pNativeModelInfo) )
+		return false;
+
+	int boneCount = params.pStudioHdr ? params.pStudioHdr->numbones : 0;
+	if ( params.pNativeModelInfo )
+	{
+		Studio44::studiohdr_t header;
+		if ( !params.pNativeModel || !params.pNativeModelInfo->GetStudioHeader( params.pNativeModel, header ) ) return false;
+		boneCount = header.numbones;
+	}
+	if ( boneCount <= 0 || boneCount > MAXSTUDIOBONES ) return false;
 
 	IVPhysicsKeyParser *pParse = pPhysCollision->VPhysicsKeyParserCreate( params.pCollide->pKeyValues );
+	if ( !pParse ) return false;
 	ragdoll.pGroup = pPhysEnv->CreateConstraintGroup();
-	while ( !pParse->Finished() )
+	bool valid = ragdoll.pGroup != NULL;
+	while ( valid && !pParse->Finished() )
 	{
 		const char *pBlock = pParse->GetCurrentBlockName();
 		if ( !strcmpi( pBlock, "solid" ) )
@@ -31,11 +45,11 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 			pParse->ParseSolid( &solid, NULL );
 			if ( solid.index >= 0 && solid.index < params.pCollide->solidCount)
 			{
-				Assert( ragdoll.listCount == solid.index );
-				int boneIndex = Studio_BoneIndexByName( params.pStudioHdr, solid.name );
+				if ( ragdoll.listCount != solid.index ) { valid = false; break; }
+				int boneIndex = params.pNativeModelInfo ? params.pNativeModelInfo->FindBone( params.pNativeModel, solid.name ) : Studio_BoneIndexByName( params.pStudioHdr, solid.name );
 				ragdoll.boneIndex[ragdoll.listCount] = boneIndex;
 
-				if ( boneIndex >= 0 )
+				if ( boneIndex >= 0 && boneIndex < boneCount )
 				{
 					solid.params.rotInertiaLimit = 0.5;
 					solid.params.pGameData = params.pGameData;
@@ -44,8 +58,9 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 					if ( surfaceData < 0 )
 						surfaceData = pSurfaceDatabase->GetSurfaceIndex( "default" );
 
-					solid.params.pName = params.pStudioHdr->name;
+					solid.params.pName = params.pNativeModelInfo ? params.pNativeModelInfo->OriginalName( params.pNativeModel ) : params.pStudioHdr->name;
 					ragdoll.list[ragdoll.listCount].pObject = pPhysEnv->CreatePolyObject( params.pCollide->solids[solid.index], surfaceData, vec3_origin, vec3_angle, &solid.params );
+					if ( !ragdoll.list[ragdoll.listCount].pObject ) { valid = false; break; }
 					ragdoll.list[ragdoll.listCount].pObject->SetPositionMatrix( params.pCurrentBones[boneIndex], true );
 					ragdoll.list[ragdoll.listCount].parentIndex = -1;
 
@@ -55,6 +70,7 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 				{
 					Msg( "CRagdollProp::CreateObjects:  Couldn't Lookup Bone %s\n",
 						solid.name );
+					valid = false;
 				}
 			}
 		}
@@ -62,7 +78,7 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 		{
 			constraint_ragdollparams_t constraint;
 			pParse->ParseRagdollConstraint( &constraint, NULL );
-			if ( constraint.childIndex >= 0 && constraint.parentIndex >= 0 )
+			if ( constraint.childIndex >= 0 && constraint.childIndex < ragdoll.listCount && constraint.parentIndex >= 0 && constraint.parentIndex < ragdoll.listCount && constraint.childIndex != constraint.parentIndex )
 			{
 				Assert(constraint.childIndex<ragdoll.listCount);
 
@@ -80,14 +96,21 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 				// this parent/child pair is not usually a parent/child pair in the skeleton.  There
 				// are often bones in between that are collapsed for simulation.  So we need to compute
 				// the transform.
-				Studio_CalcBoneToBoneTransform( params.pStudioHdr, ragdoll.boneIndex[constraint.childIndex], ragdoll.boneIndex[constraint.parentIndex], constraint.constraintToAttached );
+				if ( params.pNativeModelInfo )
+				{
+					if ( !params.pNativeModelInfo->BoneToBoneTransform( params.pNativeModel, ragdoll.boneIndex[constraint.childIndex], ragdoll.boneIndex[constraint.parentIndex], &constraint.constraintToAttached[0][0] ) )
+					{ valid = false; break; }
+				}
+				else Studio_CalcBoneToBoneTransform( params.pStudioHdr, ragdoll.boneIndex[constraint.childIndex], ragdoll.boneIndex[constraint.parentIndex], constraint.constraintToAttached );
 				MatrixGetColumn( constraint.constraintToAttached, 3, childElement.originParentSpace );
 				// UNDONE: We could transform the constraint limit axes relative to the bone space
 				// using this data.  Do we need that feature?
 				SetIdentityMatrix( constraint.constraintToReference );
 				pPhysEnv->DisableCollisions( ragdoll.list[constraint.parentIndex].pObject, childElement.pObject );
 				childElement.pConstraint = pPhysEnv->CreateRagdollConstraint( childElement.pObject, ragdoll.list[constraint.parentIndex].pObject, ragdoll.pGroup, constraint );
+				if ( !childElement.pConstraint ) { valid = false; break; }
 			}
+			else { valid = false; break; }
 		}
 		else
 		{
@@ -95,6 +118,17 @@ static void RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 		}
 	}
 	pPhysCollision->VPhysicsKeyParserDestroy( pParse );
+	if ( !valid || ragdoll.listCount != params.pCollide->solidCount )
+	{
+		for ( int i=0; i<ragdoll.listCount; ++i )
+			if ( ragdoll.list[i].pConstraint ) pPhysEnv->DestroyConstraint( ragdoll.list[i].pConstraint );
+		for ( int i=0; i<ragdoll.listCount; ++i )
+			if ( ragdoll.list[i].pObject ) pPhysEnv->DestroyObject( ragdoll.list[i].pObject );
+		if ( ragdoll.pGroup ) pPhysEnv->DestroyConstraintGroup( ragdoll.pGroup );
+		ragdoll.pGroup=NULL; ragdoll.listCount=0;
+		return false;
+	}
+	return true;
 }
 
 void RagdollActivate( ragdoll_t &ragdoll )
@@ -114,7 +148,7 @@ void RagdollActivate( ragdoll_t &ragdoll )
 
 bool RagdollCreate( ragdoll_t &ragdoll, const ragdollparams_t &params, IPhysicsCollision *pPhysCollision, IPhysicsEnvironment *pPhysEnv, IPhysicsSurfaceProps *pSurfaceDatabase )
 {
-	RagdollCreateObjects( pPhysCollision, pPhysEnv, pSurfaceDatabase, ragdoll, params );
+	if ( !RagdollCreateObjects( pPhysCollision, pPhysEnv, pSurfaceDatabase, ragdoll, params ) ) return false;
 
 	if ( !ragdoll.listCount )
 		return false;
@@ -131,7 +165,7 @@ bool RagdollCreate( ragdoll_t &ragdoll, const ragdollparams_t &params, IPhysicsC
 
 	// distribute half to the forced bone, half to the rest of the model
 	Vector nudgeForce = params.forceVector;
-	if ( forceBone >= 0 && forceBone <= ragdoll.listCount )
+	if ( forceBone >= 0 && forceBone < ragdoll.listCount )
 	{
 		nudgeForce *= 0.5;
 		ragdoll.list[forceBone].pObject->ApplyForceCenter( nudgeForce );
@@ -146,7 +180,7 @@ bool RagdollCreate( ragdoll_t &ragdoll, const ragdollparams_t &params, IPhysicsC
 		nudgeForce.Init();
 	}
 
-	RagdollApplyAnimationAsVelocity( ragdoll, params.pPrevBones, params.pCurrentBones, params.boneDt );
+	if ( params.boneDt > 0.0f ) RagdollApplyAnimationAsVelocity( ragdoll, params.pPrevBones, params.pCurrentBones, params.boneDt );
 
 	for ( i = 0; i < ragdoll.listCount; i++ )
 	{

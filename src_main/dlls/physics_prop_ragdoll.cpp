@@ -13,6 +13,8 @@
 #include "vphysics/constraints.h"
 #include "bone_setup.h"
 #include "physics_prop_ragdoll.h"
+#include "imdl44modelinfo.h"
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 const char *GetMassEquivalent(float flMass);
 
@@ -69,7 +71,7 @@ void CRagdollProp::OnSave()
 	m_savedListCount = m_ragdoll.listCount;
 	VPhysicsSetObject( NULL );
 	BaseClass::OnSave();
-	VPhysicsSetObject( m_ragdoll.list[0].pObject );
+	VPhysicsSetObject( m_ragdoll.listCount ? m_ragdoll.list[0].pObject : NULL );
 }
 
 void CRagdollProp::OnRestore()
@@ -195,10 +197,12 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	AddSolidFlags( FSOLID_CUSTOMRAYTEST | FSOLID_CUSTOMBOXTEST );
 	m_takedamage = DAMAGE_EVENTS_ONLY;
 
-	ragdollparams_t params;
+	ragdollparams_t params = {};
 	params.pGameData = static_cast<void *>( static_cast<CBaseEntity *>(this) );
 	params.pCollide = modelinfo->GetVCollide( GetModelIndex() );
 	params.pStudioHdr = GetModelPtr();
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{ params.pStudioHdr=NULL; params.pNativeModel=GetModel(); params.pNativeModelInfo=g_pServerMdl44ModelInfo; }
 	params.forceVector = forceVector;
 	params.forceBoneIndex = forceBone;
 	params.forcePosition = forcePos;
@@ -206,7 +210,8 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	params.pCurrentBones = pBoneToWorld;
 	params.boneDt = dt;
 	params.jointFrictionScale = 1.0;
-	RagdollCreate( m_ragdoll, params, physcollision, physenv, physprops );
+	if ( !RagdollCreate( m_ragdoll, params, physcollision, physenv, physprops ) )
+	{ Warning( "Unable to create ragdoll for %s\n", STRING( GetModelName() ) ); return; }
 
 	if ( activateRagdoll )
 	{
@@ -307,7 +312,47 @@ void CRagdollProp::TraceAttack( const CTakeDamageInfo &info, const Vector &dir, 
 
 void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
+	if ( !pBoneToWorld ) return;
+	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	{
+		Studio44::studiohdr_t header;
+		if ( !g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) || header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return;
+		matrix3x4_t animated[MAXSTUDIOBONES]; bool simulated[MAXSTUDIOBONES]={}, ready[MAXSTUDIOBONES]={};
+		BaseClass::SetupBones( animated, boneMask );
+		for ( int i=0; i<m_ragdoll.listCount; ++i )
+		{
+			const int bone=m_ragdoll.boneIndex[i];
+			if ( bone>=0 && bone<header.numbones && RagdollGetBoneMatrix( m_ragdoll, pBoneToWorld, i ) ) simulated[bone]=true;
+		}
+		for ( int i=0; i<header.numbones; ++i )
+		{
+			int chain[MAXSTUDIOBONES], length=0, bone=i;
+			while ( bone>=0 && !ready[bone] && !simulated[bone] )
+			{
+				if ( bone>=header.numbones || length>=header.numbones ) return;
+				chain[length++]=bone;
+				if ( !g_pServerMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return;
+			}
+			if ( bone>=0 ) ready[bone]=true;
+			while ( length )
+			{
+				const int current=chain[--length]; int parent=-1;
+				if ( !g_pServerMdl44ModelInfo->BoneParent( GetModel(), current, parent ) ) return;
+				if ( parent<0 ) MatrixCopy( animated[current], pBoneToWorld[current] );
+				else
+				{
+					matrix3x4_t inverse, local;
+					MatrixInvert( animated[parent], inverse );
+					ConcatTransforms( inverse, animated[current], local );
+					ConcatTransforms( pBoneToWorld[parent], local, pBoneToWorld[current] );
+				}
+				ready[current]=true;
+			}
+		}
+		return;
+	}
 	studiohdr_t *pStudioHdr = GetModelPtr( );
+	if ( !pStudioHdr ) return;
 	bool sim[MAXSTUDIOBONES];
 	memset( sim, 0, pStudioHdr->numbones );
 
@@ -562,6 +607,7 @@ CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, con
 	{
 		// init the ragdoll with no forces
 		pRagdoll->InitRagdoll( vec3_origin, -1, vec3_origin, pBoneToWorld, pBoneToWorld, 0.1, collisionGroup, true );
+		if ( !pRagdoll->GetRagdoll()->listCount ) { UTIL_Remove( pRagdoll ); return NULL; }
 
 		// apply vehicle forces
 		// Get a list of bones with hitboxes below the plane of impact
@@ -587,6 +633,7 @@ CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, con
 	else
 	{
 		pRagdoll->InitRagdoll( info.GetDamageForce(), forceBone, info.GetDamagePosition(), pBoneToWorld, pBoneToWorld, 0.1, collisionGroup, true );
+		if ( !pRagdoll->GetRagdoll()->listCount ) { UTIL_Remove( pRagdoll ); return NULL; }
 	}
 
 	return pRagdoll;
@@ -627,13 +674,21 @@ void CRagdollPropAttached::InitRagdollAttached( IPhysicsObject *pAttached, const
 	int ragdollAttachedIndex = 0;
 	if ( parentBoneAttach > 0 )
 	{
-		studiohdr_t *pStudioHdr = GetModelPtr();
-		mstudiobone_t *pBone = pStudioHdr->pBone( parentBoneAttach );
-		ragdollAttachedIndex = pBone->physicsbone;
+		if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+		{
+			if ( !g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), parentBoneAttach, ragdollAttachedIndex ) ) return;
+		}
+		else
+		{
+			studiohdr_t *pStudioHdr = GetModelPtr();
+			if ( !pStudioHdr ) return;
+			mstudiobone_t *pBone = pStudioHdr->pBone( parentBoneAttach );
+			ragdollAttachedIndex = pBone->physicsbone;
+		}
 	}
 
 	InitRagdoll( forceVector, forceBone, vec3_origin, pPrevBones, pBoneToWorld, dt, collisionGroup, false );
-	
+	if ( ragdollAttachedIndex < 0 || ragdollAttachedIndex >= m_ragdoll.listCount || !pAttached || !pFollow ) return;
 	IPhysicsObject *pRefObject = m_ragdoll.list[ragdollAttachedIndex].pObject;
 
 	Vector attachmentPointRagdollSpace;

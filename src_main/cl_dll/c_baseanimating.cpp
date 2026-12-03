@@ -1038,6 +1038,13 @@ void C_BaseAnimating::ControlMouth( void )
 //-----------------------------------------------------------------------------
 // Purpose: Do the default sequence blending rules as done in HL1
 //-----------------------------------------------------------------------------
+bool C_BaseAnimating::GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count )
+{
+	if ( !m_pRagdoll || !bones || !simulated || count <= 0 ) return false;
+	m_pRagdoll->RagdollBone( this, NULL, count, simulated, bones );
+	return true;
+}
+
 bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
 	VPROF_BUDGET( "C_BaseAnimating::SetupBones", VPROF_BUDGETGROUP_OTHER_ANIMATION );
@@ -1047,8 +1054,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 	studiohdr_t *hdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
-		// Physics-driven ragdoll matrices are not part of the native path yet.
-		if ( m_pRagdoll ) return false;
+
 		Studio44::studiohdr_t header;
 		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
 			header.numbones<=0 || header.numbones>MAXSTUDIOBONES ) return false;
@@ -1061,6 +1067,40 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
 		unsigned int boneCount=0;
 		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
+		if ( HasStudio44PhysicsBones() )
+		{
+			Vector positions[MAXSTUDIOBONES]; Quaternion rotations[MAXSTUDIOBONES];
+			if ( !g_pClientMdl44ModelInfo->LocalBonePoses( GetModel(), currentTime, m_nSequence, m_flCycle,
+				m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers),
+				&positions[0].x, &rotations[0].x, MAXSTUDIOBONES, boneCount ) || boneCount != static_cast<unsigned int>(header.numbones) ) return false;
+			if ( m_CachedBones.Count()!=header.numbones ) m_CachedBones.SetSize( header.numbones );
+			bool simulated[MAXSTUDIOBONES]={}, ready[MAXSTUDIOBONES]={};
+			if ( !GetStudio44PhysicsBones( m_CachedBones.Base(), simulated, header.numbones ) ) return false;
+			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
+			for ( unsigned int i=0; i<boneCount; ++i )
+			{
+				int chain[MAXSTUDIOBONES], length=0, bone=static_cast<int>(i);
+				while ( bone>=0 && !ready[bone] && !simulated[bone] )
+				{
+					if ( bone>=header.numbones || length>=header.numbones ) return false;
+					chain[length++]=bone;
+					if ( !g_pClientMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return false;
+				}
+				if ( bone>=0 ) ready[bone]=true;
+				while ( length )
+				{
+					const int current=chain[--length]; int parent=-1;
+					if ( !g_pClientMdl44ModelInfo->BoneParent( GetModel(), current, parent ) ) return false;
+					matrix3x4_t local; QuaternionMatrix( rotations[current], local );
+					MatrixSetColumn( positions[current], 3, local );
+					ConcatTransforms( parent<0 ? parentTransform : m_CachedBones[parent], local, m_CachedBones[current] );
+					ready[current]=true;
+				}
+			}
+			if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
+			m_iMostRecentModelBoneCounter=g_iModelBoneCounter; m_CachedBoneFlags=BONE_USED_BY_ANYTHING;
+			return true;
+		}
 		if ( !g_pClientMdl44ModelInfo->BoneTransforms( GetModel(), currentTime, m_nSequence, m_flCycle,
 			m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers),
 			&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount!=static_cast<unsigned int>(header.numbones) ) return false;
@@ -1373,7 +1413,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 					worldMaxs += origin;
 					valid = true;
 				}
-				else if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+				else if ( !HasStudio44PhysicsBones() && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 				{
 					Vector mins, maxs, seqMins, seqMaxs;
 					modelinfo->GetModelRenderBounds( GetModel(), m_nSequence, mins, maxs );
@@ -1418,8 +1458,16 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			Studio44RenderPass pass=STUDIO44_DRAW_ALL;
 			if (flags & STUDIO_TWOPASS) pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO44_DRAW_TRANSLUCENT : STUDIO44_DRAW_OPAQUE;
 			if ( flags & STUDIO_SHADOW_RENDER ) pass = STUDIO44_DRAW_SHADOW;
-			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) )
-				return 1;
+			if ( HasStudio44PhysicsBones() )
+			{
+				Studio44::studiohdr_t header; matrix3x4_t worldBones[MAXSTUDIOBONES];
+				if ( !g_pClientMdl44ModelInfo || !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+					header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
+					!SetupBones( worldBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ) return 0;
+				if ( g_pMdl44EntityPreview->DrawWithBones( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass, &worldBones[0][0][0], header.numbones ) ) return 1;
+				return 0;
+			}
+			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) ) return 1;
 		}
 	}
 
@@ -2106,10 +2154,9 @@ void C_BaseAnimating::OnPreDataChanged( DataUpdateType_t updateType )
 void C_BaseAnimating::BecomeRagdollOnClient()
 {
 	studiohdr_t *hdr = GetModelPtr();
-	if ( !hdr )
-	{
-		return;
-	}
+	const bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	if ( !hdr && !native ) return;
+	if ( native ) hdr = NULL;
 
 	if ( m_pRagdoll || m_builtRagdoll )
 		return;
@@ -2124,6 +2171,7 @@ void C_BaseAnimating::BecomeRagdollOnClient()
 
 	// Force MOVETYPE_STEP interpolation
 	MoveType_t savedMovetype = GetMoveType();
+	const float savedPlaybackRate = m_flPlaybackRate;
 	SetMoveType( MOVETYPE_STEP );
 
 	// HACKHACK: force time to last interpolation position
@@ -2132,18 +2180,20 @@ void C_BaseAnimating::BecomeRagdollOnClient()
 
 	Interpolate( prevanimtime );
 	// Setup previous bone state to extrapolate physics velocity
-	SetupBones( preBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, prevanimtime );
+	if ( !SetupBones( preBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, prevanimtime ) )
+	{ Interpolate( gpGlobals->curtime ); SetMoveType( savedMovetype ); m_flPlaybackRate=savedPlaybackRate; return; }
 	// blow the cached prev bones
 	InvalidateBoneCache();
 	// reset absorigin/absangles
 	Interpolate( gpGlobals->curtime );
 
 	// Now do the current bone setup
-	SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime );
+	if ( !SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) )
+	{ SetMoveType( savedMovetype ); m_flPlaybackRate=savedPlaybackRate; return; }
 
 	m_pRagdoll = CreateRagdoll( this, hdr, m_vecForce, m_nForceBone, preBones, m_CachedBones.Base(), gpGlobals->curtime - prevanimtime );
 	// Cache off ragdoll bone positions/quaternions
-	if ( m_bStoreRagdollInfo && m_pRagdoll )
+	if ( hdr && m_bStoreRagdollInfo && m_pRagdoll )
 	{
 		matrix3x4_t parentTransform;
 		AngleMatrix( GetAbsAngles(), GetAbsOrigin(), parentTransform );
@@ -2151,11 +2201,13 @@ void C_BaseAnimating::BecomeRagdollOnClient()
 		SaveRagdollInfo( hdr->numbones, parentTransform, m_CachedBones.Base() );
 	}
 	SetMoveType( savedMovetype );
+	if ( !m_pRagdoll ) { m_flPlaybackRate=savedPlaybackRate; return; }
 
 	// Now set the dieragdoll sequence to get transforms for all
 	// non-simulated bones
 	m_nRestoreSequence = m_nSequence;
 	m_nSequence = LookupSequence( "ACT_DIERAGDOLL" );
+	if ( m_nSequence < 0 ) m_nSequence = 0;
 	m_nPrevSequence = m_nSequence;
 	m_flPlaybackRate = 0;
 }
