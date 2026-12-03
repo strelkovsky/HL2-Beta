@@ -1355,7 +1355,9 @@ int C_BaseAnimating::InternalDrawModel( int flags )
             matrix3x4_t lightingOffset;
             C_InfoLightingRelative *relative=static_cast<C_InfoLightingRelative *>(m_hLightingOriginRelative.Get());
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);
-			if ( g_pMdl44EntityPreview->Draw( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers) ) )
+			Studio44RenderPass pass=STUDIO44_DRAW_ALL;
+			if (flags & STUDIO_TWOPASS) pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO44_DRAW_TRANSLUCENT : STUDIO44_DRAW_OPAQUE;
+			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) )
 				return 1;
 		}
 	}

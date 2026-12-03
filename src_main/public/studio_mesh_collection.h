@@ -97,5 +97,8 @@ public:
     virtual bool DrawSkinnedModelWithRenderState( const float *transform, unsigned int skin, const float *bones,
         unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
         float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric ) const = 0;
+    virtual bool DrawSkinnedModelWithPass( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
+        StudioMeshDrawPass pass, float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric ) const = 0;
 };
 #endif

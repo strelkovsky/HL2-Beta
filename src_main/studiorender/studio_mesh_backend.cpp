@@ -9,6 +9,7 @@
 #include "studio_mesh_backend.h"
 #include "studio_mesh_materials.h"
 #include "studio_mesh_material_state.h"
+#include "studio_mesh_pass.h"
 #include "studio_mesh_model_load.h"
 #include "studio_mesh_lod.h"
 #include "studio_mesh_lod_choice.h"
@@ -380,15 +381,20 @@ public:
     bool DrawAtLodWithState( const float *transform, unsigned int skin, float alpha, const float *color, StudioMeshDrawPass pass, int body, unsigned int lod ) const
     {
         if ( !transform || pass < STUDIO_MESH_ALL || pass > STUDIO_MESH_TRANSLUCENT ) return false;
-        bool drawn=false;
+        bool drawn=false, present=false, attempted=false;
+        for (unsigned int stage=0;stage<StudioMeshPass::StageCount(pass);++stage)
         for (unsigned int i=0;i<Count();++i)
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
-            if ( pass == STUDIO_MESH_ALL || ( pass == STUDIO_MESH_TRANSLUCENT ) == material->IsTranslucent() )
+            present=true;
+            if ( StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),material->IsTranslucent()) )
+            {
+                attempted=true;
                 drawn=StudioMeshImplementation::DrawMesh(entry.handle,material,transform,alpha,color) || drawn;
+            }
         }
-        return drawn;
+        return StudioMeshPass::Handled(present,attempted,drawn);
     }
     virtual bool DrawSkinned( const float *transform, unsigned int skin, const float *bones,
                               unsigned int boneCount, int body, IStudioMeshDrawCallback *callback ) const
@@ -431,18 +437,22 @@ public:
     { return DrawSkinnedFaceAtLod(transform,skin,bones,boneCount,body,callback,0); }
     virtual bool DrawSkinnedFaceAtLod( const float *transform, unsigned int skin, const float *bones,
                                        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod ) const
-    { return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,lod,1.0f,NULL); }
+    { return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,lod,1.0f,NULL,STUDIO_MESH_ALL); }
     bool DrawSkinnedFaceAtLodWithState( const float *transform, unsigned int skin, const float *bones,
                                        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod,
-                                       float alpha, const float *color ) const
+                                       float alpha, const float *color, StudioMeshDrawPass pass ) const
     {
-        if ( !transform || !bones || !boneCount || boneCount > 128 ) return false;
-        bool drawn=false;
+        if ( !transform || !bones || !boneCount || boneCount > 128 || pass<STUDIO_MESH_ALL || pass>STUDIO_MESH_TRANSLUCENT ) return false;
+        bool drawn=false, present=false, attempted=false;
         std::vector<StudioMeshVertexDelta> deltas;
+        for ( unsigned int stage=0;stage<StudioMeshPass::StageCount(pass);++stage )
         for ( unsigned int i=0; i<Count(); ++i )
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
+            present=true;
+            if (!StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),material->IsTranslucent())) continue;
+            attempted=true;
             const IStudioMeshFlexSource *flex=NULL; StudioMeshFace face={};
             if ( callback && !callback->Prepare(entry,flex,face) ) return false;
             StudioMeshFaceApply::Apply(material,face);
@@ -452,7 +462,7 @@ public:
                     deltas.empty() ? NULL : &deltas[0], static_cast<unsigned int>(deltas.size()),color) ) return false;
             drawn=true;
         }
-        return drawn;
+        return StudioMeshPass::Handled(present,attempted,drawn);
     }
     virtual bool DrawModelWithLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
         int body, float pixels, int forcedLod, unsigned int &selected, float &metric ) const
@@ -478,7 +488,14 @@ public:
         float pixels, int forcedLod, unsigned int &selected, float &metric ) const
     {
         selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
-        return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,selected,alpha,color);
+        return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,selected,alpha,color,STUDIO_MESH_ALL);
+    }
+    virtual bool DrawSkinnedModelWithPass( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
+        StudioMeshDrawPass pass, float pixels, int forcedLod, unsigned int &selected, float &metric ) const
+    {
+        selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
+        return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,selected,alpha,color,pass);
     }
 private:
     struct BodyPart { int base; unsigned int modelCount; };
