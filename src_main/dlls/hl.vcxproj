@@ -967,6 +967,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
     </ClInclude>
     <ClInclude Include="..\game_shared\ragdoll_shared.h" />
+    <ClInclude Include="..\game_shared\ragdoll_collision_rules.h" />
     <ClCompile Include=".\tf2_dll\resource_chunk.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>

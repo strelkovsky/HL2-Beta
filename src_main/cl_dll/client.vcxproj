@@ -2733,6 +2733,7 @@
     <ClInclude Include="..\Public\r_efx.h" />
     <ClInclude Include=".\ragdoll.h" />
     <ClInclude Include="..\game_shared\ragdoll_shared.h" />
+    <ClInclude Include="..\game_shared\ragdoll_collision_rules.h" />
     <ClInclude Include="..\public\vstdlib\random.h" />
     <ClInclude Include=".\rendertexture.h" />
     <ClInclude Include="..\public\vgui_controls\RichText.h" />

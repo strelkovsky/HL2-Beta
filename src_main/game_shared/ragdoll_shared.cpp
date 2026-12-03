@@ -6,11 +6,27 @@
 
 #include "cbase.h"
 #include "ragdoll_shared.h"
+#include "ragdoll_collision_rules.h"
 #include "imdl44modelinfo.h"
 #include "bone_setup.h"
 #include "vphysics/constraints.h"
 #include "vcollide_parse.h"
 #include "vphysics_interface.h"
+
+// The old VPhysics interface has per-object exclusions instead of the model
+// collision-set API used by SE2007. Translate the PHY pairs into those filters.
+class CRagdollCollisionRuleParser : public IVPhysicsKeyHandler
+{
+public:
+    virtual void SetDefaults(void *) { rules.Reset(); }
+    virtual void ParseKeyValue(void *, const char *key, const char *value)
+    {
+        if (!Q_stricmp(key,"selfcollisions")) rules.SetSelfCollisions(atoi(value)!=0);
+        else if (!Q_stricmp(key,"collisionpair") && !rules.AddPair(value))
+            Warning("Invalid ragdoll collision pair '%s'\n",value);
+    }
+    RagdollCollisionRules rules;
+};
 
 static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnvironment *pPhysEnv, IPhysicsSurfaceProps *pSurfaceDatabase, ragdoll_t &ragdoll, const ragdollparams_t &params )
 {
@@ -35,6 +51,8 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 	if ( !pParse ) return false;
 	ragdoll.pGroup = pPhysEnv->CreateConstraintGroup();
 	bool valid = ragdoll.pGroup != NULL;
+	bool hasCollisionRules = false;
+	CRagdollCollisionRuleParser collisionRules;
 	while ( valid && !pParse->Finished() )
 	{
 		const char *pBlock = pParse->GetCurrentBlockName();
@@ -51,7 +69,7 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 
 				if ( boneIndex >= 0 && boneIndex < boneCount )
 				{
-					solid.params.rotInertiaLimit = 0.5;
+					solid.params.rotInertiaLimit = params.pNativeModelInfo ? 0.1f : 0.5f;
 					solid.params.pGameData = params.pGameData;
 					int surfaceData = pSurfaceDatabase->GetSurfaceIndex( solid.surfaceprop );
 					
@@ -112,6 +130,11 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 			}
 			else { valid = false; break; }
 		}
+		else if ( !strcmpi( pBlock, "collisionrules" ) )
+		{
+			hasCollisionRules = true;
+			pParse->ParseCustom( NULL, &collisionRules );
+		}
 		else
 		{
 			pParse->SkipBlock();
@@ -120,6 +143,7 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 	pPhysCollision->VPhysicsKeyParserDestroy( pParse );
 	if ( !valid || ragdoll.listCount != params.pCollide->solidCount )
 	{
+		RagdollClearCollisionPairs( pPhysEnv, ragdoll );
 		for ( int i=0; i<ragdoll.listCount; ++i )
 			if ( ragdoll.list[i].pConstraint ) pPhysEnv->DestroyConstraint( ragdoll.list[i].pConstraint );
 		for ( int i=0; i<ragdoll.listCount; ++i )
@@ -128,6 +152,8 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 		ragdoll.pGroup=NULL; ragdoll.listCount=0;
 		return false;
 	}
+	if ( hasCollisionRules ) RagdollApplyCollisionRules( pPhysEnv, ragdoll, collisionRules.rules );
+
 	return true;
 }
 
@@ -251,6 +277,7 @@ void RagdollDestroy( ragdoll_t &ragdoll )
 	if ( !ragdoll.listCount )
 		return;
 
+	RagdollClearCollisionPairs( physenv, ragdoll );
 	int i;
 	for ( i = 0; i < ragdoll.listCount; i++ )
 	{
