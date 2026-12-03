@@ -28,6 +28,7 @@
 #include "mdl44_flex.h"
 #include "studio_eye_projection.h"
 #include "render.h"
+#include "IOcclusionSystem.h"
 #include "lightcache.h"
 #include "istudiorender.h"
 #include "bspfile.h"
@@ -1031,6 +1032,15 @@ public:
         m_gestureSkeleton=Mdl44Skeleton::Skeleton(); m_gestureAnims=Mdl44Animation::Animations(); m_gestureSequences=Mdl44Sequence::Data();
         m_attempted=false; m_valid=false; m_logged=false; m_gestureAttempted=false; m_gestureValid=false;
     }
+    virtual bool IsOccluded(const float *mins, const float *maxs)
+    {
+        if (!mins || !maxs) return false;
+        const Vector worldMins(mins[0], mins[1], mins[2]);
+        const Vector worldMaxs(maxs[0], maxs[1], maxs[2]);
+        if (!worldMins.IsValid() || !worldMaxs.IsValid() ||
+            worldMins.x > worldMaxs.x || worldMins.y > worldMaxs.y || worldMins.z > worldMaxs.z) return false;
+        return OcclusionSystem()->IsOccluded(worldMins, worldMaxs);
+    }
     virtual bool Draw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
                       int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount)
     { return DrawWithPass(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,STUDIO44_DRAW_ALL); }
@@ -1210,6 +1220,7 @@ static Mdl44EntityPreview s_Mdl44EntityPreview;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44EntityPreview, IMdl44EntityPreview, MDL44_ENTITY_PREVIEW_VERSION, s_Mdl44EntityPreview);
 static void *CreatePreviousMdl44EntityPreview() { return static_cast<IMdl44EntityPreview *>(&s_Mdl44EntityPreview); }
 static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_PREVIOUS_VERSION);
+static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
 void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); }
 

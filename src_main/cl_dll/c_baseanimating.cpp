@@ -1359,37 +1359,52 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );
 			Studio44Layer layers[8];
 			const int layerCount = GetStudio44Layers( layers, 8 );
-			// The model-44 renderer does not pass through CModelRender's
-			// bounding-box test. Include active sequences so gestures that
-			// extend beyond the model's static bounds remain visible.
-			if ( ( flags & STUDIO_FRUSTUMCULL ) && g_pClientMdl44ModelInfo &&
-				g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+			// Use the same world-space bounds for frustum and occlusion tests.
+			// Ragdolls need their simulated bounds rather than animation bounds.
+			if ( flags & ( STUDIO_FRUSTUMCULL | STUDIO_OCCLUSIONCULL ) )
 			{
-				Vector mins, maxs, seqMins, seqMaxs;
-				modelinfo->GetModelRenderBounds( GetModel(), m_nSequence, mins, maxs );
-				bool valid = mins.x < maxs.x && mins.y < maxs.y && mins.z < maxs.z &&
-					g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), m_nSequence, &seqMins.x, &seqMaxs.x );
-				if ( valid )
+				Vector worldMins, worldMaxs;
+				bool valid = false;
+				if ( IsRagdoll() )
 				{
-					VectorMin( mins, seqMins, mins );
-					VectorMax( maxs, seqMaxs, maxs );
-					for ( int i = 0; i < layerCount; ++i )
+					m_pRagdoll->GetRagdollBounds( worldMins, worldMaxs );
+					const Vector origin = m_pRagdoll->GetRagdollOrigin();
+					worldMins += origin;
+					worldMaxs += origin;
+					valid = true;
+				}
+				else if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+				{
+					Vector mins, maxs, seqMins, seqMaxs;
+					modelinfo->GetModelRenderBounds( GetModel(), m_nSequence, mins, maxs );
+					valid = mins.IsValid() && maxs.IsValid() && mins.x < maxs.x && mins.y < maxs.y && mins.z < maxs.z &&
+						g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), m_nSequence, &seqMins.x, &seqMaxs.x );
+					if ( valid )
 					{
-						if ( layers[i].weight <= 0.0f ) continue;
-						if ( !g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), layers[i].sequence, &seqMins.x, &seqMaxs.x ) )
-						{
-							valid = false;
-							break;
-						}
 						VectorMin( mins, seqMins, mins );
 						VectorMax( maxs, seqMaxs, maxs );
+						for ( int i = 0; i < layerCount; ++i )
+						{
+							if ( layers[i].weight <= 0.0f ) continue;
+							if ( !g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), layers[i].sequence, &seqMins.x, &seqMaxs.x ) )
+							{
+								valid = false;
+								break;
+							}
+							VectorMin( mins, seqMins, mins );
+							VectorMax( maxs, seqMaxs, maxs );
+						}
+						if ( valid ) TransformAABB( transform, mins, maxs, worldMins, worldMaxs );
 					}
 				}
-				if ( valid )
+				if ( valid && worldMins.IsValid() && worldMaxs.IsValid() &&
+					worldMins.x <= worldMaxs.x && worldMins.y <= worldMaxs.y && worldMins.z <= worldMaxs.z )
 				{
-					Vector worldMins, worldMaxs;
-					TransformAABB( transform, mins, maxs, worldMins, worldMaxs );
-					if ( engine->CullBox( worldMins, worldMaxs ) ) return 0;
+					// IsOccluded assumes that its bounds have passed the frustum test.
+					const bool outside = engine->CullBox( worldMins, worldMaxs );
+					if ( outside && ( flags & STUDIO_FRUSTUMCULL ) ) return 0;
+					if ( !outside && ( flags & STUDIO_OCCLUSIONCULL ) &&
+						g_pMdl44EntityPreview->IsOccluded( &worldMins.x, &worldMaxs.x ) ) return 0;
 				}
 			}
 			float flexWeights[64];
