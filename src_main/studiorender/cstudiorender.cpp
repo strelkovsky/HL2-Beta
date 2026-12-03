@@ -50,6 +50,7 @@ static InterfaceReg s_SkinningStudioRender( CreateLegacyStudioRender, STUDIO_REN
 static InterfaceReg s_MaterialsStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MATERIALS_INTERFACE_VERSION );
 static InterfaceReg s_ModelLoadStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_MODELLOAD_INTERFACE_VERSION );
 static InterfaceReg s_ReplacementsStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_REPLACEMENTS_INTERFACE_VERSION );
+static InterfaceReg s_LodDataStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LODDATA_INTERFACE_VERSION );
 
 
 //-----------------------------------------------------------------------------

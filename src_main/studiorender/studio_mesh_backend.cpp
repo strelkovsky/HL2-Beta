@@ -346,12 +346,14 @@ public:
         return material && Get(index,out);
     }
     virtual bool HasSkin( unsigned int skin, int body ) const
+    { return HasSkinAtLod(skin,body,0); }
+    virtual bool HasSkinAtLod( unsigned int skin, int body, unsigned int lod ) const
     {
         bool found=false;
         for (size_t i=0;i<m_entries.size();++i)
         {
             const Entry &entry=m_entries[i];
-            if ( entry.lod != 0 || entry.body >= m_bodyParts.size() ) continue;
+            if ( entry.lod != lod || entry.body >= m_bodyParts.size() ) continue;
             const BodyPart &part=m_bodyParts[entry.body];
             if ( !StudioMeshSelection::Selected(body,part.base,part.modelCount,entry.model) ) continue;
             found=true;
@@ -365,18 +367,21 @@ public:
         {
             const Entry &entry=m_entries[i];
             IMaterial *material=StudioMeshSelection::Skin(entry.materials.empty() ? NULL : &entry.materials[0],static_cast<unsigned int>(entry.materials.size()),skin);
-            if ( entry.model == 0 && entry.lod == 0 && material && material->IsTranslucent() == translucent ) return true;
+            const bool shadowLod=!m_lodSwitches.empty() && entry.lod==m_lodSwitches.size()-1 && m_lodSwitches.back()<0;
+            if ( entry.model == 0 && !shadowLod && material && material->IsTranslucent() == translucent ) return true;
         }
         return false;
     }
     virtual bool Draw( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body ) const
+    { return DrawAtLod(transform,skin,alpha,pass,body,0); }
+    virtual bool DrawAtLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body, unsigned int lod ) const
     {
         if ( !transform || pass < STUDIO_MESH_ALL || pass > STUDIO_MESH_TRANSLUCENT ) return false;
         bool drawn=false;
         for (unsigned int i=0;i<Count();++i)
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
-            if ( !Select(i,body,skin,0,entry,material) ) continue;
+            if ( !Select(i,body,skin,lod,entry,material) ) continue;
             if ( pass == STUDIO_MESH_ALL || ( pass == STUDIO_MESH_TRANSLUCENT ) == material->IsTranslucent() )
                 drawn=StudioMeshImplementation::DrawMesh(entry.handle,material,transform,alpha) || drawn;
         }
@@ -420,6 +425,9 @@ public:
     }
     virtual bool DrawSkinnedFace( const float *transform, unsigned int skin, const float *bones,
                                   unsigned int boneCount, int body, IStudioMeshFaceCallback *callback ) const
+    { return DrawSkinnedFaceAtLod(transform,skin,bones,boneCount,body,callback,0); }
+    virtual bool DrawSkinnedFaceAtLod( const float *transform, unsigned int skin, const float *bones,
+                                       unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod ) const
     {
         if ( !transform || !bones || !boneCount || boneCount > 128 ) return false;
         bool drawn=false;
@@ -427,7 +435,7 @@ public:
         for ( unsigned int i=0; i<Count(); ++i )
         {
             StudioMeshGroupInfo entry; IMaterial *material=NULL;
-            if ( !Select(i,body,skin,0,entry,material) ) continue;
+            if ( !Select(i,body,skin,lod,entry,material) ) continue;
             const IStudioMeshFlexSource *flex=NULL; StudioMeshFace face={};
             if ( callback && !callback->Prepare(entry,flex,face) ) return false;
             StudioMeshFaceApply::Apply(material,face);

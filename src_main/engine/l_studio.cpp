@@ -90,7 +90,7 @@ struct DrawModelState_t
 //-----------------------------------------------------------------------------
 
 extern ConVar r_worldlights;
-static ConVar r_lod( "r_lod", "-1" );
+ConVar r_lod( "r_lod", "-1" );
 static ConVar r_drawmodelstatsoverlay( "r_drawmodelstatsoverlay", "0" );
 static ConVar r_drawmodelstatsoverlaydistance( "r_drawmodelstatsoverlaydistance", "0" );
 static ConVar r_lightinterp( "r_lightinterp", "5", 0, "Controls the speed of light interpolation, 0 turns off interpolation" );

@@ -7,6 +7,7 @@
 #include "gl_matsysiface.h"
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
+#include "studio_mesh_lod_choice.h"
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "studio44_attachment.h"
@@ -36,6 +37,7 @@ extern IStudioRender *g_pStudioRender;
 extern ConVar mat_fullbright;
 extern int d_lightstylevalue[256];
 extern float g_lightmapScale;
+extern ConVar r_lod;
 bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 #include <climits>
 
@@ -646,6 +648,7 @@ private:
 };
 
 // The owner must be destroyed before StudioRender and the material system.
+static ConVar r_mdl44_lod_debug("r_mdl44_lod_debug", "", 0, "Log selected MDL 44 LODs for model names containing this text.");
 class Studio44MeshOwner
 {
 public:
@@ -667,21 +670,40 @@ public:
     { return m_handles && m_handles->HasSkin( skin, body ); }
     bool HasOpaque( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, false ); }
     bool HasTranslucent( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, true ); }
-    bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0 ) const
+    unsigned int SelectLod(const float *transform, unsigned int skin, int body, const char *name) const
+    {
+        if (!m_handles || !transform || !m_handles->LodCount()) return 0;
+        float metric=0.0f, pixels=0.0f;
+        const int forced=r_lod.GetInt();
+        if (forced==-1 && g_EngineRenderer)
+        {
+            const Vector origin(transform[3],transform[7],transform[11]);
+            pixels=g_EngineRenderer->GetScreenSize(origin,0.5f);
+        }
+        const unsigned int lod=StudioMeshLodChoice::Select(*m_handles,pixels,forced,skin,body,metric);
+        const char *filter=r_mdl44_lod_debug.GetString();
+        if (name && filter && *filter && std::strstr(name,filter))
+        {
+            static double nextLog=0; const double now=Plat_FloatTime();
+            if (now>=nextLog) { Msg("MDL 44 LOD: %s: %u (forced %d, pixels %.3f, metric %.3f)\n",name,lod,forced,pixels,metric); nextLog=now+1; }
+        }
+        return lod;
+    }
+    bool Draw( const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body = 0, const char *name = NULL ) const
     {
         if ( !m_handles ) return false;
         StudioMeshDrawPass renderPass = STUDIO_MESH_ALL;
         if ( pass == MDL44_DRAW_OPAQUE ) renderPass = STUDIO_MESH_OPAQUE;
         else if ( pass == MDL44_DRAW_TRANSLUCENT ) renderPass = STUDIO_MESH_TRANSLUCENT;
-        return m_handles->Draw( transform, skin, alpha, renderPass, body );
+        return m_handles->DrawAtLod( transform, skin, alpha, renderPass, body, SelectLod(transform,skin,body,name) );
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
-                      const std::vector<Studio44EyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0 ) const
+                      const std::vector<Studio44EyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL ) const
     {
         if ( !m_handles ) return false;
         Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
-        return m_handles->DrawSkinnedFace( transform, skin, bones, boneCount, body, &callback );
+        return m_handles->DrawSkinnedFaceAtLod( transform, skin, bones, boneCount, body, &callback, SelectLod(transform,skin,body,name) );
     }
 private:
     Studio44MeshOwner( const Studio44MeshOwner & );
@@ -1181,7 +1203,7 @@ public:
             }
         }
         if (!m_gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-             cached && cached->flexValid ? &cached->flex : NULL, haveFlex ? &flexResult : NULL, &eyeStates, &mouthState, body)) return false;
+             cached && cached->flexValid ? &cached->flex : NULL, haveFlex ? &flexResult : NULL, &eyeStates, &mouthState, body,name)) return false;
         if (!m_logged)
         {
             Msg("MDL 44 G-Man preview: sequence '%s', clip '%s' (%u hardware, %u software groups)\n",sequence->label.c_str(),clip.name.c_str(),
@@ -1340,7 +1362,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
     if(!entry->gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,&eyeStates,&mouthState,body)) return false;
+        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,&eyeStates,&mouthState,body,name)) return false;
     if(!entry->logged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");entry->logged=true; }
     return true;
 }
@@ -1403,7 +1425,7 @@ bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, 
 
 bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body )
 {
-    if ( !cache || !cache->gpu || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body ) ) return false;
+    if ( !cache || !cache->gpu || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str() ) ) return false;
     if ( pass != MDL44_DRAW_TRANSLUCENT && cache->gpu->HasOpaque( skin ) && !cache->loggedOpaque )
     { Msg( "MDL 44 static prop opaque pass: %s\n", cache->name.c_str() ); cache->loggedOpaque = true; }
     if ( pass != MDL44_DRAW_OPAQUE && cache->gpu->HasTranslucent( skin ) && !cache->loggedTranslucent )

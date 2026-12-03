@@ -82,5 +82,9 @@ public:
     virtual unsigned int LodCount() const = 0;
     virtual bool LodSwitchPoint( unsigned int lod, float &out ) const = 0;
     virtual bool LodForPixelWidth( float unitSpherePixels, unsigned int &lod, float &metric ) const = 0;
+    virtual bool HasSkinAtLod( unsigned int skin, int body, unsigned int lod ) const = 0;
+    virtual bool DrawAtLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body, unsigned int lod ) const = 0;
+    virtual bool DrawSkinnedFaceAtLod( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod ) const = 0;
 };
 #endif
