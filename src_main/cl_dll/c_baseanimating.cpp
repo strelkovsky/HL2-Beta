@@ -1337,6 +1337,18 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	if ( !GetModel() )
 		return 0;
 
+	// Ragdolls provide their own simulated bounds. Apply this to both the
+	// native model path and the legacy renderer.
+	if ( flags & STUDIO_FRUSTUMCULL )
+	{
+		switch ( TestVisibility() )
+		{
+		case VIS_NOT_VISIBLE: return 0;
+		case VIS_IS_VISIBLE: flags &= ~STUDIO_FRUSTUMCULL; break;
+		default: break;
+		}
+	}
+
 	// The network table retains the original name after ERROR substitution.
 	if ( ( flags & STUDIO_RENDER ) && g_pMdl44EntityPreview )
 	{
@@ -1347,6 +1359,39 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );
 			Studio44Layer layers[8];
 			const int layerCount = GetStudio44Layers( layers, 8 );
+			// The model-44 renderer does not pass through CModelRender's
+			// bounding-box test. Include active sequences so gestures that
+			// extend beyond the model's static bounds remain visible.
+			if ( ( flags & STUDIO_FRUSTUMCULL ) && g_pClientMdl44ModelInfo &&
+				g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+			{
+				Vector mins, maxs, seqMins, seqMaxs;
+				modelinfo->GetModelRenderBounds( GetModel(), m_nSequence, mins, maxs );
+				bool valid = mins.x < maxs.x && mins.y < maxs.y && mins.z < maxs.z &&
+					g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), m_nSequence, &seqMins.x, &seqMaxs.x );
+				if ( valid )
+				{
+					VectorMin( mins, seqMins, mins );
+					VectorMax( maxs, seqMaxs, maxs );
+					for ( int i = 0; i < layerCount; ++i )
+					{
+						if ( layers[i].weight <= 0.0f ) continue;
+						if ( !g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), layers[i].sequence, &seqMins.x, &seqMaxs.x ) )
+						{
+							valid = false;
+							break;
+						}
+						VectorMin( mins, seqMins, mins );
+						VectorMax( maxs, seqMaxs, maxs );
+					}
+				}
+				if ( valid )
+				{
+					Vector worldMins, worldMaxs;
+					TransformAABB( transform, mins, maxs, worldMins, worldMaxs );
+					if ( engine->CullBox( worldMins, worldMaxs ) ) return 0;
+				}
+			}
 			float flexWeights[64];
 			const int flexCount = GetStudio44FlexWeights( flexWeights, 64 );
 			float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
@@ -1372,28 +1417,6 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	// Make sure hdr is valid for drawing
 	if ( !GetModelPtr() )
 		return 0;
-
-	// UNDONE: With a bit of work on the model->world transform, we can probably
-	// move the frustum culling into the client DLL entirely.  Then TestVisibility()
-	// can just return true/false and only be called when frustumcull is set.
-	if ( flags & STUDIO_FRUSTUMCULL )
-	{
-		switch ( TestVisibility() )
-		{
-		// not visible, don't draw
-		case VIS_NOT_VISIBLE:
-			return 0;
-		
-		// definitely visible, disable engine check
-		case VIS_IS_VISIBLE:
-			flags &= ~STUDIO_FRUSTUMCULL;
-			break;
-		
-		default:
-		case VIS_USE_ENGINE:
-			break;
-		}
-	}
 
 	int drawn = modelrender->DrawModel( 
 		flags, 
