@@ -461,6 +461,7 @@
     <ClInclude Include=".\modelloader.h" />
     <ClInclude Include=".\studio_model_buffer.h" />
     <ClInclude Include=".\studio_shadow_lod.h" />
+    <ClInclude Include=".\studio44_bone_queries.h" />
     <ClInclude Include=".\mdl44_static.h" />
     <ClInclude Include=".\mdl44_model.h" />
     <ClInclude Include=".\mdl44_native_validate.h" />

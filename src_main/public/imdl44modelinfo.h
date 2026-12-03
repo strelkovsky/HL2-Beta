@@ -6,10 +6,11 @@
 #include "imdl44entitypreview.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo037"
-#define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo036"
-#define MDL44_MODEL_INFO_LEGACY_VERSION "Mdl44ModelInfo035"
-#define MDL44_MODEL_INFO_OLDEST_VERSION "Mdl44ModelInfo034"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo038"
+#define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo037"
+#define MDL44_MODEL_INFO_LEGACY_VERSION "Mdl44ModelInfo036"
+#define MDL44_MODEL_INFO_OLDEST_VERSION "Mdl44ModelInfo035"
+#define MDL44_MODEL_INFO_COMPAT_VERSION "Mdl44ModelInfo034"
 class IMdl44ModelInfo
 {
 public:
@@ -82,5 +83,9 @@ public:
     // Number of attachments in the merged virtual model.
     virtual int AttachmentCount(const model_t *model) const = 0;
     virtual int AttachmentFlags(const model_t *model, int attachment) const = 0;
+    // Bone indices refer to the root model skeleton. A parent of -1 is the root.
+    virtual bool BoneParent(const model_t *model, int bone, int &parent) const = 0;
+    // Bind-pose transform from input bone space into output bone space.
+    virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const = 0;
 };
 #endif

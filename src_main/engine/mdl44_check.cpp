@@ -22,6 +22,7 @@
 #include "mdl44_sequence.h"
 #include "mdl44_virtual.h"
 #include "mdl44_binding.h"
+#include "studio44_bone_queries.h"
 #include "mdl44_controllers.h"
 #include "mdl44_pose.h"
 #include "mdl44_blend_pose.h"
@@ -356,6 +357,18 @@ public:
     virtual int AttachmentCount(const model_t *model) const
     { Mdl44CachedModel *cached=FindCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
+    virtual bool BoneParent(const model_t *model, int bone, int &parent) const
+    {
+        Mdl44CachedModel *cached=FindCached44(model);
+        if (!cached || cached->virtualModel.Groups().empty()) return false;
+        return Studio44BoneQueries::Parent(cached->virtualModel.Groups()[0].skeleton,bone,parent);
+    }
+    virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
+    {
+        Mdl44CachedModel *cached=FindCached44(model);
+        if (!matrix3x4 || !cached || cached->virtualModel.Groups().empty()) return false;
+        return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
+    }
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
@@ -363,6 +376,7 @@ static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
 static InterfaceReg s_LegacyMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_LEGACY_VERSION);
 static InterfaceReg s_OldestMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_OLDEST_VERSION);
+static InterfaceReg s_CompatMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_COMPAT_VERSION);
 
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
