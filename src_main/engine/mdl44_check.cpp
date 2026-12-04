@@ -52,6 +52,7 @@ extern ConVar r_lod;
 extern ConVar r_shadowlod;
 bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 #include <climits>
+#include <unordered_map>
 
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
@@ -114,11 +115,13 @@ struct Mdl44CachedModel
     bool ikValid;
     std::vector<Mdl44GroupSource> sources;
 };
-static std::vector<Mdl44CachedModel *> s_Mdl44Models;
+// Own each model-cache entry once, indexed by the stable engine model identity.
+typedef std::unordered_map<const model_t *, std::unique_ptr<Mdl44CachedModel> > Mdl44ModelCache;
+static Mdl44ModelCache s_Mdl44Models;
 static Mdl44CachedModel *FindCached44(const model_t *identity)
 {
-    for(size_t i=0;i<s_Mdl44Models.size();++i) if(s_Mdl44Models[i]->identity==identity) return s_Mdl44Models[i];
-    return NULL;
+    Mdl44ModelCache::iterator found = s_Mdl44Models.find(identity);
+    return found == s_Mdl44Models.end() ? NULL : found->second.get();
 }
 bool Mdl44ModelCacheHas(const model_t *model) { return FindCached44(model)!=NULL; }
 std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t *model)
@@ -128,19 +131,18 @@ std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t 
 }
 void Mdl44ModelCacheDetach(model_t *model)
 {
-    for(size_t i=0;i<s_Mdl44Models.size();++i)
-        if(s_Mdl44Models[i]->identity==model)
-        { delete s_Mdl44Models[i]; s_Mdl44Models.erase(s_Mdl44Models.begin()+i); return; }
+    s_Mdl44Models.erase(model);
 }
 void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
     Mdl44ModelCacheDetach(model);
     if(!model || !name || !*name || !bytes || !size) return;
-    Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
+    std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
+    cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
     cached->nativeModel.reset(new StudioModelBuffer);
     std::vector<std::string> stack;
     if(!cached->nativeModel->Assign(bytes,size) ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size())) { delete cached; return; }
+       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size())) return;
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
     cached->sources.resize(cached->virtualModel.Groups().size());
@@ -151,10 +153,11 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
         cached->sources[0].rootData=cached->nativeModel->Data();
         cached->sources[0].rootSize=cached->nativeModel->Size();
     }
-    s_Mdl44Models.push_back(cached);
-    Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
-        static_cast<unsigned>(cached->virtualModel.Groups().size()),
-        static_cast<unsigned>(cached->virtualModel.Sequences().size()));
+    Mdl44CachedModel *attached = cached.get();
+    s_Mdl44Models.emplace(model, std::move(cached));
+    Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",attached->originalName.c_str(),
+        static_cast<unsigned>(attached->virtualModel.Groups().size()),
+        static_cast<unsigned>(attached->virtualModel.Sequences().size()));
 }
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index);
 static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,float cycle,const float *pose,unsigned int poseCount,std::vector<Mdl44IK::Target> &targets);
@@ -398,9 +401,9 @@ static InterfaceReg s_CompatMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MO
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
     if(Cmd_Argc()<2 || Cmd_Argc()>3) { Msg("Usage: mdl44_cache_check models/path/model.mdl [sequence]\n"); return; }
-    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *c=s_Mdl44Models[i];
+        Mdl44CachedModel *c = entry->second.get();
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
         Studio44::studiohdr_t header;
         if (!s_Mdl44ModelInfo.GetStudioHeader(c->identity,header)) return;
@@ -428,9 +431,9 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
     char *end=NULL;
     const long groupIndex=strtol(Cmd_Argv(2),&end,10);
     if (!end || *end || end==Cmd_Argv(2) || groupIndex<0) { Msg("Invalid group index\n"); return; }
-    for (size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
         const std::vector<Mdl44Virtual::Group> &groups=cached->virtualModel.Groups();
         if (static_cast<size_t>(groupIndex)>=groups.size()) { Msg("Group index out of range (%u groups)\n",static_cast<unsigned>(groups.size())); return; }
@@ -475,9 +478,9 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
 CON_COMMAND( mdl44_ik_targets_check, "Inspect blended IK targets for a cached model sequence." )
 {
     if (Cmd_Argc()!=4) { Msg("Usage: mdl44_ik_targets_check model sequence cycle\n"); return; }
-    for (size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
         const int sequence=s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(2));
         std::vector<Mdl44IK::Target> targets;
@@ -495,9 +498,9 @@ CON_COMMAND( mdl44_ik_targets_check, "Inspect blended IK targets for a cached mo
 CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
 {
     if (Cmd_Argc()!=3 && Cmd_Argc()!=6) { Msg("Usage: mdl44_bone_check models/path/model.mdl bone_name [layer pose_parameter value]\n"); return; }
-    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *c=s_Mdl44Models[i];
+        Mdl44CachedModel *c = entry->second.get();
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
         const int bone=s_Mdl44ModelInfo.FindBone(c->identity,Cmd_Argv(2));
         const int poseCount=s_Mdl44ModelInfo.PoseParameterCount(c->identity);
@@ -1125,9 +1128,9 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
     if (Cmd_Argc()!=6 && Cmd_Argc()!=8) { Msg("Usage: mdl44_ik_solve_check model chain dx dy dz [sequence cycle]\n"); return; }
     char *end=NULL; const long index=strtol(Cmd_Argv(2),&end,10);
     if (!end || *end || end==Cmd_Argv(2) || index<0) { Msg("Invalid chain index\n"); return; }
-    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
         if (!cached->ikValid || static_cast<size_t>(index)>=cached->ikChains.size()) { Msg("IK chain not found\n"); return; }
         const Mdl44IK::Chain &chain=cached->ikChains[index];
@@ -1154,9 +1157,9 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
 CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose without changing the model." )
 {
     if (Cmd_Argc()!=7) { Msg("Usage: mdl44_ik_ground_check model sequence cycle x y z\n"); return; }
-    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
     {
-        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
         const int sequence=s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(2));
         const float cycle=static_cast<float>(atof(Cmd_Argv(3)));
