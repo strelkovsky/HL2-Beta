@@ -15,6 +15,7 @@
 #include "mdl44_ik_rules.h"
 #include "mdl44_ik_mapping.h"
 #include "mdl44_ik_solver.h"
+#include "mdl44_ik_targets.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -160,6 +161,7 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
         static_cast<unsigned>(cached->virtualModel.Sequences().size()));
 }
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index);
+static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,float cycle,const float *pose,unsigned int poseCount,std::vector<Mdl44IK::Target> &targets);
 static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration);
 static bool Mdl44SequenceMovement(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw);
 static bool Mdl44SequenceVelocity(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,float cycle,float *velocity);
@@ -460,6 +462,26 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             return;
         }
         Msg("Animation %s not found in %s\n",Cmd_Argv(3),group.name.c_str()); return;
+    }
+    Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
+}
+
+CON_COMMAND( mdl44_ik_targets_check, "Inspect blended IK targets for a cached model sequence." )
+{
+    if (Cmd_Argc()!=4) { Msg("Usage: mdl44_ik_targets_check model sequence cycle\n"); return; }
+    for (size_t i=0;i<s_Mdl44Models.size();++i)
+    {
+        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
+        const int sequence=s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(2));
+        std::vector<Mdl44IK::Target> targets;
+        if (sequence<0 || !Mdl44CollectSequenceIKTargets(cached,sequence,static_cast<float>(atof(Cmd_Argv(3))),NULL,0,targets))
+        { Msg("Cannot collect IK targets for %s\n",Cmd_Argv(2)); return; }
+        Msg("IK targets for %s: %u\n",Cmd_Argv(2),static_cast<unsigned>(targets.size()));
+        for (size_t j=0;j<targets.size();++j)
+            Msg("  type %d chain %d slot %d weight %.3f position %.3f %.3f %.3f\n",targets[j].type,targets[j].chain,
+                targets[j].slot,targets[j].weight,targets[j].error.position[0],targets[j].error.position[1],targets[j].error.position[2]);
+        return;
     }
     Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
 }
@@ -851,6 +873,20 @@ static bool Mdl44GridForSequence(Mdl44CachedModel *cached,int sequence,Mdl44Blen
     group=&cached->virtualModel.Groups()[entry.group]; seq=&group->sequences.sequences[entry.index];
     Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
     return source && Mdl44Blend::ParseGrid(source->Data(),source->Size(),entry.index,grid);
+}
+static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,float cycle,const float *pose,unsigned int poseCount,std::vector<Mdl44IK::Target> &targets)
+{
+    Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if (!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group); if (!source) return false;
+    std::vector<float> local(group->masterPose.size(),0.0f);
+    for (size_t i=0;i<local.size();++i)
+        if (pose && group->masterPose[i]>=0 && static_cast<unsigned int>(group->masterPose[i])<poseCount) local[i]=pose[group->masterPose[i]];
+    Mdl44Blend::Weights weights;
+    return Mdl44Blend::Calculate(grid,local.empty()?NULL:local.data(),local.size(),weights) &&
+        Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
+                                        source->ani.size(),*group,*seq,weights,cycle,targets);
 }
 static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter)
 {

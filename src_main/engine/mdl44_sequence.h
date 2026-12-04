@@ -19,7 +19,7 @@ namespace Mdl44Sequence
     {
         std::string label, activity;
         int32_t flags, width, height, activityWeight;
-        int32_t entryNode, exitNode, nodeFlags;
+        int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float entryPhase, exitPhase;
         float fadeOutTime;
         float boundsMin[3], boundsMax[3];
@@ -78,6 +78,8 @@ namespace Mdl44Sequence
         {
             const size_t at=seqStart+i*seqSize;
             Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72); seq.activityWeight=ReadI32(p,at+20);
+            seq.ikRuleCount=ReadI32(p,at+144);
+            if (seq.ikRuleCount<0 || seq.ikRuleCount>256) return false;
             seq.entryNode=ReadI32(p,at+112); seq.exitNode=ReadI32(p,at+116); seq.nodeFlags=ReadI32(p,at+120);
             std::memcpy(&seq.entryPhase,p+at+124,sizeof(seq.entryPhase));
             std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
