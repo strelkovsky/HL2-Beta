@@ -19,7 +19,7 @@ int main()
     assert(Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,1},true,result));
     assert(std::fabs(result.m[2][3]-2)<0.0001f);
     const Mdl44Binding::Matrix saved=result;
-    assert(!Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,1},false,result));
+    assert(Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,1},false,result));
     assert(std::memcmp(&saved,&result,sizeof(result))==0);
     assert(!Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,-1},true,result));
     assert(Mdl44IK::GroundFootTarget(probe,{1,2,0},{0.6f,0,0.8f},true,result));

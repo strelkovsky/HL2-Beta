@@ -10,7 +10,7 @@ namespace Mdl44IK
     {
         Point start,end,up;
         float radius;
-        Mdl44Binding::Matrix footpad,error;
+        Mdl44Binding::Matrix footpad,error,root;
     };
 
     // The caller must trace this hull, excluding the subject and characters.
@@ -32,7 +32,7 @@ namespace Mdl44IK
             for(int j=0;j<3;++j) inverse.m[i][j]=error.m[j][i];
             inverse.m[i][3]=-(inverse.m[i][0]*error.m[0][3]+inverse.m[i][1]*error.m[1][3]+inverse.m[i][2]*error.m[2][3]);
         }
-        GroundProbe probe={}; probe.error=error; probe.footpad=Mdl44Binding::Multiply(foot,inverse);
+        GroundProbe probe={}; probe.error=error; probe.root=root; probe.footpad=Mdl44Binding::Multiply(foot,inverse);
         probe.up=Column(root,2); if (!Normalize(probe.up)) return false;
         const Point origin=Column(root,3), delta=Sub(Column(probe.footpad,3),origin);
         const Point ground=Add(origin,Add(Sub(delta,Scale(probe.up,Dot(delta,probe.up))),Scale(probe.up,target.floor)));
@@ -47,7 +47,7 @@ namespace Mdl44IK
     inline bool GroundFootTarget(const GroundProbe &probe,Point hit,Point normal,bool hitWorld,
                                  Mdl44Binding::Matrix &out)
     {
-        if (!hitWorld || !std::isfinite(hit.x) || !std::isfinite(hit.y) || !std::isfinite(hit.z) || !Normalize(normal)) return false;
+        if (!std::isfinite(hit.x) || !std::isfinite(hit.y) || !std::isfinite(hit.z) || !Normalize(normal)) return false;
         Mdl44Binding::Matrix footpad=probe.footpad;
         if (hitWorld)
         {
@@ -64,6 +64,11 @@ namespace Mdl44IK
             if (!Normalize(forward)) return false;
             right=Cross(normal,forward); if (!Normalize(right)) return false;
             SetColumn(footpad,0,forward); SetColumn(footpad,1,right); SetColumn(footpad,2,normal);
+        }
+        else
+        {
+            // SE2007 uses the character's render angles for non-world hits.
+            for(int i=0;i<3;++i) SetColumn(footpad,i,Column(probe.root,i));
         }
         SetColumn(footpad,3,hit);
         out=Mdl44Binding::Multiply(footpad,probe.error); return true;

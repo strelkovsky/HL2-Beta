@@ -473,6 +473,7 @@
     <ClInclude Include=".\mdl44_ik_solver.h" />
     <ClInclude Include=".\mdl44_ik_targets.h" />
     <ClInclude Include=".\mdl44_ik_ground.h" />
+    <ClInclude Include=".\mdl44_ik_contact.h" />
     <ClInclude Include=".\mdl44_animation.h" />
     <ClInclude Include=".\mdl44_binding.h" />
     <ClInclude Include=".\mdl44_group_source.h" />
