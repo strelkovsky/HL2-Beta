@@ -39,6 +39,9 @@
 #include "itextureinternal.h"
 #include "mempool.h"
 
+// Shared with CTexture so previews understand VTF resource headers too.
+bool ReadTextureHeader( FileHandle_t file, CUtlBuffer &buf, int &nHeaderSize );
+
 
 //-----------------------------------------------------------------------------
 // Material implementation
@@ -1727,9 +1730,8 @@ PreviewImageRetVal_t CMaterial::GetPreviewImageProperties( int *width, int *heig
 		return MATERIAL_NO_PREVIEW_IMAGE;
 	}
 
-	int nHeaderSize = VTFFileHeaderSize();
-	unsigned char *pMem = (unsigned char *)stackalloc( nHeaderSize );
-	CUtlBuffer buf( pMem, nHeaderSize );
+	int nHeaderSize;
+	CUtlBuffer buf;
 
 	FileHandle_t fileHandle;
 	fileHandle = g_pFileSystem->Open( pFileName, "rb" );
@@ -1739,9 +1741,9 @@ PreviewImageRetVal_t CMaterial::GetPreviewImageProperties( int *width, int *heig
 		return MATERIAL_PREVIEW_IMAGE_BAD;
 	}
 	
-	// read the header only.. it's faster!!
-	g_pFileSystem->Read( buf.Base(), nHeaderSize, fileHandle );
+	bool bHeaderRead = ReadTextureHeader( fileHandle, buf, nHeaderSize );
 	g_pFileSystem->Close( fileHandle );
+	if ( !bHeaderRead ) return MATERIAL_PREVIEW_IMAGE_BAD;
 
 	IVTFTexture *pVTFTexture = CreateVTFTexture();
 	if (!pVTFTexture->Unserialize( buf, true ))
@@ -1778,11 +1780,8 @@ PreviewImageRetVal_t CMaterial::GetPreviewImage( unsigned char *pData, int width
 		goto fail;
 	}
 		
-	nHeaderSize = VTFFileHeaderSize();
-	buf.EnsureCapacity( nHeaderSize );
-	
-	// read the header first.. it's faster!!
-	g_pFileSystem->Read( buf.Base(), nHeaderSize, fileHandle );
+	if ( !ReadTextureHeader( fileHandle, buf, nHeaderSize ) )
+		goto fail;
 		
 	// Unserialize the header
 	if (!pVTFTexture->Unserialize( buf, true ))

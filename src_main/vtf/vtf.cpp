@@ -220,6 +220,7 @@ private:
 	ImageFormat m_Format;
 
 	int m_nMipCount;
+	int m_nFileMipCount;
 	int m_nFaceCount;
 	int m_nFrameCount;
 
@@ -243,6 +244,8 @@ private:
 	// FIXME: Remove
 	// This is to make sure old-format .vtf files are read properly
 	int	m_pVersion[2];
+	int m_nLowResFileOffset;
+	int m_nImageFileOffset;
 };
 
 
@@ -297,6 +300,11 @@ CVTFTexture::CVTFTexture()
 	m_LowResImageFormat = (ImageFormat)-1;
 	m_nLowResImageWidth = 0;
 	m_nLowResImageHeight = 0;
+	m_nLowResFileOffset = VTFFileHeaderSize();
+	m_nImageFileOffset = VTFFileHeaderSize();
+	m_nFileMipCount = 0;
+	m_pVersion[0] = VTF_MAJOR_VERSION;
+	m_pVersion[1] = VTF_MINOR_VERSION;
 	m_pLowResImageData = NULL;
 	m_nLowResImageAllocSize = 0;
 }
@@ -387,8 +395,13 @@ bool CVTFTexture::Init( int nWidth, int nHeight, ImageFormat fmt, int iFlags, in
 	m_Format = fmt;
 
 	m_nFlags = iFlags;
+	m_nLowResFileOffset = VTFFileHeaderSize();
+	m_nImageFileOffset = VTFFileHeaderSize();
 
 	m_nMipCount = ComputeMipCount();
+	m_nFileMipCount = m_nMipCount;
+	m_pVersion[0] = VTF_MAJOR_VERSION;
+	m_pVersion[1] = VTF_MINOR_VERSION;
 	m_nFrameCount = iFrameCount;
 	m_nFaceCount = (iFlags & TEXTUREFLAGS_ENVMAP) ? CUBEMAP_FACE_COUNT : 1;
 	
@@ -414,6 +427,7 @@ void CVTFTexture::InitLowResImage( int nWidth, int nHeight, ImageFormat fmt )
 	// Allocate low-res bits
 	int iLowResImageSize = ImageLoader::GetMemRequired( m_nLowResImageWidth, 
 		m_nLowResImageHeight, m_LowResImageFormat, false );
+	m_nImageFileOffset = m_nLowResFileOffset + iLowResImageSize;
 	AllocateLowResImageData(iLowResImageSize);
 }
 
@@ -458,7 +472,7 @@ void CVTFTexture::LowResFileInfo( int *pStartLocation, int *pSizeInBytes) const
 {
 	// Once the header is read in, they indicate where to start reading
 	// other data, and how many bytes to read....
-	*pStartLocation = VTFFileHeaderSize();
+	*pStartLocation = m_nLowResFileOffset;
 
 	if ((m_nLowResImageWidth == 0) || (m_nLowResImageHeight == 0))
 	{
@@ -477,18 +491,16 @@ void CVTFTexture::ImageFileInfo( int nFrame, int nFace, int nMipLevel, int *pSta
 	int iMipWidth;
 	int iMipHeight;
 
-	// The image data starts after the low-res image
-	int iLowResSize;
-	int nOffset;
-	LowResFileInfo( &nOffset, &iLowResSize );
-	nOffset += iLowResSize;
+	// Version 7.3 and later can store image data at a resource offset.
+	int nOffset = m_nImageFileOffset;
+	int nFacesToRead = (IsCubeMap() && m_pVersion[1] < 1) ? 6 : m_nFaceCount;
 
 	// get to the right miplevel
-	for( i = m_nMipCount - 1; i > nMipLevel; --i )
+	for( i = m_nFileMipCount - 1; i > nMipLevel; --i )
 	{
 		ComputeMipLevelDimensions( i, &iMipWidth, &iMipHeight );
 		int iMipLevelSize = ImageLoader::GetMemRequired( iMipWidth, iMipHeight, m_Format, false );
-		nOffset += iMipLevelSize * m_nFrameCount * m_nFaceCount;
+		nOffset += iMipLevelSize * m_nFrameCount * nFacesToRead;
 	}
 
 	// get to the right frame
@@ -497,16 +509,8 @@ void CVTFTexture::ImageFileInfo( int nFrame, int nFace, int nMipLevel, int *pSta
 
 	// For backwards compatibility, we don't read in the spheremap fallback on
 	// older format .VTF files...
-	int nFacesToRead = m_nFaceCount;
-	if (IsCubeMap())
-	{
-		if ((m_pVersion[0] == 7) && (m_pVersion[1] < 1))
-		{
-			nFacesToRead = 6;
-			if (nFace == CUBEMAP_FACE_SPHEREMAP)
-				--nFace;
-		}
-	}
+	if ( IsCubeMap() && m_pVersion[1] < 1 && nFace == CUBEMAP_FACE_SPHEREMAP )
+		--nFace;
 
 	int nFrameSize = nFacesToRead * nFaceSize;
 	nOffset += nFrameSize * nFrame;
@@ -520,15 +524,16 @@ void CVTFTexture::ImageFileInfo( int nFrame, int nFace, int nMipLevel, int *pSta
 
 int CVTFTexture::FileSize( int nMipSkipCount ) const
 {
-	// The image data starts after the low-res image
-	int nLowResSize;
-	int nOffset;
-	LowResFileInfo( &nOffset, &nLowResSize );
-	nOffset += nLowResSize;
-
-	int nFaceSize = ComputeFaceSize( nMipSkipCount );
-	int nImageSize = nFaceSize * m_nFaceCount * m_nFrameCount;
-	return nOffset + nImageSize;
+	int nLowResSize, nLowResOffset;
+	LowResFileInfo( &nLowResOffset, &nLowResSize );
+	__int64 nFaceSize = 0;
+	for ( int i = nMipSkipCount; i < m_nFileMipCount; ++i )
+		nFaceSize += ComputeMipSize( i );
+	int nFaces = (IsCubeMap() && m_pVersion[1] < 1) ? 6 : m_nFaceCount;
+	__int64 nImageEnd = m_nImageFileOffset + nFaceSize * nFaces * m_nFrameCount;
+	__int64 nLowResEnd = (__int64)nLowResOffset + nLowResSize;
+	__int64 nFileSize = nImageEnd > nLowResEnd ? nImageEnd : nLowResEnd;
+	return nFileSize > 0x7fffffff ? -1 : (int)nFileSize;
 }
 
 
@@ -537,8 +542,10 @@ int CVTFTexture::FileSize( int nMipSkipCount ) const
 //-----------------------------------------------------------------------------
 bool CVTFTexture::LoadLowResData( CUtlBuffer &buf )
 {
-	// Allocate low-res bits
+	// Preserve a resource image offset while allocating the thumbnail.
+	int nImageOffset = m_nImageFileOffset;
 	InitLowResImage( m_nLowResImageWidth, m_nLowResImageHeight, m_LowResImageFormat );
+	m_nImageFileOffset = nImageOffset;
 	int nLowResImageSize = ImageLoader::GetMemRequired( m_nLowResImageWidth, 
 		m_nLowResImageHeight, m_LowResImageFormat, false );
 	buf.Get( m_pLowResImageData, nLowResImageSize );
@@ -659,6 +666,8 @@ bool CVTFTexture::Unserialize( CUtlBuffer &buf, bool bBufferHeaderOnly, int nSki
 	// NOTE: We're going to store space for all mip levels, even if we don't 
 	// have data on disk for them. This is for backward compatibility
 	m_nMipCount = ComputeMipCount();
+	if ( !header.numMipLevels || header.numMipLevels > m_nMipCount ) return false;
+	m_nFileMipCount = header.numMipLevels;
 	m_nFaceCount = (m_nFlags & TEXTUREFLAGS_ENVMAP) ? CUBEMAP_FACE_COUNT : 1;
 
 	m_vecReflectivity = header.reflectivity;
@@ -683,15 +692,48 @@ bool CVTFTexture::Unserialize( CUtlBuffer &buf, bool bBufferHeaderOnly, int nSki
 		m_nLowResImageHeight = header.lowResImageHeight;
 	}
 	m_LowResImageFormat = header.lowResImageFormat;
+
+	// VTF 7.3 resource dictionaries use absolute offsets rather than the
+	// fixed 7.1 header + thumbnail layout. PC entries start at byte 80.
+	if ( header.headerSize < VTFFileHeaderSize() || header.headerSize > buf.Size() )
+		return false;
+	m_nLowResFileOffset = header.headerSize;
+	int nLowResSize = (m_nLowResImageWidth && m_nLowResImageHeight) ?
+		ImageLoader::GetMemRequired( m_nLowResImageWidth, m_nLowResImageHeight, m_LowResImageFormat, false ) : 0;
+	m_nImageFileOffset = header.headerSize + nLowResSize;
+	if ( header.version[1] >= 3 )
+	{
+		if ( header.headerSize < 80 ) return false;
+		const unsigned char *pHeader = (const unsigned char *)buf.Base();
+		unsigned int nResources;
+		memcpy( &nResources, pHeader + 68, sizeof(nResources) );
+		if ( nResources > 32 || nResources > (unsigned int)(header.headerSize - 80) / 8 ) return false;
+		bool bImageFound = false, bLowResFound = false;
+		for ( unsigned int i = 0; i < nResources; ++i )
+		{
+			unsigned int nType, nOffset;
+			memcpy( &nType, pHeader + 80 + i * 8, 4 );
+			memcpy( &nOffset, pHeader + 84 + i * 8, 4 );
+			if ( nType == 0x01 || nType == 0x30 )
+			{
+				if ( nOffset < (unsigned int)header.headerSize || nOffset > 0x7fffffffU ) return false;
+				if ( nType == 0x01 ) { m_nLowResFileOffset = (int)nOffset; bLowResFound = true; }
+				else { m_nImageFileOffset = (int)nOffset; bImageFound = true; }
+			}
+		}
+		if ( !bImageFound || (nLowResSize && !bLowResFound) ) return false;
+	}
 	
 	// Helpful for us to be able to get VTF info without reading in a ton
 	if (bBufferHeaderOnly)
 		return true;
 
-	if (!LoadLowResData( buf ))
+	buf.SeekGet( CUtlBuffer::SEEK_HEAD, m_nLowResFileOffset );
+	if (!buf.IsValid() || !LoadLowResData( buf ))
 		return false;
 
-	if (!LoadImageData( buf, header, nSkipMipLevels ))
+	buf.SeekGet( CUtlBuffer::SEEK_HEAD, m_nImageFileOffset );
+	if (!buf.IsValid() || !LoadImageData( buf, header, nSkipMipLevels ))
 		return false;
 
 	return true;

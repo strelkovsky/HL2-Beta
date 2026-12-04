@@ -1147,6 +1147,26 @@ void CTexture::SetFilteringAndClampingMode( )
 }
 
 
+// Read the complete VTF header, including the 7.3 resource dictionary.
+// The legacy fixed header is sufficient to discover its declared size.
+bool ReadTextureHeader( FileHandle_t file, CUtlBuffer &buf, int &nHeaderSize )
+{
+	const int nBaseSize = VTFFileHeaderSize();
+	buf.EnsureCapacity( nBaseSize );
+	if ( g_pFileSystem->Read( buf.Base(), nBaseSize, file ) != nBaseSize ) return false;
+	int nDeclaredSize;
+	memcpy( &nDeclaredSize, (const unsigned char *)buf.Base() + 12, sizeof(nDeclaredSize) );
+	// SE2007 limits the resource dictionary to 32 entries of 8 bytes.
+	if ( nDeclaredSize < nBaseSize || nDeclaredSize > 80 + 32 * 8 ||
+		 (unsigned int)nDeclaredSize > g_pFileSystem->Size( file ) ) return false;
+	buf.EnsureCapacity( nDeclaredSize );
+	if ( nDeclaredSize > nBaseSize &&
+		 g_pFileSystem->Read( (unsigned char *)buf.Base() + nBaseSize, nDeclaredSize - nBaseSize, file ) != nDeclaredSize - nBaseSize ) return false;
+	nHeaderSize = nDeclaredSize;
+	buf.SeekPut( CUtlBuffer::SEEK_HEAD, nHeaderSize );
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 // Used by tools.... loads up the non-fallback information about the texture 
 //-----------------------------------------------------------------------------
@@ -1174,9 +1194,8 @@ void CTexture::Precache()
 	char pCacheFileName[MATERIAL_MAX_PATH];
 	Q_snprintf( pCacheFileName, MATERIAL_MAX_PATH, "materials/%s.vtf", m_Name.String() );
 
-	nHeaderSize = VTFFileHeaderSize();
-	unsigned char *pMem = (unsigned char *)stackalloc( nHeaderSize );
-	CUtlBuffer buf( pMem, nHeaderSize );
+	CUtlBuffer buf;
+	bool bHeaderRead = false;
 
 	FileHandle_t fileHandle = g_pFileSystem->Open( pCacheFileName, "rb" );
 	if ( fileHandle == FILESYSTEM_INVALID_HANDLE )
@@ -1184,9 +1203,9 @@ void CTexture::Precache()
 		goto precacheFailed;
 	}
 	
-	// read the header first.. it's faster!!
-	g_pFileSystem->Read( buf.Base(), nHeaderSize, fileHandle );
+	bHeaderRead = ReadTextureHeader( fileHandle, buf, nHeaderSize );
 	g_pFileSystem->Close(fileHandle);
+	if ( !bHeaderRead ) goto precacheFailed;
 
 	// Unserialize the header
 	if (!pVTFTexture->Unserialize( buf, true ))
@@ -1404,12 +1423,12 @@ IVTFTexture *CTexture::LoadTextureBitsFromFile( )
 		goto fileLoadFailed;
 	}
 	
-	nHeaderSize = VTFFileHeaderSize();
-	buf.EnsureCapacity( nHeaderSize );
-
-	// read the header first.. it's faster!!
-	g_pFileSystem->Read( buf.Base(), nHeaderSize, fileHandle );
-	buf.SeekPut( CUtlBuffer::SEEK_HEAD, nHeaderSize );
+	if ( !ReadTextureHeader( fileHandle, buf, nHeaderSize ) )
+	{
+		Warning( "Invalid VTF header in material \"%s\"\n", pCacheFileName );
+		g_pFileSystem->Close(fileHandle);
+		goto fileLoadFailed;
+	}
 
 	// Unserialize the header
 	if (!pVTFTexture->Unserialize( buf, true ))
@@ -1432,10 +1451,21 @@ IVTFTexture *CTexture::LoadTextureBitsFromFile( )
 
 	// Determine how much of the file to read in
 	nFileSize = pVTFTexture->FileSize( nMipSkipCount );
+	if ( nFileSize < nHeaderSize || (unsigned int)nFileSize > g_pFileSystem->Size( fileHandle ) )
+	{
+		Warning( "Invalid VTF resource bounds in material \"%s\"\n", pCacheFileName );
+		g_pFileSystem->Close(fileHandle);
+		goto fileLoadFailed;
+	}
 	buf.EnsureCapacity( nFileSize );
 
 	// Here, the rest of the file (that we care about) gets read in
-	g_pFileSystem->Read( buf.PeekPut(), nFileSize - nHeaderSize, fileHandle );
+	if ( g_pFileSystem->Read( buf.PeekPut(), nFileSize - nHeaderSize, fileHandle ) != nFileSize - nHeaderSize )
+	{
+		g_pFileSystem->Close(fileHandle);
+		goto fileLoadFailed;
+	}
+	buf.SeekPut( CUtlBuffer::SEEK_HEAD, nFileSize );
 	g_pFileSystem->Close(fileHandle);
 
 	// Read in that much of the file...
