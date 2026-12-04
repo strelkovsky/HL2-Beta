@@ -13,7 +13,7 @@ namespace Mdl44Animation
         std::string name;
         size_t offset;
         float fps;
-        int32_t flags, frames, block, index, sectionOffset, sectionFrames;
+        int32_t flags, frames, block, index, ikRuleCount, ikRuleOffset, blockIkRuleOffset, sectionOffset, sectionFrames;
     };
     struct Block { uint32_t begin, end; };
     struct Animations { std::vector<Descriptor> clips; std::vector<Block> blocks; };
@@ -56,6 +56,8 @@ namespace Mdl44Animation
             std::memcpy(&d.fps, p + at + 8, sizeof(d.fps));
             d.flags = ReadI32(p, at + 12); d.frames = ReadI32(p, at + 16);
             d.block = ReadI32(p, at + 52); d.index = ReadI32(p, at + 56);
+            d.ikRuleCount = ReadI32(p, at + 60); d.ikRuleOffset = ReadI32(p, at + 64);
+            d.blockIkRuleOffset = ReadI32(p, at + 68);
             d.sectionOffset = ReadI32(p, at + 80); d.sectionFrames = ReadI32(p, at + 84);
             if (!std::isfinite(d.fps) || d.fps < 0 || d.frames <= 0 || d.block < -1 ||
                 (d.block > 0 && static_cast<size_t>(d.block) >= result.blocks.size()) || d.index < 0 ||

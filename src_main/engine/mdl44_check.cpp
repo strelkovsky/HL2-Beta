@@ -12,6 +12,7 @@
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
 #include "mdl44_ik.h"
+#include "mdl44_ik_rules.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -405,6 +406,39 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
             Msg("  sequence %s: %d%s\n",Cmd_Argv(2),seq,seq<0 ? " (not found)" : "");
         }
         return;
+    }
+    Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
+}
+
+CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation group." )
+{
+    if (Cmd_Argc()!=4) { Msg("Usage: mdl44_ik_check model group_index animation_name\n"); return; }
+    char *end=NULL;
+    const long groupIndex=strtol(Cmd_Argv(2),&end,10);
+    if (!end || *end || end==Cmd_Argv(2) || groupIndex<0) { Msg("Invalid group index\n"); return; }
+    for (size_t i=0;i<s_Mdl44Models.size();++i)
+    {
+        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
+        const std::vector<Mdl44Virtual::Group> &groups=cached->virtualModel.Groups();
+        if (static_cast<size_t>(groupIndex)>=groups.size()) { Msg("Group index out of range (%u groups)\n",static_cast<unsigned>(groups.size())); return; }
+        const Mdl44Virtual::Group &group=groups[static_cast<size_t>(groupIndex)];
+        for (size_t j=0;j<group.animations.clips.size();++j)
+        {
+            const Mdl44Animation::Descriptor &clip=group.animations.clips[j];
+            if (!Mdl44Sequence::EqualName(clip.name,Cmd_Argv(3))) continue;
+            Mdl44GroupSource *source=Mdl44GetGroupSource(cached,static_cast<size_t>(groupIndex));
+            std::vector<Mdl44IK::Rule> rules;
+            if (!source || !Mdl44IK::ParseRules(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
+                    source->ani.size(),group.animations,clip,rules))
+            { Msg("Cannot read IK rules for %s in %s\n",clip.name.c_str(),group.name.c_str()); return; }
+            Msg("IK rules for %s in %s: %u\n",clip.name.c_str(),group.name.c_str(),static_cast<unsigned>(rules.size()));
+            for (size_t k=0;k<rules.size();++k)
+                Msg("  %u: type %d chain %d slot %d, interval %.3f %.3f %.3f %.3f\n",static_cast<unsigned>(k),
+                    rules[k].type,rules[k].chain,rules[k].slot,rules[k].start,rules[k].peak,rules[k].tail,rules[k].end);
+            return;
+        }
+        Msg("Animation %s not found in %s\n",Cmd_Argv(3),group.name.c_str()); return;
     }
     Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
 }
