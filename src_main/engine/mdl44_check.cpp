@@ -16,6 +16,9 @@
 #include "mdl44_ik_mapping.h"
 #include "mdl44_ik_solver.h"
 #include "mdl44_ik_targets.h"
+#include "mdl44_ik_ground.h"
+#include "enginetrace.h"
+#include "gametrace.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -1047,6 +1050,49 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
         { Msg("IK solve unavailable for %s\n",chain.name.c_str()); return; }
         const Mdl44IK::Point result=Mdl44IK::Column(bones[chain.links[2].bone],3);
         Msg("IK %s solved endpoint %.3f %.3f %.3f (target %.3f %.3f %.3f)\n",chain.name.c_str(),result.x,result.y,result.z,target.x,target.y,target.z);
+        return;
+    }
+    Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
+}
+
+CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose without changing the model." )
+{
+    if (Cmd_Argc()!=7) { Msg("Usage: mdl44_ik_ground_check model sequence cycle x y z\n"); return; }
+    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    {
+        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
+        const int sequence=s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(2));
+        const float cycle=static_cast<float>(atof(Cmd_Argv(3)));
+        std::vector<Mdl44IK::Target> targets; std::vector<Mdl44Animation::LocalPose> pose;
+        std::vector<Mdl44Binding::Matrix> skin,bones;
+        if (sequence<0 || !cached->ikValid || !Mdl44CollectSequenceIKTargets(cached,sequence,cycle,NULL,0,targets) ||
+            !Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
+            !Mdl44Binding::BuildSkinMatrices(cached->virtualModel.Groups()[0].skeleton,pose,skin,&bones) || !g_pEngineTraceClient)
+        { Msg("Cannot prepare ground IK\n"); return; }
+        Mdl44Binding::Matrix root={}; root.m[0][0]=root.m[1][1]=root.m[2][2]=1;
+        for(int j=0;j<3;++j) root.m[j][3]=static_cast<float>(atof(Cmd_Argv(4+j)));
+        for(size_t j=0;j<bones.size();++j) bones[j]=Mdl44Binding::Multiply(root,bones[j]);
+        for(size_t j=0;j<targets.size();++j)
+        {
+            const Mdl44IK::Target &target=targets[j];
+            if (target.type!=Mdl44IK::Ground || target.chain<0 || static_cast<size_t>(target.chain)>=cached->ikChains.size()) continue;
+            const Mdl44IK::Chain &chain=cached->ikChains[target.chain];
+            if (chain.links.size()!=3 || chain.links[2].bone<0 || static_cast<size_t>(chain.links[2].bone)>=bones.size()) continue;
+            Mdl44IK::GroundProbe probe;
+            if (!Mdl44IK::BuildGroundProbe(root,bones[chain.links[2].bone],target,probe)) continue;
+            const Vector start(probe.start.x,probe.start.y,probe.start.z), end(probe.end.x,probe.end.y,probe.end.z);
+            Ray_t ray; ray.Init(start,end,Vector(-probe.radius,-probe.radius,0),Vector(probe.radius,probe.radius,probe.radius*2));
+            CTraceFilterWorldOnly filter; trace_t trace; g_pEngineTraceClient->TraceRay(ray,MASK_SOLID,&filter,&trace);
+            if (trace.startsolid || trace.fraction>=1.0f) { Msg("IK %s: no usable ground contact\n",chain.name.c_str()); continue; }
+            Mdl44Binding::Matrix goal;
+            const Mdl44IK::Point hit={trace.endpos.x,trace.endpos.y,trace.endpos.z}, normal={trace.plane.normal.x,trace.plane.normal.y,trace.plane.normal.z};
+            if (!Mdl44IK::GroundFootTarget(probe,hit,normal,true,goal) ||
+                !Mdl44IK::SolveTwoBone(chain.links[0].bone,chain.links[1].bone,chain.links[2].bone,Mdl44IK::Column(goal,3),bones))
+            { Msg("IK %s: contact found, solve failed\n",chain.name.c_str()); continue; }
+            const Mdl44IK::Point result=Mdl44IK::Column(bones[chain.links[2].bone],3);
+            Msg("IK %s: ground %.3f, solved foot %.3f %.3f %.3f\n",chain.name.c_str(),trace.endpos.z,result.x,result.y,result.z);
+        }
         return;
     }
     Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
