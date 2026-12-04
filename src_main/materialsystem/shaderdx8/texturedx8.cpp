@@ -559,82 +559,22 @@ void LoadSubTexture( int bindId, int copy, IDirect3DBaseTexture* pTexture,
 
 
 //-----------------------------------------------------------------------------
-// Returns the size of texture memory, in MB
+// Return a bounded estimate in bytes. Probing by allocating textures until
+// failure can exhaust modern GPUs and overflow the legacy signed counter.
 //-----------------------------------------------------------------------------
-
-#ifdef _DEBUG
-//#define DONT_CHECK_MEM
-#endif
-
-
 int ComputeTextureMemorySize( const GUID &nDeviceGUID, D3DDEVTYPE deviceType )
 {
-	FileHandle_t file = FileSystem()->Open( "vidcfg.bin", "rb", "EXECUTABLE_PATH" );
-	if ( file )
-	{
-		GUID deviceId;
-		int texSize;
-		FileSystem()->Read( &deviceId, sizeof(deviceId), file );
-		FileSystem()->Read( &texSize, sizeof(texSize), file );
-		FileSystem()->Close( file );
-		if ( nDeviceGUID == deviceId )
-		{
-			return texSize;
-		}
-	}
-	// How much texture memory?
-	if (deviceType == D3DDEVTYPE_REF)
+	(void)nDeviceGUID;
+	if ( deviceType == D3DDEVTYPE_REF )
 		return 64 * 1024 * 1024;
 
-
-	// Sadly, the only way to compute texture memory size
-	// is to allocate a crapload of textures until we can't any more
-	ImageFormat fmt = FindNearestSupportedFormat( IMAGE_FORMAT_BGR565 );
-	int textureSize = ShaderUtil()->GetMemRequired( 256, 256, fmt, false );
-
-	int totalSize = 0;
-	CUtlVector< IDirect3DBaseTexture* > textures;
-
-#ifndef DONT_CHECK_MEM
-	while (true)
-	{
-		RECORD_COMMAND( DX8_CREATE_TEXTURE, 7 );
-		RECORD_INT( textures.Count() );
-		RECORD_INT( 256 );
-		RECORD_INT( 256 );
-		RECORD_INT( ImageFormatToD3DFormat(fmt) );
-		RECORD_INT( 1 );
-		RECORD_INT( false );
-		RECORD_INT( 1 );
-
-		IDirect3DBaseTexture* pTex = CreateD3DTexture( 256, 256, fmt, 1, 0 );
-		if (!pTex)
-			break;
-		totalSize += textureSize;
-
-		textures.AddToTail( pTex );
-	} 
-
-	// Free all the temp textures
-	for (int i = textures.Size(); --i >= 0; )
-	{
-		RECORD_COMMAND( DX8_DESTROY_TEXTURE, 1 );
-		RECORD_INT( i );
-
-		DestroyD3DTexture( textures[i] );
-	}
-#else
-	totalSize = 102236160;
-#endif
-	file = FileSystem()->Open( "vidcfg.bin", "wb", "EXECUTABLE_PATH" );
-	if ( file )
-	{
-		FileSystem()->Write( &nDeviceGUID, sizeof(GUID), file );
-		FileSystem()->Write( &totalSize, sizeof(totalSize), file );
-		FileSystem()->Close( file );
-	}
-
-	return totalSize;
+	// D3D9 reports currently available texture memory, not dedicated VRAM.
+	// SE2007 also avoids the destructive allocation probe and uses a fallback
+	// estimate when accurate adapter information is unavailable.
+	const unsigned int available = D3DDevice() ? D3DDevice()->GetAvailableTextureMem() : 0;
+	if ( !available )
+		return 102236160;
+	return available > 0x7fffffffU ? 0x7fffffff : static_cast<int>( available );
 }
 
 
