@@ -1,0 +1,43 @@
+// STATIC: "FOG_TYPE" "0..1"
+#include "common_vs_fxc.h"
+
+const float4 cBaseTransform[2] : register(c90);
+const float4 cBaseTransform2[2] : register(c92);
+const float4 cBumpTransform[2] : register(c94);
+const float4 cBumpTransform2[2] : register(c96);
+
+struct VS_INPUT
+{
+    float4 position : POSITION;
+    float4 color : COLOR0;
+    float4 texcoord : TEXCOORD0;
+    float2 lightmap : TEXCOORD1;
+    float2 bumpOffset : TEXCOORD2;
+};
+
+struct VS_OUTPUT
+{
+    float4 position : POSITION;
+    float fog : FOG;
+    float2 base : TEXCOORD0;
+    float2 base2 : TEXCOORD1;
+    float3 lightmap : TEXCOORD2;
+    float2 bump : TEXCOORD3;
+    float2 bump2 : TEXCOORD4;
+    float4 color : COLOR0;
+};
+
+VS_OUTPUT main(VS_INPUT v)
+{
+    VS_OUTPUT o = (VS_OUTPUT)0;
+    float3 worldPos = mul(v.position, cModel[0]);
+    o.position = mul(float4(worldPos, 1), cViewProj);
+    o.fog = CalcFog(worldPos, o.position, FOG_TYPE);
+    o.base = float2(dot(v.texcoord, cBaseTransform[0]), dot(v.texcoord, cBaseTransform[1]));
+    o.base2 = float2(dot(v.texcoord, cBaseTransform2[0]), dot(v.texcoord, cBaseTransform2[1]));
+    o.bump = float2(dot(v.texcoord, cBumpTransform[0]), dot(v.texcoord, cBumpTransform[1]));
+    o.bump2 = float2(dot(v.texcoord, cBumpTransform2[0]), dot(v.texcoord, cBumpTransform2[1]));
+    o.lightmap = float3(v.lightmap, v.bumpOffset.x);
+    o.color = v.color;
+    return o;
+}

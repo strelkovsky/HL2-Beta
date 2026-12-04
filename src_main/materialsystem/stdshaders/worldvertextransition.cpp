@@ -34,6 +34,9 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		SHADER_PARAM( ENVMAPTINT, SHADER_PARAM_TYPE_COLOR, "[1 1 1]", "envmap tint" )
 		SHADER_PARAM( BUMPMAP, SHADER_PARAM_TYPE_TEXTURE, "shadertest/WorldDiffuseBumpMap_bump", "bump map for BASETEXTURE" )
 		SHADER_PARAM( BUMPFRAME, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $bumpmap" )
+		SHADER_PARAM( BUMPMAP2, SHADER_PARAM_TYPE_TEXTURE, "", "second normal map" )
+		SHADER_PARAM( BUMPFRAME2, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $bumpmap2" )
+		SHADER_PARAM( BUMPTRANSFORM2, SHADER_PARAM_TYPE_MATRIX, "center .5 .5 scale 1 1 rotate 0 translate 0 0", "$bumpmap2 texcoord transform" )
 		SHADER_PARAM( BUMPTRANSFORM, SHADER_PARAM_TYPE_MATRIX, "center .5 .5 scale 1 1 rotate 0 translate 0 0", "$bumpmap texcoord transform" )
 		SHADER_PARAM( ENVMAPCONTRAST, SHADER_PARAM_TYPE_FLOAT, "0.0", "contrast 0 == normal 1 == color*color" )
 		SHADER_PARAM( ENVMAPSATURATION, SHADER_PARAM_TYPE_FLOAT, "1.0", "saturation 0 == greyscale 1 == normal" )
@@ -47,8 +50,16 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 
 	SHADER_FALLBACK
 	{
-		if( g_pHardwareConfig->GetDXSupportLevel() < 90 || !g_pHardwareConfig->SupportsHDR() )
+		if ( g_pHardwareConfig->GetDXSupportLevel() < 90 ) return "WorldVertexTransition_DX8";
+		if ( !g_pHardwareConfig->SupportsHDR() )
 		{
+			// Preserve the existing renderer for features this LDR path lacks.
+			if ( params[BUMPMAP]->IsDefined() && g_pConfig->bBumpmap &&
+				 (params[BUMPMAP2]->IsDefined() || (params[BUMPBASETEXTURE2WITHBUMPMAP]->IsDefined() &&
+				  params[BUMPBASETEXTURE2WITHBUMPMAP]->GetIntValue() != 0)) &&
+				 params[BASETEXTURE2]->IsDefined() && !params[ENVMAP]->IsDefined() &&
+				 !params[ENVMAPMASK]->IsDefined() && !params[DETAIL]->IsDefined() &&
+				 !params[MICROS]->IsDefined() ) return 0;
 			return "WorldVertexTransition_DX8";
 		}
 		if( params[BUMPMAP]->IsDefined() && g_pConfig->bBumpmap )
@@ -94,6 +105,8 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 
 		if( !params[BUMPFRAME]->IsDefined() )
 			params[BUMPFRAME]->SetIntValue( 0 );
+		if( !params[BUMPFRAME2]->IsDefined() )
+			params[BUMPFRAME2]->SetIntValue( 0 );
 
 		if( !params[ENVMAPCONTRAST]->IsDefined() )
 			params[ENVMAPCONTRAST]->SetFloatValue( 0.0f );
@@ -146,6 +159,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 			SET_FLAGS2( MATERIAL_VAR2_NEEDS_TANGENT_SPACES );
 			SET_FLAGS2( MATERIAL_VAR2_LIGHTING_BUMPED_LIGHTMAP );
 			LoadBumpMap( BUMPMAP );
+			if ( params[BUMPMAP2]->IsDefined() ) LoadBumpMap( BUMPMAP2 );
 		}
 		else
 		{
@@ -275,7 +289,37 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		}
 		else
 		{
-			// Shouldn't get here, since it's now handled by DX 9 LightmappedGeneric
+			const bool hasSecondBump = params[BUMPMAP2]->IsDefined();
+			SHADOW_STATE
+			{
+				SetInitialShadowState();
+				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE0, true );
+				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE1, true );
+				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE2, true );
+				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE3, true );
+				if ( hasSecondBump ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE4, true );
+				pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION | VERTEX_COLOR, 3, 0, 0, 0 );
+				pShaderShadow->SetVertexShader( "WorldTransitionBump_vs20" );
+				pShaderShadow->SetPixelShader( "WorldTransitionBump_ps20", hasSecondBump ? 1 : 0 );
+			}
+			DYNAMIC_STATE
+			{
+				BindTexture( SHADER_TEXTURE_STAGE0, BASETEXTURE, FRAME );
+				BindTexture( SHADER_TEXTURE_STAGE1, BASETEXTURE2, FRAME2 );
+				pShaderAPI->BindLightmap( SHADER_TEXTURE_STAGE2 );
+				BindTexture( SHADER_TEXTURE_STAGE3, BUMPMAP, BUMPFRAME );
+				if ( hasSecondBump ) BindTexture( SHADER_TEXTURE_STAGE4, BUMPMAP2, BUMPFRAME2 );
+				SetVertexShaderTextureTransform( 90, BASETEXTURETRANSFORM );
+				SetVertexShaderTextureTransform( 92, BASETEXTURETRANSFORM2 );
+				SetVertexShaderTextureTransform( 94, BUMPTRANSFORM );
+				SetVertexShaderTextureTransform( 96, BUMPTRANSFORM2 );
+				float overbright[4] = { g_pConfig->overbright, g_pConfig->overbright,
+					g_pConfig->overbright, g_pConfig->overbright };
+				pShaderAPI->SetPixelShaderConstant( 0, overbright );
+				pShaderAPI->SetVertexShaderIndex( pShaderAPI->GetSceneFogMode() == MATERIAL_FOG_LINEAR_BELOW_FOG_Z ? 1 : 0 );
+				FogToFogColor();
+			}
+			Draw();
 		}
 	}
 END_SHADER

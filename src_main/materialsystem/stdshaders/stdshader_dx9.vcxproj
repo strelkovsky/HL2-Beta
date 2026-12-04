@@ -119,6 +119,8 @@
     <None Include=".\WaterCheap_ps20.fxc" />
     <None Include=".\WorldVertexTransition_vs20.fxc" />
     <None Include=".\WorldVertexTransition_ps20.fxc" />
+    <None Include=".\WorldTransitionBump_vs20.fxc" />
+    <None Include=".\WorldTransitionBump_ps20.fxc" />
     <None Include="..\..\devtools\bin\fxc_prep.pl" />
     <ClCompile Include=".\stdshader_dx9.cpp" />
     <None Include=".\stdshader_dx9.txt" />

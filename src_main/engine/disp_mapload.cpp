@@ -274,6 +274,12 @@ void FillStaticBuffer(
 			const Vector &vPos = pCoreDisp->GetVert( i );
 			builder.Position3f( vPos.x, vPos.y, vPos.z );
 
+			// Retail displacement vertex alpha blends material layers.
+			if ( pMesh->m_pGroup->m_pMaterial->GetVertexFormat() & VERTEX_COLOR )
+			{
+				float alpha = ((CCoreDispInfo *)pCoreDisp)->GetAlpha( i ) * (1.0f / 255.0f);
+				builder.Color4f( 1.0f, 1.0f, 1.0f, clamp( alpha, 0.0f, 1.0f ) );
+			}
 			const Vector &vNormal = pCoreDisp->GetNormal( i );
 			builder.Normal3f( vNormal.x, vNormal.y, vNormal.z );
 

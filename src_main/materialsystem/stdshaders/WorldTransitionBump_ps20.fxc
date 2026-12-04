@@ -1,0 +1,42 @@
+// STATIC: "BUMPMAP2" "0..1"
+#include "common_ps_fxc.h"
+
+sampler BaseSampler : register(s0);
+sampler BaseSampler2 : register(s1);
+sampler LightmapSampler : register(s2);
+sampler BumpSampler : register(s3);
+sampler BumpSampler2 : register(s4);
+const float4 cOverbright : register(c0);
+
+struct PS_INPUT
+{
+    float2 base : TEXCOORD0;
+    float2 base2 : TEXCOORD1;
+    float3 lightmap : TEXCOORD2;
+    float2 bump : TEXCOORD3;
+    float2 bump2 : TEXCOORD4;
+    float4 color : COLOR0;
+};
+
+float4 main(PS_INPUT i) : COLOR
+{
+    float blend = saturate(i.color.a);
+    float3 albedo = lerp(tex2D(BaseSampler, i.base).rgb,
+                         tex2D(BaseSampler2, i.base2).rgb, blend);
+    float3 normal = 2.0f * tex2D(BumpSampler, i.bump).xyz - 1.0f;
+#if BUMPMAP2
+    float3 normal2 = 2.0f * tex2D(BumpSampler2, i.bump2).xyz - 1.0f;
+    normal = lerp(normal, normal2, blend);
+#endif
+    float3 weights = saturate(float3(dot(normal, bumpBasis[0]),
+                                      dot(normal, bumpBasis[1]),
+                                      dot(normal, bumpBasis[2])));
+    float3 light1 = tex2D(LightmapSampler, i.lightmap.xy + float2(i.lightmap.z, 0)).rgb;
+    float3 light2 = tex2D(LightmapSampler, i.lightmap.xy + float2(2.0f * i.lightmap.z, 0)).rgb;
+    float3 light3 = tex2D(LightmapSampler, i.lightmap.xy + float2(3.0f * i.lightmap.z, 0)).rgb;
+    // The beta renderer uploads gamma-encoded LDR lightmaps. Its other DX9
+    // lightmapped shaders use these unsquared weights; SE2007's normalized
+    // squared weights expect its newer lighting and gamma pipeline.
+    float3 lighting = weights.x * light1 + weights.y * light2 + weights.z * light3;
+    return float4(albedo * lighting * cOverbright.rgb, 1.0f);
+}

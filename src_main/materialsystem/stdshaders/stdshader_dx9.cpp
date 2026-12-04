@@ -17,6 +17,8 @@
 #include "fxctmp9\Water_vs20.inc"
 #include "fxctmp9\WorldVertexTransition_ps20.inc"
 #include "fxctmp9\WorldVertexTransition_vs20.inc"
+#include "fxctmp9\WorldTransitionBump_vs20.inc"
+#include "fxctmp9\WorldTransitionBump_ps20.inc"
 #include "fxctmp9\hsv_ps20.inc"
 #include "fxctmp9\introscreenspaceeffect_ps20.inc"
 #include "fxctmp9\lightmappedgeneric_ps20.inc"
