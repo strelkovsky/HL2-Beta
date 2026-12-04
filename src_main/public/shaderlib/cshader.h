@@ -12,9 +12,6 @@
 #pragma once
 #endif
 
-// uncomment this if you want to build for nv3x
-//#define NV3X 1
-
 // This is what all shaders include.
 // CBaseShader will become CShader in this file.
 #include "materialsystem/ishaderapi.h"
@@ -38,9 +35,6 @@
 extern IMaterialSystemHardwareConfig* g_pHardwareConfig;
 extern const MaterialSystem_Config_t *g_pConfig;
 
-
-// Helper method
-bool IsUsingGraphics();
 
 #define SOFTWARE_VERTEX_SHADER(name)			\
 	static void SoftwareVertexShader_ ## name( CMeshBuilder &meshBuilder, IMaterialVar **params, IShaderDynamicAPI* pShaderAPI )
