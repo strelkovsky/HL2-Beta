@@ -13,6 +13,7 @@
 #include "mdl44_modelcache.h"
 #include "mdl44_ik.h"
 #include "mdl44_ik_rules.h"
+#include "mdl44_ik_mapping.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -74,14 +75,16 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
     std::vector<Mdl44Virtual::Attachment> attachments;
+    std::vector<Mdl44IK::Chain> ikChains;
     if(!rootBytes && !ReadModelFile44(name,bytes))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     const unsigned char *data = rootBytes ? rootBytes : bytes.data();
     const size_t size = rootBytes ? rootSize : bytes.size();
+    const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
     if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
        !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments))
+       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
@@ -437,6 +440,10 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             {
                 Msg("  %u: type %d chain %d slot %d, interval %.3f %.3f %.3f %.3f\n",static_cast<unsigned>(k),
                     rules[k].type,rules[k].chain,rules[k].slot,rules[k].start,rules[k].peak,rules[k].tail,rules[k].end);
+                Mdl44IK::Rule mapped;
+                if (Mdl44IK::MapRule(group,rules[k],mapped))
+                    Msg("    root chain %d, bone %d (slot %d)\n",mapped.chain,mapped.bone,mapped.slot);
+                else Msg("    no compatible root chain or bone\n");
                 if (Cmd_Argc()==5)
                 {
                     if (rules[k].type==Mdl44IK::Release || rules[k].type==Mdl44IK::Unlatch)

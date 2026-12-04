@@ -4,6 +4,7 @@
 
 #include "mdl44_skeleton.h"
 #include <cmath>
+#include <cctype>
 
 namespace Mdl44IK
 {
@@ -68,6 +69,45 @@ namespace Mdl44IK
         }
         out.swap(parsed);
         return true;
+    }
+
+    inline bool SameName(const std::string &a, const std::string &b)
+    {
+        if (a.size()!=b.size()) return false;
+        for (size_t i=0;i<a.size();++i)
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+        return true;
+    }
+
+    // SE2007 passes animation-local chain indices through unchanged (with a
+    // FIXME). Match names and remapped bones to avoid binding another limb if
+    // a group's chain order differs. Missing or ambiguous chains stay -1.
+    inline void MapChains(const std::vector<Chain> &master, const std::vector<Chain> &local,
+                          const std::vector<int> &masterBone, std::vector<int> &out)
+    {
+        std::vector<int> mapped(local.size(),-1);
+        for (size_t i=0;i<local.size();++i)
+        {
+            int match=-1;
+            for (size_t j=0;j<master.size();++j)
+            {
+                if (!SameName(local[i].name,master[j].name)) continue;
+                if (match!=-1) { match=-2; break; }
+                match=static_cast<int>(j);
+            }
+            if (match<0) continue;
+            const Chain &a=local[i], &b=master[match];
+            if (a.linkType!=b.linkType || a.links.size()!=b.links.size()) continue;
+            bool compatible=true;
+            for (size_t j=0;j<a.links.size();++j)
+            {
+                const int bone=a.links[j].bone;
+                if (bone<0 || static_cast<size_t>(bone)>=masterBone.size() ||
+                    masterBone[bone]<0 || masterBone[bone]!=b.links[j].bone) { compatible=false; break; }
+            }
+            if (compatible) mapped[i]=match;
+        }
+        out.swap(mapped);
     }
 }
 #endif

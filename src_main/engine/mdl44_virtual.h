@@ -4,6 +4,7 @@
 #define ENGINE_MDL44_VIRTUAL_H
 #include "mdl44_sequence.h"
 #include "mdl44_blend.h"
+#include "mdl44_ik.h"
 
 namespace Mdl44Virtual
 {
@@ -37,6 +38,9 @@ namespace Mdl44Virtual
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
         std::vector<Attachment> attachments;
+        std::vector<Mdl44IK::Chain> ikChains;
+        std::vector<int> masterIKChain;
+        bool ikValid;
         std::vector<int> masterPose, masterNode;
         std::vector<size_t> masterSequence, masterAnimation;
     };
@@ -46,7 +50,8 @@ namespace Mdl44Virtual
         bool Append(const char *name, const Mdl44Skeleton::Skeleton &skeleton,
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
-                    const std::vector<Attachment> *attachments = NULL)
+                    const std::vector<Attachment> *attachments = NULL,
+                    const std::vector<Mdl44IK::Chain> *ikChains = NULL)
         {
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
@@ -62,11 +67,16 @@ namespace Mdl44Virtual
             }
             Group group; group.name=name; group.skeleton=skeleton; group.animations=animations; group.sequences=sequences;
             if (attachments) group.attachments=*attachments;
+            group.ikValid=ikChains!=NULL;
+            if (ikChains) group.ikChains=*ikChains;
             const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;
             if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
             group.boneMap.assign(master.bones.size(),-1);
             for(size_t i=0;i<group.masterBone.size();++i)
                 if(group.masterBone[i]>=0) group.boneMap[group.masterBone[i]]=static_cast<int>(i);
+            if (group.ikValid && (m_groups.empty() || m_groups[0].ikValid))
+                Mdl44IK::MapChains(m_groups.empty()?group.ikChains:m_groups[0].ikChains,
+                                   group.ikChains,group.masterBone,group.masterIKChain);
             if(poses)
             {
                 for(size_t i=0;i<poses->size();++i)
