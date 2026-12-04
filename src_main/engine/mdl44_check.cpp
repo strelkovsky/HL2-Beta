@@ -908,20 +908,42 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
     const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
     const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
     const Mdl44Sequence::Sequence &seq=group.sequences.sequences[entry.index];
-    std::vector<Mdl44IK::Target> rules;
-    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,rules) ||
-        !Mdl44IK::AccumulateLayerTargets(rules,weight,targets)) return false;
-    for(size_t i=0;i<seq.layers.size();++i)
+    for (int pass=0;pass<2;++pass)
     {
-        const Mdl44Sequence::Layer &layer=seq.layers[i];
-        if (!layer.validTiming) continue;
-        float childCycle,childWeight;
-        if (!Mdl44IK::AutomaticLayer(layer,cycle,weight,childCycle,childWeight)) return false;
-        if (childWeight<=0) continue;
-        if (layer.sequence<0 || static_cast<size_t>(layer.sequence)>=group.masterSequence.size()) return false;
-        size_t child=group.masterSequence[layer.sequence];
-        if (child>=cached->virtualModel.Sequences().size() ||
-            !Mdl44CollectIKWithLayers(cached,static_cast<int>(child),childCycle,childWeight,pose,poseCount,targets,depth+1)) return false;
+        if (pass==1)
+        {
+            std::vector<Mdl44IK::Target> rules;
+            if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,rules) ||
+                !Mdl44IK::AccumulateLayerTargets(rules,weight,targets)) return false;
+        }
+        for(size_t i=0;i<seq.layers.size();++i)
+        {
+            const Mdl44Sequence::Layer &layer=seq.layers[i];
+            const bool local=(layer.flags & 0x1000)!=0;
+            if (!layer.validTiming || local!=(pass==0) || (local && !(seq.flags & 0x0200))) continue;
+            if (layer.sequence<0 || static_cast<size_t>(layer.sequence)>=group.masterSequence.size()) return false;
+            const size_t child=group.masterSequence[layer.sequence];
+            if (child>=cached->virtualModel.Sequences().size()) return false;
+            float value=0;
+            if (!local && (layer.flags & 0x4000))
+            {
+                const Mdl44Virtual::Entry &childEntry=cached->virtualModel.Sequences()[child];
+                const Mdl44Virtual::Group &childGroup=cached->virtualModel.Groups()[childEntry.group];
+                if (layer.pose>=0 && static_cast<size_t>(layer.pose)<childGroup.masterPose.size())
+                {
+                    const int master=childGroup.masterPose[layer.pose];
+                    const std::vector<Mdl44Blend::PoseParameter> &desc=cached->virtualModel.PoseParameters();
+                    if (master>=0 && static_cast<size_t>(master)<desc.size())
+                    {
+                        const float normalized=pose && static_cast<unsigned int>(master)<poseCount ? pose[master] : 0;
+                        value=desc[master].start+normalized*(desc[master].end-desc[master].start);
+                    }
+                }
+            }
+            float childCycle,childWeight;
+            if (!Mdl44Sequence::LayerTiming(layer,cycle,local ? 1.0f : weight,value,local,childCycle,childWeight)) return false;
+            if (childWeight>0 && !Mdl44CollectIKWithLayers(cached,static_cast<int>(child),childCycle,childWeight,pose,poseCount,targets,depth+1)) return false;
+        }
     }
     return true;
 }

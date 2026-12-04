@@ -1,9 +1,9 @@
 // Local sequence and additive layer evaluation for MDL 44.
-// Equations follow SE2007 SlerpBones and AddSequenceLayers. Runtime pose-parameter
-// input, local/world-space layers and IK require additional work.
+// Equations follow SE2007 SlerpBones, AddLocalLayers and AddSequenceLayers.
+// World-space sequence blending and sequence IK locks require additional work.
 #ifndef ENGINE_MDL44_POSE_H
 #define ENGINE_MDL44_POSE_H
-#include "mdl44_sequence.h"
+#include "mdl44_blend.h"
 #include <cfloat>
 
 namespace Mdl44Pose
@@ -61,6 +61,7 @@ namespace Mdl44Pose
         const float *localPoseParameters;
         size_t localPoseParameterCount;
         bool (*sampleBlend)(const Source &,size_t,float,const float *,size_t,std::vector<Mdl44Animation::LocalPose> &);
+        const std::vector<Mdl44Blend::PoseParameter> *poseDescriptions;
     };
     inline bool Sample(const Source &src, const Mdl44Animation::Descriptor &clip, float cycle,
                        std::vector<Mdl44Animation::LocalPose> &out)
@@ -94,7 +95,7 @@ namespace Mdl44Pose
         if(depth>16 || seqIndex>=src.sequences->sequences.size() || !std::isfinite(cycle) || !std::isfinite(weight) ||
            cycle<0 || cycle>1 || weight<0 || weight>1) return false;
         const Mdl44Sequence::Sequence &seq=src.sequences->sequences[seqIndex];
-        if((seq.flags & (0x0200|0x4000)) || seq.animations.empty() ||
+        if((seq.flags & 0x4000) || seq.animations.empty() ||
            seq.boneWeights.size()!=src.skeleton->bones.size() || src.masterBone->size()!=seq.boneWeights.size()) return false;
         const unsigned int animation=seq.animations[0]; if(animation>=src.animations->clips.size()) return false;
         bool hasWeight=false; for(size_t i=0;i<seq.boneWeights.size();++i) if(seq.boneWeights[i]>0) {hasWeight=true;break;}
@@ -106,6 +107,22 @@ namespace Mdl44Pose
             if (seq.animations.size()==1)
             { if(!Sample(src,clip,cycle,sampled)) return false; }
             else if (!src.sampleBlend || !src.sampleBlend(src,seqIndex,cycle,src.localPoseParameters,src.localPoseParameterCount,sampled)) return false;
+            if (seq.flags & 0x0200)
+            {
+                std::vector<Mdl44Animation::LocalPose> localPose=pose;
+                for(size_t i=0;i<sampled.size();++i)
+                { int bone=(*src.masterBone)[i]; if(bone>=0 && static_cast<size_t>(bone)<localPose.size()) localPose[bone]=sampled[i]; }
+                for(size_t i=0;i<seq.layers.size();++i)
+                {
+                    const Mdl44Sequence::Layer &layer=seq.layers[i];
+                    if (!layer.validTiming || !(layer.flags & 0x1000)) continue;
+                    float childCycle,childWeight;
+                    if (!Mdl44Sequence::LayerTiming(layer,cycle,1.0f,0,true,childCycle,childWeight)) return false;
+                    if (childWeight>0 && !AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,localPose,depth+1)) return false;
+                }
+                for(size_t i=0;i<sampled.size();++i)
+                { int bone=(*src.masterBone)[i]; if(bone>=0 && static_cast<size_t>(bone)<localPose.size()) sampled[i]=localPose[bone]; }
+            }
             for(size_t i=0;i<sampled.size();++i)
             {
                 int bone=(*src.masterBone)[i]; if(bone<0) continue;
@@ -131,21 +148,17 @@ namespace Mdl44Pose
         {
             const Mdl44Sequence::Layer &layer=seq.layers[i];
             if(!layer.validTiming) continue;
-            if(layer.flags & (0x1000|0x4000)) return false; // local or pose-param layer
-            float childCycle=cycle, childWeight=weight;
-            if(layer.start!=layer.end)
+            if(layer.flags & 0x1000) continue;
+            float value=0;
+            if ((layer.flags & 0x4000) && layer.pose>=0 && src.poseDescriptions &&
+                static_cast<size_t>(layer.pose)<src.poseDescriptions->size())
             {
-                if(cycle<layer.start || cycle>=layer.end) continue;
-                float amount=1;
-                if(cycle<layer.peak && layer.start!=layer.peak) amount=(cycle-layer.start)/(layer.peak-layer.start);
-                else if(cycle>layer.tail && layer.end!=layer.tail) amount=(layer.end-cycle)/(layer.end-layer.tail);
-                if(amount<0 || amount>1 || !std::isfinite(amount)) return false;
-                if(layer.flags & 0x40) amount=amount*amount*(3-2*amount);
-                if((layer.flags & 0x80) && cycle>layer.tail)
-                { float denom=1-weight+amount*weight; childWeight=denom>0 ? amount*weight/denom : 0; }
-                else childWeight=(layer.flags & 0x200) ? amount : weight*amount;
-                childCycle=(cycle-layer.start)/(layer.end-layer.start);
+                const Mdl44Blend::PoseParameter &desc=(*src.poseDescriptions)[layer.pose];
+                float normalized=src.localPoseParameters && static_cast<size_t>(layer.pose)<src.localPoseParameterCount ? src.localPoseParameters[layer.pose] : 0;
+                value=normalized*(desc.end-desc.start)+desc.start;
             }
+            float childCycle,childWeight;
+            if (!Mdl44Sequence::LayerTiming(layer,cycle,weight,value,false,childCycle,childWeight)) return false;
             if(childWeight>0 && !AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,pose,depth+1)) return false;
         }
         return true;

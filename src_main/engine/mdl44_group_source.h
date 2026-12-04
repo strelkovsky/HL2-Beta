@@ -20,7 +20,7 @@ struct Mdl44GroupSource
     {
         Mdl44Pose::Source source={Data(),ani.empty()?NULL:ani.data(),Size(),ani.size(),
             &group.skeleton,&group.animations,&group.sequences,&group.masterBone,
-            local.empty()?NULL:local.data(),local.size(),&Mdl44Blend::SampleGrid};
+            local.empty()?NULL:local.data(),local.size(),&Mdl44Blend::SampleGrid,&group.poseDescriptions};
         return source;
     }
 };

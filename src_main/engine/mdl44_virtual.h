@@ -42,6 +42,7 @@ namespace Mdl44Virtual
         std::vector<int> masterIKChain;
         bool ikValid;
         std::vector<int> masterPose, masterNode;
+        std::vector<Mdl44Blend::PoseParameter> poseDescriptions;
         std::vector<size_t> masterSequence, masterAnimation;
     };
     class Model
@@ -79,6 +80,7 @@ namespace Mdl44Virtual
                                    group.ikChains,group.masterBone,group.masterIKChain);
             if(poses)
             {
+                group.poseDescriptions=*poses;
                 for(size_t i=0;i<poses->size();++i)
                 {
                     size_t index=0;

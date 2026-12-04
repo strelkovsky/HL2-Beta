@@ -5,24 +5,8 @@
 
 namespace Mdl44IK
 {
-    // Match the ordinary non-local automatic layers already supported by pose sampling.
     inline bool AutomaticLayer(const Mdl44Sequence::Layer &layer,float cycle,float weight,float &childCycle,float &childWeight)
-    {
-        childWeight=0; childCycle=cycle;
-        if (!layer.validTiming || (layer.flags & (0x1000|0x4000))) return false;
-        if (layer.start==layer.end) { childWeight=weight; return true; }
-        if (cycle<layer.start || cycle>=layer.end) return true;
-        float amount=1;
-        if(cycle<layer.peak && layer.start!=layer.peak) amount=(cycle-layer.start)/(layer.peak-layer.start);
-        else if(cycle>layer.tail && layer.end!=layer.tail) amount=(layer.end-cycle)/(layer.end-layer.tail);
-        if (!std::isfinite(amount) || amount<0 || amount>1) return false;
-        if (layer.flags & 0x40) amount=amount*amount*(3-2*amount);
-        if ((layer.flags & 0x80) && cycle>layer.tail)
-        { float denom=1-weight+amount*weight; childWeight=denom>0 ? amount*weight/denom : 0; }
-        else childWeight=(layer.flags & 0x200) ? amount : weight*amount;
-        childCycle=(cycle-layer.start)/(layer.end-layer.start);
-        return true;
-    }
+    { return Mdl44Sequence::LayerTiming(layer,cycle,weight,0,false,childCycle,childWeight); }
 
     inline bool AccumulateLayerTargets(const std::vector<Target> &rules, float layerWeight, std::vector<Target> &out)
     {

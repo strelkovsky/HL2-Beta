@@ -6,10 +6,17 @@
 #include "../engine/mdl44_ik_ground.h"
 #include "../engine/mdl44_ik_contact.h"
 
+struct Mdl44IKContactDecay
+{
+    Vector deltaPosition; Quaternion deltaRotation; float influence;
+    Mdl44IKContactDecay() { Reset(); }
+    void Reset() { deltaPosition.Init(); deltaRotation.Init(0,0,0,1); influence=0; }
+};
 struct Mdl44IKClientState
 {
     Mdl44IK::ContactLatch contacts[16];
     Mdl44IK::ContactRelease release[16];
+    Mdl44IKContactDecay decay[16];
     int chains[16][3];
     int64_t owners[16];
     Mdl44IKClientState() { for (int i=0;i<16;++i) { owners[i]=-2; for (int j=0;j<3;++j) chains[i][j]=-1; } }
@@ -17,7 +24,7 @@ struct Mdl44IKClientState
     {
         if (chains[slot][0]!=bones[0] || chains[slot][1]!=bones[1] || chains[slot][2]!=bones[2])
         {
-            contacts[slot].Reset(); release[slot].Reset(); owners[slot]=-2;
+            contacts[slot].Reset(); release[slot].Reset(); decay[slot].Reset(); owners[slot]=-2;
             for (int i=0;i<3;++i) chains[slot][i]=bones[i];
         }
     }
@@ -82,7 +89,7 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         float latch=clamp(input.latched,0.0f,1.0f);
         const int64_t ownerKey=owner ? static_cast<uint32_t>(owner->GetRefEHandle().ToInt()) : -1;
         if (state.owners[input.slot]!=ownerKey)
-        { state.contacts[input.slot].Reset(); state.release[input.slot].Reset(); state.owners[input.slot]=ownerKey; }
+        { state.contacts[input.slot].Reset(); state.release[input.slot].Reset(); state.decay[input.slot].Reset(); state.owners[input.slot]=ownerKey; }
         if (!state.contacts[input.slot].Update(gpGlobals->framecount,ownerKey,ownerPtr,footpad,
                 latch>=0.999f || (latch>0.001f && state.contacts[input.slot].IsActive()),held)) { state.contacts[input.slot].Reset(); continue; }
         // Release a planted foot smoothly when the latched position cannot be
@@ -100,18 +107,39 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         MatrixAngles(currentPad,currentRot,unused); MatrixAngles(heldPad,heldRot,unused);
         const float dot=fabs(currentRot.x*heldRot.x+currentRot.y*heldRot.y+currentRot.z*heldRot.z+currentRot.w*heldRot.w);
         const bool overstretched=latch>0.2f && state.contacts[input.slot].IsActive() &&
-            (d<fabs(d1-d2) || d*0.95f>d1+d2 || 2*dot*dot-1<0.707f);
+            (d<fabs(d1-d2) || d*0.95f>d1+d2 || 2*dot-1<0.707f);
         const float release=state.release[input.slot].Update(gpGlobals->curtime,overstretched);
         latch=(std::min)(latch,1.0f-release);
         if (release>=0.999f) state.contacts[input.slot].Reset();
-        if (latch>0.001f)
+        Mdl44IKContactDecay &decay=state.decay[input.slot];
+        if (latch>0.001f && state.contacts[input.slot].IsActive())
         {
             matrix3x4_t a,b; std::memcpy(&a[0][0],footpad.m,sizeof(footpad.m)); std::memcpy(&b[0][0],held.m,sizeof(held.m));
-            Vector pa,pb; Quaternion qa,qb,q; MatrixAngles(a,qa,pa); MatrixAngles(b,qb,pb);
-            QuaternionSlerp(qa,qb,latch,q); const Vector p=pa*(1-latch)+pb*latch;
-            QuaternionMatrix(q,p,a); std::memcpy(footpad.m,&a[0][0],sizeof(footpad.m));
+            Vector ideal,planted; Quaternion idealQ,plantedQ,resultQ;
+            MatrixAngles(a,idealQ,ideal); MatrixAngles(b,plantedQ,planted);
+            if (latch>=0.999f)
+            {
+                decay.deltaPosition=planted-ideal;
+                Quaternion inverse; inverse.Init(-idealQ.x,-idealQ.y,-idealQ.z,idealQ.w);
+                QuaternionMult(inverse,plantedQ,decay.deltaRotation);
+            }
+            else
+            {
+                if (latch<decay.influence && decay.influence>0)
+                {
+                    float ratio=latch/decay.influence;
+                    decay.deltaPosition*=ratio; Quaternion scaled;
+                    QuaternionScale(decay.deltaRotation,ratio,scaled); decay.deltaRotation=scaled;
+                }
+                planted=ideal+decay.deltaPosition;
+                QuaternionMult(idealQ,decay.deltaRotation,resultQ); plantedQ=resultQ;
+            }
+            decay.influence=latch;
+            QuaternionMatrix(plantedQ,planted,a); std::memcpy(footpad.m,&a[0][0],sizeof(footpad.m));
+            state.contacts[input.slot].Reanchor(ownerKey,ownerPtr,footpad);
             goal=Mdl44Binding::Multiply(footpad,probe.error);
         }
+        else decay.Reset();
         const float weight=clamp(input.weight*(1.0f-release),0.0f,1.0f);
         matrix3x4_t oldFoot,newFoot; std::memcpy(&oldFoot[0][0],foot.m,sizeof(foot.m)); std::memcpy(&newFoot[0][0],goal.m,sizeof(goal.m));
         Vector oldPos,newPos; Quaternion oldQ,newQ,blendedQ;

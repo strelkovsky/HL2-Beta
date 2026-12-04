@@ -75,6 +75,13 @@ namespace Mdl44IK
             if (!ValidRigidContactMatrix(resolved)) { Reset(); return false; }
             m_frame=frame; out=resolved; return true;
         }
+        bool Reanchor(int64_t owner,const Mdl44Binding::Matrix *ownerToWorld,const Mdl44Binding::Matrix &contact)
+        {
+            if (!m_active || owner!=m_owner || !ValidRigidContactMatrix(contact) ||
+                (owner>=0 && (!ownerToWorld || !ValidRigidContactMatrix(*ownerToWorld)))) return false;
+            m_local=owner>=0 ? Mdl44Binding::Multiply(InverseRigidContact(*ownerToWorld),contact) : contact;
+            return true;
+        }
     private:
         bool m_active;
         int64_t m_owner;

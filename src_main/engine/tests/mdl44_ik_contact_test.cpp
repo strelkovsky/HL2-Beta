@@ -21,6 +21,11 @@ int main()
     assert(Near(out.m[0][0],0) && Near(out.m[1][0],1));
     assert(latch.Update(2,12,&platform,contact,true,out)); // repeated pass, same frame
     assert(Near(out.m[0][3],20) && Near(out.m[1][3],1));
+    const Mdl44Binding::Matrix decaying=Transform(21,3,0);
+    assert(latch.Reanchor(12,&platform,decaying));
+    platform=Transform(30,0,1.57079632679f);
+    assert(latch.Update(3,12,&platform,contact,true,out));
+    assert(Near(out.m[0][3],31) && Near(out.m[1][3],3));
     assert(latch.Update(3,12,&platform,contact,false,out));
     assert(!latch.IsActive() && Near(out.m[0][3],25));
     assert(latch.Update(4,-1,NULL,contact,true,out));

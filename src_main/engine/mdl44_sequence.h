@@ -14,6 +14,26 @@ namespace Mdl44Sequence
         float start, peak, tail, end;
         bool validTiming;
     };
+    // poseValue is the unnormalized value of the child's shared pose parameter.
+    inline bool LayerTiming(const Layer &layer,float cycle,float weight,float poseValue,bool local,float &childCycle,float &childWeight)
+    {
+        childWeight=0; childCycle=cycle;
+        if (!layer.validTiming || !std::isfinite(cycle) || !std::isfinite(weight) || !std::isfinite(poseValue)) return false;
+        if (layer.start==layer.end) { childWeight=weight; return true; }
+        const bool poseDriven=!local && (layer.flags & 0x4000)!=0;
+        const float index=poseDriven ? poseValue : cycle;
+        if(index<layer.start || index>=layer.end) return true;
+        float amount=1;
+        if(index<layer.peak && layer.start!=layer.peak) amount=(index-layer.start)/(layer.peak-layer.start);
+        else if(index>layer.tail && layer.end!=layer.tail) amount=(layer.end-index)/(layer.end-layer.tail);
+        if (!std::isfinite(amount) || amount<0 || amount>1) return false;
+        if(layer.flags & 0x40) amount=amount*amount*(3-2*amount);
+        if((layer.flags & 0x80) && index>layer.tail)
+        { float denom=1-weight+amount*weight; childWeight=denom>0 ? amount*weight/denom : 0; }
+        else childWeight=(layer.flags & 0x200) ? amount : weight*amount;
+        if(!poseDriven) childCycle=(cycle-layer.start)/(layer.end-layer.start);
+        return true;
+    }
     struct Event { float cycle; int32_t event, type; std::string options, name; };
     struct Sequence
     {
