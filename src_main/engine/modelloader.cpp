@@ -3413,8 +3413,10 @@ void *CModelLoader::GetExtraData( model_t *model )
 
 bool CModelLoader::GetStudioModelData( const model_t *model, StudioModelData &data )
 {
+	data = StudioModelData();
 	if ( !model || model->type != mod_studio ) return false;
-	return Mdl44ModelCacheGetData( model, data );
+	data = StudioModelData( Mdl44ModelCacheGetBuffer( model ) );
+	return data.header != NULL;
 }
 
 // Access common studio-header properties without exposing the v37 fallback

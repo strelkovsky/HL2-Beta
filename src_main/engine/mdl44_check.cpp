@@ -126,14 +126,6 @@ std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t 
     Mdl44CachedModel *cached=FindCached44(model);
     return cached ? cached->nativeModel : std::shared_ptr<const StudioModelBuffer>();
 }
-bool Mdl44ModelCacheGetData(const model_t *model, StudioModelData &out)
-{
-    Mdl44CachedModel *cached=FindCached44(model);
-    if (!cached || !cached->nativeModel->Header()) return false;
-    StudioModelData data = { cached->nativeModel->Header(), cached->nativeModel->Data(), cached->nativeModel->Size() };
-    out = data;
-    return true;
-}
 void Mdl44ModelCacheDetach(model_t *model)
 {
     for(size_t i=0;i<s_Mdl44Models.size();++i)
