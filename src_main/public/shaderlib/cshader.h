@@ -14,19 +14,14 @@
 
 // This is what all shaders include.
 // CBaseShader will become CShader in this file.
-#include "materialsystem/ishaderapi.h"
 #include "utlvector.h"
-#include "materialsystem/imaterialvar.h"
-#include "materialsystem/imaterial.h"
 #include "BaseShader.h"
 
 #include "materialsystem/itexture.h"
 
 // Included for convenience because they are used in a bunch of shaders
-#include "materialsystem/imesh.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "materialsystem/materialsystem_config.h"
-#include "shaderlib/ShaderDLL.h"
 
 
 //-----------------------------------------------------------------------------
