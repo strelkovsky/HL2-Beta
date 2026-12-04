@@ -74,7 +74,6 @@
 #include "tier0/vprof.h"
 #include "vstdlib/ICommandLine.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
-#include "glquake.h"
 #include "staticpropmgr.h"
 #include "gameeventmanager.h"
 
@@ -1620,70 +1619,6 @@ int Host_RunFrame( float time, int iState )
 
 //============================================================================
 
-
-/*extern FileHandle_t vcrFile;
-#define	VCR_SIGNATURE	0x56435231
-// "VCR1"
-
-void Host_InitVCR (engineparms_t *parms)
-{
-	int		i, len, n;
-	char	*p;
-	
-	if (COM_CheckParm("-playback"))
-	{
-		if (com_argc != 2)
-			Sys_Error("No other parameters allowed with -playback\n");
-
-		vcrFile = g_pFileSystem->OpenRead( "halflife.vcr", "rb" );
-		if (vcrFile == -1)
-			Sys_Error("playback file not found\n");
-
-		g_pFileSystem->Read( &i, sizeof(int), vcrFile );
-		if (i != VCR_SIGNATURE)
-			Sys_Error("Invalid signature in vcr file\n");
-
-		g_pFileSystem->Read( &com_argc, sizeof(int), vcrFile );
-		com_argv = (char **)malloc(com_argc * sizeof(char *));
-		com_argv[0] = parms->argv[0];
-		for (i = 0; i < com_argc; i++)
-		{
-			g_pFileSystem->Read ( &len, sizeof(int), vcrFile );
-			p = (char *)malloc(len);
-			g_pFileSystem->Read ( p, len, vcrFile );
-			com_argv[i+1] = p;
-		}
-		com_argc++; // add one for arg[0]
-		parms->argc = com_argc;
-		parms->argv = com_argv;
-	}
-
-	if ( (n = COM_CheckParm("-record")) != 0)
-	{
-		vcrFile = g_pFileSystem->Open( "halflife.vcr", "wb" );
-
-		i = VCR_SIGNATURE;
-		g_pFileSystem->Write(&i, sizeof(int), vcrFile);
-		i = com_argc - 1;
-		g_pFileSystem->Write(&i, sizeof(int), vcrFile);
-		for (i = 1; i < com_argc; i++)
-		{
-			if (i == n)
-			{
-				len = 10;
-				g_pFileSystem->Write(&len, sizeof(int), vcrFile);
-				g_pFileSystem->Write("-playback", len,vcrFile);
-				continue;
-			}
-			len = Q_strlen(com_argv[i]) + 1;
-			g_pFileSystem->Write(&len, sizeof(int), vcrFile);
-			g_pFileSystem->Write(com_argv[i], len, vcrFile);
-		}
-	}
-	
-}
-*/
-
 //-----------------------------------------------------------------------------
 // Purpose: If "User Token 2" exists in HKEY_CURRENT_USER/Software/Valve/Half-Lfe/Settings
 //   then we "disable" gore.  Obviously not very "secure"
@@ -2334,7 +2269,6 @@ void Host_Shutdown(void)
 
 	TRACESHUTDOWN( COM_Shutdown() );
 
-	// TRACESHUTDOWN( Host_ShutdownVCR() );
 #ifndef SWDS
 	TRACESHUTDOWN( V_Shutdown() );
 #endif

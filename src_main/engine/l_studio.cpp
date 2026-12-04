@@ -538,99 +538,6 @@ void R_StudioCenter( studiohdr_t* pStudioHdr, const matrix3x4_t &matrix, Vector&
 }
 
 
-
-#if 0
-// garymct - leave this in here for now. . we might need this for bumped models
-void R_StudioCalculateVirtualLightAndLightCube( Vector& mid, Vector& virtualLightPosition,
-											   Vector& virtualLightColor, Vector* lightBoxColor )
-{
-	int i, j;
-	Vector delta;
-	float dist2, ratio;
-	byte  *pvis;
-	float t;
-	static ConVar bumpLightBlendRatioMin( "bump_light_blend_ratio_min", "0.00002" );
-	static ConVar bumpLightBlendRatioMax( "bump_light_blend_ratio_max", "0.00004" );
-
-	if ( mat_fullbright.GetInt() == 1 )
-		return;
-	
-	VectorClear( virtualLightPosition );
-	VectorClear( virtualLightColor );
-	for( i = 0; i < 6; i++ )
-		{
-		VectorClear( lightBoxColor[i] );
-	}
-	
-	pvis = CM_ClusterPVS( CM_LeafCluster( CM_PointLeafnum( mid ) ) );
-
-	float sumBumpBlendParam = 0;
-	for (i = 0; i < host_state.worldmodel->brush.numworldlights; i++)
-	{
-		dworldlight_t *wl = &host_state.worldmodel->brush.worldlights[i];
-
-		if (wl->cluster < 0)
-			continue;
-
-		// only do it if the entity can see into the lights leaf
-		if (!BIT_SET( pvis, (wl->cluster)))
-			continue;
-	
-		// hack: for this test, only deal with point light sources.
-		if( wl->type != emit_point )
-			continue;
-
-		// check distance
-		VectorSubtract( wl->origin, mid, delta );
-		dist2 = DotProduct( delta, delta );
-		
-		ratio = R_WorldLightDistanceFalloff( wl, delta );
-		
-		VectorNormalize( delta );
-		
-		ratio = ratio * R_WorldLightAngle( wl, wl->normal, delta, delta );
-
-		float bumpBlendParam; // 0.0 = all cube, 1.0 = all bump 
-		
-		// lerp
-		bumpBlendParam = 
-			( ratio - bumpLightBlendRatioMin.GetFloat() ) / 
-			( bumpLightBlendRatioMax.GetFloat() - bumpLightBlendRatioMin.GetFloat() );
-	
-		if( bumpBlendParam > 0.0 )
-		{
-			// Get the bit that goes into the bump light
-			sumBumpBlendParam += bumpBlendParam;
-			VectorMA( virtualLightPosition, bumpBlendParam, wl->origin, virtualLightPosition );
-			VectorMA( virtualLightColor, bumpBlendParam, wl->intensity, virtualLightColor );
-		}
-
-		if( bumpBlendParam < 1.0f )
-		{
-			// Get the bit that goes into the cube
-			float cubeBlendParam;
-			cubeBlendParam = 1.0f - bumpBlendParam;
-			if( cubeBlendParam < 0.0f )
-			{
-				cubeBlendParam = 0.0f;
-			}
-			for (j = 0; j < numBoxDir; j++)
-			{
-				t = DotProduct( r_boxdir[j], delta );
-				if (t > 0)
-				{
-					VectorMA( lightBoxColor[j], ratio * t * cubeBlendParam, wl->intensity, lightBoxColor[j] );
-				}
-			}
-		}
-	}
-	// Get the final virtual light position and color.
-	VectorMultiply( virtualLightPosition, 1.0f / sumBumpBlendParam, virtualLightPosition );
-	VectorMultiply( virtualLightColor, 1.0f / sumBumpBlendParam, virtualLightColor );
-}
-#endif
-
-
 Vector R_TestLightForPoint(const Vector &vPoint, bool bClamp)
 {
 	Vector ret(0,0,0);
@@ -642,10 +549,6 @@ Vector R_TestLightForPoint(const Vector &vPoint, bool bClamp)
 
 		if (wl->cluster < 0)
 			continue;
-
-		// only do it if the entity can see into the lights leaf
-//		if (!BIT_SET( pvis, (wl->cluster)))
-//			continue;
 
 		if (wl->type == emit_skylight)
 		{
@@ -957,20 +860,6 @@ void R_ComputeBBox( DrawModelState_t& state, const Vector& origin,
 	mstudioseqdesc_t* pseqdesc;
 	pseqdesc = state.m_pStudioHdr->pSeqdesc( sequence );
 
-// UNDONE: Test this, it should be faster and still 100% accurate
-#if 0
-	Vector localCenter = (pseqdesc->bbmin + pseqdesc->bbmax) * 0.5;
-	Vector localExtents = pseqdesc->bbmax - localCenter;
-	Vector worldCenter;
-	VectorTransform( localCenter, *state.m_pModelToWorld, worldCenter );
-	Vector worldExtents;
-	worldExtents.x = DotProductAbs( localExtents, (*state.m_pModelToWorld)[0] );
-	worldExtents.y = DotProductAbs( localExtents, (*state.m_pModelToWorld)[1] );
-	worldExtents.z = DotProductAbs( localExtents, (*state.m_pModelToWorld)[2] );
-
-	VectorMin( mins, origin - worldExtents, mins );
-	VectorMax( maxs, origin + worldExtents, maxs );
-#else
   	for (int i=0; i<8 ; i++)
   	{
   		Vector p1, p2;
@@ -988,7 +877,6 @@ void R_ComputeBBox( DrawModelState_t& state, const Vector& origin,
   		if (p2[2] < mins[2]) mins[2] = p2[2];
   		if (p2[2] > maxs[2]) maxs[2] = p2[2];
   	}
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1362,12 +1250,6 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 		inst.m_flLightIntensity[i] = s_WorldLights[i].intensity;
 	}
 
-//	else
-//	{
-//		SnapCurrentLightingState( inst, pLightingState );
-//		return pLightingState;
-//	}
-
 	return &actualLightingState;
 #endif
 
@@ -1558,9 +1440,6 @@ void CModelRender::RenderModel( DrawModelState_t& state, model_t const *pModel,
 	g_pStudioRender->DrawModel( info, origin, &info.m_Lod, NULL, drawFlags );
 	g_EngineStats.IncrementCountedStat( 
 		ENGINE_STATS_ACTUAL_MODEL_TRIANGLES, info.m_ActualTriCount );
-//	g_pStudioRender->GetPerfStats( info, actualTrisRendered, 
-//		effectiveTrisRendered, textureMemoryBytes );
-//	g_EngineStats.IncrementCountedStat( ENGINE_STATS_NUM_MRM_TRIS_RENDERED, numTrianglesRendered );
 
 	if( r_drawmodelstatsoverlay.GetBool() )
 	{
@@ -1593,10 +1472,6 @@ void CModelRender::RenderModel( DrawModelState_t& state, model_t const *pModel,
 		CDebugOverlay::AddTextOverlay( origin, lineOffset++, duration, alpha, buf );		
 		Q_snprintf( buf, 1023, "Render Time: %0.1f ms\n", info.m_RenderTime.GetDuration().GetMillisecondsF());
 		CDebugOverlay::AddTextOverlay( origin, lineOffset++, duration, alpha, buf );
-
-		//Q_snprintf( buf, 1023, "Render Time: %0.1f ms\n", info.m_pClientEntity 
-		
-
 	}
 #endif
 }

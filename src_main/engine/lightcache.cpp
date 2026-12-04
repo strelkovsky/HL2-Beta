@@ -2050,37 +2050,6 @@ void ComputeLighting( const Vector& pt, const Vector* pNormal, bool bClamp, Vect
 	}
 }
 
-
-#if 0
-// This is used to measure the effectiveness of the bucketing/hashing function
-void LightcacheMetric_f( void )
-{
-	int counts[MAX_CACHE_BUCKETS];
-	int total = 0;
-	int totalEmpty = 0;
-	int maxBucket = 0;
-
-	for ( int i = 0; i < MAX_CACHE_BUCKETS; i++ )
-	{
-		lightcache_t *pcache = lightbuckets[i];
-		int count = 0;
-		while ( pcache )
-		{
-			count++;
-			pcache = pcache->next;
-		}
-		total += count;
-		counts[i] = count;
-		if ( !count )
-			totalEmpty++;
-		if ( count > maxBucket )
-			maxBucket = count;
-	}
-
-	Con_Printf("Light; %d in cache, (%d/%d used) %d max\n", total, MAX_CACHE_BUCKETS-totalEmpty, MAX_CACHE_BUCKETS, maxBucket );
-}
-#endif
-
 static byte *s_pDLightVis = NULL;
 
 extern int r_dlightframecount; // hack

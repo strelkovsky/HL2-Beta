@@ -192,7 +192,6 @@ void Host_Status_PrintClient( char *pszStatus, qboolean bShowAddress, void (*pri
 		print ( "   time :  %02i:%02i\n", minutes, seconds );
 
 	print ( "   ping :  %4i\n", (int)SV_CalcLatency( client ) );
-//	print ( "   drop :  %5.2f %%\n", (100.0*(float)client->netchan.drop_count) / (float)client->netchan.incoming_sequence );
 	
 	if ( pszStatus && pszStatus[0] )
 		print( "   %s\n", pszStatus );

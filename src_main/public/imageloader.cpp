@@ -91,7 +91,6 @@ static void RGBA8888ToBGRA5551( unsigned char *src, unsigned char *dst, int numP
 static void RGBA8888ToBGRA4444( unsigned char *src, unsigned char *dst, int numPixels );
 static void RGBA8888ToUV88( unsigned char *src, unsigned char *dst, int numPixels );
 static void RGBA8888ToUVWQ8888( unsigned char *src, unsigned char *dst, int numPixels );
-//static void RGBA8888ToRGBA16161616F( unsigned char *src, unsigned char *dst, int numPixels );
 
 static void ABGR8888ToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
 static void RGB888ToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
@@ -112,7 +111,6 @@ static void BGRA5551ToRGBA8888( unsigned char *src, unsigned char *dst, int numP
 static void BGRA4444ToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
 static void UV88ToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
 static void UVWQ8888ToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
-//static void RGBA16161616FToRGBA8888( unsigned char *src, unsigned char *dst, int numPixels );
 
 // Mipmap Generation functions
 static void GenMipMapLevelRGBA8888( unsigned char *src, unsigned char *dst, int srcWidth, int srcHeight, int dstWidth, int dstHeight );
@@ -132,8 +130,6 @@ static void GenMipMapLevelBGRA5551( unsigned char *src, unsigned char *dst, int 
 static void GenMipMapLevelBGRA4444( unsigned char *src, unsigned char *dst, int srcWidth, int srcHeight, int dstWidth, int dstHeight );
 static void GenMipMapLevelUV88( unsigned char *src, unsigned char *dst, int srcWidth, int srcHeight, int dstWidth, int dstHeight );
 static void GenMipMapLevelUVWQ8888( unsigned char *src, unsigned char *dst, int srcWidth, int srcHeight, int dstWidth, int dstHeight );
-//static void GenMipMapLevelRGBA16161616F( unsigned char *src, unsigned char *dst, int srcWidth, int srcHeight, int dstWidth, int dstHeight );
-
 
 static UserFormatToRGBA8888Func_t GetUserFormatToRGBA8888Func_t( ImageFormat srcImageFormat )
 {
@@ -149,14 +145,12 @@ static UserFormatToRGBA8888Func_t GetUserFormatToRGBA8888Func_t( ImageFormat src
 		return BGR888ToRGBA8888;
 	case IMAGE_FORMAT_RGB565:
 		return NULL;
-//			return RGB565ToRGBA8888;
 	case IMAGE_FORMAT_I8:
 		return I8ToRGBA8888;
 	case IMAGE_FORMAT_IA88:
 		return IA88ToRGBA8888;
 	case IMAGE_FORMAT_P8:
 		return NULL;
-//			return P8ToRGBA8888;
 	case IMAGE_FORMAT_A8:
 		return A8ToRGBA8888;
 	case IMAGE_FORMAT_RGB888_BLUESCREEN:
@@ -183,7 +177,6 @@ static UserFormatToRGBA8888Func_t GetUserFormatToRGBA8888Func_t( ImageFormat src
 		return UVWQ8888ToRGBA8888;
 	case IMAGE_FORMAT_RGBA16161616F:
 		return NULL;
-		//		return RGBA16161616FToRGBA8888;
 	default:
 		return NULL;
 	}
@@ -203,14 +196,12 @@ static RGBA8888ToUserFormatFunc_t GetRGBA8888ToUserFormatFunc_t( ImageFormat dst
 		return RGBA8888ToBGR888;
 	case IMAGE_FORMAT_RGB565:
 		return NULL;
-//			return RGBA8888ToRGB565;
 	case IMAGE_FORMAT_I8:
 		return RGBA8888ToI8;
 	case IMAGE_FORMAT_IA88:
 		return RGBA8888ToIA88;
 	case IMAGE_FORMAT_P8:
 		return NULL;
-//			return RGBA8888ToP8;
 	case IMAGE_FORMAT_A8:
 		return RGBA8888ToA8;
 	case IMAGE_FORMAT_RGB888_BLUESCREEN:
@@ -237,7 +228,6 @@ static RGBA8888ToUserFormatFunc_t GetRGBA8888ToUserFormatFunc_t( ImageFormat dst
 		return RGBA8888ToUVWQ8888;
 	case IMAGE_FORMAT_RGBA16161616F:
 		return NULL;
-//		return RGBA8888ToRGBA16161616F;
 	default:
 		return NULL;
 	}
@@ -287,7 +277,6 @@ GenMipMapLevelFunc_t GetGenMipMapLevelFunc( ImageFormat imageFormat )
 		return &GenMipMapLevelUVWQ8888;
 	case IMAGE_FORMAT_RGBA16161616F:
 		return NULL;
-//		return &GenMipMapLevelRGBA16161616F;
 	default:
 		return NULL;
 		break;
@@ -329,18 +318,6 @@ int GetMemRequired( int width, int height, ImageFormat imageFormat, bool mipmap 
 			imageFormat == IMAGE_FORMAT_DXT3 ||
 			imageFormat == IMAGE_FORMAT_DXT5 )
 		{
-/*
-			DDSURFACEDESC desc;
-			memset( &desc, 0, sizeof(desc) );
-
-			DWORD dwEncodeType;
-			dwEncodeType = GetDXTCEncodeType( imageFormat );
-			desc.dwSize = sizeof( desc );
-			desc.dwFlags = DDSD_WIDTH | DDSD_HEIGHT;
-			desc.dwWidth = width;
-			desc.dwHeight = height;
-			return S3TCgetEncodeSize( &desc, dwEncodeType );
-*/
 			Assert( ( width < 4 ) || !( width % 4 ) );
 			Assert( ( height < 4 ) || !( height % 4 ) );
 			if( width < 4 && width > 0 )

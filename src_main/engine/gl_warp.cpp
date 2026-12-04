@@ -180,9 +180,6 @@ int	st_to_vec[6][3] =
 
 	{-2,-1,3},		// 0 degrees yaw, look straight up
 	{2,-1,-3}		// look straight down
-
-//	{-1,2,3},
-//	{1,2,-3}
 };
 
 // s = [0]/[2], t = [1]/[2]
@@ -196,9 +193,6 @@ int	vec_to_st[6][3] =
 
 	{-2,-1,3},
 	{-2,1,-3}
-
-//	{-1,2,3},
-//	{1,2,-3}
 };
 
 float	skymins[2][6], skymaxs[2][6];

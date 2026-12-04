@@ -242,7 +242,6 @@
     <ClCompile Include=".\lightcache.cpp" />
     <ClCompile Include=".\LocalNetworkBackdoor.cpp" />
     <ClCompile Include=".\MaterialProxyFactory.cpp" />
-    <None Include=".\math.s" />
     <ClCompile Include="..\Public\Mathlib.cpp" />
     <ClCompile Include=".\matsys_interface.cpp" />
     <ClCompile Include="..\Public\measure_section.cpp" />
@@ -594,7 +593,6 @@
     <ClInclude Include="..\gameui\GameUI_Interface.h" />
     <ClInclude Include="..\public\appframework\IAppSystem.h" />
     <ClInclude Include="..\Public\ibsppack.h" />
-    <ClInclude Include="..\public\iclientcollideable.h" />
     <ClInclude Include="..\Public\icliententitylist.h" />
     <ClInclude Include="..\public\iclientnetworkable.h" />
     <ClInclude Include="..\Public\iclientrenderable.h" />
@@ -623,7 +621,6 @@
     <ClInclude Include="..\Public\inetgraph.h" />
     <ClInclude Include="..\Public\interface.h" />
     <ClInclude Include="..\Public\iprediction.h" />
-    <ClInclude Include="..\Public\engine\iprops.h" />
     <ClInclude Include="..\public\iregistry.h" />
     <ClInclude Include="..\public\iservernetworkable.h" />
     <ClInclude Include="..\public\materialsystem\itexture.h" />

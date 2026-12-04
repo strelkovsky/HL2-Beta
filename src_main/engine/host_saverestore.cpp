@@ -100,13 +100,6 @@ struct SAVE_HEADER
 	float	time;
 	char	mapName[32];
 	char	skyName[32];
-//	int		skyColor_r;
-//	int		skyColor_g;
-//	int		skyColor_b;
-//	float	skyVec_x;
-//	float	skyVec_y;
-//	float	skyVec_z;
-//	char	comment[80];
 };
 
 struct SAVELIGHTSTYLE 
@@ -262,8 +255,6 @@ END_DATADESC()
 
 BEGIN_SIMPLE_DATADESC( SAVE_HEADER )
 
-//	DEFINE_FIELD( SAVE_HEADER, saveId, FIELD_INTEGER ),
-//	DEFINE_FIELD( SAVE_HEADER, version, FIELD_INTEGER ),
 	DEFINE_FIELD( SAVE_HEADER, skillLevel, FIELD_INTEGER ),
 	DEFINE_FIELD( SAVE_HEADER, connectionCount, FIELD_INTEGER ),
 	DEFINE_FIELD( SAVE_HEADER, lightStyleCount, FIELD_INTEGER ),
@@ -271,13 +262,6 @@ BEGIN_SIMPLE_DATADESC( SAVE_HEADER )
 	DEFINE_ARRAY( SAVE_HEADER, mapName, FIELD_CHARACTER, 32 ),
 	DEFINE_ARRAY( SAVE_HEADER, skyName, FIELD_CHARACTER, 32 ),
 
-//	DEFINE_FIELD( SAVE_HEADER, skyColor_r, FIELD_INTEGER ),
-//	DEFINE_FIELD( SAVE_HEADER, skyColor_g, FIELD_INTEGER ),
-//	DEFINE_FIELD( SAVE_HEADER, skyColor_b, FIELD_INTEGER ),
-//	DEFINE_FIELD( SAVE_HEADER, skyVec_x, FIELD_FLOAT ),
-//	DEFINE_FIELD( SAVE_HEADER, skyVec_y, FIELD_FLOAT ),
-//	DEFINE_FIELD( SAVE_HEADER, skyVec_z, FIELD_FLOAT ),
-//	DEFINE_ARRAY( SAVE_HEADER, comment, FIELD_CHARACTER, 80 ),
 END_DATADESC()
 
 BEGIN_SIMPLE_DATADESC( levellist_t )
@@ -1337,7 +1321,6 @@ void CSaveRestore::ParseSaveTables( CSaveRestoreData *pSaveData, SAVE_HEADER *pH
 	pSaveData->Rebase();
 	// Process SAVE_HEADER
 	serverGameDLL->SaveReadFields( pSaveData, "Save Header", pHeader, NULL, SAVE_HEADER::m_DataMap.dataDesc, SAVE_HEADER::m_DataMap.dataNumFields );
-//	header.version = ENGINE_VERSION;
 	pSaveData->levelInfo.connectionCount = pHeader->connectionCount;
 	pSaveData->levelInfo.time = pHeader->time;
 	pSaveData->levelInfo.fUseLandmark = true;
