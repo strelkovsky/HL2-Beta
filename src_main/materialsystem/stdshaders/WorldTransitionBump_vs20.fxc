@@ -5,6 +5,7 @@ const float4 cBaseTransform[2] : register(c90);
 const float4 cBaseTransform2[2] : register(c92);
 const float4 cBumpTransform[2] : register(c94);
 const float4 cBumpTransform2[2] : register(c96);
+const float4 cDetailTransform[2] : register(c98);
 
 struct VS_INPUT
 {
@@ -29,6 +30,7 @@ struct VS_OUTPUT
     float3 tangentS : TEXCOORD4;
     float3 tangentT : TEXCOORD5;
     float3 normal : TEXCOORD6;
+    float2 detail : TEXCOORD7;
     float4 color : COLOR0;
 };
 
@@ -42,6 +44,7 @@ VS_OUTPUT main(VS_INPUT v)
     o.base.zw = float2(dot(v.texcoord, cBaseTransform2[0]), dot(v.texcoord, cBaseTransform2[1]));
     o.bump.xy = float2(dot(v.texcoord, cBumpTransform[0]), dot(v.texcoord, cBumpTransform[1]));
     o.bump.zw = float2(dot(v.texcoord, cBumpTransform2[0]), dot(v.texcoord, cBumpTransform2[1]));
+    o.detail = float2(dot(v.texcoord, cDetailTransform[0]), dot(v.texcoord, cDetailTransform[1]));
     o.lightmap = float3(v.lightmap, v.bumpOffset.x);
     o.color = v.color;
     o.eye = cEyePos - worldPos;

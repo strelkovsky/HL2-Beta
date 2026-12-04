@@ -7,6 +7,7 @@ static const int g_FogType			= FOG_TYPE;
 const float4 cBaseTexCoordTransform[2]			: register( c90 );
 const float4 cBaseTexCoordTransform2[2]			: register( c92 );
 const float4 cMacrosTexCoordTransform[2]		: register( c94 );
+const float4 cDetailTexCoordTransform[2]		: register( c96 );
 
 struct VS_INPUT
 {
@@ -25,6 +26,7 @@ struct VS_OUTPUT
 	float2 baseCoord2				: TEXCOORD1;
 	float2 lightmapCoord			: TEXCOORD2;
 	float2 macrosCoord				: TEXCOORD3;
+	float2 detailCoord				: TEXCOORD4;
 	float4 color					: COLOR0;
 };
 
@@ -47,6 +49,8 @@ VS_OUTPUT main( const VS_INPUT v )
 	o.baseCoord2.y = dot( v.vTexCoord0, cBaseTexCoordTransform2[1] );
 
 	o.lightmapCoord = v.vTexCoord1;
+	o.detailCoord.x = dot( v.vTexCoord0, cDetailTexCoordTransform[0] );
+	o.detailCoord.y = dot( v.vTexCoord0, cDetailTexCoordTransform[1] );
 
 	o.macrosCoord.x = dot( v.vTexCoord0, cMacrosTexCoordTransform[0] );
 	o.macrosCoord.y = dot( v.vTexCoord0, cMacrosTexCoordTransform[1] );

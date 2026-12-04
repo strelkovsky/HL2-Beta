@@ -1,6 +1,7 @@
 // STATIC: "BUMPMAP2" "0..1"
 // STATIC: "ENVMAP" "0..1"
 // STATIC: "NORMALALPHA" "0..1"
+// STATIC: "DETAIL" "0..1"
 #include "common_ps_fxc.h"
 
 sampler BaseSampler : register(s0);
@@ -9,11 +10,13 @@ sampler LightmapSampler : register(s2);
 sampler BumpSampler : register(s3);
 sampler BumpSampler2 : register(s4);
 samplerCUBE EnvmapSampler : register(s5);
+sampler DetailSampler : register(s6);
 const float4 cOverbright : register(c0);
 const float4 cEnvmapTint : register(c1);
 const float4 cEnvmapContrast : register(c2);
 const float4 cEnvmapSaturation : register(c3);
 const float4 cFresnel : register(c4);
+const float4 cDetailBlendFactor : register(c5);
 
 struct PS_INPUT
 {
@@ -24,6 +27,7 @@ struct PS_INPUT
     float3 tangentS : TEXCOORD4;
     float3 tangentT : TEXCOORD5;
     float3 surfaceNormal : TEXCOORD6;
+    float2 detail : TEXCOORD7;
     float4 color : COLOR0;
 };
 
@@ -32,6 +36,9 @@ float4 main(PS_INPUT i) : COLOR
     float blend = saturate(i.color.a);
     float3 albedo = lerp(tex2D(BaseSampler, i.base.xy).rgb,
                          tex2D(BaseSampler2, i.base.zw).rgb, blend);
+    #if DETAIL
+    albedo *= lerp(1.0f, 2.0f * tex2D(DetailSampler, i.detail).rgb, cDetailBlendFactor.x);
+    #endif
     float4 normalSample = tex2D(BumpSampler, i.bump.xy);
     float3 normal = 2.0f * normalSample.xyz - 1.0f;
 #if BUMPMAP2

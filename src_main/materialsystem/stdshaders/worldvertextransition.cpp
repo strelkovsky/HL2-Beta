@@ -9,6 +9,7 @@
 #include "BaseVSShader.h"
 #include "convar.h"
 #include "WorldTransitionBump_ps20.inc"
+#include "WorldVertexTransition_ps20.inc"
 
 
 #ifdef _DEBUG
@@ -27,6 +28,8 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		SHADER_PARAM( SELFILLUMTINT, SHADER_PARAM_TYPE_COLOR, "[1 1 1]", "Self-illumination tint" )
 		SHADER_PARAM( DETAIL, SHADER_PARAM_TYPE_TEXTURE, "shadertest/detail", "detail texture" )
 		SHADER_PARAM( DETAILSCALE, SHADER_PARAM_TYPE_FLOAT, "4", "scale of the detail texture" )
+		SHADER_PARAM( DETAILBLENDMODE, SHADER_PARAM_TYPE_INTEGER, "0", "detail texture combine mode" )
+		SHADER_PARAM( DETAILBLENDFACTOR, SHADER_PARAM_TYPE_FLOAT, "1", "detail texture blend amount" )
 		SHADER_PARAM( ENVMAP, SHADER_PARAM_TYPE_TEXTURE, "shadertest/shadertest_env", "envmap" )
 		SHADER_PARAM( ENVMAPFRAME, SHADER_PARAM_TYPE_INTEGER, "", "" )
 		SHADER_PARAM( ENVMAPMASK, SHADER_PARAM_TYPE_TEXTURE, "shadertest/shadertest_envmask", "envmap mask" )
@@ -54,12 +57,16 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		if ( g_pHardwareConfig->GetDXSupportLevel() < 90 ) return "WorldVertexTransition_DX8";
 		if ( !g_pHardwareConfig->SupportsHDR() )
 		{
-			// Preserve the existing renderer for features this LDR path lacks.
+			// Unsupported detail modes and legacy features keep the previous renderer.
+			const bool detailSupported = !params[DETAIL]->IsDefined() ||
+				!params[DETAILBLENDMODE]->IsDefined() || params[DETAILBLENDMODE]->GetIntValue() == 0;
+			if ( (!params[BUMPMAP]->IsDefined() || !g_pConfig->bBumpmap) &&
+				 params[DETAIL]->IsDefined() && detailSupported && params[BASETEXTURE2]->IsDefined() &&
+				 !params[MICROS]->IsDefined() && !params[ENVMAP]->IsDefined() &&
+				 !IS_FLAG_SET(MATERIAL_VAR_SELFILLUM) && !IS_FLAG_SET(MATERIAL_VAR_BASEALPHAENVMAPMASK) ) return 0;
 			if ( params[BUMPMAP]->IsDefined() && g_pConfig->bBumpmap &&
-				 (params[BUMPMAP2]->IsDefined() || (params[BUMPBASETEXTURE2WITHBUMPMAP]->IsDefined() &&
-				  params[BUMPBASETEXTURE2WITHBUMPMAP]->GetIntValue() != 0)) &&
 				 params[BASETEXTURE2]->IsDefined() && !params[ENVMAPMASK]->IsDefined() &&
-				 !params[DETAIL]->IsDefined() && !params[MICROS]->IsDefined() &&
+				 detailSupported && !params[MICROS]->IsDefined() &&
 				 !IS_FLAG_SET(MATERIAL_VAR_BASEALPHAENVMAPMASK) &&
 				 !IS_FLAG_SET(MATERIAL_VAR_SELFILLUM) && !IS_FLAG_SET(MATERIAL_VAR_ENVMAPSPHERE) ) return 0;
 			return "WorldVertexTransition_DX8";
@@ -95,6 +102,11 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 
 		if( !params[DETAILSCALE]->IsDefined() )
 			params[DETAILSCALE]->SetFloatValue( 4.0f );
+
+		if( !params[DETAILBLENDMODE]->IsDefined() )
+			params[DETAILBLENDMODE]->SetIntValue( 0 );
+		if( !params[DETAILBLENDFACTOR]->IsDefined() )
+			params[DETAILBLENDFACTOR]->SetFloatValue( 1.0f );
 
 		if( !params[FRESNELREFLECTION]->IsDefined() )
 			params[FRESNELREFLECTION]->SetFloatValue( 1.0f );
@@ -144,6 +156,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 	{
 		LoadTexture( BASETEXTURE );
 		LoadTexture( BASETEXTURE2 );
+		if ( params[DETAIL]->IsDefined() ) LoadTexture( DETAIL );
 		if ( params[MICROS]->IsDefined() )
 		{
 			LoadTexture( MICROS );
@@ -186,6 +199,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 	{
 		if( !params[BUMPMAP]->IsDefined() || !g_pConfig->bBumpmap )
 		{
+			const bool hasDetail = params[DETAIL]->IsDefined() && !g_pHardwareConfig->SupportsHDR();
 			SHADOW_STATE
 			{
 				SetInitialShadowState();
@@ -202,19 +216,20 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 					pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE4, true );
 				}
 
+				if ( hasDetail )
+					pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE5, true );
+
 				// Enable alpha output for HDR, shader will just output Zero for now
 				pShaderShadow->EnableAlphaWrites( true );
 
 				int fmt = VERTEX_POSITION;
 				pShaderShadow->VertexShaderVertexFormat( fmt, 2, 0, 0, 0 );
 
-				int pshIndex = 0;
-				if ( params[MICROS]->IsDefined() )
-				{
-					pshIndex |= ( 1 << 0 );
-				}
+				worldvertextransition_ps20_Index pixelIndex;
+				pixelIndex.SetMACROS( params[MICROS]->IsDefined() );
+				pixelIndex.SetDETAIL( hasDetail );
 				pShaderShadow->SetVertexShader( "WorldVertexTransition_vs20" );
-				pShaderShadow->SetPixelShader( "WorldVertexTransition_ps20", pshIndex );
+				pShaderShadow->SetPixelShader( "WorldVertexTransition_ps20", pixelIndex.GetIndex() );
 			}
 
 			DYNAMIC_STATE
@@ -243,6 +258,13 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				
 				// Texture 4 = lightmap alpha
 				pShaderAPI->BindLightmapAlpha( SHADER_TEXTURE_STAGE3 );
+
+				if ( hasDetail )
+				{
+					BindTexture( SHADER_TEXTURE_STAGE5, DETAIL );
+					SetVertexShaderTextureScaledTransform( 96, BASETEXTURETRANSFORM, DETAILSCALE );
+					SetPixelShaderConstant( 0, DETAILBLENDFACTOR );
+				}
 
 				// Texture 4 = micro texture
 				if ( params[MICROS]->IsDefined() )
@@ -293,6 +315,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		{
 			const bool hasSecondBump = params[BUMPMAP2]->IsDefined();
 			const bool hasEnvmap = params[ENVMAP]->IsDefined();
+			const bool hasDetail = params[DETAIL]->IsDefined();
 			SHADOW_STATE
 			{
 				SetInitialShadowState();
@@ -302,12 +325,14 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE3, true );
 				if ( hasSecondBump ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE4, true );
 				if ( hasEnvmap ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE5, true );
+				if ( hasDetail ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE6, true );
 				pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION | VERTEX_COLOR | VERTEX_NORMAL |
 					VERTEX_TANGENT_S | VERTEX_TANGENT_T, 3, 0, 0, 0 );
 				pShaderShadow->SetVertexShader( "WorldTransitionBump_vs20" );
 				worldtransitionbump_ps20_Index pixelIndex;
 				pixelIndex.SetBUMPMAP2( hasSecondBump );
 				pixelIndex.SetENVMAP( hasEnvmap );
+				pixelIndex.SetDETAIL( hasDetail );
 				pixelIndex.SetNORMALALPHA( hasEnvmap && IS_FLAG_SET(MATERIAL_VAR_NORMALMAPALPHAENVMAPMASK) );
 				pShaderShadow->SetPixelShader( "WorldTransitionBump_ps20", pixelIndex.GetIndex() );
 			}
@@ -326,6 +351,12 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 					SetPixelShaderConstant( 3, ENVMAPSATURATION );
 					float fresnel[4] = { params[FRESNELREFLECTION]->GetFloatValue(), 0, 0, 0 };
 					pShaderAPI->SetPixelShaderConstant( 4, fresnel );
+				}
+				if ( hasDetail )
+				{
+					BindTexture( SHADER_TEXTURE_STAGE6, DETAIL );
+					SetVertexShaderTextureScaledTransform( 98, BASETEXTURETRANSFORM, DETAILSCALE );
+					SetPixelShaderConstant( 5, DETAILBLENDFACTOR );
 				}
 				SetVertexShaderTextureTransform( 90, BASETEXTURETRANSFORM );
 				SetVertexShaderTextureTransform( 92, BASETEXTURETRANSFORM2 );

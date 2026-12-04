@@ -1,4 +1,5 @@
 //	STATIC: "MACROS"			"0..1"
+//	STATIC: "DETAIL"			"0..1"
 
 #include "common_ps_fxc.h"
 
@@ -9,6 +10,8 @@ sampler BaseSampler2: register( s1 );
 sampler LightmapSampler: register( s2 );
 sampler LightmapAlphaSampler: register( s3 );
 sampler MacrosSampler: register( s4 );
+sampler DetailSampler: register( s5 );
+const float4 cDetailBlendFactor : register( c0 );
 
 struct PS_INPUT
 {
@@ -16,6 +19,7 @@ struct PS_INPUT
 	float2 baseCoord2				: TEXCOORD1;
 	float2 lightmapCoord			: TEXCOORD2;
 	float2 macrosCoord				: TEXCOORD3;
+	float2 detailCoord				: TEXCOORD4;
 };
 
 float4 main( PS_INPUT i ) : COLOR
@@ -31,6 +35,9 @@ float4 main( PS_INPUT i ) : COLOR
 	float4 blendFactor = tex2D( LightmapAlphaSampler, i.lightmapCoord );
 
 	float4 color = 2.0f * lightmap * lerp( base2, base, blendFactor.a );
+#if DETAIL
+	color.rgb *= lerp( 1.0f, 2.0f * tex2D( DetailSampler, i.detailCoord ).rgb, cDetailBlendFactor.x );
+#endif
 	if( bMacros )
 	{
 		float4 macros = tex2D( MacrosSampler, i.macrosCoord );
