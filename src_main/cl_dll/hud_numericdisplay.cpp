@@ -103,12 +103,13 @@ void CHudNumericDisplay::PaintNumbers(HFont font, int xpos, int ypos, int value)
 //-----------------------------------------------------------------------------
 void CHudNumericDisplay::PaintBackground( void )
 {
-	int alpha = m_flAlphaOverride / 255;
-	Color bgColor = GetBgColor();
-	bgColor[3] *= alpha;
+	const float alpha = clamp( m_flAlphaOverride / 255.0f, 0.0f, 1.0f );
+	const Color originalColor = GetBgColor();
+	Color bgColor = originalColor;
+	bgColor[3] = (int)( bgColor[3] * alpha );
 	SetBgColor( bgColor );
-
 	BaseClass::PaintBackground();
+	SetBgColor( originalColor );
 }
 
 //-----------------------------------------------------------------------------
@@ -116,15 +117,14 @@ void CHudNumericDisplay::PaintBackground( void )
 //-----------------------------------------------------------------------------
 void CHudNumericDisplay::Paint()
 {
-	float alpha = m_flAlphaOverride / 255;
+	const float alpha = clamp( m_flAlphaOverride / 255.0f, 0.0f, 1.0f );
 	Color fgColor = GetFgColor();
-	fgColor[3] *= alpha;
-	SetFgColor( fgColor );
+	fgColor[3] = (int)( fgColor[3] * alpha );
 
 	if (m_bDisplayValue)
 	{
 		// draw our numbers
-		surface()->DrawSetTextColor(GetFgColor());
+		surface()->DrawSetTextColor(fgColor);
 		PaintNumbers(m_hNumberFont, digit_xpos, digit_ypos, m_iValue);
 
 		// draw the overbright blur
@@ -137,7 +137,7 @@ void CHudNumericDisplay::Paint()
 			else
 			{
 				// draw a percentage of the last one
-				Color col = GetFgColor();
+				Color col = fgColor;
 				col[3] *= fl;
 				surface()->DrawSetTextColor(col);
 				PaintNumbers(m_hNumberGlowFont, digit_xpos, digit_ypos, m_iValue);
