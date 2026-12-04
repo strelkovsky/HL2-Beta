@@ -93,20 +93,6 @@ static void DrawLightSprite( dworldlight_t *pLight, float angleAttenFactor )
 	VectorNormalize( right );
 	CrossProduct( lightToEye, right, up );
 	VectorNormalize( up );
-
-/*
-	up *= dist;
-	right *= dist;
-
-	up *= ( 1.0f / 5.0f );
-	right *= ( 1.0f / 5.0f );
-
-	up *= 1.0f / sqrt( pLight->constant_attn + dist * pLight->linear_attn + dist * dist * pLight->quadratic_attn );
-	right *= 1.0f / sqrt( pLight->constant_attn + dist * pLight->linear_attn + dist * dist * pLight->quadratic_attn );
-*/
-
-	//	float distFactor = 1.0f / ( pLight->constant_attn + dist * pLight->linear_attn + dist * dist * pLight->quadratic_attn );
-	//float distFactor = 1.0f;
 	
 	Vector color = pLight->intensity;
 	VectorNormalize( color );

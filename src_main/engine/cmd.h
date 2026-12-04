@@ -91,8 +91,4 @@ void	Cmd_ForwardToServer (bool bReliable = true);
 // If bReliable is true, it goes into cls.netchan.message.
 // If bReliable is false, it goes into cls.datagram.
 
-void	Cmd_Print (char *text);
-// used by command functions to send output to either the graphics console or
-// passed as a print message to the client
-
 #endif // CMD_H

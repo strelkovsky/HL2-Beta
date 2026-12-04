@@ -269,16 +269,6 @@ static void GenerateTexCoordsForPrimVerts( void )
 	int surfID, j, k, l;
 	for( surfID = 0; surfID < host_state.worldmodel->brush.numsurfaces; surfID++ )
 	{
-/*
-		if( pSurf->numPrims > 0 )
-		{
-			Con_Printf( "pSurf %d has %d prims (normal: %f %f %f dist: %f)\n", 
-				( int )i, ( int )pSurf->numPrims, 
-				pSurf->plane->normal[0], pSurf->plane->normal[1], pSurf->plane->normal[2], 
-				pSurf->plane->dist );
-			Con_Printf( "\tfirst primID: %d\n", ( int )pSurf->firstPrimID );
-		}
-*/
 		for( j = 0; j < MSurf_NumPrims( surfID ); j++ )
 		{
 			mprimitive_t *pPrim;
@@ -488,13 +478,11 @@ void BuildMSurfacePrimVerts( model_t *pWorld, mprimitive_t *prim, CMeshBuilder &
 		mprimvert_t &primVert = pWorld->brush.primverts[prim->firstVert + i];
 		builder.Position3fv( primVert.pos.Base() );
 		builder.Normal3fv( MSurf_Plane( surfID ).normal.Base() );
-//		builder.Normal3fv( normal.Base() );
 		builder.TexCoord2fv( 0, primVert.texCoord );
 		builder.TexCoord2fv( 1, primVert.lightCoord );
 		if ( MSurf_Flags( surfID ) & SURFDRAW_TANGENTSPACE )
 		{
 			Vector binormal, tangent;
-//			TangentSpaceComputeBasis( tangent, binormal, normal, tVect, negate );
 			TangentSpaceComputeBasis( tangent, binormal, MSurf_Plane( surfID ).normal, tVect, false );
 			builder.TangentS3fv( tangent.Base() );
 			builder.TangentT3fv( binormal.Base() );
