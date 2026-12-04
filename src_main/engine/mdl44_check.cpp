@@ -900,6 +900,31 @@ static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,
         Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
                                         source->ani.size(),*group,*seq,weights,cycle,targets);
 }
+// Accumulate IK dependencies in the same order as the sequence pose and its autolayers.
+static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float cycle,float weight,
+    const float *pose,unsigned int poseCount,std::vector<Mdl44IK::Target> &targets,unsigned int depth)
+{
+    if (depth>16 || sequence<0 || static_cast<size_t>(sequence)>=cached->virtualModel.Sequences().size()) return false;
+    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
+    const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
+    const Mdl44Sequence::Sequence &seq=group.sequences.sequences[entry.index];
+    std::vector<Mdl44IK::Target> rules;
+    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,rules) ||
+        !Mdl44IK::AccumulateLayerTargets(rules,weight,targets)) return false;
+    for(size_t i=0;i<seq.layers.size();++i)
+    {
+        const Mdl44Sequence::Layer &layer=seq.layers[i];
+        if (!layer.validTiming) continue;
+        float childCycle,childWeight;
+        if (!Mdl44IK::AutomaticLayer(layer,cycle,weight,childCycle,childWeight)) return false;
+        if (childWeight<=0) continue;
+        if (layer.sequence<0 || static_cast<size_t>(layer.sequence)>=group.masterSequence.size()) return false;
+        size_t child=group.masterSequence[layer.sequence];
+        if (child>=cached->virtualModel.Sequences().size() ||
+            !Mdl44CollectIKWithLayers(cached,static_cast<int>(child),childCycle,childWeight,pose,poseCount,targets,depth+1)) return false;
+    }
+    return true;
+}
 int Mdl44ModelInfo::GroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
                                    Studio44GroundIKTarget *out,unsigned int capacity) const
 {
@@ -910,15 +935,12 @@ int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,flo
 {
     Mdl44CachedModel *cached=FindCached44(model);
     if (!cached || (capacity && !out) || !cached->ikValid || layerCount>8 || (layerCount && !layers)) return -1;
-    std::vector<Mdl44IK::Target> rules,targets;
-    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,rules) ||
-        !Mdl44IK::AccumulateLayerTargets(rules,1.0f,targets)) return -1;
+    std::vector<Mdl44IK::Target> targets;
+    if (!Mdl44CollectIKWithLayers(cached,sequence,cycle,1.0f,pose,poseCount,targets,0)) return -1;
     for (unsigned int i=0;i<layerCount;++i)
     {
         if (layers[i].weight<=0) continue;
-        rules.clear();
-        if (!Mdl44CollectSequenceIKTargets(cached,layers[i].sequence,layers[i].cycle,pose,poseCount,rules) ||
-            !Mdl44IK::AccumulateLayerTargets(rules,layers[i].weight,targets)) return -1;
+        if (!Mdl44CollectIKWithLayers(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,pose,poseCount,targets,0)) return -1;
     }
     int count=0;
     for(size_t i=0;i<targets.size();++i)

@@ -36,5 +36,11 @@ int main()
     assert(!latch.Update(10,0x100000063LL,NULL,contact,true,out));
     assert(std::memcmp(&before,&out,sizeof(out))==0);
     latch.Reset(); assert(!latch.IsActive());
+    Mdl44IK::ContactRelease release;
+    assert(release.Update(1.0f,false)==0);
+    assert(release.Update(1.1f,true)>0);
+    assert(release.Update(1.2f,true)>0.5f);
+    assert(release.Update(1.5f,false)<1.0f);
+    assert(release.Update(1.8f,false)==0);
     std::puts("MDL 44 IK contact: world, moving owner, rotation and reset passed");
 }

@@ -27,6 +27,28 @@ namespace Mdl44IK
         return result;
     }
 
+    // Error-triggered release envelope used by SE2007 AutoIKRelease.
+    class ContactRelease
+    {
+    public:
+        ContactRelease() { Reset(); }
+        void Reset() { m_errorTime=-1000; m_lastTime=-1000; m_ramp=0; }
+        float Update(float time,bool error)
+        {
+            if (!std::isfinite(time)) { Reset(); return 0; }
+            if (time<m_lastTime) Reset();
+            if (error) m_errorTime=time;
+            float dt=time-m_errorTime;
+            if (m_lastTime<0 || time-m_lastTime>1) m_lastTime=time;
+            float step=(time-m_lastTime)*4; m_lastTime=time;
+            if (dt<0.25f) m_ramp=(std::min)(1.0f,m_ramp+step);
+            else m_ramp=(std::max)(0.0f,m_ramp-step);
+            return m_ramp*m_ramp*(3-2*m_ramp);
+        }
+    private:
+        float m_errorTime,m_lastTime,m_ramp;
+    };
+
     // The owner transform must identify the hit entity, not its model. When
     // owner is negative, the contact belongs to the world and ownerToWorld is
     // ignored. A failed trace, missing owner or skipped frame must call Reset.

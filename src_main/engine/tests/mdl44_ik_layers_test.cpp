@@ -22,5 +22,12 @@ int main() {
     rules.clear(); rules.push_back(Rule(Mdl44IK::Ground,1,1,9));
     assert(Mdl44IK::AccumulateLayerTargets(rules,1,out));
     assert(out.size()==1 && out[0].error.position[0]==9);
+    Mdl44Sequence::Layer layer={}; layer.validTiming=true; layer.start=0.1f; layer.peak=0.3f; layer.tail=0.7f; layer.end=0.9f;
+    float cycle=0,weight=0;
+    assert(Mdl44IK::AutomaticLayer(layer,0.2f,0.8f,cycle,weight));
+    assert(std::fabs(cycle-0.125f)<0.0001f && std::fabs(weight-0.4f)<0.0001f);
+    assert(Mdl44IK::AutomaticLayer(layer,0.95f,1,cycle,weight) && weight==0);
+    layer.flags=0x40; assert(Mdl44IK::AutomaticLayer(layer,0.2f,0.8f,cycle,weight));
+    assert(std::fabs(weight-0.4f)<0.0001f);
     std::puts("MDL 44 layered IK: blending, release and override passed");
 }
