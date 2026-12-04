@@ -905,6 +905,17 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 	KeyValues* pCurrentFallback = &keyValues;
 	KeyValues* pFallbackSection = 0;
 
+	// Retail WVT materials can put their DX9-only normal maps and cubemap
+	// in the legacy LightmappedGeneric_DX9 fallback section. Apply it while
+	// selecting the native WVT shader, before its fallback decision. If it
+	// falls back, the loop below selects that fallback's own section instead.
+	if ( !g_config.bEditMode && HardwareConfig()->GetDXSupportLevel() >= 90 &&
+		 keyValues.GetName() && !stricmp( keyValues.GetName(), "WorldVertexTransition" ) )
+	{
+		pFallbackSection = keyValues.FindKey( "WorldVertexTransition_DX9" );
+		if ( !pFallbackSection ) pFallbackSection = keyValues.FindKey( "LightmappedGeneric_DX9" );
+	}
+
 	// I'm not quite sure how this can happen, but we'll see... 
 	char const* pShaderName = pCurrentFallback->GetName();
 	if (!pShaderName)

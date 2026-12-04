@@ -1,4 +1,6 @@
 // STATIC: "BUMPMAP2" "0..1"
+// STATIC: "ENVMAP" "0..1"
+// STATIC: "NORMALALPHA" "0..1"
 #include "common_ps_fxc.h"
 
 sampler BaseSampler : register(s0);
@@ -6,26 +8,34 @@ sampler BaseSampler2 : register(s1);
 sampler LightmapSampler : register(s2);
 sampler BumpSampler : register(s3);
 sampler BumpSampler2 : register(s4);
+samplerCUBE EnvmapSampler : register(s5);
 const float4 cOverbright : register(c0);
+const float4 cEnvmapTint : register(c1);
+const float4 cEnvmapContrast : register(c2);
+const float4 cEnvmapSaturation : register(c3);
+const float4 cFresnel : register(c4);
 
 struct PS_INPUT
 {
-    float2 base : TEXCOORD0;
-    float2 base2 : TEXCOORD1;
+    float4 base : TEXCOORD0;
+    float4 bump : TEXCOORD1;
     float3 lightmap : TEXCOORD2;
-    float2 bump : TEXCOORD3;
-    float2 bump2 : TEXCOORD4;
+    float3 eye : TEXCOORD3;
+    float3 tangentS : TEXCOORD4;
+    float3 tangentT : TEXCOORD5;
+    float3 surfaceNormal : TEXCOORD6;
     float4 color : COLOR0;
 };
 
 float4 main(PS_INPUT i) : COLOR
 {
     float blend = saturate(i.color.a);
-    float3 albedo = lerp(tex2D(BaseSampler, i.base).rgb,
-                         tex2D(BaseSampler2, i.base2).rgb, blend);
-    float3 normal = 2.0f * tex2D(BumpSampler, i.bump).xyz - 1.0f;
+    float3 albedo = lerp(tex2D(BaseSampler, i.base.xy).rgb,
+                         tex2D(BaseSampler2, i.base.zw).rgb, blend);
+    float4 normalSample = tex2D(BumpSampler, i.bump.xy);
+    float3 normal = 2.0f * normalSample.xyz - 1.0f;
 #if BUMPMAP2
-    float3 normal2 = 2.0f * tex2D(BumpSampler2, i.bump2).xyz - 1.0f;
+    float3 normal2 = 2.0f * tex2D(BumpSampler2, i.bump.zw).xyz - 1.0f;
     normal = lerp(normal, normal2, blend);
 #endif
     float3 weights = saturate(float3(dot(normal, bumpBasis[0]),
@@ -38,5 +48,19 @@ float4 main(PS_INPUT i) : COLOR
     // lightmapped shaders use these unsquared weights; SE2007's normalized
     // squared weights expect its newer lighting and gamma pipeline.
     float3 lighting = weights.x * light1 + weights.y * light2 + weights.z * light3;
-    return float4(albedo * lighting * cOverbright.rgb, 1.0f);
+    float3 result = albedo * lighting * cOverbright.rgb;
+#if ENVMAP
+    float3 worldNormal = normalize(normal.x * i.tangentS + normal.y * i.tangentT + normal.z * i.surfaceNormal);
+    float3 eye = normalize(i.eye);
+    float3 reflection = texCUBE(EnvmapSampler, reflect(-eye, worldNormal)).rgb * cEnvmapTint.rgb;
+#if NORMALALPHA
+    reflection *= normalSample.a;
+#endif
+    reflection = lerp(reflection, reflection * reflection, cEnvmapContrast.x);
+    float grey = dot(reflection, float3(0.299f, 0.587f, 0.114f));
+    reflection = lerp(grey, reflection, cEnvmapSaturation.x);
+    float fresnel = pow(saturate(1.0f - dot(worldNormal, eye)), 5.0f);
+    result += reflection * (cFresnel.x + (1.0f - cFresnel.x) * fresnel);
+#endif
+    return float4(result, 1.0f);
 }

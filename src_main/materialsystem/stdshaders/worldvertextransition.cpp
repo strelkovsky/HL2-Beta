@@ -8,6 +8,7 @@
 
 #include "BaseVSShader.h"
 #include "convar.h"
+#include "WorldTransitionBump_ps20.inc"
 
 
 #ifdef _DEBUG
@@ -57,9 +58,10 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 			if ( params[BUMPMAP]->IsDefined() && g_pConfig->bBumpmap &&
 				 (params[BUMPMAP2]->IsDefined() || (params[BUMPBASETEXTURE2WITHBUMPMAP]->IsDefined() &&
 				  params[BUMPBASETEXTURE2WITHBUMPMAP]->GetIntValue() != 0)) &&
-				 params[BASETEXTURE2]->IsDefined() && !params[ENVMAP]->IsDefined() &&
-				 !params[ENVMAPMASK]->IsDefined() && !params[DETAIL]->IsDefined() &&
-				 !params[MICROS]->IsDefined() ) return 0;
+				 params[BASETEXTURE2]->IsDefined() && !params[ENVMAPMASK]->IsDefined() &&
+				 !params[DETAIL]->IsDefined() && !params[MICROS]->IsDefined() &&
+				 !IS_FLAG_SET(MATERIAL_VAR_BASEALPHAENVMAPMASK) &&
+				 !IS_FLAG_SET(MATERIAL_VAR_SELFILLUM) && !IS_FLAG_SET(MATERIAL_VAR_ENVMAPSPHERE) ) return 0;
 			return "WorldVertexTransition_DX8";
 		}
 		if( params[BUMPMAP]->IsDefined() && g_pConfig->bBumpmap )
@@ -290,6 +292,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		else
 		{
 			const bool hasSecondBump = params[BUMPMAP2]->IsDefined();
+			const bool hasEnvmap = params[ENVMAP]->IsDefined();
 			SHADOW_STATE
 			{
 				SetInitialShadowState();
@@ -298,9 +301,15 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE2, true );
 				pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE3, true );
 				if ( hasSecondBump ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE4, true );
-				pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION | VERTEX_COLOR, 3, 0, 0, 0 );
+				if ( hasEnvmap ) pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE5, true );
+				pShaderShadow->VertexShaderVertexFormat( VERTEX_POSITION | VERTEX_COLOR | VERTEX_NORMAL |
+					VERTEX_TANGENT_S | VERTEX_TANGENT_T, 3, 0, 0, 0 );
 				pShaderShadow->SetVertexShader( "WorldTransitionBump_vs20" );
-				pShaderShadow->SetPixelShader( "WorldTransitionBump_ps20", hasSecondBump ? 1 : 0 );
+				worldtransitionbump_ps20_Index pixelIndex;
+				pixelIndex.SetBUMPMAP2( hasSecondBump );
+				pixelIndex.SetENVMAP( hasEnvmap );
+				pixelIndex.SetNORMALALPHA( hasEnvmap && IS_FLAG_SET(MATERIAL_VAR_NORMALMAPALPHAENVMAPMASK) );
+				pShaderShadow->SetPixelShader( "WorldTransitionBump_ps20", pixelIndex.GetIndex() );
 			}
 			DYNAMIC_STATE
 			{
@@ -309,6 +318,15 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				pShaderAPI->BindLightmap( SHADER_TEXTURE_STAGE2 );
 				BindTexture( SHADER_TEXTURE_STAGE3, BUMPMAP, BUMPFRAME );
 				if ( hasSecondBump ) BindTexture( SHADER_TEXTURE_STAGE4, BUMPMAP2, BUMPFRAME2 );
+				if ( hasEnvmap )
+				{
+					BindTexture( SHADER_TEXTURE_STAGE5, ENVMAP, ENVMAPFRAME );
+					SetEnvMapTintPixelShaderDynamicState( 1, ENVMAPTINT, -1 );
+					SetPixelShaderConstant( 2, ENVMAPCONTRAST );
+					SetPixelShaderConstant( 3, ENVMAPSATURATION );
+					float fresnel[4] = { params[FRESNELREFLECTION]->GetFloatValue(), 0, 0, 0 };
+					pShaderAPI->SetPixelShaderConstant( 4, fresnel );
+				}
 				SetVertexShaderTextureTransform( 90, BASETEXTURETRANSFORM );
 				SetVertexShaderTextureTransform( 92, BASETEXTURETRANSFORM2 );
 				SetVertexShaderTextureTransform( 94, BUMPTRANSFORM );
