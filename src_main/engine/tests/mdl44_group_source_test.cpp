@@ -17,16 +17,28 @@ int main(int argc,char **argv)
     assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),group.skeleton));
     assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),group.animations));
     assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));
+    assert(Mdl44IK::Parse(bytes.data(),bytes.size(),group.ikChains));
+    assert(Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),group.poseDescriptions));
     assert(Mdl44Sequence::MapBones(group.skeleton,group.skeleton,group.masterBone));
+    group.masterIKChain.resize(group.ikChains.size());
+    for(size_t i=0;i<group.ikChains.size();++i) group.masterIKChain[i]=static_cast<int>(i);
     const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,argv[3]);
     if(!seq) { std::fprintf(stderr,"missing sequence %s\n",argv[3]); return 3; }
     const size_t sequence=seq-&group.sequences.sequences[0];
     std::vector<float> local(32,0.0f);
-    Mdl44GroupSource borrowed; borrowed.rootData=bytes.data(); borrowed.rootSize=bytes.size(); borrowed.ani=ani;
+    std::shared_ptr<StudioModelBuffer> buffer(new StudioModelBuffer);
+    assert(buffer->Assign(bytes.data(),bytes.size()));
+    Mdl44GroupSource borrowed; borrowed.root=buffer; borrowed.ani=ani;
     Mdl44GroupSource owned; owned.mdl=bytes; owned.ani=ani;
-    const Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
-    assert(root.mdl==bytes.data() && root.mdlSize==bytes.size() && borrowed.mdl.empty());
+    Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
+    root.masterSkeleton=included.masterSkeleton=&group.skeleton;
+    root.masterIKChains=included.masterIKChains=&group.ikChains;
+    root.masterIKChainMap=included.masterIKChainMap=&group.masterIKChain;
+    assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size() && borrowed.mdl.empty());
     assert(included.mdl==owned.mdl.data() && included.mdlSize==bytes.size());
+    std::weak_ptr<StudioModelBuffer> lifetime=buffer;
+    buffer.reset();
+    assert(!lifetime.expired() && borrowed.Data()==root.mdl);
     std::vector<Mdl44Animation::LocalPose> bind(group.skeleton.bones.size());
     for(size_t i=0;i<bind.size();++i)
     {
@@ -41,6 +53,8 @@ int main(int argc,char **argv)
         for(int j=0;j<3;++j) assert(std::fabs(a[i].position[j]-b[i].position[j])<0.00001f);
         for(int j=0;j<4;++j) assert(std::fabs(a[i].rotation[j]-b[i].rotation[j])<0.00001f);
     }
+    borrowed.root.reset();
+    assert(lifetime.expired());
     std::printf("%s: both source storage modes sampled %u bones\n",argv[3],unsigned(a.size()));
     return 0;
 }

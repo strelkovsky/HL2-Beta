@@ -73,7 +73,8 @@ static bool ReadModelFile44( const std::string &name, std::vector<unsigned char>
 // Build a virtual model in the same depth-first include order as SE2007.
 // Used for native metadata caching and the standalone diagnostic.
 static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &model, std::vector<std::string> &stack,
-                               const unsigned char *rootBytes = NULL, size_t rootSize = 0)
+                               const unsigned char *rootBytes = NULL, size_t rootSize = 0,
+                               std::vector<Mdl44GroupSource> *sources = NULL)
 {
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
     for(size_t i=0;i<stack.size();++i)
@@ -93,9 +94,17 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
+    if (sources)
+    {
+        // Keep the bytes used to construct the virtual group. The root is
+        // pinned by nativeModel; included groups own their original bytes.
+        Mdl44GroupSource source;
+        if (!rootBytes) source.mdl.swap(bytes);
+        sources->push_back(std::move(source));
+    }
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
-        if(!LoadVirtualGroup44(sequences.includes[i].name,model,stack)) { stack.pop_back(); return false; }
+        if(!LoadVirtualGroup44(sequences.includes[i].name,model,stack,NULL,0,sources)) { stack.pop_back(); return false; }
     stack.pop_back();
     return true;
 }
@@ -142,17 +151,11 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     cached->nativeModel.reset(new StudioModelBuffer);
     std::vector<std::string> stack;
     if(!cached->nativeModel->Assign(bytes,size) ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size())) return;
+       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return;
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
-    cached->sources.resize(cached->virtualModel.Groups().size());
-    // The root sequence source borrows the cache-owned MDL; included groups
-    // retain their own lazily loaded buffers.
-    if (!cached->sources.empty())
-    {
-        cached->sources[0].rootData=cached->nativeModel->Data();
-        cached->sources[0].rootSize=cached->nativeModel->Size();
-    }
+    Assert(cached->sources.size() == cached->virtualModel.Groups().size());
+    if (!cached->sources.empty()) cached->sources[0].root=cached->nativeModel;
     Mdl44CachedModel *attached = cached.get();
     s_Mdl44Models.emplace(model, std::move(cached));
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",attached->originalName.c_str(),
@@ -860,7 +863,7 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
         source.attempted=true;
         const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[index];
         Studio44::studiohdr_t header;
-        if((source.Data() || ReadModelFile44(group.name,source.mdl)) && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
+        if(source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
            static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
         {
             source.valid=true;
