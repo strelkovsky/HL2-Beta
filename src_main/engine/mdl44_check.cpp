@@ -14,6 +14,7 @@
 #include "mdl44_ik.h"
 #include "mdl44_ik_rules.h"
 #include "mdl44_ik_mapping.h"
+#include "mdl44_ik_solver.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -982,6 +983,37 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     return Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose);
+}
+
+CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset target without changing the model." )
+{
+    if (Cmd_Argc()!=6 && Cmd_Argc()!=8) { Msg("Usage: mdl44_ik_solve_check model chain dx dy dz [sequence cycle]\n"); return; }
+    char *end=NULL; const long index=strtol(Cmd_Argv(2),&end,10);
+    if (!end || *end || end==Cmd_Argv(2) || index<0) { Msg("Invalid chain index\n"); return; }
+    for(size_t i=0;i<s_Mdl44Models.size();++i)
+    {
+        Mdl44CachedModel *cached=s_Mdl44Models[i];
+        if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
+        if (!cached->ikValid || static_cast<size_t>(index)>=cached->ikChains.size()) { Msg("IK chain not found\n"); return; }
+        const Mdl44IK::Chain &chain=cached->ikChains[index];
+        if (chain.links.size()!=3) { Msg("IK chain does not have three links\n"); return; }
+        const int sequence=Cmd_Argc()==8 ? s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(6)) : 0;
+        const float cycle=Cmd_Argc()==8 ? static_cast<float>(atof(Cmd_Argv(7))) : 0.0f;
+        if (sequence<0 || !std::isfinite(cycle)) { Msg("Invalid sequence or cycle\n"); return; }
+        std::vector<Mdl44Animation::LocalPose> pose;
+        const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
+        std::vector<Mdl44Binding::Matrix> skin,bones;
+        if (!Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
+            !Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&bones)) { Msg("Cannot build model pose\n"); return; }
+        Mdl44IK::Point target=Mdl44IK::Column(bones[chain.links[2].bone],3);
+        target.x+=static_cast<float>(atof(Cmd_Argv(3))); target.y+=static_cast<float>(atof(Cmd_Argv(4))); target.z+=static_cast<float>(atof(Cmd_Argv(5)));
+        if (!Mdl44IK::SolveTwoBone(chain.links[0].bone,chain.links[1].bone,chain.links[2].bone,target,bones))
+        { Msg("IK solve unavailable for %s\n",chain.name.c_str()); return; }
+        const Mdl44IK::Point result=Mdl44IK::Column(bones[chain.links[2].bone],3);
+        Msg("IK %s solved endpoint %.3f %.3f %.3f (target %.3f %.3f %.3f)\n",chain.name.c_str(),result.x,result.y,result.z,target.x,target.y,target.z);
+        return;
+    }
+    Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
 }
 
 bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const
