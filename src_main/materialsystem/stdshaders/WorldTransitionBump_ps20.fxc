@@ -2,7 +2,10 @@
 // STATIC: "ENVMAP" "0..1"
 // STATIC: "NORMALALPHA" "0..1"
 // STATIC: "DETAIL" "0..1"
+// STATIC: "DETAILMODE" "0..9"
+// SKIP: !$DETAIL && $DETAILMODE != 0
 #include "common_ps_fxc.h"
+#include "WVTDetailCombine.fxc.h"
 
 sampler BaseSampler : register(s0);
 sampler BaseSampler2 : register(s1);
@@ -34,11 +37,12 @@ struct PS_INPUT
 float4 main(PS_INPUT i) : COLOR
 {
     float blend = saturate(i.color.a);
-    float3 albedo = lerp(tex2D(BaseSampler, i.base.xy).rgb,
-                         tex2D(BaseSampler2, i.base.zw).rgb, blend);
-    #if DETAIL
-    albedo *= lerp(1.0f, 2.0f * tex2D(DetailSampler, i.detail).rgb, cDetailBlendFactor.x);
-    #endif
+    float4 albedo = lerp(tex2D(BaseSampler, i.base.xy),
+                         tex2D(BaseSampler2, i.base.zw), blend);
+#if DETAIL
+    float4 detail = tex2D(DetailSampler, i.detail);
+    albedo = CombineWVTDetail(albedo, detail, cDetailBlendFactor.x);
+#endif
     float4 normalSample = tex2D(BumpSampler, i.bump.xy);
     float3 normal = 2.0f * normalSample.xyz - 1.0f;
 #if BUMPMAP2
@@ -55,7 +59,10 @@ float4 main(PS_INPUT i) : COLOR
     // lightmapped shaders use these unsquared weights; SE2007's normalized
     // squared weights expect its newer lighting and gamma pipeline.
     float3 lighting = weights.x * light1 + weights.y * light2 + weights.z * light3;
-    float3 result = albedo * lighting * cOverbright.rgb;
+    float3 result = albedo.rgb * lighting * cOverbright.rgb;
+#if DETAIL
+    result = CombineWVTDetailPostLighting(result, detail, cDetailBlendFactor);
+#endif
 #if ENVMAP
     float3 worldNormal = normalize(normal.x * i.tangentS + normal.y * i.tangentT + normal.z * i.surfaceNormal);
     float3 eye = normalize(i.eye);

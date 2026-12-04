@@ -1,7 +1,13 @@
 //	STATIC: "MACROS"			"0..1"
 //	STATIC: "DETAIL"			"0..1"
+// STATIC: "DETAILMODE" "0..9"
+// STATIC: "ENVMAP" "0..1"
+// STATIC: "MASKMODE" "0..2"
+// SKIP: (!$ENVMAP && $MASKMODE != 0) || ($ENVMAP && $MACROS)
+// SKIP: !$DETAIL && $DETAILMODE != 0
 
 #include "common_ps_fxc.h"
+#include "WVTDetailCombine.fxc.h"
 
 // CENTROID: TEXCOORD2
 
@@ -11,7 +17,13 @@ sampler LightmapSampler: register( s2 );
 sampler LightmapAlphaSampler: register( s3 );
 sampler MacrosSampler: register( s4 );
 sampler DetailSampler: register( s5 );
+samplerCUBE EnvmapSampler: register( s6 );
+sampler EnvmapMaskSampler: register( s7 );
 const float4 cDetailBlendFactor : register( c0 );
+const float4 cEnvmapTint : register(c1);
+const float4 cEnvmapContrast : register(c2);
+const float4 cEnvmapSaturation : register(c3);
+const float4 cFresnel : register(c4);
 
 struct PS_INPUT
 {
@@ -20,6 +32,11 @@ struct PS_INPUT
 	float2 lightmapCoord			: TEXCOORD2;
 	float2 macrosCoord				: TEXCOORD3;
 	float2 detailCoord				: TEXCOORD4;
+#if ENVMAP
+	float3 eye : TEXCOORD5;
+	float3 normal : TEXCOORD6;
+	float2 mask : TEXCOORD7;
+#endif
 };
 
 float4 main( PS_INPUT i ) : COLOR
@@ -27,16 +44,24 @@ float4 main( PS_INPUT i ) : COLOR
 	bool bMacros = MACROS ? true : false;
 
 	float4 base = tex2D( BaseSampler, i.baseCoord );
-	base.a = AvgColor( base.rgb );
+
 	float4 base2 = tex2D( BaseSampler2, i.baseCoord2 );
-	base2.a = AvgColor( base2.rgb );
+
 
 	float4 lightmap = tex2D( LightmapSampler, i.lightmapCoord );
 	float4 blendFactor = tex2D( LightmapAlphaSampler, i.lightmapCoord );
 
-	float4 color = 2.0f * lightmap * lerp( base2, base, blendFactor.a );
+	float4 albedo = lerp( base2, base, blendFactor.a );
+#if ENVMAP && MASKMODE == 2
+	float envMaskAlpha = 1.0f - albedo.a;
+#endif
 #if DETAIL
-	color.rgb *= lerp( 1.0f, 2.0f * tex2D( DetailSampler, i.detailCoord ).rgb, cDetailBlendFactor.x );
+	float4 detail = tex2D( DetailSampler, i.detailCoord );
+	albedo = CombineWVTDetail( albedo, detail, cDetailBlendFactor.x );
+#endif
+	float4 color = 2.0f * lightmap * albedo;
+#if DETAIL
+	color.rgb = CombineWVTDetailPostLighting( color.rgb, detail, cDetailBlendFactor );
 #endif
 	if( bMacros )
 	{
@@ -46,6 +71,23 @@ float4 main( PS_INPUT i ) : COLOR
 		color.rgb *= 2.0f * lerp( macros.a, macros.b, blendFactor.a );
 	}
 
+#if ENVMAP
+	float3 normal = normalize(i.normal);
+	float3 eye = normalize(i.eye);
+	float3 reflection = texCUBE(EnvmapSampler, reflect(-eye, normal)).rgb * cEnvmapTint.rgb;
+#if MASKMODE == 1
+	reflection *= tex2D(EnvmapMaskSampler, i.mask).rgb;
+#elif MASKMODE == 2
+	reflection *= envMaskAlpha;
+#endif
+	reflection = lerp(reflection, reflection * reflection, cEnvmapContrast.x);
+	float grey = dot(reflection, float3(0.299f, 0.587f, 0.114f));
+	reflection = lerp(grey, reflection, cEnvmapSaturation.x);
+	float fresnel = pow(saturate(1.0f - dot(normal, eye)), 5.0f);
+	color.rgb += reflection * (cFresnel.x + (1.0f - cFresnel.x) * fresnel);
+#endif
+	// Preserve the legacy lightmap alpha output; detail blending changes RGB only.
+	color.a = 2.0f * lightmap.a * lerp(AvgColor(base2.rgb), AvgColor(base.rgb), blendFactor.a);
 	return color;
 }
 
