@@ -309,6 +309,14 @@ public:
 		return true;
 	}
 
+	// Server ragdolls change pose through physics even when their model has
+	// only a single animation frame. Keep their shadow texture up to date.
+	virtual ShadowType_t ShadowCastType()
+	{
+		ShadowType_t type = BaseClass::ShadowCastType();
+		return type == SHADOWS_RENDER_TO_TEXTURE ? SHADOWS_RENDER_TO_TEXTURE_DYNAMIC : type;
+	}
+
 	virtual bool HasStudio44PhysicsBones() const { return m_elementCount > 0; }
 	virtual bool GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count )
 	{
