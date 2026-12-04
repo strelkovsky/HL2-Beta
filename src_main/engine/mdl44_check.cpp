@@ -16,6 +16,7 @@
 #include "mdl44_ik_mapping.h"
 #include "mdl44_ik_solver.h"
 #include "mdl44_ik_targets.h"
+#include "mdl44_ik_layers.h"
 #include "mdl44_ik_ground.h"
 #include "enginetrace.h"
 #include "gametrace.h"
@@ -384,12 +385,15 @@ public:
         return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
     }
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
+    virtual int LayeredGroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
+        const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const;
     virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
                                 Studio44GroundIKTarget *out, unsigned int capacity) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V040Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V040);
 static InterfaceReg s_V039Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V039);
 static InterfaceReg s_V038Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V038);
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
@@ -899,10 +903,23 @@ static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,
 int Mdl44ModelInfo::GroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
                                    Studio44GroundIKTarget *out,unsigned int capacity) const
 {
+    return LayeredGroundIKTargets(model,sequence,cycle,pose,poseCount,NULL,0,out,capacity);
+}
+int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
+    const Studio44Layer *layers,unsigned int layerCount,Studio44GroundIKTarget *out,unsigned int capacity) const
+{
     Mdl44CachedModel *cached=FindCached44(model);
-    if (!cached || (capacity && !out) || !cached->ikValid) return -1;
-    std::vector<Mdl44IK::Target> targets;
-    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,targets)) return -1;
+    if (!cached || (capacity && !out) || !cached->ikValid || layerCount>8 || (layerCount && !layers)) return -1;
+    std::vector<Mdl44IK::Target> rules,targets;
+    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,rules) ||
+        !Mdl44IK::AccumulateLayerTargets(rules,1.0f,targets)) return -1;
+    for (unsigned int i=0;i<layerCount;++i)
+    {
+        if (layers[i].weight<=0) continue;
+        rules.clear();
+        if (!Mdl44CollectSequenceIKTargets(cached,layers[i].sequence,layers[i].cycle,pose,poseCount,rules) ||
+            !Mdl44IK::AccumulateLayerTargets(rules,layers[i].weight,targets)) return -1;
+    }
     int count=0;
     for(size_t i=0;i<targets.size();++i)
     {

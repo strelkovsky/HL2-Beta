@@ -9,13 +9,15 @@
 struct Mdl44IKClientState
 {
     Mdl44IK::ContactLatch contacts[16];
-    int sequence;
-    Mdl44IKClientState() : sequence(-1) {}
-    void SetSequence(int value)
+    int chains[16][3];
+    Mdl44IKClientState() { for (int i=0;i<16;++i) for (int j=0;j<3;++j) chains[i][j]=-1; }
+    void SetChain(int slot,const int bones[3])
     {
-        if (sequence==value) return;
-        for (int i=0;i<16;++i) contacts[i].Reset();
-        sequence=value;
+        if (chains[slot][0]!=bones[0] || chains[slot][1]!=bones[1] || chains[slot][2]!=bones[2])
+        {
+            contacts[slot].Reset();
+            for (int i=0;i<3;++i) chains[slot][i]=bones[i];
+        }
     }
 };
 
@@ -43,6 +45,7 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         const Studio44GroundIKTarget &input=targets[i];
         if (input.slot<0 || input.slot>=16 || input.bones[0]<0 || input.bones[1]<0 || input.bones[2]<0 ||
             input.bones[0]>=boneCount || input.bones[1]>=boneCount || input.bones[2]>=boneCount || input.weight<=0) continue;
+        state.SetChain(input.slot,input.bones);
         Mdl44IK::Target target={}; target.type=Mdl44IK::Ground; target.height=input.height; target.radius=input.radius; target.floor=input.floor;
         std::memcpy(target.error.position,input.errorPosition,sizeof(input.errorPosition));
         std::memcpy(target.error.rotation,input.errorRotation,sizeof(input.errorRotation));

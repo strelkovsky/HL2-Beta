@@ -12,7 +12,8 @@ struct Studio44GroundIKTarget
     float weight, latched, height, radius, floor;
     float errorPosition[3], errorRotation[4];
 };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo040"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo041"
+#define MDL44_MODEL_INFO_V040 "Mdl44ModelInfo040"
 #define MDL44_MODEL_INFO_V039 "Mdl44ModelInfo039"
 #define MDL44_MODEL_INFO_V038 "Mdl44ModelInfo038"
 #define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo037"
@@ -100,5 +101,7 @@ public:
     // Returns the number of active ground targets, or -1 on invalid data.
     virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
                                 Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
+    virtual int LayeredGroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
+        const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
 };
 #endif

@@ -1114,16 +1114,13 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
 		for ( unsigned int i=0; i<boneCount; ++i ) ConcatTransforms( parentTransform, localBones[i], m_CachedBones[i] );
 		// Do not apply ground IK to historical poses used for ragdoll velocity.
-		bool hasOverlay=false;
-		for ( int i=0; i<layerCount; ++i ) if ( layers[i].weight>0.001f ) hasOverlay=true;
-		if ( r_mdl44_ground_ik.GetBool() && !hasOverlay && dynamic_cast<C_AI_BaseNPC *>(this) && fabs(currentTime-gpGlobals->curtime)<0.0001f )
+		if ( r_mdl44_ground_ik.GetBool() && dynamic_cast<C_AI_BaseNPC *>(this) && fabs(currentTime-gpGlobals->curtime)<0.0001f )
 		{
 			Studio44GroundIKTarget targets[16];
-			const int n=g_pClientMdl44ModelInfo->GroundIKTargets(GetModel(),m_nSequence,m_flCycle,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),targets,ARRAYSIZE(targets));
+			const int n=g_pClientMdl44ModelInfo->LayeredGroundIKTargets(GetModel(),m_nSequence,m_flCycle,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),layers,layerCount,targets,ARRAYSIZE(targets));
 			if (n>0 && n<=ARRAYSIZE(targets))
 			{
 				if (!m_pMdl44IKState) m_pMdl44IKState=new Mdl44IKClientState;
-				m_pMdl44IKState->SetSequence(m_nSequence);
 				Mdl44ApplyGroundIK(this,g_pClientMdl44ModelInfo,*m_pMdl44IKState,targets,n,m_CachedBones.Base(),header.numbones);
 			}
 		}
