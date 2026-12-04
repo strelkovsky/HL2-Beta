@@ -2428,6 +2428,7 @@
     <ClInclude Include=".\AI_Network.h" />
     <ClCompile Include=".\AI_NetworkManager.cpp" />
     <ClInclude Include=".\AI_NetworkManager.h" />
+    <ClInclude Include=".\ain_text.h" />
     <ClCompile Include=".\AI_Node.cpp" />
     <ClInclude Include=".\AI_Node.h" />
     <ClInclude Include=".\AI_NPCState.h" />

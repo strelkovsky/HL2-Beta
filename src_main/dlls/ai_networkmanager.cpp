@@ -19,6 +19,7 @@
 #include "ai_dynamiclink.h"
 #include "ai_initutils.h"
 #include "ai_moveprobe.h"
+#include "ain_text.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -434,7 +435,7 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 	strcat( szNrpFilename, STRING( gpGlobals->mapname ) );
 	strcat( szNrpFilename, ".ain" );
 
-	FileHandle_t fh = filesystem->Open ( szNrpFilename, "r" );
+	FileHandle_t fh = filesystem->Open ( szNrpFilename, "rb" );
 
 	// -----------------------------
 	// Make sure the file opened ok
@@ -445,117 +446,55 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 		return;
 	}
  
-	// Create a text buffer for unserialization
-	int fileSize = filesystem->Size( fh );
-	CUtlBuffer buf( 0, fileSize, true );
-	
-	// Read the file in one gulp
-	filesystem->Read( buf.Base(), fileSize, fh );
-	filesystem->Close( fh );
-
-	// ---------------------------
-	// Check the version number
-	// ---------------------------
-	char temps[255];
-	int version;
-	buf.Scanf("%s",&temps);
-	buf.Scanf("%i\n",&version);
-	if (version!=AINET_VERSION_NUMBER)
+	// Validate the complete graph before changing the active network. Retail
+	// v27 and the beta v25 share the nine-column text layout.
+	const int fileSize = filesystem->Size( fh );
+	if ( fileSize <= 0 || fileSize > 32 * 1024 * 1024 )
 	{
+		filesystem->Close( fh );
+		Warning( "Invalid AI graph size: %s\n", szNrpFilename );
 		return;
 	}
-
-	// ----------------------------------------
-	// Get the network size and allocate space
-	// ----------------------------------------
-	int numNodes;
-	buf.Scanf("%s",&temps);
-	buf.Scanf("%d\n", &numNodes);
-
-	// ------------------------------------------------------------------------
-	// If in wc_edit mode allocate extra space for nodes that might be created
-	// ------------------------------------------------------------------------
-	if ( engine->IsInEditMode() )
+	std::vector<char> bytes( fileSize );
+	const int readSize = filesystem->Read( &bytes[0], fileSize, fh );
+	filesystem->Close( fh );
+	AINText::Graph graph;
+	if ( readSize != fileSize || !AINText::Parse( &bytes[0], bytes.size(), graph ) )
 	{
-		numNodes = max( numNodes, 1024 );
+		Warning( "Invalid or unsupported AI graph: %s; rebuilding\n", szNrpFilename );
+		return;
 	}
-
-	m_pNetwork->m_pAInode = new CAI_Node*[numNodes];
-
-	// -------------------------------
-	// Load all the nodes to the file
-	// -------------------------------
-	int node;
-	for ( node = 0; node < numNodes; node++)
+	if ( m_pNetwork->NumNodes() != 0 || NUM_HULLS != AINText::HullCount || MAX_NODES != AINText::MaxNodes )
 	{
-		Vector origin;
-		float yaw;
-		buf.Scanf("%f,%f,%f", &origin.x, &origin.y, &origin.z );
-		buf.Scanf("%f", &yaw );
-
-		CAI_Node *new_node = m_pNetwork->AddNode( origin, yaw );
-
-		for (int hull =0;hull<NUM_HULLS;hull++)
-		{
-			buf.Scanf("%f", &new_node->m_flVOffset[hull]);
-		}
-
-		buf.Scanf("%d",&new_node->m_eNodeType);
-		buf.Scanf("%d",&new_node->m_eNodeInfo);
-
-		buf.Scanf("%d",&new_node->m_zone);
-		Assert( new_node->GetZone() != AI_NODE_ZONE_UNKNOWN );
-
-		int numLinks;
-		buf.Scanf("%d",&numLinks);
-
-		// ------------------------------------------------------------------------
-		// If in wc_edit mode allocate extra space for nodes that might be created
-		// ------------------------------------------------------------------------
-		if ( engine->IsInEditMode() )
-		{
-			numLinks = AI_MAX_NODE_LINKS;
-		}
-
-		//Assert ( numLinks >= 1 );
-		// NOTE:  Don't need to manually allocate these since m_Link is CUtlVector autogrowable now
-		//new_node->AllocateLinkSpace( max( numLinks, 1 ) );
+		Warning( "Cannot load AI graph into an incompatible network: %s\n", szNrpFilename );
+		return;
 	}
-
-	// -------------------------------
-	// Load all the links to the fild
-	// -------------------------------
-	int totalNumLinks;
-	buf.Scanf("%s",&temps);
-	buf.Scanf("%d",&totalNumLinks);
-
-	for (int link = 0; link < totalNumLinks; link++)
+	for ( size_t i = 0; i < graph.nodes.size(); ++i )
 	{
-		CAI_Link *new_link = new CAI_Link;
-
-		buf.Scanf("%d", &new_link->m_iSrcID);
-
-		buf.Scanf("%d", &new_link->m_iDestID);
-
-		for (int hull =0;hull<NUM_HULLS;hull++)
-		{
-			buf.Scanf("%d", &new_link->m_iAcceptedMoveTypes[hull]);
-		}
-		// Now add link to source and destination nodes
-		m_pNetwork->GetNode(new_link->m_iSrcID)->AddLink(new_link);
-		m_pNetwork->GetNode(new_link->m_iDestID)->AddLink(new_link);
+		const AINText::Node &source = graph.nodes[i];
+		CAI_Node *node = m_pNetwork->AddNode( Vector(source.origin[0],source.origin[1],source.origin[2]), source.yaw );
+		for ( int hull = 0; hull < NUM_HULLS; ++hull )
+			node->m_flVOffset[hull] = (graph.version == 27 && hull == HULL_WIDE_TALL) ? 0.0f : source.offset[hull];
+		node->m_eNodeType = static_cast<NodeType_e>( source.type ); node->m_eNodeInfo = source.info; node->m_zone = source.zone;
 	}
-
-	// -------------------------------
-	// Load WC lookup table
-	// -------------------------------
+	for ( size_t i = 0; i < graph.links.size(); ++i )
+	{
+		const AINText::Link &source = graph.links[i];
+		CAI_Link *link = new CAI_Link;
+		link->m_iSrcID = source.source; link->m_iDestID = source.destination;
+		for ( int hull = 0; hull < NUM_HULLS; ++hull )
+			link->m_iAcceptedMoveTypes[hull] = (graph.version == 27 && hull == HULL_WIDE_TALL) ? 0 : source.move[hull];
+		m_pNetwork->GetNode(link->m_iSrcID)->AddLink(link);
+		m_pNetwork->GetNode(link->m_iDestID)->AddLink(link);
+	}
 	delete [] GetEditOps()->m_pNodeIndexTable;
-	GetEditOps()->m_pNodeIndexTable	= new int[max( m_pNetwork->m_iNumNodes, 1 )];
-
-	for (node = 0; node < m_pNetwork->m_iNumNodes; node++)
-	{
-		buf.Scanf("%d",&GetEditOps()->m_pNodeIndexTable[node]);
-	}
+	GetEditOps()->m_pNodeIndexTable = new int[max( m_pNetwork->m_iNumNodes, 1 )];
+	for ( size_t i = 0; i < graph.editorIds.size(); ++i )
+		GetEditOps()->m_pNodeIndexTable[i] = graph.editorIds[i];
+	Msg( "Loaded AI graph %s (version %d, %u nodes, %u links)\n", szNrpFilename, graph.version,
+		static_cast<unsigned int>(graph.nodes.size()), static_cast<unsigned int>(graph.links.size()) );
+	if ( graph.version == 27 )
+		DevMsg( 1, "AIN 27 medium hull is not compatible with beta wide-tall hull; those links are disabled.\n" );
 
 	gm_fNetworksLoaded = true;
 }
