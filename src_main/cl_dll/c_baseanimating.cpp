@@ -839,13 +839,14 @@ bool C_BaseAnimating::GetAttachment( int number, matrix3x4_t& matrix )
 	studiohdr_t *hdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
-		matrix3x4_t local;
-		Studio44Layer layers[8];
-		const int layerCount = GetStudio44Layers( layers, ARRAYSIZE( layers ) );
-		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
-		if ( !g_pClientMdl44ModelInfo->AttachmentTransform( GetModel(), number - 1, gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), layers, layerCount, controllers, ARRAYSIZE(controllers), &local[0][0] ) )
+		matrix3x4_t local, bones[MAXSTUDIOBONES];
+		int bone=-1;
+		if ( !g_pClientMdl44ModelInfo->AttachmentBone( GetModel(), number - 1, bone ) ||
+			bone<0 || bone>=MAXSTUDIOBONES ||
+			!g_pClientMdl44ModelInfo->AttachmentLocalTransform( GetModel(), number - 1, &local[0][0] ) ||
+			!SetupBones( bones, MAXSTUDIOBONES, BONE_USED_BY_ATTACHMENT, gpGlobals->curtime ) )
 			return false;
-		ConcatTransforms( EntityToWorldTransform(), local, matrix );
+		ConcatTransforms( bones[bone], local, matrix );
 		Studio44::AlignAttachmentToWorld( g_pClientMdl44ModelInfo->AttachmentFlags( GetModel(), number - 1 ), &matrix[0][0] );
 		FormatViewModelAttachment( number - 1, matrix );
 		return true;
@@ -1458,7 +1459,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			Studio44RenderPass pass=STUDIO44_DRAW_ALL;
 			if (flags & STUDIO_TWOPASS) pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO44_DRAW_TRANSLUCENT : STUDIO44_DRAW_OPAQUE;
 			if ( flags & STUDIO_SHADOW_RENDER ) pass = STUDIO44_DRAW_SHADOW;
-			if ( HasStudio44PhysicsBones() )
+			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 			{
 				Studio44::studiohdr_t header; matrix3x4_t worldBones[MAXSTUDIOBONES];
 				if ( !g_pClientMdl44ModelInfo || !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||

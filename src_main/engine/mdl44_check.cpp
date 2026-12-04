@@ -383,10 +383,12 @@ public:
         if (!matrix3x4 || !cached || cached->virtualModel.Groups().empty()) return false;
         return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
     }
+    virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V038Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V038);
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
 static InterfaceReg s_LegacyMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_LEGACY_VERSION);
 static InterfaceReg s_OldestMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_OLDEST_VERSION);
@@ -951,6 +953,12 @@ static bool Mdl44VirtualAttachment(Mdl44CachedModel *cached, int index,
 {
     return cached && index>=0 && cached->virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone);
 }
+bool Mdl44ModelInfo::AttachmentBone(const model_t *model, int attachment, int &bone) const
+{
+    const Mdl44Virtual::Attachment *record; int rootBone;
+    if (!Mdl44VirtualAttachment(FindCached44(model),attachment,record,rootBone)) return false;
+    bone=rootBone; return true;
+}
 int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
 {
     const Mdl44Virtual::Attachment *record; int bone;
@@ -1005,20 +1013,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
         std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
     }
-    // Match the same base idle currently used by the native G-Man renderer.
-    const Mdl44Virtual::Group &root=cached->virtualModel.Groups()[0];
-    if (!_stricmp(cached->originalName.c_str(),"models/gman_high.mdl")) {
-        const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(root.sequences,"idle_subtle");
-        if (seq && seq->animations.size()==1 && seq->animations[0]<root.animations.clips.size()) {
-            const Mdl44Animation::Descriptor &clip=root.animations.clips[seq->animations[0]];
-            Mdl44Animation::Data data; std::vector<Mdl44Animation::LocalPose> sampled;
-            const int frame=std::isfinite(time) && time>0 ? static_cast<int>(std::fmod(double(time)*clip.fps,clip.frames)) : 0;
-            if (Mdl44Animation::Resolve(src->Data(),src->Size(),src->ani.empty()?NULL:src->ani.data(),src->ani.size(),root.animations,clip,data) &&
-                Mdl44Animation::SamplePose(data,clip,skeleton,frame,sampled)) pose.swap(sampled);
-        }
-    }
-    if (_stricmp(cached->originalName.c_str(),"models/gman_high.mdl"))
-        Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
+    Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
     if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     return Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose);
