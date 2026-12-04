@@ -35,6 +35,7 @@ class C_BaseClientShader
 
 class IRagdoll;
 class CIKContext;
+struct Mdl44IKClientState;
 class CIKState;
 class ConVar;
 class C_RopeKeyframe;
@@ -325,6 +326,7 @@ public:
 	CUtlVector< AnimationLayer_t >	m_animationQueue;
 
 	CIKContext						*m_pIk;
+	Mdl44IKClientState *m_pMdl44IKState;
 
 	// Clientside animation
 	bool							m_bClientSideAnimation;

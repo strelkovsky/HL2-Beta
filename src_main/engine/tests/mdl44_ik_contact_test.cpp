@@ -29,8 +29,11 @@ int main()
     assert(Near(out.m[0][3],30));
     assert(latch.Update(8,99,&platform,contact,true,out)); // different owner resets
     assert(Near(out.m[0][3],25));
+    // A replacement entity can reuse an index with a different serial number.
+    assert(latch.Update(9,0x100000063LL,&platform,other,true,out));
+    assert(Near(out.m[0][3],30));
     const Mdl44Binding::Matrix before=out;
-    assert(!latch.Update(9,99,NULL,contact,true,out));
+    assert(!latch.Update(10,0x100000063LL,NULL,contact,true,out));
     assert(std::memcmp(&before,&out,sizeof(out))==0);
     latch.Reset(); assert(!latch.IsActive());
     std::puts("MDL 44 IK contact: world, moving owner, rotation and reset passed");

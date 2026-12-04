@@ -2478,6 +2478,7 @@
     <ClInclude Include="..\public\vgui_controls\Button.h" />
     <ClInclude Include=".\c_AI_BaseNPC.h" />
     <ClInclude Include=".\c_baseanimating.h" />
+    <ClInclude Include=".\mdl44_ik_client.h" />
     <ClInclude Include=".\studio_hitbox_data.h" />
     <ClInclude Include=".\c_baseanimatingoverlay.h" />
     <ClInclude Include=".\c_basecombatcharacter.h" />

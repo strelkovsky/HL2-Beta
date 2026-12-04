@@ -37,7 +37,7 @@ namespace Mdl44IK
         void Reset() { m_active=false; m_owner=-1; m_frame=-1; }
         bool IsActive() const { return m_active; }
 
-        bool Update(int frame,int owner,const Mdl44Binding::Matrix *ownerToWorld,
+        bool Update(int frame,int64_t owner,const Mdl44Binding::Matrix *ownerToWorld,
                     const Mdl44Binding::Matrix &contact,bool latch,Mdl44Binding::Matrix &out)
         {
             if (frame<0 || !ValidRigidContactMatrix(contact) ||
@@ -55,7 +55,8 @@ namespace Mdl44IK
         }
     private:
         bool m_active;
-        int m_owner,m_frame;
+        int64_t m_owner;
+        int m_frame;
         Mdl44Binding::Matrix m_local;
     };
 }

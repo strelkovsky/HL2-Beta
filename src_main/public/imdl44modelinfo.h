@@ -6,7 +6,14 @@
 #include "imdl44entitypreview.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo039"
+struct Studio44GroundIKTarget
+{
+    int bones[3], slot;
+    float weight, latched, height, radius, floor;
+    float errorPosition[3], errorRotation[4];
+};
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo040"
+#define MDL44_MODEL_INFO_V039 "Mdl44ModelInfo039"
 #define MDL44_MODEL_INFO_V038 "Mdl44ModelInfo038"
 #define MDL44_MODEL_INFO_PREVIOUS_VERSION "Mdl44ModelInfo037"
 #define MDL44_MODEL_INFO_LEGACY_VERSION "Mdl44ModelInfo036"
@@ -90,5 +97,8 @@ public:
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const = 0;
     // Root-skeleton bone used by an attachment in the merged virtual model.
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const = 0;
+    // Returns the number of active ground targets, or -1 on invalid data.
+    virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
+                                Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
 };
 #endif

@@ -6,6 +6,7 @@
 //=============================================================================
 #include "cbase.h"
 #include "c_baseanimating.h"
+#include "mdl44_ik_client.h"
 #include "c_Sprite.h"
 #include "model_types.h"
 #include "bone_setup.h"
@@ -47,6 +48,7 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 
 static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
+static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
 
 static const char *Mdl44FallbackOriginalName( C_BaseAnimating *entity )
@@ -165,6 +167,7 @@ C_BaseAnimating::C_BaseAnimating()
 	m_nEventSequence = -1;
 
 	m_pIk = NULL;
+	m_pMdl44IKState = NULL;
 
 	// Assume false.  Derived classes might fill in a receive table entry
 	// and in that case this would show up as true
@@ -183,6 +186,7 @@ C_BaseAnimating::~C_BaseAnimating()
 	delete m_pRagdollInfo;
 	Assert(!m_pRagdoll);
 	delete m_pIk;
+	delete m_pMdl44IKState;
 }
 
 
@@ -251,6 +255,7 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 
 bool C_BaseAnimating::OnNewModel()
 {
+	delete m_pMdl44IKState; m_pMdl44IKState=NULL;
 	if ( !GetModel() )
 		return false;
 	
@@ -1108,6 +1113,20 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 		if ( m_CachedBones.Count()!=header.numbones ) m_CachedBones.SetSize( header.numbones );
 		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
 		for ( unsigned int i=0; i<boneCount; ++i ) ConcatTransforms( parentTransform, localBones[i], m_CachedBones[i] );
+		// Do not apply ground IK to historical poses used for ragdoll velocity.
+		bool hasOverlay=false;
+		for ( int i=0; i<layerCount; ++i ) if ( layers[i].weight>0.001f ) hasOverlay=true;
+		if ( r_mdl44_ground_ik.GetBool() && !hasOverlay && dynamic_cast<C_AI_BaseNPC *>(this) && fabs(currentTime-gpGlobals->curtime)<0.0001f )
+		{
+			Studio44GroundIKTarget targets[16];
+			const int n=g_pClientMdl44ModelInfo->GroundIKTargets(GetModel(),m_nSequence,m_flCycle,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),targets,ARRAYSIZE(targets));
+			if (n>0 && n<=ARRAYSIZE(targets))
+			{
+				if (!m_pMdl44IKState) m_pMdl44IKState=new Mdl44IKClientState;
+				m_pMdl44IKState->SetSequence(m_nSequence);
+				Mdl44ApplyGroundIK(this,g_pClientMdl44ModelInfo,*m_pMdl44IKState,targets,n,m_CachedBones.Base(),header.numbones);
+			}
+		}
 		if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
 		m_iMostRecentModelBoneCounter=g_iModelBoneCounter;
 		m_CachedBoneFlags=BONE_USED_BY_ANYTHING;

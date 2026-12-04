@@ -384,10 +384,13 @@ public:
         return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
     }
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
+    virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
+                                Studio44GroundIKTarget *out, unsigned int capacity) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V039Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V039);
 static InterfaceReg s_V038Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V038);
 static InterfaceReg s_PreviousMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_PREVIOUS_VERSION);
 static InterfaceReg s_LegacyMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_LEGACY_VERSION);
@@ -892,6 +895,34 @@ static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,
     return Mdl44Blend::Calculate(grid,local.empty()?NULL:local.data(),local.size(),weights) &&
         Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
                                         source->ani.size(),*group,*seq,weights,cycle,targets);
+}
+int Mdl44ModelInfo::GroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
+                                   Studio44GroundIKTarget *out,unsigned int capacity) const
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || (capacity && !out) || !cached->ikValid) return -1;
+    std::vector<Mdl44IK::Target> targets;
+    if (!Mdl44CollectSequenceIKTargets(cached,sequence,cycle,pose,poseCount,targets)) return -1;
+    int count=0;
+    for(size_t i=0;i<targets.size();++i)
+    {
+        const Mdl44IK::Target &target=targets[i];
+        if (target.type!=Mdl44IK::Ground || target.weight<=0 || target.slot<0 ||
+            target.chain<0 || static_cast<size_t>(target.chain)>=cached->ikChains.size()) continue;
+        const Mdl44IK::Chain &chain=cached->ikChains[target.chain];
+        if (chain.links.size()!=3) continue;
+        if (static_cast<unsigned int>(count)<capacity)
+        {
+            Studio44GroundIKTarget &dst=out[count];
+            for(int j=0;j<3;++j) dst.bones[j]=chain.links[j].bone;
+            dst.slot=target.slot; dst.weight=target.weight; dst.latched=target.latched;
+            dst.height=target.height; dst.radius=target.radius; dst.floor=target.floor;
+            std::memcpy(dst.errorPosition,target.error.position,sizeof(dst.errorPosition));
+            std::memcpy(dst.errorRotation,target.error.rotation,sizeof(dst.errorRotation));
+        }
+        ++count;
+    }
+    return count;
 }
 static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int parameter)
 {
