@@ -227,18 +227,11 @@ void RagdollApplyAnimationAsVelocity( ragdoll_t &ragdoll, matrix3x4_t *pPrevBone
 		int boneIndex = ragdoll.boneIndex[i];
 		CalcBoneDerivatives( velocity, angVel, pPrevBones[boneIndex], pCurrentBones[boneIndex], dt );
 		
-		Vector localVelocity;
+		// VPhysics expects linear velocity in world space and angular velocity
+		// in the local space of the simulated object, as in SE2007.
 		AngularImpulse localAngVelocity;
-
-		// move these derivatives into the local bone space of the "current" bone
-		VectorIRotate( velocity, pCurrentBones[boneIndex], localVelocity );
-		VectorIRotate( angVel, pCurrentBones[boneIndex], localAngVelocity );
-
-		// move those bone-local coords back to world space using the ragdoll transform
-		ragdoll.list[i].pObject->LocalToWorldVector( velocity, localVelocity );
-		ragdoll.list[i].pObject->LocalToWorldVector( angVel, localAngVelocity );
-
-		ragdoll.list[i].pObject->AddVelocity( &velocity, &angVel );
+		ragdoll.list[i].pObject->WorldToLocalVector( localAngVelocity, angVel );
+		ragdoll.list[i].pObject->AddVelocity( &velocity, &localAngVelocity );
 	}
 }
 
@@ -253,7 +246,6 @@ void RagdollApplyAnimationAsVelocity( ragdoll_t &ragdoll, matrix3x4_t pBoneToWor
 		MatrixAngles( inverse, q, pos );
 
 		Vector velocity;
-		AngularImpulse angVel;
 		float flSpin;
 
 		Vector localVelocity;
@@ -263,11 +255,9 @@ void RagdollApplyAnimationAsVelocity( ragdoll_t &ragdoll, matrix3x4_t pBoneToWor
 		localAngVelocity *= flSpin;
 		localVelocity = pos;
 
-		// move those bone-local coords back to world space using the ragdoll transform
+		// Convert linear velocity to world space; angular velocity stays local.
 		ragdoll.list[i].pObject->LocalToWorldVector( velocity, localVelocity );
-		ragdoll.list[i].pObject->LocalToWorldVector( angVel, localAngVelocity );
-
-		ragdoll.list[i].pObject->AddVelocity( &velocity, &angVel );
+		ragdoll.list[i].pObject->AddVelocity( &velocity, &localAngVelocity );
 	}
 }
 
