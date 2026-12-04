@@ -11,6 +11,7 @@
 #include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
+#include "mdl44_ik.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "interface.h"
@@ -99,6 +100,8 @@ struct Mdl44CachedModel
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
     bool flexValid;
+    std::vector<Mdl44IK::Chain> ikChains;
+    bool ikValid;
     std::vector<Mdl44GroupSource> sources;
 };
 static std::vector<Mdl44CachedModel *> s_Mdl44Models;
@@ -131,12 +134,13 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
 {
     Mdl44ModelCacheDetach(model);
     if(!model || !name || !*name || !bytes || !size) return;
-    Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false;
+    Mdl44CachedModel *cached=new Mdl44CachedModel; cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
     cached->nativeModel.reset(new StudioModelBuffer);
     std::vector<std::string> stack;
     if(!cached->nativeModel->Assign(bytes,size) ||
        !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size())) { delete cached; return; }
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
+    cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
     cached->sources.resize(cached->virtualModel.Groups().size());
     // The root sequence source borrows the cache-owned MDL; included groups
     // retain their own lazily loaded buffers.
@@ -388,6 +392,13 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
         Studio44::studiohdr_t header;
         if (!s_Mdl44ModelInfo.GetStudioHeader(c->identity,header)) return;
         Msg("MDL 44 cache: %s: header version %d, %d sequences\n",c->originalName.c_str(),header.version,s_Mdl44ModelInfo.SequenceCount(c->identity));
+        if (c->ikValid)
+        {
+            Msg("  IK chains: %u\n", static_cast<unsigned>(c->ikChains.size()));
+            for (size_t j=0; j<c->ikChains.size(); ++j)
+                Msg("    %s: %u links\n", c->ikChains[j].name.c_str(), static_cast<unsigned>(c->ikChains[j].links.size()));
+        }
+        else Msg("  IK chains: invalid data\n");
         if(Cmd_Argc()==3)
         {
             int seq=s_Mdl44ModelInfo.FindSequence(c->identity,Cmd_Argv(2));
