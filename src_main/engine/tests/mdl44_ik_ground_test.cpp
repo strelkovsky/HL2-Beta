@@ -15,6 +15,12 @@ int main()
     assert(Mdl44IK::BuildGroundProbe(Matrix(0,0,0),Matrix(1,2,5),target,probe));
     assert(probe.start.x==1 && probe.start.y==2 && probe.start.z==20);
     assert(probe.end.z==-20 && probe.radius==2);
+    // Render interpolation changes the offset's reference frame, not the
+    // physics position to which the trace is anchored.
+    Mdl44IK::GroundProbe shifted; const Mdl44IK::Point absolute={4,5,6};
+    assert(Mdl44IK::BuildGroundProbe(Matrix(1,2,3),Matrix(2,4,8),target,shifted,&absolute));
+    assert(shifted.start.x==5 && shifted.start.y==7 && shifted.start.z==26);
+    assert(shifted.end.x==5 && shifted.end.y==7 && shifted.end.z==-14);
     Mdl44Binding::Matrix result={};
     assert(Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,1},true,result));
     assert(std::fabs(result.m[2][3]-2)<0.0001f);

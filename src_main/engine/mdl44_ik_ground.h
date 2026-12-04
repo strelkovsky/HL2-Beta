@@ -16,7 +16,7 @@ namespace Mdl44IK
     // The caller must trace this hull, excluding the subject and characters.
     // No collision queries or persistent contact state are hidden here.
     inline bool BuildGroundProbe(const Mdl44Binding::Matrix &root,const Mdl44Binding::Matrix &foot,
-                                 const Target &target,GroundProbe &out)
+                                 const Target &target,GroundProbe &out,const Point *absoluteOrigin=NULL)
     {
         if (target.type!=Ground || !std::isfinite(target.height) || target.height<=0 ||
             !std::isfinite(target.floor) || !std::isfinite(target.radius) || target.radius<0) return false;
@@ -34,7 +34,9 @@ namespace Mdl44IK
         }
         GroundProbe probe={}; probe.error=error; probe.root=root; probe.footpad=Mdl44Binding::Multiply(foot,inverse);
         probe.up=Column(root,2); if (!Normalize(probe.up)) return false;
-        const Point origin=Column(root,3), delta=Sub(Column(probe.footpad,3),origin);
+        const Point renderOrigin=Column(root,3), delta=Sub(Column(probe.footpad,3),renderOrigin);
+        const Point origin=absoluteOrigin ? *absoluteOrigin : renderOrigin;
+        if (!std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(origin.z)) return false;
         const Point ground=Add(origin,Add(Sub(delta,Scale(probe.up,Dot(delta,probe.up))),Scale(probe.up,target.floor)));
         probe.start=Add(ground,Scale(probe.up,target.height));
         probe.end=Sub(ground,Scale(probe.up,target.height));

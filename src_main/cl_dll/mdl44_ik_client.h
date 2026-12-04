@@ -60,7 +60,11 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         std::memcpy(target.error.rotation,input.errorRotation,sizeof(input.errorRotation));
         Mdl44Binding::Matrix foot; std::memcpy(foot.m,&bones[input.bones[2]][0][0],sizeof(foot.m));
         Mdl44IK::GroundProbe probe;
-        if (!Mdl44IK::BuildGroundProbe(root,foot,target,probe)) { state.contacts[input.slot].Reset(); continue; }
+        // Measure the foot offset in render space, then anchor the trace at
+        // the entity's absolute origin, as in SE2007 CalculateIKLocks.
+        const Vector absOrigin=entity->GetAbsOrigin();
+        const Mdl44IK::Point groundOrigin={absOrigin.x,absOrigin.y,absOrigin.z};
+        if (!Mdl44IK::BuildGroundProbe(root,foot,target,probe,&groundOrigin)) { state.contacts[input.slot].Reset(); continue; }
         const Vector start(probe.start.x,probe.start.y,probe.start.z),end(probe.end.x,probe.end.y,probe.end.z);
         CMdl44IKTraceFilter filter(entity,entity->GetCollisionGroup()); trace_t trace;
         // SetupBones can run while client spatial lists are suppressed during view setup.
@@ -71,8 +75,11 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         partition->SuppressLists(suppressed, true);
         if (trace.startsolid || trace.fraction>=1.0f) { state.contacts[input.slot].Reset(); continue; }
         const bool world=trace.DidHitWorld();
-        C_BaseEntity *owner=world ? NULL : trace.m_pEnt;
-        if (!world && (!owner || owner->GetMoveType()!=MOVETYPE_PUSH)) { state.contacts[input.slot].Reset(); continue; }
+        C_BaseEntity *hitEntity=world ? NULL : trace.m_pEnt;
+        if (!world && !hitEntity) { state.contacts[input.slot].Reset(); continue; }
+        // Static non-world solids are valid ground too; only a push mover
+        // supplies a local reference frame for a persistent contact.
+        C_BaseEntity *owner=hitEntity && hitEntity->GetMoveType()==MOVETYPE_PUSH ? hitEntity : NULL;
         Mdl44IK::Point hit={trace.endpos.x,trace.endpos.y,trace.endpos.z},normal={trace.plane.normal.x,trace.plane.normal.y,trace.plane.normal.z};
         Mdl44Binding::Matrix goal;
         if (!Mdl44IK::GroundFootTarget(probe,hit,normal,world,goal)) { state.contacts[input.slot].Reset(); continue; }
