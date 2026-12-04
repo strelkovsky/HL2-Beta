@@ -644,15 +644,6 @@ void CRender::OrthoExtractFrustumPlanes( Frustum frustumPlanes )
 	// Copy out to the planes that the engine renderer uses.
 	for(int i=0; i < FRUSTUM_NUMPLANES; i++)
 	{
-		/*
-		if (fabs(frustumPlanes[i].m_Normal.x) - 1.0f > -1e-3)
-			frustum[i].type = PLANE_X;
-		else if (fabs(frustumPlanes[i].m_Normal.y) - 1.0f > -1e-3)
-			frustum[i].type = PLANE_Y;
-		else if (fabs(frustumPlanes[i].m_Normal.z) - 1.0f > -1e-3)
-			frustum[i].type = PLANE_Z;
-		else
-		*/
 		g_Frustum.SetPlane( i, PLANE_ANYZ, frustumPlanes[i].m_Normal, frustumPlanes[i].m_Dist );
 	}
 }
@@ -735,25 +726,7 @@ void CRender::SetProjectionMatrix( float fov, float zNear, float zFar, bool forc
 	else
 	{
 		screenaspect = ( float )m_view.width / ( float )m_view.height;
-#if 0
-		if( screenaspect == ( 4.0f / 3.0f ) )
-		{
-			// This is a square pixel, so leave it alone.
-		} 
-		else if( screenaspect == ( 5.0f / 4.0f ) )
-		{
-			// Doh! Non-square pixel
-			screenaspect = ( 4.0f / 3.0f );
-		}
-		else if( screenaspect == ( 16.0f / 9.0f ) )
-		{
-			// This is a square pixel, so leave it alone.
-		}
-		else
-		{
-			Assert( 0 );
-		}
-#endif
+
 		// garymcthack!!!  This is bogus. . . need to find a way to figure out the physical
 		// aspect ratio of the screen pixel.
 		switch( r_anamorphic.GetInt() )
@@ -864,8 +837,6 @@ void DrawLightmapPage( int lightmapPageID )
 	int lightmapPageWidth, lightmapPageHeight;
 
 	IMesh* pMesh = materialSystemInterface->GetDynamicMesh( true, NULL, NULL, g_materialDebugLightmap );
-//	materialSystemInterface->Bind( g_materialWireframe );
-//	IMesh* pMesh = materialSystemInterface->GetDynamicMesh( g_materialWireframe );
 
 	materialSystemInterface->GetLightmapPageSize( lightmapPageID, &lightmapPageWidth, &lightmapPageHeight );
 	materialSystemInterface->BindLightmapPage( lightmapPageID );

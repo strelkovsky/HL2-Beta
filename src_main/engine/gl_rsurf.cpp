@@ -460,48 +460,6 @@ void Shader_DrawSurfaceDynamic( int surfID )
 
 
 //-----------------------------------------------------------------------------
-// Purpose: This draws a single surface using its static mesh
-//-----------------------------------------------------------------------------
-
-/*
-// NOTE: Since a static vb/dynamic ib IMesh doesn't buffer, we shouldn't use this
-// since it causes a lock and drawindexedprimitive per surface! (gary)
-void Shader_DrawSurfaceStatic( int surfID )
-{
-	VPROF( "Shader_DrawSurfaceStatic" );
-	if ( 
-#ifdef USE_CONVARS
-		mat_forcedynamic.GetInt() || 
-#endif
-		(MSurf_Flags( surfID ) & SURFDRAW_WATERSURFACE) )
-	{
-		Shader_DrawSurfaceDynamic( surfID );
-		return;
-	}
-
-	IMesh *pMesh = materialSystemInterface->GetDynamicMesh( true, 
-		g_pWorldStatic[MSurf_MaterialSortID( surfID )].m_pMesh );
-	CMeshBuilder meshBuilder;
-	meshBuilder.Begin( pMesh, MATERIAL_TRIANGLES, 0, (MSurf_VertCount( surfID )-2)*3 );
-
-	unsigned short startVert = MSurf_VertBufferIndex( surfID );
-	Assert(startVert!=0xFFFF);
-	for ( int v = 0; v < MSurf_VertCount( surfID )-2; v++ )
-	{
-		meshBuilder.Index( startVert );
-		meshBuilder.AdvanceIndex();
-		meshBuilder.Index( startVert + v + 1 );
-		meshBuilder.AdvanceIndex();
-		meshBuilder.Index( startVert + v + 2 );
-		meshBuilder.AdvanceIndex();
-	}
-	meshBuilder.End();
-	pMesh->Draw();
-}
-*/
-
-
-//-----------------------------------------------------------------------------
 // Sets the lightmapping state
 //-----------------------------------------------------------------------------
 static inline void Shader_SetChainLightmapState( int surfID )
@@ -1262,30 +1220,6 @@ void Shader_WorldBegin( void )
 }
 
 
-//-----------------------------------------------------------------------------
-// Set up render state for a particular sort group
-//-----------------------------------------------------------------------------
-
-/*
-static void	Shader_SetSortGroupRenderState( int group )
-{
-	FogState_t* pFogState = (group == MAT_SORT_GROUP_NORMAL) ? &s_WorldFog : &s_FogVolume;
-
-	if( pFogState->m_FogEnabled )
-	{
-		materialSystemInterface->FogMode( pFogState->m_FogMode );
-		materialSystemInterface->FogColor3fv( pFogState->m_FogColor );
-		materialSystemInterface->FogStart( pFogState->m_FogStart );
-		materialSystemInterface->FogEnd( pFogState->m_FogEnd );
-	}
-	else
-	{
-		materialSystemInterface->FogMode( MATERIAL_FOG_NONE );
-	}
-}
-*/
-
-
 static const int s_pDrawWorldListsToSortGroup[MAX_MAT_SORT_GROUPS] = 
 {
 	MAT_SORT_GROUP_STRICTLY_ABOVEWATER,
@@ -1498,8 +1432,6 @@ static void Shader_WorldEnd( unsigned long flags )
 		int nSortGroup = s_pDrawWorldListsToSortGroup[i];
 
 		// Set up render state for a particular sort group
-
-//		Shader_SetSortGroupRenderState( nSortGroup );
 
 		// Draws opaque non-displacement surfaces
 		Shader_DrawChains( nSortGroup );
@@ -2661,10 +2593,6 @@ void Shader_BrushSurface( int surfID, model_t *model, IClientEntity *baseentity 
 		DecalSurfaceAdd( surfID, BRUSHMODEL_DECAL_SORT_GROUP );
 	}
 
-	// Add overlay fragments to list.
-	// FIXME: A little code support is necessary to get overlays working on brush models
-//	OverlayMgr()->AddFragmentListToRenderList( MSurf_OverlayFragmentList( surfID ) );
-
 	// Add shadows too....
 	ShadowDecalHandle_t decalHandle = MSurf_ShadowDecals( surfID );
 	if (decalHandle != SHADOW_DECAL_HANDLE_INVALID)
@@ -3053,19 +2981,6 @@ void R_DrawBrushModelShadow( IClientRenderable *pRenderable )
 		if( MSurf_Flags( surfID ) & SURFDRAW_NODRAW )
 			continue;
 	
-		// draw the polygon
-//		float dot = DotProduct (modelorg, MSurf_Plane( surfID ).normal) - MSurf_Plane( surfID ).dist;
-		
-		// backfacing surface?
-//		if ( (MSurf_Flags( surfID ) & SURFDRAW_NOCULL) == 0 )
-//		{
-//			if ( dot < -BACKFACE_EPSILON )
-//				continue;
-//		}
-
-//		NOTE: Since a static vb/dynamic ib IMesh doesn't buffer, we shouldn't use this
-//		since it causes a lock and drawindexedprimitive per surface! (gary)
-//		Shader_DrawSurfaceStatic( surfID );
 		Shader_DrawSurfaceDynamic( surfID );
 
 		g_EngineStats.IncrementCountedStat( ENGINE_STATS_ACTUAL_SHADOW_RENDER_TO_TEXTURE_TRIANGLES, 
@@ -3191,15 +3106,8 @@ void R_DrawIdentityBrushModel( model_t *model )
 		if ( MSurf_Flags( surfID ) & SURFDRAW_NODRAW )
 			continue;
 
-		// FIXME: Can't insert translucent stuff into the list
-		// of translucent surfaces because we don't know what leaf
-		// we're in. At the moment, the client doesn't add translucent
-		// brushes to the identity brush model list
-//		Assert ( (psurf->flags & SURFDRAW_TRANS ) == 0 );
-
 		// OPTIMIZE: Backface cull these guys?!?!?
 		if ( MSurf_Flags( surfID ) & SURFDRAW_TRANS)
-//		if ( psurf->texinfo->material->IsTranslucent() )
 		{
 			Shader_TranslucentWorldSurface( surfID );
 		}

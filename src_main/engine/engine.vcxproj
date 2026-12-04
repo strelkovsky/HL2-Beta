@@ -419,7 +419,6 @@
     <ClInclude Include=".\gl_rmain.h" />
     <ClInclude Include=".\gl_rsurf.h" />
     <ClInclude Include=".\gl_shader.h" />
-    <ClInclude Include=".\gl_shaderutil.h" />
     <ClInclude Include=".\gl_texture.h" />
     <ClInclude Include=".\gl_water.h" />
     <ClInclude Include=".\GLQUAKE.H" />
