@@ -40,6 +40,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		SHADER_PARAM( ENVMAPMASKTRANSFORM, SHADER_PARAM_TYPE_MATRIX, "center .5 .5 scale 1 1 rotate 0 translate 0 0", "envmap mask transform" )
 		SHADER_PARAM( ENVMAPTINT, SHADER_PARAM_TYPE_COLOR, "[1 1 1]", "envmap tint" )
 		SHADER_PARAM( BUMPMAP, SHADER_PARAM_TYPE_TEXTURE, "shadertest/WorldDiffuseBumpMap_bump", "bump map for BASETEXTURE" )
+		SHADER_PARAM( SSBUMP, SHADER_PARAM_TYPE_INTEGER, "0", "use self-shadowed bump map encoding" )
 		SHADER_PARAM( BUMPFRAME, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $bumpmap" )
 		SHADER_PARAM( BUMPMAP2, SHADER_PARAM_TYPE_TEXTURE, "", "second normal map" )
 		SHADER_PARAM( BUMPFRAME2, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $bumpmap2" )
@@ -122,6 +123,9 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 		
 		if( !params[ENVMAPFRAME]->IsDefined() )
 			params[ENVMAPFRAME]->SetIntValue( 0 );
+
+		if( !params[SSBUMP]->IsDefined() )
+			params[SSBUMP]->SetIntValue( 0 );
 
 		if( !params[BUMPFRAME]->IsDefined() )
 			params[BUMPFRAME]->SetIntValue( 0 );
@@ -355,6 +359,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				pShaderShadow->SetVertexShader( "WorldTransitionBump_vs20" );
 				worldtransitionbump_ps20_Index pixelIndex;
 				pixelIndex.SetBUMPMAP2( hasSecondBump );
+				pixelIndex.SetSSBUMP( params[SSBUMP]->GetIntValue() != 0 );
 				pixelIndex.SetENVMAP( hasEnvmap );
 				pixelIndex.SetDETAIL( hasDetail );
 				pixelIndex.SetDETAILMODE( hasDetail ? (params[DETAIL]->GetTextureValue()->IsSelfShadowedBump() ? 10 : params[DETAILBLENDMODE]->GetIntValue()) : 0 );

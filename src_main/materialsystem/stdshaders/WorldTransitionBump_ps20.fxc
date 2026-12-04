@@ -1,4 +1,5 @@
 // STATIC: "BUMPMAP2" "0..1"
+// STATIC: "SSBUMP" "0..1"
 // STATIC: "ENVMAP" "0..1"
 // STATIC: "NORMALALPHA" "0..1"
 // STATIC: "DETAIL" "0..1"
@@ -44,6 +45,16 @@ float4 main(PS_INPUT i) : COLOR
     albedo = CombineWVTDetail(albedo, detail, cDetailBlendFactor.x);
 #endif
     float4 normalSample = tex2D(BumpSampler, i.bump.xy);
+#if SSBUMP
+    float3 weights = normalSample.xyz;
+#if BUMPMAP2
+    weights = lerp(weights, tex2D(BumpSampler2, i.bump.zw).xyz, blend);
+#endif
+#if ENVMAP
+    // Reconstruct a tangent-space normal only for the reflection lookup.
+    float3 normal = normalize(bumpBasis[0] * weights.x + bumpBasis[1] * weights.y + bumpBasis[2] * weights.z);
+#endif
+#else
     float3 normal = 2.0f * normalSample.xyz - 1.0f;
 #if BUMPMAP2
     float3 normal2 = 2.0f * tex2D(BumpSampler2, i.bump.zw).xyz - 1.0f;
@@ -52,7 +63,8 @@ float4 main(PS_INPUT i) : COLOR
     float3 weights = saturate(float3(dot(normal, bumpBasis[0]),
                                       dot(normal, bumpBasis[1]),
                                       dot(normal, bumpBasis[2])));
-#if DETAIL && DETAILMODE == 10
+#endif
+#if DETAIL && DETAILMODE == 10 && !SSBUMP
     // SSBump detail encodes visibility for the three radiosity basis vectors.
     weights *= 2.0f * detail.rgb;
 #endif
