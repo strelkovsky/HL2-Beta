@@ -2,7 +2,7 @@
 // STATIC: "ENVMAP" "0..1"
 // STATIC: "NORMALALPHA" "0..1"
 // STATIC: "DETAIL" "0..1"
-// STATIC: "DETAILMODE" "0..9"
+// STATIC: "DETAILMODE" "0..11"
 // SKIP: !$DETAIL && $DETAILMODE != 0
 #include "common_ps_fxc.h"
 #include "WVTDetailCombine.fxc.h"
@@ -52,6 +52,10 @@ float4 main(PS_INPUT i) : COLOR
     float3 weights = saturate(float3(dot(normal, bumpBasis[0]),
                                       dot(normal, bumpBasis[1]),
                                       dot(normal, bumpBasis[2])));
+#if DETAIL && DETAILMODE == 10
+    // SSBump detail encodes visibility for the three radiosity basis vectors.
+    weights *= 2.0f * detail.rgb;
+#endif
     float3 light1 = tex2D(LightmapSampler, i.lightmap.xy + float2(i.lightmap.z, 0)).rgb;
     float3 light2 = tex2D(LightmapSampler, i.lightmap.xy + float2(2.0f * i.lightmap.z, 0)).rgb;
     float3 light3 = tex2D(LightmapSampler, i.lightmap.xy + float2(3.0f * i.lightmap.z, 0)).rgb;

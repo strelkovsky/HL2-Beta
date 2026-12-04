@@ -19,6 +19,8 @@ float4 CombineWVTDetail(float4 base, float4 detail, float factor)
     base = lerp(base, base * detail, factor);
 #elif DETAILMODE == 9
     base.a = lerp(base.a, base.a * detail.a, factor);
+#elif DETAILMODE == 11
+    base.rgb *= dot(detail.rgb, float3(2.0f / 3.0f, 2.0f / 3.0f, 2.0f / 3.0f));
 #endif
     return base;
 }

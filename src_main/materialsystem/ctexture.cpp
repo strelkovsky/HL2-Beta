@@ -45,8 +45,9 @@
 //-----------------------------------------------------------------------------
 enum InternalTextureFlags
 {
-	TEXTUREFLAGS_ERROR = (TEXTUREFLAGS_LASTFLAG << 1),
-	TEXTUREFLAGS_ALLOCATED = (TEXTUREFLAGS_LASTFLAG << 2),
+	// Keep these legacy private bits independent of the highest VTF file flag.
+	TEXTUREFLAGS_ERROR = 0x00400000,
+	TEXTUREFLAGS_ALLOCATED = 0x00800000,
 };
 
 
@@ -138,6 +139,7 @@ public:
 
 	// Little helper polling methods
 	virtual bool IsNormalMap( ) const;
+	virtual bool IsSelfShadowedBump() const;
 	virtual bool IsCubeMap( void ) const;
 	virtual bool IsRenderTarget( ) const;
 	virtual bool IsProcedural() const;
@@ -1088,6 +1090,11 @@ bool CTexture::IsTranslucent() const
 bool CTexture::IsNormalMap( void ) const
 {
 	return ( ( m_nFlags & TEXTUREFLAGS_NORMAL ) != 0 );
+}
+
+bool CTexture::IsSelfShadowedBump() const
+{
+	return (m_nFlags & TEXTUREFLAGS_SSBUMP) != 0;
 }
 
 bool CTexture::IsCubeMap( void ) const

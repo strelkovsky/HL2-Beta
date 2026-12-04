@@ -8,6 +8,7 @@
 
 #include "BaseVSShader.h"
 #include "convar.h"
+#include "materialsystem/itexture.h"
 #include "WorldTransitionBump_ps20.inc"
 #include "WorldVertexTransition_ps20.inc"
 #include "WorldVertexTransition_vs20.inc"
@@ -62,7 +63,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 			// Unsupported detail modes and legacy features keep the previous renderer.
 			const bool detailSupported = !params[DETAIL]->IsDefined() ||
 				!params[DETAILBLENDMODE]->IsDefined() ||
-				(params[DETAILBLENDMODE]->GetIntValue() >= 0 && params[DETAILBLENDMODE]->GetIntValue() <= 9);
+				(params[DETAILBLENDMODE]->GetIntValue() >= 0 && params[DETAILBLENDMODE]->GetIntValue() <= 11);
 			if ( (!params[BUMPMAP]->IsDefined() || !g_pConfig->bBumpmap) &&
 				 (params[DETAIL]->IsDefined() || params[ENVMAP]->IsDefined()) && detailSupported &&
 				 params[BASETEXTURE2]->IsDefined() && !params[MICROS]->IsDefined() &&
@@ -233,7 +234,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				worldvertextransition_ps20_Index pixelIndex;
 				pixelIndex.SetMACROS( params[MICROS]->IsDefined() );
 				pixelIndex.SetDETAIL( hasDetail );
-				pixelIndex.SetDETAILMODE( hasDetail ? params[DETAILBLENDMODE]->GetIntValue() : 0 );
+				pixelIndex.SetDETAILMODE( hasDetail ? (params[DETAIL]->GetTextureValue()->IsSelfShadowedBump() ? 11 : params[DETAILBLENDMODE]->GetIntValue()) : 0 );
 				pixelIndex.SetENVMAP( hasEnvmap );
 				pixelIndex.SetMASKMODE( maskMode );
 				pShaderShadow->SetVertexShader( "WorldVertexTransition_vs20" );
@@ -356,7 +357,7 @@ BEGIN_VS_SHADER( WorldVertexTransition,
 				pixelIndex.SetBUMPMAP2( hasSecondBump );
 				pixelIndex.SetENVMAP( hasEnvmap );
 				pixelIndex.SetDETAIL( hasDetail );
-				pixelIndex.SetDETAILMODE( hasDetail ? params[DETAILBLENDMODE]->GetIntValue() : 0 );
+				pixelIndex.SetDETAILMODE( hasDetail ? (params[DETAIL]->GetTextureValue()->IsSelfShadowedBump() ? 10 : params[DETAILBLENDMODE]->GetIntValue()) : 0 );
 				pixelIndex.SetNORMALALPHA( hasEnvmap && IS_FLAG_SET(MATERIAL_VAR_NORMALMAPALPHAENVMAPMASK) );
 				pShaderShadow->SetPixelShader( "WorldTransitionBump_ps20", pixelIndex.GetIndex() );
 			}

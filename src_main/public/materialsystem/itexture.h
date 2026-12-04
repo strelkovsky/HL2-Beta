@@ -74,6 +74,9 @@ public:
 
 	// Uses for stats. . .get the approximate size of the texture in it's current format.
 	virtual int GetApproximateVidMemBytes( void ) const = 0;
+
+	// Appended to preserve the positions of existing ITexture methods.
+	virtual bool IsSelfShadowedBump() const = 0;
 };
 
 

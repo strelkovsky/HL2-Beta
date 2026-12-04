@@ -1,6 +1,6 @@
 //	STATIC: "MACROS"			"0..1"
 //	STATIC: "DETAIL"			"0..1"
-// STATIC: "DETAILMODE" "0..9"
+// STATIC: "DETAILMODE" "0..11"
 // STATIC: "ENVMAP" "0..1"
 // STATIC: "MASKMODE" "0..2"
 // SKIP: (!$ENVMAP && $MASKMODE != 0) || ($ENVMAP && $MACROS)
