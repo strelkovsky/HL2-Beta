@@ -1558,6 +1558,8 @@ static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cyc
     std::vector<float> local(group.masterPose.size(),0.0f);
     for(size_t i=0;i<local.size();++i) if(poseParameters && group.masterPose[i]>=0 && static_cast<unsigned int>(group.masterPose[i])<poseCount) local[i]=poseParameters[group.masterPose[i]];
     Mdl44Pose::Source source=bytes->PoseSource(group,local);
+    source.masterSkeleton=&cached->virtualModel.Groups()[0].skeleton;
+    source.masterIKChains=&cached->ikChains; source.masterIKChainMap=&group.masterIKChain;
     return Mdl44Pose::Accumulate(source,entry.index,clamp(cycle,0.0f,1.0f),clamp(weight,0.0f,1.0f),pose);
 }
 // SE2007 samples light in the reference space, then moves light positions

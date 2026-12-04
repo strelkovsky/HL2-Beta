@@ -1,0 +1,39 @@
+#include "../mdl44_pose.h"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+static Mdl44Animation::LocalPose Pose(float x,float y,float a)
+{ Mdl44Animation::LocalPose p={}; p.position[0]=x; p.position[1]=y; p.rotation[2]=std::sin(a/2); p.rotation[3]=std::cos(a/2); return p; }
+int main()
+{
+    Mdl44Skeleton::Skeleton sk; sk.bones.resize(3); sk.bones[0].parent=-1; sk.bones[1].parent=0; sk.bones[2].parent=1;
+    std::vector<Mdl44Animation::LocalPose> pose; pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
+    std::vector<Mdl44Animation::LocalPose> sampled=pose; sampled[0]=Pose(0,0,1.0f); sampled[2]=Pose(1,-1,1.0f);
+    std::vector<int> map={0,1,2}; std::vector<float> weights={1,0,1};
+    assert(Mdl44Pose::BlendWorld(sk,map,weights,sampled,0.5f,pose));
+    std::vector<Mdl44Animation::LocalPose> world; assert(Mdl44Pose::WorldRotations(sk,pose,world));
+    // The unweighted child follows its parent; the weighted grandchild is blended in model space.
+    assert(std::fabs(world[0].rotation[2]-std::sin(.25f))<.001f);
+    assert(std::fabs(world[2].rotation[2]-std::sin(.5f))<.001f);
+    pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
+    Mdl44IK::Chain chain; chain.links.resize(3); for(int i=0;i<3;++i) chain.links[i].bone=i;
+    std::vector<Mdl44IK::Chain> chains(1,chain); std::vector<int> chainMap(1,0);
+    Mdl44Pose::Source src={}; src.masterSkeleton=&sk; src.masterIKChains=&chains; src.masterIKChainMap=&chainMap;
+    Mdl44Sequence::Sequence seq={}; Mdl44Sequence::IKLock lock={}; lock.chain=0; lock.positionWeight=1; lock.localRotationWeight=0;
+    seq.ikLocks.push_back(lock); std::vector<Mdl44Pose::SequenceLockTarget> locks;
+    assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks) && locks.size()==1);
+    pose[0]=Pose(0,0,.25f);
+    assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+    std::vector<Mdl44Binding::Matrix> skin,bones; assert(Mdl44Binding::BuildSkinMatrices(sk,pose,skin,&bones));
+    assert(std::fabs(bones[2].m[0][3]-locks[0].target.m[0][3])<.01f);
+    assert(std::fabs(bones[2].m[1][3]-locks[0].target.m[1][3])<.01f);
+    float q[4]; assert(Mdl44Pose::MatrixQuaternion(bones[2],q)); assert(std::fabs(q[3]-1)<.01f);
+    // A fully local-rotation-weighted lock keeps the animated local rotation.
+    seq.ikLocks[0].localRotationWeight=1; locks.clear();
+    pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
+    assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks));
+    pose[0]=Pose(0,0,.25f); pose[2]=Pose(1,-1,.3f);
+    assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+    assert(std::fabs(pose[2].rotation[2]-std::sin(.15f))<.001f);
+    std::puts("MDL 44 world-space blending and sequence IK locks passed");
+}

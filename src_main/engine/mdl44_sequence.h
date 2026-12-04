@@ -34,6 +34,7 @@ namespace Mdl44Sequence
         if(!poseDriven) childCycle=(cycle-layer.start)/(layer.end-layer.start);
         return true;
     }
+    struct IKLock { int32_t chain, flags; float positionWeight, localRotationWeight; };
     struct Event { float cycle; int32_t event, type; std::string options, name; };
     struct Sequence
     {
@@ -46,6 +47,7 @@ namespace Mdl44Sequence
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
+        std::vector<IKLock> ikLocks;
         std::vector<Event> events;
     };
     struct Include { std::string label, name; };
@@ -169,6 +171,21 @@ namespace Mdl44Sequence
                 layer.validTiming=std::isfinite(layer.start) && std::isfinite(layer.peak) &&
                                   std::isfinite(layer.tail) && std::isfinite(layer.end);
                 seq.layers.push_back(layer);
+            }
+            // mstudioiklock_t is a 32-byte sequence-relative record in v44.
+            const int32_t lockCount=ReadI32(p,at+164), lockOffset=ReadI32(p,at+168);
+            if (lockCount<0 || lockCount>256 || lockOffset<0 || static_cast<size_t>(lockOffset)>length-at) return false;
+            const size_t lockStart=at+static_cast<size_t>(lockOffset);
+            if (static_cast<size_t>(lockCount)>(length-lockStart)/32) return false;
+            for (int32_t j=0;j<lockCount;++j)
+            {
+                const size_t pos=lockStart+size_t(j)*32; IKLock lock;
+                lock.chain=ReadI32(p,pos); lock.flags=ReadI32(p,pos+12);
+                std::memcpy(&lock.positionWeight,p+pos+4,4);
+                std::memcpy(&lock.localRotationWeight,p+pos+8,4);
+                if (lock.chain<0 || !std::isfinite(lock.positionWeight) || !std::isfinite(lock.localRotationWeight) ||
+                    lock.positionWeight<0 || lock.positionWeight>1 || lock.localRotationWeight<0 || lock.localRotationWeight>1) return false;
+                seq.ikLocks.push_back(lock);
             }
             parsed.sequences.push_back(seq);
         }
