@@ -35,5 +35,11 @@ int main()
     pose[0]=Pose(0,0,.25f); pose[2]=Pose(1,-1,.3f);
     assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
     assert(std::fabs(pose[2].rotation[2]-std::sin(.15f))<.001f);
+    // Lock captures the knee direction before the sequence changes the thigh.
+    chains[0].links[0].kneeDirection[1]=1; locks.clear();
+    pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
+    assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks));
+    assert(locks[0].hasKneeDirection && std::fabs(locks[0].kneeDirection.y-1)<.001f);
+    pose[0]=Pose(0,0,.25f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
     std::puts("MDL 44 world-space blending and sequence IK locks passed");
 }

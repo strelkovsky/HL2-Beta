@@ -149,6 +149,7 @@ namespace Mdl44Pose
     struct SequenceLockTarget
     {
         int bones[3]; float positionWeight,localRotationWeight; Mdl44Binding::Matrix target;
+        Mdl44IK::Point kneePosition,kneeDirection; bool hasKneeDirection;
     };
     inline bool CaptureSequenceLocks(const Source &src,const Mdl44Sequence::Sequence &seq,
         const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<SequenceLockTarget> &locks)
@@ -167,7 +168,11 @@ namespace Mdl44Pose
             if(mapped.links.size()!=3) continue;
             SequenceLockTarget target; target.positionWeight=lock.positionWeight; target.localRotationWeight=lock.localRotationWeight;
             for(int j=0;j<3;++j) { target.bones[j]=mapped.links[j].bone; if(target.bones[j]<0 || static_cast<size_t>(target.bones[j])>=world.size()) return false; }
-            target.target=world[target.bones[2]]; locks.push_back(target);
+            target.target=world[target.bones[2]];
+            target.kneePosition=Mdl44IK::Column(world[target.bones[1]],3);
+            target.kneeDirection=Mdl44IK::RotateDirection(world[target.bones[0]],mapped.links[0].kneeDirection);
+            target.hasKneeDirection=Mdl44IK::Dot(target.kneeDirection,target.kneeDirection)>1e-12f;
+            locks.push_back(target);
         }
         return true;
     }
@@ -182,7 +187,9 @@ namespace Mdl44Pose
             if(!Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&world)) return false;
             const int end=lock.bones[2]; const Mdl44IK::Point current=Mdl44IK::Column(world[end],3),saved=Mdl44IK::Column(lock.target,3);
             const Mdl44IK::Point goal=Mdl44IK::Add(Mdl44IK::Scale(current,1-lock.positionWeight),Mdl44IK::Scale(saved,lock.positionWeight));
-            if (!Mdl44IK::SolveTwoBone(lock.bones[0],lock.bones[1],end,goal,world)) continue;
+            if (!Mdl44IK::SolveTwoBone(lock.bones[0],lock.bones[1],end,goal,world,
+                lock.hasKneeDirection ? &lock.kneePosition : NULL,
+                lock.hasKneeDirection ? &lock.kneeDirection : NULL)) continue;
             for(int r=0;r<3;++r) for(int c=0;c<3;++c) world[end].m[r][c]=lock.target.m[r][c];
             for(int j=0;j<3;++j)
             {

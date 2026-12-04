@@ -153,7 +153,13 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
             local[b]=parent<0 ? solved[b] : Mdl44Binding::Multiply(Mdl44IK::InverseRigidContact(solved[parent]),solved[b]);
         }
         const Mdl44IK::Point desired={goalPos.x,goalPos.y,goalPos.z};
-        if (!Mdl44IK::SolveTwoBone(input.bones[0],input.bones[1],input.bones[2],desired,solved)) { state.contacts[input.slot].Reset(); continue; }
+        float localKnee[3]={};
+        Mdl44IK::Point preferred, kneePos=Mdl44IK::Column(solved[input.bones[1]],3);
+        const bool hasKnee=info->ChainKneeDirection(entity->GetModel(),input.bones,localKnee) &&
+            (localKnee[0]*localKnee[0]+localKnee[1]*localKnee[1]+localKnee[2]*localKnee[2])>1e-12f;
+        if (hasKnee) preferred=Mdl44IK::RotateDirection(solved[input.bones[0]],localKnee);
+        if (!Mdl44IK::SolveTwoBone(input.bones[0],input.bones[1],input.bones[2],desired,solved,
+                hasKnee ? &kneePos : NULL,hasKnee ? &preferred : NULL)) { state.contacts[input.slot].Reset(); continue; }
         matrix3x4_t orient; const Mdl44IK::Point solvedPos=Mdl44IK::Column(solved[input.bones[2]],3);
         QuaternionMatrix(blendedQ,Vector(solvedPos.x,solvedPos.y,solvedPos.z),orient);
         std::memcpy(solved[input.bones[2]].m,&orient[0][0],sizeof(solved[input.bones[2]].m));

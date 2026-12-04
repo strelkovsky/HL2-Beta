@@ -12,7 +12,8 @@ struct Studio44GroundIKTarget
     float weight, latched, height, radius, floor;
     float errorPosition[3], errorRotation[4];
 };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo041"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo042"
+#define MDL44_MODEL_INFO_V041 "Mdl44ModelInfo041"
 #define MDL44_MODEL_INFO_V040 "Mdl44ModelInfo040"
 #define MDL44_MODEL_INFO_V039 "Mdl44ModelInfo039"
 #define MDL44_MODEL_INFO_V038 "Mdl44ModelInfo038"
@@ -103,5 +104,7 @@ public:
                                 Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
     virtual int LayeredGroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
         const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
+    // Direction is in the first chain bone's local coordinates; zero means unspecified.
+    virtual bool ChainKneeDirection(const model_t *model, const int bones[3], float direction[3]) const = 0;
 };
 #endif

@@ -385,6 +385,7 @@ public:
         return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
     }
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
+    virtual bool ChainKneeDirection(const model_t *model, const int bones[3], float direction[3]) const;
     virtual int LayeredGroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
         const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const;
     virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
@@ -393,6 +394,7 @@ public:
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V041Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V041);
 static InterfaceReg s_V040Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V040);
 static InterfaceReg s_V039Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V039);
 static InterfaceReg s_V038Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V038);
@@ -946,6 +948,21 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
         }
     }
     return true;
+}
+bool Mdl44ModelInfo::ChainKneeDirection(const model_t *model,const int bones[3],float direction[3]) const
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (!cached || !cached->ikValid || !bones || !direction) return false;
+    const Mdl44IK::Chain *match=NULL;
+    for(size_t i=0;i<cached->ikChains.size();++i)
+    {
+        const Mdl44IK::Chain &chain=cached->ikChains[i];
+        if(chain.links.size()!=3 || chain.links[0].bone!=bones[0] || chain.links[1].bone!=bones[1] || chain.links[2].bone!=bones[2]) continue;
+        if(match) return false; // Bone-only lookup must never choose an ambiguous chain.
+        match=&chain;
+    }
+    if(!match) return false;
+    std::memcpy(direction,match->links[0].kneeDirection,3*sizeof(float)); return true;
 }
 int Mdl44ModelInfo::GroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
                                    Studio44GroundIKTarget *out,unsigned int capacity) const

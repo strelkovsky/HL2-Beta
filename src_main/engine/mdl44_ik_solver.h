@@ -29,9 +29,17 @@ namespace Mdl44IK
         SetColumn(m,0,x); SetColumn(m,1,y); SetColumn(m,2,z); return true;
     }
 
-    // Positions and matrices are in the same space. On failure the complete
-    // array is unchanged; the caller handles goal weighting and descendants.
-    inline bool SolveTwoBone(int first,int middle,int end,Point target,std::vector<Mdl44Binding::Matrix> &bones)
+    inline Point RotateDirection(const Mdl44Binding::Matrix &bone,const float direction[3])
+    {
+        return {bone.m[0][0]*direction[0]+bone.m[0][1]*direction[1]+bone.m[0][2]*direction[2],
+                bone.m[1][0]*direction[0]+bone.m[1][1]*direction[1]+bone.m[1][2]*direction[2],
+                bone.m[2][0]*direction[0]+bone.m[2][1]*direction[1]+bone.m[2][2]*direction[2]};
+    }
+
+    // The optional preferred direction and knee position are in the same
+    // space as the bone matrices. No matrices are changed on failure.
+    inline bool SolveTwoBone(int first,int middle,int end,Point target,std::vector<Mdl44Binding::Matrix> &bones,
+                             const Point *preferredKneePosition=NULL,const Point *preferredKneeDirection=NULL)
     {
         const size_t count=bones.size();
         if(first<0 || middle<0 || end<0 || first==middle || first==end || middle==end ||
@@ -44,9 +52,22 @@ namespace Mdl44IK
         const Point upper=Sub(knee,hip), lower=Sub(foot,knee), original=Sub(foot,hip);
         const float l1=std::sqrt(Dot(upper,upper)), l2=std::sqrt(Dot(lower,lower)), originalLength=std::sqrt(Dot(original,original));
         if (!std::isfinite(l1) || !std::isfinite(l2) || !std::isfinite(originalLength) ||
-            l1<1e-6f || l2<1e-6f || originalLength<1e-6f || originalLength>(l1+l2)*0.9998f) return false;
-        Point kneeDirection=Sub(upper,Scale(original,l1/originalLength));
-        if (!Normalize(kneeDirection)) return false;
+            l1<1e-6f || l2<1e-6f || originalLength<1e-6f) return false;
+        Point kneeDirection, kneePosition;
+        if (preferredKneePosition && preferredKneeDirection)
+        {
+            kneeDirection=*preferredKneeDirection; kneePosition=*preferredKneePosition;
+            if (!std::isfinite(kneePosition.x) || !std::isfinite(kneePosition.y) || !std::isfinite(kneePosition.z) ||
+                !std::isfinite(kneeDirection.x) || !std::isfinite(kneeDirection.y) || !std::isfinite(kneeDirection.z) ||
+                Dot(kneeDirection,kneeDirection)<1e-12f) return false;
+        }
+        else
+        {
+            if (originalLength>(l1+l2)*0.9998f) return false;
+            kneeDirection=Sub(upper,Scale(original,l1/originalLength));
+            if (!Normalize(kneeDirection)) return false;
+            kneePosition=knee;
+        }
         Point desired=Sub(target,hip);
         float distance=std::sqrt(Dot(desired,desired));
         if (!std::isfinite(distance)) return false;
@@ -56,7 +77,9 @@ namespace Mdl44IK
         if (distance<minimum) { desired=original; distance=originalLength; }
         if (!Normalize(desired)) return false;
         distance=(std::max)(minimum,(std::min)(maximum,distance));
-        const Point targetKnee=Add(upper,Scale(kneeDirection,(l1+l2)*100.0f));
+        const float targetDistance=std::sqrt(Dot(Sub(target,hip),Sub(target,hip)));
+        const float kneeExtent=(std::max)(l1+l2,targetDistance-(std::min)(l1,l2))*100.0f;
+        const Point targetKnee=Add(Sub(kneePosition,hip),Scale(kneeDirection,kneeExtent));
         Point bend=Sub(targetKnee,Scale(desired,Dot(targetKnee,desired)));
         if (!Normalize(bend)) return false;
         const float along=(l1*l1-l2*l2+distance*distance)/(2.0f*distance);

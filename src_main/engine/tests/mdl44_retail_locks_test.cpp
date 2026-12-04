@@ -22,6 +22,9 @@ int main(int argc,char **argv)
  src.masterIKChains=&group.ikChains; src.masterIKChainMap=&group.masterIKChain;
  std::vector<Mdl44Animation::LocalPose> pose(group.skeleton.bones.size());
  for(size_t i=0;i<pose.size();++i) { std::memcpy(pose[i].position,group.skeleton.bones[i].position,sizeof(pose[i].position)); std::memcpy(pose[i].rotation,group.skeleton.bones[i].quaternion,sizeof(pose[i].rotation)); }
+ std::vector<Mdl44Pose::SequenceLockTarget> locks;
+ assert(Mdl44Pose::CaptureSequenceLocks(src,*seq,pose,locks) && locks.size()==2);
+ assert(locks[0].hasKneeDirection && locks[1].hasKneeDirection);
  assert(Mdl44Pose::Accumulate(src,seq-&group.sequences.sequences[0],.35f,1,pose));
  std::vector<Mdl44Binding::Matrix> skin,bones; assert(Mdl44Binding::BuildSkinMatrices(group.skeleton,pose,skin,&bones));
  // Reject corrupt sequence-relative lock tables without replacing parsed data.
