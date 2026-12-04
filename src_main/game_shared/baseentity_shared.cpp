@@ -663,9 +663,18 @@ void CBaseEntity::VPhysicsUpdate( IPhysicsObject *pPhysics )
 
 			pPhysics->GetPosition( &origin, &angles );
 
-			if ( !IsFinite( angles.x ) || !IsFinite( angles.y ) || !IsFinite( angles.x ) )
+			if ( !IsFinite(origin.x) || !IsFinite(origin.y) || !IsFinite(origin.z) ||
+				 !IsFinite(angles.x) || !IsFinite(angles.y) || !IsFinite(angles.z) )
 			{
-				Msg( "Infinite values from vphysics!\n" );
+				// Keep non-finite transforms out of the spatial index.
+				// A damaged physics object may be immovable; do not modify it here.
+				static float nextWarningTime = 0.0f;
+				if ( gpGlobals->curtime >= nextWarningTime || gpGlobals->curtime < nextWarningTime - 1.0f )
+				{
+					Warning( "Ignoring invalid vphysics transform for %s (%s)\n", GetClassname(), STRING( GetModelName() ) );
+					nextWarningTime = gpGlobals->curtime + 1.0f;
+				}
+				return;
 			}
 
 			SetAbsOrigin( origin );
