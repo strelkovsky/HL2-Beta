@@ -1660,12 +1660,25 @@ void C_BaseEntity::PostDataUpdate( DataUpdateType_t updateType )
 	Assert( m_hNetworkMoveParent.Get() || !m_hNetworkMoveParent.IsValid() );
 	HierarchySetParent(m_hNetworkMoveParent);
 
-	SetSize( GetAbsMaxs() - GetAbsMins() );
+	// Collision bounds arrive in the network table; absolute surrounding
+	// bounds can still describe the previous update at this point.
+	SetSize( m_Collision.m_vecMaxs.Get() - m_Collision.m_vecMins.Get() );
 
 	MarkMessageReceived();
 
 	// Make sure that the correct model is referenced for this entity
 	SetModelByIndex( m_nModelIndex );
+
+	// A newly transmitted entity can be inserted before its model and solid
+	// data arrive. Refresh both its spatial bounds and collision-list entry
+	// after the complete update, including changes to solidity or model.
+	if ( entindex() > 0 && m_Partition != PARTITION_INVALID_HANDLE )
+	{
+		SetObjectCollisionBox();
+		partition->ElementMoved( m_Partition, GetAbsMins(), GetAbsMaxs() );
+		if ( !IsDormant() )
+			NotifyShouldTransmit( SHOULDTRANSMIT_STAY );
+	}
 
 	// If this entity was new, then latch in various values no matter what.
 	if ( updateType == DATA_UPDATE_CREATED )
