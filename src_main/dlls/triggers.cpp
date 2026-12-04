@@ -1814,6 +1814,8 @@ void CTriggerCamera::Spawn( void )
 	SetSolid( SOLID_NONE );								// Remove model & collisions
 	SetRenderColorA( 0 );								// The engine won't draw this model if this is set to 0 and blending is on
 	m_nRenderMode = kRenderTransTexture;
+	// The view entity is invisible even when it borrows the player model.
+	m_fEffects |= EF_NOSHADOW;
 
 	m_initialSpeed = m_flSpeed;
 	if ( m_acceleration == 0 )
