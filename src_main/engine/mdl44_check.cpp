@@ -412,7 +412,7 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
 
 CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation group." )
 {
-    if (Cmd_Argc()!=4) { Msg("Usage: mdl44_ik_check model group_index animation_name\n"); return; }
+    if (Cmd_Argc()!=4 && Cmd_Argc()!=5) { Msg("Usage: mdl44_ik_check model group_index animation_name [cycle]\n"); return; }
     char *end=NULL;
     const long groupIndex=strtol(Cmd_Argv(2),&end,10);
     if (!end || *end || end==Cmd_Argv(2) || groupIndex<0) { Msg("Invalid group index\n"); return; }
@@ -434,8 +434,21 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             { Msg("Cannot read IK rules for %s in %s\n",clip.name.c_str(),group.name.c_str()); return; }
             Msg("IK rules for %s in %s: %u\n",clip.name.c_str(),group.name.c_str(),static_cast<unsigned>(rules.size()));
             for (size_t k=0;k<rules.size();++k)
+            {
                 Msg("  %u: type %d chain %d slot %d, interval %.3f %.3f %.3f %.3f\n",static_cast<unsigned>(k),
                     rules[k].type,rules[k].chain,rules[k].slot,rules[k].start,rules[k].peak,rules[k].tail,rules[k].end);
+                if (Cmd_Argc()==5)
+                {
+                    if (rules[k].type==Mdl44IK::Release || rules[k].type==Mdl44IK::Unlatch)
+                    { Msg("    error sample not needed for this rule\n"); continue; }
+                    int frame=0; float fraction=0,weight=0; Mdl44IK::ErrorPose pose;
+                    if (Mdl44IK::RuleFrame(rules[k],clip.frames,static_cast<float>(atof(Cmd_Argv(4))),frame,fraction,weight) &&
+                        Mdl44IK::SampleError(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),source->ani.size(),
+                                             rules[k],frame,fraction,pose))
+                        Msg("    frame %d + %.3f weight %.3f position %.3f %.3f %.3f\n",frame,fraction,weight,pose.position[0],pose.position[1],pose.position[2]);
+                    else Msg("    IK error sample unavailable\n");
+                }
+            }
             return;
         }
         Msg("Animation %s not found in %s\n",Cmd_Argv(3),group.name.c_str()); return;
