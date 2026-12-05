@@ -43,6 +43,7 @@ public:
 
 	studiohdr_t *GetModelPtr( void );
 	bool HasStudioModel( void );
+	bool GetModelSurfaceProperty( const char *&name );
 	// Model-local eye offset and mass from the actual studio model header.
 	bool GetModelEyePosition( Vector &position );
 	float GetModelMass();

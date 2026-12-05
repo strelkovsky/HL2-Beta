@@ -1218,8 +1218,11 @@ void CPhysMagnet::Touch( CBaseEntity *pOther )
 	char cTexType = TEXTURETYPE_Find( &tr );
 	if ( cTexType != CHAR_TEX_METAL && cTexType != CHAR_TEX_COMPUTER )
 	{
-		// See if the model is set to be metal
-		if ( Q_strncmp( Studio_GetDefaultSurfaceProps( GetModelPtr() ), "metal", 5 ) )
+		// Check the contacted model, as in the later physics implementation.
+		CBaseAnimating *animating = pOther->GetBaseAnimating();
+		const char *surface = NULL;
+		if ( !animating || !animating->GetModelSurfaceProperty( surface ) ||
+			 !surface || Q_strncmp( surface, "metal", 5 ) )
 			return;
 	}
 

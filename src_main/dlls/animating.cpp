@@ -1910,6 +1910,18 @@ bool CBaseAnimating::HasStudioModel( void )
 	return StudioModelIsAvailable( GetModel(), modelinfo, g_pServerMdl44ModelInfo );
 }
 
+bool CBaseAnimating::GetModelSurfaceProperty( const char *&name )
+{
+	name = NULL;
+	studiohdr_t *legacyHeader = NULL;
+	if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacyHeader ) )
+		return g_pServerMdl44ModelInfo->SurfaceProperty( GetModel(), name );
+	if ( !legacyHeader )
+		return false;
+	name = Studio_GetDefaultSurfaceProps( legacyHeader );
+	return name != NULL;
+}
+
 // Resolve the native model before inspecting legacy data; the old lookup can
 // reload the model and populate its native cache as a side effect.
 static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_t &nativeHeader,
