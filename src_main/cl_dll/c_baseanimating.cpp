@@ -1074,9 +1074,11 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 			for ( unsigned int i=0; i<boneCount; ++i )
 			{
 				int chain[MAXSTUDIOBONES], length=0, bone=static_cast<int>(i);
-				while ( bone>=0 && !ready[bone] && !simulated[bone] )
+				while ( bone>=0 )
 				{
-					if ( bone>=header.numbones || length>=header.numbones ) return false;
+					if ( bone>=header.numbones ) return false;
+					if ( ready[bone] || simulated[bone] ) break;
+					if ( length>=header.numbones ) return false;
 					chain[length++]=bone;
 					if ( !g_pClientMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return false;
 				}
@@ -1091,6 +1093,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 					ready[current]=true;
 				}
 			}
+			AdjustStudio44PhysicsPose( m_CachedBones.Base(), boneCount );
 			if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
 			m_iMostRecentModelBoneCounter=g_iModelBoneCounter; m_CachedBoneFlags=BONE_USED_BY_ANYTHING;
 			return true;

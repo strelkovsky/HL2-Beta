@@ -456,9 +456,66 @@ public:
 	C_ServerRagdollAttached( void ) 
 	{
 		m_bFollowing = false;
+		m_followTime = 0.0f;
+		m_hasPoseTarget = false;
+		m_poseOffset.Init();
 		m_vecOffset.Init();
 	}
 	DECLARE_CLIENTCLASS();
+
+	// Calculate the attachment correction from the simulated bones. Apply it
+	// after the remaining bones are built, as in SE2007.
+	virtual bool GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count )
+	{
+		if ( !BaseClass::GetStudio44PhysicsBones( bones, simulated, count ) )
+			return false;
+
+		float frac = RemapVal( gpGlobals->curtime, m_followTime, m_followTime + ATTACH_INTERP_TIME, 0, 1 );
+		Vector offset = m_vecOffset * (1.0f - clamp( frac, 0.0f, 1.0f ));
+		m_hasPoseTarget = false;
+		C_BaseAnimating *follow = IsFollowingEntity() ? FindFollowedEntity() : NULL;
+		if ( follow && follow != this && m_ragdollAttachedObjectIndex >= 0 &&
+			m_ragdollAttachedObjectIndex < m_elementCount && m_boneIndexAttached >= 0 &&
+			m_boneIndexAttached < MAXSTUDIOBONES )
+		{
+			const int attachedBone = m_boneIndex[m_ragdollAttachedObjectIndex];
+			int followBoneCount = 0;
+			Studio44::studiohdr_t followHeader;
+			if ( g_pClientMdl44ModelInfo && follow->GetModel() &&
+				g_pClientMdl44ModelInfo->GetStudioHeader( follow->GetModel(), followHeader ) )
+				followBoneCount = followHeader.numbones;
+			else if ( follow->GetModelPtr() )
+				followBoneCount = follow->GetModelPtr()->numbones;
+			if ( attachedBone >= 0 && attachedBone < count && simulated[attachedBone] &&
+				m_boneIndexAttached < followBoneCount &&
+				follow->SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) )
+			{
+				matrix3x4_t followBone;
+				follow->GetCachedBoneMatrix( m_boneIndexAttached, followBone );
+				Vector target, ragOrigin;
+				VectorTransform( m_attachmentPointBoneSpace, followBone, target );
+				VectorTransform( m_attachmentPointRagdollSpace, bones[attachedBone], ragOrigin );
+				offset = target - ragOrigin;
+				m_poseTarget = target;
+				m_hasPoseTarget = true;
+				m_vecOffset = offset;
+			}
+		}
+		m_poseOffset = offset;
+		return true;
+	}
+
+	virtual void AdjustStudio44PhysicsPose( matrix3x4_t *bones, int count )
+	{
+		if ( m_hasPoseTarget ) SetAbsOrigin( m_poseTarget );
+		for ( int i = 0; i < count; ++i )
+		{
+			Vector position;
+			MatrixGetColumn( bones[i], 3, position );
+			position += m_poseOffset;
+			MatrixSetColumn( position, 3, bones[i] );
+		}
+	}
 
 	virtual void BuildTransformations( Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform )
 	{
@@ -523,6 +580,8 @@ public:
 	int			m_boneIndexAttached;
 	float		m_followTime;
 	bool		m_bFollowing;
+	Vector		m_poseOffset, m_poseTarget;
+	bool		m_hasPoseTarget;
 private:
 	C_ServerRagdollAttached( const C_ServerRagdollAttached & );
 };
