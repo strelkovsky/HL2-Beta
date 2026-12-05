@@ -14,6 +14,9 @@
 #include "engine/IVDebugOverlay.h"
 #include "bone_setup.h"
 #include "model_types.h"
+#include "client_studio_header.h"
+
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 #define BARNACLE_TONGUE_POINTS		7
 
@@ -54,6 +57,7 @@ public:
 	void	InitTonguePhysics( void );
 	void	ClientThink( void );
 	void	StandardBlendingRules( Vector pos[], Quaternion q[], float currentTime, int boneMask );
+	virtual void AdjustStudio44AnimatedBones( matrix3x4_t *bones, int count );
 
 protected:
 	float	m_flAltitude;
@@ -198,6 +202,55 @@ void C_NPC_Barnacle::StandardBlendingRules( Vector pos[], Quaternion q[], float 
 	}
 }
 
+// Apply the SE2007 tongue pose to its root bones after native pose sampling.
+// These bones are independent roots in the retail barnacle model.
+void C_NPC_Barnacle::AdjustStudio44AnimatedBones( matrix3x4_t *bones, int count )
+{
+	if ( !IsAlive() || !bones || !g_pClientMdl44ModelInfo ) return;
+	const int base = g_pClientMdl44ModelInfo->FindBone( GetModel(), "Barnacle.base" );
+	int tongue[BARNACLE_TONGUE_POINTS+1];
+	if ( base < 0 || base >= count ) return;
+	for ( int i = 0; i <= BARNACLE_TONGUE_POINTS; ++i )
+	{
+		char name[32]; Q_snprintf( name, sizeof(name), "Barnacle.tongue%d", i+1 );
+		tongue[i] = g_pClientMdl44ModelInfo->FindBone( GetModel(), name );
+		int parent = -1;
+		if ( tongue[i] < 0 || tongue[i] >= count ||
+			 !g_pClientMdl44ModelInfo->BoneParent( GetModel(), tongue[i], parent ) || parent != -1 ) return;
+	}
+	Vector previous, baseWorld, previousRight, forward( 0, 0, 1 );
+	MatrixPosition( bones[base], baseWorld );
+	VectorITransform( baseWorld, EntityToWorldTransform(), previous );
+	GetVectors( NULL, &previousRight, NULL );
+	matrix3x4_t modelToWorld;
+	AngleMatrix( GetRenderAngles(), GetRenderOrigin(), modelToWorld );
+	for ( int i = 0; i <= BARNACLE_TONGUE_POINTS; ++i )
+	{
+		const Vector &world = i == BARNACLE_TONGUE_POINTS ? m_TonguePhysics.GetLastNode()->m_vPos : m_TonguePhysics.GetNode(i)->m_vPos;
+		Vector position; VectorITransform( world, EntityToWorldTransform(), position );
+		if ( i != BARNACLE_TONGUE_POINTS )
+		{
+			forward = position - previous;
+			if ( VectorNormalize( forward ) < 1e-3f ) forward.Init( 0, 0, 1 );
+		}
+		Vector right, up;
+		VectorMA( previousRight, -DotProduct( previousRight, forward ), forward, right );
+		if ( VectorNormalize( right ) < 1e-3f )
+		{
+			Vector axis = fabs(forward.z) < 0.9f ? Vector(0,0,1) : Vector(0,1,0);
+			CrossProduct( axis, forward, right ); VectorNormalize( right );
+		}
+		CrossProduct( forward, right, up );
+		matrix3x4_t local;
+		MatrixSetColumn( forward, 0, local );
+		MatrixSetColumn( -right, 1, local );
+		MatrixSetColumn( up, 2, local );
+		MatrixSetColumn( position, 3, local );
+		ConcatTransforms( modelToWorld, local, bones[tongue[i]] );
+		previous = position; previousRight = right;
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Draws the object
 //-----------------------------------------------------------------------------
@@ -206,8 +259,10 @@ int C_NPC_Barnacle::InternalDrawModel( int flags )
 	if ( !GetModel() )
 		return 0;
 
-	// Make sure hdr is valid for drawing
-	if ( !GetModelPtr() )
+	studiohdr_t *legacyHeader = NULL;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
+		return BaseClass::InternalDrawModel( flags );
+	if ( !legacyHeader )
 		return 0;
 
 	// UNDONE: With a bit of work on the model->world transform, we can probably

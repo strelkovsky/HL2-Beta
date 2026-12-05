@@ -1115,6 +1115,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 				Mdl44ApplyGroundIK(this,g_pClientMdl44ModelInfo,*m_pMdl44IKState,targets,n,m_CachedBones.Base(),header.numbones);
 			}
 		}
+		AdjustStudio44AnimatedBones( m_CachedBones.Base(), boneCount );
 		if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
 		m_iMostRecentModelBoneCounter=g_iModelBoneCounter;
 		m_CachedBoneFlags=BONE_USED_BY_ANYTHING;

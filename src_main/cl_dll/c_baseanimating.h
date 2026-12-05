@@ -105,6 +105,7 @@ public:
 	virtual bool HasStudio44PhysicsBones() const { return m_pRagdoll != NULL; }
 	virtual bool GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count );
 	virtual void AdjustStudio44PhysicsPose( matrix3x4_t *bones, int count ) {}
+	virtual void AdjustStudio44AnimatedBones( matrix3x4_t *bones, int count ) {}
 	virtual void CalculateIKLocks( float currentTime );
 	virtual int DrawModel( int flags );
 	virtual int InternalDrawModel( int flags );
