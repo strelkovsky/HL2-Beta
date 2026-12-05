@@ -263,9 +263,9 @@ void CBaseAnimating::StudioFrameAdvance()
 	// Msg("%s : %s : %5.1f\n", GetClassname(), GetSequenceName( m_nSequence ), m_flCycle );
 }
 
-// Resolve activity metadata from the actual cached model. Loading the legacy
+// Resolve metadata from the actual cached model. Loading the legacy
 // cache may also restore a native model, so check the native cache again.
-static bool ResolveStudio44ActivityModel( CBaseAnimating *anim, studiohdr_t *&legacy )
+static bool ResolveStudio44Model( CBaseAnimating *anim, studiohdr_t *&legacy )
 {
 	return ResolveStudioModelHeader( anim->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy );
 }
@@ -284,7 +284,7 @@ int CBaseAnimating::SelectWeightedSequence ( Activity activity )
 {
 	Assert( activity != ACT_INVALID );
 	studiohdr_t *legacy;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *activityName = ActivityList_NameForIndex( activity );
 		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
@@ -315,7 +315,7 @@ void CBaseAnimating::ResetActivityIndexes ( void )
 {
 	studiohdr_t *legacy;
 	// Native sequence activities are resolved by name and have no indexed cache.
-	if ( !ResolveStudio44ActivityModel( this, legacy ) && legacy ) ::ResetActivityIndexes( legacy );
+	if ( !ResolveStudio44Model( this, legacy ) && legacy ) ::ResetActivityIndexes( legacy );
 }
 
 //=========================================================
@@ -327,7 +327,7 @@ void CBaseAnimating::ResetActivityIndexes ( void )
 int CBaseAnimating::SelectHeaviestSequence ( Activity activity )
 {
 	studiohdr_t *legacy;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *activityName = ActivityList_NameForIndex( activity );
 		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
@@ -358,7 +358,7 @@ int CBaseAnimating::LookupActivity( const char *label )
 {
 	if ( !label || !*label ) return ACT_INVALID;
 	studiohdr_t *legacy;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int sequence = g_pServerMdl44ModelInfo->FindActivity( GetModel(), label );
 		return sequence >= 0 ? Studio44ServerActivityForName( g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
@@ -387,7 +387,7 @@ int CBaseAnimating::LookupSequence( const char *label )
 	}
 	if ( !label || !*label ) return ACT_INVALID;
 	studiohdr_t *legacy;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int sequence = g_pServerMdl44ModelInfo->FindSequence( GetModel(), label );
 		if ( sequence >= 0 ) return sequence;
@@ -407,7 +407,7 @@ int CBaseAnimating::LookupSequence( const char *label )
 float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
     {
         Vector movement; float yaw;
         if (g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) && movement.Length() > 0)
@@ -437,7 +437,7 @@ float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
     {
         Vector movement; float yaw;
         return g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) ? movement.Length() : 0.0f;
@@ -460,7 +460,7 @@ float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 void CBaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
     {
         float yaw; pVec->Init();
         g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw);
@@ -480,7 +480,7 @@ void CBaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 const char *CBaseAnimating::GetSequenceName( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name=g_pServerMdl44ModelInfo->SequenceName(GetModel(),iSequence);
 		return name ? name : "Not Found!";
@@ -505,7 +505,7 @@ const char *CBaseAnimating::GetSequenceName( int iSequence )
 const char *CBaseAnimating::GetSequenceActivityName( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		return name ? name : "Not Found!";
@@ -589,7 +589,7 @@ void CBaseAnimating::ResetSequenceInfo ( )
 bool CBaseAnimating::IsValidSequence( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 		return iSequence>=0 && iSequence<g_pServerMdl44ModelInfo->SequenceCount(GetModel());
 	if ( !legacy ) return false;
 	studiohdr_t* pstudiohdr = legacy;
@@ -606,7 +606,7 @@ bool CBaseAnimating::IsValidSequence( int iSequence )
 int CBaseAnimating::GetSequenceFlags( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int flags=0; float duration=0;
 		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return flags;
@@ -620,7 +620,7 @@ int CBaseAnimating::GetSequenceFlags( int iSequence )
 float CBaseAnimating::SequenceDuration( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int flags=0; float duration=0;
 		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return duration;
@@ -660,7 +660,7 @@ float CBaseAnimating::GetSequenceCycleRate( int iSequence )
 float CBaseAnimating::GetLastVisibleCycle( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		float fadeOutTime;
 		if ( !(GetSequenceFlags( iSequence ) & STUDIO_LOOPING) &&
@@ -988,11 +988,10 @@ bool CBaseAnimating::HasPoseParameter( int iSequence, int iParameter )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::LookupBone( const char *szName )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return g_pServerMdl44ModelInfo->FindBone( GetModel(), szName );
-	Assert( GetModelPtr() );
-
-	return Studio_BoneIndexByName( GetModelPtr(), szName );
+	return legacy ? Studio_BoneIndexByName( legacy, szName ) : -1;
 }
 
 
@@ -1000,14 +999,15 @@ int CBaseAnimating::LookupBone( const char *szName )
 //=========================================================
 void CBaseAnimating::GetBonePosition ( int iBone, Vector &origin, QAngle &angles )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		matrix3x4_t boneToWorld;
 		GetBoneTransform( iBone, boneToWorld );
 		MatrixAngles( boneToWorld, angles, origin );
 		return;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetBonePosition: model missing");
@@ -1033,7 +1033,8 @@ void CBaseAnimating::GetBonePosition ( int iBone, Vector &origin, QAngle &angles
 
 void CBaseAnimating::GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		matrix3x4_t local; Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, 8 );
@@ -1043,7 +1044,7 @@ void CBaseAnimating::GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld )
 			MatrixCopy( EntityToWorldTransform(), pBoneToWorld );
 		return;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 
 	if (!pStudioHdr)
 	{
@@ -1103,7 +1104,8 @@ void CBaseAnimating::CalculateIKLocks( float currentTime )
 
 void CBaseAnimating::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if ( !pBoneToWorld ) return;
 		unsigned int boneCount=0;
@@ -1117,9 +1119,10 @@ void CBaseAnimating::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 		}
 		return;
 	}
-	Assert( GetModelPtr() );
+	Assert( legacy );
+	if ( !legacy ) return;
 
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 
 	Vector pos[MAXSTUDIOBONES];
 	Quaternion q[MAXSTUDIOBONES];
@@ -1153,12 +1156,13 @@ void CBaseAnimating::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 //=========================================================
 int CBaseAnimating::GetNumBones ( void )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		Studio44::studiohdr_t header;
 		return g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) && header.numbones>=0 && header.numbones<=MAXSTUDIOBONES ? header.numbones : 0;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if(pStudioHdr)
 	{
 		return pStudioHdr->numbones;
@@ -1181,9 +1185,10 @@ int CBaseAnimating::GetNumBones ( void )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::LookupAttachment( const char *szName )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return g_pServerMdl44ModelInfo->FindAttachment( GetModel(), szName ) + 1;
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::LookupAttachment: model missing");
@@ -1199,14 +1204,8 @@ int CBaseAnimating::LookupAttachment( const char *szName )
 bool CBaseAnimating::GetAttachmentPositionInBoneSpace( const char *name, int bone, Vector &position )
 {
 	if ( !name ) return false;
-	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *legacy = NULL;
-	if ( !native )
-	{
-		legacy = GetModelPtr();
-		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
-	if ( native )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int attachment = g_pServerMdl44ModelInfo->FindAttachment( GetModel(), name );
 		return attachment >= 0 && g_pServerMdl44ModelInfo->AttachmentPositionInBoneSpace( GetModel(), attachment, bone, position.Base() );
@@ -1259,7 +1258,8 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, Vector &absOrigin, QAngle 
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToWorld )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		matrix3x4_t local; Studio44Layer layers[8];
 		const int layerCount = GetStudio44Layers( layers, 8 );
@@ -1268,7 +1268,7 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 		Studio44::AlignAttachmentToWorld( g_pServerMdl44ModelInfo->AttachmentFlags( GetModel(), iAttachment - 1 ), &attachmentToWorld[0][0] );
 		return true;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetAttachment: model missing");
@@ -1488,81 +1488,76 @@ float CBaseAnimating::GetExitPhase( int iSequence )
 
 void CBaseAnimating::SetBodygroup( int iGroup, int iValue )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int body = m_nBody;
 		m_nBody = Mdl44BodyGroups::Set( g_pServerMdl44ModelInfo, GetModel(), body, iGroup, iValue );
 		return;
 	}
-	Assert( GetModelPtr() );
+	if ( !legacy ) return;
 
 	int newBody = m_nBody;
-	::SetBodygroup( GetModelPtr( ), newBody, iGroup, iValue );
+	::SetBodygroup( legacy, newBody, iGroup, iValue );
 	m_nBody = newBody;
 }
 
 int CBaseAnimating::GetBodygroup( int iGroup )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		return Mdl44BodyGroups::Get( g_pServerMdl44ModelInfo, GetModel(), m_nBody, iGroup );
 	}
-	Assert( GetModelPtr() );
-
-	return ::GetBodygroup( GetModelPtr( ), m_nBody, iGroup );
+	return legacy ? ::GetBodygroup( legacy, m_nBody, iGroup ) : 0;
 }
 
 const char *CBaseAnimating::GetBodygroupName( int iGroup )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		return Mdl44BodyGroups::Name( g_pServerMdl44ModelInfo, GetModel(), iGroup );
 	}
-	Assert( GetModelPtr() );
-
-	return ::GetBodygroupName( GetModelPtr( ), iGroup );
+	return legacy ? ::GetBodygroupName( legacy, iGroup ) : "";
 }
 
 int CBaseAnimating::FindBodygroupByName( const char *name )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		return Mdl44BodyGroups::Find( g_pServerMdl44ModelInfo, GetModel(), name );
 	}
-	Assert( GetModelPtr() );
-
-	return ::FindBodygroupByName( GetModelPtr( ), name );
+	return legacy ? ::FindBodygroupByName( legacy, name ) : -1;
 }
 
 int CBaseAnimating::GetBodygroupCount( int iGroup )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		return Mdl44BodyGroups::ModelCount( g_pServerMdl44ModelInfo, GetModel(), iGroup );
 	}
-	Assert( GetModelPtr() );
-
-	return ::GetBodygroupCount( GetModelPtr( ), iGroup );
+	return legacy ? ::GetBodygroupCount( legacy, iGroup ) : 0;
 }
 
 int CBaseAnimating::GetNumBodyGroups( void )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		return Mdl44BodyGroups::Count( g_pServerMdl44ModelInfo, GetModel() );
 	}
-	Assert( GetModelPtr() );
-
-	return ::GetNumBodyGroups( GetModelPtr( ) );
+	return legacy ? ::GetNumBodyGroups( legacy ) : 0;
 }
 
 int CBaseAnimating::ExtractBbox( int sequence, Vector& mins, Vector& maxs )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return g_pServerMdl44ModelInfo->SequenceBounds(GetModel(),sequence,mins.Base(),maxs.Base()) ? 1 : 0;
-	Assert( GetModelPtr() );
-
-	return ::ExtractBbox( GetModelPtr( ), sequence, mins, maxs );
+	return legacy ? ::ExtractBbox( legacy, sequence, mins, maxs ) : 0;
 }
 
 //=========================================================
@@ -2639,7 +2634,7 @@ void CBaseAnimating::DisableServerIK()
 Activity CBaseAnimating::GetSequenceActivity( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
-	if ( ResolveStudio44ActivityModel( this, legacy ) )
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		return (Activity)Studio44ServerActivityForName( name );
