@@ -341,7 +341,8 @@ void CBaseAnimatingOverlay::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 
 void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAnimating *pOwner )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( pOwner->GetModel() ) )
+	studiohdr_t *pstudiohdr = NULL;
+	if ( ResolveStudioModelHeader( pOwner->GetModel(), modelinfo, g_pServerMdl44ModelInfo, pstudiohdr ) )
 	{
 		if ( m_flPlaybackRate == 0.0f ||
 		     g_pServerMdl44ModelInfo->SequenceEventCount( pOwner->GetModel(), m_nSequence ) <= 0 ) return;
@@ -363,8 +364,6 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 		return;
 	}
   	animevent_t	event;
-
-	studiohdr_t *pstudiohdr = pOwner->GetModelPtr( );
 
 	if ( !pstudiohdr )
 	{

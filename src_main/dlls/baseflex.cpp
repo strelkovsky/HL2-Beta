@@ -31,6 +31,7 @@
 #include "engine/IEngineSound.h"
 #include "vstdlib/strtools.h"
 #include "imdl44modelinfo.h"
+#include "../game_shared/studio_model_resolver.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 static ConVar sv_mdl44_scene_layers( "sv_mdl44_scene_layers", "1", 0, "Experimentally send MDL 44 VCD sequence layers." );
@@ -268,7 +269,9 @@ void CBaseFlex::ClearExpressions( CChoreoScene *scene )
 static int SceneSequenceIndex( CBaseFlex *actor, const char *name )
 {
 	model_t *model=actor->GetModel();
-	if ( sv_mdl44_scene_layers.GetBool() && g_pServerMdl44ModelInfo && model && g_pServerMdl44ModelInfo->HasModel(model) )
+	studiohdr_t *legacy = NULL;
+	if ( sv_mdl44_scene_layers.GetBool() &&
+		 ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
 		const int sequence=g_pServerMdl44ModelInfo->FindSequence(model,name);
 		int flags=0; float duration=0;
