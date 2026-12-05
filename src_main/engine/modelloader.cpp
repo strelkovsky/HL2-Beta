@@ -36,6 +36,7 @@
 #include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
+#include "l_studio.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -99,6 +100,7 @@ public:
 
 	void		Studio_ReleaseModels( void );
 	void		Studio_RestoreModels( void );
+	bool		EnsureLegacyStudioMeshes( model_t *model );
 
 	bool		Map_GetRenderInfoAllocated( void );
 	void		Map_SetRenderInfoAllocated( bool allocated );
@@ -177,6 +179,11 @@ private:
 // Expose interface
 static CModelLoader g_ModelLoader;
 IModelLoader *modelloader = ( IModelLoader * )&g_ModelLoader;
+
+bool Mod_EnsureLegacyStudioMeshes( model_t *model )
+{
+	return g_ModelLoader.EnsureLegacyStudioMeshes( model );
+}
 
 //-----------------------------------------------------------------------------
 // Globals used by the MapLoadHelper
@@ -3213,6 +3220,13 @@ static void ComputeFlags( model_t* mod )
 //-----------------------------------------------------------------------------
 // Loads the static meshes
 //-----------------------------------------------------------------------------
+bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
+{
+	if ( !model || model->type != mod_studio ) return false;
+	if ( !model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
+	return model->studio.studiomeshLoaded;
+}
+
 void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 {
 	// Don't try to load VTX files if we don't have focus....
@@ -3317,11 +3331,18 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 			}
 			if ( !Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
 		}
-		// The native model retains its name and data. This v37 header is still
-		// needed by renderer consumers that have not yet moved to the native ABI.
-		buffer = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
-		if ( buffer && !Mod_LoadStudioModel( mod, buffer, false ) )
-			return;
+		if ( Mdl44ModelCacheHas( mod ) )
+		{
+			// Native loading needs collision data, but not the old header. Build
+			// that compatibility header later only if a legacy caller requests it.
+			Mod_VCollide( mod );
+		}
+		else
+		{
+			buffer = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
+			if ( buffer && !Mod_LoadStudioModel( mod, buffer, false ) )
+				return;
+		}
 	}
 
 	// The fallback header is v37, but the model's spatial data belongs to v44.
@@ -3337,7 +3358,12 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 			if ( fabs(maxs[i]) > mod->radius ) mod->radius = fabs(maxs[i]);
 		}
 	}
-	Studio_LoadStaticMeshes( mod );
+	if ( Mdl44ModelCacheHas( mod ) )
+	{
+		if ( !g_LostVideoMemory ) ComputeFlags( mod );
+	}
+	else
+		Studio_LoadStaticMeshes( mod );
 }
 
 //-----------------------------------------------------------------------------
@@ -3446,7 +3472,7 @@ void *CModelLoader::GetExtraData( model_t *model )
 					Mod_LoadStudioModel( model, bridge, false );
 				// The temporary v37 header has unrelated bounds.
 				model->mins = mins; model->maxs = maxs; model->radius = radius;
-				if ( loaded ) Studio_LoadStaticMeshes( model );
+				if ( loaded && model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
 			}
 			else
 			{
@@ -3637,7 +3663,10 @@ void CModelLoader::Studio_RestoreModels( void )
 		if ( mod->type != mod_studio )
 			continue;
 		
-		Studio_LoadStaticMeshes( mod );
+		if ( Mdl44ModelCacheHas( mod ) )
+			ComputeFlags( mod );
+		else
+			Studio_LoadStaticMeshes( mod );
 	}
 	Mdl44MapCacheRestoreLevelGpu();
 }

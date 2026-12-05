@@ -1505,6 +1505,10 @@ int CModelRender::DrawModel(
 		Error( "CModelRender::DrawModel: pRenderable == 0x%x", pRenderable );
 	}	
 	
+	// Native models normally bypass this renderer. If one falls back to it,
+	// create the compatibility mesh only at the point it is needed.
+	if ( !Mod_EnsureLegacyStudioMeshes( const_cast<model_t *>(pModel) ) ) return 0;
+
 	DrawModelState_t state;
 	state.m_pStudioHdr = modelinfo->GetStudiomodel( pModel );
 	state.m_pRenderable = pRenderable;
@@ -2299,6 +2303,7 @@ void CModelRender::AddDecal( ModelInstanceHandle_t handle, Ray_t const& ray,
 		g_pStudioRender->DestroyDecalList(inst.m_DecalHandle);
 		inst.m_DecalHandle = STUDIORENDER_DECAL_INVALID;
 	}
+	if ( !Mod_EnsureLegacyStudioMeshes( inst.m_pModel ) ) return;
 
 	if ( inst.m_DecalHandle == STUDIORENDER_DECAL_INVALID )
 	{

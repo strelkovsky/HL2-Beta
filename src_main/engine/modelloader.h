@@ -186,6 +186,9 @@ int Mod_GetMaterialCount( model_t* mod );
 // returns the first n materials.
 void Mod_GetModelMaterials( model_t* mod, int count, IMaterial** ppMaterial );
 
+// Loads compatibility meshes only when the legacy renderer actually needs them.
+bool Mod_EnsureLegacyStudioMeshes( model_t *model );
+
 // Loads VTX for the explicit legacy render header, not the native MDL 44 view.
 bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *legacyHeader, CUtlMemory<unsigned char>& tmpVtxMem );
 
