@@ -1384,7 +1384,22 @@ bool CBaseAnimating::GetAttachmentLocal( int iAttachment, matrix3x4_t &attachmen
 //=========================================================
 void CBaseAnimating::GetEyeballs( Vector &origin, QAngle &angles )
 {
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
+	{
+		const int count = g_pServerMdl44ModelInfo->EyeballCount( GetModel() );
+		for ( int i = 0; i < count; ++i )
+		{
+			int bone; Vector localOrigin;
+			if ( !g_pServerMdl44ModelInfo->Eyeball( GetModel(), i, bone, &localOrigin.x ) ) continue;
+			matrix3x4_t boneToWorld;
+			GetBoneTransform( bone, boneToWorld );
+			VectorTransform( localOrigin, boneToWorld, origin );
+			MatrixAngles( boneToWorld, angles );
+		}
+		return;
+	}
+	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetAttachment: model missing");
@@ -1892,17 +1907,10 @@ void CBaseAnimating::SetModel( const char *szModelName )
 	UTIL_SetModel( this, szModelName );
 }
 
-studiohdr_t *CBaseAnimating::GetModelPtr( void ) 
-{ 
-	model_t *model = GetModel();
-	if ( !model )
-		return NULL;
-
-	// In TF2, certain base animating classes (gates, etc) can be mod_brush
-	if ( modelinfo->GetModelType( model ) != mod_studio )
-		return NULL;
-
-	return static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) ); 
+studiohdr_t *CBaseAnimating::GetModelPtr( void )
+{
+	// This accessor only describes the legacy studio.h layout.
+	return ResolveLegacyStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo );
 }
 
 bool CBaseAnimating::HasStudioModel( void )

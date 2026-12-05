@@ -20,6 +20,13 @@ namespace Mdl44Flex
     struct Mouth { int bone, flexdesc; float forward[3]; };
     struct EyeMesh { unsigned body, model, mesh, eye; };
     struct Data { std::vector<Mouth> mouths; std::vector<Eye> eyes; std::vector<EyeMesh> eyeMeshes; std::vector<std::string> descriptions; std::vector<Controller> controllers; std::vector<Rule> rules; std::vector<Mesh> meshes; };
+    // Return a copied eye record; callers never borrow flex-cache storage.
+    inline bool Eyeball(const Data &data, int index, int &bone, float origin[3])
+    {
+        if (!origin || index<0 || static_cast<size_t>(index)>=data.eyes.size()) return false;
+        const Eye &eye=data.eyes[index];
+        bone=eye.bone; std::memcpy(origin,eye.origin,sizeof(eye.origin)); return true;
+    }
     inline int I32(const unsigned char *p,size_t at) { return Mdl44Skeleton::ReadI32(p,at); }
     inline float F32(const unsigned char *p,size_t at) { float v; std::memcpy(&v,p+at,4); return v; }
     inline bool Span(size_t at,size_t count,size_t stride,size_t len) { return at<=len && (!stride || count<=(len-at)/stride); }

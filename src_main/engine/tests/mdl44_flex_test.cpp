@@ -27,6 +27,17 @@ int main(int argc,char **argv) {
  std::printf("controllers=%zu descriptions=%zu rules=%zu flex_meshes=%zu\n",data.controllers.size(),data.descriptions.size(),data.rules.size(),data.meshes.size());
  assert(data.controllers.size()==54 && data.descriptions.size()==71 && data.rules.size()==63 && !data.meshes.empty());
  std::printf("eyes=%zu eye_meshes=%zu\n",data.eyes.size(),data.eyeMeshes.size());assert(data.eyes.size()==2 && data.eyeMeshes.size()==2);
+ int eyeBone=-1;float eyeOrigin[3]={};
+ for (size_t i=0;i<data.eyes.size();++i) {
+  assert(Mdl44Flex::Eyeball(data,static_cast<int>(i),eyeBone,eyeOrigin));
+  assert(eyeBone==data.eyes[i].bone && !std::memcmp(eyeOrigin,data.eyes[i].origin,sizeof(eyeOrigin)));
+ }
+ eyeBone=-7; eyeOrigin[0]=91;
+ assert(!Mdl44Flex::Eyeball(data,-1,eyeBone,eyeOrigin));
+ assert(!Mdl44Flex::Eyeball(data,static_cast<int>(data.eyes.size()),eyeBone,eyeOrigin));
+ assert(!Mdl44Flex::Eyeball(data,0,eyeBone,NULL));
+ assert(eyeBone==-7 && eyeOrigin[0]==91);
+
  // Header-backed description names agree with the SE2007 flex parser and
  // remain valid independently of whether meshes and rules are decoded.
  Studio44::studiohdr_t header={};assert(Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header));

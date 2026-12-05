@@ -12,7 +12,8 @@ struct Studio44GroundIKTarget
     float weight, latched, height, radius, floor;
     float errorPosition[3], errorRotation[4];
 };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo042"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo043"
+#define MDL44_MODEL_INFO_V042 "Mdl44ModelInfo042"
 #define MDL44_MODEL_INFO_V041 "Mdl44ModelInfo041"
 #define MDL44_MODEL_INFO_V040 "Mdl44ModelInfo040"
 #define MDL44_MODEL_INFO_V039 "Mdl44ModelInfo039"
@@ -106,5 +107,8 @@ public:
         const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const = 0;
     // Direction is in the first chain bone's local coordinates; zero means unspecified.
     virtual bool ChainKneeDirection(const model_t *model, const int bones[3], float direction[3]) const = 0;
+    // Eyeballs are in body-part, submodel, eye order, as in SE2007.
+    virtual int EyeballCount(const model_t *model) const = 0;
+    virtual bool Eyeball(const model_t *model, int index, int &bone, float origin[3]) const = 0;
 };
 #endif

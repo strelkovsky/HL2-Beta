@@ -445,6 +445,16 @@ public:
     }
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
     virtual bool ChainKneeDirection(const model_t *model, const int bones[3], float direction[3]) const;
+    virtual int EyeballCount(const model_t *model) const
+    {
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached && cached->flexValid ? static_cast<int>(cached->flex.eyes.size()) : 0;
+    }
+    virtual bool Eyeball(const model_t *model, int index, int &bone, float origin[3]) const
+    {
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached && cached->flexValid && Mdl44Flex::Eyeball(cached->flex,index,bone,origin);
+    }
     virtual int LayeredGroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
         const Studio44Layer *layers, unsigned int layerCount, Studio44GroundIKTarget *out, unsigned int capacity) const;
     virtual int GroundIKTargets(const model_t *model, int sequence, float cycle, const float *pose, unsigned int poseCount,
@@ -453,6 +463,7 @@ public:
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V042Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V042);
 static InterfaceReg s_V041Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V041);
 static InterfaceReg s_V040Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V040);
 static InterfaceReg s_V039Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V039);
