@@ -37,9 +37,14 @@ static int ModelFrameCount( model_t *model )
 	}
 	else if ( model->type == mod_studio )
 	{
-		StudioModelHeaderInfo info;
-		if ( modelloader->GetStudioHeaderInfo( model, info ) )
-			count = info.bodyVariations;
+		StudioModelData nativeData;
+		if ( modelloader->GetOrLoadStudioModelData( model, nativeData ) )
+			Studio44::BodyVariations( nativeData.bytes, nativeData.length, *nativeData.header, count );
+		else
+		{
+			StudioModelHeaderInfo info;
+			if ( modelloader->GetStudioHeaderInfo( model, info ) ) count = info.bodyVariations;
+		}
 	}
 
 	if ( count < 1 )
@@ -100,12 +105,29 @@ void CModelInfo::GetModelRenderBounds( const model_t *model, int sequence, Vecto
 		return;
 	}
 
-	StudioModelHeaderInfo info;
-	if ( model->type == mod_studio && modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasRenderBounds )
+	if ( model->type == mod_studio )
 	{
-		mins.Init( info.renderMins[0], info.renderMins[1], info.renderMins[2] );
-		maxs.Init( info.renderMaxs[0], info.renderMaxs[1], info.renderMaxs[2] );
-		return;
+		StudioModelData nativeData;
+		if ( modelloader->GetOrLoadStudioModelData( (model_t *)model, nativeData ) )
+		{
+			float nativeMins[3], nativeMaxs[3];
+			if ( Studio44::Bounds( *nativeData.header, true, nativeMins, nativeMaxs ) )
+			{
+				mins.Init( nativeMins[0], nativeMins[1], nativeMins[2] );
+				maxs.Init( nativeMaxs[0], nativeMaxs[1], nativeMaxs[2] );
+				return;
+			}
+		}
+		else
+		{
+			StudioModelHeaderInfo info;
+			if ( modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasRenderBounds )
+			{
+				mins.Init( info.renderMins[0], info.renderMins[1], info.renderMins[2] );
+				maxs.Init( info.renderMaxs[0], info.renderMaxs[1], info.renderMaxs[2] );
+				return;
+			}
+		}
 	}
 
 	// As in SE2007, render bounds are independent of the current sequence.
@@ -183,12 +205,25 @@ void CModelInfo::GetIlluminationPoint( const model_t *model, const Vector& origi
 	const QAngle& angles, Vector* pLightingOrigin )
 {
 	Assert( model->type == mod_studio );
-	StudioModelHeaderInfo info;
-	if ( modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasIllumination )
+	StudioModelData nativeData;
+	Vector local;
+	bool valid = false;
+	if ( modelloader->GetOrLoadStudioModelData( (model_t *)model, nativeData ) )
+	{
+		const float *position = nativeData.header->illumposition;
+		valid = Studio44::ValidVector( position );
+		if ( valid ) local.Init( position[0], position[1], position[2] );
+	}
+	else
+	{
+		StudioModelHeaderInfo info;
+		valid = modelloader->GetStudioHeaderInfo( (model_t *)model, info ) && info.hasIllumination;
+		if ( valid ) local.Init( info.illumination[0], info.illumination[1], info.illumination[2] );
+	}
+	if ( valid )
 	{
 		matrix3x4_t matrix;
 		AngleMatrix( angles, origin, matrix );
-		Vector local( info.illumination[0], info.illumination[1], info.illumination[2] );
 		VectorTransform( local, matrix, *pLightingOrigin );
 	}
 	else
