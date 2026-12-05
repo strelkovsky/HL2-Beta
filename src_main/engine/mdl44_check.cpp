@@ -22,6 +22,7 @@
 #include "gametrace.h"
 #include "studio_model_buffer.h"
 #include "modelloader.h"
+#include "gl_model_private.h"
 #include "interface.h"
 #include "mdl44_model.h"
 #include "studio.h"
@@ -113,6 +114,7 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
 // Kept separate until all users of studiohdr_t are migrated.
 static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Compatibility option; native MDL 44 model caching is always enabled.");
 class Studio44MeshOwner;
+struct Mdl44RigidEntry;
 struct Mdl44CachedModel
 {
     model_t *identity;
@@ -123,6 +125,7 @@ struct Mdl44CachedModel
     std::weak_ptr<Studio44MeshOwner> staticGpu;
     // Animated mesh data belongs to this exact model-cache generation.
     std::shared_ptr<Studio44MeshOwner> animatedGpu;
+    std::shared_ptr<Mdl44RigidEntry> rigid;
     bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
@@ -1843,34 +1846,43 @@ CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded 
     Warning("mdl44_shared_gpu_test: %s is not cached\n",Cmd_Argv(1));
 }
 
-// Rigid v44 models are safe to draw with the existing static-prop renderer.
-// Cache failed lookups too, since ordinary animated entities are not supported here.
-struct Mdl44RigidEntry { std::string name; std::shared_ptr<const StudioModelBuffer> source; Mdl44MapCache *cache; bool logged; };
-static std::vector<Mdl44RigidEntry> s_Mdl44RigidEntities;
+// Name-only requests are still needed by the compatibility bounds interface.
+// Normal draws attach their rigid entry to the loader's model generation.
+struct Mdl44RigidEntry
+{
+    std::string name;
+    Mdl44MapCache *cache;
+    bool logged;
+    Mdl44RigidEntry() : cache(NULL), logged(false) {}
+    ~Mdl44RigidEntry() { Mdl44MapCacheDestroy(cache); }
+private:
+    Mdl44RigidEntry(const Mdl44RigidEntry &);
+    Mdl44RigidEntry &operator=(const Mdl44RigidEntry &);
+};
+static std::vector<std::shared_ptr<Mdl44RigidEntry> > s_Mdl44RigidFallbacks;
+static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const char *name, const model_t *identity)
+{
+    std::shared_ptr<Mdl44RigidEntry> entry(new Mdl44RigidEntry);
+    entry->name=name;
+    entry->cache=Mdl44MapCacheCreate(name,identity);
+    if (entry->cache && (!entry->cache->model->Header() || entry->cache->model->Header()->numbones!=1))
+    { Mdl44MapCacheDestroy(entry->cache); entry->cache=NULL; }
+    return entry;
+}
 static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identity)
 {
     if (!name || !*name) return NULL;
-    const std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(identity);
-    for(size_t i=0;i<s_Mdl44RigidEntities.size();++i)
+    Mdl44CachedModel *model=FindCached44(identity);
+    if (model)
     {
-        Mdl44RigidEntry &entry=s_Mdl44RigidEntities[i];
-        if(!Mdl44Sequence::EqualName(entry.name,name)) continue;
-        if ( source && entry.source != source )
-        {
-            if ( entry.source ) Con_DPrintf( "MDL 44 rigid geometry reloaded: %s\n", name );
-            Mdl44MapCacheDestroy(entry.cache);
-            entry.cache=Mdl44MapCacheCreate(name,identity);
-            entry.source=source; entry.logged=false;
-            if (entry.cache && (!entry.cache->model->Header() || entry.cache->model->Header()->numbones!=1))
-            { Mdl44MapCacheDestroy(entry.cache); entry.cache=NULL; }
-        }
-        return &entry;
+        if (!model->rigid) model->rigid=CreateRigidEntity44(model->originalName.c_str(),identity);
+        return model->rigid.get();
     }
-    Mdl44RigidEntry entry; entry.name=name; entry.source=source; entry.logged=false; entry.cache=Mdl44MapCacheCreate(name,identity);
-    if (entry.cache && (!entry.cache->model->Header() || entry.cache->model->Header()->numbones!=1))
-    { Mdl44MapCacheDestroy(entry.cache); entry.cache=NULL; }
-    s_Mdl44RigidEntities.push_back(entry);
-    return &s_Mdl44RigidEntities.back();
+    for(size_t i=0;i<s_Mdl44RigidFallbacks.size();++i)
+        if(Mdl44Sequence::EqualName(s_Mdl44RigidFallbacks[i]->name,name)) return s_Mdl44RigidFallbacks[i].get();
+    std::shared_ptr<Mdl44RigidEntry> entry=CreateRigidEntity44(name,NULL);
+    s_Mdl44RigidFallbacks.push_back(entry);
+    return entry.get();
 }
 static bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
@@ -1930,12 +1942,40 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
 }
 static void Mdl44RigidEntityReleaseGpu()
 {
-    for(size_t i=0;i<s_Mdl44RigidEntities.size();++i) Mdl44MapCacheReleaseGpu(s_Mdl44RigidEntities[i].cache);
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+        if (it->second->rigid) Mdl44MapCacheReleaseGpu(it->second->rigid->cache);
+    for(size_t i=0;i<s_Mdl44RigidFallbacks.size();++i) Mdl44MapCacheReleaseGpu(s_Mdl44RigidFallbacks[i]->cache);
 }
 static void Mdl44RigidEntityShutdown()
 {
-    for(size_t i=0;i<s_Mdl44RigidEntities.size();++i) Mdl44MapCacheDestroy(s_Mdl44RigidEntities[i].cache);
-    s_Mdl44RigidEntities.clear();
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+        it->second->rigid.reset();
+    s_Mdl44RigidFallbacks.clear();
+}
+
+CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_rigid_cache_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    std::vector<unsigned char> bytes;
+    if (!ReadModelFile44(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
+    model_t identity = {};
+    Mdl44ModelCacheAttach(&identity,name,bytes.data(),bytes.size());
+    Mdl44CachedModel *model=FindCached44(&identity);
+    Mdl44RigidEntry *first=model ? GetRigidEntity44(name,&identity) : NULL;
+    const bool created=first && first->cache && GetRigidEntity44(name,&identity)==first &&
+        Mdl44MapCacheCreateGpu(first->cache);
+    std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
+    Mdl44ModelCacheDetach(&identity);
+    const bool detached=oldEntry.expired();
+    Mdl44ModelCacheAttach(&identity,name,bytes.data(),bytes.size());
+    model=FindCached44(&identity);
+    Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(name,&identity) : NULL;
+    const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
+    Mdl44ModelCacheDetach(&identity);
+    if (created && detached && restored)
+        Msg("mdl44_rigid_cache_test: %s OK (owned, detached, reloaded)\n",name);
+    else Warning("mdl44_rigid_cache_test: %s failed (create %d, detach %d, reload %d)\n",name,created,detached,restored);
 }
 
 CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
