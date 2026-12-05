@@ -219,9 +219,12 @@ static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int para
 class Mdl44ModelInfo : public IMdl44ModelInfo
 {
 public:
-    virtual bool HasModel(const model_t *model) const { return FindCached44(model)!=NULL; }
+    // Resolve through the model loader so an evicted native model is restored
+    // before callers can request a compatibility header.
+    virtual bool HasModel(const model_t *model) const
+    { StudioModelData data; return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data); }
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
-    { StudioModelData data; if(!modelloader->GetStudioModelData(model,data)) return false; out=*data.header; return true; }
+    { StudioModelData data; if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return false; out=*data.header; return true; }
     virtual const char *OriginalName(const model_t *model) const
     { Mdl44CachedModel *c=FindCached44(model); return c ? c->originalName.c_str() : NULL; }
     virtual int SequenceCount(const model_t *model) const
