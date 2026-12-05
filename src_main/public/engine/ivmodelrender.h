@@ -23,6 +23,7 @@
 #include "interface.h"
 #include "mathlib.h"
 #include "istudiorender.h"
+#include "studio_model_render_info.h"
 
 //-----------------------------------------------------------------------------
 // forward declarations
@@ -43,7 +44,8 @@ FORWARD_DECLARE_HANDLE( LightCacheHandle_t );
 //-----------------------------------------------------------------------------
 
 // change this when the new version is incompatable with the old
-#define VENGINE_HUDMODEL_INTERFACE_VERSION	"VEngineModel006"
+#define VENGINE_HUDMODEL_INTERFACE_VERSION	"VEngineModel007"
+#define VENGINE_HUDMODEL_LEGACY_VERSION	"VEngineModel006"
 
 typedef unsigned short ModelInstanceHandle_t;
 
@@ -102,6 +104,11 @@ public:
 
 	// This gets called when overbright, etc gets changed to recompute static prop lighting.
 	virtual void RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle ) = 0;
+
+	// Model state is borrowed until this synchronous draw returns.
+	virtual bool DrawStudioModel( const StudioModelRenderInfo &info ) = 0;
+	// Bounds must already have passed the view-frustum test.
+	virtual bool IsModelBoxOccluded( const Vector &mins, const Vector &maxs ) = 0;
 };
 
 

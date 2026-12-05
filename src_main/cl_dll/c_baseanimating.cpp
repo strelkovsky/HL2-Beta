@@ -1401,7 +1401,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	}
 
 	// The network table retains the original name after ERROR substitution.
-	if ( g_pMdl44EntityPreview && ( ( flags & STUDIO_RENDER ) ||
+	if ( modelrender && ( ( flags & STUDIO_RENDER ) ||
 		( visibilityOnly && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) ) )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
@@ -1457,7 +1457,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 					const bool outside = engine->CullBox( worldMins, worldMaxs );
 					if ( outside && ( flags & STUDIO_FRUSTUMCULL ) ) return 0;
 					if ( !outside && ( flags & STUDIO_OCCLUSIONCULL ) &&
-						g_pMdl44EntityPreview->IsOccluded( &worldMins.x, &worldMaxs.x ) ) return 0;
+						modelrender->IsModelBoxOccluded( worldMins, worldMaxs ) ) return 0;
 				}
 			}
 			// The engine's visibility-only path also prepares the parent bones for
@@ -1473,19 +1473,29 @@ int C_BaseAnimating::InternalDrawModel( int flags )
             matrix3x4_t lightingOffset;
             C_InfoLightingRelative *relative=static_cast<C_InfoLightingRelative *>(m_hLightingOriginRelative.Get());
             const bool hasLightingOffset=relative && relative->LightingOffset(lightingOffset);
-			Studio44RenderPass pass=STUDIO44_DRAW_ALL;
-			if (flags & STUDIO_TWOPASS) pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO44_DRAW_TRANSLUCENT : STUDIO44_DRAW_OPAQUE;
-			if ( flags & STUDIO_SHADOW_RENDER ) pass = STUDIO44_DRAW_SHADOW;
+			StudioModelRenderInfo draw={};
+			draw.model=GetModel(); draw.name=name; draw.modelToWorld=&transform[0][0];
+			draw.skin=m_nSkin; draw.body=m_nBody; draw.time=gpGlobals->curtime;
+			draw.sequence=m_nSequence; draw.cycle=m_flCycle; draw.layers=layers; draw.layerCount=layerCount;
+			draw.flexWeights=flexWeights; draw.flexCount=flexCount;
+			draw.viewTarget=hasTarget ? viewTarget : NULL;
+			draw.lightingOffset=hasLightingOffset ? &lightingOffset[0][0] : NULL;
+			draw.poseParameters=m_flPoseParameter; draw.poseCount=ARRAYSIZE(m_flPoseParameter);
+			draw.controllers=controllers; draw.controllerCount=ARRAYSIZE(controllers);
+			draw.pass=STUDIO_MODEL_DRAW_ALL;
+			if (flags & STUDIO_TWOPASS) draw.pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO_MODEL_DRAW_TRANSLUCENT : STUDIO_MODEL_DRAW_OPAQUE;
+			if (flags & STUDIO_SHADOW_RENDER) draw.pass=STUDIO_MODEL_DRAW_SHADOW;
 			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 			{
 				Studio44::studiohdr_t header; matrix3x4_t worldBones[MAXSTUDIOBONES];
-				if ( !g_pClientMdl44ModelInfo || !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+				if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
 					header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
 					!SetupBones( worldBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ) return 0;
-				if ( g_pMdl44EntityPreview->DrawWithBonesAndProxy( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass, &worldBones[0][0][0], header.numbones, static_cast<IClientRenderable *>(this) ) ) return 1;
-				return 0;
+				draw.worldBones=&worldBones[0][0][0]; draw.boneCount=header.numbones;
+				draw.proxyData=static_cast<IClientRenderable *>(this);
+				return modelrender->DrawStudioModel( draw ) ? 1 : 0;
 			}
-			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) ) return 1;
+			if ( modelrender->DrawStudioModel( draw ) ) return 1;
 		}
 	}
 

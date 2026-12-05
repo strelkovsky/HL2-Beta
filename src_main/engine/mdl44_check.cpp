@@ -10,6 +10,7 @@
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
 #include "imdl44entitypreview.h"
+#include "studio_model_render_info.h"
 #include "imdl44modelinfo.h"
 #include "mdl44_modelcache.h"
 #include "mdl44_ik.h"
@@ -1495,16 +1496,39 @@ public:
     virtual bool DrawWithBonesAndProxy(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
                       int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass, const float *worldBones, unsigned int boneCount, void *proxyData)
     {
-        if (!name || !transform || drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW || (!worldBones && boneCount)) return false;
-        const Mdl44DrawPass pass=drawPass==STUDIO44_DRAW_SHADOW ? MDL44_DRAW_SHADOW : drawPass==STUDIO44_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE : drawPass==STUDIO44_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
-        return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,pass,worldBones,boneCount,proxyData) ||
-               (!worldBones && Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset,pass,proxyData));
+        if (drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW) return false;
+        StudioModelRenderInfo info={};
+        info.model=identity; info.name=name; info.modelToWorld=transform; info.skin=skin; info.body=body;
+        info.time=time; info.sequence=sequenceIndex; info.cycle=cycle; info.layers=layers; info.layerCount=layerCount;
+        info.flexWeights=flexWeights; info.flexCount=flexCount; info.viewTarget=viewTarget; info.lightingOffset=lightingOffset;
+        info.poseParameters=poseParameters; info.poseCount=poseCount; info.controllers=controllers; info.controllerCount=controllerCount;
+        info.pass=static_cast<StudioModelDrawPass>(drawPass); info.worldBones=worldBones; info.boneCount=boneCount; info.proxyData=proxyData;
+        return Mdl44DrawStudioModel(info);
     }
 
     virtual bool RigidBounds(const char *name, float *mins, float *maxs)
     { return Mdl44RigidEntityBounds(name,mins,maxs); }
 };
 static Mdl44EntityPreview s_Mdl44EntityPreview;
+static_assert(static_cast<int>(STUDIO_MODEL_DRAW_ALL)==static_cast<int>(STUDIO44_DRAW_ALL) &&
+              static_cast<int>(STUDIO_MODEL_DRAW_OPAQUE)==static_cast<int>(STUDIO44_DRAW_OPAQUE) &&
+              static_cast<int>(STUDIO_MODEL_DRAW_TRANSLUCENT)==static_cast<int>(STUDIO44_DRAW_TRANSLUCENT) &&
+              static_cast<int>(STUDIO_MODEL_DRAW_SHADOW)==static_cast<int>(STUDIO44_DRAW_SHADOW), "studio draw pass values must match");
+bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
+{
+    if (!info.name || !info.modelToWorld || info.pass < STUDIO_MODEL_DRAW_ALL || info.pass > STUDIO_MODEL_DRAW_SHADOW ||
+        (!info.worldBones && info.boneCount)) return false;
+    const Mdl44DrawPass pass=info.pass==STUDIO_MODEL_DRAW_SHADOW ? MDL44_DRAW_SHADOW :
+        info.pass==STUDIO_MODEL_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE :
+        info.pass==STUDIO_MODEL_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
+    return Mdl44AnimatedEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
+        info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
+        info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
+        pass,info.worldBones,info.boneCount,info.proxyData) ||
+        (!info.worldBones && Mdl44RigidEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
+            info.lightingOffset,pass,info.proxyData));
+}
+
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44EntityPreview, IMdl44EntityPreview, MDL44_ENTITY_PREVIEW_VERSION, s_Mdl44EntityPreview);
 static void *CreatePreviousMdl44EntityPreview() { return static_cast<IMdl44EntityPreview *>(&s_Mdl44EntityPreview); }
 static InterfaceReg s_BonesMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_BONES_VERSION);

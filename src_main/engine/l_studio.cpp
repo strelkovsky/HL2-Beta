@@ -56,6 +56,7 @@
 #include "IOcclusionSystem.h"
 #include "filesystem_engine.h"
 #include "ModelInfo.h"
+#include "mdl44_mapcache.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "utlbuffer.h"
@@ -1011,6 +1012,8 @@ public:
 
 	// This gets called when overbright, etc gets changed to recompute static prop lighting.
 	virtual void RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle );
+	virtual bool DrawStudioModel( const StudioModelRenderInfo &info );
+	virtual bool IsModelBoxOccluded( const Vector &mins, const Vector &maxs );
 
 private:
 	enum
@@ -1084,6 +1087,18 @@ private:
 
 static CModelRender s_ModelRender;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelRender, IVModelRender, VENGINE_HUDMODEL_INTERFACE_VERSION, s_ModelRender );
+static void *CreateLegacyModelRender() { return static_cast<IVModelRender *>( &s_ModelRender ); }
+static InterfaceReg s_LegacyModelRender( CreateLegacyModelRender, VENGINE_HUDMODEL_LEGACY_VERSION );
+bool CModelRender::DrawStudioModel( const StudioModelRenderInfo &info )
+{
+	return Mdl44DrawStudioModel( info );
+}
+bool CModelRender::IsModelBoxOccluded( const Vector &mins, const Vector &maxs )
+{
+	if ( !mins.IsValid() || !maxs.IsValid() ||
+		 mins.x > maxs.x || mins.y > maxs.y || mins.z > maxs.z ) return false;
+	return OcclusionSystem()->IsOccluded( mins, maxs );
+}
 IVModelRender* modelrender = &s_ModelRender;
 
 
