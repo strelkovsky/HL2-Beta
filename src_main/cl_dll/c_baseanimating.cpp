@@ -1431,7 +1431,8 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 				else if ( !HasStudio44PhysicsBones() && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 				{
 					Vector mins, maxs, seqMins, seqMaxs;
-					modelinfo->GetModelRenderBounds( GetModel(), m_nSequence, mins, maxs );
+					// Derived entities can extend their bounds (e.g. a barnacle tongue).
+					GetRenderBounds( mins, maxs );
 					valid = mins.IsValid() && maxs.IsValid() && mins.x < maxs.x && mins.y < maxs.y && mins.z < maxs.z &&
 						g_pClientMdl44ModelInfo->SequenceBounds( GetModel(), m_nSequence, &seqMins.x, &seqMaxs.x );
 					if ( valid )
