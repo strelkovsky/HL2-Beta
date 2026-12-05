@@ -1661,13 +1661,8 @@ int CBaseAnimating::GetNumFlexControllers( void )
 
 const char *CBaseAnimating::GetFlexDescFacs( int iFlexDesc )
 {
-	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *legacy = NULL;
-	if ( !native )
-	{
-		legacy = GetModelPtr();
-		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool native = ResolveStudio44Model( this, legacy );
 	if ( native )
 	{
 		const char *name;
@@ -1988,14 +1983,15 @@ bool CBaseAnimating::TestCollision( const Ray_t &ray, unsigned int fContentsMask
 
 bool CBaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, trace_t& tr )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
 		return Studio44_TraceHitboxes( g_pServerMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
 			gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter),
 			layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, physprops, ray, fContentsMask, tr );
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetBonePosition: model missing");
@@ -2228,9 +2224,11 @@ void CBaseAnimating::ResetClientsideFrame( void )
 //-----------------------------------------------------------------------------
 void CBaseAnimating::GetInputDispatchEffectPosition( const char *sInputString, Vector &pOrigin, QAngle &pAngles )
 {
-	// See if there's a specified attachment point
+	// See if there's a specified attachment point.
 	int iAttachment;
-	if ( GetModelPtr() && sscanf( sInputString, "%d", &iAttachment ) )
+	studiohdr_t *legacy = NULL;
+	const bool native = ResolveStudio44Model( this, legacy );
+	if ( (native || legacy) && sInputString && sscanf( sInputString, "%d", &iAttachment ) == 1 )
 	{
 		if ( !GetAttachment( iAttachment, pOrigin, pAngles ) )
 		{
@@ -2249,14 +2247,15 @@ void CBaseAnimating::GetInputDispatchEffectPosition( const char *sInputString, V
 //-----------------------------------------------------------------------------
 void CBaseAnimating::SetHitboxSet( int setnum )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int count = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
 		m_nHitboxSet = (setnum >= 0 && setnum < count) ? setnum : 0;
 		return;
 	}
 #ifdef _DEBUG
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = legacy;
 	if ( !pStudioHdr )
 		return;
 
@@ -2282,7 +2281,8 @@ void CBaseAnimating::SetHitboxSet( int setnum )
 //-----------------------------------------------------------------------------
 void CBaseAnimating::SetHitboxSetByName( const char *setname )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int count = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
 		for ( int i=0; setname && i<count; ++i )
@@ -2294,8 +2294,8 @@ void CBaseAnimating::SetHitboxSetByName( const char *setname )
 		m_nHitboxSet = 0;
 		return;
 	}
-	Assert( GetModelPtr() );
-	m_nHitboxSet = FindHitboxSetByName( GetModelPtr(), setname );
+	if ( !legacy || !setname ) { m_nHitboxSet = 0; return; }
+	m_nHitboxSet = FindHitboxSetByName( legacy, setname );
 }
 
 //-----------------------------------------------------------------------------
@@ -2313,13 +2313,13 @@ int CBaseAnimating::GetHitboxSet( void )
 //-----------------------------------------------------------------------------
 const char *CBaseAnimating::GetHitboxSetName( void )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name; int boxes;
 		return g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, boxes ) ? name : "";
 	}
-	Assert( GetModelPtr() );
-	return ::GetHitboxSetName( GetModelPtr(), m_nHitboxSet );
+	return legacy ? ::GetHitboxSetName( legacy, m_nHitboxSet ) : "";
 }
 
 //-----------------------------------------------------------------------------
@@ -2328,10 +2328,10 @@ const char *CBaseAnimating::GetHitboxSetName( void )
 //-----------------------------------------------------------------------------
 int CBaseAnimating::GetHitboxSetCount( void )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
-	Assert( GetModelPtr() );
-	return ::GetHitboxSetCount( GetModelPtr() );
+	return legacy ? ::GetHitboxSetCount( legacy ) : 0;
 }
 
 // For drawing server hitboxes via networking to client
@@ -2379,7 +2379,8 @@ static bool Studio44ServerWorldBones( CBaseAnimating *anim, matrix3x4_t *worldBo
 //-----------------------------------------------------------------------------
 void CBaseAnimating::DrawServerHitboxes( void )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *setName; int boxCount; unsigned int boneCount=0;
 		matrix3x4_t worldBones[MAXSTUDIOBONES];
@@ -2399,7 +2400,7 @@ void CBaseAnimating::DrawServerHitboxes( void )
 		}
 		return;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = legacy;
 	if ( !pStudioHdr )
 		return;
 
@@ -2430,16 +2431,17 @@ void CBaseAnimating::DrawServerHitboxes( void )
 
 int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		Studio44::hitbox_t box; const char *name;
 		return g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, hitboxIndex, box, name ) ? box.bone : 0;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = legacy;
 	if ( pStudioHdr )
 	{
 		mstudiohitboxset_t *set =pStudioHdr->pHitboxSet( m_nHitboxSet );
-		if ( set && hitboxIndex < set->numhitboxes )
+		if ( set && hitboxIndex >= 0 && hitboxIndex < set->numhitboxes )
 		{
 			return set->pHitbox( hitboxIndex )->bone;
 		}
@@ -2450,13 +2452,8 @@ int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 
 bool CBaseAnimating::TryGetPhysicsBone( int boneIndex, int &physicsBone )
 {
-	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *legacy = NULL;
-	if ( !native )
-	{
-		legacy = GetModelPtr();
-		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool native = ResolveStudio44Model( this, legacy );
 	if ( native ) return g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), boneIndex, physicsBone );
 	if ( !legacy || boneIndex < 0 || boneIndex >= legacy->numbones ) return false;
 	physicsBone = legacy->pBone( boneIndex )->physicsbone;
@@ -2567,7 +2564,8 @@ void CBaseAnimating::CopyAnimationDataFrom( CBaseAnimating *pSource )
 
 int CBaseAnimating::GetHitboxesFrontside( int *boxList, int boxMax, const Vector &normal, float dist )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if ( !boxList || boxMax<=0 ) return 0;
 		const char *setName; int boxCount; unsigned int boneCount=0;
@@ -2587,7 +2585,7 @@ int CBaseAnimating::GetHitboxesFrontside( int *boxList, int boxMax, const Vector
 		return count;
 	}
 	int count = 0;
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = legacy;
 	if ( pStudioHdr )
 	{
 		mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( m_nHitboxSet );
