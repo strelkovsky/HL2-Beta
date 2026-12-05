@@ -5,6 +5,7 @@
 #include "filesystem.h"
 #include "filesystem_engine.h"
 #include "gl_matsysiface.h"
+#include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "studio_mesh_source.h"
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
@@ -640,9 +641,18 @@ static bool LoadModelGeometry44( const std::string &name, Mdl44::StudioModel &mo
     if ( mdlSize < 156 || std::memcmp( mdl, "IDST", 4 ) ||
          Mdl44Static::Read32( mdl, 4 ) != 44 ||
          ( staticOnly && !( Mdl44Static::Read32( mdl, 152 ) & 16 ) ) ) return false;
-    return ReadModelFile44( base + ".vvd", vvd ) &&
-           ReadModelFile44( base + ".dx80.vtx", vtx ) &&
-           model.Load( mdl, mdlSize, vvd.data(), vvd.size(), vtx.data(), vtx.size(), staticOnly, cached );
+    if (!ReadModelFile44(base + ".vvd",vvd)) return false;
+    // SE2007 selects DX9 VTX at DX level 90. Our material system has fewer
+    // matrix slots, so use it only when every palette fits the current limit.
+    const int deviceSlots = g_pMaterialSystemHardwareConfig ? g_pMaterialSystemHardwareConfig->MaxVertexShaderBlendMatrices() : 0;
+    const int paletteSlots = deviceSlots < NUM_MODEL_TRANSFORMS ? deviceSlots : NUM_MODEL_TRANSFORMS;
+    if (g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->GetDXSupportLevel()>=90 && paletteSlots>0 &&
+        ReadModelFile44(base + ".dx90.vtx",vtx) &&
+        Vtx7Converter::FitsHardwarePalette(vtx.data(),vtx.size(),static_cast<unsigned int>(paletteSlots)) &&
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached)) return true;
+    vtx.clear();
+    return ReadModelFile44(base + ".dx80.vtx",vtx) &&
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached);
 }
 
 // Models referenced both by entities and static props share validated CPU

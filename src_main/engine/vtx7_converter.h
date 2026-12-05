@@ -152,6 +152,67 @@ namespace Vtx7Converter
         return Process( data, size, NULL );
     }
 
+    // DX9 VTX palettes can exceed the old material system's matrix slots.
+    // Reject those files before upload so the caller can use the DX8 variant.
+    inline bool FitsHardwarePalette( const unsigned char *data, size_t size, unsigned int slots )
+    {
+        if ( !slots || !Validate( data, size ) ) return false;
+        size_t bodies; uint32_t bodyCount;
+        if ( !Child(data,size,0,28,32,8,bodies,bodyCount) ) return false;
+        for (uint32_t b=0;b<bodyCount;++b)
+        {
+            size_t models; uint32_t modelCount;
+            if (!Child(data,size,bodies+b*8,0,4,8,models,modelCount)) return false;
+            for (uint32_t m=0;m<modelCount;++m)
+            {
+                size_t lods; uint32_t lodCount;
+                if (!Child(data,size,models+m*8,0,4,12,lods,lodCount)) return false;
+                for (uint32_t l=0;l<lodCount;++l)
+                {
+                    size_t meshes; uint32_t meshCount;
+                    if (!Child(data,size,lods+l*12,0,4,9,meshes,meshCount)) return false;
+                    for (uint32_t i=0;i<meshCount;++i)
+                    {
+                        size_t groups; uint32_t groupCount;
+                        if (!Child(data,size,meshes+i*9,0,4,25,groups,groupCount)) return false;
+                        for (uint32_t g=0;g<groupCount;++g)
+                        {
+                            const size_t group=groups+g*25;
+                            size_t vertices,strips; uint32_t vertexCount,stripCount;
+                            if (!Child(data,size,group,0,4,9,vertices,vertexCount) ||
+                                !Child(data,size,group,16,20,27,strips,stripCount)) return false;
+                            for (uint32_t v=0;v<vertexCount;++v)
+                            {
+                                const unsigned char *vertex=data+vertices+v*9;
+                                for (unsigned int j=0;j<vertex[3];++j)
+                                {
+                                    const int id=static_cast<int8_t>(vertex[6+j]);
+                                    if (id < -1 || (id >= 0 && static_cast<unsigned int>(id) >= slots)) return false;
+                                }
+                            }
+                            for (uint32_t s=0;s<stripCount;++s)
+                            {
+                                const size_t strip=strips+s*27;
+                                uint16_t boneCount; std::memcpy(&boneCount,data+strip+16,sizeof(boneCount));
+                                if (boneCount>4) return false;
+                                size_t states; uint32_t stateCount;
+                                if (!Child(data,size,strip,19,23,8,states,stateCount)) return false;
+                                for (uint32_t j=0;j<stateCount;++j)
+                                {
+                                    int32_t hardware,bone;
+                                    std::memcpy(&hardware,data+states+j*8,4);
+                                    std::memcpy(&bone,data+states+j*8+4,4);
+                                    if (bone>=0 && (bone>=128 || hardware<0 || static_cast<unsigned int>(hardware)>=slots)) return false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     inline bool Convert( const unsigned char *data, size_t size,
                          std::vector<unsigned char> &output )
     {

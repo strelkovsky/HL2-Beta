@@ -40,6 +40,25 @@ int main()
     assert( ids[0] == 7 && ids[1] == -1 && ids[2] == -2 && ids[3] == -1 );
     assert( v[12] == 0x34 && v[13] == 0x12 );
 
+    // Hardware palette slots are per VTX vertex and per strip state change.
+    assert( Vtx7Converter::FitsHardwarePalette( source.data(), source.size(), 16 ) );
+    assert( !Vtx7Converter::FitsHardwarePalette( source.data(), source.size(), 0 ) );
+    source[104] = 15;
+    assert( Vtx7Converter::FitsHardwarePalette( source.data(), source.size(), 16 ) );
+    source[104] = 16;
+    assert( !Vtx7Converter::FitsHardwarePalette( source.data(), source.size(), 16 ) );
+    source[104] = 7;
+    std::vector<unsigned char> states = source;
+    states.resize( 148, 0 );
+    Put32( states, 132, 1 ); Put32( states, 136, 27 );
+    Put32( states, 140, 15 ); Put32( states, 144, 0 );
+    assert( Vtx7Converter::FitsHardwarePalette( states.data(), states.size(), 16 ) );
+    Put32( states, 140, 16 );
+    assert( !Vtx7Converter::FitsHardwarePalette( states.data(), states.size(), 16 ) );
+    Put32( states, 144, 0xffffffffu );
+    assert( Vtx7Converter::FitsHardwarePalette( states.data(), states.size(), 16 ) );
+    assert( !Vtx7Converter::FitsHardwarePalette( states.data(), 144, 16 ) );
+
     assert( !Vtx7Converter::Convert( source.data(), 35, converted ) );
     source[101] = 4;
     assert( !Vtx7Converter::Convert( source.data(), source.size(), converted ) );
