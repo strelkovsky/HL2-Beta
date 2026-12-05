@@ -2205,6 +2205,35 @@ void C_BaseAnimating::BecomeRagdollOnClient()
 	if ( !SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) )
 	{ SetMoveType( savedMovetype ); m_flPlaybackRate=savedPlaybackRate; return; }
 
+	// A parent change resets interpolation. Recover its world-space translation
+	// in the previous bone sample so physics inherits the carrier's velocity.
+	C_BaseEntity *oldParent = GetPreviousMoveParent();
+	if ( oldParent && !GetMoveParent() )
+	{
+		Vector parentVelocity = vec3_origin;
+		for ( C_BaseEntity *carrier = oldParent; carrier; carrier = carrier->GetMoveParent() )
+		{
+			Vector velocity;
+			carrier->EstimateAbsVelocity( velocity );
+			if ( carrier->GetMoveParent() )
+			{
+				Vector worldVelocity;
+				VectorRotate( velocity, carrier->GetMoveParent()->EntityToWorldTransform(), worldVelocity );
+				velocity = worldVelocity;
+			}
+			parentVelocity += velocity;
+		}
+		const Vector displacement = parentVelocity * ( gpGlobals->curtime - prevanimtime );
+		for ( int i = 0; i < m_CachedBones.Count() && i < MAXSTUDIOBONES; ++i )
+		{
+			Vector previous;
+			MatrixGetColumn( preBones[i], 3, previous );
+			previous -= displacement;
+			MatrixSetColumn( previous, 3, preBones[i] );
+		}
+		DevMsg( 1, "Ragdoll carrier velocity: %.1f %.1f %.1f\n", parentVelocity.x, parentVelocity.y, parentVelocity.z );
+	}
+
 	m_pRagdoll = CreateRagdoll( this, hdr, m_vecForce, m_nForceBone, preBones, m_CachedBones.Base(), gpGlobals->curtime - prevanimtime );
 	// Cache off ragdoll bone positions/quaternions
 	if ( hdr && m_bStoreRagdollInfo && m_pRagdoll )

@@ -570,6 +570,8 @@ public:
 
 	// Methods relating to traversing hierarchy
 	C_BaseEntity *GetMoveParent( void ) const;
+	// The network parent before the current data change.
+	C_BaseEntity *GetPreviousMoveParent( void ) const;
 	C_BaseEntity *FirstMoveChild( void ) const;
 	C_BaseEntity *NextMovePeer( void ) const;
 
@@ -1582,6 +1584,11 @@ inline void C_BaseEntity::SetSize( const Vector &vecSize )
 //-----------------------------------------------------------------------------
 // Methods relating to traversing hierarchy
 //-----------------------------------------------------------------------------
+inline C_BaseEntity *C_BaseEntity::GetPreviousMoveParent( void ) const
+{
+	return m_hOldMoveParent.Get();
+}
+
 inline C_BaseEntity *C_BaseEntity::GetMoveParent( void ) const
 {
 	return m_pMoveParent; 
