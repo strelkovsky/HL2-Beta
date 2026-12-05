@@ -1537,14 +1537,9 @@ void C_BaseAnimating::DoAnimationEvents( void )
 {
 	// don't fire events when paused
 	if ( gpGlobals->frametime == 0.0f ) return;
-	bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *hdr = NULL;
-	if ( !native )
-	{
-		hdr = GetModelPtr();
-		native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
-		if ( !native && !hdr ) return;
-	}
+	const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
+	if ( !native && !hdr ) return;
 
 	bool watch = false;
 
@@ -2026,7 +2021,8 @@ bool C_BaseAnimating::Interpolate( float currentTime )
 	if ( GetPredictable() || IsClientCreated() )
 		return true;
 
-	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
+	studiohdr_t *legacy = NULL;
+	if ( !ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacy ) && !legacy )
 		return false;
 	
 	m_iv_flPoseParameter.Interpolate( this, currentTime );
@@ -2158,10 +2154,9 @@ void C_BaseAnimating::OnPreDataChanged( DataUpdateType_t updateType )
 
 void C_BaseAnimating::BecomeRagdollOnClient()
 {
-	studiohdr_t *hdr = GetModelPtr();
-	const bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+	studiohdr_t *hdr = NULL;
+	const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
 	if ( !hdr && !native ) return;
-	if ( native ) hdr = NULL;
 
 	if ( m_pRagdoll || m_builtRagdoll )
 		return;
@@ -2525,7 +2520,8 @@ void C_BaseAnimating::StudioFrameAdvance()
 	if ( m_bClientSideAnimation )
 		return;
 
-	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
+	studiohdr_t *legacy = NULL;
+	if ( !ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacy ) && !legacy )
 		return;
 
 	bool watch = false;
@@ -2608,11 +2604,11 @@ float C_BaseAnimating::GetSequenceMoveDist( int iSequence )
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
+	pVec->Init();
 	studiohdr_t *hdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		float yaw = 0.0f;
-		pVec->Init();
 		g_pClientMdl44ModelInfo->SequenceMovement( GetModel(), iSequence, m_flPoseParameter,
 			ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw );
 		return;
@@ -2627,7 +2623,8 @@ void C_BaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 //-----------------------------------------------------------------------------
 float C_BaseAnimating::FrameAdvance( float flInterval )
 {
-	if ( !(g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() )) && !GetModelPtr() )
+	studiohdr_t *legacy = NULL;
+	if ( !ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacy ) && !legacy )
 		return 0.0f;
 	bool watch = false;
 
@@ -2787,14 +2784,8 @@ float C_BaseAnimating::SequenceDuration( int iSequence )
 
 int C_BaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSequence, int *piDir )
 {
-	bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *hdr = NULL;
-	if ( !native )
-	{
-		// Loading the old cache can also restore the model's native metadata.
-		hdr = GetModelPtr();
-		native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
 	if ( native )
 	{
 		int direction = piDir ? *piDir : 1;
@@ -3205,13 +3196,8 @@ const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 float C_BaseAnimating::SetBoneController ( int iController, float flValue )
 {
 	if ( iController < 0 || iController >= NUM_BONECTRLS ) return flValue;
-	bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *pmodel = NULL;
-	if ( !mdl44 )
-	{
-		pmodel = GetModelPtr();
-		mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool mdl44 = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pmodel );
 	if ( mdl44 )
 	{
 		Studio44::bonecontroller_t controller; float encoded=0, value=flValue;
