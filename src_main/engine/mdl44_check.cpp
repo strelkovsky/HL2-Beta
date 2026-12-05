@@ -340,18 +340,18 @@ public:
     }
     virtual bool FlexDescription(const model_t *model, int index, const char *&name) const {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) && Studio44::FlexDescription(data.bytes,data.length,*data.header,index,name);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::FlexDescription(data.bytes,data.length,*data.header,index,name);
     }
     virtual int FlexControllerCount(const model_t *model) const {
-        Mdl44CachedModel *c=FindCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;
     }
     virtual bool FlexController(const model_t *model,int index,const char *&name,const char *&type,float &minimum,float &maximum) const {
-        Mdl44CachedModel *c=FindCached44(model); if(!c || !c->flexValid || index<0 || static_cast<size_t>(index)>=c->flex.controllers.size()) return false;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || !c->flexValid || index<0 || static_cast<size_t>(index)>=c->flex.controllers.size()) return false;
         const Mdl44Flex::Controller &f=c->flex.controllers[index];name=f.name.c_str();type=f.type.c_str();minimum=f.min;maximum=f.max;return true;
     }
     virtual int BodyGroupCount(const model_t *model) const
     {
-        StudioModelData data; if(!modelloader->GetStudioModelData(model,data)) return 0;
+        StudioModelData data; if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return 0;
         const Studio44::studiohdr_t &h=*data.header;
         if(h.length<0 || static_cast<size_t>(h.length)>data.length || h.numbodyparts<0 || h.bodypartindex<0 ||
            static_cast<size_t>(h.bodypartindex)>static_cast<size_t>(h.length) ||
@@ -361,12 +361,12 @@ public:
     virtual bool BodyGroup(const model_t *model,int index,const char *&name,int &modelCount,int &base) const
     {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) && Studio44::BodyPart(data.bytes,data.length,*data.header,index,name,modelCount,base);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::BodyPart(data.bytes,data.length,*data.header,index,name,modelCount,base);
     }
     virtual int HitboxSetCount(const model_t *model) const
     {
         StudioModelData data;
-        if(!modelloader->GetStudioModelData(model,data) || data.header->numhitboxsets<0) return 0;
+        if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) || data.header->numhitboxsets<0) return 0;
         for(int i=0;i<data.header->numhitboxsets;++i)
         { const char *name; int boxes; if(!Studio44::HitboxSet(data.bytes,data.length,*data.header,i,name,boxes)) return 0; }
         return data.header->numhitboxsets;
@@ -374,16 +374,16 @@ public:
     virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const
     {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) && Studio44::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
     }
     virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const
     {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) && Studio44::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
     }
     virtual int FindBone(const model_t *model, const char *name) const
     {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || !name || c->virtualModel.Groups().empty()) return -1;
         const Mdl44Skeleton::Skeleton &s=c->virtualModel.Groups()[0].skeleton;
         for(size_t i=0;i<s.bones.size();++i) if(!_stricmp(s.bones[i].name.c_str(),name)) return static_cast<int>(i);
@@ -391,13 +391,13 @@ public:
     }
     virtual bool PhysicsBone(const model_t *model, int bone, int &physicsBone) const
     {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
         physicsBone=c->virtualModel.Groups()[0].skeleton.bones[bone].physicsBone; return true;
     }
     virtual bool BoneCollisionInfo(const model_t *model, int bone, int &contents, const char *&surfaceProperty) const
     {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
         const Mdl44Skeleton::Bone &b=c->virtualModel.Groups()[0].skeleton.bones[bone];
         contents=b.contents; surfaceProperty=b.surfaceProperty.c_str(); return true;
@@ -411,34 +411,34 @@ public:
     virtual bool SurfaceProperty(const model_t *model, const char *&name) const
     {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) &&
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) &&
             Studio44::SurfaceProperty(data.bytes,data.length,*data.header,name);
     }
     virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const
     {
         StudioModelData data;
-        return modelloader->GetStudioModelData(model,data) &&
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) &&
             Studio44::BoneController(data.bytes,data.length,*data.header,index,out);
     }
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const
     {
-        Mdl44CachedModel *cached=FindCached44(model);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
         return cached && cached->virtualModel.AnimationSummary(count,singleFrame);
     }
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
     virtual int AttachmentCount(const model_t *model) const
-    { Mdl44CachedModel *cached=FindCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
+    { Mdl44CachedModel *cached=FindOrLoadCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
     virtual bool BoneParent(const model_t *model, int bone, int &parent) const
     {
-        Mdl44CachedModel *cached=FindCached44(model);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
         if (!cached || cached->virtualModel.Groups().empty()) return false;
         return Studio44BoneQueries::Parent(cached->virtualModel.Groups()[0].skeleton,bone,parent);
     }
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
     {
-        Mdl44CachedModel *cached=FindCached44(model);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
         if (!matrix3x4 || !cached || cached->virtualModel.Groups().empty()) return false;
         return Studio44BoneQueries::BoneToBone(cached->virtualModel.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
     }
@@ -1089,7 +1089,7 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
 }
 bool Mdl44ModelInfo::ChainKneeDirection(const model_t *model,const int bones[3],float direction[3]) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !cached->ikValid || !bones || !direction) return false;
     const Mdl44IK::Chain *match=NULL;
     for(size_t i=0;i<cached->ikChains.size();++i)
@@ -1110,7 +1110,7 @@ int Mdl44ModelInfo::GroundIKTargets(const model_t *model,int sequence,float cycl
 int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,float cycle,const float *pose,unsigned int poseCount,
     const Studio44Layer *layers,unsigned int layerCount,Studio44GroundIKTarget *out,unsigned int capacity) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || (capacity && !out) || !cached->ikValid || layerCount>8 || (layerCount && !layers)) return -1;
     std::vector<Mdl44IK::Target> targets;
     if (!Mdl44CollectIKWithLayers(cached,sequence,cycle,1.0f,pose,poseCount,targets,0)) return -1;
@@ -1203,30 +1203,30 @@ static bool Mdl44VirtualAttachment(Mdl44CachedModel *cached, int index,
 bool Mdl44ModelInfo::AttachmentBone(const model_t *model, int attachment, int &bone) const
 {
     const Mdl44Virtual::Attachment *record; int rootBone;
-    if (!Mdl44VirtualAttachment(FindCached44(model),attachment,record,rootBone)) return false;
+    if (!Mdl44VirtualAttachment(FindOrLoadCached44(model),attachment,record,rootBone)) return false;
     bone=rootBone; return true;
 }
 int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
 {
     const Mdl44Virtual::Attachment *record; int bone;
-    return Mdl44VirtualAttachment(FindCached44(model),attachment,record,bone) ? record->flags : 0;
+    return Mdl44VirtualAttachment(FindOrLoadCached44(model),attachment,record,bone) ? record->flags : 0;
 }
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
     const Mdl44Virtual::Attachment *record; int bone;
-    if (!output || !Mdl44VirtualAttachment(FindCached44(model),attachment,record,bone)) return false;
+    if (!output || !Mdl44VirtualAttachment(FindOrLoadCached44(model),attachment,record,bone)) return false;
     std::memcpy(output,record->local,sizeof(record->local)); return true;
 }
 bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); const Mdl44Virtual::Attachment *record; int masterBone;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model); const Mdl44Virtual::Attachment *record; int masterBone;
     if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
     Mdl44Binding::Matrix local; std::memcpy(local.m,record->local,sizeof(local.m));
     return Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,masterBone,bone,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); if (!cached || !name) return -1;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model); if (!cached || !name) return -1;
     for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
     {
         const Mdl44Virtual::Attachment *record; int bone;
@@ -1236,7 +1236,7 @@ int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 }
 int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !substring || (capacity && !out)) return 0;
     int count=0;
     for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
@@ -1342,7 +1342,7 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
 
 bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !positions || !rotations || cached->virtualModel.Groups().empty() ||
         cached->virtualModel.Groups()[0].skeleton.bones.size()>capacity) return false;
     std::vector<Mdl44Animation::LocalPose> local;
@@ -1352,7 +1352,7 @@ bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequen
 
 bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !output || cached->virtualModel.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if (bone<0 || static_cast<size_t>(bone)>=skeleton.bones.size()) return false;
@@ -1374,7 +1374,7 @@ bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, i
 
 bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *matrices, unsigned int capacity, unsigned int &count) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !matrices || cached->virtualModel.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if (skeleton.bones.size()>capacity) return false;
@@ -1388,7 +1388,7 @@ bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequen
 
 bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const
 {
-    Mdl44CachedModel *cached=FindCached44(model); const Mdl44Virtual::Attachment *record; int bone;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model); const Mdl44Virtual::Attachment *record; int bone;
     if (!output || !Mdl44VirtualAttachment(cached,attachment,record,bone)) return false;
     Mdl44Binding::Matrix world;
     if (!BoneTransform(model,bone,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,&world.m[0][0])) return false;
