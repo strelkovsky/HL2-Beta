@@ -1460,22 +1460,9 @@ static bool Mdl44RigidEntityBounds(const char *name, float *mins, float *maxs);
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
 
-// Optional gesture preview; ordinary G-Man rendering uses the shared model path.
-static ConVar r_mdl44_gman_gesture("r_mdl44_gman_gesture", "", 0, "Preview a G-Man gesture by name (not VCD playback).");
-static ConVar r_mdl44_gman_gesture_cycle("r_mdl44_gman_gesture_cycle", "-1", 0, "G-Man gesture cycle 0..1; -1 plays a loop.");
 class Mdl44EntityPreview : public IMdl44EntityPreview
 {
 public:
-    Mdl44EntityPreview() : m_gpu(NULL), m_attempted(false), m_valid(false), m_logged(false), m_gestureAttempted(false), m_gestureValid(false) {}
-    void ReleaseGpu() { delete m_gpu; m_gpu=NULL; }
-    void Shutdown()
-    {
-        ReleaseGpu(); m_model.Clear(); m_mdl.clear(); m_ani.clear();
-        m_skeleton=Mdl44Skeleton::Skeleton(); m_anims=Mdl44Animation::Animations(); m_sequences=Mdl44Sequence::Data();
-        m_gestureMdl.clear(); m_gestureAni.clear(); m_gestureMap.clear(); m_gestureName.clear(); m_loggedSceneLayers.clear();
-        m_gestureSkeleton=Mdl44Skeleton::Skeleton(); m_gestureAnims=Mdl44Animation::Animations(); m_gestureSequences=Mdl44Sequence::Data();
-        m_attempted=false; m_valid=false; m_logged=false; m_gestureAttempted=false; m_gestureValid=false;
-    }
     virtual bool IsOccluded(const float *mins, const float *maxs)
     {
         if (!mins || !maxs) return false;
@@ -1499,172 +1486,12 @@ public:
     {
         if (!name || !transform || drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW || (!worldBones && boneCount)) return false;
         const Mdl44DrawPass pass=drawPass==STUDIO44_DRAW_SHADOW ? MDL44_DRAW_SHADOW : drawPass==STUDIO44_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE : drawPass==STUDIO44_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
-        if (worldBones || _stricmp(name,"models/gman_high.mdl") || !*r_mdl44_gman_gesture.GetString())
-            return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,pass,worldBones,boneCount,proxyData) ||
-                   (!worldBones && Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset,pass,proxyData));
-        if (!m_attempted)
-        {
-            m_attempted=true;
-            if (!ReadModelFile44(name,m_mdl) || !Mdl44Skeleton::Parse(m_mdl.data(),m_mdl.size(),m_skeleton) ||
-                !Mdl44Animation::Parse(m_mdl.data(),m_mdl.size(),m_anims) || m_anims.clips.empty() ||
-                !Mdl44Sequence::Parse(m_mdl.data(),m_mdl.size(),m_sequences) || m_sequences.sequences.empty() ||
-                !LoadModelGeometry44(name,m_model,false,identity))
-            { Warning("MDL 44 G-Man preview: unable to load model or animation data\n"); return false; }
-            ReadModelFile44("models/gman_high.ani",m_ani); m_valid=true;
-        }
-        if (!m_valid) return false;
-        // The idle sequence references a local animation; sequence indices are
-        // not animation indices, especially for included models.
-        const Mdl44Sequence::Sequence *sequence=Mdl44Sequence::Find(m_sequences,"idle_subtle");
-        if (!sequence || sequence->animations.size()!=1 || sequence->animations[0]>=m_anims.clips.size()) return false;
-        const Mdl44Animation::Descriptor &clip=m_anims.clips[sequence->animations[0]];
-        Mdl44Animation::Data data;
-        std::vector<Mdl44Animation::LocalPose> pose;
-        std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
-        const int frame=std::isfinite(time) && time>0 ? static_cast<int>(std::fmod(double(time)*clip.fps,clip.frames)) : 0;
-        if (!Mdl44Animation::Resolve(m_mdl.data(),m_mdl.size(),m_ani.empty()?NULL:m_ani.data(),m_ani.size(),m_anims,clip,data) ||
-            !Mdl44Animation::SamplePose(data,clip,m_skeleton,frame,pose)) return false;
-        const char *gesture=r_mdl44_gman_gesture.GetString();
-        if (gesture && *gesture)
-        {
-            if (!m_gestureAttempted)
-            {
-                m_gestureAttempted=true;
-                m_gestureValid=ReadModelFile44("models/Gman_gestures.mdl",m_gestureMdl) &&
-                    ReadModelFile44("models/Gman_gestures.ani",m_gestureAni) &&
-                    Mdl44Skeleton::Parse(m_gestureMdl.data(),m_gestureMdl.size(),m_gestureSkeleton) &&
-                    Mdl44Animation::Parse(m_gestureMdl.data(),m_gestureMdl.size(),m_gestureAnims) &&
-                    Mdl44Sequence::Parse(m_gestureMdl.data(),m_gestureMdl.size(),m_gestureSequences) &&
-                    Mdl44Sequence::MapBones(m_skeleton,m_gestureSkeleton,m_gestureMap);
-            }
-            const Mdl44Sequence::Sequence *g=m_gestureValid ? Mdl44Sequence::Find(m_gestureSequences,gesture) : NULL;
-            bool ok=false;
-            if (g)
-            {
-                float cycle=r_mdl44_gman_gesture_cycle.GetFloat();
-                if(cycle<0 && g->animations.size()==1 && g->animations[0]<m_gestureAnims.clips.size())
-                {
-                    const Mdl44Animation::Descriptor &gestureClip=m_gestureAnims.clips[g->animations[0]];
-                    const float duration=gestureClip.fps>0 ? (gestureClip.frames-1)/gestureClip.fps : 0;
-                    cycle=duration>0 && std::isfinite(time) && time>0 ? static_cast<float>(std::fmod(time/duration,1.0)) : 0;
-                }
-                Mdl44Pose::Source source={m_gestureMdl.data(),m_gestureAni.data(),m_gestureMdl.size(),m_gestureAni.size(),
-                    &m_gestureSkeleton,&m_gestureAnims,&m_gestureSequences,&m_gestureMap};
-                ok=Mdl44Pose::Accumulate(source,static_cast<size_t>(g-&m_gestureSequences.sequences[0]),cycle,1.0f,pose);
-            }
-            if (m_gestureName!=gesture)
-            {
-                if (ok) Msg("MDL 44 G-Man gesture preview: %s\n",gesture);
-                else Warning("MDL 44 G-Man gesture preview: cannot evaluate %s\n",gesture);
-                m_gestureName=gesture;
-            }
-        }
-        else m_gestureName.clear();
-        // Networked overlays use the same virtual sequence table as the server.
-        Mdl44CachedModel *cached=FindCached44(identity);
-        if(cached && layers && layerCount<=8)
-        {
-            for(unsigned int i=0;i<layerCount;++i)
-            {
-                const Studio44Layer &layer=layers[i];
-                if(layer.sequence<0 || static_cast<size_t>(layer.sequence)>=cached->virtualModel.Sequences().size()) continue;
-                const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[layer.sequence];
-                const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
-                if(Mdl44ApplySequence(cached,layer.sequence,layer.cycle,layer.weight,poseParameters,poseCount,pose))
-                {
-                    bool logged=false; for(size_t j=0;j<m_loggedSceneLayers.size();++j) if(m_loggedSceneLayers[j]==layer.sequence) logged=true;
-                    if(!logged) { Msg("MDL 44 scene layer: %s\n",group.sequences.sequences[entry.index].label.c_str()); m_loggedSceneLayers.push_back(layer.sequence); }
-                }
-            }
-        }
-        if (cached && !Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose)) return false;
-        if (!Mdl44Binding::BuildSkinMatrices(m_skeleton,pose,matrices,&animatedBones) || matrices.empty()) return false;
-        if (!m_gpu)
-        {
-            IStudioRender *renderer = g_pStudioRender;
-            if (!renderer || !materialSystemInterface) return false;
-            Studio44MeshOwner *gpu=new Studio44MeshOwner(renderer); size_t skipped=0;
-            if (!UploadStaticModel44(m_model,*gpu,skipped,true,cached && cached->flexValid ? &cached->flex : NULL) || skipped) { delete gpu; return false; }
-            m_gpu=gpu;
-        }
-        // The native preview bypasses CModelRender::StudioSetupLighting, so
-        // set the same ambient cube and local world lights before drawing.
-        if (cached && g_pStudioRender && materialSystemInterface)
-        {
-            Vector position;
-            for(int r=0;r<3;++r)
-                position[r]=transform[r*4+3] + transform[r*4]*cached->nativeModel->Header()->illumposition[0] +
-                    transform[r*4+1]*cached->nativeModel->Header()->illumposition[1] + transform[r*4+2]*cached->nativeModel->Header()->illumposition[2];
-            LightingState_t lighting;
-            ITexture *cubemap=LightcacheGet(position,lighting);
-            if (cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
-            if (mat_fullbright.GetInt()==1)
-            {
-                Vector white[6]; for(int i=0;i<6;++i) white[i].Init(1,1,1);
-                materialSystemInterface->SetAmbientLight(1,1,1);
-                g_pStudioRender->SetAmbientLightColors(white,white);
-                g_pStudioRender->SetLocalLights(0,NULL);
-            }
-            else
-            {
-                g_pStudioRender->SetAmbientLightColors(lighting.r_boxcolor,lighting.totalboxcolor);
-                materialSystemInterface->SetAmbientLight(0,0,0);
-                LightDesc_t lights[MAXLOCALLIGHTS]; int count=0;
-                for(int i=0;i<lighting.numlights && count<MAXLOCALLIGHTS;++i)
-                    if(WorldLightToMaterialLight(lighting.locallight[i],lights[count]))
-                    {
-                        const int style=lighting.locallight[i]->style;
-                        const float scale=(style>=0 && style<256) ? g_lightmapScale * d_lightstylevalue[style] / 264.0f : 1.0f;
-                        for(int j=0;j<3;++j) lights[count].m_Color[j]*=scale;
-                        ++count;
-                    }
-                g_pStudioRender->SetLocalLights(count,lights);
-            }
-        }
-        std::vector<float> flexResult;
-        const bool haveFlex=cached && cached->flexValid && flexWeights &&
-            Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flexResult);
-        std::vector<StudioEyeState> eyeStates;
-        Studio44MouthState mouthState;
-        Studio44PrepareFace(cached,transform,animatedBones,viewTarget,haveFlex,flexResult,eyeStates,mouthState);
-        if (r_mdl44_eye_debug.GetBool() && !eyeStates.empty())
-        {
-            static float nextEyeLog=0;
-            if(time>=nextEyeLog)
-            {
-                Msg("MDL 44 eyes: %u eyes, first valid %d, target %.1f %.1f %.1f\n",static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid ? 1 : 0,
-                    viewTarget ? viewTarget[0] : 0,viewTarget ? viewTarget[1] : 0,viewTarget ? viewTarget[2] : 0);
-                nextEyeLog=time+2;
-            }
-        }
-        if (!m_gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-             cached && cached->flexValid ? &cached->flex : NULL, haveFlex ? &flexResult : NULL, &eyeStates, &mouthState, body,name,pass, cached && (cached->nativeModel->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD))) return false;
-        if (!m_logged)
-        {
-            Msg("MDL 44 G-Man preview: sequence '%s', clip '%s' (%u hardware, %u software groups)\n",sequence->label.c_str(),clip.name.c_str(),
-                static_cast<unsigned>(m_gpu->Count()-m_gpu->SoftwareCount()),static_cast<unsigned>(m_gpu->SoftwareCount()));
-            m_logged=true;
-        }
-        return true;
+        return Mdl44AnimatedEntityDraw(identity,name,transform,skin,body,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,pass,worldBones,boneCount,proxyData) ||
+               (!worldBones && Mdl44RigidEntityDraw(identity,name,transform,skin,body,lightingOffset,pass,proxyData));
     }
+
     virtual bool RigidBounds(const char *name, float *mins, float *maxs)
     { return Mdl44RigidEntityBounds(name,mins,maxs); }
-private:
-    Studio44MeshOwner *m_gpu;
-    bool m_attempted, m_valid, m_logged;
-    std::vector<unsigned char> m_mdl, m_ani;
-    Mdl44::StudioModel m_model;
-    Mdl44Skeleton::Skeleton m_skeleton;
-    Mdl44Animation::Animations m_anims;
-    Mdl44Sequence::Data m_sequences;
-    bool m_gestureAttempted, m_gestureValid;
-    std::vector<unsigned char> m_gestureMdl, m_gestureAni;
-    Mdl44Skeleton::Skeleton m_gestureSkeleton;
-    Mdl44Animation::Animations m_gestureAnims;
-    Mdl44Sequence::Data m_gestureSequences;
-    std::vector<int> m_gestureMap;
-    std::string m_gestureName;
-    std::vector<int> m_loggedSceneLayers;
 };
 static Mdl44EntityPreview s_Mdl44EntityPreview;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44EntityPreview, IMdl44EntityPreview, MDL44_ENTITY_PREVIEW_VERSION, s_Mdl44EntityPreview);
@@ -1673,8 +1500,8 @@ static InterfaceReg s_BonesMdl44EntityPreview(CreatePreviousMdl44EntityPreview,M
 static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_PREVIOUS_VERSION);
 static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
-void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_StudioModelBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
+void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
+void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_StudioModelBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()
@@ -1719,7 +1546,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
                                     int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
                                     const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
 {
-    Mdl44CachedModel *cached=FindCached44(identity);
+    Mdl44CachedModel *cached=FindOrLoadCached44(identity);
     if(!cached || cached->virtualModel.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if(skeleton.bones.empty()) return false;
@@ -1959,7 +1786,7 @@ static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const char *name, co
 static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identity)
 {
     if (!name || !*name) return NULL;
-    Mdl44CachedModel *model=FindCached44(identity);
+    Mdl44CachedModel *model=FindOrLoadCached44(identity);
     if (model)
     {
         if (!model->rigid) model->rigid=CreateRigidEntity44(model->originalName.c_str(),identity);
