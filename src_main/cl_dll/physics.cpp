@@ -206,6 +206,15 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 	C_BaseEntity *pEntity0 = static_cast<C_BaseEntity *>(pGameData0);
 	C_BaseEntity *pEntity1 = static_cast<C_BaseEntity *>(pGameData1);
 
+	// Push movers are driven by the game and must not be blocked by world
+	// geometry, static props, or other push movers. They still collide with
+	// movable physics objects such as client ragdolls (as in SE2007).
+	const bool push0 = pEntity0 && pEntity0->GetMoveType() == MOVETYPE_PUSH;
+	const bool push1 = pEntity1 && pEntity1->GetMoveType() == MOVETYPE_PUSH;
+	if ( ( push0 && ( !pObj1->IsMoveable() || push1 ) ) ||
+		 ( push1 && ( !pObj0->IsMoveable() || push0 ) ) )
+		return 0;
+
 	if ( !pEntity0 || !pEntity1 )
 		return 1;
 
@@ -228,6 +237,13 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 		if (!GameRules()->ShouldCollide( pEntity0->GetCollisionGroup(), pEntity1->GetCollisionGroup() ))
 			return 0;
 	}
+
+	// In SE2007 a client ragdoll is a separate base-animating entity and uses
+	// MASK_SOLID, rather than inheriting the living NPC's MONSTERCLIP mask.
+	const unsigned int mask0 = ( gameFlags0 & FVPHYSICS_PART_OF_RAGDOLL ) ? MASK_SOLID : pEntity0->PhysicsSolidMaskForEntity();
+	const unsigned int mask1 = ( gameFlags1 & FVPHYSICS_PART_OF_RAGDOLL ) ? MASK_SOLID : pEntity1->PhysicsSolidMaskForEntity();
+	if ( !( pObj0->GetContents() & mask1 ) || !( pObj1->GetContents() & mask0 ) )
+		return 0;
 
 	if ( (pObj0->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) && (pObj1->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) )
 	{
