@@ -710,9 +710,9 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
 // Eye projection follows R_StudioEyeballPosition in SE2007. Matrices and
 // view targets are world-space, as expected by the Eyes shader.
 static ConVar r_mdl44_eye_debug("r_mdl44_eye_debug", "0", 0, "Log the MDL 44 eye target and iris projection.");
-struct Studio44EyeState { Vector origin, up, worldUp, worldForward; float u[4], v[4], glintU[4], glintV[4]; bool valid, glintValid; };
+struct StudioEyeState { StudioEyeOutput projection; bool valid; };
 static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding::Matrix &bone,
-                                  const float *target, Studio44EyeState &out)
+                                  const float *target, float *weights, unsigned int weightCount, StudioEyeState &out)
 {
     if (!g_pStudioRender) return false;
     StudioEyeInput input={};
@@ -725,16 +725,14 @@ static bool Studio44EyeProjection(const Mdl44Flex::Eye &eye, const Mdl44Binding:
     if (target) std::memcpy(input.target,target,sizeof(input.target));
     std::memcpy(input.viewRight,vright.Base(),sizeof(input.viewRight));
     std::memcpy(input.viewUp,vup.Base(),sizeof(input.viewUp));
+    StudioEyelidInput eyelid={}; eyelid.radius=eye.radius; eyelid.nonFACS=eye.nonFACS;
+    std::memcpy(eyelid.up,eye.up,sizeof(eyelid.up));
+    std::memcpy(eyelid.upper,eye.upper,sizeof(eyelid.upper)); std::memcpy(eyelid.lower,eye.lower,sizeof(eyelid.lower));
+    std::memcpy(eyelid.upperTarget,eye.upperTarget,sizeof(eyelid.upperTarget)); std::memcpy(eyelid.lowerTarget,eye.lowerTarget,sizeof(eyelid.lowerTarget));
+    eyelid.upperLid=eye.upperLid; eyelid.lowerLid=eye.lowerLid;
     StudioEyeOutput result;
-    if (!g_pStudioRender->ComputeEyeProjection(input,result)) return false;
-    out.origin.Init(result.origin[0],result.origin[1],result.origin[2]);
-    out.up.Init(result.localUp[0],result.localUp[1],result.localUp[2]);
-    out.worldUp.Init(result.worldUp[0],result.worldUp[1],result.worldUp[2]);
-    out.worldForward.Init(result.worldForward[0],result.worldForward[1],result.worldForward[2]);
-    std::memcpy(out.u,result.irisU,sizeof(out.u)); std::memcpy(out.v,result.irisV,sizeof(out.v));
-    out.glintValid=result.glintValid;
-    if (out.glintValid) { std::memcpy(out.glintU,result.glintU,sizeof(out.glintU)); std::memcpy(out.glintV,result.glintV,sizeof(out.glintV)); }
-    out.valid=true; return true;
+    if (!g_pStudioRender->ComputeEyeSetup(input,weights ? &eyelid : NULL,weights,weightCount,result)) return false;
+    out.projection=result; out.valid=true; return true;
 }
 struct Studio44MouthState { Vector forward; float illumination; bool valid; Studio44MouthState() : illumination(0), valid(false) {} };
 
@@ -769,7 +767,7 @@ class Studio44MeshDrawCallback : public IStudioMeshFaceCallback
 {
 public:
     Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights,
-        const std::vector<Studio44EyeState> *eyes, const Studio44MouthState *mouth )
+        const std::vector<StudioEyeState> *eyes, const Studio44MouthState *mouth )
         : m_data(data), m_weights(weights), m_eyes(eyes), m_mouth(mouth) {}
     virtual bool Prepare( const StudioMeshGroupInfo &entry, const IStudioMeshFlexSource *&flex,
                           StudioMeshFace &face )
@@ -779,11 +777,11 @@ public:
             const Mdl44Flex::EyeMesh &binding=m_data->eyeMeshes[j];
             if (binding.body==entry.body && binding.model==entry.model && binding.mesh==entry.mesh && binding.eye<m_eyes->size() && (*m_eyes)[binding.eye].valid)
             {
-                const Studio44EyeState &eye=(*m_eyes)[binding.eye];
+                const StudioEyeOutput &eye=(*m_eyes)[binding.eye].projection;
                 face.eye=true; face.glint=eye.glintValid;
-                std::memcpy(face.eyeOrigin,eye.origin.Base(),sizeof(face.eyeOrigin));
-                std::memcpy(face.eyeUp,eye.up.Base(),sizeof(face.eyeUp));
-                std::memcpy(face.irisU,eye.u,sizeof(face.irisU)); std::memcpy(face.irisV,eye.v,sizeof(face.irisV));
+                std::memcpy(face.eyeOrigin,eye.origin,sizeof(face.eyeOrigin));
+                std::memcpy(face.eyeUp,eye.localUp,sizeof(face.eyeUp));
+                std::memcpy(face.irisU,eye.irisU,sizeof(face.irisU)); std::memcpy(face.irisV,eye.irisV,sizeof(face.irisV));
                 if (face.glint) { std::memcpy(face.glintU,eye.glintU,sizeof(face.glintU)); std::memcpy(face.glintV,eye.glintV,sizeof(face.glintV)); }
                 break;
             }
@@ -806,7 +804,7 @@ public:
 private:
     const Mdl44Flex::Data *m_data;
     const std::vector<float> *m_weights;
-    const std::vector<Studio44EyeState> *m_eyes;
+    const std::vector<StudioEyeState> *m_eyes;
     const Studio44MouthState *m_mouth;
     Studio44MeshFlexSource m_source;
 };
@@ -942,7 +940,7 @@ public:
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
-                      const std::vector<Studio44EyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, Mdl44DrawPass pass = MDL44_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL ) const
+                      const std::vector<StudioEyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, Mdl44DrawPass pass = MDL44_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL ) const
     {
         if ( !m_handles ) return false;
         if ( pass == MDL44_DRAW_SHADOW )
@@ -1411,7 +1409,7 @@ bool Mdl44ModelInfo::AttachmentTransform(const model_t *model, int attachment, f
 static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform,
     const std::vector<Mdl44Binding::Matrix> &animatedBones, const float *viewTarget,
     bool haveFlex, std::vector<float> &flexResult,
-    std::vector<Studio44EyeState> &eyeStates, Studio44MouthState &mouthState)
+    std::vector<StudioEyeState> &eyeStates, Studio44MouthState &mouthState)
 {
         if(cached && cached->flexValid)
         {
@@ -1443,21 +1441,9 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
                 if(eye.bone>=0 && static_cast<size_t>(eye.bone)<animatedBones.size())
                 {
                     const Mdl44Binding::Matrix eyeBone=Mdl44Binding::Multiply(modelToWorld,animatedBones[eye.bone]);
-                    if(Studio44EyeProjection(eye,eyeBone,eyeTarget,eyeStates[i]) && haveFlex)
-                    {
-                        float localUp[3]={}, localForward[3]={};
-                        for(int j=0;j<3;++j) for(int r=0;r<3;++r)
-                        {
-                            localUp[j]+=eyeBone.m[r][j]*eyeStates[i].worldUp[r];
-                            localForward[j]+=eyeBone.m[r][j]*eyeStates[i].worldForward[r];
-                        }
-                        StudioEyelidInput input={}; input.radius=eye.radius; input.nonFACS=eye.nonFACS;
-                        std::memcpy(input.up,eye.up,sizeof(input.up));
-                        std::memcpy(input.upper,eye.upper,sizeof(input.upper)); std::memcpy(input.lower,eye.lower,sizeof(input.lower));
-                        std::memcpy(input.upperTarget,eye.upperTarget,sizeof(input.upperTarget)); std::memcpy(input.lowerTarget,eye.lowerTarget,sizeof(input.lowerTarget));
-                        input.upperLid=eye.upperLid; input.lowerLid=eye.lowerLid;
-                        g_pStudioRender->ComputeEyelids(input,localUp,localForward,flexResult.empty()?NULL:&flexResult[0],static_cast<unsigned int>(flexResult.size()));
-                    }
+                    Studio44EyeProjection(eye,eyeBone,eyeTarget,
+                        haveFlex && !flexResult.empty() ? &flexResult[0] : NULL,
+                        static_cast<unsigned int>(flexResult.size()),eyeStates[i]);
                 }
             }
         }
@@ -1638,7 +1624,7 @@ public:
         std::vector<float> flexResult;
         const bool haveFlex=cached && cached->flexValid && flexWeights &&
             Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flexResult);
-        std::vector<Studio44EyeState> eyeStates;
+        std::vector<StudioEyeState> eyeStates;
         Studio44MouthState mouthState;
         Studio44PrepareFace(cached,transform,animatedBones,viewTarget,haveFlex,flexResult,eyeStates,mouthState);
         if (r_mdl44_eye_debug.GetBool() && !eyeStates.empty())
@@ -1799,7 +1785,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     }
     std::vector<float> flex;
     bool hasFlex=pass!=MDL44_DRAW_SHADOW && cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
-    std::vector<Studio44EyeState> eyeStates; Studio44MouthState mouthState;
+    std::vector<StudioEyeState> eyeStates; Studio44MouthState mouthState;
     Studio44PrepareFace(cached,transform,animatedBones,viewTarget,hasFlex,flex,eyeStates,mouthState);
     if(r_mdl44_eye_debug.GetBool() && !eyeStates.empty()) {
         static double nextEyeLog=0; double now=Plat_FloatTime();

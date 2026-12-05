@@ -22,6 +22,7 @@
 #include "studio_mesh_backend.h"
 #include "studio_eye_projection_impl.h"
 #include "studio_eye_eyelids.h"
+#include "studio_eye_setup.h"
 #include "studio_mouth_lighting.h"
 #include "tier0/memdbgon.h"
 
@@ -34,6 +35,7 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender,
 						STUDIO_RENDER_INTERFACE_VERSION, g_StudioRender );
 // Older tools use the unchanged prefix of IStudioRender.
 static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &g_StudioRender ); }
+static InterfaceReg s_V32StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V32_INTERFACE_VERSION );
 static InterfaceReg s_V31StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V31_INTERFACE_VERSION );
 static InterfaceReg s_LegacyStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_LEGACY_INTERFACE_VERSION );
 static InterfaceReg s_PreviousStudioRender( CreateLegacyStudioRender, STUDIO_RENDER_PREVIOUS_INTERFACE_VERSION );
@@ -993,6 +995,10 @@ bool CStudioRender::ComputeEyelids( const StudioEyelidInput &input, const float 
 
 void CStudioRender::ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const
 { StudioMouthLighting::Compute( input, output ); }
+
+bool CStudioRender::ComputeEyeSetup( const StudioEyeInput &input, const StudioEyelidInput *eyelid,
+    float *weights, unsigned int count, StudioEyeOutput &output ) const
+{ return StudioEyeSetup::Compute( input, eyelid, weights, count, output ); }
 
 static IMaterial *ResolveStudioMeshMaterial( IStudioRender *renderer, IMaterial *original, bool prepare )
 {

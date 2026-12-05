@@ -109,6 +109,7 @@
     <ClInclude Include="..\Public\studio_eye_glint.h" />
     <ClInclude Include=".\studio_eye_projection_impl.h" />
     <ClInclude Include=".\studio_eye_eyelids.h" />
+    <ClInclude Include=".\studio_eye_setup.h" />
     <ClInclude Include=".\studio_mouth_lighting.h" />
     <ClInclude Include=".\studio_mesh_face_apply.h" />
     <ClInclude Include=".\studio_mesh_flex_blend.h" />

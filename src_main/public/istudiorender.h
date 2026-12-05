@@ -81,7 +81,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender032"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender033"
+#define STUDIO_RENDER_V32_INTERFACE_VERSION "VStudioRender032"
 #define STUDIO_RENDER_V31_INTERFACE_VERSION "VStudioRender031"
 #define STUDIO_RENDER_RENDERSTATE_INTERFACE_VERSION "VStudioRender030"
 #define STUDIO_RENDER_LODSELECT_INTERFACE_VERSION "VStudioRender029"
@@ -302,6 +303,8 @@ public:
 	virtual bool ComputeEyelids( const StudioEyelidInput &input, const float *localUp, const float *localForward,
 		float *weights, unsigned int count ) const = 0;
 	virtual void ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const = 0;
+	virtual bool ComputeEyeSetup( const StudioEyeInput &input, const StudioEyelidInput *eyelid,
+		float *weights, unsigned int count, StudioEyeOutput &output ) const = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

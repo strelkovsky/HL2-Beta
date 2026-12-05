@@ -242,6 +242,8 @@ public:
 	virtual bool ComputeEyelids( const StudioEyelidInput &input, const float *localUp, const float *localForward,
 		float *weights, unsigned int count ) const;
 	virtual void ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const;
+	virtual bool ComputeEyeSetup( const StudioEyeInput &input, const StudioEyelidInput *eyelid,
+		float *weights, unsigned int count, StudioEyeOutput &output ) const;
 private:
 	enum
 	{
