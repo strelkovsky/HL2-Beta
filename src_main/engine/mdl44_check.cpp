@@ -12,7 +12,7 @@
 #include "imdl44entitypreview.h"
 #include "studio_model_render_info.h"
 #include "imdl44modelinfo.h"
-#include "mdl44_modelcache.h"
+#include "studio_metadata_internal.h"
 #include "mdl44_ik.h"
 #include "mdl44_ik_rules.h"
 #include "mdl44_ik_mapping.h"
@@ -60,92 +60,9 @@ bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
-static bool ReadModelFile44( const std::string &name, std::vector<unsigned char> &out )
-{
-    FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
-    if ( !file ) return false;
-    const unsigned int size = g_pFileSystem->Size( file );
-    if ( !size || size > INT_MAX ) { g_pFileSystem->Close( file ); return false; }
-    std::vector<unsigned char> contents( size );
-    const bool ok = g_pFileSystem->Read( contents.data(), static_cast<int>( size ), file ) == static_cast<int>( size );
-    g_pFileSystem->Close( file );
-    if ( ok ) out.swap( contents );
-    return ok;
-}
-
-// Build a virtual model in the same depth-first include order as SE2007.
-// Used for native metadata caching and the standalone diagnostic.
-static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &model, std::vector<std::string> &stack,
-                               const unsigned char *rootBytes = NULL, size_t rootSize = 0,
-                               std::vector<Mdl44GroupSource> *sources = NULL)
-{
-    if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
-    for(size_t i=0;i<stack.size();++i)
-        if(Mdl44Sequence::EqualName(stack[i],name)) { Warning("MDL 44 virtual model: include cycle at %s\n",name.c_str()); return false; }
-    std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
-    Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
-    std::vector<Mdl44Blend::PoseParameter> poseParameters;
-    std::vector<Mdl44Virtual::Attachment> attachments;
-    std::vector<Mdl44IK::Chain> ikChains;
-    if(!rootBytes && !ReadModelFile44(name,bytes))
-    { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
-    const unsigned char *data = rootBytes ? rootBytes : bytes.data();
-    const size_t size = rootBytes ? rootSize : bytes.size();
-    const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
-    if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
-       !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
-       !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL))
-    { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
-    if (sources)
-    {
-        // Keep exactly the bytes used to construct the group. Identical
-        // included MDLs can share storage across parent models.
-        Mdl44GroupSource source;
-        if (!rootBytes)
-        {
-            source.buffer=modelloader->AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
-            if (!source.buffer) source.mdl.swap(bytes);
-        }
-        sources->push_back(std::move(source));
-    }
-    stack.push_back(name);
-    for(size_t i=0;i<sequences.includes.size();++i)
-        if(!LoadVirtualGroup44(sequences.includes[i].name,model,stack,NULL,0,sources)) { stack.pop_back(); return false; }
-    stack.pop_back();
-    return true;
-}
-
-// Metadata is attached to the engine model object, not its mutable legacy name.
-// Kept separate until all users of studiohdr_t are migrated.
+// Metadata storage and parsing live with the model loader.
 static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Compatibility option; native MDL 44 model caching is always enabled.");
-class StudioModelGpuData;
-struct Mdl44RigidEntry;
-struct Mdl44CachedModel
-{
-    model_t *identity;
-    std::string originalName;
-    std::shared_ptr<const StudioModelBuffer> nativeModel;
-    std::shared_ptr<Mdl44RigidEntry> rigid;
-    bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
-    Mdl44Virtual::Model virtualModel;
-    Mdl44Flex::Data flex;
-    bool flexValid;
-    std::vector<Mdl44IK::Chain> ikChains;
-    bool ikValid;
-    std::vector<Mdl44GroupSource> sources;
-};
-// Entries are owned by the model loader and keyed by stable model identity.
 typedef StudioMetadataCache::Entries Mdl44ModelCache;
-StudioMetadataCache::StudioMetadataCache() {}
-StudioMetadataCache::~StudioMetadataCache() {}
-Mdl44CachedModel *StudioMetadataCache::Find(const model_t *identity) const
-{
-    Entries::const_iterator found=m_entries.find(identity);
-    return found==m_entries.end() ? NULL : found->second.get();
-}
-void StudioMetadataCache::Erase(const model_t *identity) { m_entries.erase(identity); }
-void StudioMetadataCache::Clear() { m_entries.clear(); }
 static Mdl44CachedModel *FindCached44(const model_t *identity)
 {
     return modelloader->StudioMetadata().Find(identity);
@@ -173,40 +90,6 @@ CON_COMMAND( mdl44_included_cache_test, "Verify shared included MDLs for two loa
         }
     if (common && common==shared) Msg("mdl44_included_cache_test: OK (%u shared groups)\n",shared);
     else Warning("mdl44_included_cache_test: %u of %u groups share data\n",shared,common);
-}
-std::shared_ptr<const StudioModelBuffer> StudioMetadataCache::GetBuffer(const model_t *model) const
-{
-    Mdl44CachedModel *cached=Find(model);
-    return cached ? cached->nativeModel : std::shared_ptr<const StudioModelBuffer>();
-}
-const char *StudioMetadataCache::GetName(const model_t *model) const
-{
-    Mdl44CachedModel *cached=Find(model);
-    return cached ? cached->originalName.c_str() : NULL;
-}
-bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigned char *bytes, size_t size)
-{
-    if (!model || !name || !*name || !bytes || !size) return false;
-    std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
-    cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
-    cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
-    Studio44::studiohdr_t header;
-    if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
-    // Root and included models share immutable storage when name and content match.
-    // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
-    cached->nativeModel=modelloader->AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
-    std::vector<std::string> stack;
-    if(!cached->nativeModel ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return false;
-    cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
-    cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
-    Assert(cached->sources.size() == cached->virtualModel.Groups().size());
-    if (!cached->sources.empty()) cached->sources[0].buffer=cached->nativeModel;
-    Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
-        static_cast<unsigned>(cached->virtualModel.Groups().size()),
-        static_cast<unsigned>(cached->virtualModel.Sequences().size()));
-    m_entries[model]=std::move(cached);
-    return true;
 }
 // Public model queries may arrive after the native entry was evicted. Resolve
 // through the loader before touching the virtual model or its borrowed strings.
@@ -605,7 +488,7 @@ CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual se
 {
     if(Cmd_Argc()<2 || Cmd_Argc()>3) { Msg("Usage: mdl44_virtual_check models/path/model.mdl [sequence]\n"); return; }
     Mdl44Virtual::Model model; std::vector<std::string> stack;
-    if(!LoadVirtualGroup44(Cmd_Argv(1),model,stack)) return;
+    if(!StudioLoadVirtualGroup(*modelloader,Cmd_Argv(1),model,stack)) return;
     Msg("MDL 44 virtual model: %u groups, %u sequences, %u animations\n",
         static_cast<unsigned>(model.Groups().size()),static_cast<unsigned>(model.Sequences().size()),
         static_cast<unsigned>(model.Animations().size()));
@@ -916,28 +799,7 @@ static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpu
 
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index)
 {
-    if(!cached || index>=cached->sources.size() || index>=cached->virtualModel.Groups().size()) return NULL;
-    Mdl44GroupSource &source=cached->sources[index];
-    if(!source.attempted)
-    {
-        source.attempted=true;
-        const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[index];
-        Studio44::studiohdr_t header;
-        if(source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
-           static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
-        {
-            source.valid=true;
-            if(header.szanimblocknameindex>0)
-            {
-                std::string aniName;
-                if(Mdl44Sequence::RelativeString(source.Data(),static_cast<size_t>(header.length),0,header.szanimblocknameindex,aniName) && !aniName.empty())
-                {
-                    source.animationBuffer=modelloader->LoadStudioAnimationBuffer(aniName);
-                }
-            }
-        }
-    }
-    return source.valid ? &source : NULL;
+    return cached ? cached->GetGroupSource(*modelloader,index) : NULL;
 }
 
 CON_COMMAND( mdl44_included_ani_test, "Verify shared ANI data for two loaded models." )
@@ -1786,7 +1648,7 @@ bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
     Mdl44RigidBoundsEntry entry={}; entry.name=name;
     std::vector<unsigned char> bytes;
     Studio44::studiohdr_t header;
-    entry.valid=ReadModelFile44(name,bytes) &&
+    entry.valid=StudioReadModelFile(name,bytes) &&
         Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) &&
         (header.flags & STUDIOHDR_FLAGS_STATIC_PROP) && header.numbones==1 &&
         Studio44::ValidVector(header.illumposition) &&
@@ -1872,12 +1734,43 @@ static void Mdl44RigidEntityShutdown()
     s_Mdl44RigidBounds.clear();
 }
 
+CON_COMMAND( mdl44_missing_include_test, "Test a model with a missing included MDL." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_missing_include_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    std::vector<unsigned char> bytes; Studio44::studiohdr_t header;
+    if (!StudioReadModelFile(name,bytes) || !Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) ||
+        header.numincludemodels<1 || header.includemodelindex<0 ||
+        static_cast<size_t>(header.includemodelindex)>bytes.size() || bytes.size()-header.includemodelindex<8)
+    { Warning("mdl44_missing_include_test: model has no valid includes\n"); return; }
+    const size_t record=static_cast<size_t>(header.includemodelindex);
+    const int offset=Mdl44Skeleton::ReadI32(bytes.data(),record+4);
+    std::string original;
+    if (!Mdl44Sequence::RelativeString(bytes.data(),header.length,record,offset,original) || original.empty())
+    { Warning("mdl44_missing_include_test: invalid include name\n"); return; }
+    model_t identity={};
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    Mdl44CachedModel *baseline=FindCached44(&identity);
+    const size_t groupCount=baseline ? baseline->virtualModel.Groups().size() : 0;
+    const size_t localSequences=baseline ? baseline->virtualModel.Groups()[0].sequences.sequences.size() : 0;
+    // Replace the first character without changing any record offsets.
+    bytes[record+static_cast<size_t>(offset)]='?';
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    Mdl44CachedModel *partial=FindCached44(&identity);
+    const bool ok=groupCount>1 && partial && partial->virtualModel.Groups().size()<groupCount &&
+        partial->virtualModel.Groups().size()==partial->sources.size() &&
+        partial->virtualModel.Groups()[0].sequences.sequences.size()==localSequences;
+    modelloader->DetachStudioMetadata(&identity);
+    if (ok) Msg("mdl44_missing_include_test: %s OK (root retained, missing group skipped)\n",name);
+    else Warning("mdl44_missing_include_test: %s failed\n",name);
+}
+
 CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation and reload." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_metadata_cache_test models/path/model.mdl\n"); return; }
     const char *name=Cmd_Argv(1);
     std::vector<unsigned char> bytes;
-    if (!ReadModelFile44(name,bytes)) { Warning("mdl44_metadata_cache_test: cannot read %s\n",name); return; }
+    if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_metadata_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
@@ -1905,7 +1798,7 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_rigid_cache_test models/path/model.mdl\n"); return; }
     const char *name=Cmd_Argv(1);
     std::vector<unsigned char> bytes;
-    if (!ReadModelFile44(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
+    if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *model=FindCached44(&identity);
@@ -1936,7 +1829,7 @@ CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
     if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_skeleton_check models/path/model.mdl\n" ); return; }
     std::vector<unsigned char> data;
     Mdl44Skeleton::Skeleton skeleton;
-    if ( !ReadModelFile44( Cmd_Argv( 1 ), data ) ||
+    if ( !StudioReadModelFile( Cmd_Argv( 1 ), data ) ||
          !Mdl44Skeleton::Parse( data.data(), data.size(), skeleton ) )
     { Warning( "mdl44_skeleton_check: could not parse %s\n", Cmd_Argv( 1 ) ); return; }
     size_t roots = 0;
@@ -1955,8 +1848,8 @@ CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influ
     std::vector<unsigned char> mdl, vvd;
     Mdl44Skeleton::Skeleton skeleton; Vvd4Native::Vertices vertices;
     std::vector<Mdl44Binding::Vertex> bound;
-    if ( !ReadModelFile44(name, mdl) || !Mdl44Skeleton::Parse(mdl.data(), mdl.size(), skeleton) ||
-         !ReadModelFile44(name.substr(0, name.size()-4) + ".vvd", vvd) ||
+    if ( !StudioReadModelFile(name, mdl) || !Mdl44Skeleton::Parse(mdl.data(), mdl.size(), skeleton) ||
+         !StudioReadModelFile(name.substr(0, name.size()-4) + ".vvd", vvd) ||
          !Vvd4Native::Load(vvd.data(), vvd.size(), skeleton.checksum, 0, vertices) ||
          !Mdl44Binding::Bind(skeleton, vertices, bound) )
     { Warning( "mdl44_binding_check: invalid model, vertex data or bone influences: %s\n", name.c_str() ); return; }
@@ -1971,9 +1864,9 @@ CON_COMMAND( mdl44_animation_check, "Inspect MDL 44 animation descriptors and bl
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) )
     { Warning( "mdl44_animation_check: expected a .mdl file\n" ); return; }
     std::vector<unsigned char> mdl, ani; Mdl44Animation::Animations animations;
-    if ( !ReadModelFile44(name, mdl) || !Mdl44Animation::Parse(mdl.data(), mdl.size(), animations) )
+    if ( !StudioReadModelFile(name, mdl) || !Mdl44Animation::Parse(mdl.data(), mdl.size(), animations) )
     { Warning( "mdl44_animation_check: invalid animation descriptors: %s\n", name.c_str() ); return; }
-    ReadModelFile44(name.substr(0, name.size()-4) + ".ani", ani);
+    StudioReadModelFile(name.substr(0, name.size()-4) + ".ani", ani);
     size_t resolved = 0, external = 0, sectioned = 0;
     for ( size_t i = 0; i < animations.clips.size(); ++i )
     {
@@ -1996,13 +1889,13 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
     std::vector<unsigned char> mdl,vvd,ani; Mdl44Skeleton::Skeleton skeleton; Vvd4Native::Vertices vertices;
     Mdl44Animation::Animations anims; std::vector<Mdl44Binding::Vertex> binding;
-    if (!ReadModelFile44(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) ||
-        !ReadModelFile44(name.substr(0,name.size()-4)+".vvd",vvd) ||
+        !StudioReadModelFile(name.substr(0,name.size()-4)+".vvd",vvd) ||
         !Vvd4Native::Load(vvd.data(),vvd.size(),skeleton.checksum,0,vertices) ||
         !Mdl44Binding::Bind(skeleton,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
     { Warning("mdl44_pose_check: invalid model, vertex data or clip index: %s\n",name.c_str()); return; }
-    ReadModelFile44(name.substr(0,name.size()-4)+".ani",ani);
+    StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),anims,clip,data) ||
@@ -2034,10 +1927,10 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
     std::vector<unsigned char> mdl,ani; Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations anims;
     const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->GetStudioGeometry(name,NULL,false);
-    if (!ReadModelFile44(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) || static_cast<size_t>(clipIndex)>=anims.clips.size() || !model)
     { Warning("mdl44_skin_draw_test: invalid model or clip index: %s\n",name.c_str()); return; }
-    ReadModelFile44(name.substr(0,name.size()-4)+".ani",ani);
+    StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),anims,clip,data) ||

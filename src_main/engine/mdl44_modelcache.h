@@ -7,6 +7,7 @@
 class StudioModelBuffer;
 struct model_t;
 struct Mdl44CachedModel;
+class IModelLoader;
 
 // The loader owns these entries. Their implementation remains private to
 // the model metadata code while existing model queries are migrated.
@@ -22,7 +23,7 @@ public:
     const Entries &All() const { return m_entries; }
 private:
     friend class CModelLoader;
-    bool Create(model_t *model, const char *name, const unsigned char *bytes, size_t size);
+    bool Create(model_t *model, const char *name, const unsigned char *bytes, size_t size, IModelLoader &loader);
     void Erase(const model_t *model);
     void Clear();
     StudioMetadataCache(const StudioMetadataCache &);

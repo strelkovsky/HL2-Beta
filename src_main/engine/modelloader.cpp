@@ -2070,7 +2070,7 @@ void CModelLoader::DetachStudioMetadata(model_t *model)
 void CModelLoader::AttachStudioMetadata(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
     DetachStudioMetadata(model);
-    m_StudioMetadata.Create(model,name,bytes,size);
+    m_StudioMetadata.Create(model,name,bytes,size,*this);
 }
 
 // The header length excludes padding in the containing file. Share included
