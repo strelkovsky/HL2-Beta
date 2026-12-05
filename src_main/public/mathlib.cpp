@@ -354,25 +354,6 @@ float _SSE_Sqrt(float x)
 	return root;
 }
 
-//	Single iteration NewtonRaphson reciprocal square root:
-// 0.5 * rsqrtps * (3 - x * rsqrtps(x) * rsqrtps(x)) 	
-// Very low error, and fine to use in place of 1.f / sqrtf(x).	
-#if 0
-	float _SSE_RSqrtAccurate(float x)
-	{
-		Assert( s_bMathlibInitialized );
-
-		float rroot;
-		_asm
-		{
-			rsqrtss	xmm0, x
-			movss	rroot, xmm0
-		}
-
-		return (0.5f * rroot) * (3.f - (x * rroot) * rroot);
-	}
-#else
-
 	// Intel / Kipps SSE RSqrt.  Significantly faster than above.
 	inline float _SSE_RSqrtAccurate(float a)
 	{
@@ -417,7 +398,6 @@ float _SSE_Sqrt(float x)
 
 		return x;
 	}
-#endif
 
 // Simple SSE rsqrt.  Usually accurate to around 6 (relative) decimal places 
 // or so, so ok for closed transforms.  (ie, computing lighting normals)
@@ -927,19 +907,6 @@ int BoxOnPlaneSide (const float *emins, const float *emaxs, const cplane_t *p)
 	Assert( s_bMathlibInitialized );
 	float	dist1, dist2;
 	int		sides;
-
-#if 0	// this is done by the BOX_ON_PLANE_SIDE macro before calling this
-		// function
-// fast axial cases
-	if (p->type < 3)
-	{
-		if (p->dist <= emins[p->type])
-			return 1;
-		if (p->dist >= emaxs[p->type])
-			return 2;
-		return 3;
-	}
-#endif
 	
 	// general case
 	switch (p->signbits)
@@ -983,33 +950,6 @@ int BoxOnPlaneSide (const float *emins, const float *emaxs, const cplane_t *p)
 #endif
 		break;
 	}
-
-#if 0
-	int		i;
-	float	corners[2][3];
-
-	for (i=0 ; i<3 ; i++)
-	{
-		if (plane->normal[i] < 0)
-		{
-			corners[0][i] = emins[i];
-			corners[1][i] = emaxs[i];
-		}
-		else
-		{
-			corners[1][i] = emins[i];
-			corners[0][i] = emaxs[i];
-		}
-	}
-	dist = DotProduct (plane->normal, corners[0]) - plane->dist;
-	dist2 = DotProduct (plane->normal, corners[1]) - plane->dist;
-	sides = 0;
-	if (dist1 >= 0)
-		sides = 1;
-	if (dist2 < 0)
-		sides |= 2;
-
-#endif
 
 	sides = 0;
 	if (dist1 >= p->dist)
@@ -1154,71 +1094,6 @@ void MatrixAngles( const matrix3x4_t& matrix, float *angles )
 		angles[2] = 0;
 	}
 }
-
-#if 0
-/*
-=============
-DecomposeRotation
-=============
-*/
-// What is this for and why is this different from MatrixAngle?
-void DecomposeRotation( const matrix3x4_t& mat, float* out )
-{
-	Assert( s_bMathlibInitialized );
-	float cp;
-	qboolean fixYaw = 0;
-	qboolean fixRoll = 0;
-
-	// Start off in radians
-	out[ PITCH ] = asin( -mat[ 0 ][ 2 ] );
-
-	cp = cos( out[ PITCH ] );
-	if( cp )
-	{
-		float cy = mat[ 0 ][ 0 ] / cp;
-		float cr = mat[ 2 ][ 2 ] / cp;
-
-		// fix xome rounding error
-		if( cy > 1.0 ) cy = 1.0;
-		else if( cy < -1.0 ) cy = -1.0;
-		if( cr > 1.0 ) cr = 1.0;
-		else if( cr < -1.0 ) cr = -1.0;
-
-		out[ YAW ] = acos( cy );
-		out[ ROLL ] = acos( cr );
-	}
-	else
-	{
-		out[ YAW ] = 0;
-		out[ ROLL ] = acos( mat[ 1 ][ 1 ] );
-	}
-
-	// convert angles to degrees
-	out[ PITCH ] *= 180.0 / M_PI;
-	out[ YAW ] *= 180.0 / M_PI;
-	out[ ROLL ] *= 180.0 / M_PI;
-
-	// correct for quadrants
-	fixYaw = mat[ 0 ][ 1 ] / cp > 0;
-	fixRoll = ( mat[ 1 ][ 2 ] / -cp < 0 );
-
-	if( fixYaw )
-		out[ YAW ] = 360 - out[ YAW ];
-	if( fixRoll )
-		out[ ROLL ] = 360 - out[ ROLL ];
-
-	// normalize
-#if 0
-	if( out[ PITCH ] < 0 )
-		out[ PITCH ] += 360;
-	if( out[ YAW ] < 0 )
-		out[ YAW ] += 360;
-	if( out[ ROLL ] < 0 )
-		out[ ROLL ] += 360;
-#endif
-}
-#endif
-
 
 void VectorTransform (const float *in1, const matrix3x4_t& in2, float *out)
 {
@@ -2032,84 +1907,6 @@ bool IsDenormal( const float &val )
 	
 	return  ( biased_exponent == 0 && abs_mantissa != 0 );
 }
-
-
-// ************************************** SPECIAL NOTE *******************************************************
-// IFF you find this code to be PROBLEMATIC, PLEASE "#if 0" this and send email to "tkback@valvesoftware.com
-// Note what machine this happened on and BUILD a debug version of the binary and see if it catches the problem.
-// ***********************************************************************************************************
-
-#if 0
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-// This code is an TEST OPTIMIZATION for float -> long.  DISABLE this (use MSVCRT ver) if it causes problems.
-// 
- 
-// WARNING!!!  This is an experimental replacement for the compiler intrinsic "_ftol()'
-// This code is called whenever there is a float to int conversion in c code.
-// Try this 80x87 specific FPU conversion trick!  (This normally does a ROUND during FISTP by default)
-// If positive, we subtract 0.5 before doing a round() which equals floor() for positive values
-// If negative, we add 0.5 before doing a round() which equals ceil() for negative values.
-// Together, this simulates "chop to zero" even when the FPU is in normal rounding mode.
-
-// The following two values should be "cache line aligned" ie. align 16.
-const unsigned long FPU_HALF    = 0x3EFFFFFFL;
-const unsigned long	FPU_MAGIC	= 0x59C00000L;
-
-long int
-__declspec( naked ) 
-_ftol()
-{
-#ifdef _DEBUG
-
-// Turn off "Debug Multitreaded C Runtime Lib use in release mode" to avoid this.(why debug?)
-//#ifdef NDEBUG
-//#error Both _DEBUG and NDEBUG set!
-//#endif
-
-	Assert( s_bMathlibInitialized );
-	// Make sure that we are in 64-bit precision(53-bit mantissa) FPU mode. _ftol() needs 64bit.
-	_asm {
-		fnstcw	word ptr [esp-4]
-		and		word ptr [esp-4], 0x0300
-		cmp		word ptr [esp-4], 0x0200	; Precision bits.  Must be 0x0200
-		je		short good_precision
-		int		3				; WRONG Precision set on FPU!!!  s/b >32bit Internally.
-good_precision:
-	}
-#endif
-
-	// Start the float to long conversion
-	_asm {								; farg
-		ftst
-		fnstsw ax
-		sahf
-		jbe short negative
-
-		fsub DWORD PTR [FPU_HALF]		; Subtract 0.5 from positive float, this changes round() to floor()!
-		fadd DWORD PTR [FPU_MAGIC]		; Adjust the mantissa to have the "int" in the low bits.
-		fstp QWORD PTR [esp-0Ch]		; Write out the floating point value in 64 bit double format
-		mov	eax, DWORD PTR [esp-0Ch]	; Grab the low 32 bits of the mantissa which have our "int".
-		ret
-
-negative:
-		fadd DWORD PTR [FPU_HALF]		; Add 0.5 to Negative float, this changes round() to floor()!
-		fadd DWORD PTR [FPU_MAGIC]		; Adjust the mantissa to have the "int" in the low bits.
-		fstp QWORD PTR [esp-0Ch]		; Write out the floating point value in 64 bit double format
-		mov	eax, DWORD PTR [esp-0Ch]	; Grab the low 32 bits of the mantissa which have our "int".
-		ret
-
-	}
-}
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
 
 int SignbitsForPlane (cplane_t *out)
 {
@@ -2929,20 +2726,6 @@ void BuildGammaTable( float gamma, float texGamma, float brightness, int overbri
 
 	BuildExponentTable();
 
-#if 0
-	for (i=0 ; i<256 ; i++)
-	{
-		float f;
-
-		// convert from nonlinear lightmap space (0..255) to linear space (0..4)
-		// f =  (i / 255.0) * sqrt( 4 );
-		f =  i * (2.0 / 255.0);
-		f = f * f;
-
-		texlighttolinear[i] = f;
-	}
-#endif
-
 	{
 		float f;
 		float overbrightFactor = 1.0f;
@@ -3289,18 +3072,6 @@ void QuaternionScale( const Quaternion &p, float t, Quaternion &q )
 {
 	Assert( s_bMathlibInitialized );
 
-#if 0
-	Quaternion p0;
-	Quaternion q;
-	p0.Init( 0.0, 0.0, 0.0, 1.0 );
-
-	// slerp in "reverse order" so that p doesn't get realigned
-	QuaternionSlerp( p, p0, 1.0 - fabs( t ), q );
-	if (t < 0.0)
-	{
-		q.w = -q.w;
-	}
-#else
 	float r;
 
 	// FIXME: nick, this isn't overly sensitive to accuracy, and it may be faster to 
@@ -3326,7 +3097,6 @@ void QuaternionScale( const Quaternion &p, float t, Quaternion &q )
 		q.w = -r;
 	else
 		q.w = r;
-#endif
 
 	Assert( q.IsValid() );
 
