@@ -157,15 +157,13 @@ public:
     }
     virtual const char *SequenceName(const model_t *model, int sequence) const
     {
-        Mdl44CachedModel *c=FindOrLoadCached44(model);
-        if(!c || sequence<0 || static_cast<size_t>(sequence)>=c->virtualModel.Sequences().size()) return NULL;
-        const Mdl44Virtual::Entry &entry=c->virtualModel.Sequences()[sequence];
-        return c->virtualModel.Groups()[entry.group].sequences.sequences[entry.index].label.c_str();
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached ? cached->SequenceString(sequence,false) : NULL;
     }
     virtual const char *SequenceActivityName(const model_t *model, int sequence) const
     {
-        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
-        return seq && !seq->activity.empty() ? seq->activity.c_str() : NULL;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached ? cached->SequenceString(sequence,true) : NULL;
     }
     virtual bool SequenceActivityWeight(const model_t *model, int sequence, int &weight) const
     {
@@ -265,24 +263,29 @@ public:
     }
     virtual int FindBone(const model_t *model, const char *name) const
     {
-        Mdl44CachedModel *c=FindOrLoadCached44(model);
-        if(!c || !name || c->virtualModel.Groups().empty()) return -1;
-        const Mdl44Skeleton::Skeleton &s=c->virtualModel.Groups()[0].skeleton;
-        for(size_t i=0;i<s.bones.size();++i) if(!_stricmp(s.bones[i].name.c_str(),name)) return static_cast<int>(i);
+        StudioModelData data;
+        if (!name || !modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return -1;
+        for (int i=0;i<data.header->numbones;++i)
+        {
+            Studio44::bone_t bone; const char *boneName, *surface;
+            if (!Studio44::Bone(data.bytes,data.length,*data.header,i,bone,boneName,surface)) return -1;
+            if (!Q_stricmp(boneName,name)) return i;
+        }
         return -1;
     }
-    virtual bool PhysicsBone(const model_t *model, int bone, int &physicsBone) const
+    virtual bool PhysicsBone(const model_t *model, int index, int &physicsBone) const
     {
-        Mdl44CachedModel *c=FindOrLoadCached44(model);
-        if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
-        physicsBone=c->virtualModel.Groups()[0].skeleton.bones[bone].physicsBone; return true;
+        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
+        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
+            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        physicsBone=bone.physicsBone; return true;
     }
-    virtual bool BoneCollisionInfo(const model_t *model, int bone, int &contents, const char *&surfaceProperty) const
+    virtual bool BoneCollisionInfo(const model_t *model, int index, int &contents, const char *&surfaceProperty) const
     {
-        Mdl44CachedModel *c=FindOrLoadCached44(model);
-        if(!c || c->virtualModel.Groups().empty() || bone<0 || static_cast<size_t>(bone)>=c->virtualModel.Groups()[0].skeleton.bones.size()) return false;
-        const Mdl44Skeleton::Bone &b=c->virtualModel.Groups()[0].skeleton.bones[bone];
-        contents=b.contents; surfaceProperty=b.surfaceProperty.c_str(); return true;
+        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
+        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
+            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        contents=bone.contents; surfaceProperty=surface; return true;
     }
     virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const;
     virtual bool BoneTransforms(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *matrices, unsigned int capacity, unsigned int &count) const;
@@ -312,11 +315,12 @@ public:
     virtual int AttachmentCount(const model_t *model) const
     { Mdl44CachedModel *cached=FindOrLoadCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
-    virtual bool BoneParent(const model_t *model, int bone, int &parent) const
+    virtual bool BoneParent(const model_t *model, int index, int &parent) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model);
-        if (!cached || cached->virtualModel.Groups().empty()) return false;
-        return Studio44BoneQueries::Parent(cached->virtualModel.Groups()[0].skeleton,bone,parent);
+        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
+        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
+            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        parent=bone.parent; return true;
     }
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
     {
@@ -1024,15 +1028,14 @@ int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
 }
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
-    const Mdl44Virtual::Attachment *record; int bone;
-    if (!output || !Mdl44VirtualAttachment(FindOrLoadCached44(model),attachment,record,bone)) return false;
-    std::memcpy(output,record->local,sizeof(record->local)); return true;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
+    return cached && cached->AttachmentLocalTransform(attachment,output);
 }
 bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model); const Mdl44Virtual::Attachment *record; int masterBone;
     if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
-    Mdl44Binding::Matrix local; std::memcpy(local.m,record->local,sizeof(local.m));
+    Mdl44Binding::Matrix local; if (!cached->AttachmentLocalTransform(attachment,&local.m[0][0])) return false;
     return Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,masterBone,bone,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
@@ -1763,6 +1766,54 @@ CON_COMMAND( mdl44_missing_include_test, "Test a model with a missing included M
     modelloader->DetachStudioMetadata(&identity);
     if (ok) Msg("mdl44_missing_include_test: %s OK (root retained, missing group skipped)\n",name);
     else Warning("mdl44_missing_include_test: %s failed\n",name);
+}
+
+CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attachment queries with parsed metadata." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_native_queries_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1); std::vector<unsigned char> bytes;
+    if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_native_queries_test: cannot read %s\n",name); return; }
+    model_t identity={}; identity.type=mod_studio; modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    Mdl44CachedModel *cached=FindCached44(&identity);
+    size_t sequences=0,bones=0,attachments=0,errors=0,included=0;
+    if (!cached || cached->virtualModel.Groups().empty()) ++errors;
+    else
+    {
+        const Mdl44Virtual::Model &vm=cached->virtualModel;
+        for (size_t i=0;i<vm.Sequences().size();++i)
+        {
+            const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
+            const char *label=s_Mdl44ModelInfo.SequenceName(&identity,static_cast<int>(i));
+            const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
+            if (!seq || !label || seq->label!=label || (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
+            if (vm.Sequences()[i].group) ++included;
+            ++sequences;
+        }
+        const Mdl44Skeleton::Skeleton &skeleton=vm.Groups()[0].skeleton;
+        for (size_t i=0;i<skeleton.bones.size();++i)
+        {
+            const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL;
+            if (s_Mdl44ModelInfo.FindBone(&identity,bone.name.c_str())!=static_cast<int>(i) ||
+                !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
+                !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=bone.physicsBone ||
+                !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||
+                contents!=bone.contents || !surface || bone.surfaceProperty!=surface) ++errors;
+            ++bones;
+        }
+        for (size_t i=0;i<vm.Attachments().size();++i)
+        {
+            const Mdl44Virtual::Attachment *record=NULL; int expected=-1,actual=-1; float local[12];
+            if (!vm.GetAttachment(i,record,expected) ||
+                !s_Mdl44ModelInfo.AttachmentBone(&identity,static_cast<int>(i),actual) || actual!=expected ||
+                !s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),local) ||
+                std::memcmp(local,record->local,sizeof(local))) ++errors;
+            ++attachments;
+        }
+    }
+    modelloader->DetachStudioMetadata(&identity);
+    if (!errors) Msg("mdl44_native_queries_test: %s OK (%u sequences, %u included, %u bones, %u attachments)\n",name,
+        static_cast<unsigned>(sequences),static_cast<unsigned>(included),static_cast<unsigned>(bones),static_cast<unsigned>(attachments));
+    else Warning("mdl44_native_queries_test: %s failed (%u mismatches)\n",name,static_cast<unsigned>(errors));
 }
 
 CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation and reload." )

@@ -24,6 +24,8 @@ struct Mdl44CachedModel
     bool ikValid;
     std::vector<Mdl44GroupSource> sources;
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
+    const char *SequenceString(int sequence, bool activity) const;
+    bool AttachmentLocalTransform(int attachment, float *matrix) const;
 };
 
 bool StudioReadModelFile(const std::string &name, std::vector<unsigned char> &out);

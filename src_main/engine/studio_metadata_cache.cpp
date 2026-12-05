@@ -96,6 +96,31 @@ Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t 
     return source.valid ? &source : NULL;
 }
 
+const char *Mdl44CachedModel::SequenceString(int sequence, bool activity) const
+{
+    if (sequence<0 || static_cast<size_t>(sequence)>=virtualModel.Sequences().size()) return NULL;
+    const Mdl44Virtual::Entry &where=virtualModel.Sequences()[sequence];
+    if (where.group>=sources.size()) return NULL;
+    const Mdl44GroupSource &source=sources[where.group];
+    Studio44::studiohdr_t header; const char *text=NULL;
+    if (!source.Data() || !Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) ||
+        where.index>static_cast<size_t>(INT_MAX) ||
+        !Studio44::LocalSequenceString(source.Data(),source.Size(),header,static_cast<int>(where.index),activity,text)) return NULL;
+    return text;
+}
+
+bool Mdl44CachedModel::AttachmentLocalTransform(int index, float *matrix) const
+{
+    const Mdl44Virtual::Attachment *attachment; int bone;
+    if (!matrix || index<0 || !virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone)) return false;
+    const Mdl44Virtual::Entry &where=virtualModel.Attachments()[index];
+    if (where.group>=sources.size() || where.index>static_cast<size_t>(INT_MAX)) return false;
+    const Mdl44GroupSource &source=sources[where.group];
+    Studio44::studiohdr_t header;
+    return source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
+        Studio44::AttachmentLocalTransform(source.Data(),source.Size(),header,static_cast<int>(where.index),matrix);
+}
+
 StudioMetadataCache::StudioMetadataCache() {}
 StudioMetadataCache::~StudioMetadataCache() {}
 Mdl44CachedModel *StudioMetadataCache::Find(const model_t *identity) const

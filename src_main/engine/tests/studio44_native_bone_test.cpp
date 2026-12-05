@@ -1,0 +1,42 @@
+#include "../mdl44_skeleton.h"
+#include <cassert>
+#include <cstdio>
+#include <vector>
+
+int main(int argc, char **argv)
+{
+    assert(argc==2);
+    FILE *f=std::fopen(argv[1],"rb"); assert(f);
+    assert(std::fseek(f,0,SEEK_END)==0); const long length=std::ftell(f); assert(length>0);
+    std::rewind(f); std::vector<unsigned char> bytes(static_cast<size_t>(length));
+    assert(std::fread(bytes.data(),1,bytes.size(),f)==bytes.size()); std::fclose(f);
+    Studio44::studiohdr_t header;
+    assert(Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header));
+    Mdl44Skeleton::Skeleton skeleton; assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton));
+    assert(header.numbones>0 && static_cast<size_t>(header.numbones)==skeleton.bones.size());
+    for (int i=0;i<header.numbones;++i)
+    {
+        Studio44::bone_t bone; const char *name=NULL,*surface=NULL;
+        assert(Studio44::Bone(bytes.data(),bytes.size(),header,i,bone,name,surface));
+        const Mdl44Skeleton::Bone &old=skeleton.bones[i];
+        assert(old.name==name && old.surfaceProperty==surface);
+        assert(old.parent==bone.parent && old.physicsBone==bone.physicsBone && old.contents==bone.contents);
+        assert(!std::memcmp(old.poseToBone,bone.poseToBone,sizeof(bone.poseToBone)));
+    }
+    Studio44::bone_t out={}; out.parent=1234; const char *name="unchanged",*surface="unchanged";
+    assert(!Studio44::Bone(bytes.data(),bytes.size(),header,-1,out,name,surface));
+    assert(out.parent==1234 && !std::strcmp(name,"unchanged") && !std::strcmp(surface,"unchanged"));
+    assert(!Studio44::Bone(bytes.data(),bytes.size(),header,header.numbones,out,name,surface));
+    Studio44::studiohdr_t invalid=header; invalid.boneindex=header.length;
+    assert(!Studio44::Bone(bytes.data(),bytes.size(),invalid,0,out,name,surface));
+    invalid=header; invalid.numbones=129;
+    assert(!Studio44::Bone(bytes.data(),bytes.size(),invalid,0,out,name,surface));
+    std::vector<unsigned char> corrupt=bytes;
+    const int32_t badParent=0;
+    std::memcpy(corrupt.data()+header.boneindex+4,&badParent,sizeof(badParent));
+    assert(!Studio44::Bone(corrupt.data(),corrupt.size(),header,0,out,name,surface));
+    const int32_t badOffset=INT32_MAX;
+    corrupt=bytes; std::memcpy(corrupt.data()+header.boneindex,&badOffset,sizeof(badOffset));
+    assert(!Studio44::Bone(corrupt.data(),corrupt.size(),header,0,out,name,surface));
+    assert(out.parent==1234 && !std::strcmp(name,"unchanged") && !std::strcmp(surface,"unchanged"));
+}

@@ -66,6 +66,58 @@ namespace Studio44
     static_assert(offsetof(studiohdr_t,constdirectionallightdot)==376,"MDL 44 lighting layout");
     static_assert(offsetof(studiohdr_t,reserved)==380,"MDL 44 reserved layout");
 
+    // Retail v44 mstudiobone_t. String offsets are relative to the bone.
+    struct bone_t
+    {
+        int32_t nameOffset, parent, controllers[6];
+        float position[3], quaternion[4], rotation[3], positionScale[3], rotationScale[3];
+        float poseToBone[3][4], alignment[4];
+        int32_t flags, procedureType, procedureOffset, physicsBone, surfaceOffset, contents, reserved[8];
+    };
+    static_assert(sizeof(bone_t)==216,"MDL 44 bone layout");
+    static_assert(offsetof(bone_t,physicsBone)==172,"MDL 44 physics bone layout");
+
+    // Values are copied to avoid unaligned access. Returned strings borrow the
+    // pinned model buffer and remain valid while its cache entry is retained.
+    inline bool Bone(const unsigned char *bytes, size_t size, const studiohdr_t &header, int index,
+                     bone_t &bone, const char *&name, const char *&surface)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numbones<0 || header.numbones>128 || header.boneindex<0 || index<0 || index>=header.numbones) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.boneindex);
+        if (start>length || static_cast<size_t>(header.numbones)>(length-start)/sizeof(bone_t)) return false;
+        const size_t at=start+static_cast<size_t>(index)*sizeof(bone_t);
+        bone_t record; std::memcpy(&record,bytes+at,sizeof(record));
+        if (record.parent < -1 || record.parent>=header.numbones || record.parent==index) return false;
+        const int64_t nameAt=static_cast<int64_t>(at)+record.nameOffset;
+        const int64_t surfaceAt=static_cast<int64_t>(at)+record.surfaceOffset;
+        if (nameAt<0 || surfaceAt<0 || static_cast<uint64_t>(nameAt)>=length || static_cast<uint64_t>(surfaceAt)>=length) return false;
+        const char *boneName=reinterpret_cast<const char *>(bytes+static_cast<size_t>(nameAt));
+        const char *boneSurface=reinterpret_cast<const char *>(bytes+static_cast<size_t>(surfaceAt));
+        if (!*boneName || !std::memchr(boneName,0,length-static_cast<size_t>(nameAt)) ||
+            !std::memchr(boneSurface,0,length-static_cast<size_t>(surfaceAt))) return false;
+        bone=record; name=boneName; surface=boneSurface; return true;
+    }
+
+    // Sequence labels and activity names belong to the sequence's own MDL,
+    // which can be a model included by the root.
+    inline bool LocalSequenceString(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                    int index, bool activity, const char *&result)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size || header.numlocalseq<0 ||
+            header.localseqindex<0 || index<0 || index>=header.numlocalseq) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localseqindex), stride=212;
+        if (start>length || static_cast<size_t>(header.numlocalseq)>(length-start)/stride) return false;
+        const size_t at=start+static_cast<size_t>(index)*stride;
+        int32_t offset; std::memcpy(&offset,bytes+at+(activity ? 8 : 4),sizeof(offset));
+        if (activity && !offset) { result=NULL; return true; }
+        const int64_t pos=static_cast<int64_t>(at)+offset;
+        if (pos<0 || static_cast<uint64_t>(pos)>=length) return false;
+        const char *text=reinterpret_cast<const char *>(bytes+static_cast<size_t>(pos));
+        if (!std::memchr(text,0,length-static_cast<size_t>(pos)) || (!activity && !*text)) return false;
+        result=activity && !*text ? NULL : text; return true;
+    }
+
     // SE2007 pTexture/pCdtexture/pSkinref equivalents with bounds checks.
     // Returned strings belong to bytes and expire with the model cache.
     inline bool TextureName(const unsigned char *bytes, size_t size, const studiohdr_t &header,
