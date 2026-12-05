@@ -2062,13 +2062,8 @@ void CBaseAnimating::InitBoneControllers ( void ) // FIXME: rename
 float CBaseAnimating::SetBoneController ( int iController, float flValue )
 {
 	if ( iController < 0 || iController >= NUM_BONECTRLS ) return flValue;
-	bool mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *pmodel = NULL;
-	if ( !mdl44 )
-	{
-		pmodel = GetModelPtr();
-		mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool mdl44 = ResolveStudio44Model( this, pmodel );
 	if ( mdl44 )
 	{
 		Studio44::bonecontroller_t controller; float encoded=0, value=flValue;
@@ -2090,13 +2085,8 @@ float CBaseAnimating::SetBoneController ( int iController, float flValue )
 float CBaseAnimating::GetBoneController ( int iController )
 {
 	if ( iController < 0 || iController >= NUM_BONECTRLS ) return 0.0f;
-	bool mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *pmodel = NULL;
-	if ( !mdl44 )
-	{
-		pmodel = GetModelPtr();
-		mdl44 = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool mdl44 = ResolveStudio44Model( this, pmodel );
 	if ( mdl44 )
 	{
 		Studio44::bonecontroller_t controller; float value=0;
@@ -2168,12 +2158,13 @@ bool CBaseAnimating::GetStudio44Skeleton( Vector pos[], Quaternion q[], bool inc
 
 void CBaseAnimating::GetSkeleton( Vector pos[], Quaternion q[], int boneMask )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if ( !GetStudio44Skeleton( pos, q, false ) ) DevWarning( 2, "MDL 44: unable to evaluate local skeleton for %s\n", GetClassname() );
 		return;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr();
+	studiohdr_t *pStudioHdr = legacy;
 	if(!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetSkeleton() without a model");
@@ -2489,13 +2480,8 @@ int CBaseAnimating::GetPhysicsBone( int boneIndex )
 // Find the first bone in the active set assigned to the requested hitgroup.
 int CBaseAnimating::FindHitboxBoneByGroup( int hitgroup )
 {
-	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *legacy = NULL;
-	if ( !native )
-	{
-		legacy = GetModelPtr();
-		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() );
-	}
+	const bool native = ResolveStudio44Model( this, legacy );
 	if ( native )
 	{
 		const char *name; int count;
@@ -2524,10 +2510,9 @@ bool CBaseAnimating::LookupHitbox( const char *szName, int& outSet, int& outBox 
 	studiohdr_t *pHdr = NULL;
 	outSet = -1;
 	outBox = -1;
-	if ( !(g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() )) )
-		pHdr = GetModelPtr();
+	const bool native = ResolveStudio44Model( this, pHdr );
 
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	if ( native )
 	{
 		if ( !szName || !*szName ) return false;
 		const int sets = g_pServerMdl44ModelInfo->HitboxSetCount( GetModel() );
