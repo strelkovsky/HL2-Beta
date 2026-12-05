@@ -310,22 +310,26 @@ public:
 	{
 		if ( !BaseClass::OnNewModel() ) return false;
 
-		if ( !m_elementCount )
+		// Physical element indices belong to this model's PHY and skeleton.
+		// Never keep the previous mapping when the model changes.
+		m_elementCount = 0;
+		m_iv_ragPos.SetMaxCount( 0 );
+		m_iv_ragAngles.SetMaxCount( 0 );
+		vcollide_t *pCollide = modelinfo->GetVCollide( GetModelIndex() );
+		if ( !pCollide )
 		{
-			vcollide_t *pCollide = modelinfo->GetVCollide( GetModelIndex() );
-			if ( !pCollide )
-			{
-				Warning( "C_ServerRagdoll::InitModel: %s missing vcollide data\n", modelinfo->GetModelName( GetModel() ) );
-				return true;
-			}
-			studiohdr_t *hdr = NULL;
-			const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
-			if ( !native && !hdr ) return false;
-			m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide,
-				native ? GetModel() : NULL, native ? g_pClientMdl44ModelInfo : NULL );
-			m_iv_ragPos.SetMaxCount( m_elementCount );
-			m_iv_ragAngles.SetMaxCount( m_elementCount );
+			Warning( "C_ServerRagdoll::InitModel: %s missing vcollide data\n", modelinfo->GetModelName( GetModel() ) );
+			return true;
 		}
+		studiohdr_t *hdr = NULL;
+		const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
+		if ( !native && !hdr ) return false;
+		m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide,
+			native ? GetModel() : NULL, native ? g_pClientMdl44ModelInfo : NULL );
+		if ( native )
+			DevMsg( 1, "MDL 44 server ragdoll bones: %s, %d bodies\n", modelinfo->GetModelName( GetModel() ), m_elementCount );
+		m_iv_ragPos.SetMaxCount( m_elementCount );
+		m_iv_ragAngles.SetMaxCount( m_elementCount );
 		return true;
 	}
 
