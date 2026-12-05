@@ -713,7 +713,8 @@ float CBaseAnimating::GetIdealSpeed( ) const
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const int count = g_pServerMdl44ModelInfo->SequenceEventCount(GetModel(),nSequence);
 		for ( int i=0; i<count; ++i )
@@ -723,7 +724,7 @@ bool CBaseAnimating::HasAnimEvent( int nSequence, int nEvent )
 		}
 		return false;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr();
+	studiohdr_t *pstudiohdr = legacy;
 	if ( !pstudiohdr )
 	{
 		return false;
@@ -775,7 +776,8 @@ void CBaseAnimating::DispatchStudio44Events( CBaseAnimating *eventHandler, int s
 
 void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if ( m_flPlaybackRate == 0.0f ) return;
 		const float start = m_flLastEventCheck;
@@ -787,7 +789,7 @@ void CBaseAnimating::DispatchAnimEvents ( CBaseAnimating *eventHandler )
 	}
   	animevent_t	event;
 
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 
 	if ( !pstudiohdr )
 	{
@@ -854,7 +856,8 @@ float CBaseAnimating::SetPoseParameter( const char *szName, float flValue )
 
 float CBaseAnimating::SetPoseParameter( int iParameter, float flValue )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name; float start,end,loop;
 		if ( iParameter<0 || iParameter>=NUM_POSEPAREMETERS || !g_pServerMdl44ModelInfo->PoseParameter(GetModel(),iParameter,name,start,end,loop) || end==start ) return flValue;
@@ -862,7 +865,7 @@ float CBaseAnimating::SetPoseParameter( int iParameter, float flValue )
 		float value=clamp((flValue-start)/(end-start),0.0f,1.0f); m_flPoseParameter.Set(iParameter,value);
 		return value*(end-start)+start;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 
 	if ( !pstudiohdr )
 	{
@@ -889,13 +892,14 @@ float CBaseAnimating::GetPoseParameter( const char *szName )
 
 float CBaseAnimating::GetPoseParameter( int iParameter )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const char *name; float start,end,loop;
 		if ( iParameter<0 || iParameter>=NUM_POSEPAREMETERS || !g_pServerMdl44ModelInfo->PoseParameter(GetModel(),iParameter,name,start,end,loop) ) return 0.0f;
 		return m_flPoseParameter[iParameter]*(end-start)+start;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 
 	if ( !pstudiohdr )
 	{
@@ -915,14 +919,15 @@ float CBaseAnimating::GetPoseParameter( int iParameter )
 //=========================================================
 int CBaseAnimating::LookupPoseParameter( const char *szName )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if (!szName) return -1;
 		const int count=min(NUM_POSEPAREMETERS,g_pServerMdl44ModelInfo->PoseParameterCount(GetModel()));
 		for (int i=0;i<count;++i) { const char *name; float start,end,loop; if(g_pServerMdl44ModelInfo->PoseParameter(GetModel(),i,name,start,end,loop) && !Q_stricmp(name,szName)) return i; }
 		return -1;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 
 	if ( !pstudiohdr )
 	{
@@ -958,9 +963,10 @@ bool CBaseAnimating::HasPoseParameter( int iSequence, const char *szName )
 //=========================================================
 bool CBaseAnimating::HasPoseParameter( int iSequence, int iParameter )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return g_pServerMdl44ModelInfo->SequenceUsesPoseParameter(GetModel(),iSequence,iParameter);
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 
 	if ( !pstudiohdr )
 	{
