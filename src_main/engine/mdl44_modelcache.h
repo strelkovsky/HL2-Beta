@@ -3,15 +3,31 @@
 #include "studio44.h"
 #include <cstddef>
 #include <memory>
+#include <unordered_map>
 class StudioModelBuffer;
 struct model_t;
-// The optional v44 metadata is attached to the lifetime of the engine model.
-// Copies the root MDL bytes: the loader buffer may be released after this call.
-void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size);
-void Mdl44ModelCacheDetach(model_t *model);
-bool Mdl44ModelCacheHas(const model_t *model);
-// Keeps the native buffer alive even if its model-cache entry is detached.
-std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t *model);
-// Access cached geometry only for the current model-buffer generation.
-const char *Mdl44ModelCacheGetName(const model_t *model);
+struct Mdl44CachedModel;
+
+// The loader owns these entries. Their implementation remains private to
+// the model metadata code while existing model queries are migrated.
+class StudioMetadataCache
+{
+public:
+    typedef std::unordered_map<const model_t *, std::unique_ptr<Mdl44CachedModel> > Entries;
+    StudioMetadataCache();
+    ~StudioMetadataCache();
+    Mdl44CachedModel *Find(const model_t *model) const;
+    std::shared_ptr<const StudioModelBuffer> GetBuffer(const model_t *model) const;
+    const char *GetName(const model_t *model) const;
+    const Entries &All() const { return m_entries; }
+private:
+    friend class CModelLoader;
+    bool Create(model_t *model, const char *name, const unsigned char *bytes, size_t size);
+    void Erase(const model_t *model);
+    void Clear();
+    StudioMetadataCache(const StudioMetadataCache &);
+    StudioMetadataCache &operator=(const StudioMetadataCache &);
+    Entries m_entries;
+};
+
 #endif

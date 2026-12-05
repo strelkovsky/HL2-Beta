@@ -90,6 +90,9 @@ public:
     bool StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry, const std::shared_ptr<StudioModelGpuData> &gpu, bool animated );
     void InvalidateStudioGpuData( const model_t *model );
     void ReleaseStudioGpuResources();
+    StudioMetadataCache &StudioMetadata() { return m_StudioMetadata; }
+    void AttachStudioMetadata(model_t *model, const char *name, const unsigned char *bytes, size_t size);
+    void DetachStudioMetadata(model_t *model);
     std::shared_ptr<const StudioModelBuffer> AcquireStudioModelBuffer( const std::string &name, const unsigned char *bytes, size_t size );
     std::shared_ptr<const std::vector<unsigned char> > LoadStudioAnimationBuffer( const std::string &name );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
@@ -180,6 +183,7 @@ private:
 	};
 
 	CUtlDict< ModelEntry, int >	m_Models;
+	StudioMetadataCache m_StudioMetadata;
 	StudioModelBufferCache m_StudioModelBuffers;
 	StudioAnimationBufferCache m_StudioAnimationBuffers;
 	StudioGeometryCache<const model_t *, StudioModelBuffer, Mdl44::StudioModel> m_StudioGeometry;
@@ -2049,10 +2053,24 @@ void CModelLoader::Shutdown( void )
 	UnloadAllModels( false );
 	m_StudioGpu.Clear();
 	m_StudioGeometry.Clear();
+	m_StudioMetadata.Clear();
 	m_StudioModelBuffers.Prune();
 	m_StudioAnimationBuffers.Prune();
 
 	m_ModelPool.Clear();
+}
+
+void CModelLoader::DetachStudioMetadata(model_t *model)
+{
+    if (!model) return;
+    InvalidateStudioGeometry(model);
+    m_StudioMetadata.Erase(model);
+}
+
+void CModelLoader::AttachStudioMetadata(model_t *model, const char *name, const unsigned char *bytes, size_t size)
+{
+    DetachStudioMetadata(model);
+    m_StudioMetadata.Create(model,name,bytes,size);
 }
 
 // The header length excludes padding in the containing file. Share included
@@ -2206,7 +2224,7 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 	{
 		// Native model data has its own lifetime; eviction of the temporary
 		// legacy header does not mean the v44 model needs to be reloaded.
-		if ( Mdl44ModelCacheHas( mod ) || Cache_Check( &mod->cache ) )
+		if ( modelloader->StudioMetadata().Find( mod ) || Cache_Check( &mod->cache ) )
 		{
 			Assert( FMODELLOADER_LOADED & mod->needload );
 			return mod;
@@ -3154,7 +3172,7 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *
 
 	// The temporary v37 fallback has a distinct filename from the retail v44
 	// error model, although its embedded studio header still says error.mdl.
-	const char *vtxModelName = ( Mdl44ModelCacheHas( mod ) || !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ) ? "error_legacy.mdl" : legacyHeader->name;
+	const char *vtxModelName = ( modelloader->StudioMetadata().Find( mod ) || !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ) ? "error_legacy.mdl" : legacyHeader->name;
 	COM_StripExtension( vtxModelName, &tempFileName[nPrefix], sizeof( tempFileName ) - nPrefix );
 	int namelen = strlen( tempFileName );
 
@@ -3362,7 +3380,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	Studio44::studiohdr_t nativeHeader;
 	const bool isNative44 = buffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buffer,
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
-	if ( isNative44 ) Mdl44ModelCacheAttach( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
+	if ( isNative44 ) AttachStudioMetadata( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
 
 	// Only the formats understood by the old converter may enter it. A
 	// damaged v44 header must not be reinterpreted or modified as v37.
@@ -3378,7 +3396,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	if ( isNative44 || !legacyLoaded )
 	{
 		char stackbuf[1024];
-		if ( !Mdl44ModelCacheHas( mod ) )
+		if ( !modelloader->StudioMetadata().Find( mod ) )
 		{
 			Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
 			// An invalid studio model should use the release error model too.
@@ -3387,12 +3405,12 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 			if ( errorBuffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)errorBuffer,
 				static_cast<size_t>(com_filesize), sizeof(errorHeader), errorHeader ) )
 			{
-				Mdl44ModelCacheAttach( mod, "models/error.mdl", (const unsigned char *)errorBuffer, static_cast<size_t>(com_filesize) );
-				if ( Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error.mdl" );
+				AttachStudioMetadata( mod, "models/error.mdl", (const unsigned char *)errorBuffer, static_cast<size_t>(com_filesize) );
+				if ( modelloader->StudioMetadata().Find( mod ) ) Q_strcpy( mod->name, "models/error.mdl" );
 			}
-			if ( !Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
+			if ( !modelloader->StudioMetadata().Find( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
 		}
-		if ( Mdl44ModelCacheHas( mod ) )
+		if ( modelloader->StudioMetadata().Find( mod ) )
 		{
 			// Native loading needs collision data, but not the old header. Build
 			// that compatibility header later only if a legacy caller requests it.
@@ -3419,7 +3437,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 			if ( fabs(maxs[i]) > mod->radius ) mod->radius = fabs(maxs[i]);
 		}
 	}
-	if ( Mdl44ModelCacheHas( mod ) )
+	if ( modelloader->StudioMetadata().Find( mod ) )
 	{
 		if ( !g_LostVideoMemory ) ComputeFlags( mod );
 	}
@@ -3433,7 +3451,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 //-----------------------------------------------------------------------------
 void CModelLoader::Studio_UnloadModel( model_t *mod )
 {
-	Mdl44ModelCacheDetach( mod );
+	DetachStudioMetadata( mod );
 	// leave these flags alone since we are going to return from alt-tab at some point.
 	//	Assert( !( mod->needload & FMODELLOADER_REFERENCEMASK ) );
 	mod->needload &= ~FMODELLOADER_LOADED;
@@ -3521,14 +3539,14 @@ void *CModelLoader::GetExtraData( model_t *model )
 				return r;
 			}
 
-			if ( !Mdl44ModelCacheHas( model ) )
+			if ( !modelloader->StudioMetadata().Find( model ) )
 			{
 				// Reloading a native model does not create its compatibility header.
 				LoadModel( model, NULL );
 				if ( model->cache.data ) return model->cache.data;
 			}
 
-			if ( Mdl44ModelCacheHas( model ) )
+			if ( modelloader->StudioMetadata().Find( model ) )
 			{
 				// Only the compatibility header was evicted. Rebuild it without
 				// replacing the native model, virtual groups or geometry cache.
@@ -3563,7 +3581,7 @@ bool CModelLoader::GetStudioModelData( const model_t *model, StudioModelData &da
 {
 	data = StudioModelData();
 	if ( !model || model->type != mod_studio ) return false;
-	data = StudioModelData( Mdl44ModelCacheGetBuffer( model ) );
+	data = StudioModelData( modelloader->StudioMetadata().GetBuffer( model ) );
 	return data.header != NULL;
 }
 
@@ -3595,7 +3613,7 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const model_t *i
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
     const std::string base = name.substr( 0, name.size() - 4 );
     std::vector<unsigned char> diskMdl, vvd, vtx;
-    std::shared_ptr<const StudioModelBuffer> cached = Mdl44ModelCacheGetBuffer( identity );
+    std::shared_ptr<const StudioModelBuffer> cached = modelloader->StudioMetadata().GetBuffer( identity );
     const unsigned char *mdl = NULL;
     size_t mdlSize = 0;
     if ( cached && cached->Header() )
@@ -3632,12 +3650,12 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const model_t *i
 std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
     const std::string &name, const model_t *model, bool staticOnly )
 {
-    std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(model);
+    std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(model);
     if (!source && model)
     {
         StudioModelData data;
         if (GetOrLoadStudioModelData(const_cast<model_t *>(model),data))
-            source=Mdl44ModelCacheGetBuffer(model);
+            source=modelloader->StudioMetadata().GetBuffer(model);
     }
     if (source)
     {
@@ -3646,13 +3664,13 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
             return std::shared_ptr<const Mdl44::StudioModel>();
         std::shared_ptr<const Mdl44::StudioModel> geometry=m_StudioGeometry.Get(model,source);
         if (geometry) return geometry;
-        const char *cachedName=Mdl44ModelCacheGetName(model);
+        const char *cachedName=modelloader->StudioMetadata().GetName(model);
         if (!cachedName) return std::shared_ptr<const Mdl44::StudioModel>();
         // The loader may have replaced the requested file with error.mdl.
         const std::string actualName(cachedName);
         std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
         if (!LoadStudioGeometry(actualName,model,false,*loaded) ||
-            !m_StudioGeometry.Store(model,source,Mdl44ModelCacheGetBuffer(model),loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+            !m_StudioGeometry.Store(model,source,modelloader->StudioMetadata().GetBuffer(model),loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
         return loaded;
     }
     std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
@@ -3678,7 +3696,7 @@ std::shared_ptr<StudioModelGpuData> CModelLoader::GetStudioGpuData( const model_
 bool CModelLoader::StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry,
     const std::shared_ptr<StudioModelGpuData> &gpu, bool animated )
 {
-    const std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(model);
+    const std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(model);
     return m_StudioGpu.Store(model,geometry,m_StudioGeometry.Get(model,source),gpu,animated);
 }
 void CModelLoader::InvalidateStudioGpuData( const model_t *model )
@@ -3846,7 +3864,7 @@ void CModelLoader::Studio_RestoreModels( void )
 		if ( mod->type != mod_studio )
 			continue;
 		
-		if ( Mdl44ModelCacheHas( mod ) )
+		if ( modelloader->StudioMetadata().Find( mod ) )
 			ComputeFlags( mod );
 		else
 			Studio_LoadStaticMeshes( mod );

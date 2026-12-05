@@ -135,20 +135,26 @@ struct Mdl44CachedModel
     bool ikValid;
     std::vector<Mdl44GroupSource> sources;
 };
-// Own each model-cache entry once, indexed by the stable engine model identity.
-typedef std::unordered_map<const model_t *, std::unique_ptr<Mdl44CachedModel> > Mdl44ModelCache;
-static Mdl44ModelCache s_Mdl44Models;
+// Entries are owned by the model loader and keyed by stable model identity.
+typedef StudioMetadataCache::Entries Mdl44ModelCache;
+StudioMetadataCache::StudioMetadataCache() {}
+StudioMetadataCache::~StudioMetadataCache() {}
+Mdl44CachedModel *StudioMetadataCache::Find(const model_t *identity) const
+{
+    Entries::const_iterator found=m_entries.find(identity);
+    return found==m_entries.end() ? NULL : found->second.get();
+}
+void StudioMetadataCache::Erase(const model_t *identity) { m_entries.erase(identity); }
+void StudioMetadataCache::Clear() { m_entries.clear(); }
 static Mdl44CachedModel *FindCached44(const model_t *identity)
 {
-    Mdl44ModelCache::iterator found = s_Mdl44Models.find(identity);
-    return found == s_Mdl44Models.end() ? NULL : found->second.get();
+    return modelloader->StudioMetadata().Find(identity);
 }
-bool Mdl44ModelCacheHas(const model_t *model) { return FindCached44(model)!=NULL; }
 CON_COMMAND( mdl44_included_cache_test, "Verify shared included MDLs for two loaded models." )
 {
     if (Cmd_Argc()!=3) { Msg("Usage: mdl44_included_cache_test model1.mdl model2.mdl\n"); return; }
     Mdl44CachedModel *first=NULL,*second=NULL;
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin();it!=s_Mdl44Models.end();++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin();it!=modelloader->StudioMetadata().All().end();++it)
     {
         Mdl44CachedModel *item=it->second.get();
         if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(1))) first=item;
@@ -168,45 +174,39 @@ CON_COMMAND( mdl44_included_cache_test, "Verify shared included MDLs for two loa
     if (common && common==shared) Msg("mdl44_included_cache_test: OK (%u shared groups)\n",shared);
     else Warning("mdl44_included_cache_test: %u of %u groups share data\n",shared,common);
 }
-std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t *model)
+std::shared_ptr<const StudioModelBuffer> StudioMetadataCache::GetBuffer(const model_t *model) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=Find(model);
     return cached ? cached->nativeModel : std::shared_ptr<const StudioModelBuffer>();
 }
-const char *Mdl44ModelCacheGetName(const model_t *model)
+const char *StudioMetadataCache::GetName(const model_t *model) const
 {
-    Mdl44CachedModel *cached=FindCached44(model);
+    Mdl44CachedModel *cached=Find(model);
     return cached ? cached->originalName.c_str() : NULL;
 }
-void Mdl44ModelCacheDetach(model_t *model)
+bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
-    if (model) modelloader->InvalidateStudioGeometry(model);
-    s_Mdl44Models.erase(model);
-}
-void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size)
-{
-    Mdl44ModelCacheDetach(model);
-    if(!model || !name || !*name || !bytes || !size) return;
+    if (!model || !name || !*name || !bytes || !size) return false;
     std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
     cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
     cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
     Studio44::studiohdr_t header;
-    if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return;
+    if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
     // Root and included models share immutable storage when name and content match.
     // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
     cached->nativeModel=modelloader->AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
     if(!cached->nativeModel ||
-       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return;
+       !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return false;
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
     Assert(cached->sources.size() == cached->virtualModel.Groups().size());
     if (!cached->sources.empty()) cached->sources[0].buffer=cached->nativeModel;
-    Mdl44CachedModel *attached = cached.get();
-    s_Mdl44Models.emplace(model, std::move(cached));
-    Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",attached->originalName.c_str(),
-        static_cast<unsigned>(attached->virtualModel.Groups().size()),
-        static_cast<unsigned>(attached->virtualModel.Sequences().size()));
+    Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
+        static_cast<unsigned>(cached->virtualModel.Groups().size()),
+        static_cast<unsigned>(cached->virtualModel.Sequences().size()));
+    m_entries[model]=std::move(cached);
+    return true;
 }
 // Public model queries may arrive after the native entry was evicted. Resolve
 // through the loader before touching the virtual model or its borrowed strings.
@@ -474,7 +474,7 @@ static InterfaceReg s_CompatMdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MO
 CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 metadata." )
 {
     if(Cmd_Argc()<2 || Cmd_Argc()>3) { Msg("Usage: mdl44_cache_check models/path/model.mdl [sequence]\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *c = entry->second.get();
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
@@ -504,7 +504,7 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
     char *end=NULL;
     const long groupIndex=strtol(Cmd_Argv(2),&end,10);
     if (!end || *end || end==Cmd_Argv(2) || groupIndex<0) { Msg("Invalid group index\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
@@ -551,7 +551,7 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
 CON_COMMAND( mdl44_ik_targets_check, "Inspect blended IK targets for a cached model sequence." )
 {
     if (Cmd_Argc()!=4) { Msg("Usage: mdl44_ik_targets_check model sequence cycle\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
@@ -571,7 +571,7 @@ CON_COMMAND( mdl44_ik_targets_check, "Inspect blended IK targets for a cached mo
 CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
 {
     if (Cmd_Argc()!=3 && Cmd_Argc()!=6) { Msg("Usage: mdl44_bone_check models/path/model.mdl bone_name [layer pose_parameter value]\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *c = entry->second.get();
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
@@ -630,7 +630,7 @@ CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual se
 CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL 44 model." )
 {
     if ( Cmd_Argc()!=2 ) { Msg("Usage: mdl44_geometry_cache_test models/path/model.mdl\n"); return; }
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
     {
         Mdl44CachedModel *cached=it->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
@@ -944,7 +944,7 @@ CON_COMMAND( mdl44_included_ani_test, "Verify shared ANI data for two loaded mod
 {
     if (Cmd_Argc()!=3) { Msg("Usage: mdl44_included_ani_test model1.mdl model2.mdl\n"); return; }
     Mdl44CachedModel *first=NULL,*second=NULL;
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin();it!=s_Mdl44Models.end();++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin();it!=modelloader->StudioMetadata().All().end();++it)
     {
         Mdl44CachedModel *item=it->second.get();
         if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(1))) first=item;
@@ -1220,7 +1220,7 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
     if (Cmd_Argc()!=6 && Cmd_Argc()!=8) { Msg("Usage: mdl44_ik_solve_check model chain dx dy dz [sequence cycle]\n"); return; }
     char *end=NULL; const long index=strtol(Cmd_Argv(2),&end,10);
     if (!end || *end || end==Cmd_Argv(2) || index<0) { Msg("Invalid chain index\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
@@ -1249,7 +1249,7 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
 CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose without changing the model." )
 {
     if (Cmd_Argc()!=7) { Msg("Usage: mdl44_ik_ground_check model sequence cycle x y z\n"); return; }
-    for (Mdl44ModelCache::iterator entry = s_Mdl44Models.begin(); entry != s_Mdl44Models.end(); ++entry)
+    for (Mdl44ModelCache::const_iterator entry = modelloader->StudioMetadata().All().begin(); entry != modelloader->StudioMetadata().All().end(); ++entry)
     {
         Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
@@ -1475,7 +1475,7 @@ static void Mdl44AnimatedEntityReleaseGpu()
 static void Mdl44AnimatedEntityShutdown()
 {
     Mdl44AnimatedEntityReleaseGpu();
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
     {
         Mdl44CachedModel *model=it->second.get();
         model->animatedAttempted=false; model->animatedValid=false;
@@ -1610,7 +1610,7 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
     cache->model=modelloader->GetStudioGeometry( name, identity, true );
     if ( !cache->model ) { delete cache; return NULL; }
     cache->identity = identity;
-    cache->source = Mdl44ModelCacheGetBuffer( identity );
+    cache->source = modelloader->StudioMetadata().GetBuffer( identity );
     cache->name = name;
     return cache;
 }
@@ -1621,7 +1621,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     // A loader-owned model must be resolved again after eviction. Do not
     // silently continue drawing its old pinned data if reloading failed.
     if ( cache->identity && cache->source && !FindOrLoadCached44(cache->identity) ) return false;
-    const std::shared_ptr<const StudioModelBuffer> current=Mdl44ModelCacheGetBuffer(cache->identity);
+    const std::shared_ptr<const StudioModelBuffer> current=modelloader->StudioMetadata().GetBuffer(cache->identity);
     if ( current )
     {
         // Detach/reload can reuse the same pinned header allocation while the
@@ -1703,7 +1703,7 @@ bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin 
 CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded MDL 44 model." )
 {
     if ( Cmd_Argc()!=2 ) { Msg("Usage: mdl44_shared_gpu_test models/path/model.mdl\n"); return; }
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
     {
         Mdl44CachedModel *model=it->second.get();
         if (!Mdl44Sequence::EqualName(model->originalName,Cmd_Argv(1))) continue;
@@ -1860,16 +1860,44 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
 }
 static void Mdl44RigidEntityReleaseGpu()
 {
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
         if (it->second->rigid) Mdl44MapCacheReleaseGpu(it->second->rigid->cache);
     for(size_t i=0;i<s_Mdl44RigidFallbacks.size();++i) Mdl44MapCacheReleaseGpu(s_Mdl44RigidFallbacks[i]->cache);
 }
 static void Mdl44RigidEntityShutdown()
 {
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
         it->second->rigid.reset();
     s_Mdl44RigidFallbacks.clear();
     s_Mdl44RigidBounds.clear();
+}
+
+CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation and reload." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_metadata_cache_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    std::vector<unsigned char> bytes;
+    if (!ReadModelFile44(name,bytes)) { Warning("mdl44_metadata_cache_test: cannot read %s\n",name); return; }
+    model_t identity = {};
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
+    const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(name,&identity,false);
+    const bool created=pinned && geometry && modelloader->GetCachedStudioGeometry(&identity,pinned)==geometry;
+    const unsigned char invalid[]={0,0,0,0};
+    modelloader->AttachStudioMetadata(&identity,name,invalid,sizeof(invalid));
+    const bool invalidated=!modelloader->StudioMetadata().Find(&identity) &&
+        !modelloader->GetCachedStudioGeometry(&identity,pinned);
+    const bool retained=pinned && pinned->Header() && pinned->Header()->version==44;
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    const bool reloaded=modelloader->StudioMetadata().Find(&identity) &&
+        modelloader->GetStudioGeometry(name,&identity,false);
+    modelloader->DetachStudioMetadata(&identity);
+    const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
+        !modelloader->GetCachedStudioGeometry(&identity,pinned);
+    if (created && invalidated && retained && reloaded && detached)
+        Msg("mdl44_metadata_cache_test: %s OK (invalidated, pinned, reloaded, detached)\n",name);
+    else Warning("mdl44_metadata_cache_test: %s failed (create %d, invalidate %d, pin %d, reload %d, detach %d)\n",
+        name,created,invalidated,retained,reloaded,detached);
 }
 
 CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )
@@ -1879,7 +1907,7 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     std::vector<unsigned char> bytes;
     if (!ReadModelFile44(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
-    Mdl44ModelCacheAttach(&identity,name,bytes.data(),bytes.size());
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *model=FindCached44(&identity);
     Mdl44RigidEntry *first=model ? GetRigidEntity44(name,&identity) : NULL;
     const bool created=first && first->cache && GetRigidEntity44(name,&identity)==first &&
@@ -1891,13 +1919,13 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
         !std::memcmp(expectedMins,actualMins,sizeof(expectedMins)) &&
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
-    Mdl44ModelCacheDetach(&identity);
+    modelloader->DetachStudioMetadata(&identity);
     const bool detached=oldEntry.expired();
-    Mdl44ModelCacheAttach(&identity,name,bytes.data(),bytes.size());
+    modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     model=FindCached44(&identity);
     Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(name,&identity) : NULL;
     const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
-    Mdl44ModelCacheDetach(&identity);
+    modelloader->DetachStudioMetadata(&identity);
     if (created && bounds && detached && restored)
         Msg("mdl44_rigid_cache_test: %s OK (bounds, owned, detached, reloaded)\n",name);
     else Warning("mdl44_rigid_cache_test: %s failed (create %d, bounds %d, detach %d, reload %d)\n",name,created,bounds,detached,restored);

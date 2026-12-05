@@ -14,6 +14,7 @@ struct model_t;
 struct studiohdr_t;
 class IMaterial;
 class StudioModelGpuData;
+class StudioMetadataCache;
 namespace Mdl44 { class StudioModel; }
 
 
@@ -100,6 +101,11 @@ public:
         const std::shared_ptr<StudioModelGpuData> &gpu, bool animated ) = 0;
     virtual void InvalidateStudioGpuData( const model_t *model ) = 0;
     virtual void ReleaseStudioGpuResources() = 0;
+
+    // Metadata and geometry share the lifetime of the engine model identity.
+    virtual StudioMetadataCache &StudioMetadata() = 0;
+    virtual void AttachStudioMetadata(model_t *model, const char *name, const unsigned char *bytes, size_t size) = 0;
+    virtual void DetachStudioMetadata(model_t *model) = 0;
 
     // Shared immutable MDL and external animation data, owned by the loader.
     virtual std::shared_ptr<const StudioModelBuffer> AcquireStudioModelBuffer( const std::string &name,
