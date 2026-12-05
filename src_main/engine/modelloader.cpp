@@ -2150,7 +2150,9 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 	// Only studio models use the cache system
 	if ( mod->type == mod_studio )
 	{
-		if ( Cache_Check( &mod->cache ) )
+		// Native model data has its own lifetime; eviction of the temporary
+		// legacy header does not mean the v44 model needs to be reloaded.
+		if ( Mdl44ModelCacheHas( mod ) || Cache_Check( &mod->cache ) )
 		{
 			Assert( FMODELLOADER_LOADED & mod->needload );
 			return mod;
@@ -3432,8 +3434,25 @@ void *CModelLoader::GetExtraData( model_t *model )
 				return r;
 			}
 
-			// Reload, but don't change referenceflags
-			LoadModel( model, NULL );
+			if ( Mdl44ModelCacheHas( model ) )
+			{
+				// Only the compatibility header was evicted. Rebuild it without
+				// replacing the native model, virtual groups or geometry cache.
+				char stackbuf[1024];
+				void *bridge = COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
+				Vector mins = model->mins, maxs = model->maxs;
+				const float radius = model->radius;
+				const bool loaded = bridge && com_filesize >= (int)sizeof(studiohdr_t) &&
+					Mod_LoadStudioModel( model, bridge, false );
+				// The temporary v37 header has unrelated bounds.
+				model->mins = mins; model->maxs = maxs; model->radius = radius;
+				if ( loaded ) Studio_LoadStaticMeshes( model );
+			}
+			else
+			{
+				// Reload, but don't change reference flags.
+				LoadModel( model, NULL );
+			}
 			if ( !model->cache.data )
 			{
 				Sys_Error ("CModelLoader::GetExtraData: re-caching %s failed", model->name );
