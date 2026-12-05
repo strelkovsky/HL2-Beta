@@ -324,7 +324,8 @@ void CRagdollProp::TraceAttack( const CTakeDamageInfo &info, const Vector &dir, 
 void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 {
 	if ( !pBoneToWorld ) return;
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
 		Studio44::studiohdr_t header;
 		if ( !g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) || header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return;
@@ -364,7 +365,7 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 		}
 		return;
 	}
-	studiohdr_t *pStudioHdr = GetModelPtr( );
+	studiohdr_t *pStudioHdr = legacy;
 	if ( !pStudioHdr ) return;
 	bool sim[MAXSTUDIOBONES];
 	memset( sim, 0, pStudioHdr->numbones );
@@ -687,20 +688,8 @@ void CRagdollPropAttached::Detach()
 void CRagdollPropAttached::InitRagdollAttached( IPhysicsObject *pAttached, const Vector &forceVector, int forceBone, matrix3x4_t *pPrevBones, matrix3x4_t *pBoneToWorld, float dt, int collisionGroup, CBaseAnimating *pFollow, int boneIndexRoot, const Vector &boneLocalOrigin, int parentBoneAttach, const Vector &worldAttachOrigin )
 {
 	int ragdollAttachedIndex = 0;
-	if ( parentBoneAttach > 0 )
-	{
-		if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
-		{
-			if ( !g_pServerMdl44ModelInfo->PhysicsBone( GetModel(), parentBoneAttach, ragdollAttachedIndex ) ) return;
-		}
-		else
-		{
-			studiohdr_t *pStudioHdr = GetModelPtr();
-			if ( !pStudioHdr ) return;
-			mstudiobone_t *pBone = pStudioHdr->pBone( parentBoneAttach );
-			ragdollAttachedIndex = pBone->physicsbone;
-		}
-	}
+	if ( parentBoneAttach > 0 && !TryGetPhysicsBone( parentBoneAttach, ragdollAttachedIndex ) )
+		return;
 
 	InitRagdoll( forceVector, forceBone, vec3_origin, pPrevBones, pBoneToWorld, dt, collisionGroup, false );
 	if ( ragdollAttachedIndex < 0 || ragdollAttachedIndex >= m_ragdoll.listCount || !pAttached || !pFollow ) return;

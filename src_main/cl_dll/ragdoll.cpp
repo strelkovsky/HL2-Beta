@@ -14,6 +14,7 @@
 #include "iviewrender.h"
 #include "tier0/vprof.h"
 #include "imdl44modelinfo.h"
+#include "client_studio_header.h"
 #include "vcollide_parse.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
@@ -317,8 +318,8 @@ public:
 				Warning( "C_ServerRagdoll::InitModel: %s missing vcollide data\n", modelinfo->GetModelName( GetModel() ) );
 				return true;
 			}
-			const bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
-			studiohdr_t *hdr = native ? NULL : GetModelPtr();
+			studiohdr_t *hdr = NULL;
+			const bool native = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
 			if ( !native && !hdr ) return false;
 			m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide,
 				native ? GetModel() : NULL, native ? g_pClientMdl44ModelInfo : NULL );
@@ -481,11 +482,14 @@ public:
 			const int attachedBone = m_boneIndex[m_ragdollAttachedObjectIndex];
 			int followBoneCount = 0;
 			Studio44::studiohdr_t followHeader;
-			if ( g_pClientMdl44ModelInfo && follow->GetModel() &&
-				g_pClientMdl44ModelInfo->GetStudioHeader( follow->GetModel(), followHeader ) )
-				followBoneCount = followHeader.numbones;
-			else if ( follow->GetModelPtr() )
-				followBoneCount = follow->GetModelPtr()->numbones;
+			studiohdr_t *legacyFollow = NULL;
+			if ( ResolveClientStudioHeader( follow->GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyFollow ) )
+			{
+				if ( g_pClientMdl44ModelInfo->GetStudioHeader( follow->GetModel(), followHeader ) )
+					followBoneCount = followHeader.numbones;
+			}
+			else if ( legacyFollow )
+				followBoneCount = legacyFollow->numbones;
 			if ( attachedBone >= 0 && attachedBone < count && simulated[attachedBone] &&
 				m_boneIndexAttached < followBoneCount &&
 				follow->SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) )
