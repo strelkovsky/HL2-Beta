@@ -33,6 +33,7 @@
 #include "vtx7_converter.h"
 #include "mdl44_mapcache.h"
 #include "mdl44_modelcache.h"
+#include "mdl44_model.h"
 #include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
@@ -78,6 +79,7 @@ public:
 	void		*GetExtraData( model_t *model );
 	bool GetStudioModelData( const model_t *model, StudioModelData &data );
 	bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data );
+    std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name, const model_t *model, bool staticOnly );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
 	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
@@ -147,6 +149,7 @@ private:
 	void		Sprite_UnloadModel( model_t *mod );
 
 	// Studio models
+    bool LoadStudioGeometry( const std::string &name, const model_t *model, bool staticOnly, Mdl44::StudioModel &out );
 	void		Studio_LoadModel( model_t *mod, void *buffer );
 	void		Studio_UnloadModel( model_t *mod );
 	void		Studio_LoadStaticMeshes( model_t* mod );
@@ -3527,6 +3530,90 @@ bool CModelLoader::GetOrLoadStudioModelData( model_t *model, StudioModelData &da
 	if ( !model || model->type != mod_studio ) return false;
 	if ( !Cache_Check( &model->cache ) ) LoadModel( model, NULL );
 	return GetStudioModelData( model, data );
+}
+
+// Read MDL companion files through the same GAME search path as the model cache.
+static bool ReadStudioGeometryFile( const std::string &name, std::vector<unsigned char> &out )
+{
+    FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
+    if ( !file ) return false;
+    const unsigned int size = g_pFileSystem->Size( file );
+    if ( !size || size > INT_MAX ) { g_pFileSystem->Close( file ); return false; }
+    std::vector<unsigned char> bytes( size );
+    const bool ok = g_pFileSystem->Read( bytes.data(), static_cast<int>( size ), file ) == static_cast<int>( size );
+    g_pFileSystem->Close( file );
+    if ( ok ) out.swap( bytes );
+    return ok;
+}
+
+bool CModelLoader::LoadStudioGeometry( const std::string &name, const model_t *identity, bool staticOnly, Mdl44::StudioModel &model )
+{
+    if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
+    const std::string base = name.substr( 0, name.size() - 4 );
+    std::vector<unsigned char> diskMdl, vvd, vtx;
+    std::shared_ptr<const StudioModelBuffer> cached = Mdl44ModelCacheGetBuffer( identity );
+    const unsigned char *mdl = NULL;
+    size_t mdlSize = 0;
+    if ( cached && cached->Header() )
+    {
+        mdl = cached->Data(); mdlSize = cached->Size();
+    }
+    else
+    {
+        // Standalone diagnostics and models outside the native cache still
+        // need the filesystem path. The model loader remains authoritative
+        // whenever it has a validated header for this identity.
+        if ( !ReadStudioGeometryFile( name, diskMdl ) ) return false;
+        mdl = diskMdl.data(); mdlSize = diskMdl.size();
+    }
+    if ( mdlSize < 156 || std::memcmp( mdl, "IDST", 4 ) ||
+         Mdl44Static::Read32( mdl, 4 ) != 44 ||
+         ( staticOnly && !( Mdl44Static::Read32( mdl, 152 ) & 16 ) ) ) return false;
+    if (!ReadStudioGeometryFile(base + ".vvd",vvd)) return false;
+    // SE2007 selects DX9 VTX at DX level 90. Our material system has fewer
+    // matrix slots, so use it only when every palette fits the current limit.
+    const int deviceSlots = g_pMaterialSystemHardwareConfig ? g_pMaterialSystemHardwareConfig->MaxVertexShaderBlendMatrices() : 0;
+    const int paletteSlots = deviceSlots < NUM_MODEL_TRANSFORMS ? deviceSlots : NUM_MODEL_TRANSFORMS;
+    if (g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->GetDXSupportLevel()>=90 && paletteSlots>0 &&
+        ReadStudioGeometryFile(base + ".dx90.vtx",vtx) &&
+        Vtx7Converter::FitsHardwarePalette(vtx.data(),vtx.size(),static_cast<unsigned int>(paletteSlots)) &&
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached)) return true;
+    vtx.clear();
+    return ReadStudioGeometryFile(base + ".dx80.vtx",vtx) &&
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached);
+}
+
+// Geometry is owned by the model-cache generation and shared by static props
+// and animated entities. Standalone tools can still load without an identity.
+std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
+    const std::string &name, const model_t *model, bool staticOnly )
+{
+    std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(model);
+    if (!source && model)
+    {
+        StudioModelData data;
+        if (GetOrLoadStudioModelData(const_cast<model_t *>(model),data))
+            source=Mdl44ModelCacheGetBuffer(model);
+    }
+    if (source)
+    {
+        const Studio44::studiohdr_t *header=source->Header();
+        if (!header || (staticOnly && (!(header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || header->numbones!=1)))
+            return std::shared_ptr<const Mdl44::StudioModel>();
+        std::shared_ptr<const Mdl44::StudioModel> geometry=Mdl44ModelCacheGetGeometry(model,source);
+        if (geometry) return geometry;
+        const char *cachedName=Mdl44ModelCacheGetName(model);
+        if (!cachedName) return std::shared_ptr<const Mdl44::StudioModel>();
+        // The loader may have replaced the requested file with error.mdl.
+        const std::string actualName(cachedName);
+        std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
+        if (!LoadStudioGeometry(actualName,model,false,*loaded) ||
+            !Mdl44ModelCacheSetGeometry(model,source,loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+        return loaded;
+    }
+    std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
+    if (!LoadStudioGeometry(name,model,staticOnly,*loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+    return loaded;
 }
 
 // Reload the real model first. Native queries must not construct the legacy

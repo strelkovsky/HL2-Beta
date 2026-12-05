@@ -13,6 +13,7 @@
 struct model_t;
 struct studiohdr_t;
 class IMaterial;
+namespace Mdl44 { class StudioModel; }
 
 
 #include "utlmemory.h"
@@ -82,6 +83,10 @@ public:
 	virtual bool GetStudioModelData( const model_t *model, StudioModelData &data ) = 0;
 	// Return a pinned native header, reloading the model if its cache was evicted.
 	virtual bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data ) = 0;
+
+    // Load and share validated studio geometry for the model-cache generation.
+    virtual std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name,
+        const model_t *model, bool staticOnly ) = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;
