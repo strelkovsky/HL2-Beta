@@ -17,6 +17,7 @@ class IMaterial;
 
 #include "utlmemory.h"
 #include "studio_model_data.h"
+#include <string>
 
 
 // Format-independent data copied from a studio model header. No pointers to
@@ -32,13 +33,12 @@ struct StudioModelHeaderInfo
  float renderMins[3], renderMaxs[3], illumination[3];
 };
 
-// Collision metadata follows the cache lifetime; surfaceProperty must not be retained
-// across a model reload or unload.
+// Collision metadata owns the surface name independently of cache eviction.
 struct StudioModelCollisionInfo
 {
  bool isNative;
  int contents;
- const char *surfaceProperty;
+ std::string surfaceProperty;
 };
 
 //-----------------------------------------------------------------------------

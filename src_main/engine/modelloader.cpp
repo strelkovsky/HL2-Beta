@@ -3605,7 +3605,9 @@ bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionI
 	if ( hasNative )
 	{
 		result.contents = nativeData.header->contents;
-		Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, result.surfaceProperty );
+		const char *surface = NULL;
+		if ( Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, surface ) )
+			result.surfaceProperty = surface;
 	}
 	else if ( legacy )
 	{

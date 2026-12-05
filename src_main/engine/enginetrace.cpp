@@ -636,11 +636,9 @@ void CEngineTrace::ClipRayToCollideable( const Ray_t &ray, unsigned int fMask, I
 	if ( bIsStudioModel && !bTracedHitboxes && pTrace->DidHit() )
 	{
 		pTrace->contents = studioContents;
-		// Use the model's default surface when no hitbox supplied one.
-		// Tracing can load or evict models; reacquire the cache-owned string.
-		StudioModelCollisionInfo surfaceInfo;
-		const char *surfaceName = modelloader->GetStudioCollisionInfo( (model_t *)pModel, surfaceInfo )
-			? surfaceInfo.surfaceProperty : "default";
+		// Collision metadata owns its surface name, so it remains valid even
+		// if tracing caused the studio model to be unloaded or replaced.
+		const char *surfaceName = hasStudioInfo ? studioInfo.surfaceProperty.c_str() : "default";
 		pTrace->surface.name = "**studio**";
 		pTrace->surface.flags = 0;
 		pTrace->surface.surfaceProps = physprop->GetSurfaceIndex(surfaceName);
