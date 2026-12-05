@@ -1732,10 +1732,12 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
 struct Mdl44MapCache
 {
     std::shared_ptr<const Mdl44::StudioModel> model;
+    std::shared_ptr<const StudioModelBuffer> source;
+    const model_t *identity;
     Studio44MeshOwner *gpu;
     std::string name;
     bool loggedOpaque, loggedTranslucent, loggedVariant;
-    Mdl44MapCache() : gpu( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
+    Mdl44MapCache() : identity( NULL ), gpu( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
 };
 
 Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
@@ -1745,6 +1747,8 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
     if ( !cache ) return NULL;
     cache->model=AcquireModelGeometry44( name, identity, true );
     if ( !cache->model ) { delete cache; return NULL; }
+    cache->identity = identity;
+    cache->source = Mdl44ModelCacheGetBuffer( identity );
     cache->name = name;
     return cache;
 }
@@ -1752,6 +1756,20 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
 {
     if ( !cache ) return false;
+    const std::shared_ptr<const StudioModelBuffer> current=Mdl44ModelCacheGetBuffer(cache->identity);
+    if ( current && current != cache->source )
+    {
+        // The model loader may have recached the MDL while GPU resources were
+        // released. Rebind the static geometry before creating its new meshes.
+        const std::shared_ptr<const Mdl44::StudioModel> replacement=
+            AcquireModelGeometry44(cache->name,cache->identity,true);
+        if ( !replacement ) return false;
+        delete cache->gpu;
+        cache->gpu=NULL;
+        cache->model=replacement;
+        cache->source=current;
+        cache->loggedOpaque=cache->loggedTranslucent=cache->loggedVariant=false;
+    }
     if ( cache->gpu ) return true;
     IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) return false;

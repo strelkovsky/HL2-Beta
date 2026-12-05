@@ -454,7 +454,8 @@ void RestoreMaterialSystemObjects()
 
 	modelloader->Studio_RestoreModels();
 
-	if (host_state.worldmodel)
+	// R_NewMap creates displacements and lightmaps after the world model exists.
+	if (host_state.worldmodel && modelloader->Map_GetRenderInfoAllocated())
 	{
 		modelloader->Map_LoadDisplacements( host_state.worldmodel, true );
 #ifndef SWDS
