@@ -112,12 +112,15 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
 // Metadata is attached to the engine model object, not its mutable legacy name.
 // Kept separate until all users of studiohdr_t are migrated.
 static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Compatibility option; native MDL 44 model caching is always enabled.");
+class Studio44MeshOwner;
 struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
     std::shared_ptr<StudioModelBuffer> nativeModel;
     std::shared_ptr<const Mdl44::StudioModel> geometry;
+    // Weak ownership lets device-loss and level shutdown release the GPU data.
+    std::weak_ptr<Studio44MeshOwner> staticGpu;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
     bool flexValid;
@@ -1734,10 +1737,10 @@ struct Mdl44MapCache
     std::shared_ptr<const Mdl44::StudioModel> model;
     std::shared_ptr<const StudioModelBuffer> source;
     const model_t *identity;
-    Studio44MeshOwner *gpu;
+    std::shared_ptr<Studio44MeshOwner> gpu;
     std::string name;
     bool loggedOpaque, loggedTranslucent, loggedVariant;
-    Mdl44MapCache() : identity( NULL ), gpu( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
+    Mdl44MapCache() : identity( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
 };
 
 Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
@@ -1764,28 +1767,33 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
         const std::shared_ptr<const Mdl44::StudioModel> replacement=
             AcquireModelGeometry44(cache->name,cache->identity,true);
         if ( !replacement ) return false;
-        delete cache->gpu;
-        cache->gpu=NULL;
+        cache->gpu.reset();
         cache->model=replacement;
         cache->source=current;
         cache->loggedOpaque=cache->loggedTranslucent=cache->loggedVariant=false;
     }
     if ( cache->gpu ) return true;
+    Mdl44CachedModel *cached=FindCached44(cache->identity);
+    if ( cached && cached->nativeModel==cache->source && cached->geometry==cache->model )
+    {
+        cache->gpu=cached->staticGpu.lock();
+        if ( cache->gpu ) return true;
+    }
     IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) return false;
-    Studio44MeshOwner *gpu = new Studio44MeshOwner( renderer );
-    if ( !gpu ) return false;
+    std::shared_ptr<Studio44MeshOwner> gpu(new Studio44MeshOwner( renderer ));
     size_t skipped = 0;
-    if ( !UploadStaticModel44( *cache->model, *gpu, skipped ) || skipped ) { delete gpu; return false; }
+    if ( !UploadStaticModel44( *cache->model, *gpu, skipped ) || skipped ) return false;
     cache->gpu = gpu;
+    if ( cached && cached->nativeModel==cache->source && cached->geometry==cache->model )
+        cached->staticGpu=gpu;
     return true;
 }
 
 bool Mdl44MapCacheReleaseGpu( Mdl44MapCache *cache )
 {
     if ( !cache || !cache->gpu ) return false;
-    delete cache->gpu;
-    cache->gpu = NULL;
+    cache->gpu.reset();
     return true;
 }
 
@@ -1826,6 +1834,32 @@ bool Mdl44MapCacheHasOpaque( const Mdl44MapCache *cache, unsigned int skin )
 
 bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin )
 { return cache && cache->gpu && cache->gpu->HasTranslucent( skin ); }
+
+CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded MDL 44 model." )
+{
+    if ( Cmd_Argc()!=2 ) { Msg("Usage: mdl44_shared_gpu_test models/path/model.mdl\n"); return; }
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    {
+        Mdl44CachedModel *model=it->second.get();
+        if (!Mdl44Sequence::EqualName(model->originalName,Cmd_Argv(1))) continue;
+        Mdl44MapCache *first=Mdl44MapCacheCreate(model->originalName.c_str(),model->identity);
+        Mdl44MapCache *second=Mdl44MapCacheCreate(model->originalName.c_str(),model->identity);
+        bool ok=first && second && Mdl44MapCacheCreateGpu(first) && Mdl44MapCacheCreateGpu(second) &&
+            first->gpu==second->gpu && first->gpu.get()!=NULL;
+        if (ok)
+        {
+            Studio44MeshOwner *shared=second->gpu.get();
+            ok=Mdl44MapCacheReleaseGpu(first) && second->gpu.get()==shared &&
+               Mdl44MapCacheReleaseGpu(second);
+        }
+        Mdl44MapCacheDestroy(first);
+        Mdl44MapCacheDestroy(second);
+        if (ok) Msg("mdl44_shared_gpu_test: %s OK (shared mesh, independent release)\n",Cmd_Argv(1));
+        else Warning("mdl44_shared_gpu_test: %s failed\n",Cmd_Argv(1));
+        return;
+    }
+    Warning("mdl44_shared_gpu_test: %s is not cached\n",Cmd_Argv(1));
+}
 
 // Rigid v44 models are safe to draw with the existing static-prop renderer.
 // Cache failed lookups too, since ordinary animated entities are not supported here.
