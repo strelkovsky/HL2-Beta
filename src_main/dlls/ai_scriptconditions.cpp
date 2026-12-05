@@ -292,17 +292,6 @@ bool CAI_ScriptConditions::EvalPlayerBlockingActor( const EvalArgs_t &args )
 	if ( m_fPlayerBlockingActor == TS_NONE )
 		return true;
 
-#if 0
-	CAI_BaseNPC *pNpc = args.pActor->MyNPCPointer();
-
-	const float testDist = 30.0;
-		
-	Vector origin = ( args.pActor->GetAbsMins() + args.pActor->GetAbsMaxs() ) * 0.5;
-	Vector delta  = UTIL_YawToVector( args.pActor->GetAngles().y ) * testDist;
-	
-	bool intersect = IsBoxIntersectingRay(args.pActor->GetAbsMins(), args.pActor->GetAbsMaxs(), origin, delta );
-#endif
-
 	if ( m_fPlayerBlockingActor == TS_FALSE )
 		return true;
 

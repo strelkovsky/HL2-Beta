@@ -421,12 +421,6 @@ int CAI_StandoffBehavior::SelectScheduleEstablishAim( void )
 				// Look for a new enemy
 				m_fForceNewEnemy = true;
 		}
-#if 0
-		else
-		{
-			return SCHED_ESTABLISH_LINE_OF_FIRE;
-		}
-#endif
 	}
 
 	return SCHED_NONE;

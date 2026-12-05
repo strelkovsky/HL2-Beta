@@ -43,11 +43,6 @@ public:
 	void GenerateCamoTexture( ITexture* pTexture, IVTFTexture *pVTFTexture );
 
 protected:
-#if 0
-	virtual void SetInstanceDataSize( int size );
-	virtual void *FindInstanceData( C_BaseEntity *pEntity );
-	virtual void *AllocateInstanceData( C_BaseEntity *pEntity );
-#endif
 
 private:
 	void LoadCamoPattern( void );
@@ -59,27 +54,8 @@ private:
 	// this needs to go in a base class
 
 private:
-#if 0
-	// stuff that needs to be in a base class.
-	struct InstanceData_t
-	{
-		C_BaseEntity *pEntity;
-		void *data;
-		struct InstanceData_s *next;
-	};
-	
-	struct CamoInstanceData_t
-	{
-		int dummy;
-	};
-#endif
-	
-	unsigned char *m_pCamoPatternImage;
 
-#if 0
-	int m_InstanceDataSize;
-	InstanceData_t *m_InstanceDataListHead;
-#endif
+	unsigned char *m_pCamoPatternImage;
 
 	IMaterial *m_pMaterial;
 	IMaterialVar *m_pCamoTextureVar;
@@ -111,14 +87,8 @@ void CCamoTextureRegen::RegenerateTextureBits( ITexture *pTexture, IVTFTexture *
 
 CCamoMaterialProxy::CCamoMaterialProxy() : m_TextureRegen(this)
 {
-#if 0
-	m_InstanceDataSize = 0;
-#endif
 	memset( &m_camoImageDataCache, 0,sizeof( m_camoImageDataCache ) );
 	m_pointsInNormalizedBox = NULL;
-#if 0
-	m_InstanceDataListHead = NULL;
-#endif
 	m_pCamoPatternImage = NULL;
 	m_pMaterial = NULL;
 	m_pCamoTextureVar = NULL;
@@ -131,18 +101,6 @@ CCamoMaterialProxy::CCamoMaterialProxy() : m_TextureRegen(this)
 
 CCamoMaterialProxy::~CCamoMaterialProxy()
 {
-#if 0
-	InstanceData_t *curr = m_InstanceDataListHead;
-	while( curr )
-	{
-		InstanceData_t *next;
-		next = curr->next;
-		delete curr;
-		curr = next;
-	}
-	m_InstanceDataListHead = NULL;
-#endif
-
 	// Disconnect the texture regenerator...
 	if (m_pCamoTextureVar)
 	{
@@ -155,51 +113,11 @@ CCamoMaterialProxy::~CCamoMaterialProxy()
 	delete m_pointsInNormalizedBox;
 }
 
-
-#if 0
-void CCamoMaterialProxy::SetInstanceDataSize( int size )
-{
-	m_InstanceDataSize = size;
-}
-#endif
-
-#if 0
-void *CCamoMaterialProxy::FindInstanceData( C_BaseEntity *pEntity )
-{
-	InstanceData_t *curr = m_InstanceDataListHead;
-	while( curr )
-	{
-		if( pEntity == curr->pEntity )
-		{
-			return curr->data;
-		}
-		curr = curr->next;
-	}
-	return NULL;
-}
-#endif
-
-#if 0
-void *CCamoMaterialProxy::AllocateInstanceData( C_BaseEntity *pEntity )
-{
-	InstanceData_t *newData = new InstanceData_t;
-	newData->pEntity = pEntity;
-	newData->next = m_InstanceDataListHead;
-	m_InstanceDataListHead = newData;
-	newData->data = new unsigned char[m_InstanceDataSize];
-	return newData->data;
-}
-#endif
-
 bool CCamoMaterialProxy::Init( IMaterial *pMaterial, KeyValues *pKeyValues )
 {
 	return false; // hack!  Need to make sure that the TGA loader has a valid filesystem before trying
 			// to load the camo pattern.
 
-#if 0
-	// set how big our instance data is.
-	SetInstanceDataSize( sizeof( CamoInstanceData_t ) );
-#endif
 	// remember what material we belong to.
 	m_pMaterial = pMaterial;
 	// get pointers to material vars.
@@ -281,31 +199,8 @@ void CCamoMaterialProxy::GetColors( Vector &diffuseColor, Vector &baseColor, int
 	diffuseColor[0] = pow( diffuseColor[0], 1.0f / 2.2f );
 	diffuseColor[1] = pow( diffuseColor[1], 1.0f / 2.2f );
 	diffuseColor[2] = pow( diffuseColor[2], 1.0f / 2.2f );
-
-#if 0
-	Msg( "%f %f %f\n", 
-		diffuseColor[0], 
-		diffuseColor[1], 
-		diffuseColor[2] );
-#endif
 	
-#if 0
-	float max;
-	max = diffuseColor[0];
-	if( diffuseColor[1] > max )
-	{
-		max = diffuseColor[1];
-	}
-	if( diffuseColor[2] > max )
-	{
-		max = diffuseColor[2];
-	}
-	if( max > 1.0f )
-	{
-		max = 1.0f / max;
-		diffuseColor = diffuseColor * max;
-	}
-#else
+
 	if( diffuseColor[0] > 1.0f )
 	{
 		diffuseColor[0] = 1.0f;
@@ -318,10 +213,6 @@ void CCamoMaterialProxy::GetColors( Vector &diffuseColor, Vector &baseColor, int
 	{
 		diffuseColor[2] = 1.0f;
 	}
-#endif
-	// hack
-	//baseColor = Vector( 1.0f, 1.0f, 1.0f );
-	//diffuseColor = Vector( 1.0f, 1.0f, 1.0f );
 }
 
 
@@ -332,20 +223,6 @@ void CCamoMaterialProxy::GenerateCamoTexture( ITexture* pTexture, IVTFTexture *p
 {
 	if (!m_pEnt)
 		return;
-
-#if 0
-	CamoInstanceData_t *pInstanceData;
-	pInstanceData = ( CamoInstanceData_t * )FindInstanceData( pEnt );
-	if( !pInstanceData )
-	{
-		pInstanceData = ( CamoInstanceData_t * )AllocateInstanceData( pEnt );
-		if( !pInstanceData )
-		{
-			return;
-		}
-		// init the instance data
-	}
-#endif
 
 	Vector entityPosition;
 	entityPosition = m_pEnt->GetAbsOrigin();
@@ -373,7 +250,6 @@ void CCamoMaterialProxy::GenerateCamoTexture( ITexture* pTexture, IVTFTexture *p
 
 	unsigned char camoPalette[256][3];
 	// Calculate the camo palette
-	//Msg( "start of loop\n" );
 	int i;
 	for( i = 0; i < m_CamoPatternNumColors; i++ )
 	{
@@ -383,16 +259,6 @@ void CCamoMaterialProxy::GenerateCamoTexture( ITexture* pTexture, IVTFTexture *p
 		camoPalette[i][0] = diffuseColor[i][0] * baseColor[0] * 255.0f;
 		camoPalette[i][1] = diffuseColor[i][1] * baseColor[1] * 255.0f;
 		camoPalette[i][2] = diffuseColor[i][2] * baseColor[2] * 255.0f;
-#endif
-#if 0
-		camoPalette[i][0] = baseColor[0] * 255.0f;
-		camoPalette[i][1] = baseColor[1] * 255.0f;
-		camoPalette[i][2] = baseColor[2] * 255.0f;
-#endif
-#if 0
-		camoPalette[i][0] = diffuseColor[i][0] * 255.0f;
-		camoPalette[i][1] = diffuseColor[i][1] * 255.0f;
-		camoPalette[i][2] = diffuseColor[i][2] * 255.0f;
 #endif
 	}
 	
@@ -455,18 +321,6 @@ void CCamoMaterialProxy::OnBind( C_BaseEntity *pEntity )
 
 void CCamoMaterialProxy::LoadCamoPattern( void )
 {
-#if 0
-	// hack - need to figure out a name to attach that isn't too long.
-	m_pCamoPatternImage = 
-		( unsigned char * )engineCache->FindByName( &m_camoImageDataCache, "camopattern" );
-	
-	if( m_pCamoPatternImage )
-	{
-		// is already in the cache.
-		return m_pCamoPatternImage;
-	}
-#endif
-	
 	enum ImageFormat indexImageFormat;
 	int indexImageSize;
 	float dummyGamma;
@@ -486,10 +340,7 @@ void CCamoMaterialProxy::LoadCamoPattern( void )
 	}
 	
 	indexImageSize = ImageLoader::GetMemRequired( m_CamoPatternWidth, m_CamoPatternHeight, indexImageFormat, false );
-#if 0
-	m_pCamoPatternImage = ( unsigned char * )
-		engineCache->Alloc( &m_camoImageDataCache, indexImageSize, "camopattern" );
-#endif
+
 	m_pCamoPatternImage = ( unsigned char * )new unsigned char[indexImageSize];
 	if( !m_pCamoPatternImage )
 	{

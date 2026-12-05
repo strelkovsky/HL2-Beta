@@ -1954,36 +1954,6 @@ void CIKContext::SolveDependencies(
 			SolveBone( m_pStudioHdr, pchain->pLink( 0 )->bone, boneToWorld, pos, q );
 		}
 	}
-
-
-#if 0
-		Vector p1, p2, p3;
-		Quaternion q1, q2, q3;
-
-		// current p and q
-		MatrixAngles( boneToWorld[bone], q1, p1 );
-
-		
-		// target p and q
-		MatrixAngles( worldTarget, q2, p2 );
-
-		// blend in position and angles
-		p3 = p1 * (1.0 - m_ikRule[i].flWeight ) + p2 * m_ikRule[i].flWeight;
-
-		// do exact IK solution
-		// FIXME: once per link!
-		Studio_SolveIK(pchain, p3, boneToWorld );
-
-		// force angle (bad?)
-		QuaternionSlerp( q1, q2, m_ikRule[i].flWeight, q3 );
-		MatrixGetColumn( boneToWorld[bone], 3, p3 );
-		QuaternionMatrix( q3, p3, boneToWorld[bone] );
-
-		// rebuild chain
-		SolveBone( m_pStudioHdr, pchain->pLink( 2 )->bone, boneToWorld, pos, q );
-		SolveBone( m_pStudioHdr, pchain->pLink( 1 )->bone, boneToWorld, pos, q );
-		SolveBone( m_pStudioHdr, pchain->pLink( 0 )->bone, boneToWorld, pos, q );
-#endif
 }
 
 
@@ -2227,17 +2197,6 @@ void DoAxisInterpBone(
 
 		// invert it back into parent's space.
 		VectorIRotate( tmp, bonetoworld[pbones[pProc->control].parent], control );
-#if 0
-		matrix3x4_t	tmpmatrix;
-		matrix3x4_t	controlmatrix;
-		MatrixInvert( bonetoworld[pbones[pProc->control].parent], tmpmatrix );
-		ConcatTransforms( tmpmatrix, bonetoworld[pProc->control], controlmatrix );
-
-		// pull out the control column
-		control.x = controlmatrix[0][pProc->axis];
-		control.y = controlmatrix[1][pProc->axis];
-		control.z = controlmatrix[2][pProc->axis];
-#endif
 	}
 	else
 	{

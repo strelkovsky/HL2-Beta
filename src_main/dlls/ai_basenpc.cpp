@@ -412,16 +412,6 @@ int CAI_BaseNPC::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	if ( !BaseClass::OnTakeDamage_Alive( info ) )
 		return 0;
 
-#if 0
-	// HACKHACK Don't kill npcs in a script.  Let them break their scripts first
-	// THIS is a Half-Life 1 hack that's not cutting the mustard in the scripts
-	// that have been authored for Half-Life 2 thus far. (sjb)
-	if ( m_NPCState == NPC_STATE_SCRIPT )
-	{
-		SetCondition( COND_LIGHT_DAMAGE );
-	}
-#endif
-
 	// -----------------------------------
 	//  Fire outputs
 	// -----------------------------------
@@ -567,19 +557,6 @@ int CAI_BaseNPC::OnTakeDamage_Dead( const CTakeDamageInfo &info )
 		VectorNormalize( vecDir );
 		g_vecAttackDir = vecDir;
 	}
-
-#if 0// turn this back on when the bounding box issues are resolved.
-
-	RemoveFlag( FL_ONGROUND );
-	GetLocalOrigin().z += 1;
-
-	// let the damage scoot the corpse around a bit.
-	if ( info.GetInflictor() && (info.GetAttacker()->GetSolid() != SOLID_TRIGGER) )
-	{
-		ApplyAbsVelocityImpulse( vecDir * -DamageForce( flDamage ) );
-	}
-
-#endif
 
 	// kill the corpse if enough damage was done to destroy the corpse and the damage is of a type that is allowed to destroy the corpse.
 	if ( info.GetDamageType() & DMG_GIB_CORPSE )
@@ -1041,21 +1018,6 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 		vecEnd = vecSrc + vecDir * flDistance;
 
 		AI_TraceLine(vecSrc, vecEnd, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr);
-
-#if 0
-		if( Classify() == CLASS_COMBINE || Classify() == CLASS_MILITARY || Classify() == CLASS_METROPOLICE )
-		{
-			NDebugOverlay::Line( vecSrc, tr.endpos, 255, 0, 0, false, 0.5 );
-		}
-		else if( IsPlayer() )
-		{
-			NDebugOverlay::Line( vecSrc, tr.endpos, 0, 0, 255, false, 0.5 );
-		}
-		else
-		{
-			NDebugOverlay::Line( vecSrc, tr.endpos, 0, 255, 0, false, 0.5 );
-		}
-#endif
 
 		// Now hit all triggers along the ray that respond to shots...
 		// Clip the ray to the first collided solid returned from traceline
@@ -2136,19 +2098,6 @@ void CAI_BaseNPC::MaintainLookTargets ( float flInterval )
 			return;
 		}
 	}
-
-#if 0
-	// --------------------------------------------------------
-	// First check if I've been assigned to look at an entity
-	// --------------------------------------------------------
-	CBaseEntity *lookTarget = EyeLookTarget();
-	if (lookTarget && ValidEyeTarget(lookTarget->EyePosition()))
-	{
-		SetHeadDirection(lookTarget->EyePosition(),flInterval);
-		SetViewtarget( lookTarget->EyePosition() );
-		return;
-	}
-#endif
 
 	// --------------------------------------------------------
 	// If I'm moving, look at my target position
@@ -3378,15 +3327,6 @@ void CAI_BaseNPC::GatherEnemyConditions( CBaseEntity *pEnemy )
 	{
 		ClearCondition( COND_ENEMY_TOO_FAR );
 	}
-
-#if 0
-	// Don't do this check, actually. It's evil. (sjb)
-	// Check to see if there is a better weapon available
-	if (Weapon_IsBetterAvailable())
-	{
-		SetCondition(COND_BETTER_WEAPON_AVAILABLE);
-	}
-#endif 
 
 	if ( FCanCheckAttacks() )
 	{
@@ -5077,11 +5017,6 @@ void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 			m_hCine->AllowInterrupt( true );
 		break;
 
-#if 0
-	case SCRIPT_EVENT_INAIR:			// Don't engine->DropToFloor()
-	case SCRIPT_EVENT_ENDANIMATION:		// Set ending animation sequence to
-		break;
-#endif
 	case SCRIPT_EVENT_BODYGROUPON:
 	case SCRIPT_EVENT_BODYGROUPOFF:
 	case SCRIPT_EVENT_BODYGROUPTEMP:

@@ -562,21 +562,6 @@ void CBeam::RelinkBeam( void )
 	Relink();
 }
 
-#if 0
-void CBeam::SetObjectCollisionBox( void )
-{
-	const Vector &startPos = GetAbsStartPos(), &endPos = GetAbsEndPos();
-
-	Vector vecBeamMin, vecBeamMax;
-	VectorMin( startPos, endPos, vecBeamMin );
-	VectorMax( startPos, endPos, vecBeamMax );
-
-	SetAbsMins( vecBeamMin );
-	SetAbsMaxs( vecBeamMax );
-}
-#endif
-
-
 CBaseEntity *CBeam::RandomTargetname( const char *szName )
 {
 #if !defined( CLIENT_DLL )

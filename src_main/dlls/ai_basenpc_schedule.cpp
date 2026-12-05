@@ -132,35 +132,6 @@ void CAI_BaseNPC::SetSchedule ( CAI_Schedule *pNewSchedule )
 	{
 		Msg(this, AIMF_IGNORE_SELECTED, "Schedule: %s\n", pNewSchedule->GetName() );
 	}
-
-#if 0
-	if ( FClassnameIs( this, "npc_barney" ) )
-	{
-		const Task_t *pTask = GetTask();
-		
-		if ( pTask )
-		{
-			const char *pName = NULL;
-
-			if ( GetCurSchedule() )
-			{
-				pName = GetCurSchedule()->GetName();
-			}
-			else
-			{
-				pName = "No Schedule";
-			}
-			
-			if ( !pName )
-			{
-				pName = "Unknown";
-			}
-
-			DevMsg( 2, "%s: picked schedule %s\n", GetClassname(), pName );
-		}
-	}
-#endif// 0
-
 }
 
 //=========================================================
@@ -296,23 +267,7 @@ bool CAI_BaseNPC::IsScheduleValid ( void )
 // Output : Returns true if yes, false if no
 //-----------------------------------------------------------------------------
 bool CAI_BaseNPC::ShouldSelectIdealState( void )
-{
-/*
-
-	HERE's the old Half-Life code that used to control this.
-
-	if ( m_IdealNPCState != NPC_STATE_DEAD && 
-		 (m_IdealNPCState != NPC_STATE_SCRIPT || m_IdealNPCState == m_NPCState) )
-	{
-		if (	(m_afConditions && !HasConditions(bits_COND_SCHEDULE_DONE)) ||
-				(GetCurSchedule() && (GetCurSchedule()->iInterruptMask & bits_COND_SCHEDULE_DONE)) ||
-				((m_NPCState == NPC_STATE_COMBAT) && (GetEnemy() == NULL))	)
-		{
-			GetIdealState();
-		}
-	}
-*/
-	
+{	
 	if ( m_IdealNPCState == NPC_STATE_DEAD )
 	{
 		// Don't get ideal state if you are supposed to be dead.
@@ -2104,17 +2059,9 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 		{
 			if (!HasMovement( GetSequence() ))
 			{
-#if 0
-				// @Note (toml 04-07-03): removed at Ken's recommendation
-				// FIXME: the movement is set to fly so 
-				SetMoveType( MOVETYPE_FLY );
-				RemoveFlag( FL_ONGROUND );
-#endif
 			}
 			else
 			{
-
-
 			}
 			//
 			// Start playing a scripted sequence.

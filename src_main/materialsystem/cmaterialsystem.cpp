@@ -1258,24 +1258,6 @@ bool CMaterialSystem::UpdateConfig( MaterialSystem_Config_t *config, bool forceU
 	bool bReloadMaterials = false;
 	bool bResetAnisotropy = false;
 
-#if 0
-	if( memcmp( &g_config, config, sizeof( g_config ) ) != 0 )
-	{
-		Warning( "MaterialSystem_Interface_t::UpdateConfig\n" );
-		Warning( "screenGamma: %f\n", config->screenGamma );
-		Warning( "texGamma: %f\n\n", config->texGamma );
-		Warning( "overbright: %f\n", config->overbright );
-		Warning( "bAllowCheats: %s\n", config->bAllowCheats ? "true" : "false" );
-		Warning( "bLinearFrameBuffer: %s\n", config->bLinearFrameBuffer ? "true" : "false" );
-		Warning( "polyOffset: %f\n", config->polyOffset );
-		Warning( "skipMipLevels: %f\n", config->skipMipLevels );
-		Warning( "lightScale: %f\n", config->lightScale );
-		Warning( "bFilterLightmaps: %s\n", config->bFilterLightmaps ? "true" : "false" );
-		Warning( "bBumpmap: %s\n", config->bBumpmap ? "true" : "false" );
-		Warning( "bLightingOnly: %s\n", config->bLightingOnly ? "true" : "false" );
-		Warning( "bCompressedTextures: %s\n", config->bCompressedTextures ? "true" : "false" );
-	}
-#endif
 	if( g_pShaderAPI->IsUsingGraphics() )
 	{
 		// set the default state since we might be changing the number of
@@ -1669,13 +1651,7 @@ IMaterial* CMaterialSystem::FindMaterial( char const *pMaterialName, bool *pFoun
 			{
 				*pFound = true;
 			}
-#if 0
-			Warning( "========\n" );
-			for (MaterialHandle_t i = FirstMaterial(); i != InvalidMaterial(); i = NextMaterial(i) )
-			{
-				Warning( "material: \"%s\"\n", m_MaterialDict[i].m_pMaterial->GetName() );
-			}
-#endif
+
 			char *matNameWithExtension;
 			int len = strlen( pTemp ) + strlen( ".vmt" ) + 1;
 			matNameWithExtension = ( char * )_alloca( len );
@@ -2342,11 +2318,6 @@ int	CMaterialSystem::AllocateWhiteLightmap( IMaterial *iMaterial )
 		{
 			// material change
 			m_numSortIDs++;
-#if 0
-			char buf[128];
-			sprintf( buf, "AllocateWhiteLightmap: m_numSortIDs = %d %s\n", m_numSortIDs, pMaterial->GetName() );
-			OutputDebugString( buf );
-#endif
 		}
 //		Warning( "%d material: \"%s\" lightmapPageID: -1\n", m_numSortIDs, pMaterial->GetName() );
 		m_currentWhiteLightmapMaterial = pMaterial;

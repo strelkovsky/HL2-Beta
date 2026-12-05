@@ -215,18 +215,6 @@ bool CAI_BaseNPC::LoadDefaultSchedules(void)
 
 int CAI_BaseNPC::TranslateSchedule( int scheduleType )
 {
-	// FIXME: Where should this go now?
-#if 0
-	if (scheduleType >= LAST_SHARED_SCHEDULE)
-	{
-		char errMsg[256];
-		Q_snprintf(errMsg,sizeof(errMsg),"ERROR: Subclass Schedule (%s) Hitting Base Class!\n",ScheduleName(scheduleType));
-		Msg( errMsg );
-		AddTimedOverlay( errMsg, 5);
-		return SCHED_FAIL;
-	}
-#endif
-
 	switch( scheduleType )
 	{
 	// Hande some special cases
@@ -239,8 +227,6 @@ int CAI_BaseNPC::TranslateSchedule( int scheduleType )
 				CineCleanup();
 				return SCHED_IDLE_STAND;
 			}
-//			else
-//				DevMsg( 2, "Starting script %s for %s\n", STRING( m_hCine->m_iszPlay ), GetClassname() );
 
 			switch ( m_hCine->m_fMoveTo )
 			{
@@ -275,14 +261,10 @@ int CAI_BaseNPC::TranslateSchedule( int scheduleType )
 
 	case SCHED_IDLE_STAND:
 		{
-			// FIXME: crows are set into IDLE_STAND as an failure schedule, not sure if ALERT_STAND or COMBAT_STAND is a better choice
-			// Assert( m_NPCState == NPC_STATE_IDLE );
 		}
 		break;
 	case SCHED_IDLE_WANDER:
 		{
-			// FIXME: citizen interaction only, no idea what the state is.
-			// Assert( m_NPCState == NPC_STATE_IDLE );
 		}
 		break;
 
@@ -301,15 +283,11 @@ int CAI_BaseNPC::TranslateSchedule( int scheduleType )
 	case SCHED_ALERT_FACE:
 	case SCHED_ALERT_SMALL_FLINCH:
 		{
-			// FIXME: default AI can pick this when in idle state
-			// Assert( m_NPCState == NPC_STATE_ALERT );
 		}
 		break;
 	case SCHED_ALERT_SCAN:
 	case SCHED_ALERT_STAND:
 		{
-			// FIXME: rollermines use this when they're being held
-			// Assert( m_NPCState == NPC_STATE_ALERT );
 		}
 		break;
 	case SCHED_ALERT_WALK:
@@ -319,13 +297,10 @@ int CAI_BaseNPC::TranslateSchedule( int scheduleType )
 		break;
 	case SCHED_COMBAT_FACE:
 		{
-			// FIXME: failure schedule for SCHED_PATROL which can be called when in alert
-			// Assert( m_NPCState == NPC_STATE_COMBAT );
 		}
 		break;
 	case SCHED_COMBAT_STAND:
 		{
-			// FIXME: never used?
 		}
 		break;
 	case SCHED_COMBAT_WALK:

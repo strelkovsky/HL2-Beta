@@ -1084,23 +1084,6 @@ void CL_ParseClientdata ( void )
 	{
 		int number_of_commands_executed = ( command_ack - cl.last_command_ack );
 
-#if 0
-		COM_Log( "cl.log", "Receiving frame acknowledging %i commands\n",
-			number_of_commands_executed );
-
-		COM_Log( "cl.log", "  last command number executed %i(%i)\n",
-			command_ack, command_ack & CL_UPDATE_MASK );
-
-		COM_Log( "cl.log", "  previous last command number executed %i(%i)\n",
-			cl.last_command_ack, cl.last_command_ack & CL_UPDATE_MASK );
-
-		COM_Log( "cl.log", "  current world frame %i(%i)\n",
-			cl.parsecount, cl.parsecountmod );
-
-		COM_Log( "cl.log", "  previous world frame %i(%i)\n",
-			cl.last_incoming_sequence, cl.last_incoming_sequence & CL_UPDATE_MASK );
-#endif
-
 		// Copy last set of changes right into current frame.
 		g_pClientSidePrediction->PreEntityPacketReceived( number_of_commands_executed, cl.parsecount );
 	}

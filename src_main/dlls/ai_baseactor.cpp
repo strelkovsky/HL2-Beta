@@ -451,7 +451,6 @@ float CAI_BaseActor::PickRandomLookTarget( bool bExcludePlayers, float minTime, 
 			continue;
 		}
 
-		// CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
 		if ((pEntity->GetFlags() & FL_CLIENT) && (pEntity->IsMoving() || random->RandomInt( 0, 2) == 0))
 		{
 			if (FVisible( pEntity ) && ValidHeadTarget(pEntity->EyePosition()))
@@ -463,19 +462,13 @@ float CAI_BaseActor::PickRandomLookTarget( bool bExcludePlayers, float minTime, 
 	
 		if (pEntity->IsViewable())
 		{
-			// fTestDist = (EyePosition() - pEntity->EyePosition()).Length();
 			Vector delta = (pEntity->EyePosition() - EyePosition());
 			VectorNormalize( delta );
 
 			int iImportance;
-#if 0
-			// consider things in front to be more important than things to the sides
-			iImportance = (DotProduct( delta, HeadDirection3D() );
-#else
 			// No, for now, give all targets random priority (as long as they're in front)
 			iImportance = random->RandomInt( 1, 100 );
 			
-#endif
 			// make other npcs, and moving npc's far more important
 			if (pEntity->MyNPCPointer())
 			{
@@ -492,7 +485,6 @@ float CAI_BaseActor::PickRandomLookTarget( bool bExcludePlayers, float minTime, 
 				{
 					iHighestImportance = iImportance;
 					pBestEntity	= pEntity; 
-					// NDebugOverlay::Line( EyePosition(), pEntity->EyePosition(), 0,0,255, false, 0.5);
 				}
 			}
 		}
@@ -500,12 +492,10 @@ float CAI_BaseActor::PickRandomLookTarget( bool bExcludePlayers, float minTime, 
 
 	if (pBestEntity)
 	{
-		// Msg("looking at %s\n", pBestEntity->GetClassname() );
 		AddLookTarget( pBestEntity, flInfluence, flDuration, flRamp );
 		return flDuration;
 	}
 	return 0;
-	// Msg("nothing to see\n" );
 }
 
 //-----------------------------------------------------------------------------

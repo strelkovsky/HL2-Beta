@@ -23,13 +23,8 @@
 #include "rope.h"
 #include "saverestore_utlvector.h"
 
-
 void UTIL_RotorWash( const Vector &origin, const Vector &direction, float maxDistance );
 void ExpandBBox(Vector &vecMins, Vector &vecMaxs);
-
-#if 0
-virtual void NullThink( void );
-#endif //0
 
 #define HELICOPTER_THINK_INTERVAL 0.1
 
@@ -74,7 +69,6 @@ BEGIN_DATADESC( CBaseHelicopter )
 	DEFINE_FIELD( CBaseHelicopter, m_vecDesiredFaceDir,	FIELD_VECTOR ),
 	DEFINE_FIELD( CBaseHelicopter, m_flLastSeen,		FIELD_TIME ),
 	DEFINE_FIELD( CBaseHelicopter, m_flPrevSeen,		FIELD_TIME ),
-//	DEFINE_FIELD( CBaseHelicopter, m_iSoundState,		FIELD_INTEGER ),		// Don't save, precached
 	DEFINE_FIELD( CBaseHelicopter, m_vecTarget,			FIELD_VECTOR ),
 	DEFINE_FIELD( CBaseHelicopter, m_vecTargetPosition,	FIELD_POSITION_VECTOR ),
 
@@ -862,20 +856,6 @@ void CBaseHelicopter::DyingThink( void )
 //-----------------------------------------------------------------------------
 int CBaseHelicopter::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
-#if 0
-	// This code didn't port easily. WTF does it do? (sjb)
-	if (pevInflictor->m_owner == pev)
-		return 0;
-#endif
-
-	/*
-	if ( (bitsDamageType & DMG_BULLET) && flDamage > 50)
-	{
-		// clip bullet damage at 50
-		flDamage = 50;
-	}
-	*/
-
 	return BaseClass::OnTakeDamage_Alive( info );
 }
 

@@ -1815,10 +1815,6 @@ void CBaseEntity::VPhysicsUpdatePusher( IPhysicsObject *pPhysics )
 			if ( distSqr > 1 )
 			{
 				float dist = FastSqrt(distSqr);
-	#if 0
-				const char *pName = STRING(m_iClassname);
-				Msg( "%s blocked by %.2f units\n", pName, dist );
-	#endif
 				float expectedDist = GetAbsVelocity().Length() * movetime;
 				float t =  dist / expectedDist;
 				t = clamp(t, 0, movetime);
@@ -1834,10 +1830,6 @@ void CBaseEntity::VPhysicsUpdatePusher( IPhysicsObject *pPhysics )
 
 			if ( fabsf(deltaAngle) > 0.5f )
 			{
-	#if 0
-				const char *pName = STRING(m_iClassname);
-				Msg( "%s blocked by %.2f degrees\n", pName, deltaAngle );
-	#endif
 				physLocalTime = m_flVPhysicsUpdateLocalTime;
 			}
 		}
@@ -2168,14 +2160,6 @@ bool CBaseEntity::FVisible( CBaseEntity *pEntity, int traceMask, CBaseEntity **p
 //=========================================================
 bool CBaseEntity::FVisible( const Vector &vecTarget, int traceMask, CBaseEntity **ppBlocker )
 {
-#if 0
-	// don't look through water
-	// Change to use Point Contents
-	if ((m_nWaterLevel != 3 && pEntity->m_nWaterLevel == 3) 
-		|| (m_nWaterLevel == 3 && pEntity->m_nWaterLevel == 0))
-		return false;
-#endif 
-
 	Vector vecLookerOrigin = EyePosition();//look through the caller's 'eyes'
 
 	trace_t tr;

@@ -47,7 +47,6 @@ CAI_BaseHumanoid::CAI_BaseHumanoid()
 CAI_Motor *CAI_BaseHumanoid::CreateMotor()
 {
 	return new CAI_HumanoidMotor( this );
-	// return new CAI_Motor( this );
 }
 
 //-------------------------------------
@@ -55,7 +54,6 @@ CAI_Motor *CAI_BaseHumanoid::CreateMotor()
 CAI_Navigator *CAI_BaseHumanoid::CreateNavigator()
 {
 	return new CAI_HumanoidNavigator( this );
-	// return new CAI_Navigator( this );
 }
 	
 //-----------------------------------------------------------------------------
@@ -156,54 +154,6 @@ bool CAI_BaseHumanoid::HandleInteraction(int interactionType, void *data, CBaseC
 	return BaseClass::HandleInteraction( interactionType, data, sourceEnt);
 }
 
-
-//-------------------------------------
-
-/*
-void CAI_BaseHumanoid::SetMoveSequence( float flGoalDistance )
-{
-	if (m_script.Count() == 0)
-	{
-		BuildMoveScript( flGoalDistance );
-	}
-
-	if (m_iScript == -1)
-	{
-		m_iScript++;
-		m_flCycle = 0;
-		SetActivity( m_script[m_iScript].eActivity );
-		ResetSequence( m_script[m_iScript].iSequence );
-		// m_bMoveSeqFinished = false;
-	}
-	else if ((!m_script[m_iScript].bLooping) && IsSequenceFinished())
-	{
-		m_iScript++;
-		m_flCycle = GetExitPhase( GetSequence() );
-		Msg( "exitphase %.1f\n", m_flCycle );
-		SetActivity( m_script[m_iScript].eActivity );
-		ResetSequence( m_script[m_iScript].iSequence );
-		// m_bMoveSeqFinished = false;
-	} 
-	else if (m_script[m_iScript].bLooping && m_flExitDist > flGoalDistance)
-	{
-		m_iScript++;
-		SetActivity( m_script[m_iScript].eActivity );
-		ResetSequence( m_script[m_iScript].iSequence );
-		m_flCycle = GetMovementFrame( m_flExitDist - flGoalDistance);
-		// Msg( "exit %.1f flGoalDistance %.1f\n", m_flExitDist, flGoalDistance );
-		ResetSequenceInfo( );
-		// m_bMoveSeqFinished = false;
-	}
-
-	if (GetIdealActivity() == ACT_INVALID)
-	{
-		m_script.RemoveAll();
-		// _asm int 3;
-	}
-	// Msg( "entry %.1f exit %.1f\n", m_flEntryDist, m_flExitDist );
-}
-*/
-
 //-------------------------------------
 
 void CAI_BaseHumanoid::BuildMoveScript( float flGoalDistance )
@@ -213,34 +163,6 @@ void CAI_BaseHumanoid::BuildMoveScript( float flGoalDistance )
 
 	BuildMoveScript( );
 	BuildTurnScript( );
-
-	/*
-	if (m_debugOverlays & OVERLAY_NPC_SELECTED_BIT)
-	{
-		int i;
-#if 0
-
-		for (i = 1; i < m_scriptMove.Count(); i++)
-		{
-			NDebugOverlay::Line( m_scriptMove[i-1].vecLocation, m_scriptMove[i].vecLocation, 255,255,255, true, 0.1 );
-
-			NDebugOverlay::Box( m_scriptMove[i].vecLocation, Vector( -2, -2, -2 ), Vector( 2, 2, 2 ), 0,255,255, 0, 0.1 );
-
-			NDebugOverlay::Line( m_scriptMove[i].vecLocation, m_scriptMove[i].vecLocation + Vector( 0,0,m_scriptMove[i].flMaxVelocity), 0,255,255, true, 0.1 );
-		}
-#endif
-#if 0
-		for (i = 1; i < m_scriptTurn.Count(); i++)
-		{
-			NDebugOverlay::Line( m_scriptTurn[i-1].vecLocation, m_scriptTurn[i].vecLocation, 255,255,255, true, 0.1 );
-
-			NDebugOverlay::Box( m_scriptTurn[i].vecLocation, Vector( -2, -2, -2 ), Vector( 2, 2, 2 ), 255,0,0, 0, 0.1 );
-
-			NDebugOverlay::Line( m_scriptTurn[i].vecLocation + Vector( 0,0,1), m_scriptTurn[i].vecLocation + Vector( 0,0,1) + UTIL_YawToVector( m_scriptTurn[i].flYaw ) * 32, 255,0,0, true, 0.1 );
-		}
-#endif
-	}
-	*/
 }	
 
 
@@ -724,129 +646,7 @@ void CAI_BaseHumanoid::BuildMoveScript( )
 
 		i++;
 	}
-
-	/*
-	for (i = 0; i < m_scriptMove.Count(); i++)
-	{
-		// Msg("(%.2f : %.2f : %.2f)", m_scriptMove[i].flMaxVelocity, m_scriptMove[i].flDist, m_scriptMove[i].flTime );
-		Msg("(%.2f:%.2f)", m_scriptMove[i].flTime, m_scriptMove[i].flElapsedTime );
-	}
-	Msg("\n");
-	*/
 }
-
-
-
-
-
-#if 0
-void CAI_BaseHumanoid::BuildMoveScript( float flGoalDistance )
-{
-	movementscript_t script;
-
-	m_script.RemoveAll();
-
-	// FIXME: this is random
-	Activity interiorActivity= GetNavigator()->GetMovementActivity();
-	int interiorSequence = SelectWeightedSequence( NPC_TranslateActivity( interiorActivity ) );
-	// int interiorNode = GetEntryNode( interiorSequence );
-	
-	// FIXME: this is random
-	Activity goalActivity = GetTransitionActivity();
-	int goalSequence = SelectWeightedSequence( NPC_TranslateActivity( goalActivity ) );
-	// int goalNode = GetEntryNode( goalSequence );
-
-	/*
-	m_flEntryDist = 0;
-	int nextSequence = FindTransitionSequence( GetSequence(), interiorSequence, NULL );
-	while ( nextSequence != interiorSequence)
-	{
-		m_flEntryDist += GetSequenceMoveDist( nextSequence );
-		script.iSequence = nextSequence;
-		script.bLooping = false;
-		script.eActivity = interiorActivity;
-		m_script.AddToTail( script );
-		nextSequence = FindTransitionSequence( nextSequence, interiorSequence, NULL );
-	}
-
-	script.iSequence = nextSequence;
-	script.bLooping = true;
-	script.eActivity = interiorActivity;
-	m_script.AddToTail( script );
-
-	m_flExitDist = 0;
-	if (nextSequence != goalSequence)
-	{
-		nextSequence = FindTransitionSequence( nextSequence, goalSequence, NULL );
-
-		while ( nextSequence != goalSequence)
-		{
-			m_flExitDist += GetSequenceMoveDist( nextSequence );
-			script.iSequence = nextSequence;
-			script.bLooping = false;
-			script.eActivity = goalActivity;
-			m_script.AddToTail( script );
-			nextSequence = FindTransitionSequence( nextSequence, goalSequence, NULL );
-		}
-
-		script.iSequence = nextSequence;
-		script.bLooping = false;
-		script.eActivity = goalActivity;
-		m_script.AddToTail( script );
-	}
-
-	// explicit close
-	script.eActivity = ACT_INVALID;
-	m_script.AddToTail( script );
-	*/
-
-	m_iScript = -1;
-
-	if (m_flEntryDist + m_flExitDist > flGoalDistance)
-	{
-		float d = flGoalDistance / (m_flEntryDist + m_flExitDist);
-		m_flEntryDist *= d;
-		m_flExitDist *= d;
-	}
-}
-#endif
-
-//-------------------------------------
-
-#if 0
-Activity CAI_BaseHumanoid::GetTransitionActivity( )
-{
-	AI_Waypoint_t *waypoint = GetNavigator()->GetPath()->GetTransitionWaypoint();
-
-	if ( waypoint->Flags() & bits_WP_TO_GOAL )
-	{
-		if ( waypoint->activity != ACT_INVALID)
-		{
-			return waypoint->activity;
-		}
-
-		return GetStoppedActivity( );
-	}
-
-	if (waypoint)
-		waypoint = waypoint->GetNext();
-
-	switch(waypoint->NavType() )
-	{
-	case NAV_JUMP:
-		return ACT_JUMP; // are jumps going to get a movement track added to them?
-
-	case NAV_GROUND:
-		return GetNavigator()->GetMovementActivity(); // yuck
-
-	case NAV_CLIMB:
-		return ACT_CLIMB_UP; // depends on specifics of climb node
-
-	default:
-		return ACT_IDLE;
-	}
-}
-#endif
 
 //-------------------------------------
 // Purpose:	return a velocity that should be hit at the end of the interval to match goal
