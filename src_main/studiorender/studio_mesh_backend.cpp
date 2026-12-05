@@ -130,22 +130,22 @@ namespace
             delete mesh;
         }
 
-        static bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha, const float *color=NULL )
+        static bool DrawMesh( void *handle, IMaterial *material, const float *transform, float alpha, const float *color=NULL, void *proxyData=NULL )
         {
-            return Draw( handle, material, transform, NULL, 0, alpha, NULL, 0, color );
+            return Draw( handle, material, transform, NULL, 0, alpha, NULL, 0, color, proxyData );
         }
 
         static bool DrawSkinnedMesh( void *handle, IMaterial *material, const float *transform,
                                       const float *boneMatrices, unsigned int boneCount, float alpha,
-                                      const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color=NULL )
+                                      const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color=NULL, void *proxyData=NULL )
         {
             if ( !boneMatrices || !boneCount || boneCount > 128 ) return false;
-            return Draw( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount, color );
+            return Draw( handle, material, transform, boneMatrices, boneCount, alpha, deltas, deltaCount, color, proxyData );
         }
 
     private:
         static bool DrawSoftware( UploadedMesh *mesh, IMaterial *material, const float *transform,
-                           const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color )
+                           const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color, void *proxyData )
         {
             if ( !bones || !boneCount ) return false;
             std::vector<StudioMeshVertex> transformed=mesh->sourceVertices;
@@ -169,7 +169,7 @@ namespace
             mesh->materials->MatrixMode(MATERIAL_MODEL); mesh->materials->PushMatrix(); mesh->materials->LoadMatrix(&matrix[0][0]);
             mesh->materials->SetNumBoneWeights(0);
             StudioMeshMaterialState<IMaterial> materialState(material,alpha,color);
-            mesh->materials->Bind(material);
+            mesh->materials->Bind(material,proxyData);
             IMesh *dynamic=mesh->materials->GetDynamicMesh(false,0,0,material);
             if (!dynamic) { mesh->materials->MatrixMode(MATERIAL_MODEL); mesh->materials->PopMatrix(); return false; }
             CMeshBuilder builder; builder.Begin(dynamic,MATERIAL_HETEROGENOUS,static_cast<int>(transformed.size()),static_cast<int>(mesh->sourceIndices.size()));
@@ -193,11 +193,11 @@ namespace
         }
 
         static bool Draw( void *handle, IMaterial *material, const float *transform,
-                   const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color )
+                   const float *bones, unsigned int boneCount, float alpha, const StudioMeshVertexDelta *deltas, unsigned int deltaCount, const float *color, void *proxyData=NULL )
         {
             UploadedMesh *mesh = static_cast<UploadedMesh *>( handle );
             if ( !mesh || !material || !transform ) return false;
-            if ( mesh->software ) return DrawSoftware( mesh, material, transform, bones, boneCount, alpha, deltas, deltaCount, color );
+            if ( mesh->software ) return DrawSoftware( mesh, material, transform, bones, boneCount, alpha, deltas, deltaCount, color, proxyData );
             if ( deltas ) return false;
             // Validate before changing the material-system matrix stacks.
             for ( size_t i=0; i<mesh->strips.size(); ++i )
@@ -214,7 +214,7 @@ namespace
             mesh->materials->PushMatrix();
             mesh->materials->LoadMatrix( &matrix[0][0] );
             StudioMeshMaterialState<IMaterial> materialState(material,alpha,color);
-            mesh->materials->Bind( material );
+            mesh->materials->Bind( material, proxyData );
             for ( size_t i = 0; i < mesh->strips.size(); ++i )
             {
                 const StripData &data = mesh->strips[i];
@@ -378,7 +378,7 @@ public:
     { return DrawAtLod(transform,skin,alpha,pass,body,0); }
     virtual bool DrawAtLod( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass, int body, unsigned int lod ) const
     { return DrawAtLodWithState(transform,skin,alpha,NULL,pass,body,lod); }
-    bool DrawAtLodWithState( const float *transform, unsigned int skin, float alpha, const float *color, StudioMeshDrawPass pass, int body, unsigned int lod ) const
+    bool DrawAtLodWithState( const float *transform, unsigned int skin, float alpha, const float *color, StudioMeshDrawPass pass, int body, unsigned int lod, void *proxyData=NULL ) const
     {
         if ( !transform || pass < STUDIO_MESH_ALL || pass > STUDIO_MESH_TRANSLUCENT ) return false;
         bool drawn=false, present=false, attempted=false;
@@ -393,7 +393,7 @@ public:
             {
                 attempted=true;
                 effective=m_resolver(m_renderer,material,true);
-                drawn=StudioMeshImplementation::DrawMesh(entry.handle,effective,transform,alpha,color) || drawn;
+                drawn=StudioMeshImplementation::DrawMesh(entry.handle,effective,transform,alpha,color,proxyData) || drawn;
             }
         }
         return StudioMeshPass::Handled(present,attempted,drawn);
@@ -444,7 +444,7 @@ public:
     { return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,lod,1.0f,NULL,STUDIO_MESH_ALL); }
     bool DrawSkinnedFaceAtLodWithState( const float *transform, unsigned int skin, const float *bones,
                                        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod,
-                                       float alpha, const float *color, StudioMeshDrawPass pass ) const
+                                       float alpha, const float *color, StudioMeshDrawPass pass, void *proxyData=NULL ) const
     {
         if ( !transform || !bones || !boneCount || boneCount > 128 || pass<STUDIO_MESH_ALL || pass>STUDIO_MESH_TRANSLUCENT ) return false;
         bool drawn=false, present=false, attempted=false;
@@ -465,7 +465,7 @@ public:
             deltas.clear();
             if ( flex && !StudioMeshFlexBlend::Build(*flex,deltas) ) return false;
             if ( !StudioMeshImplementation::DrawSkinnedMesh(entry.handle,material,transform,bones,boneCount,alpha,
-                    deltas.empty() ? NULL : &deltas[0], static_cast<unsigned int>(deltas.size()),color) ) return false;
+                    deltas.empty() ? NULL : &deltas[0], static_cast<unsigned int>(deltas.size()),color,proxyData) ) return false;
             drawn=true;
         }
         return StudioMeshPass::Handled(present,attempted,drawn);
@@ -503,6 +503,25 @@ public:
         selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
         return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,selected,alpha,color,pass);
     }
+    virtual bool DrawSkinnedModelWithProxy( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
+        StudioMeshDrawPass pass, float pixels, int forcedLod, unsigned int &selected, float &metric, void *proxyData ) const
+    {
+        selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
+        return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,selected,alpha,color,pass,proxyData);
+    }
+    virtual bool DrawSkinnedFaceAtLodWithProxy( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod, void *proxyData ) const
+    { return DrawSkinnedFaceAtLodWithState(transform,skin,bones,boneCount,body,callback,lod,1.0f,NULL,STUDIO_MESH_ALL,proxyData); }
+    virtual bool DrawModelWithProxy( const float *transform, unsigned int skin, float alpha, const float *color,
+        StudioMeshDrawPass pass, int body, float pixels, int forcedLod, unsigned int &selected, float &metric, void *proxyData ) const
+    {
+        selected=StudioMeshLodChoice::Select(*this,pixels,forcedLod,skin,body,metric);
+        return DrawAtLodWithState(transform,skin,alpha,color,pass,body,selected,proxyData);
+    }
+    virtual bool DrawAtLodWithProxy( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
+        int body, unsigned int lod, void *proxyData ) const
+    { return DrawAtLodWithState(transform,skin,alpha,NULL,pass,body,lod,proxyData); }
 private:
     struct BodyPart { int base; unsigned int modelCount; };
     struct Entry

@@ -1483,7 +1483,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 				if ( !g_pClientMdl44ModelInfo || !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
 					header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
 					!SetupBones( worldBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ) return 0;
-				if ( g_pMdl44EntityPreview->DrawWithBones( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass, &worldBones[0][0][0], header.numbones ) ) return 1;
+				if ( g_pMdl44EntityPreview->DrawWithBonesAndProxy( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass, &worldBones[0][0][0], header.numbones, static_cast<IClientRenderable *>(this) ) ) return 1;
 				return 0;
 			}
 			if ( g_pMdl44EntityPreview->DrawWithPass( GetModel(), name, &transform[0][0], m_nSkin, m_nBody, gpGlobals->curtime, m_nSequence, m_flCycle, layers, layerCount, flexWeights, flexCount, hasTarget ? viewTarget : NULL, hasLightingOffset ? &lightingOffset[0][0] : NULL, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter), controllers, ARRAYSIZE(controllers), pass ) ) return 1;

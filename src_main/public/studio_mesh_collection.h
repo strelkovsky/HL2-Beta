@@ -100,5 +100,18 @@ public:
     virtual bool DrawSkinnedModelWithPass( const float *transform, unsigned int skin, const float *bones,
         unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
         StudioMeshDrawPass pass, float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric ) const = 0;
+    // proxyData is the renderable passed to IMaterialSystem::Bind, borrowed for this draw.
+    virtual bool DrawSkinnedModelWithProxy( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, float alpha, const float *color,
+        StudioMeshDrawPass pass, float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric,
+        void *proxyData ) const = 0;
+    // Explicit LOD variant for shadow LODs, which visible-LOD selection skips.
+    virtual bool DrawSkinnedFaceAtLodWithProxy( const float *transform, unsigned int skin, const float *bones,
+        unsigned int boneCount, int body, IStudioMeshFaceCallback *callback, unsigned int lod, void *proxyData ) const = 0;
+    virtual bool DrawModelWithProxy( const float *transform, unsigned int skin, float alpha, const float *color,
+        StudioMeshDrawPass pass, int body, float unitSpherePixels, int forcedLod, unsigned int &selected, float &metric,
+        void *proxyData ) const = 0;
+    virtual bool DrawAtLodWithProxy( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
+        int body, unsigned int lod, void *proxyData ) const = 0;
 };
 #endif
