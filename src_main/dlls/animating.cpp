@@ -1414,7 +1414,8 @@ void CBaseAnimating::GetEyeballs( Vector &origin, QAngle &angles )
 //=========================================================
 int CBaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSequence, int *piDir )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int direction=piDir ? *piDir : 1;
 		const int sequence=g_pServerMdl44ModelInfo->FindTransitionSequence(GetModel(),iCurrentSequence,iGoalSequence,direction);
@@ -1422,31 +1423,32 @@ int CBaseAnimating::FindTransitionSequence( int iCurrentSequence, int iGoalSeque
 		else if (direction!=1) return -1;
 		return sequence;
 	}
-	Assert( GetModelPtr() );
+	if ( !legacy ) return -1;
 
 	if (piDir == NULL)
 	{
 		int iDir = 1;
-		int sequence = ::FindTransitionSequence( GetModelPtr(), iCurrentSequence, iGoalSequence, &iDir );
+		int sequence = ::FindTransitionSequence( legacy, iCurrentSequence, iGoalSequence, &iDir );
 		if (iDir != 1)
 			return -1;
 		else
 			return sequence;
 	}
 
-	return ::FindTransitionSequence( GetModelPtr(), iCurrentSequence, iGoalSequence, piDir );
+	return ::FindTransitionSequence( legacy, iCurrentSequence, iGoalSequence, piDir );
 }
 
 
 
 int CBaseAnimating::GetEntryNode( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int entry,exit,flags; float phase;
 		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? entry : 0;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr();
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 	
@@ -1458,12 +1460,13 @@ int CBaseAnimating::GetEntryNode( int iSequence )
 
 int CBaseAnimating::GetExitNode( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int entry,exit,flags; float phase;
 		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? exit : 0;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr();
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 	
@@ -1475,12 +1478,13 @@ int CBaseAnimating::GetExitNode( int iSequence )
 
 float CBaseAnimating::GetExitPhase( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		int entry,exit,flags; float phase;
 		return g_pServerMdl44ModelInfo->SequenceNodes(GetModel(),iSequence,entry,exit,flags,phase) ? phase : 0.0f;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr();
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 	
@@ -1655,9 +1659,10 @@ void CBaseAnimating::ReportMissingActivity( int iActivity )
 
 int CBaseAnimating::GetNumFlexControllers( void )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 		return min(64,g_pServerMdl44ModelInfo->FlexControllerCount(GetModel()));
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 
@@ -1680,8 +1685,9 @@ const char *CBaseAnimating::GetFlexDescFacs( int iFlexDesc )
 
 const char *CBaseAnimating::GetFlexControllerName( int iFlexController )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) { const char *name,*type; float lo,hi; return g_pServerMdl44ModelInfo->FlexController(GetModel(),iFlexController,name,type,lo,hi) ? name : ""; }
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) ) { const char *name,*type; float lo,hi; return g_pServerMdl44ModelInfo->FlexController(GetModel(),iFlexController,name,type,lo,hi) ? name : ""; }
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 
@@ -1692,8 +1698,9 @@ const char *CBaseAnimating::GetFlexControllerName( int iFlexController )
 
 const char *CBaseAnimating::GetFlexControllerType( int iFlexController )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel())) { const char *name,*type; float lo,hi; return g_pServerMdl44ModelInfo->FlexController(GetModel(),iFlexController,name,type,lo,hi) ? type : ""; }
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) ) { const char *name,*type; float lo,hi; return g_pServerMdl44ModelInfo->FlexController(GetModel(),iFlexController,name,type,lo,hi) ? type : ""; }
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 
@@ -2388,15 +2395,18 @@ void CBaseAnimating::DrawServerHitboxes( void )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		const char *setName; int boxCount; unsigned int boneCount=0;
+		const char *setName; int boxCount;
+		const int boneCount = GetNumBones();
 		matrix3x4_t worldBones[MAXSTUDIOBONES];
-		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ||
-			!Studio44ServerWorldBones( this, worldBones, boneCount ) ) return;
+		if ( boneCount <= 0 || boneCount > MAXSTUDIOBONES ||
+			!g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ) return;
+		for ( int i=0; i<boneCount; ++i ) MatrixCopy( EntityToWorldTransform(), worldBones[i] );
+		SetupBones( worldBones, BONE_USED_BY_HITBOX );
 		for ( int b=0; b<boxCount; ++b )
 		{
 			Studio44::hitbox_t box; const char *name;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
-				box.bone<0 || static_cast<unsigned int>(box.bone)>=boneCount ) continue;
+				box.bone<0 || box.bone>=boneCount ) continue;
 			Vector position; QAngle angles; MatrixAngles( worldBones[box.bone], angles, position );
 			const unsigned int color=static_cast<unsigned int>(box.group)%ARRAYSIZE(hullcolor);
 			const Vector mins(box.mins[0],box.mins[1],box.mins[2]), maxs(box.maxs[0],box.maxs[1],box.maxs[2]);
@@ -2574,16 +2584,19 @@ int CBaseAnimating::GetHitboxesFrontside( int *boxList, int boxMax, const Vector
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		if ( !boxList || boxMax<=0 ) return 0;
-		const char *setName; int boxCount; unsigned int boneCount=0;
+		const char *setName; int boxCount;
+		const int boneCount = GetNumBones();
 		matrix3x4_t worldBones[MAXSTUDIOBONES];
-		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ||
-			!Studio44ServerWorldBones( this, worldBones, boneCount ) ) return 0;
+		if ( boneCount <= 0 || boneCount > MAXSTUDIOBONES ||
+			!g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, setName, boxCount ) ) return 0;
+		for ( int i=0; i<boneCount; ++i ) MatrixCopy( EntityToWorldTransform(), worldBones[i] );
+		SetupBones( worldBones, BONE_USED_BY_HITBOX );
 		int count=0;
 		for ( int b=0; b<boxCount && count<boxMax; ++b )
 		{
 			Studio44::hitbox_t box; const char *name;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
-				box.bone<0 || static_cast<unsigned int>(box.bone)>=boneCount ) continue;
+				box.bone<0 || box.bone>=boneCount ) continue;
 			const Vector center( (box.mins[0]+box.maxs[0])*0.5f, (box.mins[1]+box.maxs[1])*0.5f, (box.mins[2]+box.maxs[2])*0.5f );
 			Vector worldCenter; VectorTransform( center, worldBones[box.bone], worldCenter );
 			if ( DotProduct( worldCenter, normal )>=dist ) boxList[count++]=b;
