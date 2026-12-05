@@ -121,6 +121,9 @@ struct Mdl44CachedModel
     std::shared_ptr<const Mdl44::StudioModel> geometry;
     // Weak ownership lets device-loss and level shutdown release the GPU data.
     std::weak_ptr<Studio44MeshOwner> staticGpu;
+    // Animated mesh data belongs to this exact model-cache generation.
+    std::shared_ptr<Studio44MeshOwner> animatedGpu;
+    bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     Mdl44Virtual::Model virtualModel;
     Mdl44Flex::Data flex;
     bool flexValid;
@@ -152,6 +155,7 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     if(!model || !name || !*name || !bytes || !size) return;
     std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
     cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
+    cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
     cached->nativeModel.reset(new StudioModelBuffer);
     std::vector<std::string> stack;
     if(!cached->nativeModel->Assign(bytes,size) ||
@@ -1589,32 +1593,21 @@ static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
 void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); }
 
-// Shared GPU geometry per model, with poses evaluated per entity.
-struct Mdl44AnimatedEntry
-{
-    std::string name;
-    std::shared_ptr<const Mdl44::StudioModel> model;
-    std::shared_ptr<const StudioModelBuffer> source;
-    Studio44MeshOwner *gpu;
-    bool attempted, valid, logged, poseWarning;
-    Mdl44AnimatedEntry() : gpu(NULL), attempted(false), valid(false), logged(false), poseWarning(false) {}
-};
-static std::vector<Mdl44AnimatedEntry *> s_animatedEntities;
-static Mdl44AnimatedEntry *GetAnimatedEntity44(const char *name)
-{
-    for(size_t i=0;i<s_animatedEntities.size();++i)
-        if(Mdl44Sequence::EqualName(s_animatedEntities[i]->name,name)) return s_animatedEntities[i];
-    Mdl44AnimatedEntry *entry=new Mdl44AnimatedEntry; entry->name=name; s_animatedEntities.push_back(entry); return entry;
-}
+// GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()
 {
-    for(size_t i=0;i<s_animatedEntities.size();++i) { delete s_animatedEntities[i]->gpu; s_animatedEntities[i]->gpu=NULL; }
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+        it->second->animatedGpu.reset();
 }
 static void Mdl44AnimatedEntityShutdown()
 {
     Mdl44AnimatedEntityReleaseGpu();
-    for(size_t i=0;i<s_animatedEntities.size();++i) delete s_animatedEntities[i];
-    s_animatedEntities.clear();
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
+    {
+        Mdl44CachedModel *model=it->second.get();
+        model->animatedAttempted=false; model->animatedValid=false;
+        model->animatedLogged=false; model->animatedPoseWarning=false;
+    }
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose)
@@ -1647,33 +1640,22 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(!cached || cached->virtualModel.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if(skeleton.bones.empty()) return false;
-    Mdl44AnimatedEntry *entry=GetAnimatedEntity44(name);
-    // Model identities can be reloaded while this name-based geometry cache
-    // survives. Do not combine the new skeleton with an older mesh buffer.
-    if ( entry->source != cached->nativeModel )
+    if(!cached->animatedAttempted)
     {
-        if ( entry->source ) Con_DPrintf( "MDL 44 animated geometry reloaded: %s\n", name );
-        delete entry->gpu; entry->gpu=NULL;
-        entry->model.reset();
-        entry->source=cached->nativeModel;
-        entry->attempted=false; entry->valid=false; entry->logged=false; entry->poseWarning=false;
+        cached->animatedAttempted=true;
+        const std::shared_ptr<const Mdl44::StudioModel> geometry=AcquireModelGeometry44(cached->originalName,identity,false);
+        cached->animatedValid=geometry && geometry==cached->geometry;
+        if(!cached->animatedValid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
     }
-    if(!entry->attempted)
-    {
-        entry->attempted=true;
-        entry->model=AcquireModelGeometry44(name,identity,false);
-        entry->valid=entry->model.get()!=NULL;
-        if(!entry->valid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
-    }
-    if(!entry->valid) return false;
-    if(!entry->gpu)
+    if(!cached->animatedValid || !cached->geometry) return false;
+    if(!cached->animatedGpu)
     {
         IStudioRender *renderer = g_pStudioRender;
         if(!renderer || !materialSystemInterface) return false;
-        Studio44MeshOwner *gpu=new Studio44MeshOwner(renderer); size_t skipped=0;
-        if(!UploadStaticModel44(*entry->model,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
-        { delete gpu; if(!entry->poseWarning) { Warning("MDL 44 animated entity: cannot upload %s\n",name); entry->poseWarning=true; } return false; }
-        entry->gpu=gpu;
+        std::shared_ptr<Studio44MeshOwner> gpu(new Studio44MeshOwner(renderer)); size_t skipped=0;
+        if(!UploadStaticModel44(*cached->geometry,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
+        { if(!cached->animatedPoseWarning) { Warning("MDL 44 animated entity: cannot upload %s\n",name); cached->animatedPoseWarning=true; } return false; }
+        cached->animatedGpu=gpu;
     }
     bool animated=true;
     std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
@@ -1689,7 +1671,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
             std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
         }
         animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
-        if(!animated && !entry->poseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); entry->poseWarning=true; }
+        if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
         if(layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
             Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
         if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose) ||
@@ -1726,9 +1708,9 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         static double nextEyeLog=0; double now=Plat_FloatTime();
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
-    if(!entry->gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
+    if(!cached->animatedGpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
         cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,&eyeStates,&mouthState,body,name,pass,(cached->nativeModel->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0)) return false;
-    if(!entry->logged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");entry->logged=true; }
+    if(!cached->animatedLogged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");cached->animatedLogged=true; }
     return true;
 }
 
