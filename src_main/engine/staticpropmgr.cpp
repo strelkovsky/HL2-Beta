@@ -801,16 +801,16 @@ int CStaticProp::DrawModel( int flags )
 		VectorCopy( color.Base(), r_colormod );
 	}
 
-	modelrender->UseLightcache( &m_LightCacheHandle );
-
 #ifdef _DEBUG
-	studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( m_pModel );
-	Assert( pStudioHdr );
-	if( !( pStudioHdr->flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
+	StudioModelHeaderInfo headerInfo;
+	const bool hasHeader = modelloader->GetStudioHeaderInfo( m_pModel, headerInfo );
+	Assert( hasHeader );
+	if( !hasHeader || !( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		return 0;
 	}
 #endif
+	modelrender->UseLightcache( &m_LightCacheHandle );
 
 	flags |= STUDIO_STATIC_LIGHTING;
 #if 0

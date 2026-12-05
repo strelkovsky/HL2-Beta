@@ -1389,6 +1389,7 @@ void CModelRender::RenderModel( DrawModelState_t& state, model_t const *pModel,
 						( !( state.m_pStudioHdr->flags & STUDIOHDR_FLAGS_USES_BUMPMAPPING ) ) && 
 						r_staticlighting.GetBool() &&
 						( instance != MODEL_INSTANCE_INVALID ) &&
+						( m_ModelInstances[instance].m_ppColorMeshes != NULL ) &&
 						g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders();
 	
 	bool bVertexLit = ( pModel->flags & MODELFLAG_VERTEXLIT ) != 0;
@@ -1569,6 +1570,22 @@ int CModelRender::DrawModel(
 	// Why isn't this always set?!?
 	if (flags & STUDIO_RENDER)
 	{
+		// Native static props normally draw through their own mesh collection.
+		// If that path is unavailable, create the legacy fallback colors only
+		// when its renderer is actually used.
+		if ( (flags & STUDIO_STATIC_LIGHTING) && instance != MODEL_INSTANCE_INVALID &&
+			 !m_ModelInstances[instance].m_ppColorMeshes && m_LightingOriginOverride && m_LightCacheHandle &&
+			 g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
+		{
+			StudioModelData nativeData;
+			if ( modelloader->GetStudioModelData( pModel, nativeData ) &&
+				 (nativeData.header->flags & STUDIOHDR_FLAGS_STATIC_PROP) )
+			{
+				CreateStaticPropColorData( instance );
+				if ( m_ModelInstances[instance].m_ppColorMeshes )
+					UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), instance );
+			}
+		}
 		// Convert the instance to a decal handle.
 		StudioDecalHandle_t decalHandle = STUDIORENDER_DECAL_INVALID;
 		if (instance != MODEL_INSTANCE_INVALID)
@@ -1789,11 +1806,14 @@ void CModelRender::CreateStaticPropColorData( ModelInstanceHandle_t handle )
 
 	int i;
 	for( i = 0; i < totalNumMeshGroups; i++ )
+		m_ModelInstances[handle].m_ppColorMeshes[i] = NULL;
+	for( i = 0; i < totalNumMeshGroups; i++ )
 	{
 		m_ModelInstances[handle].m_ppColorMeshes[i] = materialSystemInterface->CreateStaticMesh( MATERIAL_VERTEX_FORMAT_COLOR, false );
 		Assert( m_ModelInstances[handle].m_ppColorMeshes[i] );
 		if( !m_ModelInstances[handle].m_ppColorMeshes[i] )
 		{
+			DestroyStaticPropColorData( handle );
 			return;
 		}
 	}
@@ -2156,6 +2176,7 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	Assert( hasHeader );
 	if( !hasHeader )
 	{
+		m_ModelInstances.Remove( handle );
 		return MODEL_INSTANCE_INVALID;
 	}
 	if( bStaticProp && !( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
@@ -2167,12 +2188,14 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 			bitchCount++;
 		}
 	}
-	if( bStaticProp )
+	StudioModelData nativeData;
+	if( bStaticProp && !modelloader->GetStudioModelData( pModel, nativeData ) )
 	{
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
 			CreateStaticPropColorData( handle );
-			UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
+			if ( m_ModelInstances[handle].m_ppColorMeshes )
+				UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
 		}
 	}
 
@@ -2187,13 +2210,20 @@ void CModelRender::RecomputeStaticLighting( IClientRenderable *pRenderable, Mode
 	Assert( hasHeader );
 	if( hasHeader && ( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
+		// Native meshes use their own lighting path. If fallback colors were
+		// never needed, don't build them merely to recompute lighting.
+		StudioModelData nativeData;
+		if ( !m_ModelInstances[handle].m_ppColorMeshes &&
+			 modelloader->GetStudioModelData( m_ModelInstances[handle].m_pModel, nativeData ) )
+			return;
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
 			// A model instance may not have had color meshes created yet.
 			if ( m_ModelInstances[handle].m_ppColorMeshes )
 				DestroyStaticPropColorData( handle );
 			CreateStaticPropColorData( handle );
-			UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
+			if ( m_ModelInstances[handle].m_ppColorMeshes )
+				UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
 		}
 	}
 }

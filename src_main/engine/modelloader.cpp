@@ -3197,13 +3197,15 @@ void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 	// Load the vtx file and build static meshes if they haven't already been built.
 	if ((!g_LostVideoMemory) && (!mod->studio.studiomeshLoaded))
 	{
+		// Recaching may itself load the meshes through Studio_LoadModel.
+		studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
+		if ( !pStudioHdr || mod->studio.studiomeshLoaded )
+			return;
 		mod->studio.studiomeshLoaded = true;
 		CUtlMemory<unsigned char> tmpVtxMem; // This goes away when we leave this scope.
 		bool retVal;
 
 		// Load the vtx file into a temp buffer that'll go away after we leave this scope.
-		Assert( Cache_Check( &mod->cache ) );
-		studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
 		retVal = Mod_LoadStudioModelVtxFileIntoTempBuffer( mod, tmpVtxMem );
 		if( !retVal )
 		{
