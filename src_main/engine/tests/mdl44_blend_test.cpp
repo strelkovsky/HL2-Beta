@@ -73,6 +73,21 @@ int main(int argc,char **argv)
  assert(Mdl44Pose::Accumulate(source,index,0.35f,1.0f,another));
  float poseDifference=0; for(size_t i=0;i<another.size();++i) for(int k=0;k<3;++k) poseDifference+=std::fabs(another[i].position[k]-composed[i].position[k]);
  assert(poseDifference>0.001f);
+ // Retail body pose keys descend. Select intervals as SE2007 does.
+ const Mdl44Sequence::Sequence *body=Mdl44Sequence::Find(sequences,"body_rot_z"); assert(body);
+ Mdl44Blend::Grid descending;
+ assert(Mdl44Blend::ParseGrid(bytes.data(),bytes.size(),static_cast<size_t>(body-&sequences.sequences[0]),descending));
+ assert(descending.axis[0].keys.size()==3 && descending.axis[0].keys[0]>descending.axis[0].keys[1] && descending.axis[0].keys[1]>descending.axis[0].keys[2]);
+ const int param=descending.axis[0].parameter; assert(param>=0);
+ std::vector<float> poseValues(descending.parameters.size(),0.0f);
+ const Mdl44Blend::PoseParameter &desc=descending.parameters[param];
+ for(int k=0;k<3;++k)
+ {
+  poseValues[param]=(descending.axis[0].keys[k]-desc.start)/(desc.end-desc.start);
+  Mdl44Blend::Weights result; assert(Mdl44Blend::Calculate(descending,poseValues.data(),poseValues.size(),result));
+  float selected=0; for(int j=0;j<4;++j) if(result.animation[j]==static_cast<unsigned>(k)) selected+=result.weight[j];
+  assert(selected>0.999f);
+ }
  // Exercise the two-dimensional case independently of the 9x1 retail walk grid.
  Mdl44Blend::Grid two; two.width=2; two.height=2;
  Mdl44Blend::PoseParameter px={"x",0.0f,1.0f,0.0f}, py={"y",0.0f,1.0f,0.0f};

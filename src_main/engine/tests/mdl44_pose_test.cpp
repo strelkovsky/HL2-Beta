@@ -21,6 +21,13 @@ int main(int argc,char **argv)
     assert(Mdl44Sequence::Parse(group.data(),group.size(),seqs) && Mdl44Animation::Parse(group.data(),group.size(),anims));
     std::vector<int> mapping; assert(Mdl44Sequence::MapBones(a,b,mapping));
     Mdl44Pose::Source src={group.data(),ani.data(),group.size(),ani.size(),&b,&anims,&seqs,&mapping};
+    // These retail gestures contain sequence IK locks. Supply the same root
+    // chains and group-to-root mapping used by the engine's pose path.
+    std::vector<Mdl44IK::Chain> masterChains,groupChains; std::vector<int> chainMap;
+    assert(Mdl44IK::Parse(master.data(),master.size(),masterChains));
+    assert(Mdl44IK::Parse(group.data(),group.size(),groupChains));
+    Mdl44IK::MapChains(masterChains,groupChains,mapping,chainMap);
+    src.masterSkeleton=&a; src.masterIKChains=&masterChains; src.masterIKChainMap=&chainMap;
     std::vector<Mdl44Animation::LocalPose> bind(a.bones.size());
     for(size_t i=0;i<bind.size();++i)
     { std::memcpy(bind[i].position,a.bones[i].position,sizeof(bind[i].position)); std::memcpy(bind[i].rotation,a.bones[i].quaternion,sizeof(bind[i].rotation)); }
@@ -33,7 +40,10 @@ int main(int argc,char **argv)
         const float distance=Distance(bind,result); if(distance<0.01f) { std::fprintf(stderr,"no gesture motion %s\n",names[i]); return 4; }
         std::vector<Mdl44Binding::Matrix> matrices; assert(Mdl44Binding::BuildSkinMatrices(a,result,matrices));
         std::vector<Mdl44Animation::LocalPose> zero=bind; assert(Mdl44Pose::Accumulate(src,index,0.35f,0.0f,zero));
-        assert(Distance(bind,zero)<0.0001f);
+        // A locked sequence still runs its IK solver at zero weight, as in
+        // SE2007; only sequences without locks must be exact no-ops here.
+        if (seq->ikLocks.empty()) assert(Distance(bind,zero)<0.0001f);
+        else { std::vector<Mdl44Binding::Matrix> zeroMatrices; assert(Mdl44Binding::BuildSkinMatrices(a,zero,zeroMatrices)); }
         std::vector<Mdl44Animation::LocalPose> bad=bind; assert(!Mdl44Pose::Accumulate(src,index,1.1f,1.0f,bad)); assert(Distance(bind,bad)==0);
         std::printf("%s: blended %u bones, pose delta %.4f\n",names[i],unsigned(matrices.size()),distance);
     }

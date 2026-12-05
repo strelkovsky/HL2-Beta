@@ -1064,7 +1064,7 @@ int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *su
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose);
-static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose)
+static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose, bool *baseApplied = NULL)
 {
     if (!cached || cached->virtualModel.Groups().empty() || layerCount>8 || (layerCount && !layers)) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
@@ -1074,7 +1074,8 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
         std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
     }
-    Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
+    const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
+    if (baseApplied) *baseApplied=animated;
     if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     return Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose);
@@ -1257,7 +1258,7 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
 }
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
-                                    int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
+                                    float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
                                     const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
@@ -1316,7 +1317,7 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
         info.pass==STUDIO_MODEL_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE :
         info.pass==STUDIO_MODEL_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
     return Mdl44AnimatedEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
-        info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
+        info.time,info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
         info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
         pass,info.worldBones,info.boneCount,info.proxyData) ||
         (!info.worldBones && Mdl44RigidEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
@@ -1371,7 +1372,7 @@ static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingO
     Vector restored; VectorITransform(light.m_Position,offset,restored); light.m_Position=restored;
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
-                                    int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
+                                    float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
                                     const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
@@ -1407,17 +1408,12 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     }
     else
     {
-        std::vector<Mdl44Animation::LocalPose> pose(skeleton.bones.size());
-        for(size_t i=0;i<pose.size();++i) {
-            std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
-            std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
-        }
-        animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
-        if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
-        if(layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
-            Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
-        if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose) ||
+        std::vector<Mdl44Animation::LocalPose> pose;
+        const unsigned int validLayers=layers && layerCount<=8 ? layerCount : 0;
+        if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,validLayers,
+                controllers,controllerCount,pose,&animated) ||
             !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones)) return false;
+        if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
     }
     if (matrices.empty()) return false;
     if(pass!=MDL44_DRAW_SHADOW && g_pStudioRender && materialSystemInterface)

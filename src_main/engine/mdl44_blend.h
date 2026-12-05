@@ -70,8 +70,9 @@ namespace Mdl44Blend
                 if (static_cast<size_t>(dim)>(length-start)/4) return false;
                 for (int k=0;k<dim;++k)
                 {
-                    float key; if (!ReadFloat(data,length,start+static_cast<size_t>(k)*4,key) ||
-                        (k>0 && key<=a.keys.back())) return false;
+                    float key; if (!ReadFloat(data,length,start+static_cast<size_t>(k)*4,key)) return false;
+                    if (k>0 && (key==a.keys.back() ||
+                        (k>1 && ((key>a.keys.back())!=(a.keys[1]>a.keys[0]))))) return false;
                     a.keys.push_back(key);
                 }
             }
@@ -99,8 +100,13 @@ namespace Mdl44Blend
         else
         {
             value=value*(p.end-p.start)+p.start;
-            while (index<count-2 && value>a.keys[index+1]) ++index;
-            fraction=(value-a.keys[index])/(a.keys[index+1]-a.keys[index]);
+            // SE2007 selects by the segment fraction; keys can descend.
+            do
+            {
+                fraction=(value-a.keys[index])/(a.keys[index+1]-a.keys[index]);
+                if (index>=count-2 || fraction<=1.0f) break;
+                ++index;
+            } while (true);
             if (fraction<0) fraction=0; if (fraction>1) fraction=1;
         }
         return std::isfinite(fraction);
