@@ -11,6 +11,7 @@
 #endif
 
 struct model_t;
+struct studiohdr_t;
 class IMaterial;
 
 
@@ -185,6 +186,7 @@ int Mod_GetMaterialCount( model_t* mod );
 // returns the first n materials.
 void Mod_GetModelMaterials( model_t* mod, int count, IMaterial** ppMaterial );
 
-bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned char>& tmpVtxMem );
+// Loads VTX for the explicit legacy render header, not the native MDL 44 view.
+bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *legacyHeader, CUtlMemory<unsigned char>& tmpVtxMem );
 
 #endif // MOD_LOADER_H

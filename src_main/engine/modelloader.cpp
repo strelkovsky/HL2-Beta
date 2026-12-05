@@ -33,6 +33,7 @@
 #include "vtx7_converter.h"
 #include "mdl44_mapcache.h"
 #include "mdl44_modelcache.h"
+#include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
 
@@ -3059,8 +3060,9 @@ void CModelLoader::Sprite_UnloadModel( model_t *mod )
 // Loads vertex data into a temp buffer.
 //-----------------------------------------------------------------------------
 
-bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned char>& tmpVtxMem )
+bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *legacyHeader, CUtlMemory<unsigned char>& tmpVtxMem )
 {
+	if ( !mod || !legacyHeader ) return false;
 	char tempFileName[128];
 	FileHandle_t fileHandle;
 	int fileLength;
@@ -3069,12 +3071,15 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned
 	int nPrefix = 7;
 	strcpy( tempFileName, "models/" );
 
-	studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
 	// The temporary v37 fallback has a distinct filename from the retail v44
 	// error model, although its embedded studio header still says error.mdl.
-	const char *vtxModelName = ( Mdl44ModelCacheHas( mod ) || !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ) ? "error_legacy.mdl" : pStudioHdr->name;
+	const char *vtxModelName = ( Mdl44ModelCacheHas( mod ) || !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ) ? "error_legacy.mdl" : legacyHeader->name;
 	COM_StripExtension( vtxModelName, &tempFileName[nPrefix], sizeof( tempFileName ) - nPrefix );
 	int namelen = strlen( tempFileName );
+
+	// Leave room for the longest extension and its terminator.
+	if ( namelen < nPrefix || namelen + (int)sizeof(".dx7_2bone.vtx") > (int)sizeof(tempFileName) )
+		return false;
 
 	// FIXME:
 	// Check for the particular board's version...
@@ -3112,6 +3117,11 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned
 	}
 
 	fileLength = g_pFileSystem->Size( fileHandle );
+	if ( fileLength < (int)sizeof(OptimizedModel::FileHeader_t) )
+	{
+		g_pFileSystem->Close( fileHandle );
+		return false;
+	}
 	tmpVtxMem.EnsureCapacity( fileLength );
 
 	readOK = ( fileLength == g_pFileSystem->Read( tmpVtxMem.Base(), fileLength, fileHandle ) );
@@ -3123,9 +3133,9 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, CUtlMemory<unsigned
 	// Convert the optimized mesh in memory; never modify the original file.
 	if ( fileLength >= 4 && Vtx7Converter::Read32( tmpVtxMem.Base(), 0 ) == 7 )
 	{
-		if ( fileLength < 20 || Vtx7Converter::Read32( tmpVtxMem.Base(), 16 ) != static_cast<uint32_t>( pStudioHdr->checksum ) )
+		if ( fileLength < 20 || Vtx7Converter::Read32( tmpVtxMem.Base(), 16 ) != static_cast<uint32_t>( legacyHeader->checksum ) )
 		{
-			Warning( "VTX checksum does not match model %s\n", pStudioHdr->name );
+			Warning( "VTX checksum does not match model %s\n", legacyHeader->name );
 			return false;
 		}
 		std::vector<unsigned char> converted;
@@ -3206,7 +3216,7 @@ void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 		bool retVal;
 
 		// Load the vtx file into a temp buffer that'll go away after we leave this scope.
-		retVal = Mod_LoadStudioModelVtxFileIntoTempBuffer( mod, tmpVtxMem );
+		retVal = Mod_LoadStudioModelVtxFileIntoTempBuffer( mod, pStudioHdr, tmpVtxMem );
 		if( !retVal )
 		{
 			if ( cls.state != ca_dedicated )

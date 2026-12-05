@@ -2022,6 +2022,7 @@ void CModelRender::UpdateStaticPropColorData( IHandleEntity *pProp, ModelInstanc
 	studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( inst.m_pModel );
 	studiohwdata_t *pStudioHWData = &inst.m_pModel->studio.hardwareData;
 	Assert( pStudioHdr && pStudioHWData );
+	if ( !pStudioHdr || !pStudioHWData ) return;
 
 #ifdef _DEBUG
 	// Used below to make sure everything's ok
@@ -2034,11 +2035,12 @@ void CModelRender::UpdateStaticPropColorData( IHandleEntity *pProp, ModelInstanc
 	CUtlMemory<Vector4D> tmpColorMem; 
 
 	// Load the vtx file into a temp buffer that'll go away after we leave this scope.
-#ifdef _DEBUG
-	bool retVal = 
-#endif		
-		Mod_LoadStudioModelVtxFileIntoTempBuffer( inst.m_pModel, tmpVtxMem );
-	Assert( retVal );
+	const bool retVal = Mod_LoadStudioModelVtxFileIntoTempBuffer( inst.m_pModel, pStudioHdr, tmpVtxMem );
+	if ( !retVal )
+	{
+		Warning( "Unable to load VTX for static prop lighting: %s\n", inst.m_pModel->name );
+		return;
+	}
 	OptimizedModel::FileHeader_t *pVtxHdr = ( OptimizedModel::FileHeader_t * )tmpVtxMem.Base();
 
 	// Sets the model transform state in g_pStudioRender
