@@ -2328,6 +2328,6 @@ void CModelRender::RemoveAllDecals( ModelInstanceHandle_t handle )
 	if (!IsModelInstanceValid(handle))
 		return;
 
-	g_pStudioRender->RemoveAllDecals( inst.m_DecalHandle, modelinfo->GetStudiomodel(inst.m_pModel) );
+	g_pStudioRender->DestroyDecalList( inst.m_DecalHandle );
 	inst.m_DecalHandle = STUDIORENDER_DECAL_INVALID;
 }
