@@ -571,7 +571,7 @@ void CBaseFlex::AddSceneExpressions( void )
 							// Use the original model identity, not its temporary legacy placeholder.
 							studiohdr_t *legacy = NULL;
 							const bool native = ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy );
-							const char *modelName = native ? g_pServerMdl44ModelInfo->OriginalName( GetModel() ) :
+							const char *modelName = native ? modelinfo->GetModelName( GetModel() ) :
 								( legacy ? legacy->name : NULL );
 							if ( modelName && *modelName && scene_allowoverrides.GetBool() )
 							{

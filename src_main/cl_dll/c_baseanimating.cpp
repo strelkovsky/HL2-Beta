@@ -55,7 +55,7 @@ static const char *Mdl44FallbackOriginalName( C_BaseAnimating *entity )
 {
 	if ( !entity || !entity->GetModel() ) return NULL;
 	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( entity->GetModel() ) )
-		return g_pClientMdl44ModelInfo->OriginalName( entity->GetModel() );
+		return modelinfo->GetModelName( entity->GetModel() );
 	if ( !networkstringtable ) return NULL;
 	const char *loaded = modelinfo->GetModelName( entity->GetModel() );
 	if ( !loaded || Q_stricmp( loaded, "models/error_legacy.mdl" ) ) return NULL;

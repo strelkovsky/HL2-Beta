@@ -76,7 +76,7 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 					if ( surfaceData < 0 )
 						surfaceData = pSurfaceDatabase->GetSurfaceIndex( "default" );
 
-					solid.params.pName = params.pNativeModelInfo ? params.pNativeModelInfo->OriginalName( params.pNativeModel ) : params.pStudioHdr->name;
+					solid.params.pName = params.pNativeModelInfo ? modelinfo->GetModelName( params.pNativeModel ) : params.pStudioHdr->name;
 					ragdoll.list[ragdoll.listCount].pObject = pPhysEnv->CreatePolyObject( params.pCollide->solids[solid.index], surfaceData, vec3_origin, vec3_angle, &solid.params );
 					if ( !ragdoll.list[ragdoll.listCount].pObject ) { valid = false; break; }
 					ragdoll.list[ragdoll.listCount].pObject->SetPositionMatrix( params.pCurrentBones[boneIndex], true );
