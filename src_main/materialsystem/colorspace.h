@@ -89,13 +89,6 @@ namespace ColorSpace
 		unsigned char *ret, unsigned char *retBump1,
 		unsigned char *retBump2, unsigned char *retBump3 )
 	{
-#if 0
-		LinearToLightmap( ret, linearColor );
-		LinearToLightmap( retBump1, linearBumpColor1 );
-		LinearToLightmap( retBump2, linearBumpColor2 );
-		LinearToLightmap( retBump3, linearBumpColor3 );
-#else	
-
 		const Vector &linearBump1 = *( ( const Vector * )linearBumpColor1 );
 		const Vector &linearBump2 = *( ( const Vector * )linearBumpColor2 );
 		const Vector &linearBump3 = *( ( const Vector * )linearBumpColor3 );
@@ -116,7 +109,6 @@ namespace ColorSpace
 		{
 			// fast path when we know that we don't have to worry about divide by zero.
 			VectorDivide( gammaGoal, bumpSum, correctionScale );
-//			correctionScale = gammaGoal / bumpSum;
 		}
 		else
 		{
@@ -158,10 +150,7 @@ namespace ColorSpace
 		retBump3[0] = RoundFloatToByte( correctedBumpColor3[0] * 255.0f );
 		retBump3[1] = RoundFloatToByte( correctedBumpColor3[1] * 255.0f );
 		retBump3[2] = RoundFloatToByte( correctedBumpColor3[2] * 255.0f );
-#endif
 	}
-	
-
 };
 
 #endif // COLORSPACE_H

@@ -981,13 +981,6 @@ void C_BaseTFPlayer::ItemPostFrame( void )
 	}
 
 	BaseClass::ItemPostFrame();
-
-#if 0
-	if ( GetPlayerClass()  )
-	{
-		GetPlayerClass()->ItemPostFrame();	// Let the player class handle it.
-	}
-#endif
 }
 
 //-----------------------------------------------------------------------------

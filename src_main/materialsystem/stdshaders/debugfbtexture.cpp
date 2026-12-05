@@ -18,26 +18,6 @@ BEGIN_SHADER( DebugFBTexture,
 	
 	SHADER_DRAW
 	{
-#if 0
-		// vertex shader version - doesn't work on nvidia since they don't
-		// do power of two textures properly.
-		SHADOW_STATE
-		{
-			pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE0, true );
-			int fmt = VERTEX_POSITION;
-			pShaderShadow->VertexShaderVertexFormat( fmt, 1, 0, 0, 0 );
-		}
-
-		DYNAMIC_STATE
-		{
-			pShaderAPI->BindFBTexture( SHADER_TEXTURE_STAGE0 );
-			SetVertexShader( "DebugFBTexture" );
-			SetPixelShader( "DebugFBTexture" );
-			float c95[4] = { 1.0f, 1.0f, 0.0f, 0.0f };
-			g_pShaderAPI->SetVertexShaderConstant( 95, c95, 1 );
-		}
-		Draw();
-#else
 		SHADOW_STATE
 		{
 			pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE0, true );
@@ -49,6 +29,5 @@ BEGIN_SHADER( DebugFBTexture,
 			pShaderAPI->BindFBTexture( SHADER_TEXTURE_STAGE0 );
 		}
 		Draw();
-#endif
 	}
 END_SHADER

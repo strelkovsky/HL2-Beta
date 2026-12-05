@@ -1809,131 +1809,9 @@ ControlPanel::handleEvent (mxEvent *event)
 	return 1;
 }
 
-
-
-void
-ControlPanel::dumpModelInfo ()
+void ControlPanel::dumpModelInfo ()
 {
-#if 0
-	studiohdr_t *hdr = g_pStudioModel->getStudioHeader ();
-	if (hdr)
-	{
-		DeleteFile ("midump.txt");
-		FILE *file = fopen ("midump.txt", "wt");
-		if (file)
-		{
-			byte *phdr = (byte *) hdr;
-			int i;
-
-			fprintf (file, "id: %c%c%c%c\n", phdr[0], phdr[1], phdr[2], phdr[3]);
-			fprintf (file, "version: %d\n", hdr->version);
-			fprintf (file, "name: \"%s\"\n", hdr->name);
-			fprintf (file, "length: %d\n\n", hdr->length);
-
-			fprintf (file, "eyeposition: %f %f %f\n", hdr->eyeposition[0], hdr->eyeposition[1], hdr->eyeposition[2]);
-			fprintf (file, "min: %f %f %f\n", hdr->min[0], hdr->min[1], hdr->min[2]);
-			fprintf (file, "max: %f %f %f\n", hdr->max[0], hdr->max[1], hdr->max[2]);
-			fprintf (file, "bbmin: %f %f %f\n", hdr->bbmin[0], hdr->bbmin[1], hdr->bbmin[2]);
-			fprintf (file, "bbmax: %f %f %f\n", hdr->bbmax[0], hdr->bbmax[1], hdr->bbmax[2]);
-			
-			fprintf (file, "flags: %d\n\n", hdr->flags);
-
-			fprintf (file, "numbones: %d\n", hdr->numbones);
-			for (i = 0; i < hdr->numbones; i++)
-			{
-				mstudiobone_t *pbones = (mstudiobone_t *) (phdr + hdr->boneindex);
-				fprintf (file, "\nbone %d.name: \"%s\"\n", i + 1, pbones[i].name);
-				fprintf (file, "bone %d.parent: %d\n", i + 1, pbones[i].parent);
-				fprintf (file, "bone %d.flags: %d\n", i + 1, pbones[i].flags);
-				fprintf (file, "bone %d.bonecontroller: %d %d %d %d %d %d\n", i + 1, pbones[i].bonecontroller[0], pbones[i].bonecontroller[1], pbones[i].bonecontroller[2], pbones[i].bonecontroller[3], pbones[i].bonecontroller[4], pbones[i].bonecontroller[5]);
-				fprintf (file, "bone %d.value: %f %f %f %f %f %f\n", i + 1, pbones[i].value[0], pbones[i].value[1], pbones[i].value[2], pbones[i].value[3], pbones[i].value[4], pbones[i].value[5]);
-				fprintf (file, "bone %d.scale: %f %f %f %f %f %f\n", i + 1, pbones[i].scale[0], pbones[i].scale[1], pbones[i].scale[2], pbones[i].scale[3], pbones[i].scale[4], pbones[i].scale[5]);
-			}
-
-			fprintf (file, "\nnumbonecontrollers: %d\n", hdr->numbonecontrollers);
-			for (i = 0; i < hdr->numbonecontrollers; i++)
-			{
-				mstudiobonecontroller_t *pbonecontrollers = (mstudiobonecontroller_t *) (phdr + hdr->bonecontrollerindex);
-				fprintf (file, "\nbonecontroller %d.bone: %d\n", i + 1, pbonecontrollers[i].bone);
-				fprintf (file, "bonecontroller %d.type: %d\n", i + 1, pbonecontrollers[i].type);
-				fprintf (file, "bonecontroller %d.start: %f\n", i + 1, pbonecontrollers[i].start);
-				fprintf (file, "bonecontroller %d.end: %f\n", i + 1, pbonecontrollers[i].end);
-				fprintf (file, "bonecontroller %d.rest: %d\n", i + 1, pbonecontrollers[i].rest);
-				fprintf (file, "bonecontroller %d.index: %d\n", i + 1, pbonecontrollers[i].index);
-			}
-
-			fprintf (file, "\nnumhitboxes: %d\n", hdr->numhitboxes);
-			for (i = 0; i < hdr->numhitboxes; i++)
-			{
-				mstudiobbox_t *pbboxes = (mstudiobbox_t *) (phdr + hdr->hitboxindex);
-				fprintf (file, "\nhitbox %d.bone: %d\n", i + 1, pbboxes[i].bone);
-				fprintf (file, "hitbox %d.group: %d\n", i + 1, pbboxes[i].group);
-				fprintf (file, "hitbox %d.bbmin: %f %f %f\n", i + 1, pbboxes[i].bbmin[0], pbboxes[i].bbmin[1], pbboxes[i].bbmin[2]);
-				fprintf (file, "hitbox %d.bbmax: %f %f %f\n", i + 1, pbboxes[i].bbmax[0], pbboxes[i].bbmax[1], pbboxes[i].bbmax[2]);
-			}
-
-			fprintf (file, "\nnumseq: %d\n", hdr->numseq);
-			for (i = 0; i < hdr->numseq; i++)
-			{
-				mstudioseqdesc_t *pseqdescs = (mstudioseqdesc_t *) (phdr + hdr->seqindex);
-				fprintf (file, "\nseqdesc %d.label: \"%s\"\n", i + 1, pseqdescs[i].label);
-				fprintf (file, "seqdesc %d.fps: %f\n", i + 1, pseqdescs[i].fps);
-				fprintf (file, "seqdesc %d.flags: %d\n", i + 1, pseqdescs[i].flags);
-				fprintf (file, "<...>\n");
-			}
-/*
-			fprintf (file, "\nnumseqgroups: %d\n", hdr->numseqgroups);
-			for (i = 0; i < hdr->numseqgroups; i++)
-			{
-				mstudioseqgroup_t *pseqgroups = (mstudioseqgroup_t *) (phdr + hdr->seqgroupindex);
-				fprintf (file, "\nseqgroup %d.label: \"%s\"\n", i + 1, pseqgroups[i].label);
-				fprintf (file, "\nseqgroup %d.namel: \"%s\"\n", i + 1, pseqgroups[i].name);
-				fprintf (file, "\nseqgroup %d.data: %d\n", i + 1, pseqgroups[i].data);
-			}
-*/
-			hdr = g_pStudioModel->getTextureHeader ();
-			fprintf (file, "\nnumtextures: %d\n", hdr->numtextures);
-			fprintf (file, "textureindex: %d\n", hdr->textureindex);
-			fprintf (file, "texturedataindex: %d\n", hdr->texturedataindex);
-			for (i = 0; i < hdr->numtextures; i++)
-			{
-				mstudiotexture_t *ptextures = (mstudiotexture_t *) ((byte *) hdr + hdr->textureindex);
-				fprintf (file, "\ntexture %d.name: \"%s\"\n", i + 1, ptextures[i].name);
-				fprintf (file, "texture %d.flags: %d\n", i + 1, ptextures[i].flags);
-				fprintf (file, "texture %d.width: %d\n", i + 1, ptextures[i].width);
-				fprintf (file, "texture %d.height: %d\n", i + 1, ptextures[i].height);
-				fprintf (file, "texture %d.index: %d\n", i + 1, ptextures[i].index);
-			}
-
-			hdr = g_pStudioModel->getStudioHeader ();
-			fprintf (file, "\nnumskinref: %d\n", hdr->numskinref);
-			fprintf (file, "numskinfamilies: %d\n", hdr->numskinfamilies);
-
-			fprintf (file, "\nnumbodyparts: %d\n", hdr->numbodyparts);
-			for (i = 0; i < hdr->numbodyparts; i++)
-			{
-				mstudiobodyparts_t *pbodyparts = (mstudiobodyparts_t *) ((byte *) hdr + hdr->bodypartindex);
-				fprintf (file, "\nbodypart %d.name: \"%s\"\n", i + 1, pbodyparts[i].name);
-				fprintf (file, "bodypart %d.nummodels: %d\n", i + 1, pbodyparts[i].nummodels);
-				fprintf (file, "bodypart %d.base: %d\n", i + 1, pbodyparts[i].base);
-				fprintf (file, "bodypart %d.modelindex: %d\n", i + 1, pbodyparts[i].modelindex);
-			}
-
-			fprintf (file, "\nnumattachments: %d\n", hdr->numattachments);
-			for (i = 0; i < hdr->numattachments; i++)
-			{
-				mstudioattachment_t *pattachments = (mstudioattachment_t *) ((byte *) hdr + hdr->attachmentindex);
-				fprintf (file, "attachment %d.name: \"%s\"\n", i + 1, pattachments[i].name);
-			}
-
-			fclose (file);
-
-			ShellExecute ((HWND) getHandle (), "open", "midump.txt", 0, 0, SW_SHOW);
-		}
-	}
-#endif
 }
-
 
 LoadModelResult_t ControlPanel::loadModel(const char *filename)
 {
@@ -2533,29 +2411,11 @@ ControlPanel::setModelInfo ()
 	lModelInfo2->setLabel (str);
 }
 
-
-void
-ControlPanel::initTextures ()
+void ControlPanel::initTextures ()
 {
-#if 0
-	studiohdr_t *hdr = g_pStudioModel->getTextureHeader ();
-	if (hdr)
-	{
-		cTextures->removeAll ();
-		mstudiotexture_t *ptextures = hdr->pTexture(0);
-		for (int i = 0; i < hdr->numtextures; i++)
-			cTextures->add ( hdr->pTexturename(i) );
-		cTextures->select (0);
-		g_viewerSettings.texture = 0;
-		if (hdr->numtextures > 0)
-			cbChrome->setChecked ((ptextures[0].flags & STUDIO_NF_CHROME) == STUDIO_NF_CHROME);
-	}
-#endif
 }
 
-
-void
-ControlPanel::centerView ()
+void ControlPanel::centerView ()
 {
 	Vector min, max;
 	g_pStudioModel->ExtractBbox(min, max);
@@ -2608,8 +2468,7 @@ void ControlPanel::setFOV( float fov )
 	leFOV->setLabel( buf );
 }
 
-void
-ControlPanel::initFlexes ()
+void ControlPanel::initFlexes ()
 {
 	studiohdr_t *hdr = g_pStudioModel->getStudioHeader ();
 	if (hdr)

@@ -377,10 +377,6 @@ void CClient_Precipitation::EmitParticles( float fTimeDelta )
 	int cParticles = (int)fParticles;
 	m_Remainder = fParticles - cParticles;
 
-#if 0
-	Msg("Interval: %f (%d) \n", fTimeDelta, cParticles );
-#endif
-
 	// calculate the max amount of time it will take this flake to fall.
 	// This works if we assume the wind doesn't have a z component
 	VectorCopy( s_WindVector, vel );

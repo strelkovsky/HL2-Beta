@@ -250,24 +250,4 @@ bool ComputeSeparatingPlane( const Vector& org1, QAngle const& angles1, const Ve
 	const Vector& org2, QAngle const& angles2, const Vector& min2, const Vector& max2, 
 	float tolerance, cplane_t* pPlane );
 
-
-
-#if 0
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-bool SeparatingAxisAABoxSweptTriangle( const Vector &boxStart, const Vector &boxEnd,
-								       const Vector &boxExtents, const Vector &v1,
-								       const Vector &v2, const Vector &v3,
-								       const Vector &triNormal, float triDist,
-								       bool bStartOutside );
-
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-float IntersectAABoxSweptTriangle( const Vector &boxStart, const Vector &boxEnd,
-								   const Vector &boxExtents, const Vector &v1,
-								   const Vector &v2, const Vector &v3,
-								   const Vector &triNormal, float triDist,
-								   bool bStartOutside );
-#endif
-
 #endif // COLLISIONUTILS_H

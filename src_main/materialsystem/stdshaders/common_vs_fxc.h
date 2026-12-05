@@ -286,31 +286,14 @@ void SkinPositionNormalAndTangentSpace(
 // FIXME: Try to get this to generate a lit instruction
 float3 GammaToLinear( const float3 gamma )
 {
-#if 0
-	return 0.962491f * gamma * gamma;
-#else
 	return pow( gamma, 1.0f / cOOGamma );
-#endif
 }
 
 // FIXME: change this to half3 when ATI fixes their driver bug.
 // FIXME: Try to get this to generate a lit instruction
 float3 LinearToGamma( const float3 linear )
 {
-#if 0
-	// This is a good approx.
-	static const float a = 2.314217438285954f;
-	static const float b = -4.377606146152142f;
-	static const float c = 3.116082349104176f;
-
-	float3 gamma, tmp;
-	tmp = a * linear + b;
-	tmp = tmp * linear + c;
-	gamma = tmp * linear;
-	return gamma;
-#else
 	return pow( linear, cOOGamma );
-#endif
 }
 
 float3 AmbientLight( const float3 worldNormal )

@@ -1357,53 +1357,6 @@ void CTempEnts::MuzzleFlash( const Vector& pos1, const QAngle& angles, int type,
 		break;
 	
 	default:
-// Old code
-#if 0
-		{
-			C_LocalTempEntity	*pTemp;
-			int index;
-			float scale;
-			int			frameCount;
-
-			index = type % 10;
-			scale = (type / 10) * 0.1;
-			if (scale == 0)
-				scale = 0.5;
-
-			frameCount = modelinfo->GetModelFrameCount( m_pSpriteMuzzleFlash[index] );
-
-			// DevMsg( 1,"%d %f\n", index, scale );
-			pTemp = TempEntAlloc( pos1, ( model_t * )m_pSpriteMuzzleFlash[index] );
-			if (!pTemp)
-				return;
-			pTemp->m_nRenderMode = kRenderTransAdd;
-			pTemp->m_clrRender.a = 255;
-			pTemp->m_nRenderFX = 0;
-			pTemp->m_clrRender.r = 255;
-			pTemp->m_clrRender.g = 255;
-			pTemp->m_clrRender.b = 255;
-			VectorCopy( pos1, pTemp->origin );
-			pTemp->die = gpGlobals->curtime + 0.01;
-			pTemp->m_flFrame = random->RandomInt(0, frameCount-1);
-			pTemp->m_flFrameMax = frameCount - 1;
-			VectorCopy( vec3_origin, pTemp->angles );
-
-
-			if (index == 0)
-			{
-				// Rifle flash
-				pTemp->scale = scale * random->RandomFloat( 0.5, 0.6 );
-				pTemp->angles[2] = 90 * random->RandomInt(0, 3);
-			}
-			else
-			{
-				pTemp->scale = scale;
-				pTemp->angles[2] = random->RandomInt(0,359);
-			}
-		
-			view->AddVisibleEntity( pTemp );
-		}
-#endif
 		break;
 	}
 }
@@ -2188,41 +2141,6 @@ void CTempEnts::MuzzleFlash_Shotgun_Player( const Vector& origin, const QAngle& 
 	pTemp->SetLocalAnglesDim( Z_INDEX, random->RandomInt( 0, 360 ) );
 
 	view->AddVisibleEntity( pTemp );
-
-#if 0
-
-	pTemp = TempEntAlloc( origin, (model_t *) m_pSpriteMuzzleFlash[0] );
-	
-	if ( pTemp == NULL )
-		return;
-
-	//Setup our colors and type
-	pTemp->m_nRenderMode	= kRenderTransAlpha;
-	pTemp->m_clrRender.r	= 255;
-	pTemp->m_clrRender.g	= 255;
-	pTemp->m_clrRender.b	= 255;
-	pTemp->tempent_renderamt= random->RandomInt( 128, 164 );
-	pTemp->m_clrRender.a	= pTemp->tempent_renderamt;
-	pTemp->m_nRenderFX		= kRenderFxNone;
-	pTemp->flags			= FTENT_ROTATE | FTENT_SMOKEGROWANDFADE;
-	pTemp->fadeSpeed		= 1.0f;
-	pTemp->die				= gpGlobals->curtime + 0.1f;
-	pTemp->tempent_angles[2]= random->RandomFloat( 0, 360 );
-
-	//Setup other information
-	pTemp->m_flFrame		= 0;
-	pTemp->m_flFrameMax		= 0;
-	
-	VectorCopy( origin, pTemp->origin );
-	VectorCopy( vec3_origin, pTemp->angles );
-
-	//Scale and rotate
-	pTemp->scale = random->RandomFloat( 0.05f, 0.08f );
-	pTemp->angles[2] = random->RandomInt( 0, 360 );
-
-	view->AddVisibleEntity( pTemp );
-
-#endif
 }
 
 //==================================================

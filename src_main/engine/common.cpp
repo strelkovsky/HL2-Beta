@@ -1206,19 +1206,6 @@ int COM_FileSize (const char *filename)
 #if 1
 	return g_pFileSystem->Size(filename);
 #endif
-
-#if 0
-	FileHandle_t fp = NULL;
-	int iSize;
-
-	iSize = COM_FindFile ( filename, &fp );
-	if (fp)
-	{
-		g_pFileSystem->Close( fp );
-	}
-
-	return iSize;
-#endif
 }
 
 //-----------------------------------------------------------------------------

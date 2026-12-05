@@ -208,19 +208,6 @@ void C_TEExplosion::PostDataUpdate( DataUpdateType_t updateType )
 #else
 
 	//Explosion overlay
-#if 0
-	if ( CExplosionWarpOverlay *pOverlay = new CExplosionWarpOverlay )
-	{
-		pOverlay->m_flLifetime	= 0;
-		pOverlay->m_vPos		= m_vecOrigin;
-		pOverlay->m_nSprites	= 1;
-		pOverlay->m_flTotalLifetime = 0.2f;  // seconds, baby!
-		pOverlay->Activate();
-		bool found;
-		pOverlay->m_pWarpMaterial = materials->FindMaterial( "effects/explosionwarp", &found, true );
-	}
-#else
-
 	if ( !( m_nFlags & TE_EXPLFLAG_NOFIREBALL ) )
 	{
 		if ( CExplosionOverlay *pOverlay = new CExplosionOverlay )
@@ -237,7 +224,6 @@ void C_TEExplosion::PostDataUpdate( DataUpdateType_t updateType )
 			pOverlay->Activate();
 		}
 	}
-#endif
 
 	BaseExplosionEffect().Create( m_vecOrigin, m_nMagnitude, m_fScale, m_nFlags );
 

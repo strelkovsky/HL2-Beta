@@ -10,9 +10,6 @@
 #include "hud.h"		
 #include <vgui_controls/Controls.h>
 #include <Color.h>
-#if 0
-#include "engine/IVDebugOverlay.h"
-#endif
 
 int ScreenTransform( const Vector& point, Vector& screen );
 

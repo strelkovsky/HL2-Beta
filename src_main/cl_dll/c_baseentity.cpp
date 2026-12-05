@@ -3875,16 +3875,6 @@ void C_BaseEntity::SetPredictionEligible( bool canpredict )
 float C_BaseEntity::GetAttackDamageScale( void )
 {
 	float flScale = 1;
-// Not hooked up to prediction yet
-#if 0
-	FOR_EACH_LL( m_DamageModifiers, i )
-	{
-		if ( !m_DamageModifiers[i]->IsDamageDoneToMe() )
-		{
-			flScale *= m_DamageModifiers[i]->GetModifier();
-		}
-	}
-#endif
 	return flScale;
 }
 
@@ -3907,14 +3897,6 @@ void C_BaseEntity::SetDormantPredictable( bool dormant )
 
 	m_bDormantPredictable = true;
 	m_nIncomingPacketEntityBecameDormant = prediction->GetIncomingPacketNumber();
-
-// Do we need to do the following kinds of things?
-#if 0
-	// Remove from collisions
-	SetSolid( SOLID_NOT );
-	// Don't render
-	m_fEffects |= EF_NODRAW;
-#endif
 }
 
 //-----------------------------------------------------------------------------

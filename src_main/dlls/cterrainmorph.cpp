@@ -173,11 +173,6 @@ void CTerrainMorph::MorphThink( void )
 			TerrainMod_Add( type, params );
 			m_iIterations += params.m_flStrength;
 		}
-#if 0
-		NDebugOverlay::Line( m_Params.m_vecLocation, m_Params.m_vecLocation + Vector( 200, 200, 0 ), 0,255,0, true, 3 );
-		NDebugOverlay::Line( m_Params.m_vecLocation + Vector( m_Params.m_flRadius, 0, 0 ), m_Params.m_vecLocation + Vector( m_Params.m_flRadius, 0 , 200 ), 0,255,0, true, 3 );
-#endif
-
 #endif
 	}
 

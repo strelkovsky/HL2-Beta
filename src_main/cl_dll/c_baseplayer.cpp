@@ -1121,8 +1121,6 @@ void C_BasePlayer::FireBullets( int cShots, const Vector &vecSrc, const Vector &
 	const Vector &vecSpread, float flDistance, int iBulletType, int iTracerFreq /*= 4*/, 
 	int firingEntID /*= -1*/, int attachmentID /*= -1*/,int iDamage /*= 0*/, C_BaseEntity *pAttacker /*= NULL*/ )
 {
-	// FIXME
-	//	Msg( "predicted C_BasePlayer::FireBullets\n" );
 }
 
 
@@ -1137,13 +1135,6 @@ void C_BasePlayer::SetSuitUpdate(char *name, int fgroup, int iNoRepeat)
 //-----------------------------------------------------------------------------
 void C_BasePlayer::ResetAutoaim( void )
 {
-#if 0
-	if (m_vecAutoAim.x != 0 || m_vecAutoAim.y != 0)
-	{
-		m_vecAutoAim = QAngle( 0, 0, 0 );
-		engine->CrosshairAngle( edict(), 0, 0 );
-	}
-#endif
 	m_fOnTarget = false;
 }
 
@@ -1317,40 +1308,6 @@ void C_BasePlayer::LeaveVehicle( void )
 {
 	if ( NULL == m_hVehicle.Get() )
 		return;
-
-// Let server do this for now
-#if 0
-	IClientVehicle *pVehicle = GetVehicle();
-	Assert( pVehicle );
-
-	int nRole = pVehicle->GetPassengerRole( this );
-	Assert( nRole >= 0 );
-
-	SetParent( NULL );
-
-	// Find the first non-blocked exit point:
-	Vector vNewPos = GetAbsOrigin();
-	QAngle qAngles = GetAbsAngles();
-	pVehicle->GetPassengerExitPoint( nRole, &vNewPos, &qAngles );
-	OnVehicleEnd( vNewPos );
-	SetAbsOrigin( vNewPos );
-	SetAbsAngles( qAngles );
-
-	m_Local.m_iHideHUD &= ~HIDEHUD_WEAPONS;
-	m_fEffects &= ~EF_NODRAW;
-
-	SetMoveType( MOVETYPE_WALK );
-	SetCollisionGroup( COLLISION_GROUP_PLAYER );
-	Relink();
-
-	qAngles[ROLL] = 0;
-	SnapEyeAngles( qAngles );
-
-	m_hVehicle = NULL;
-	pVehicle->SetPassenger(nRole, NULL);
-
-	Weapon_Switch( m_hLastWeapon );
-#endif
 }
 
 

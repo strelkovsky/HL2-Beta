@@ -113,19 +113,6 @@ void C_EnvMeteorSpawner::OnDataChanged( DataUpdateType_t updateType )
 	}
 }
 
-#if 0
-// Will probably be used later!!
-//-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-void C_EnvMeteorSpawner::ReceiveMessage( const char *msgname, int length, void *data )
-{
-	BEGIN_READ( data, length );
-	m_SpawnerShared.m_flStartTime = READ_LONG();
-	m_SpawnerShared.m_flNextSpawnTime = READ_LONG();
-	SetNextClientThink( m_SpawnerShared.m_flNextSpawnTime );
-}
-#endif
-
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
 void C_EnvMeteorSpawner::ClientThink( void )

@@ -44,17 +44,6 @@ C_VehicleSiegeTower::C_VehicleSiegeTower()
 {
 }
 
-#if 0
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void C_VehicleSiegeTower::DebugMessages( void )
-{
-	Msg( "Seq: %d, Play: %f, Cycle: %f, Anim %f, Done: %d\n", m_nSequence, m_flPlaybackRate, m_flCycle, m_flAnimTime,
-		  ( int )m_fSequenceFinished );
-}
-#endif
-
 //-----------------------------------------------------------------------------
 // Control screen 
 //-----------------------------------------------------------------------------
