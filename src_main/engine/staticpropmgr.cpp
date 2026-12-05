@@ -1111,12 +1111,8 @@ void CStaticPropMgr::OutputLevelStats( void )
 			continue;
 		}
 		Assert( pModel->type == mod_studio );
-		// Ensure an evicted model is loaded before checking its native data.
-		StudioModelHeaderInfo headerInfo;
-		if ( !modelloader->GetStudioHeaderInfo( pModel, headerInfo ) )
-			continue;
 		StudioModelData nativeData;
-		if ( modelloader->GetStudioModelData( pModel, nativeData ) )
+		if ( modelloader->GetOrLoadStudioModelData( pModel, nativeData ) )
 		{
 			int64_t vertices;
 			if ( Studio44::VertexCount( nativeData.bytes, nativeData.length, *nativeData.header, vertices ) )

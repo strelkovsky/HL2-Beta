@@ -77,6 +77,7 @@ public:
 	// Check cache for data, reload model if needed
 	void		*GetExtraData( model_t *model );
 	bool GetStudioModelData( const model_t *model, StudioModelData &data );
+	bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
 	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
@@ -3507,17 +3508,21 @@ bool CModelLoader::GetStudioModelData( const model_t *model, StudioModelData &da
 	return data.header != NULL;
 }
 
+// The returned view owns its buffer, even if the cache is later detached.
+bool CModelLoader::GetOrLoadStudioModelData( model_t *model, StudioModelData &data )
+{
+	if ( GetStudioModelData( model, data ) ) return true;
+	if ( !model || model->type != mod_studio ) return false;
+	if ( !Cache_Check( &model->cache ) ) LoadModel( model, NULL );
+	return GetStudioModelData( model, data );
+}
+
 // Reload the real model first. Native queries must not construct the legacy
 // compatibility header as a side effect of cache eviction.
 bool CModelLoader::ResolveStudioData( model_t *model, StudioModelData &nativeData, studiohdr_t *&legacy )
 {
 	legacy = NULL;
-	if ( GetStudioModelData( model, nativeData ) ) return true;
-	if ( !Cache_Check( &model->cache ) )
-	{
-		LoadModel( model, NULL );
-		if ( GetStudioModelData( model, nativeData ) ) return true;
-	}
+	if ( GetOrLoadStudioModelData( model, nativeData ) ) return true;
 	legacy = static_cast<studiohdr_t *>( GetExtraData( model ) );
 	return GetStudioModelData( model, nativeData );
 }

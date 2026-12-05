@@ -80,6 +80,8 @@ public:
 	// The native view pins the validated v44 allocation, including across
 	// unload/reload. Unlike GetExtraData, this does not reload the model.
 	virtual bool GetStudioModelData( const model_t *model, StudioModelData &data ) = 0;
+	// Return a pinned native header, reloading the model if its cache was evicted.
+	virtual bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data ) = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;

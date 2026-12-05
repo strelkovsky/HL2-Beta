@@ -1658,10 +1658,8 @@ void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 		return;
 
 	// Native models provide their current animated pose through the renderable.
-	StudioModelHeaderInfo nativeInfo;
 	StudioModelData nativeData;
-	if ( modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), nativeInfo ) &&
-		modelloader->GetStudioModelData( pModel, nativeData ) )
+	if ( modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(pModel), nativeData ) )
 	{
 		if ( !nativeData.header || nativeData.header->numbodyparts <= 0 ) return;
 		Vector white( 1, 1, 1 );
