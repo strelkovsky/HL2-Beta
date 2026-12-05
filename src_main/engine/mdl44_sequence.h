@@ -136,7 +136,11 @@ namespace Mdl44Sequence
                 std::memcpy(&e.cycle,p+pos,4); e.event=ReadI32(p,pos+4); e.type=ReadI32(p,pos+8);
                 const char *options=reinterpret_cast<const char *>(p+pos+12);
                 const char *end=static_cast<const char *>(std::memchr(options,0,64));
-                if (!std::isfinite(e.cycle) || !end) return false;
+                // Some retail models contain NaN event cycles (e.g. APC).
+                // Such events cannot match a cycle interval; ignore them while
+                // retaining the model and all valid events.
+                if (!std::isfinite(e.cycle)) continue;
+                if (!end) return false;
                 e.options.assign(options,end);
                 // SE2007 mstudioevent_t stores a relative event-name offset
                 // after options. Old numeric events can leave it at zero.
