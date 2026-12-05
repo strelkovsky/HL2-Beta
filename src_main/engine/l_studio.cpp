@@ -1014,6 +1014,7 @@ public:
 	virtual void RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle );
 	virtual bool DrawStudioModel( const StudioModelRenderInfo &info );
 	virtual bool IsModelBoxOccluded( const Vector &mins, const Vector &maxs );
+	virtual bool GetModelFallbackBounds( const char *name, Vector &mins, Vector &maxs );
 
 private:
 	enum
@@ -1088,6 +1089,7 @@ private:
 static CModelRender s_ModelRender;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelRender, IVModelRender, VENGINE_HUDMODEL_INTERFACE_VERSION, s_ModelRender );
 static void *CreateLegacyModelRender() { return static_cast<IVModelRender *>( &s_ModelRender ); }
+static InterfaceReg s_V007ModelRender( CreateLegacyModelRender, VENGINE_HUDMODEL_V007_VERSION );
 static InterfaceReg s_LegacyModelRender( CreateLegacyModelRender, VENGINE_HUDMODEL_LEGACY_VERSION );
 bool CModelRender::DrawStudioModel( const StudioModelRenderInfo &info )
 {
@@ -1098,6 +1100,10 @@ bool CModelRender::IsModelBoxOccluded( const Vector &mins, const Vector &maxs )
 	if ( !mins.IsValid() || !maxs.IsValid() ||
 		 mins.x > maxs.x || mins.y > maxs.y || mins.z > maxs.z ) return false;
 	return OcclusionSystem()->IsOccluded( mins, maxs );
+}
+bool CModelRender::GetModelFallbackBounds( const char *name, Vector &mins, Vector &maxs )
+{
+	return Mdl44RigidEntityBounds( name, &mins.x, &maxs.x );
 }
 IVModelRender* modelrender = &s_ModelRender;
 

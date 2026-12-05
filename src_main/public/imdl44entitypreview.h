@@ -8,7 +8,7 @@
 #define MDL44_ENTITY_PREVIEW_COMPAT_VERSION "Mdl44EntityPreview011"
 #define MDL44_ENTITY_PREVIEW_LEGACY_VERSION "Mdl44EntityPreview010"
 struct model_t;
-struct Studio44Layer { int sequence; float cycle, weight; };
+#include "studio_model_render_info.h"
 enum Studio44RenderPass { STUDIO44_DRAW_ALL, STUDIO44_DRAW_OPAQUE, STUDIO44_DRAW_TRANSLUCENT, STUDIO44_DRAW_SHADOW };
 class IMdl44EntityPreview
 {
@@ -23,5 +23,4 @@ public:
     // The renderable is borrowed for this synchronous draw and material proxy binding.
     virtual bool DrawWithBonesAndProxy(const model_t *model, const char *name, const float *transform, unsigned int skin, int body, float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass pass, const float *worldBones, unsigned int boneCount, void *proxyData) = 0;
 };
-extern IMdl44EntityPreview *g_pMdl44EntityPreview;
 #endif

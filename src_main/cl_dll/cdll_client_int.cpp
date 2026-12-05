@@ -24,7 +24,6 @@
 #include "iefx.h"
 #include "enginesprite.h"
 #include "networkstringtable_clientdll.h"
-#include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "voice_status.h"
 #include "c_terrainmodmgr.h"
@@ -77,7 +76,6 @@ IVModelInfo *modelinfo = NULL;
 IEngineVGui *enginevgui = NULL;
 INetGraph *netgraph = NULL;
 INetworkStringTableClient *networkstringtable = NULL;
-IMdl44EntityPreview *g_pMdl44EntityPreview = NULL;
 IMdl44ModelInfo *g_pClientMdl44ModelInfo = NULL;
 ISpatialPartition* partition = NULL;
 IFileSystem *filesystem = NULL;
@@ -305,7 +303,6 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 		return false;
 	}
 
-	g_pMdl44EntityPreview = (IMdl44EntityPreview *)appSystemFactory( MDL44_ENTITY_PREVIEW_VERSION, NULL );
 	// The MDL 44 interface version includes metadata and local bone poses.
 	g_pClientMdl44ModelInfo = (IMdl44ModelInfo *)appSystemFactory( MDL44_MODEL_INFO_VERSION, NULL );
 
@@ -411,7 +408,6 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 //-----------------------------------------------------------------------------
 void CHLClient::Shutdown( void )
 {
-	g_pMdl44EntityPreview = NULL;
 	g_pClientMdl44ModelInfo = NULL;
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetPhysSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetEntitiySaveRestoreBlockHandler() );

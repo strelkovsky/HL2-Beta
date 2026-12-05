@@ -5,6 +5,7 @@ struct Mdl44MapCache;
 struct model_t;
 struct StudioModelRenderInfo;
 bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info );
+bool Mdl44RigidEntityBounds( const char *name, float *mins, float *maxs );
 enum Mdl44DrawPass { MDL44_DRAW_ALL, MDL44_DRAW_OPAQUE, MDL44_DRAW_TRANSLUCENT, MDL44_DRAW_SHADOW };
 Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *model = 0 );
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache );

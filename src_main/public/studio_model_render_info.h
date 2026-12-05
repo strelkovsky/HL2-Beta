@@ -2,7 +2,11 @@
 #ifndef STUDIO_MODEL_RENDER_INFO_H
 #define STUDIO_MODEL_RENDER_INFO_H
 struct model_t;
-struct Studio44Layer;
+// Animation state is independent of the MDL file version.
+struct StudioModelAnimationLayer { int sequence; float cycle, weight; };
+static_assert(sizeof(StudioModelAnimationLayer)==12, "animation layer ABI");
+// Compatibility name for existing model-info consumers.
+typedef StudioModelAnimationLayer Studio44Layer;
 enum StudioModelDrawPass { STUDIO_MODEL_DRAW_ALL, STUDIO_MODEL_DRAW_OPAQUE, STUDIO_MODEL_DRAW_TRANSLUCENT, STUDIO_MODEL_DRAW_SHADOW };
 struct StudioModelRenderInfo
 {
@@ -14,7 +18,7 @@ struct StudioModelRenderInfo
     float time;
     int sequence;
     float cycle;
-    const Studio44Layer *layers; unsigned int layerCount;
+    const StudioModelAnimationLayer *layers; unsigned int layerCount;
     const float *flexWeights; unsigned int flexCount;
     const float *viewTarget, *lightingOffset;
     const float *poseParameters; unsigned int poseCount;

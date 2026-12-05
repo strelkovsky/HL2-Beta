@@ -31,7 +31,6 @@
 #include "isaverestore.h"
 #include "cdll_client_int.h"
 #include "networkstringtable_clientdll.h"
-#include "imdl44entitypreview.h"
 #include "imdl44modelinfo.h"
 #include "studio44_attachment.h"
 #include "studio44_controller.h"
@@ -2075,11 +2074,11 @@ void C_BaseAnimating::GetRenderBounds( Vector& theMins, Vector& theMaxs )
 {
 	// Native cached models use IVModelInfo's v44 bounds below. Retain the
 	// fallback for models that could not be attached to the native cache.
-	if ( !IsRagdoll() && g_pMdl44EntityPreview &&
+	if ( !IsRagdoll() && modelrender &&
 		!( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
-		if ( name && g_pMdl44EntityPreview->RigidBounds( name, &theMins.x, &theMaxs.x ) ) return;
+		if ( name && modelrender->GetModelFallbackBounds( name, theMins, theMaxs ) ) return;
 	}
 	if ( IsRagdoll() )
 	{

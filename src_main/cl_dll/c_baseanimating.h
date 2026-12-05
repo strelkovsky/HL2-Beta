@@ -24,6 +24,7 @@
 // Shared activities
 #include "ai_activity.h"
 #include "animationlayer.h"
+#include "studio_model_render_info.h"
 
 #define LIPSYNC_POSEPARAM_NAME "mouth"
 /*
@@ -63,7 +64,6 @@ public:
 };
 
 
-struct Studio44Layer;
 class C_BaseAnimating : public C_BaseEntity
 {
 public:

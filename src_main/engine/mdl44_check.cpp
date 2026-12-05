@@ -1468,7 +1468,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
 static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, Mdl44DrawPass pass, void *proxyData);
-static bool Mdl44RigidEntityBounds(const char *name, float *mins, float *maxs);
+
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
 
@@ -1833,7 +1833,7 @@ static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identi
     s_Mdl44RigidFallbacks.push_back(entry);
     return entry.get();
 }
-static bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
+bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
     if (!name || !*name || !mins || !maxs) return false;
     for (size_t i=0;i<s_Mdl44RigidBounds.size();++i)

@@ -44,7 +44,8 @@ FORWARD_DECLARE_HANDLE( LightCacheHandle_t );
 //-----------------------------------------------------------------------------
 
 // change this when the new version is incompatable with the old
-#define VENGINE_HUDMODEL_INTERFACE_VERSION	"VEngineModel007"
+#define VENGINE_HUDMODEL_INTERFACE_VERSION	"VEngineModel008"
+#define VENGINE_HUDMODEL_V007_VERSION	"VEngineModel007"
 #define VENGINE_HUDMODEL_LEGACY_VERSION	"VEngineModel006"
 
 typedef unsigned short ModelInstanceHandle_t;
@@ -109,6 +110,8 @@ public:
 	virtual bool DrawStudioModel( const StudioModelRenderInfo &info ) = 0;
 	// Bounds must already have passed the view-frustum test.
 	virtual bool IsModelBoxOccluded( const Vector &mins, const Vector &maxs ) = 0;
+	// Bounds for a file-backed rigid fallback when its model cache is unavailable.
+	virtual bool GetModelFallbackBounds( const char *name, Vector &mins, Vector &maxs ) = 0;
 };
 
 
