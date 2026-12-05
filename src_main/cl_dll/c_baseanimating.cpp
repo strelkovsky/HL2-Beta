@@ -328,12 +328,10 @@ bool C_BaseAnimating::OnNewModel()
 
 
 studiohdr_t* C_BaseAnimating::GetModelPtr()
-{ 
-	if ( !GetModel() )
-		return NULL;
-
-	studiohdr_t *hdr = modelinfo->GetStudiomodel( GetModel() );
-	return hdr;
+{
+	// This accessor exposes the legacy studio.h layout only. Native models
+	// must use the model-cache interface, never the v37 compatibility header.
+	return ResolveLegacyStudioModelHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo );
 }
 
 

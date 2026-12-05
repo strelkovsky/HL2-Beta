@@ -22,6 +22,14 @@ bool ResolveStudioModelHeader(const model_t *model, ModelInfo *modelInfo,
     }
     return false;
 }
+// The old studio.h layout must never be exposed for a native model.
+template <typename ModelInfo, typename NativeInfo>
+studiohdr_t *ResolveLegacyStudioModelHeader(const model_t *model, ModelInfo *modelInfo, NativeInfo *nativeInfo)
+{
+    studiohdr_t *legacyHeader=nullptr;
+    if (ResolveStudioModelHeader(model,modelInfo,nativeInfo,legacyHeader)) return nullptr;
+    return legacyHeader;
+}
 // Check model availability without materializing a v37 header for native MDL 44.
 template <typename ModelInfo, typename NativeInfo>
 bool StudioModelIsAvailable(const model_t *model, ModelInfo *modelInfo, NativeInfo *nativeInfo)
