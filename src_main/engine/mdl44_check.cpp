@@ -60,7 +60,7 @@ bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
-static StudioModelBufferCache s_Mdl44IncludedBuffers;
+static StudioModelBufferCache s_StudioModelBuffers;
 static StudioAnimationBufferCache s_Mdl44AnimationBuffers;
 static bool ReadModelFile44( const std::string &name, std::vector<unsigned char> &out )
 {
@@ -106,7 +106,7 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
         Mdl44GroupSource source;
         if (!rootBytes)
         {
-            source.buffer=s_Mdl44IncludedBuffers.Acquire(name,bytes.data(),bytes.size());
+            source.buffer=s_StudioModelBuffers.Acquire(name,bytes.data(),bytes.size());
             if (!source.buffer) source.mdl.swap(bytes);
         }
         sources->push_back(std::move(source));
@@ -127,7 +127,7 @@ struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
-    std::shared_ptr<StudioModelBuffer> nativeModel;
+    std::shared_ptr<const StudioModelBuffer> nativeModel;
     std::shared_ptr<const Mdl44::StudioModel> geometry;
     // Weak ownership lets device-loss and level shutdown release the GPU data.
     std::weak_ptr<Studio44MeshOwner> staticGpu;
@@ -191,9 +191,13 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
     cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
     cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
-    cached->nativeModel.reset(new StudioModelBuffer);
+    Studio44::studiohdr_t header;
+    if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return;
+    // Root and included models share immutable storage when name and content match.
+    // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
+    cached->nativeModel=s_StudioModelBuffers.Acquire(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
-    if(!cached->nativeModel->Assign(bytes,size) ||
+    if(!cached->nativeModel ||
        !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return;
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
@@ -1661,7 +1665,7 @@ static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPrevie
 static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_Mdl44IncludedBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
+void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_StudioModelBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()

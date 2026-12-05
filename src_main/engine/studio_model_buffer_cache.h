@@ -1,4 +1,4 @@
-// Weakly indexed, content-checked ownership for included studio model buffers.
+// Weakly indexed, content-checked ownership for studio model buffers.
 #ifndef ENGINE_STUDIO_MODEL_BUFFER_CACHE_H
 #define ENGINE_STUDIO_MODEL_BUFFER_CACHE_H
 

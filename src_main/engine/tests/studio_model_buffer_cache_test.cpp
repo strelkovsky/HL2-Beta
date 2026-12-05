@@ -21,6 +21,11 @@ int main()
     const std::vector<unsigned char> one=Model(1), two=Model(2);
     std::shared_ptr<const StudioModelBuffer> a=cache.Acquire("models/Shared.mdl",one.data(),one.size());
     assert(a && a==cache.Acquire("MODELS/shared.MDL",one.data(),one.size()));
+    // A standalone root and the same included MDL must share one allocation.
+    std::shared_ptr<const StudioModelBuffer> root=cache.Acquire("models/shared.mdl",one.data(),one.size());
+    assert(root==a && root->Data()==a->Data());
+    root.reset();
+    assert(a && a->Data()[a->Size()-1]==1);
     std::weak_ptr<const StudioModelBuffer> old=a;
     std::shared_ptr<const StudioModelBuffer> b=cache.Acquire("models/shared.mdl",two.data(),two.size());
     assert(b && b!=a && a->Data()[a->Size()-1]==1 && b->Data()[b->Size()-1]==2);
