@@ -1385,6 +1385,11 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	if ( !GetModel() )
 		return 0;
 
+	// Following entities ask their parent to perform visibility and bone setup
+	// without drawing. Preserve that intent if TestVisibility clears the flag.
+	const bool visibilityOnly = !( flags & STUDIO_RENDER ) &&
+		( flags & ( STUDIO_FRUSTUMCULL | STUDIO_OCCLUSIONCULL ) );
+
 	// Ragdolls provide their own simulated bounds. Apply this to both the
 	// native model path and the legacy renderer.
 	if ( flags & STUDIO_FRUSTUMCULL )
@@ -1398,7 +1403,8 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 	}
 
 	// The network table retains the original name after ERROR substitution.
-	if ( ( flags & STUDIO_RENDER ) && g_pMdl44EntityPreview )
+	if ( g_pMdl44EntityPreview && ( ( flags & STUDIO_RENDER ) ||
+		( visibilityOnly && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) ) )
 	{
 		const char *name = Mdl44FallbackOriginalName( this );
 		if ( name )
@@ -1455,6 +1461,11 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 						g_pMdl44EntityPreview->IsOccluded( &worldMins.x, &worldMaxs.x ) ) return 0;
 				}
 			}
+			// The engine's visibility-only path also prepares the parent bones for
+			// following entities. Do not query the legacy placeholder header.
+			if ( visibilityOnly && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
+				return SetupBones( NULL, -1, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ? 1 : 0;
+
 			float flexWeights[64];
 			const int flexCount = GetStudio44FlexWeights( flexWeights, 64 );
 			float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
