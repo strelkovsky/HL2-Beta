@@ -209,6 +209,16 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
         static_cast<unsigned>(attached->virtualModel.Groups().size()),
         static_cast<unsigned>(attached->virtualModel.Sequences().size()));
 }
+// Public model queries may arrive after the native entry was evicted. Resolve
+// through the loader before touching the virtual model or its borrowed strings.
+static Mdl44CachedModel *FindOrLoadCached44(const model_t *model)
+{
+    Mdl44CachedModel *cached=FindCached44(model);
+    if (cached) return cached;
+    StudioModelData data;
+    return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ? FindCached44(model) : NULL;
+}
+
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index);
 static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,float cycle,const float *pose,unsigned int poseCount,std::vector<Mdl44IK::Target> &targets);
 static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration);
@@ -226,18 +236,18 @@ public:
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
     { StudioModelData data; if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return false; out=*data.header; return true; }
     virtual const char *OriginalName(const model_t *model) const
-    { Mdl44CachedModel *c=FindCached44(model); return c ? c->originalName.c_str() : NULL; }
+    { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->originalName.c_str() : NULL; }
     virtual int SequenceCount(const model_t *model) const
-    { Mdl44CachedModel *c=FindCached44(model); return c ? static_cast<int>(c->virtualModel.Sequences().size()) : 0; }
+    { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? static_cast<int>(c->virtualModel.Sequences().size()) : 0; }
     virtual int FindSequence(const model_t *model, const char *name) const
     {
-        Mdl44CachedModel *c=FindCached44(model); if(!c || !name) return -1;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || !name) return -1;
         const Mdl44Virtual::Entry *found=c->virtualModel.FindSequence(name);
         return found ? static_cast<int>(found-&c->virtualModel.Sequences()[0]) : -1;
     }
     virtual int FindActivity(const model_t *model, const char *activity) const
     {
-        Mdl44CachedModel *c=FindCached44(model); if(!c || !activity) return -1;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || !activity) return -1;
         int best=-1, bestWeight=-1;
         for(size_t i=0;i<c->virtualModel.Sequences().size();++i)
         {
@@ -251,7 +261,7 @@ public:
     }
     virtual int ActivitySequences(const model_t *model, const char *activity, Studio44ActivitySequence *out, unsigned int capacity) const
     {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || !activity || !*activity || (capacity && !out)) return 0;
         int count=0;
         for(size_t i=0;i<c->virtualModel.Sequences().size();++i)
@@ -265,7 +275,7 @@ public:
     }
     virtual const char *SequenceName(const model_t *model, int sequence) const
     {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || sequence<0 || static_cast<size_t>(sequence)>=c->virtualModel.Sequences().size()) return NULL;
         const Mdl44Virtual::Entry &entry=c->virtualModel.Sequences()[sequence];
         return c->virtualModel.Groups()[entry.group].sequences.sequences[entry.index].label.c_str();
@@ -283,7 +293,7 @@ public:
     }
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const
     {
-        return Mdl44SequenceInfoForPose(FindCached44(model),sequence,NULL,0,flags,duration);
+        return Mdl44SequenceInfoForPose(FindOrLoadCached44(model),sequence,NULL,0,flags,duration);
     }
     virtual bool SequenceFadeOutTime(const model_t *model, int sequence, float &seconds) const
     {
@@ -298,26 +308,26 @@ public:
     }
     virtual bool SequenceNodes(const model_t *model,int sequence,int &entry,int &exit,int &flags,float &exitPhase) const
     {
-        Mdl44CachedModel *cached=FindCached44(model);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
         return cached && sequence>=0 && cached->virtualModel.SequenceNodes(static_cast<size_t>(sequence),entry,exit,flags,exitPhase);
     }
     virtual int FindTransitionSequence(const model_t *model,int current,int goal,int &direction) const
     {
-        Mdl44CachedModel *cached=FindCached44(model);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
         return cached ? cached->virtualModel.FindTransitionSequence(current,goal,direction) : goal;
     }
-    virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindCached44(model); return c ? static_cast<int>(c->virtualModel.PoseParameters().size()) : 0; }
+    virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? static_cast<int>(c->virtualModel.PoseParameters().size()) : 0; }
     virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
-        Mdl44CachedModel *c=FindCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->virtualModel.PoseParameters().size()) return false;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->virtualModel.PoseParameters().size()) return false;
         const Mdl44Blend::PoseParameter &p=c->virtualModel.PoseParameters()[index]; name=p.name.c_str(); start=p.start; end=p.end; loop=p.loop; return true;
     }
-    virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindCached44(model),sequence,parameter); }
-    virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindCached44(model),sequence,pose,count,flags,duration); }
-    virtual bool SequenceMovement(const model_t *model,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw) const { return Mdl44SequenceMovement(FindCached44(model),sequence,pose,count,from,to,delta,yaw); }
-    virtual bool SequenceVelocity(const model_t *model,int sequence,const float *pose,unsigned int count,float cycle,float *velocity) const { return Mdl44SequenceVelocity(FindCached44(model),sequence,pose,count,cycle,velocity); }
-    virtual bool SequenceDistanceCycle(const model_t *model,int sequence,const float *pose,unsigned int count,float distance,float &cycle) const { return Mdl44SequenceDistanceCycle(FindCached44(model),sequence,pose,count,distance,cycle); }
+    virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindOrLoadCached44(model),sequence,parameter); }
+    virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindOrLoadCached44(model),sequence,pose,count,flags,duration); }
+    virtual bool SequenceMovement(const model_t *model,int sequence,const float *pose,unsigned int count,float from,float to,float *delta,float &yaw) const { return Mdl44SequenceMovement(FindOrLoadCached44(model),sequence,pose,count,from,to,delta,yaw); }
+    virtual bool SequenceVelocity(const model_t *model,int sequence,const float *pose,unsigned int count,float cycle,float *velocity) const { return Mdl44SequenceVelocity(FindOrLoadCached44(model),sequence,pose,count,cycle,velocity); }
+    virtual bool SequenceDistanceCycle(const model_t *model,int sequence,const float *pose,unsigned int count,float distance,float &cycle) const { return Mdl44SequenceDistanceCycle(FindOrLoadCached44(model),sequence,pose,count,distance,cycle); }
     const Mdl44Sequence::Sequence *GetSequence(const model_t *model,int sequence) const {
-        Mdl44CachedModel *c=FindCached44(model);
+        Mdl44CachedModel *c=FindOrLoadCached44(model);
         return c && sequence>=0 ? c->virtualModel.GetSequence(static_cast<size_t>(sequence)) : NULL;
     }
     virtual int SequenceEventCount(const model_t *model,int sequence) const {
