@@ -3160,17 +3160,7 @@ void CMaterialSystem::ComputeSortInfo( MaterialSystem_SortInfo_t* pInfo, int& so
 		{
 			continue;
 		}
-		
-		//	const IMaterialVar *pTransVar = pMaterial->GetMaterialProperty( MATERIAL_PROPERTY_OPACITY );
-		//	if( ( !alpha && ( pTransVar->GetIntValue() == MATERIAL_TRANSLUCENT ) ) ||
-		//		( alpha && !( pTransVar->GetIntValue() == MATERIAL_TRANSLUCENT ) ) )
-		//	{
-		//		return true;
-		//	}
 
-	
-//		Warning( "sort stuff: %s %s\n", material->GetName(), bAlpha ? "alpha" : "not alpha" );
-		
 		// fill in the lightmapped materials
 		for( lightmapPageID = pMaterial->GetMinLightmapPageID(); 
 			 lightmapPageID <= pMaterial->GetMaxLightmapPageID(); ++lightmapPageID )
@@ -3178,14 +3168,7 @@ void CMaterialSystem::ComputeSortInfo( MaterialSystem_SortInfo_t* pInfo, int& so
 			pInfo[sortId].material = pMaterial;
 			pInfo[sortId].lightmapPageID = lightmapPageID;
 
-#if 0
-			char buf[128];
-			sprintf( buf, "ComputeSortInfo: %s lightmapPageID: %d sortID: %d\n", pMaterial->GetName(), lightmapPageID, sortId );
-			OutputDebugString( buf );
-#endif
-
 			++sortId;
-
 		}
 	}
 }
@@ -3200,24 +3183,10 @@ void CMaterialSystem::ComputeWhiteLightmappedSortInfo( MaterialSystem_SortInfo_t
 		if( pMaterial->GetNeedsWhiteLightmap() && 
 			( pMaterial->GetReferenceCount() > 0 ) )
 		{
-			// const IMaterialVar *pTransVar = pMaterial->GetMaterialProperty( MATERIAL_PROPERTY_OPACITY );
-			//		if( ( !alpha && ( pTransVar->GetIntValue() == MATERIAL_TRANSLUCENT ) ) ||
-			//			( alpha && !( pTransVar->GetIntValue() == MATERIAL_TRANSLUCENT ) ) )
-			//		{
-			//			return true;
-			//		}
-
 			pInfo[sortId].material = pMaterial;
 			pInfo[sortId].lightmapPageID = -1; // hack : need to name this
 
-#if 0
-			char buf[128];
-			sprintf( buf, "ComputeWhiteLightmappedSortInfo: %s lightmapPageID: %d sortID: %d\n", pMaterial->GetName(), -1, sortId );
-			OutputDebugString( buf );
-#endif
-
 			sortId++;
-
 		}
 	}
 }
@@ -3228,10 +3197,6 @@ void CMaterialSystem::GetSortInfo( MaterialSystem_SortInfo_t *pSortInfoArray )
 	int sortId = 0;
 	ComputeSortInfo( pSortInfoArray, sortId, false );
 	ComputeWhiteLightmappedSortInfo( pSortInfoArray, sortId, false );
-
-	// . . and then alpha blended materials
-//	ComputeSortInfo ( true );
-//	ComputeWhiteLightmappedSortInfo ( true );
 
 	// BUGBUG: This breaks when you have unlit textures in one map, but not
 	// in the next!?!?!
@@ -3719,62 +3684,16 @@ void CMaterialSystem::SwapBuffers( void )
 void CMaterialSystem::SetHardwareGamma( float gamma )
 {
 	return;
-	
-#if 0
-	GammaRamp_t gammaRamp;
-	
-	int i;
-	for( i = 0; i < 256; i++ )
-	{
-		float f;
-		f = 255.0f * pow( i / 255.0f, 1.0f / gamma );
-		if( f < 0.0f )
-		{
-			f = 0.0f;
-		}
-		if( f > 255.0f )
-		{
-			f = 255.0f;
-		}
-		int low, high;
-		low = ( int )f;
-		high = ( int )( ( f - ( int )f ) * 256.0f );
-
-		gammaRamp.red[i].high = high;
-		gammaRamp.red[i].low = low;
-		gammaRamp.grn[i].high = high;
-		gammaRamp.grn[i].low = low;
-		gammaRamp.blu[i].high = high;
-		gammaRamp.blu[i].low = low;
-	}
-	
-	if( !SetDeviceGammaRamp( m_mainDC, ( void * )&gammaRamp ) ) 
-	{
-		Error( "Can't SetDeviceGammaRamp" );
-	}
-#endif
 }
 
 void CMaterialSystem::SaveHardwareGammaRamp( void )
 {
 	return;
-#if 0
-	if( !GetDeviceGammaRamp( m_mainDC, ( void * )&m_savedGammaRamp ) ) 
-	{
-		Error( "Can't GetDeviceGammaRamp" );
-	}
-#endif
 }
 
 void CMaterialSystem::RestoreHardwareGammaRamp( void )
 {
 	return;
-#if 0
-	if( !SetDeviceGammaRamp( m_mainDC, ( void * )&m_savedGammaRamp ) ) 
-	{
-		Error( "Can't SetDeviceGammaRamp" );
-	}
-#endif
 }
 
 void CMaterialSystem::EnableLightmapFiltering( bool enabled )

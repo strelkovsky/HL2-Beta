@@ -984,22 +984,6 @@ I_FloatTime
 double I_FloatTime (void)
 {
 	return Plat_FloatTime();
-#if 0
-// more precise, less portable
-	struct timeval tp;
-	struct timezone tzp;
-	static int		secbase;
-
-	gettimeofday(&tp, &tzp);
-	
-	if (!secbase)
-	{
-		secbase = tp.tv_sec;
-		return tp.tv_usec/1000000.0;
-	}
-	
-	return (tp.tv_sec - secbase) + tp.tv_usec/1000000.0;
-#endif
 }
 
 void Q_getwd (char *out)
@@ -1109,7 +1093,6 @@ FileHandle_t SafeOpenWrite (char *filename)
 
 	if (!f)
 	{
-		//Error ("Error opening %s: %s",filename,strerror(errno));
 		// BUGBUG: No way to get equivalent of errno from IFileSystem!
 		Error ("Error opening %s! (Check for write enable)\n",filename);
 	}
@@ -1123,7 +1106,6 @@ static int g_NumBasePaths = 0;
 
 void CmdLib_AddBasePath( const char *pPath )
 {
-//	printf( "CmdLib_AddBasePath( \"%s\" )\n", pPath );
 	if( g_NumBasePaths < MAX_CMDLIB_BASE_PATHS )
 	{
 		Q_strncpy( g_pBasePaths[g_NumBasePaths], pPath, MAX_PATH );
