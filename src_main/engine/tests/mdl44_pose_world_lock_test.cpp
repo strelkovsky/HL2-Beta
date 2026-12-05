@@ -41,5 +41,20 @@ int main()
     assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks));
     assert(locks[0].hasKneeDirection && std::fabs(locks[0].kneeDirection.y-1)<.001f);
     pose[0]=Pose(0,0,.25f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+    // Selective lock-chain matrices must match the full skeleton path.
+    std::vector<int> selectedTargets; selectedTargets.push_back(2);
+    std::vector<Mdl44Binding::Matrix> selected,fullSkin,fullWorld;
+    assert(Mdl44Pose::BuildLockWorld(sk,pose,selectedTargets,selected));
+    assert(Mdl44Binding::BuildSkinMatrices(sk,pose,fullSkin,&fullWorld));
+    for(int i=0;i<3;++i) for(int r=0;r<3;++r) for(int c=0;c<4;++c)
+        assert(std::fabs(selected[i].m[r][c]-fullWorld[i].m[r][c])<0.00001f);
+    // Global locks use root chain indices and bracket the entire autoplay pass.
+    seq.ikLocks[0].localRotationWeight=0; locks.clear();
+    pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
+    assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks) && locks.size()==1);
+    pose[0]=Pose(0,0,.25f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+    assert(Mdl44Binding::BuildSkinMatrices(sk,pose,skin,&bones));
+    assert(std::fabs(bones[2].m[0][3]-locks[0].target.m[0][3])<.01f);
+    assert(std::fabs(bones[2].m[1][3]-locks[0].target.m[1][3])<.01f);
     std::puts("MDL 44 world-space blending and sequence IK locks passed");
 }

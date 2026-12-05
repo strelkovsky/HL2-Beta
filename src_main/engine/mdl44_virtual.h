@@ -29,6 +29,27 @@ namespace Mdl44Virtual
         }
         out.swap(result); return true;
     }
+    // Global mstudioiklock_t records are header-relative, not sequence-relative.
+    inline bool ReadAutoplayLocks(const unsigned char *bytes, size_t size, std::vector<Mdl44Sequence::IKLock> &out)
+    {
+        Studio44::studiohdr_t header;
+        if (!Studio44::ReadHeader(bytes,size,sizeof(header),header) || header.numlocalikautoplaylocks<0 ||
+            header.numlocalikautoplaylocks>256 || header.localikautoplaylockindex<0) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localikautoplaylockindex), stride=32;
+        const size_t count=static_cast<size_t>(header.numlocalikautoplaylocks);
+        if (start>length || count>(length-start)/stride) return false;
+        std::vector<Mdl44Sequence::IKLock> result; result.reserve(count);
+        for (size_t i=0;i<count;++i)
+        {
+            const size_t at=start+i*stride; Mdl44Sequence::IKLock lock;
+            lock.chain=Mdl44Skeleton::ReadI32(bytes,at); lock.flags=Mdl44Skeleton::ReadI32(bytes,at+12);
+            std::memcpy(&lock.positionWeight,bytes+at+4,4); std::memcpy(&lock.localRotationWeight,bytes+at+8,4);
+            if (lock.chain<0 || !std::isfinite(lock.positionWeight) || !std::isfinite(lock.localRotationWeight) ||
+                lock.positionWeight<0 || lock.positionWeight>1 || lock.localRotationWeight<0 || lock.localRotationWeight>1) return false;
+            result.push_back(lock);
+        }
+        out.swap(result); return true;
+    }
     struct SequenceInfo { int flags; float duration; bool hasDuration; };
     struct Group
     {
@@ -52,7 +73,8 @@ namespace Mdl44Virtual
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
                     const std::vector<Attachment> *attachments = NULL,
-                    const std::vector<Mdl44IK::Chain> *ikChains = NULL)
+                    const std::vector<Mdl44IK::Chain> *ikChains = NULL,
+                    const std::vector<Mdl44Sequence::IKLock> *autoplayLocks = NULL)
         {
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
@@ -99,6 +121,15 @@ namespace Mdl44Virtual
                     if(Mdl44Sequence::EqualName(sequences.nodes[i],m_nodes[index])) break;
                 if(index==oldNodeCount) { index=m_nodes.size(); m_nodes.push_back(sequences.nodes[i]); }
                 group.masterNode.push_back(static_cast<int>(index));
+            }
+            // Match SE2007 AppendIKLocks: deduplicate only against earlier
+            // groups; lock chain indices refer to the root model.
+            const size_t oldLocks=m_autoplayLocks.size();
+            if (autoplayLocks) for (size_t i=0;i<autoplayLocks->size();++i)
+            {
+                size_t j=0;
+                for (;j<oldLocks;++j) if ((*autoplayLocks)[i].chain==m_autoplayLocks[j].chain) break;
+                if (j==oldLocks) m_autoplayLocks.push_back((*autoplayLocks)[i]);
             }
             const size_t groupIndex=m_groups.size(), oldSeq=m_sequences.size(), oldAnim=m_animations.size();
             m_groups.push_back(group);
@@ -159,6 +190,7 @@ namespace Mdl44Virtual
         const std::vector<Entry> &Sequences() const { return m_sequences; }
         const std::vector<Entry> &Animations() const { return m_animations; }
         const std::vector<Entry> &Attachments() const { return m_attachments; }
+        const std::vector<Mdl44Sequence::IKLock> &AutoplayLocks() const { return m_autoplayLocks; }
         bool GetAttachment(size_t index, const Attachment *&attachment, int &masterBone) const
         {
             if (index>=m_attachments.size()) return false;
@@ -267,6 +299,7 @@ namespace Mdl44Virtual
             return NULL;
         }
     private:
+        std::vector<Mdl44Sequence::IKLock> m_autoplayLocks;
         std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
         std::vector<std::string> m_nodes;
         std::vector<Group> m_groups;

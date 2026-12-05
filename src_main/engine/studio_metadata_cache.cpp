@@ -36,6 +36,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
     std::vector<Mdl44Virtual::Attachment> attachments;
     std::vector<Mdl44IK::Chain> ikChains;
+    std::vector<Mdl44Sequence::IKLock> autoplayLocks;
     if(!rootBytes && !StudioReadModelFile(name,bytes))
     {
         // SE2007 retains the root and other groups when an include is absent.
@@ -49,7 +50,8 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
     if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
        !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL))
+       !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||
+       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     if (sources)
     {

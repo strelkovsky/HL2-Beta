@@ -1178,7 +1178,8 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     std::vector<uint32_t> key;
     if (cacheable)
     {
-        const bool autoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time) && !cached->autoplaySequences.empty();
+        const bool autoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time) &&
+            (!cached->autoplaySequences.empty() || !cached->virtualModel.AutoplayLocks().empty());
         bool timed=autoplay && cached->autoplayDynamic.size()!=cached->autoplaySequences.size();
         if (autoplay) for (size_t i=0;i<cached->autoplayDynamic.size();++i) if (cached->autoplayDynamic[i]) { timed=true; break; }
         key.reserve(8+layerCount*3+poseCount+controllerCount);
@@ -1206,9 +1207,13 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     if (baseApplied) *baseApplied=animated;
     if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
-    // SE2007 evaluates autoplay after overlays and before controllers.
-    if (r_mdl44_autoplay.GetBool() && std::isfinite(time) &&
-        !Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
+    // SE2007 captures global locks after overlays, applies autoplay, then
+    // resolves the saved contacts before adding bone controllers.
+    const bool runAutoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time);
+    std::vector<Mdl44Pose::SequenceLockTarget> autoplayLocks;
+    if (runAutoplay && cached->ikValid && !cached->virtualModel.AutoplayLocks().empty() &&
+        !Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->ikChains,cached->virtualModel.AutoplayLocks(),pose,autoplayLocks)) return false;
+    if (runAutoplay && !Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
         for (size_t i=0;i<cached->autoplaySequences.size();++i)
         {
             const int autoplay=cached->autoplaySequences[i]; double phase=0;
@@ -1222,6 +1227,13 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
             if (!Mdl44ApplyCachedAutoplay(cached,autoplay,static_cast<float>(phase),poseParameters,poseCount,pose))
                 Mdl44ApplySequence(cached,autoplay,static_cast<float>(phase),1.0f,poseParameters,poseCount,pose);
         }
+    if (!autoplayLocks.empty())
+    {
+        Mdl44Pose::Source lockSource={}; lockSource.masterSkeleton=&skeleton;
+        std::vector<Mdl44Animation::LocalPose> locked=pose;
+        if (!Mdl44Pose::SolveSequenceLocks(lockSource,autoplayLocks,locked)) return false;
+        pose.swap(locked);
+    }
     if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose)) return false;
     if (cacheable)
     {
@@ -2012,6 +2024,52 @@ CON_COMMAND( mdl44_autoplay_cache_test, "Compare cached autoplay deltas with ful
     r_mdl44_autoplay.SetValue(old); modelloader->DetachStudioMetadata(&identity);
     if (tested && !errors) Msg("mdl44_autoplay_cache_test: %s OK (%u comparisons)\n",name,tested);
     else Warning("mdl44_autoplay_cache_test: %s failed (%u comparisons, %u errors)\n",name,tested,errors);
+}
+
+CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a loaded model." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_autoplay_locks_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1); std::vector<unsigned char> bytes;
+    if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_autoplay_locks_test: cannot read %s\n",name); return; }
+    model_t identity={}; identity.type=mod_studio; modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    Mdl44CachedModel *cached=FindCached44(&identity);
+    if (!cached || !cached->ikValid || cached->virtualModel.Groups().empty())
+    { Warning("mdl44_autoplay_locks_test: invalid model\n"); modelloader->DetachStudioMetadata(&identity); return; }
+    const int old=r_mdl44_autoplay.GetInt(); r_mdl44_autoplay.SetValue(0);
+    float params[24]; for(int i=0;i<24;++i) params[i]=0.7f;
+    std::vector<Mdl44Animation::LocalPose> pose;
+    std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
+    bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
+        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->ikChains,cached->virtualModel.AutoplayLocks(),pose,locks) && !locks.empty();
+    if (ok) for (size_t i=0;i<cached->autoplaySequences.size();++i)
+        if (!Mdl44ApplySequence(cached,cached->autoplaySequences[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
+    std::vector<Mdl44Binding::Matrix> skin,before,after;
+    ok=ok && Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&before);
+    Mdl44Pose::Source source={}; source.masterSkeleton=&skeleton;
+    ok=ok && Mdl44Pose::SolveSequenceLocks(source,locks,pose) && Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&after);
+    float beforeError=0,afterError=0;
+    if (ok) for (size_t i=0;i<locks.size();++i)
+    {
+        const int bone=locks[i].bones[2];
+        for(int j=0;j<3;++j) { beforeError+=std::fabs(before[bone].m[j][3]-locks[i].target.m[j][3]); afterError+=std::fabs(after[bone].m[j][3]-locks[i].target.m[j][3]); }
+    }
+    // Compare the public pose pipeline (including cached autoplay) with the
+    // independently accumulated and solved result above.
+    r_mdl44_autoplay.SetValue(1); cached->poseCache.clear();
+    std::vector<Mdl44Animation::LocalPose> integrated;
+    bool matches=ok && Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,integrated) && integrated.size()==pose.size();
+    if (matches) for (size_t i=0;i<pose.size();++i)
+    {
+        float dot=0; for(int j=0;j<4;++j) dot+=integrated[i].rotation[j]*pose[i].rotation[j];
+        if (std::fabs(std::fabs(dot)-1.0f)>0.0005f) { matches=false; break; }
+        for(int j=0;j<3;++j) if(std::fabs(integrated[i].position[j]-pose[i].position[j])>0.0005f) matches=false;
+        if (!matches) break;
+    }
+    const unsigned int count=static_cast<unsigned int>(locks.size());
+    ok=ok && matches && beforeError>0.001f && afterError<=beforeError+0.02f;
+    r_mdl44_autoplay.SetValue(old); modelloader->DetachStudioMetadata(&identity);
+    if (ok) Msg("mdl44_autoplay_locks_test: %s OK (%u locks, foot error %.4f -> %.4f)\n",name,count,beforeError,afterError);
+    else Warning("mdl44_autoplay_locks_test: %s failed (%u locks, foot error %.4f -> %.4f)\n",name,count,beforeError,afterError);
 }
 
 CON_COMMAND( mdl44_pose_cache_test, "Verify pose cache keys against full recalculation." )

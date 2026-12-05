@@ -155,13 +155,51 @@ namespace Mdl44Pose
         int bones[3]; float positionWeight,localRotationWeight; Mdl44Binding::Matrix target;
         Mdl44IK::Point kneePosition,kneeDirection; bool hasKneeDirection;
     };
+    // Build only the chains and ancestors required by IK locks, like
+    // SE2007 BuildBoneChain. No inverse-bind/skin matrices are needed.
+    inline bool BuildLockWorld(const Mdl44Skeleton::Skeleton &skeleton,
+        const std::vector<Mdl44Animation::LocalPose> &pose,const std::vector<int> &targets,
+        std::vector<Mdl44Binding::Matrix> &world)
+    {
+        const size_t count=skeleton.bones.size();
+        if (!count || count>128 || pose.size()!=count) return false;
+        std::vector<Mdl44Binding::Matrix> result(count); unsigned char ready[128]={};
+        for (size_t i=0;i<targets.size();++i)
+        {
+            int path[128],depth=0,bone=targets[i];
+            while (bone!=-1)
+            {
+                if (bone<0 || static_cast<size_t>(bone)>=count || depth>=static_cast<int>(count)) return false;
+                if (ready[bone]) break;
+                path[depth++]=bone; bone=skeleton.bones[bone].parent;
+            }
+            while (depth)
+            {
+                const int current=path[--depth],parent=skeleton.bones[current].parent; Mdl44Binding::Matrix local;
+                if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
+                result[current]=parent<0 ? local : Mdl44Binding::Multiply(result[parent],local); ready[current]=1;
+            }
+        }
+        world.swap(result); return true;
+    }
     inline bool CaptureSequenceLocks(const Source &src,const Mdl44Sequence::Sequence &seq,
         const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<SequenceLockTarget> &locks)
     {
         if (seq.ikLocks.empty()) return true;
         if (!src.masterSkeleton || !src.masterIKChains || !src.masterIKChainMap) return false;
-        std::vector<Mdl44Binding::Matrix> skin,world;
-        if (!Mdl44Binding::BuildSkinMatrices(*src.masterSkeleton,pose,skin,&world)) return false;
+        std::vector<int> targets;
+        for (size_t i=0;i<seq.ikLocks.size();++i)
+        {
+            const int local=seq.ikLocks[i].chain;
+            if (local<0 || static_cast<size_t>(local)>=src.masterIKChainMap->size()) return false;
+            const int chain=(*src.masterIKChainMap)[local];
+            if (chain<0 || static_cast<size_t>(chain)>=src.masterIKChains->size()) continue;
+            const Mdl44IK::Chain &mapped=(*src.masterIKChains)[chain];
+            if (mapped.links.size()==3) for (int j=0;j<3;++j) targets.push_back(mapped.links[j].bone);
+        }
+        if (targets.empty()) return true;
+        std::vector<Mdl44Binding::Matrix> world;
+        if (!BuildLockWorld(*src.masterSkeleton,pose,targets,world)) return false;
         for(size_t i=0;i<seq.ikLocks.size();++i)
         {
             const Mdl44Sequence::IKLock &lock=seq.ikLocks[i];
@@ -180,6 +218,19 @@ namespace Mdl44Pose
         }
         return true;
     }
+    // Global autoplay locks use root chain indices, unlike local sequence locks.
+    inline bool CaptureAutoplayLocks(const Mdl44Skeleton::Skeleton &skeleton, const std::vector<Mdl44IK::Chain> &chains,
+        const std::vector<Mdl44Sequence::IKLock> &globalLocks, const std::vector<Mdl44Animation::LocalPose> &pose,
+        std::vector<SequenceLockTarget> &locks)
+    {
+        Mdl44Sequence::Sequence seq={}; std::vector<int> identity(chains.size());
+        for (size_t i=0;i<chains.size();++i) identity[i]=static_cast<int>(i);
+        // Ignore invalid root chain references, just as other missing mappings.
+        for (size_t i=0;i<globalLocks.size();++i)
+            if (globalLocks[i].chain>=0 && static_cast<size_t>(globalLocks[i].chain)<chains.size()) seq.ikLocks.push_back(globalLocks[i]);
+        Source source={}; source.masterSkeleton=&skeleton; source.masterIKChains=&chains; source.masterIKChainMap=&identity;
+        return CaptureSequenceLocks(source,seq,pose,locks);
+    }
     inline bool SolveSequenceLocks(const Source &src,const std::vector<SequenceLockTarget> &locks,
         std::vector<Mdl44Animation::LocalPose> &pose)
     {
@@ -187,8 +238,9 @@ namespace Mdl44Pose
         const Mdl44Skeleton::Skeleton &skeleton=*src.masterSkeleton;
         for(size_t i=0;i<locks.size();++i)
         {
-            const SequenceLockTarget &lock=locks[i]; std::vector<Mdl44Binding::Matrix> skin,world;
-            if(!Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&world)) return false;
+            const SequenceLockTarget &lock=locks[i]; std::vector<Mdl44Binding::Matrix> world;
+            std::vector<int> targets(lock.bones,lock.bones+3);
+            if(!BuildLockWorld(skeleton,pose,targets,world)) return false;
             const int end=lock.bones[2]; const Mdl44IK::Point current=Mdl44IK::Column(world[end],3),saved=Mdl44IK::Column(lock.target,3);
             const Mdl44IK::Point goal=Mdl44IK::Add(Mdl44IK::Scale(current,1-lock.positionWeight),Mdl44IK::Scale(saved,lock.positionWeight));
             if (!Mdl44IK::SolveTwoBone(lock.bones[0],lock.bones[1],end,goal,world,
