@@ -854,25 +854,6 @@ void CPhysicsObject::SetVelocity( const Vector *velocity, const AngularImpulse *
 
 void GetWorldCoordFromSynapse( IVP_Synapse_Friction *pfriction, IVP_U_Point &world )
 {
-#if 0
-	IVP_Contact_Point *pContact = pfriction->get_contact_point();
-	IVP_Contact_Situation *pContactSituation = pContact->get_lt();
-
-	// how do we know if this is out of date?
-	if ( pContactSituation )
-	{
-		world = pContactSituation->contact_point_ws;
-	}
-	else
-	{
-		const IVP_Compact_Ledge *pledge = pfriction->edge->get_compact_ledge();
-		const IVP_Compact_Poly_Point *pPoint = pfriction->edge->get_start_point( pledge );
-		IVP_Cache_Object *cache = pfriction->get_object()->get_cache_object_no_lock();
-
-		cache->transform_position_to_world_coords( pPoint, &world );
-	}
-#endif
-
 	world.set(pfriction->get_contact_point()->get_contact_point_ws());
 }
 
@@ -905,7 +886,6 @@ void CPhysicsObject::SetShadow( const Vector &maxVelocity, const AngularImpulse 
 	}
 	else
 	{
-	//	m_pObject->get_core()->rot_speed_damp_factor = IVP_U_Float_Point( 1e5f, 1e5f, 1e5f );
 		m_shadowTempGravityDisable = false;
 
 		unsigned int flags = GetCallbackFlags() | CALLBACK_SHADOW_COLLISION;

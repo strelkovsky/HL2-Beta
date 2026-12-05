@@ -140,12 +140,7 @@ Vector CTraceIVP::SupportMap( const Vector &dir, int &index )
 	TransformDirectionToLocal( dir, mapdir );
 
 	float dot;
-#if 0
-	int triIndex, edgeIndex;
-	m_traceapi.GetStartVert( m_pLedge, mapdir, triIndex, edgeIndex );
-#else
 	int triIndex = 0, edgeIndex = 0;
-#endif
 	const IVP_Compact_Triangle *pTri = m_pLedge->get_first_triangle() + triIndex;
 	const IVP_Compact_Edge *pEdge = pTri->get_edge( edgeIndex );
 	int best = pEdge->get_start_point_index();

@@ -563,12 +563,6 @@ void CVehicleController::InitCarSystemBody( IVP_Template_Car_System &ivpVehicleD
 	ivpVehicleData.body_down_force_vertical_offset = m_vehicleData.body.tiltForceHeight;
 	ivpVehicleData.extra_gravity_force_value = m_vehicleData.body.addGravity * m_gravityLength * m_bodyMass;
 	ivpVehicleData.extra_gravity_height_offset = 0;
-
-#if 0
-	// HACKHACK: match example
-	ivpVehicleData.extra_gravity_force_value = 1.2;
-	ivpVehicleData.body_down_force_vertical_offset = 2;
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -924,13 +918,6 @@ void CVehicleController::CalcEngine( float throttle, float brake_val, bool handb
 	}
 	
 	// speed governor
-#if 0
-	if ( fabs(throttle) > 0 && ( (!torqueBoost && absSpeed > m_vehicleData.engine.maxSpeed ) || 
-		 ( torqueBoost && absSpeed > m_vehicleData.engine.boostMaxSpeed) ) )
-	{
-		throttle = 0.0;
-    }
-#endif
 	if ( ( throttle > 0 ) && ( ( !torqueBoost && absSpeed > m_vehicleData.engine.maxSpeed ) || 
 		 ( torqueBoost && absSpeed > m_vehicleData.engine.boostMaxSpeed) ) )
 	{

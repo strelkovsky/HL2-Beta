@@ -997,7 +997,7 @@ ICollisionQuery *CPhysicsCollision::CreateQueryModel( CPhysCollide *pCollide )
 	return new CCollisionQuery( pCollide );
 }
 
-	// destroy the queryable version
+// destroy the queryable version
 void CPhysicsCollision::DestroyQueryModel( ICollisionQuery *pQuery )
 {
 	delete pQuery;
@@ -1010,13 +1010,13 @@ CCollisionQuery::CCollisionQuery( CPhysCollide *pCollide )
 }
 
 
-	// number of convex pieces in the whole solid
+// number of convex pieces in the whole solid
 int	CCollisionQuery::ConvexCount( void )
 {
 	return m_ledges.len();
 }
 
-	// triangle count for this convex piece
+// triangle count for this convex piece
 int CCollisionQuery::TriangleCount( int convexIndex )
 {
 	IVP_Compact_Ledge *pLedge = m_ledges.element_at(convexIndex);
@@ -1037,7 +1037,7 @@ unsigned int CCollisionQuery::GetGameData( int convexIndex )
 	return 0;
 }
 
-	// Gets the triangle's verts to an array
+// Gets the triangle's verts to an array
 void CCollisionQuery::GetTriangleVerts( int convexIndex, int triangleIndex, Vector *verts )
 {
 	IVP_Compact_Ledge *pLedge = m_ledges.element_at( convexIndex );
@@ -1056,7 +1056,7 @@ void CCollisionQuery::GetTriangleVerts( int convexIndex, int triangleIndex, Vect
 }
 
 	
-	// UNDONE: This doesn't work!!!
+// UNDONE: This doesn't work!!!
 void CCollisionQuery::SetTriangleVerts( int convexIndex, int triangleIndex, const Vector *verts )
 {
 	IVP_Compact_Ledge *pLedge = m_ledges.element_at( convexIndex );
@@ -1088,53 +1088,4 @@ IVP_Compact_Triangle *CCollisionQuery::Triangle( IVP_Compact_Ledge *pLedge, int 
 
 	return pLedge->get_first_triangle() + triangleIndex;
 }
-
-
-#if 0
-void TestCubeVolume( void )
-{
-	float volume = 0;
-	Vector verts[8];
-	typedef struct 
-	{
-		int a, b, c;
-	} triangle_t;
-
-	triangle_t triangles[12] = 
-	{
-		{0,1,3}, // front	0123
-		{0,3,2},
-		{4,5,1}, // top		4501
-		{4,1,0},
-		{2,3,7}, // bottom	2367
-		{2,7,6},
-		{1,5,7}, // right	1537
-		{1,7,3},
-		{4,0,2}, // left	4062
-		{4,2,6},
-		{5,4,6}, // back	5476
-		{5,6,7}
-	};
-
-	int i = 0;
-	for ( int x = -1; x <= 1; x +=2 )
-		for ( int y = -1; y <= 1; y +=2 )
-			for ( int z = -1; z <= 1; z +=2 )
-			{
-				verts[i][0] = x;
-				verts[i][1] = y;
-				verts[i][2] = z;
-				i++;
-			}
-
-
-	for ( i = 0; i < 12; i++ )
-	{
-		triangle_t *pTri = triangles + i;
-		volume += TetrahedronVolume( verts[0], verts[pTri->a], verts[pTri->b], verts[pTri->c] );
-	}
-	// should report a volume of 8.  This is a cube that is 2 on a side
-	printf("Test volume %.4f\n", volume );
-}
-#endif
 
