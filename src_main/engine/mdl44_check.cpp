@@ -130,7 +130,6 @@ struct Mdl44CachedModel
     model_t *identity;
     std::string originalName;
     std::shared_ptr<const StudioModelBuffer> nativeModel;
-    std::shared_ptr<const Mdl44::StudioModel> geometry;
     // Weak ownership lets device-loss and level shutdown release the GPU data.
     std::weak_ptr<Studio44MeshOwner> staticGpu;
     // Animated mesh data belongs to this exact model-cache generation.
@@ -187,20 +186,9 @@ const char *Mdl44ModelCacheGetName(const model_t *model)
     Mdl44CachedModel *cached=FindCached44(model);
     return cached ? cached->originalName.c_str() : NULL;
 }
-std::shared_ptr<const Mdl44::StudioModel> Mdl44ModelCacheGetGeometry(const model_t *model, const std::shared_ptr<const StudioModelBuffer> &expected)
-{
-    Mdl44CachedModel *cached=FindCached44(model);
-    return cached && expected && cached->nativeModel==expected ? cached->geometry : std::shared_ptr<const Mdl44::StudioModel>();
-}
-bool Mdl44ModelCacheSetGeometry(const model_t *model, const std::shared_ptr<const StudioModelBuffer> &expected,
-                                const std::shared_ptr<const Mdl44::StudioModel> &geometry)
-{
-    Mdl44CachedModel *cached=FindCached44(model);
-    if (!cached || !expected || cached->nativeModel!=expected || !geometry) return false;
-    cached->geometry=geometry; return true;
-}
 void Mdl44ModelCacheDetach(model_t *model)
 {
+    if (model) modelloader->InvalidateStudioGeometry(model);
     s_Mdl44Models.erase(model);
 }
 void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char *bytes, size_t size)
@@ -661,7 +649,7 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
         const std::shared_ptr<const Mdl44::StudioModel> alias=modelloader->GetStudioGeometry("models/__studio_cache_test_missing__.mdl",cached->identity,false);
         const Studio44::studiohdr_t *header=cached->nativeModel->Header();
         const bool staticEligible=header && (header->flags & STUDIOHDR_FLAGS_STATIC_PROP) && header->numbones==1;
-        if (first && first==second && first==alias && first==cached->geometry &&
+        if (first && first==second && first==alias && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->nativeModel) &&
             (staticEligible ? asStatic==first : !asStatic))
             Msg("mdl44_geometry_cache_test: %s OK (shared geometry, static %d)\n",Cmd_Argv(1),staticEligible);
         else Warning("mdl44_geometry_cache_test: %s failed\n",Cmd_Argv(1));
@@ -1536,20 +1524,23 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(!cached || cached->virtualModel.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     if(skeleton.bones.empty()) return false;
-    if(!cached->animatedAttempted)
+    std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->nativeModel);
+    if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
     {
+        // A newly loaded geometry generation must not reuse old GPU meshes.
+        if (cached->animatedValid) cached->animatedGpu.reset();
         cached->animatedAttempted=true;
-        const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(cached->originalName,identity,false);
-        cached->animatedValid=geometry && geometry==cached->geometry;
+        geometry=modelloader->GetStudioGeometry(cached->originalName,identity,false);
+        cached->animatedValid=static_cast<bool>(geometry);
         if(!cached->animatedValid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
     }
-    if(!cached->animatedValid || !cached->geometry) return false;
+    if(!cached->animatedValid || !geometry) return false;
     if(!cached->animatedGpu)
     {
         IStudioRender *renderer = g_pStudioRender;
         if(!renderer || !materialSystemInterface) return false;
         std::shared_ptr<Studio44MeshOwner> gpu(new Studio44MeshOwner(renderer)); size_t skipped=0;
-        if(!UploadStaticModel44(*cached->geometry,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
+        if(!UploadStaticModel44(*geometry,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
         { if(!cached->animatedPoseWarning) { Warning("MDL 44 animated entity: cannot upload %s\n",name); cached->animatedPoseWarning=true; } return false; }
         cached->animatedGpu=gpu;
     }
@@ -1641,21 +1632,24 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     // silently continue drawing its old pinned data if reloading failed.
     if ( cache->identity && cache->source && !FindOrLoadCached44(cache->identity) ) return false;
     const std::shared_ptr<const StudioModelBuffer> current=Mdl44ModelCacheGetBuffer(cache->identity);
-    if ( current && current != cache->source )
+    if ( current )
     {
-        // The model loader may have recached the MDL while GPU resources were
-        // released. Rebind the static geometry before creating its new meshes.
+        // Detach/reload can reuse the same pinned header allocation while the
+        // loader has replaced its geometry entry. Check both generations.
         const std::shared_ptr<const Mdl44::StudioModel> replacement=
             modelloader->GetStudioGeometry(cache->name,cache->identity,true);
         if ( !replacement ) return false;
-        cache->gpu.reset();
-        cache->model=replacement;
-        cache->source=current;
-        cache->loggedOpaque=cache->loggedTranslucent=cache->loggedVariant=false;
+        if ( current != cache->source || replacement != cache->model )
+        {
+            cache->gpu.reset();
+            cache->model=replacement;
+            cache->source=current;
+            cache->loggedOpaque=cache->loggedTranslucent=cache->loggedVariant=false;
+        }
     }
     if ( cache->gpu ) return true;
     Mdl44CachedModel *cached=FindCached44(cache->identity);
-    if ( cached && cached->nativeModel==cache->source && cached->geometry==cache->model )
+    if ( cached && cached->nativeModel==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
     {
         cache->gpu=cached->staticGpu.lock();
         if ( cache->gpu ) return true;
@@ -1666,7 +1660,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     size_t skipped = 0;
     if ( !UploadStaticModel44( *cache->model, *gpu, skipped ) || skipped ) return false;
     cache->gpu = gpu;
-    if ( cached && cached->nativeModel==cache->source && cached->geometry==cache->model )
+    if ( cached && cached->nativeModel==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
         cached->staticGpu=gpu;
     return true;
 }

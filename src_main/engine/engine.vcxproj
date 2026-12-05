@@ -460,6 +460,7 @@
     <ClInclude Include=".\studio_model_buffer_cache.h" />
     <ClInclude Include=".\studio_animation_buffer_cache.h" />
     <ClInclude Include=".\studio_model_data.h" />
+    <ClInclude Include=".\studio_geometry_cache.h" />
     <ClInclude Include="..\public\studio_model_render_info.h" />
     <ClInclude Include=".\studio_shadow_lod.h" />
     <ClInclude Include=".\studio44_bone_queries.h" />

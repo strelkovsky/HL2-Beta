@@ -34,6 +34,7 @@
 #include "mdl44_mapcache.h"
 #include "mdl44_modelcache.h"
 #include "mdl44_model.h"
+#include "studio_geometry_cache.h"
 #include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
@@ -80,6 +81,8 @@ public:
 	bool GetStudioModelData( const model_t *model, StudioModelData &data );
 	bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data );
     std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name, const model_t *model, bool staticOnly );
+    std::shared_ptr<const Mdl44::StudioModel> GetCachedStudioGeometry( const model_t *model, const std::shared_ptr<const StudioModelBuffer> &source ) const;
+    void InvalidateStudioGeometry( const model_t *model );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
 	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
@@ -168,6 +171,7 @@ private:
 	};
 
 	CUtlDict< ModelEntry, int >	m_Models;
+	StudioGeometryCache<const model_t *, StudioModelBuffer, Mdl44::StudioModel> m_StudioGeometry;
 
 	CMemoryPool			m_ModelPool;
 
@@ -2011,6 +2015,7 @@ void Mod_LoadGameLumpDict( void )
 //-----------------------------------------------------------------------------
 void CModelLoader::Init( void )
 {
+	m_StudioGeometry.Clear();
 	m_Models.Purge();
 	memset( m_InlineModels, 0, sizeof( m_InlineModels ) );
 
@@ -2029,6 +2034,7 @@ void CModelLoader::Shutdown( void )
 	m_pWorldModel = NULL;
 
 	UnloadAllModels( false );
+	m_StudioGeometry.Clear();
 
 	m_ModelPool.Clear();
 }
@@ -3600,7 +3606,7 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
         const Studio44::studiohdr_t *header=source->Header();
         if (!header || (staticOnly && (!(header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || header->numbones!=1)))
             return std::shared_ptr<const Mdl44::StudioModel>();
-        std::shared_ptr<const Mdl44::StudioModel> geometry=Mdl44ModelCacheGetGeometry(model,source);
+        std::shared_ptr<const Mdl44::StudioModel> geometry=m_StudioGeometry.Get(model,source);
         if (geometry) return geometry;
         const char *cachedName=Mdl44ModelCacheGetName(model);
         if (!cachedName) return std::shared_ptr<const Mdl44::StudioModel>();
@@ -3608,12 +3614,22 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
         const std::string actualName(cachedName);
         std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
         if (!LoadStudioGeometry(actualName,model,false,*loaded) ||
-            !Mdl44ModelCacheSetGeometry(model,source,loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+            !m_StudioGeometry.Store(model,source,Mdl44ModelCacheGetBuffer(model),loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
         return loaded;
     }
     std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
     if (!LoadStudioGeometry(name,model,staticOnly,*loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
     return loaded;
+}
+
+std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetCachedStudioGeometry(
+    const model_t *model, const std::shared_ptr<const StudioModelBuffer> &source ) const
+{
+    return m_StudioGeometry.Get(model,source);
+}
+void CModelLoader::InvalidateStudioGeometry( const model_t *model )
+{
+    m_StudioGeometry.Invalidate(model);
 }
 
 // Reload the real model first. Native queries must not construct the legacy

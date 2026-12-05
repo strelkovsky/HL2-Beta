@@ -87,6 +87,9 @@ public:
     // Load and share validated studio geometry for the model-cache generation.
     virtual std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name,
         const model_t *model, bool staticOnly ) = 0;
+    virtual std::shared_ptr<const Mdl44::StudioModel> GetCachedStudioGeometry( const model_t *model,
+        const std::shared_ptr<const StudioModelBuffer> &source ) const = 0;
+    virtual void InvalidateStudioGeometry( const model_t *model ) = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;
