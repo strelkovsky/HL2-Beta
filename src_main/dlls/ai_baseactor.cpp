@@ -633,10 +633,7 @@ void CAI_BaseActor::MaintainLookTargets ( float flInterval )
 		m_goalHeadDirection = m_goalHeadDirection * 0.8 + vHead * 0.2;
 		VectorNormalize( m_goalHeadDirection );
 		SetHeadDirection( vEyePosition + m_goalHeadDirection * 100, flInterval );
-		// NDebugOverlay::Line( vEyePosition, vEyePosition + m_goalHeadDirection * 100, 255,0,0, false, 0.1);
 	}
-
-	// Msg( "%.1f %.1f ", GetPoseParameter( "head_pitch" ), GetPoseParameter( "head_roll" ) );
 
 	// figure out eye target
 	// eyes need to look directly at a target, even if the head doesn't quite aim there yet.
@@ -645,7 +642,6 @@ void CAI_BaseActor::MaintainLookTargets ( float flInterval )
 	{
 		if (m_lookQueue[i].IsThis( this ))
 		{
-			// Msg( "eyes (%d) %s\n", i, STRING( pTarget->GetEntityName() ) );
 			bFoundTarget = true;
 			SetViewtarget( vEyePosition + vHead * 100 );
 			break;
@@ -655,17 +651,7 @@ void CAI_BaseActor::MaintainLookTargets ( float flInterval )
 			// E3 Hack
 			if (ValidEyeTarget(m_lookQueue[i].GetPosition()))
 			{
-				// Msg( "eyes (%d) %s\n", i, STRING( pTarget->GetEntityName() ) );
-#if 0
-				// FIXME: add blink when changing targets
-				if (m_hLookTarget != pTarget)
-				{
-					m_flBlinktime -= 0.5;
-				}
-#endif
-
 				bFoundTarget = true;
-				// m_hLookTarget = pTarget;
 				SetViewtarget( m_lookQueue[i].GetPosition() );
 				break;
 			}
@@ -677,11 +663,8 @@ void CAI_BaseActor::MaintainLookTargets ( float flInterval )
 	{
 		Vector right, up;
 		VectorVectors( HeadDirection3D(), right, up );
-		// Msg("random view\n");
 		SetViewtarget( EyePosition() + HeadDirection3D() * 128 + right * random->RandomFloat(-32,32) + up * random->RandomFloat(-16,16) );
 	}
-
-	// Msg("pitch %.1f yaw %.1f\n", GetFlexWeight( "eyes_updown" ), GetFlexWeight( "eyes_rightleft" ) );
 
 	// blink
 	if (m_flBlinktime < gpGlobals->curtime)
