@@ -15,6 +15,7 @@ int main()
     StudioAnimationBufferCache cache;
     std::shared_ptr<const StudioAnimationBufferCache::Buffer> a=cache.Acquire("models/Shared.ani",Bytes(1));
     assert(a && a==cache.Acquire("MODELS/shared.ANI",Bytes(1)));
+    assert(a==cache.Acquire("MODELS\\shared.ANI",Bytes(1)));
     std::weak_ptr<const StudioAnimationBufferCache::Buffer> old=a;
     std::shared_ptr<const StudioAnimationBufferCache::Buffer> b=cache.Acquire("models/shared.ani",Bytes(2));
     assert(b && b!=a && a->back()==1 && b->back()==2);

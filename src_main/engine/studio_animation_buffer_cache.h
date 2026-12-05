@@ -2,7 +2,7 @@
 #ifndef ENGINE_STUDIO_ANIMATION_BUFFER_CACHE_H
 #define ENGINE_STUDIO_ANIMATION_BUFFER_CACHE_H
 
-#include <cctype>
+#include "studio_cache_path.h"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -16,9 +16,7 @@ public:
     std::shared_ptr<const Buffer> Acquire(const std::string &name, Buffer &&bytes)
     {
         if (name.empty() || bytes.empty()) return std::shared_ptr<const Buffer>();
-        std::string key=name;
-        for (size_t i=0;i<key.size();++i)
-            key[i]=static_cast<char>(std::tolower(static_cast<unsigned char>(key[i])));
+        const std::string key=StudioCachePathKey(name);
         EntryMap::iterator found=m_entries.find(key);
         if (found!=m_entries.end())
         {

@@ -3,7 +3,7 @@
 #define ENGINE_STUDIO_MODEL_BUFFER_CACHE_H
 
 #include "studio_model_buffer.h"
-#include <cctype>
+#include "studio_cache_path.h"
 #include <cstring>
 #include <memory>
 #include <string>
@@ -19,9 +19,7 @@ public:
         if (name.empty() || !Studio44::ReadHeader(bytes,size,sizeof(header),header) ||
             static_cast<size_t>(header.length)!=size)
             return std::shared_ptr<const StudioModelBuffer>();
-        std::string key=name;
-        for (size_t i=0;i<key.size();++i)
-            key[i]=static_cast<char>(std::tolower(static_cast<unsigned char>(key[i])));
+        const std::string key=StudioCachePathKey(name);
         EntryMap::iterator found=m_entries.find(key);
         if (found!=m_entries.end())
         {

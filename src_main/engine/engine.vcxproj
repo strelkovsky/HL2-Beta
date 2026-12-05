@@ -456,6 +456,7 @@
     <ClInclude Include=".\MODELGEN.H" />
     <ClInclude Include=".\modelloader.h" />
     <ClInclude Include=".\studio_model_buffer.h" />
+    <ClInclude Include=".\studio_cache_path.h" />
     <ClInclude Include=".\studio_model_buffer_cache.h" />
     <ClInclude Include=".\studio_animation_buffer_cache.h" />
     <ClInclude Include=".\studio_model_data.h" />
