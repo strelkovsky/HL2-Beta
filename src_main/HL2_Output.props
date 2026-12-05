@@ -15,6 +15,13 @@
       <ImportLibrary>$(HL2OutputRoot)lib\$(Configuration)\$(TargetName).lib</ImportLibrary>
     </Link>
   </ItemDefinitionGroup>
+  <!-- Build tier1 for every game module; tier0 and vstdlib bootstrap it separately. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'tier1' And '$(MSBuildProjectName)' != 'tier0' And '$(MSBuildProjectName)' != 'vstdlib'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tier1\tier1.vcxproj"><LinkLibraryDependencies>false</LinkLibraryDependencies></ProjectReference>
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(MSBuildProjectName)' != 'vstdlib' And '$(MSBuildProjectName)' != 'tier0'">
+    <Link><AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\tier1.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
   <Target Name="PrepareHL2OutputDirectories" BeforeTargets="PrepareForBuild">
     <MakeDir Directories="$(HL2OutputRoot);$(HL2OutputRoot)bin;$(HL2OutputRoot)lib\$(Configuration);$(HL2OutputRoot)hl2\bin;$(HL2OutputRoot)tf2\bin;$(HL2OutputRoot)hl1\bin;$(HL2OutputRoot)cstrike\bin" />
   </Target>

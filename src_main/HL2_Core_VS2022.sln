@@ -74,12 +74,18 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "hlmv", "utils\hlmviewer\src
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Worldcraft", "worldcraft\worldcraft.vcxproj", "{2524E8CB-F71E-5D82-A097-48A2062BE348}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier1", "tier1\tier1.vcxproj", "{558B17DF-596B-4A90-8452-CC51C4DA60E1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Win32 = Debug|Win32
 		Release|Win32 = Release|Win32
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Debug|Win32.ActiveCfg = Debug|Win32
+		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Debug|Win32.Build.0 = Debug|Win32
+		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Release|Win32.ActiveCfg = Release|Win32
+		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Release|Win32.Build.0 = Release|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Debug|Win32.ActiveCfg = Debug|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Debug|Win32.Build.0 = Debug|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Release|Win32.ActiveCfg = Release|Win32
