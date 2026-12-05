@@ -999,11 +999,6 @@ mstudioposeparamdesc_t *C_BaseAnimating::GetPoseParameterPtr( const char *pName 
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::ControlMouth( void )
 {
-	studiohdr_t *pstudiohdr = GetModelPtr( );
-
-	if ( !pstudiohdr )
-		  return;
-
 	mstudioposeparamdesc_t *pPose = GetPoseParameterPtr( LIPSYNC_POSEPARAM_NAME );
 
 	if ( pPose )
