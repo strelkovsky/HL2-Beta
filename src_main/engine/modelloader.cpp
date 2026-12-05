@@ -149,6 +149,7 @@ private:
 	void		Studio_LoadModel( model_t *mod, void *buffer );
 	void		Studio_UnloadModel( model_t *mod );
 	void		Studio_LoadStaticMeshes( model_t* mod );
+	bool ResolveStudioData( model_t *model, StudioModelData &nativeData, studiohdr_t *&legacy );
 
 	// Internal data
 private:
@@ -3460,6 +3461,13 @@ void *CModelLoader::GetExtraData( model_t *model )
 				return r;
 			}
 
+			if ( !Mdl44ModelCacheHas( model ) )
+			{
+				// Reloading a native model does not create its compatibility header.
+				LoadModel( model, NULL );
+				if ( model->cache.data ) return model->cache.data;
+			}
+
 			if ( Mdl44ModelCacheHas( model ) )
 			{
 				// Only the compatibility header was evicted. Rebuild it without
@@ -3473,11 +3481,6 @@ void *CModelLoader::GetExtraData( model_t *model )
 				// The temporary v37 header has unrelated bounds.
 				model->mins = mins; model->maxs = maxs; model->radius = radius;
 				if ( loaded && model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
-			}
-			else
-			{
-				// Reload, but don't change reference flags.
-				LoadModel( model, NULL );
 			}
 			if ( !model->cache.data )
 			{
@@ -3504,6 +3507,21 @@ bool CModelLoader::GetStudioModelData( const model_t *model, StudioModelData &da
 	return data.header != NULL;
 }
 
+// Reload the real model first. Native queries must not construct the legacy
+// compatibility header as a side effect of cache eviction.
+bool CModelLoader::ResolveStudioData( model_t *model, StudioModelData &nativeData, studiohdr_t *&legacy )
+{
+	legacy = NULL;
+	if ( GetStudioModelData( model, nativeData ) ) return true;
+	if ( !Cache_Check( &model->cache ) )
+	{
+		LoadModel( model, NULL );
+		if ( GetStudioModelData( model, nativeData ) ) return true;
+	}
+	legacy = static_cast<studiohdr_t *>( GetExtraData( model ) );
+	return GetStudioModelData( model, nativeData );
+}
+
 // Access common studio-header properties without exposing the v37 fallback
 // as the header of a v44 model. This is the first step towards the SE2007
 // model-cache interface; full native studiohdr_t access is not available yet.
@@ -3513,14 +3531,8 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	StudioModelHeaderInfo result = {};
 	result.bodyVariations = 1;
 	StudioModelData nativeData;
-	bool hasNativeHeader = GetStudioModelData( model, nativeData );
 	studiohdr_t *legacy = NULL;
-	if ( !hasNativeHeader )
-	{
-		legacy = (studiohdr_t *)GetExtraData( model );
-		// Reloading the model can also restore its native header.
-		hasNativeHeader = GetStudioModelData( model, nativeData );
-	}
+	const bool hasNativeHeader = ResolveStudioData( model, nativeData, legacy );
 	if ( hasNativeHeader )
 	{
 		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
@@ -3568,13 +3580,8 @@ bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionI
 {
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
-	bool hasNative = GetStudioModelData( model, nativeData );
 	studiohdr_t *legacy = NULL;
-	if ( !hasNative )
-	{
-		legacy = (studiohdr_t *)GetExtraData( model );
-		hasNative = GetStudioModelData( model, nativeData );
-	}
+	const bool hasNative = ResolveStudioData( model, nativeData, legacy );
 	StudioModelCollisionInfo result = {};
 	result.isNative = hasNative;
 	result.surfaceProperty = "default";
@@ -3597,9 +3604,8 @@ bool CModelLoader::GetLegacyStudioBoneSurface( model_t *model, int bone, const c
 {
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
-	if ( GetStudioModelData( model, nativeData ) ) return false;
-	studiohdr_t *legacy = (studiohdr_t *)GetExtraData( model );
-	if ( GetStudioModelData( model, nativeData ) || !legacy || bone < 0 || bone >= legacy->numbones ) return false;
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudioData( model, nativeData, legacy ) || !legacy || bone < 0 || bone >= legacy->numbones ) return false;
 	surface = legacy->pBone(bone)->pszSurfaceProp();
 	return true;
 }
@@ -3608,11 +3614,8 @@ const char *CModelLoader::GetStudioKeyValueText( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return NULL;
 	StudioModelData nativeData;
-	if ( GetStudioModelData( model, nativeData ) )
-		return nativeData.header->KeyValueText( nativeData.length );
-	studiohdr_t *legacy = (studiohdr_t *)GetExtraData( model );
-	// GetExtraData can reload the native model as a side effect.
-	if ( GetStudioModelData( model, nativeData ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudioData( model, nativeData, legacy ) )
 		return nativeData.header->KeyValueText( nativeData.length );
 	return legacy ? legacy->KeyValueText() : NULL;
 }
