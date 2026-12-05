@@ -1905,6 +1905,11 @@ studiohdr_t *CBaseAnimating::GetModelPtr( void )
 	return static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) ); 
 }
 
+bool CBaseAnimating::HasStudioModel( void )
+{
+	return StudioModelIsAvailable( GetModel(), modelinfo, g_pServerMdl44ModelInfo );
+}
+
 // Resolve the native model before inspecting legacy data; the old lookup can
 // reload the model and populate its native cache as a side effect.
 static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_t &nativeHeader,

@@ -109,7 +109,7 @@ void CBaseCombatWeapon::Operator_FrameUpdate( CBaseCombatCharacter *pOperator )
 	CBaseViewModel *vm = pOwner->GetViewModel();
 	
 	// The viewmodel can exist before a weapon model has been assigned.
-	if ( vm != NULL && vm->GetModelPtr() != NULL )
+	if ( vm != NULL && vm->HasStudioModel() )
 	{
 		vm->StudioFrameAdvance();
 		vm->DispatchAnimEvents( this );

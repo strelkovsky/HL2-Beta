@@ -42,4 +42,13 @@ int main()
     info.type=mod_studio;
     native.loaded=false;
     assert(!ResolveStudioModelHeader(&model,&info,static_cast<NativeInfo *>(nullptr),legacy) && legacy==&info.header);
+    info.calls=0; native.loaded=true;
+    assert(StudioModelIsAvailable(&model,&info,&native) && info.calls==0);
+    native.loaded=false; info.loadNative=false;
+    assert(StudioModelIsAvailable(&model,&info,&native) && info.calls==1);
+    info.loadNative=true;
+    assert(StudioModelIsAvailable(&model,&info,&native) && info.calls==2);
+    assert(!StudioModelIsAvailable(static_cast<const model_t *>(nullptr),&info,&native));
+    info.type=mod_brush;
+    assert(!StudioModelIsAvailable(&model,&info,&native));
 }

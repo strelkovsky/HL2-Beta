@@ -22,4 +22,11 @@ bool ResolveStudioModelHeader(const model_t *model, ModelInfo *modelInfo,
     }
     return false;
 }
+// Check model availability without materializing a v37 header for native MDL 44.
+template <typename ModelInfo, typename NativeInfo>
+bool StudioModelIsAvailable(const model_t *model, ModelInfo *modelInfo, NativeInfo *nativeInfo)
+{
+    studiohdr_t *legacyHeader=nullptr;
+    return ResolveStudioModelHeader(model,modelInfo,nativeInfo,legacyHeader) || legacyHeader != nullptr;
+}
 #endif

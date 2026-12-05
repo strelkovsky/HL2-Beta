@@ -546,9 +546,7 @@ int CBaseServerVehicle::GetExitAnimToUse( void )
 	if ( !pAnimating )
 		return ACTIVITY_NOT_AVAILABLE;
 
-	// MDL 44 attachment and sequence lookups do not need a legacy header.
-	if ( !(g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( pAnimating->GetModel() )) &&
-		 !pAnimating->GetModelPtr() ) return 0;
+	if ( !pAnimating->HasStudioModel() ) return 0;
 
 	bool bUpright = IsVehicleUpright();
 
