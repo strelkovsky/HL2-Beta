@@ -215,14 +215,8 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 	if ( !model || IsEffectActive(EF_NODRAW | EF_NOSHADOW) )
 		return SHADOWS_NONE;
 
-	bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model );
 	studiohdr_t *hdr = NULL;
-	if ( !mdl44 )
-	{
-		hdr = GetModelPtr();
-		// Loading the legacy cache can also restore the native model.
-		mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( model );
-	}
+	const bool mdl44 = ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, hdr );
 	if ( mdl44 )
 	{
 		Studio44::studiohdr_t nativeHeader; int animationCount; bool singleFrame;
@@ -259,15 +253,9 @@ bool C_BaseAnimating::OnNewModel()
 	if ( !GetModel() )
 		return false;
 	
-	bool mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
 	studiohdr_t *hdr = NULL;
-	if ( !mdl44 )
-	{
-		// The legacy lookup may reload an evicted native model.
-		hdr = modelinfo->GetStudiomodel( GetModel() );
-		mdl44 = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
-		if ( !mdl44 && !hdr ) return false;
-	}
+	const bool mdl44 = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr );
+	if ( !mdl44 && !hdr ) return false;
 	int boneCount, attachmentCount, boneControllerCount;
 	int controllerTypes[MAXSTUDIOBONECTRLS] = {};
 	if ( mdl44 )

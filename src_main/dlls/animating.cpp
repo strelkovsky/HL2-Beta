@@ -18,6 +18,7 @@
 #include "npcevent.h"
 #include "isaverestore.h"
 #include "imdl44modelinfo.h"
+#include "../game_shared/studio_model_resolver.h"
 #include "studio44_attachment.h"
 #include "studio44_controller.h"
 #include "mdl44_bodygroups.h"
@@ -266,14 +267,7 @@ void CBaseAnimating::StudioFrameAdvance()
 // cache may also restore a native model, so check the native cache again.
 static bool ResolveStudio44ActivityModel( CBaseAnimating *anim, studiohdr_t *&legacy )
 {
-	legacy = NULL;
-	bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
-	if ( !native )
-	{
-		legacy = anim->GetModelPtr();
-		native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
-	}
-	return native;
+	return ResolveStudioModelHeader( anim->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy );
 }
 
 static int Studio44ServerActivityForName( const char *name )
@@ -412,7 +406,8 @@ int CBaseAnimating::LookupSequence( const char *label )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
     {
         Vector movement; float yaw;
         if (g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) && movement.Length() > 0)
@@ -421,8 +416,8 @@ float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
     }
 	Vector				vecReturn;
 	
-	Assert( GetModelPtr() );
-	::GetSequenceLinearMotion( GetModelPtr(), iSequence, GetPoseParameterArray(), &vecReturn );
+	if ( !legacy ) return NOMOTION;
+	::GetSequenceLinearMotion( legacy, iSequence, GetPoseParameterArray(), &vecReturn );
 
 	if (vecReturn.Length() > 0)
 	{
@@ -441,15 +436,16 @@ float CBaseAnimating::GetSequenceMoveYaw( int iSequence )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
     {
         Vector movement; float yaw;
         return g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &movement.x, yaw) ? movement.Length() : 0.0f;
     }
 	Vector				vecReturn;
 	
-	Assert( GetModelPtr() );
-	::GetSequenceLinearMotion( GetModelPtr(), iSequence, GetPoseParameterArray(), &vecReturn );
+	if ( !legacy ) return 0.0f;
+	::GetSequenceLinearMotion( legacy, iSequence, GetPoseParameterArray(), &vecReturn );
 
 	return vecReturn.Length();
 }
@@ -463,14 +459,15 @@ float CBaseAnimating::GetSequenceMoveDist( int iSequence )
 //-----------------------------------------------------------------------------
 void CBaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
     {
         float yaw; pVec->Init();
         g_pServerMdl44ModelInfo->SequenceMovement(GetModel(), iSequence, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), 0.0f, 1.0f, &pVec->x, yaw);
         return;
     }
-	Assert( GetModelPtr() );
-	::GetSequenceLinearMotion( GetModelPtr(), iSequence, GetPoseParameterArray(), pVec );
+	if ( !legacy ) { pVec->Init(); return; }
+	::GetSequenceLinearMotion( legacy, iSequence, GetPoseParameterArray(), pVec );
 }
 
 //-----------------------------------------------------------------------------
@@ -482,7 +479,8 @@ void CBaseAnimating::GetSequenceLinearMotion( int iSequence, Vector *pVec )
 //-----------------------------------------------------------------------------
 const char *CBaseAnimating::GetSequenceName( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		const char *name=g_pServerMdl44ModelInfo->SequenceName(GetModel(),iSequence);
 		return name ? name : "Not Found!";
@@ -492,10 +490,10 @@ const char *CBaseAnimating::GetSequenceName( int iSequence )
 		return "Not Found!";
 	}
 
-	if ( !GetModelPtr() )
+	if ( !legacy )
 		return "No model!";
 
-	return ::GetSequenceName( GetModelPtr(), iSequence );
+	return ::GetSequenceName( legacy, iSequence );
 }
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -506,7 +504,8 @@ const char *CBaseAnimating::GetSequenceName( int iSequence )
 //-----------------------------------------------------------------------------
 const char *CBaseAnimating::GetSequenceActivityName( int iSequence )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		return name ? name : "Not Found!";
@@ -516,10 +515,10 @@ const char *CBaseAnimating::GetSequenceActivityName( int iSequence )
 		return "Not Found!";
 	}
 
-	if ( !GetModelPtr() )
+	if ( !legacy )
 		return "No model!";
 
-	return ::GetSequenceActivityName( GetModelPtr(), iSequence );
+	return ::GetSequenceActivityName( legacy, iSequence );
 }
 
 
@@ -589,10 +588,11 @@ void CBaseAnimating::ResetSequenceInfo ( )
 //=========================================================
 bool CBaseAnimating::IsValidSequence( int iSequence )
 {
-	if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 		return iSequence>=0 && iSequence<g_pServerMdl44ModelInfo->SequenceCount(GetModel());
-	Assert( GetModelPtr() );
-	studiohdr_t* pstudiohdr = GetModelPtr( );
+	if ( !legacy ) return false;
+	studiohdr_t* pstudiohdr = legacy;
 	if (iSequence < 0 || iSequence >= pstudiohdr->numseq)
 	{
 		return false;
@@ -605,28 +605,29 @@ bool CBaseAnimating::IsValidSequence( int iSequence )
 //=========================================================
 int CBaseAnimating::GetSequenceFlags( int iSequence )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		int flags=0; float duration=0;
 		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return flags;
 		return 0;
 	}
-	Assert( GetModelPtr() );
-	return ::GetSequenceFlags( GetModelPtr(), iSequence );
+	return legacy ? ::GetSequenceFlags( legacy, iSequence ) : 0;
 }
 
 //=========================================================
 //=========================================================
 float CBaseAnimating::SequenceDuration( int iSequence )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		int flags=0; float duration=0;
 		if ( g_pServerMdl44ModelInfo->SequenceInfoForPose( GetModel(), iSequence, GetPoseParameterArray(), NUM_POSEPAREMETERS, flags, duration ) ) return duration;
 		return 0.0f;
 	}
 //	Assert( iSequence != -1 );
-	studiohdr_t* pstudiohdr = GetModelPtr( );
+	studiohdr_t* pstudiohdr = legacy;
 	if ( !pstudiohdr )
 	{
 		DevWarning( 2, "CBaseAnimating::SequenceDuration( %d ) NULL pstudiohdr on %s!\n", iSequence, GetClassname() );
@@ -658,7 +659,8 @@ float CBaseAnimating::GetSequenceCycleRate( int iSequence )
 
 float CBaseAnimating::GetLastVisibleCycle( int iSequence )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		float fadeOutTime;
 		if ( !(GetSequenceFlags( iSequence ) & STUDIO_LOOPING) &&
@@ -666,7 +668,7 @@ float CBaseAnimating::GetLastVisibleCycle( int iSequence )
 			return 1.0f - fadeOutTime * GetSequenceCycleRate( iSequence ) * m_flPlaybackRate;
 		return 1.0f;
 	}
-	studiohdr_t* pstudiohdr = GetModelPtr( );
+	studiohdr_t* pstudiohdr = legacy;
 	if ( !pstudiohdr )
 	{
 		DevWarning( 2, "CBaseAnimating::LastVisibleCycle( %d ) NULL pstudiohdr on %s!\n", iSequence, GetClassname() );
@@ -1901,13 +1903,7 @@ studiohdr_t *CBaseAnimating::GetModelPtr( void )
 static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_t &nativeHeader,
                                       studiohdr_t *&legacyHeader, bool &isNative )
 {
-	legacyHeader = NULL;
-	isNative = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
-	if ( !isNative )
-	{
-		legacyHeader = anim->GetModelPtr();
-		isNative = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( anim->GetModel() );
-	}
+	isNative = ResolveStudioModelHeader( anim->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacyHeader );
 	if ( isNative ) return g_pServerMdl44ModelInfo->GetStudioHeader( anim->GetModel(), nativeHeader );
 	return legacyHeader != NULL;
 }
@@ -2642,7 +2638,8 @@ void CBaseAnimating::DisableServerIK()
 
 Activity CBaseAnimating::GetSequenceActivity( int iSequence )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44ActivityModel( this, legacy ) )
 	{
 		const char *name = g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		return (Activity)Studio44ServerActivityForName( name );
@@ -2652,10 +2649,10 @@ Activity CBaseAnimating::GetSequenceActivity( int iSequence )
 		return ACT_INVALID;
 	}
 
-	if ( !GetModelPtr() )
+	if ( !legacy )
 		return ACT_INVALID;
 
-	return (Activity)::GetSequenceActivity( GetModelPtr(), iSequence );
+	return (Activity)::GetSequenceActivity( legacy, iSequence );
 }
 
 void CBaseAnimating::ModifyOrAppendCriteria( AI_CriteriaSet& set )
