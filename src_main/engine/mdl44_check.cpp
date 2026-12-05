@@ -22,6 +22,7 @@
 #include "gametrace.h"
 #include "studio_model_buffer.h"
 #include "studio_model_buffer_cache.h"
+#include "studio_animation_buffer_cache.h"
 #include "modelloader.h"
 #include "gl_model_private.h"
 #include "interface.h"
@@ -60,6 +61,7 @@ bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 #include "tier0/memdbgon.h"
 
 static StudioModelBufferCache s_Mdl44IncludedBuffers;
+static StudioAnimationBufferCache s_Mdl44AnimationBuffers;
 static bool ReadModelFile44( const std::string &name, std::vector<unsigned char> &out )
 {
     FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
@@ -488,8 +490,8 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             if (!Mdl44Sequence::EqualName(clip.name,Cmd_Argv(3))) continue;
             Mdl44GroupSource *source=Mdl44GetGroupSource(cached,static_cast<size_t>(groupIndex));
             std::vector<Mdl44IK::Rule> rules;
-            if (!source || !Mdl44IK::ParseRules(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
-                    source->ani.size(),group.animations,clip,rules))
+            if (!source || !Mdl44IK::ParseRules(source->Data(),source->Size(),source->AnimationData(),
+                    source->AnimationSize(),group.animations,clip,rules))
             { Msg("Cannot read IK rules for %s in %s\n",clip.name.c_str(),group.name.c_str()); return; }
             Msg("IK rules for %s in %s: %u\n",clip.name.c_str(),group.name.c_str(),static_cast<unsigned>(rules.size()));
             for (size_t k=0;k<rules.size();++k)
@@ -506,7 +508,7 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
                     { Msg("    error sample not needed for this rule\n"); continue; }
                     int frame=0; float fraction=0,weight=0; Mdl44IK::ErrorPose pose;
                     if (Mdl44IK::RuleFrame(rules[k],clip.frames,static_cast<float>(atof(Cmd_Argv(4))),frame,fraction,weight) &&
-                        Mdl44IK::SampleError(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),source->ani.size(),
+                        Mdl44IK::SampleError(source->Data(),source->Size(),source->AnimationData(),source->AnimationSize(),
                                              rules[k],frame,fraction,pose))
                         Msg("    frame %d + %.3f weight %.3f position %.3f %.3f %.3f\n",frame,fraction,weight,pose.position[0],pose.position[1],pose.position[2]);
                     else Msg("    IK error sample unavailable\n");
@@ -961,11 +963,42 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
             {
                 std::string aniName;
                 if(Mdl44Sequence::RelativeString(source.Data(),static_cast<size_t>(header.length),0,header.szanimblocknameindex,aniName) && !aniName.empty())
-                    ReadModelFile44(aniName,source.ani);
+                {
+                    std::vector<unsigned char> ani;
+                    if (ReadModelFile44(aniName,ani))
+                        source.animationBuffer=s_Mdl44AnimationBuffers.Acquire(aniName,std::move(ani));
+                }
             }
         }
     }
     return source.valid ? &source : NULL;
+}
+
+CON_COMMAND( mdl44_included_ani_test, "Verify shared ANI data for two loaded models." )
+{
+    if (Cmd_Argc()!=3) { Msg("Usage: mdl44_included_ani_test model1.mdl model2.mdl\n"); return; }
+    Mdl44CachedModel *first=NULL,*second=NULL;
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin();it!=s_Mdl44Models.end();++it)
+    {
+        Mdl44CachedModel *item=it->second.get();
+        if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(1))) first=item;
+        if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(2))) second=item;
+    }
+    if (!first || !second || first==second)
+    { Warning("mdl44_included_ani_test: two distinct loaded models are required\n"); return; }
+    const std::vector<Mdl44Virtual::Group> &a=first->virtualModel.Groups(),&b=second->virtualModel.Groups();
+    unsigned int shared=0,failed=0;
+    for (size_t i=1;i<a.size();++i) for (size_t j=1;j<b.size();++j)
+        if (Mdl44Sequence::EqualName(a[i].name,b[j].name))
+        {
+            Mdl44GroupSource *left=Mdl44GetGroupSource(first,i),*right=Mdl44GetGroupSource(second,j);
+            if (!left || !right) { ++failed; continue; }
+            if (!left->animationBuffer && !right->animationBuffer) continue;
+            if (left->animationBuffer && left->animationBuffer==right->animationBuffer) ++shared;
+            else ++failed;
+        }
+    if (shared && !failed) Msg("mdl44_included_ani_test: OK (%u shared ANI files)\n",shared);
+    else Warning("mdl44_included_ani_test: %u shared ANI files, %u failures\n",shared,failed);
 }
 
 static bool Mdl44GridForSequence(Mdl44CachedModel *cached,int sequence,Mdl44Blend::Grid &grid,const Mdl44Virtual::Group *&group,const Mdl44Sequence::Sequence *&seq)
@@ -987,8 +1020,8 @@ static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,
         if (pose && group->masterPose[i]>=0 && static_cast<unsigned int>(group->masterPose[i])<poseCount) local[i]=pose[group->masterPose[i]];
     Mdl44Blend::Weights weights;
     return Mdl44Blend::Calculate(grid,local.empty()?NULL:local.data(),local.size(),weights) &&
-        Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->ani.empty()?NULL:source->ani.data(),
-                                        source->ani.size(),*group,*seq,weights,cycle,targets);
+        Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->AnimationData(),
+                                        source->AnimationSize(),*group,*seq,weights,cycle,targets);
 }
 // Accumulate IK dependencies in the same order as the sequence pose and its autolayers.
 static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float cycle,float weight,
@@ -1624,7 +1657,7 @@ static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPrevie
 static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_Mdl44IncludedBuffers.Prune(); }
+void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_Mdl44IncludedBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()

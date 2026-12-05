@@ -28,7 +28,11 @@ int main(int argc,char **argv)
     std::vector<float> local(32,0.0f);
     std::shared_ptr<StudioModelBuffer> buffer(new StudioModelBuffer);
     assert(buffer->Assign(bytes.data(),bytes.size()));
-    Mdl44GroupSource borrowed; borrowed.buffer=buffer; borrowed.ani=ani;
+    std::shared_ptr<const std::vector<unsigned char> > sharedAni(new std::vector<unsigned char>(ani));
+    Mdl44GroupSource emptyAni;
+    emptyAni.animationBuffer.reset(new std::vector<unsigned char>);
+    assert(!emptyAni.AnimationData() && emptyAni.AnimationSize()==0);
+    Mdl44GroupSource borrowed; borrowed.buffer=buffer; borrowed.animationBuffer=sharedAni;
     Mdl44GroupSource owned; owned.mdl=bytes; owned.ani=ani;
     Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
     root.masterSkeleton=included.masterSkeleton=&group.skeleton;
@@ -36,6 +40,8 @@ int main(int argc,char **argv)
     root.masterIKChainMap=included.masterIKChainMap=&group.masterIKChain;
     assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size() && borrowed.mdl.empty());
     assert(included.mdl==owned.mdl.data() && included.mdlSize==bytes.size());
+    assert(root.ani==sharedAni->data() && root.aniSize==sharedAni->size() && borrowed.ani.empty());
+    assert(included.ani==owned.ani.data() && included.aniSize==owned.ani.size());
     std::weak_ptr<StudioModelBuffer> lifetime=buffer;
     buffer.reset();
     assert(!lifetime.expired() && borrowed.Data()==root.mdl);
