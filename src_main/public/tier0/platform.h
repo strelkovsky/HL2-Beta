@@ -26,6 +26,37 @@
 
 // need this for memset
 #include <string.h>
+#include <stdint.h>
+
+// Integer types which can hold a pointer, as in the later tier0 headers.
+typedef intptr_t intp;
+typedef uintptr_t uintp;
+
+// Alignment helpers for declarations and constant expressions.
+#ifndef ALIGN_VALUE
+#define ALIGN_VALUE(value, alignment) (((value) + (alignment) - 1) & ~((alignment) - 1))
+#endif
+#ifndef DECL_ALIGN
+#if defined(_MSC_VER)
+#define DECL_ALIGN(x) __declspec(align(x))
+#elif defined(__GNUC__)
+#define DECL_ALIGN(x) __attribute__((aligned(x)))
+#else
+#define DECL_ALIGN(x)
+#endif
+#endif
+#ifndef ALIGN8
+#define ALIGN8 DECL_ALIGN(8)
+#endif
+#ifndef ALIGN16
+#define ALIGN16 DECL_ALIGN(16)
+#endif
+#ifndef ALIGN32
+#define ALIGN32 DECL_ALIGN(32)
+#endif
+#ifndef ALIGN128
+#define ALIGN128 DECL_ALIGN(128)
+#endif
 
 // for when we care about how many bits we use
 typedef signed char      int8;
