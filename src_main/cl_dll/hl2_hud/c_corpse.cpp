@@ -6,6 +6,9 @@
 //=============================================================================
 #include "cbase.h"
 #include "c_corpse.h"
+#include "client_studio_header.h"
+
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 IMPLEMENT_CLIENTCLASS_DT(C_Corpse, DT_Corpse, CCorpse)
 	RecvPropInt(RECVINFO(m_nReferencePlayer))
@@ -29,12 +32,6 @@ int C_Corpse::DrawModel( int flags )
 		return drawn;
 	};
 
-	// Make sure m_pstudiohdr is valid for drawing
-	if ( !GetModelPtr() )
-	{
-		return drawn;
-	}
-
 	if ( !m_bReadyToDraw )
 		return 0;
 
@@ -42,6 +39,12 @@ int C_Corpse::DrawModel( int flags )
 	C_BasePlayer *player = dynamic_cast< C_BasePlayer *>( cl_entitylist->GetEnt( m_nReferencePlayer ) );
 	if ( player )
 	{
+		studiohdr_t *legacyHeader = NULL;
+		if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
+			return C_BaseAnimating::InternalDrawModel( flags );
+		if ( !legacyHeader )
+			return 0;
+
 		Vector zero;
 		zero.Init();
 
