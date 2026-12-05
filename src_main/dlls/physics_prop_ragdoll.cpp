@@ -14,6 +14,7 @@
 #include "bone_setup.h"
 #include "physics_prop_ragdoll.h"
 #include "imdl44modelinfo.h"
+#include "studio_model_resolver.h"
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 const char *GetMassEquivalent(float flMass);
@@ -77,16 +78,24 @@ void CRagdollProp::OnSave()
 void CRagdollProp::OnRestore()
 {
 	BaseClass::OnRestore();
-	matrix3x4_t pBoneToWorld[MAXSTUDIOBONES];
-	BaseClass::SetupBones( pBoneToWorld, BONE_USED_BY_ANYTHING ); // FIXME: shouldn't this be a subset of the bones
-
-	QAngle angles;
-	Vector origin;
-	for ( int i = 0; i < m_savedListCount; i++ )
+	const int boneCount = GetNumBones();
+	if ( boneCount <= 0 || boneCount > MAXSTUDIOBONES )
 	{
-		angles = m_ragAngles[ i ];
-		origin = m_ragPos[i];
-		AngleMatrix( angles, origin, pBoneToWorld[m_ragdoll.boneIndex[i]] );
+		Warning( "Unable to restore ragdoll bones for %s\n", STRING( GetModelName() ) );
+		return;
+	}
+	matrix3x4_t pBoneToWorld[MAXSTUDIOBONES];
+	BaseClass::SetupBones( pBoneToWorld, BONE_USED_BY_ANYTHING );
+
+	// Saved indices can refer to a different skeleton after a model update.
+	// Retain the animated pose for missing bones rather than writing outside it.
+	const int savedCount = clamp( m_savedListCount, 0, RAGDOLL_MAX_ELEMENTS );
+	for ( int i = 0; i < savedCount; i++ )
+	{
+		const int bone = m_ragdoll.boneIndex[i];
+		if ( bone < 0 || bone >= boneCount )
+			continue;
+		AngleMatrix( m_ragAngles[i], m_ragPos[i], pBoneToWorld[bone] );
 	}
 	InitRagdoll( vec3_origin, 0, vec3_origin, pBoneToWorld, pBoneToWorld, 0, GetCollisionGroup(), true );
 }
@@ -200,9 +209,9 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	ragdollparams_t params = {};
 	params.pGameData = static_cast<void *>( static_cast<CBaseEntity *>(this) );
 	params.pCollide = modelinfo->GetVCollide( GetModelIndex() );
-	params.pStudioHdr = GetModelPtr();
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
-	{ params.pStudioHdr=NULL; params.pNativeModel=GetModel(); params.pNativeModelInfo=g_pServerMdl44ModelInfo; }
+	const bool native = ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, params.pStudioHdr );
+	if ( native )
+	{ params.pNativeModel=GetModel(); params.pNativeModelInfo=g_pServerMdl44ModelInfo; }
 	params.forceVector = forceVector;
 	params.forceBoneIndex = forceBone;
 	params.forcePosition = forcePos;
@@ -212,6 +221,8 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	params.jointFrictionScale = 1.0;
 	if ( !RagdollCreate( m_ragdoll, params, physcollision, physenv, physprops ) )
 	{ Warning( "Unable to create ragdoll for %s\n", STRING( GetModelName() ) ); return; }
+	if ( native )
+		DevMsg( 1, "MDL 44 server ragdoll: %s, %d bodies\n", STRING( GetModelName() ), m_ragdoll.listCount );
 
 	if ( activateRagdoll )
 	{
@@ -380,29 +391,25 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 
 bool CRagdollProp::TestCollision( const Ray_t &ray, unsigned int mask, trace_t& trace )
 {
-	Vector origin = 0.5*(GetAbsMins() + GetAbsMaxs());
-	Vector size = 0.5*(GetAbsMaxs()-GetAbsMins());
-
 	if ( ray.m_IsRay )
-	{
 		return BaseClass::TestCollision( ray, mask, trace );
-	}
 
-	studiohdr_t *pStudioHdr = GetModelPtr( );
-	if (!pStudioHdr)
-		return false;
-
-	vcollide_t *pCollide = modelinfo->GetVCollide( GetModelIndex() );
-
-	// Just iterate all of the elements and trace the box against each one.
-	// NOTE: This is pretty expensive for small/dense characters
-	trace_t tr;
-	for ( int i = 0; i < m_ragdoll.listCount; i++ )
+	// Trace against the active physical bodies, as in SE2007. This uses the
+	// model's actual collision data and current pose without a studio header.
+	for ( int i = 0; i < m_ragdoll.listCount && i < RAGDOLL_MAX_ELEMENTS; ++i )
 	{
-		physcollision->TraceBox( ray, pCollide->solids[i], m_ragPos[i], m_ragAngles[i], &tr );
-
+		IPhysicsObject *object = m_ragdoll.list[i].pObject;
+		if ( !object || !object->GetCollide() )
+			continue;
+		Vector position;
+		QAngle angles;
+		trace_t tr;
+		object->GetPosition( &position, &angles );
+		physcollision->TraceBox( ray, object->GetCollide(), position, angles, &tr );
 		if ( tr.fraction < trace.fraction )
 		{
+			tr.physicsbone = i;
+			tr.surface.surfaceProps = object->GetMaterialIndex();
 			trace = tr;
 		}
 	}
@@ -452,14 +459,20 @@ void CRagdollProp::VPhysicsUpdate( IPhysicsObject *pPhysics )
 
 	matrix3x4_t boneToWorld[MAXSTUDIOBONES];
 	QAngle angles;
-	for ( int i = 0; i < m_ragdoll.listCount; i++ )
+	for ( int i = 0; i < m_ragdoll.listCount && i < RAGDOLL_MAX_ELEMENTS; i++ )
 	{
-		RagdollGetBoneMatrix( m_ragdoll, boneToWorld, i );
-		
-		Vector vNewPos;
-		MatrixAngles( boneToWorld[m_ragdoll.boneIndex[i]], angles, vNewPos );
-		m_ragPos.Set( i, vNewPos );
-		m_ragAngles.Set( i, angles );
+		if ( RagdollGetBoneMatrix( m_ragdoll, boneToWorld, i ) )
+		{
+			Vector vNewPos;
+			MatrixAngles( boneToWorld[m_ragdoll.boneIndex[i]], angles, vNewPos );
+			m_ragPos.Set( i, vNewPos );
+			m_ragAngles.Set( i, angles );
+		}
+		else
+		{
+			m_ragPos.Set( i, vec3_origin );
+			m_ragAngles.Set( i, vec3_angle );
+		}
 	}
 
 	m_allAsleep = RagdollIsAsleep( m_ragdoll );
