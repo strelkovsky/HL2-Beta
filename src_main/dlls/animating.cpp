@@ -1738,7 +1738,8 @@ Vector CBaseAnimating::GetGroundSpeedVelocity( void )
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetInstantaneousVelocity( float flInterval )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		const float nextCycle = m_flCycle + flInterval * GetSequenceCycleRate( m_nSequence ) * m_flPlaybackRate;
 		Vector velocity;
@@ -1746,7 +1747,7 @@ float CBaseAnimating::GetInstantaneousVelocity( float flInterval )
 			NUM_POSEPAREMETERS, nextCycle, velocity.Base() ) ) return 0.0f;
 		return (velocity * m_flPlaybackRate).Length();
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 
@@ -1768,7 +1769,8 @@ float CBaseAnimating::GetInstantaneousVelocity( float flInterval )
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::GetIntervalMovement( float flIntervalUsed, bool &bMoveSeqFinished, Vector &newPosition, QAngle &newAngles )
 {
-    if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
     {
         float nextCycle=m_flCycle+flIntervalUsed*GetSequenceCycleRate(m_nSequence)*m_flPlaybackRate;
         bMoveSeqFinished=!m_bSequenceLoops && nextCycle>1.0f;
@@ -1779,7 +1781,7 @@ bool CBaseAnimating::GetIntervalMovement( float flIntervalUsed, bool &bMoveSeqFi
         VectorYawRotate(delta,GetLocalAngles().y,delta);
         newPosition=GetLocalOrigin()+delta; newAngles.Init(); newAngles.y=GetLocalAngles().y+yaw; return true;
     }
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return false;
 
@@ -1825,13 +1827,14 @@ bool CBaseAnimating::GetIntervalMovement( float flIntervalUsed, bool &bMoveSeqFi
 //-----------------------------------------------------------------------------
 float CBaseAnimating::GetMovementFrame( float flDist )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		float cycle;
 		return g_pServerMdl44ModelInfo->SequenceDistanceCycle( GetModel(), m_nSequence, GetPoseParameterArray(),
 			NUM_POSEPAREMETERS, flDist, cycle ) ? cycle : 0.0f;
 	}
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return 0;
 
@@ -1847,12 +1850,13 @@ float CBaseAnimating::GetMovementFrame( float flDist )
 //-----------------------------------------------------------------------------
 bool CBaseAnimating::HasMovement( int iSequence )
 {
-    if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+    studiohdr_t *legacy = NULL;
+	if ( ResolveStudio44Model( this, legacy ) )
     {
         Vector delta; float yaw;
         return g_pServerMdl44ModelInfo->SequenceMovement(GetModel(),iSequence,GetPoseParameterArray(),ARRAYSIZE(m_flPoseParameter),0.0f,1.0f,&delta.x,yaw);
     }
-	studiohdr_t *pstudiohdr = GetModelPtr( );
+	studiohdr_t *pstudiohdr = legacy;
 	if (! pstudiohdr)
 		return false;
 
