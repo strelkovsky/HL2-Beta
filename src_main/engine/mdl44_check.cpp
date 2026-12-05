@@ -1860,6 +1860,13 @@ private:
     Mdl44RigidEntry &operator=(const Mdl44RigidEntry &);
 };
 static std::vector<std::shared_ptr<Mdl44RigidEntry> > s_Mdl44RigidFallbacks;
+struct Mdl44RigidBoundsEntry
+{
+    std::string name;
+    float mins[3], maxs[3];
+    bool valid;
+};
+static std::vector<Mdl44RigidBoundsEntry> s_Mdl44RigidBounds;
 static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const char *name, const model_t *identity)
 {
     std::shared_ptr<Mdl44RigidEntry> entry(new Mdl44RigidEntry);
@@ -1886,8 +1893,39 @@ static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identi
 }
 static bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
-    Mdl44RigidEntry *entry=GetRigidEntity44(name,NULL); float illumination[3];
-    return entry && entry->cache && Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination);
+    if (!name || !*name || !mins || !maxs) return false;
+    for (size_t i=0;i<s_Mdl44RigidBounds.size();++i)
+    {
+        const Mdl44RigidBoundsEntry &entry=s_Mdl44RigidBounds[i];
+        if (!Mdl44Sequence::EqualName(entry.name,name)) continue;
+        if (!entry.valid) return false;
+        std::memcpy(mins,entry.mins,sizeof(entry.mins));
+        std::memcpy(maxs,entry.maxs,sizeof(entry.maxs));
+        return true;
+    }
+    Mdl44RigidBoundsEntry entry={}; entry.name=name;
+    std::vector<unsigned char> bytes;
+    Studio44::studiohdr_t header;
+    entry.valid=ReadModelFile44(name,bytes) &&
+        Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) &&
+        (header.flags & STUDIOHDR_FLAGS_STATIC_PROP) && header.numbones==1 &&
+        Studio44::ValidVector(header.illumposition) &&
+        Studio44::Bounds(header,true,entry.mins,entry.maxs);
+    s_Mdl44RigidBounds.push_back(entry);
+    if (!entry.valid) return false;
+    std::memcpy(mins,entry.mins,sizeof(entry.mins));
+    std::memcpy(maxs,entry.maxs,sizeof(entry.maxs));
+    return true;
+}
+
+CON_COMMAND( mdl44_rigid_bounds_check, "Inspect rigid model bounds using the MDL header." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_rigid_bounds_check path/model.mdl\n"); return; }
+    float mins[3],maxs[3];
+    if (!Mdl44RigidEntityBounds(Cmd_Argv(1),mins,maxs))
+    { Warning("mdl44_rigid_bounds_check: cannot read rigid bounds for %s\n",Cmd_Argv(1)); return; }
+    Msg("mdl44_rigid_bounds_check: %s: (%.3f %.3f %.3f) to (%.3f %.3f %.3f)\n",
+        Cmd_Argv(1),mins[0],mins[1],mins[2],maxs[0],maxs[1],maxs[2]);
 }
 static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,Mdl44DrawPass pass)
 {
@@ -1951,6 +1989,7 @@ static void Mdl44RigidEntityShutdown()
     for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
         it->second->rigid.reset();
     s_Mdl44RigidFallbacks.clear();
+    s_Mdl44RigidBounds.clear();
 }
 
 CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )
@@ -1965,6 +2004,12 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     Mdl44RigidEntry *first=model ? GetRigidEntity44(name,&identity) : NULL;
     const bool created=first && first->cache && GetRigidEntity44(name,&identity)==first &&
         Mdl44MapCacheCreateGpu(first->cache);
+    float expectedMins[3],expectedMaxs[3],illumination[3],actualMins[3],actualMaxs[3];
+    const bool bounds=first && first->cache &&
+        Mdl44MapCacheBounds(first->cache,expectedMins,expectedMaxs,illumination) &&
+        Mdl44RigidEntityBounds(name,actualMins,actualMaxs) &&
+        !std::memcmp(expectedMins,actualMins,sizeof(expectedMins)) &&
+        !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
     Mdl44ModelCacheDetach(&identity);
     const bool detached=oldEntry.expired();
@@ -1973,9 +2018,9 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(name,&identity) : NULL;
     const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
     Mdl44ModelCacheDetach(&identity);
-    if (created && detached && restored)
-        Msg("mdl44_rigid_cache_test: %s OK (owned, detached, reloaded)\n",name);
-    else Warning("mdl44_rigid_cache_test: %s failed (create %d, detach %d, reload %d)\n",name,created,detached,restored);
+    if (created && bounds && detached && restored)
+        Msg("mdl44_rigid_cache_test: %s OK (bounds, owned, detached, reloaded)\n",name);
+    else Warning("mdl44_rigid_cache_test: %s failed (create %d, bounds %d, detach %d, reload %d)\n",name,created,bounds,detached,restored);
 }
 
 CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
