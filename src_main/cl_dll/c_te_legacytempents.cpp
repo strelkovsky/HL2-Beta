@@ -32,6 +32,9 @@
 #include "SoundEmitterSystemBase.h"
 #include "view.h"
 #include "tier0/vprof.h"
+#include "client_studio_header.h"
+
+extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 #define TENT_WIND_ACCEL 50
 
@@ -197,8 +200,11 @@ int C_LocalTempEntity::DrawStudioModel( int flags )
 	if ( !GetModel() || modelinfo->GetModelType( GetModel() ) != mod_studio )
 		return drawn;
 	
-	// Make sure m_pstudiohdr is valid for drawing
-	if ( !GetModelPtr() )
+	studiohdr_t *legacyHeader = NULL;
+	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
+		return C_BaseAnimating::InternalDrawModel( flags );
+
+	if ( !legacyHeader )
 		return drawn;
 
 	drawn = modelrender->DrawModel( 
