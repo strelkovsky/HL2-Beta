@@ -1356,10 +1356,17 @@ void CModelRender::SetupModelState( IClientRenderable *pRenderable )
 	if (!pModel)
 		return;
 
-	StudioModelHeaderInfo headerInfo;
-	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t*>(pModel), headerInfo ) ||
-		headerInfo.bodyPartCount <= 0 )
-		return;
+	StudioModelData nativeData;
+	if ( modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(pModel), nativeData ) )
+	{
+		if ( nativeData.header->numbodyparts <= 0 ) return;
+	}
+	else
+	{
+		StudioModelHeaderInfo headerInfo;
+		if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ||
+			 headerInfo.bodyPartCount <= 0 ) return;
+	}
 
 #ifndef SWDS
 	// Set up skinning state
@@ -2177,15 +2184,18 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	m_ModelInstances[handle].m_flLightingTime = CURRENT_LIGHTING_UNINITIALIZED;
 
 	model_t *pModel = m_ModelInstances[handle].m_pModel;
+	StudioModelData nativeData;
+	const bool native = modelloader->GetOrLoadStudioModelData( pModel, nativeData );
 	StudioModelHeaderInfo headerInfo;
-	const bool hasHeader = modelloader->GetStudioHeaderInfo( pModel, headerInfo );
+	const bool hasHeader = native || modelloader->GetStudioHeaderInfo( pModel, headerInfo );
 	Assert( hasHeader );
 	if( !hasHeader )
 	{
 		m_ModelInstances.Remove( handle );
 		return MODEL_INSTANCE_INVALID;
 	}
-	if( bStaticProp && !( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
+	const int studioFlags = native ? nativeData.header->flags : headerInfo.flags;
+	if( bStaticProp && !( studioFlags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		static int bitchCount = 0;
 		if( bitchCount < 100 )
@@ -2194,8 +2204,7 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 			bitchCount++;
 		}
 	}
-	StudioModelData nativeData;
-	if( bStaticProp && !modelloader->GetStudioModelData( pModel, nativeData ) )
+	if( bStaticProp && !native )
 	{
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
@@ -2211,16 +2220,18 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 // This gets called when overbright, etc gets changed to recompute static prop lighting.
 void CModelRender::RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle )
 {
+	model_t *model = m_ModelInstances[handle].m_pModel;
+	StudioModelData nativeData;
+	const bool native = modelloader->GetOrLoadStudioModelData( model, nativeData );
 	StudioModelHeaderInfo headerInfo;
-	const bool hasHeader = modelloader->GetStudioHeaderInfo( m_ModelInstances[handle].m_pModel, headerInfo );
+	const bool hasHeader = native || modelloader->GetStudioHeaderInfo( model, headerInfo );
 	Assert( hasHeader );
-	if( hasHeader && ( headerInfo.flags & STUDIOHDR_FLAGS_STATIC_PROP ) )
+	const int studioFlags = native ? nativeData.header->flags : ( hasHeader ? headerInfo.flags : 0 );
+	if( hasHeader && ( studioFlags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		// Native meshes use their own lighting path. If fallback colors were
 		// never needed, don't build them merely to recompute lighting.
-		StudioModelData nativeData;
-		if ( !m_ModelInstances[handle].m_ppColorMeshes &&
-			 modelloader->GetStudioModelData( m_ModelInstances[handle].m_pModel, nativeData ) )
+		if ( !m_ModelInstances[handle].m_ppColorMeshes && native )
 			return;
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{
