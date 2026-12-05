@@ -20,6 +20,7 @@ namespace Mdl44 { class StudioModel; }
 #include "utlmemory.h"
 #include "studio_model_data.h"
 #include <string>
+#include <vector>
 
 
 // Format-independent data copied from a studio model header. No pointers to
@@ -99,6 +100,11 @@ public:
         const std::shared_ptr<StudioModelGpuData> &gpu, bool animated ) = 0;
     virtual void InvalidateStudioGpuData( const model_t *model ) = 0;
     virtual void ReleaseStudioGpuResources() = 0;
+
+    // Shared immutable MDL and external animation data, owned by the loader.
+    virtual std::shared_ptr<const StudioModelBuffer> AcquireStudioModelBuffer( const std::string &name,
+        const unsigned char *bytes, size_t size ) = 0;
+    virtual std::shared_ptr<const std::vector<unsigned char> > LoadStudioAnimationBuffer( const std::string &name ) = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;

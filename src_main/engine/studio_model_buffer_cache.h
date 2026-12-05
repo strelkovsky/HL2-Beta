@@ -16,9 +16,10 @@ public:
         const unsigned char *bytes, size_t size)
     {
         Studio44::studiohdr_t header;
-        if (name.empty() || !Studio44::ReadHeader(bytes,size,sizeof(header),header) ||
-            static_cast<size_t>(header.length)!=size)
+        if (name.empty() || !Studio44::ReadHeader(bytes,size,sizeof(header),header))
             return std::shared_ptr<const StudioModelBuffer>();
+        // Ignore padding outside the validated MDL when comparing and storing.
+        size=static_cast<size_t>(header.length);
         const std::string key=StudioCachePathKey(name);
         EntryMap::iterator found=m_entries.find(key);
         if (found!=m_entries.end())

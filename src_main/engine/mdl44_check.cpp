@@ -23,8 +23,6 @@
 #include "enginetrace.h"
 #include "gametrace.h"
 #include "studio_model_buffer.h"
-#include "studio_model_buffer_cache.h"
-#include "studio_animation_buffer_cache.h"
 #include "modelloader.h"
 #include "gl_model_private.h"
 #include "interface.h"
@@ -62,8 +60,6 @@ bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
-static StudioModelBufferCache s_StudioModelBuffers;
-static StudioAnimationBufferCache s_Mdl44AnimationBuffers;
 static bool ReadModelFile44( const std::string &name, std::vector<unsigned char> &out )
 {
     FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
@@ -108,7 +104,7 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
         Mdl44GroupSource source;
         if (!rootBytes)
         {
-            source.buffer=s_StudioModelBuffers.Acquire(name,bytes.data(),bytes.size());
+            source.buffer=modelloader->AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
             if (!source.buffer) source.mdl.swap(bytes);
         }
         sources->push_back(std::move(source));
@@ -198,7 +194,7 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return;
     // Root and included models share immutable storage when name and content match.
     // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
-    cached->nativeModel=s_StudioModelBuffers.Acquire(name,bytes,static_cast<size_t>(header.length));
+    cached->nativeModel=modelloader->AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
     if(!cached->nativeModel ||
        !LoadVirtualGroup44(name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return;
@@ -936,9 +932,7 @@ static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t in
                 std::string aniName;
                 if(Mdl44Sequence::RelativeString(source.Data(),static_cast<size_t>(header.length),0,header.szanimblocknameindex,aniName) && !aniName.empty())
                 {
-                    std::vector<unsigned char> ani;
-                    if (ReadModelFile44(aniName,ani))
-                        source.animationBuffer=s_Mdl44AnimationBuffers.Acquire(aniName,std::move(ani));
+                    source.animationBuffer=modelloader->LoadStudioAnimationBuffer(aniName);
                 }
             }
         }
@@ -1471,7 +1465,7 @@ static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPrevie
 static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_StudioModelBuffers.Prune(); s_Mdl44AnimationBuffers.Prune(); }
+void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()

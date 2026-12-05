@@ -36,6 +36,8 @@
 #include "mdl44_model.h"
 #include "studio_geometry_cache.h"
 #include "studio_gpu_cache.h"
+#include "studio_model_buffer_cache.h"
+#include "studio_animation_buffer_cache.h"
 #include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
@@ -88,6 +90,8 @@ public:
     bool StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry, const std::shared_ptr<StudioModelGpuData> &gpu, bool animated );
     void InvalidateStudioGpuData( const model_t *model );
     void ReleaseStudioGpuResources();
+    std::shared_ptr<const StudioModelBuffer> AcquireStudioModelBuffer( const std::string &name, const unsigned char *bytes, size_t size );
+    std::shared_ptr<const std::vector<unsigned char> > LoadStudioAnimationBuffer( const std::string &name );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
 	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
@@ -176,6 +180,8 @@ private:
 	};
 
 	CUtlDict< ModelEntry, int >	m_Models;
+	StudioModelBufferCache m_StudioModelBuffers;
+	StudioAnimationBufferCache m_StudioAnimationBuffers;
 	StudioGeometryCache<const model_t *, StudioModelBuffer, Mdl44::StudioModel> m_StudioGeometry;
 	StudioGpuCache<const model_t *, Mdl44::StudioModel, StudioModelGpuData> m_StudioGpu;
 
@@ -2043,8 +2049,30 @@ void CModelLoader::Shutdown( void )
 	UnloadAllModels( false );
 	m_StudioGpu.Clear();
 	m_StudioGeometry.Clear();
+	m_StudioModelBuffers.Prune();
+	m_StudioAnimationBuffers.Prune();
 
 	m_ModelPool.Clear();
+}
+
+// The header length excludes padding in the containing file. Share included
+// models by their validated contents just as root models are shared.
+std::shared_ptr<const StudioModelBuffer> CModelLoader::AcquireStudioModelBuffer(
+    const std::string &name, const unsigned char *bytes, size_t size )
+{
+    return m_StudioModelBuffers.Acquire(name,bytes,size);
+}
+
+std::shared_ptr<const std::vector<unsigned char> > CModelLoader::LoadStudioAnimationBuffer( const std::string &name )
+{
+    FileHandle_t file=g_pFileSystem->Open(name.c_str(),"rb","GAME");
+    if (!file) return std::shared_ptr<const std::vector<unsigned char> >();
+    const unsigned int size=g_pFileSystem->Size(file);
+    if (!size || size>INT_MAX) { g_pFileSystem->Close(file); return std::shared_ptr<const std::vector<unsigned char> >(); }
+    std::vector<unsigned char> bytes(size);
+    const bool ok=g_pFileSystem->Read(bytes.data(),static_cast<int>(size),file)==static_cast<int>(size);
+    g_pFileSystem->Close(file);
+    return ok ? m_StudioAnimationBuffers.Acquire(name,std::move(bytes)) : std::shared_ptr<const std::vector<unsigned char> >();
 }
 
 //-----------------------------------------------------------------------------
@@ -2417,6 +2445,8 @@ void CModelLoader::UnloadAllModels( bool checkreference )
 			break;
 		}
 	}
+	m_StudioModelBuffers.Prune();
+	m_StudioAnimationBuffers.Prune();
 }
 
 //-----------------------------------------------------------------------------

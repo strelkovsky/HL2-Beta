@@ -37,6 +37,9 @@ int main()
     assert(b==cache.Acquire("models/shared.mdl",two.data(),two.size()));
     std::vector<unsigned char> trailing=two;
     trailing.push_back(3);
+    // File padding is not part of the header's validated model allocation.
+    assert(b==cache.Acquire("models/shared.mdl",trailing.data(),trailing.size()));
+    trailing.resize(two.size()-1);
     assert(!cache.Acquire("models/shared.mdl",trailing.data(),trailing.size()));
     cache.Prune();
     assert(!old.expired());
