@@ -675,16 +675,18 @@ static bool LoadStaticModel44( const std::string &name, Mdl44::StaticModel &mode
 static std::shared_ptr<const Mdl44::StudioModel> AcquireModelGeometry44(
     const std::string &name, const model_t *identity, bool staticOnly )
 {
-    Mdl44CachedModel *cached=FindCached44(identity);
-    if (cached && Mdl44Sequence::EqualName(cached->originalName,name))
+    Mdl44CachedModel *cached=FindOrLoadCached44(identity);
+    if (cached)
     {
+        // The loader may have replaced a missing or invalid requested model
+        // with error.mdl. Its identity determines both the MDL and its VVD/VTX.
         const Studio44::studiohdr_t *header=cached->nativeModel->Header();
         if (!header || (staticOnly && (!(header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || header->numbones!=1)))
             return std::shared_ptr<const Mdl44::StudioModel>();
         if (!cached->geometry)
         {
             std::shared_ptr<Mdl44::StudioModel> geometry(new Mdl44::StudioModel);
-            if (!LoadModelGeometry44(name,*geometry,false,identity))
+            if (!LoadModelGeometry44(cached->originalName,*geometry,false,identity))
                 return std::shared_ptr<const Mdl44::StudioModel>();
             cached->geometry=geometry;
         }
@@ -708,9 +710,11 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
         const std::shared_ptr<const Mdl44::StudioModel> first=AcquireModelGeometry44(cached->originalName,cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> second=AcquireModelGeometry44(cached->originalName,cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> asStatic=AcquireModelGeometry44(cached->originalName,cached->identity,true);
+        // The loader identity, not a stale requested path, selects the model.
+        const std::shared_ptr<const Mdl44::StudioModel> alias=AcquireModelGeometry44("models/__studio_cache_test_missing__.mdl",cached->identity,false);
         const Studio44::studiohdr_t *header=cached->nativeModel->Header();
         const bool staticEligible=header && (header->flags & STUDIOHDR_FLAGS_STATIC_PROP) && header->numbones==1;
-        if (first && first==second && first==cached->geometry &&
+        if (first && first==second && first==alias && first==cached->geometry &&
             (staticEligible ? asStatic==first : !asStatic))
             Msg("mdl44_geometry_cache_test: %s OK (shared geometry, static %d)\n",Cmd_Argv(1),staticEligible);
         else Warning("mdl44_geometry_cache_test: %s failed\n",Cmd_Argv(1));
@@ -1686,6 +1690,9 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
 {
     if ( !cache ) return false;
+    // A loader-owned model must be resolved again after eviction. Do not
+    // silently continue drawing its old pinned data if reloading failed.
+    if ( cache->identity && cache->source && !FindOrLoadCached44(cache->identity) ) return false;
     const std::shared_ptr<const StudioModelBuffer> current=Mdl44ModelCacheGetBuffer(cache->identity);
     if ( current && current != cache->source )
     {
