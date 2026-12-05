@@ -136,14 +136,14 @@ void CBaseFlex::SetFlexWeight( int index, float value )
 {
 	if (index >= 0 && index < GetNumFlexControllers())
 	{
-		if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+		studiohdr_t *pstudiohdr = NULL;
+		if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, pstudiohdr ) )
 		{
 			const char *name,*type; float lo,hi;
 			if (g_pServerMdl44ModelInfo->FlexController(GetModel(),index,name,type,lo,hi))
 				m_flexWeight.Set(index, hi!=lo ? clamp((value-lo)/(hi-lo),0.0f,1.0f) : value);
 			return;
 		}
-		studiohdr_t *pstudiohdr = GetModelPtr( );
 		if (! pstudiohdr)
 			return;
 
@@ -168,13 +168,13 @@ float CBaseFlex::GetFlexWeight( int index )
 {
 	if (index >= 0 && index < GetNumFlexControllers())
 	{
-		if (g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel(GetModel()))
+		studiohdr_t *pstudiohdr = NULL;
+		if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, pstudiohdr ) )
 		{
 			const char *name,*type; float lo,hi;
 			if ( !g_pServerMdl44ModelInfo->FlexController(GetModel(),index,name,type,lo,hi) ) return 0.0f;
 			return hi != lo ? m_flexWeight[index]*(hi-lo)+lo : m_flexWeight[index];
 		}
-		studiohdr_t *pstudiohdr = GetModelPtr( );
 		if (! pstudiohdr)
 			return 0;
 
@@ -569,16 +569,10 @@ void CBaseFlex::AddSceneExpressions( void )
 							flexsettinghdr_t  *pOverrideHdr = NULL;
 							
 							// Use the original model identity, not its temporary legacy placeholder.
-							const char *modelName = NULL;
-							if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
-								modelName = g_pServerMdl44ModelInfo->OriginalName( GetModel() );
-							else
-							{
-								studiohdr_t *hdr = GetModelPtr();
-								if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
-									modelName = g_pServerMdl44ModelInfo->OriginalName( GetModel() );
-								else if ( hdr ) modelName = hdr->name;
-							}
+							studiohdr_t *legacy = NULL;
+							const bool native = ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy );
+							const char *modelName = native ? g_pServerMdl44ModelInfo->OriginalName( GetModel() ) :
+								( legacy ? legacy->name : NULL );
 							if ( modelName && *modelName && scene_allowoverrides.GetBool() )
 							{
 								char overridefile[ 512 ];
