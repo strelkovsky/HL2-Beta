@@ -286,11 +286,17 @@ void RagdollDestroy( ragdoll_t &ragdoll )
 
 // Parse the ragdoll and obtain the mapping from each physics element index to a bone index
 // returns num phys elements
-int RagdollExtractBoneIndices( int *boneIndexOut, studiohdr_t *pStudioHdr, vcollide_t *pCollide )
+int RagdollExtractBoneIndices( int *boneIndexOut, studiohdr_t *pStudioHdr, vcollide_t *pCollide,
+	const model_t *pNativeModel, IMdl44ModelInfo *pNativeModelInfo )
 {
-	int elementCount = 0;
+	if ( !boneIndexOut || !pCollide || !pCollide->pKeyValues || !physcollision ||
+		( !pStudioHdr && !( pNativeModel && pNativeModelInfo ) ) )
+		return 0;
 
+	int elementCount = 0;
 	IVPhysicsKeyParser *pParse = physcollision->VPhysicsKeyParserCreate( pCollide->pKeyValues );
+	if ( !pParse )
+		return 0;
 	while ( !pParse->Finished() )
 	{
 		const char *pBlock = pParse->GetCurrentBlockName();
@@ -302,7 +308,9 @@ int RagdollExtractBoneIndices( int *boneIndexOut, studiohdr_t *pStudioHdr, vcoll
 			{
 				if ( elementCount < RAGDOLL_MAX_ELEMENTS )
 				{
-					boneIndexOut[elementCount] = Studio_BoneIndexByName( pStudioHdr, solid.name );
+					boneIndexOut[elementCount] = pNativeModelInfo && pNativeModel
+						? pNativeModelInfo->FindBone( pNativeModel, solid.name )
+						: Studio_BoneIndexByName( pStudioHdr, solid.name );
 					elementCount++;
 				}
 			}
@@ -319,19 +327,25 @@ int RagdollExtractBoneIndices( int *boneIndexOut, studiohdr_t *pStudioHdr, vcoll
 
 bool RagdollGetBoneMatrix( const ragdoll_t &ragdoll, matrix3x4_t *pBoneToWorld, int objectIndex )
 {
-	int boneIndex = ragdoll.boneIndex[objectIndex];
-	if ( boneIndex < 0 )
+	if ( !pBoneToWorld || objectIndex < 0 || objectIndex >= ragdoll.listCount || objectIndex >= RAGDOLL_MAX_ELEMENTS )
+		return false;
+	const int boneIndex = ragdoll.boneIndex[objectIndex];
+	if ( boneIndex < 0 || boneIndex >= MAXSTUDIOBONES )
 		return false;
 
 	const ragdollelement_t &element = ragdoll.list[objectIndex];
-
+	// A restored ragdoll may be missing an object when its model has changed.
+	if ( !element.pObject )
+		return false;
 	element.pObject->GetPositionMatrix( pBoneToWorld[boneIndex] );
-	if ( element.parentIndex >= 0 )
+	if ( element.parentIndex >= 0 && element.parentIndex < ragdoll.listCount && element.parentIndex < RAGDOLL_MAX_ELEMENTS )
 	{
 		// overwrite the position from physics to force rigid attachment
 		// UNDONE: If we support other types of constraints (or multiple constraints per object)
 		// make sure these don't fight !
 		int parentBoneIndex = ragdoll.boneIndex[element.parentIndex];
+		if ( parentBoneIndex < 0 || parentBoneIndex >= MAXSTUDIOBONES )
+			return false;
 		Vector out;
 		VectorTransform( element.originParentSpace, pBoneToWorld[parentBoneIndex], out );
 		MatrixSetColumn( out, 3, pBoneToWorld[boneIndex] );

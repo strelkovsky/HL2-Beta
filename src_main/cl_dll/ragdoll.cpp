@@ -19,6 +19,7 @@
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 #define RAGDOLL_VISUALIZE	0
+static ConVar cl_mdl44_ragdoll_debug( "cl_mdl44_ragdoll_debug", "0", 0, "Log MDL 44 ragdoll root positions during physics updates." );
 class CRagdoll : public IRagdoll
 {
 public:
@@ -43,6 +44,8 @@ private:
 	float				m_radius;
 	float				m_lastUpdate;
 	bool				m_allAsleep;
+	bool                m_debugNative;
+	float               m_nextDebugTime;
 #if RAGDOLL_VISUALIZE
 	matrix3x4_t			m_savedBone1[MAXSTUDIOBONES];
 	matrix3x4_t			m_savedBone2[MAXSTUDIOBONES];
@@ -53,6 +56,10 @@ private:
 CRagdoll::CRagdoll()
 {
 	m_ragdoll.listCount = 0;
+	m_lastUpdate = -1.0f;
+	m_allAsleep = false;
+	m_debugNative = false;
+	m_nextDebugTime = 0.0f;
 }
 
 
@@ -77,8 +84,33 @@ void CRagdoll::Init( C_BaseEntity *ent, studiohdr_t *pstudiohdr, const Vector &f
 	params.pCurrentBones = pBoneToWorld;
 	params.boneDt = dt;
 	params.jointFrictionScale = 1.0;
-	RagdollCreate( m_ragdoll, params, physcollision, physenv, physprops );
+	if ( !RagdollCreate( m_ragdoll, params, physcollision, physenv, physprops ) )
+		return;
 	RagdollActivate( m_ragdoll );
+	if ( params.pNativeModelInfo )
+	{
+		m_debugNative = true;
+		int constraints = 0;
+		for ( int i=0; i<m_ragdoll.listCount; ++i )
+			if ( m_ragdoll.list[i].pConstraint ) ++constraints;
+		DevMsg( 1, "MDL 44 client ragdoll: %s, %d bodies, %d constraints\n",
+			modelinfo->GetModelName( ent->GetModel() ), m_ragdoll.listCount, constraints );
+		if ( cl_mdl44_ragdoll_debug.GetBool() && dt > 0.0f )
+		{
+			const int bone = m_ragdoll.boneIndex[0];
+			Vector previous, current;
+			MatrixGetColumn( pPrevBones[bone], 3, previous );
+			MatrixGetColumn( pBoneToWorld[bone], 3, current );
+			const Vector velocity = (current - previous) / dt;
+			C_BaseEntity *parent = ent->GetMoveParent();
+			const Vector parentVelocity = parent ? parent->GetAbsVelocity() : vec3_origin;
+			const Vector entityVelocity = ent->GetAbsVelocity();
+			Vector estimatedVelocity; ent->EstimateAbsVelocity( estimatedVelocity );
+			Msg( "MDL 44 ragdoll start: sampled %.1f %.1f %.1f; parent %d velocity %.1f %.1f %.1f; entity %.1f %.1f %.1f; estimated %.1f %.1f %.1f\n",
+				velocity.x, velocity.y, velocity.z, parent ? 1 : 0, parentVelocity.x, parentVelocity.y, parentVelocity.z,
+				entityVelocity.x, entityVelocity.y, entityVelocity.z, estimatedVelocity.x, estimatedVelocity.y, estimatedVelocity.z );
+		}
+	}
 
 	if ( !m_ragdoll.listCount )
 		return;
@@ -130,6 +162,12 @@ void CRagdoll::VPhysicsUpdate( IPhysicsObject *pPhysics )
 	if ( m_lastUpdate == gpGlobals->curtime )
 		return;
 	m_lastUpdate = gpGlobals->curtime;
+	if ( m_debugNative && cl_mdl44_ragdoll_debug.GetBool() && gpGlobals->curtime >= m_nextDebugTime )
+	{
+		const Vector origin = GetRagdollOrigin();
+		Msg( "MDL 44 ragdoll root: time %.2f position %.1f %.1f %.1f\n", gpGlobals->curtime, origin.x, origin.y, origin.z );
+		m_nextDebugTime = gpGlobals->curtime + 1.0f;
+	}
 	m_allAsleep = RagdollIsAsleep( m_ragdoll );
 	if ( m_allAsleep )
 	{
@@ -279,30 +317,11 @@ public:
 				Warning( "C_ServerRagdoll::InitModel: %s missing vcollide data\n", modelinfo->GetModelName( GetModel() ) );
 				return true;
 			}
-			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
-			{
-				// As in SE2007 RagdollExtractBoneIndices, physics solid names identify
-				// bones in the actual model, not in the temporary legacy placeholder.
-				IVPhysicsKeyParser *parser = physcollision->VPhysicsKeyParserCreate( pCollide->pKeyValues );
-				if ( !parser ) return false;
-				while ( !parser->Finished() )
-				{
-					if ( !Q_stricmp( parser->GetCurrentBlockName(), "solid" ) )
-					{
-						solid_t solid; parser->ParseSolid( &solid, NULL );
-						if ( solid.index >= 0 && solid.index < pCollide->solidCount && m_elementCount < RAGDOLL_MAX_ELEMENTS )
-							m_boneIndex[m_elementCount++] = g_pClientMdl44ModelInfo->FindBone( GetModel(), solid.name );
-					}
-					else parser->SkipBlock();
-				}
-				physcollision->VPhysicsKeyParserDestroy( parser );
-			}
-			else
-			{
-				studiohdr_t *hdr = GetModelPtr();
-				if ( !hdr ) return false;
-				m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide );
-			}
+			const bool native = g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() );
+			studiohdr_t *hdr = native ? NULL : GetModelPtr();
+			if ( !native && !hdr ) return false;
+			m_elementCount = RagdollExtractBoneIndices( m_boneIndex, hdr, pCollide,
+				native ? GetModel() : NULL, native ? g_pClientMdl44ModelInfo : NULL );
 			m_iv_ragPos.SetMaxCount( m_elementCount );
 			m_iv_ragAngles.SetMaxCount( m_elementCount );
 		}
