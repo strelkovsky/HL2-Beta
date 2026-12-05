@@ -13,6 +13,8 @@ struct Mdl44GroupSource
     std::vector<unsigned char> mdl, ani;
     std::shared_ptr<const StudioModelBuffer> buffer;
     std::shared_ptr<const std::vector<unsigned char> > animationBuffer;
+    std::unordered_map<size_t,std::vector<Mdl44Animation::LocalPose> > staticPoseCache;
+    std::unordered_map<size_t,Mdl44Blend::Grid> blendGridCache;
     Mdl44GroupSource() : attempted(false), valid(false) {}
     const unsigned char *Data() const { return buffer ? buffer->Data() : (mdl.empty() ? NULL : mdl.data()); }
     size_t Size() const { return buffer ? buffer->Size() : mdl.size(); }
@@ -21,11 +23,12 @@ struct Mdl44GroupSource
     size_t AnimationSize() const { return animationBuffer ? animationBuffer->size() : ani.size(); }
 
     // The returned view borrows the model, ANI, group and pose arrays.
-    Mdl44Pose::Source PoseSource(const Mdl44Virtual::Group &group, const std::vector<float> &local) const
+    Mdl44Pose::Source PoseSource(const Mdl44Virtual::Group &group, const std::vector<float> &local)
     {
         Mdl44Pose::Source source={Data(),AnimationData(),Size(),AnimationSize(),
             &group.skeleton,&group.animations,&group.sequences,&group.masterBone,
             local.empty()?NULL:local.data(),local.size(),&Mdl44Blend::SampleGrid,&group.poseDescriptions};
+        source.staticPoseCache=&staticPoseCache; source.blendGridCache=&blendGridCache;
         return source;
     }
 };

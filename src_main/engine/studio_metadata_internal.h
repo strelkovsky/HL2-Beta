@@ -10,6 +10,23 @@
 
 class IModelLoader;
 struct Mdl44RigidEntry;
+struct StudioPoseCacheEntry
+{
+    std::vector<uint32_t> key;
+    std::vector<Mdl44Animation::LocalPose> pose;
+    bool baseApplied;
+};
+struct StudioAutoplayBoneDelta
+{
+    size_t bone;
+    Mdl44Animation::LocalPose delta;
+};
+struct StudioAutoplayCacheEntry
+{
+    std::vector<uint32_t> key;
+    std::vector<StudioAutoplayBoneDelta> bones;
+    bool post;
+};
 struct Mdl44CachedModel
 {
     model_t *identity;
@@ -18,6 +35,10 @@ struct Mdl44CachedModel
     std::shared_ptr<Mdl44RigidEntry> rigid;
     bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     Mdl44Virtual::Model virtualModel;
+    std::vector<int> autoplaySequences;
+    std::vector<unsigned char> autoplayDynamic;
+    std::vector<StudioPoseCacheEntry> poseCache;
+    std::vector<StudioAutoplayCacheEntry> autoplayCache;
     Mdl44Flex::Data flex;
     bool flexValid;
     std::vector<Mdl44IK::Chain> ikChains;

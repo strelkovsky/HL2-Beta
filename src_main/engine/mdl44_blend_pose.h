@@ -31,10 +31,20 @@ namespace Mdl44Blend
         if (!source.mdl || !source.skeleton || !source.animations || !source.sequences ||
             sequence>=source.sequences->sequences.size()) return false;
         const Mdl44Sequence::Sequence &seq=source.sequences->sequences[sequence];
-        Grid grid; Weights weights;
-        if (!ParseGrid(source.mdl,source.mdlSize,sequence,grid) ||
-            !Calculate(grid,localParameters,parameterCount,weights) ||
-            seq.animations.size()!=static_cast<size_t>(grid.width)*static_cast<size_t>(grid.height)) return false;
+        Grid parsed; const Grid *grid=NULL; Weights weights;
+        if (source.blendGridCache)
+        {
+            auto found=source.blendGridCache->find(sequence);
+            if (found==source.blendGridCache->end())
+            {
+                if (!ParseGrid(source.mdl,source.mdlSize,sequence,parsed)) return false;
+                found=source.blendGridCache->emplace(sequence,std::move(parsed)).first;
+            }
+            grid=&found->second;
+        }
+        else { if (!ParseGrid(source.mdl,source.mdlSize,sequence,parsed)) return false; grid=&parsed; }
+        if (!Calculate(*grid,localParameters,parameterCount,weights) ||
+            seq.animations.size()!=static_cast<size_t>(grid->width)*static_cast<size_t>(grid->height)) return false;
         std::vector<Mdl44Animation::LocalPose> samples[4]; bool have[4]={false,false,false,false};
         for (int i=0;i<4;++i)
         {

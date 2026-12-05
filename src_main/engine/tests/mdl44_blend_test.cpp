@@ -88,6 +88,23 @@ int main(int argc,char **argv)
   float selected=0; for(int j=0;j<4;++j) if(result.animation[j]==static_cast<unsigned>(k)) selected+=result.weight[j];
   assert(selected>0.999f);
  }
+ // Cached one-frame samples and grids must reproduce the uncached result.
+ std::unordered_map<size_t,std::vector<Mdl44Animation::LocalPose> > staticCache;
+ std::unordered_map<size_t,Mdl44Blend::Grid> gridCache;
+ source.staticPoseCache=&staticCache; source.blendGridCache=&gridCache;
+ const size_t bodyIndex=static_cast<size_t>(body-&sequences.sequences[0]);
+ std::vector<Mdl44Animation::LocalPose> first,again,reference;
+ assert(Mdl44Blend::SampleGrid(source,bodyIndex,0.0f,poseValues.data(),poseValues.size(),first));
+ assert(!gridCache.empty() && !staticCache.empty());
+ assert(Mdl44Blend::SampleGrid(source,bodyIndex,0.0f,poseValues.data(),poseValues.size(),again));
+ Mdl44Pose::Source uncached=source; uncached.staticPoseCache=NULL; uncached.blendGridCache=NULL;
+ assert(Mdl44Blend::SampleGrid(uncached,bodyIndex,0.0f,poseValues.data(),poseValues.size(),reference));
+ assert(first.size()==reference.size() && first.size()==again.size());
+ for(size_t i=0;i<first.size();++i)
+ {
+  for(int j=0;j<3;++j) assert(std::fabs(first[i].position[j]-reference[i].position[j])<1e-6f && std::fabs(again[i].position[j]-reference[i].position[j])<1e-6f);
+  for(int j=0;j<4;++j) assert(std::fabs(first[i].rotation[j]-reference[i].rotation[j])<1e-6f && std::fabs(again[i].rotation[j]-reference[i].rotation[j])<1e-6f);
+ }
  // Exercise the two-dimensional case independently of the 9x1 retail walk grid.
  Mdl44Blend::Grid two; two.width=2; two.height=2;
  Mdl44Blend::PoseParameter px={"x",0.0f,1.0f,0.0f}, py={"y",0.0f,1.0f,0.0f};

@@ -7,6 +7,7 @@
 #include "mdl44_ik_contact.h"
 #include "mdl44_ik.h"
 #include <cfloat>
+#include <unordered_map>
 
 namespace Mdl44Pose
 {
@@ -67,6 +68,9 @@ namespace Mdl44Pose
         const Mdl44Skeleton::Skeleton *masterSkeleton;
         const std::vector<Mdl44IK::Chain> *masterIKChains;
         const std::vector<int> *masterIKChainMap;
+        // Per-group caches are tied to the immutable MDL/ANI generation.
+        std::unordered_map<size_t,std::vector<Mdl44Animation::LocalPose> > *staticPoseCache;
+        std::unordered_map<size_t,Mdl44Blend::Grid> *blendGridCache;
     };
     // Build model-space orientations in parent order, including unmapped bones.
     inline bool WorldRotations(const Mdl44Skeleton::Skeleton &skeleton,
@@ -207,6 +211,11 @@ namespace Mdl44Pose
                        std::vector<Mdl44Animation::LocalPose> &out)
     {
         if(!std::isfinite(cycle) || cycle<0 || cycle>1 || clip.frames<=0) return false;
+        if (clip.frames==1 && src.staticPoseCache)
+        {
+            auto found=src.staticPoseCache->find(clip.offset);
+            if (found!=src.staticPoseCache->end()) { out=found->second; return true; }
+        }
         Mdl44Animation::Data data;
         if(!Mdl44Animation::Resolve(src.mdl,src.mdlSize,src.ani,src.aniSize,*src.animations,clip,data)) return false;
         const float frame=cycle*(clip.frames-1); const unsigned int a=static_cast<unsigned int>(frame);
@@ -227,6 +236,7 @@ namespace Mdl44Pose
                 std::memcpy(first[i].rotation,q,sizeof(q));
             }
         }
+        if (clip.frames==1 && src.staticPoseCache) (*src.staticPoseCache)[clip.offset]=first;
         out.swap(first); return true;
     }
     inline bool AccumulateImpl(const Source &src,size_t seqIndex,float cycle,float weight,
