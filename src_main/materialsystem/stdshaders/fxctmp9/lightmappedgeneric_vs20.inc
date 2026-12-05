@@ -181,7 +181,7 @@ public:
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -215,7 +215,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_0[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -259,7 +259,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_0[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -293,7 +293,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_1[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -341,7 +341,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_1[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -378,7 +378,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_2[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -425,7 +425,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_2[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -462,7 +462,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_3[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -512,7 +512,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_3[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -546,7 +546,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_4[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -590,7 +590,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_4[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -624,7 +624,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_5[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -672,7 +672,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_5[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -709,7 +709,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_6[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -756,7 +756,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_6[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -793,7 +793,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_7[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -843,7 +843,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_7[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -877,7 +877,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_8[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -924,7 +924,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_8[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -958,7 +958,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_9[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1009,7 +1009,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_9[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1046,7 +1046,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_10[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1096,7 +1096,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_10[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1133,7 +1133,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_11[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1185,7 +1185,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_11[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1219,7 +1219,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_12[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1266,7 +1266,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_12[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1300,7 +1300,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_13[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1351,7 +1351,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_13[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1388,7 +1388,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_14[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1438,7 +1438,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_14[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1475,7 +1475,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_15[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1527,7 +1527,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_15[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1561,7 +1561,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_16[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1606,7 +1606,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_16[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1640,7 +1640,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_17[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1689,7 +1689,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_17[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1726,7 +1726,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_18[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1774,7 +1774,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_18[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1811,7 +1811,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_19[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1861,7 +1861,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_19[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1895,7 +1895,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_20[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -1940,7 +1940,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_20[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -1974,7 +1974,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_21[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2023,7 +2023,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_21[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2060,7 +2060,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_22[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2108,7 +2108,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_22[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2145,7 +2145,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_23[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2195,7 +2195,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_23[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2229,7 +2229,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_24[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2276,7 +2276,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_24[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2310,7 +2310,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_25[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2362,7 +2362,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_25[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2399,7 +2399,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_26[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2450,7 +2450,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_26[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2487,7 +2487,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_27[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2540,7 +2540,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_27[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2574,7 +2574,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_28[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2621,7 +2621,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_28[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2655,7 +2655,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_29[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2707,7 +2707,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_29[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2744,7 +2744,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_30[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2795,7 +2795,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_30[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2832,7 +2832,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_31[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2885,7 +2885,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_31[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2919,7 +2919,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_32[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -2964,7 +2964,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_32[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -2998,7 +2998,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_33[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3047,7 +3047,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_33[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3084,7 +3084,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_34[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3132,7 +3132,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_34[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3169,7 +3169,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_35[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3219,7 +3219,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_35[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3253,7 +3253,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_36[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3298,7 +3298,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_36[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3332,7 +3332,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_37[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3381,7 +3381,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_37[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3418,7 +3418,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_38[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3466,7 +3466,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_38[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3503,7 +3503,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_39[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3553,7 +3553,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_39[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3587,7 +3587,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_40[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3632,7 +3632,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_40[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3666,7 +3666,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_41[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3715,7 +3715,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_41[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3752,7 +3752,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_42[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3800,7 +3800,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_42[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3837,7 +3837,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_43[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3887,7 +3887,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_43[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -3921,7 +3921,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_44[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -3966,7 +3966,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_44[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4000,7 +4000,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_45[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4049,7 +4049,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_45[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4086,7 +4086,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_46[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4134,7 +4134,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_46[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4171,7 +4171,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_47[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4221,7 +4221,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_47[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4255,7 +4255,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_48[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4300,7 +4300,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_48[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4334,7 +4334,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_49[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4384,7 +4384,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_49[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4421,7 +4421,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_50[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4470,7 +4470,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_50[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4507,7 +4507,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_51[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4558,7 +4558,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_51[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4592,7 +4592,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_52[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4637,7 +4637,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_52[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4671,7 +4671,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_53[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4721,7 +4721,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_53[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4758,7 +4758,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_54[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4807,7 +4807,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_54[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4844,7 +4844,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_55[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4895,7 +4895,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_55[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -4929,7 +4929,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_56[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -4974,7 +4974,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_56[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5008,7 +5008,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_57[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5058,7 +5058,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_57[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5095,7 +5095,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_58[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5144,7 +5144,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_58[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5181,7 +5181,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_59[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5232,7 +5232,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_59[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5266,7 +5266,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_60[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5311,7 +5311,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_60[] =
 //   float4 cDetailOrBumpTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5345,7 +5345,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_61[] =
     0x61725464, 0x6f66736e, 0x63006d72, 0x50657945, 0x6157736f, 0x5a726574, 
     0xababab00, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5395,7 +5395,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_61[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5432,7 +5432,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_62[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 
@@ -5481,7 +5481,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_62[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -5518,7 +5518,7 @@ static unsigned int pixelShader_lightmappedgeneric_vs20_63[] =
     0x72546472, 0x66736e61, 0x006d726f, 0x65794563, 0x57736f50, 0x72657461, 
     0xabab005a, 0x00030001, 0x00040001, 0x00000001, 0x00000000, 0x676f4663, 
     0x61726150, 0x6300736d, 0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 
-    0x00000010, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
+    0x00000035, 0x00000000, 0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 
     0x00030003, 0x00040004, 0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 
     0x436e6f69, 0x726f6c6f, 0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 
     0x52282074, 0x33442029, 0x20395844, 0x64616853, 0x43207265, 0x69706d6f, 

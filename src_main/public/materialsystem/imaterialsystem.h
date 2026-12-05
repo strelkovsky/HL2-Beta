@@ -75,7 +75,7 @@ enum MaterialMatrixMode_t
 	MATERIAL_MODEL,
 
 	// FIXME: How do I specify the actual number of matrix modes?
-	NUM_MODEL_TRANSFORMS = 16,
+	NUM_MODEL_TRANSFORMS = 53,
 	MATERIAL_MODEL_MAX = MATERIAL_MODEL + NUM_MODEL_TRANSFORMS, 
 
 	// Total number of matrices

@@ -100,11 +100,10 @@ const float4 cClipParams				: register(c37);
 const float4 cModulationColor			: register(c38);
 
 static const int cModel0Index = 42;
-const float4x3 cModel[16]				: register(c42);
+const float4x3 cModel[53]				: register(c42);
 
-// last cmodel is c89
-// c90-c95 are reserved for shader specific constants. .need to make sure that we don't
-// shadow these, or we need to reserve them here.
+// The 53 matrices occupy c42-c200. VS 2.0 skinned shaders use c201-c207
+// for material-specific constants; the old VS 1.1 shaders retain c90-c95.
 
 float RangeFog( const float3 projPos )
 {

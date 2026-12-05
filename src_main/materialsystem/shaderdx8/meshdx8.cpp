@@ -1080,10 +1080,10 @@ void CBaseMeshDX8::Spew( int numVerts, int numIndices, MeshDesc_t const& spewDes
 			{
 				unsigned char *pIndex = BoneIndex( desc, i );
 				temp += sprintf( temp, "BI %d %d %d %d ", ( int )pIndex[0], ( int )pIndex[1], ( int )pIndex[2], ( int )pIndex[3] );
-				Assert( pIndex[0] >= 0 && pIndex[0] < 16 );
-				Assert( pIndex[1] >= 0 && pIndex[1] < 16 );
-				Assert( pIndex[2] >= 0 && pIndex[2] < 16 );
-				Assert( pIndex[3] >= 0 && pIndex[3] < 16 );
+				Assert( pIndex[0] >= 0 && pIndex[0] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[1] >= 0 && pIndex[1] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[2] >= 0 && pIndex[2] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[3] >= 0 && pIndex[3] < NUM_MODEL_TRANSFORMS );
 			}
 		}
 
@@ -1170,10 +1170,10 @@ void CBaseMeshDX8::ValidateData( int numVerts, int numIndices, MeshDesc_t const&
 			if( fmt & VERTEX_BONE_INDEX )
 			{
 				unsigned char *pIndex = BoneIndex( desc, i );
-				Assert( pIndex[0] >= 0 && pIndex[0] < 16 );
-				Assert( pIndex[1] >= 0 && pIndex[1] < 16 );
-				Assert( pIndex[2] >= 0 && pIndex[2] < 16 );
-				Assert( pIndex[3] >= 0 && pIndex[3] < 16 );
+				Assert( pIndex[0] >= 0 && pIndex[0] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[1] >= 0 && pIndex[1] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[2] >= 0 && pIndex[2] < NUM_MODEL_TRANSFORMS );
+				Assert( pIndex[3] >= 0 && pIndex[3] < NUM_MODEL_TRANSFORMS );
 			}
 		}
 		if( fmt & VERTEX_NORMAL )

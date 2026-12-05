@@ -62,7 +62,7 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 		if (!g_pHardwareConfig->SupportsVertexAndPixelShaders())
 			return "VertexLitGeneric_DX7";
 
-		if( g_pHardwareConfig->GetDXSupportLevel() < 90 )
+		if( ( g_pHardwareConfig->GetDXSupportLevel() < 90 || g_pHardwareConfig->NumVertexShaderConstants() < 208 ) )
 		{
 			return "VertexLitGeneric_DX8";
 		}
@@ -71,6 +71,7 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 
 	SHADER_INIT
 	{
+		SET_FLAGS2( MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE );
 		const bool bVertexLitGeneric = true;
 		InitVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric,
 			BASETEXTURE,

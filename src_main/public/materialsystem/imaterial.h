@@ -185,6 +185,8 @@ enum MaterialVarFlags2_t
 	MATERIAL_VAR2_NEEDS_SOFTWARE_LIGHTING		= (1 << 7),
 	// GR - HDR path puts lightmap alpha in separate texture...
 	MATERIAL_VAR2_BLEND_WITH_LIGHTMAP_ALPHA		= (1 << 8),
+	// Vertex shader understands all 53 studio palette matrices.
+	MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE		= (1 << 9),
 };
 
 

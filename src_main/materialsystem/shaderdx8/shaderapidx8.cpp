@@ -2736,15 +2736,11 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	m_Caps.m_SupportsNonPow2Textures = !( caps.TextureCaps & D3DPTEXTURECAPS_POW2 ) ||
 		( caps.TextureCaps & D3DPTEXTURECAPS_NONPOW2CONDITIONAL ) != 0;
 
-	// garymcthack - debug runtime doesn't let you use more than 96 constants.
-	// NEED TO TEST THIS ON DX9 TO SEE IF IT IS FIXED!
-	// NOTE: Initting more constants than we are ever going to use may cause the 
-	// driver to try to keep track of them.. I'm forcing this to 96 so that this doesn't happen.
-#if 0
-	m_Caps.m_NumVertexShaderConstants = caps.MaxVertexShaderConst;
-#else
-	m_Caps.m_NumVertexShaderConstants = ( caps.MaxVertexShaderConst > 100 ) ? 100 : 96;
-#endif
+	// VS 2.0 models need c42..c200 for 53 matrices and c201..c207
+	// for material-specific constants. Keep the old cap on older devices.
+	const int maxVertexConstants = static_cast<int>(caps.MaxVertexShaderConst);
+	m_Caps.m_NumVertexShaderConstants = m_Caps.m_SupportsVertexShaders_2_0 && maxVertexConstants >= 208 ?
+		min( maxVertexConstants, 256 ) : min( maxVertexConstants, 100 );
 
 	if( m_Caps.m_SupportsPixelShaders )
 	{
@@ -2776,9 +2772,10 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	m_Caps.m_MaxBlendMatrices = caps.MaxVertexBlendMatrices;
 	m_Caps.m_MaxBlendMatrixIndices = caps.MaxVertexBlendMatrixIndex;
 
-	m_Caps.m_MaxVertexShaderBlendMatrices = (caps.MaxVertexShaderConst - VERTEX_SHADER_MODEL) / 3;
-	if (m_Caps.m_MaxVertexShaderBlendMatrices > NUM_MODEL_TRANSFORMS)
-		m_Caps.m_MaxVertexShaderBlendMatrices = NUM_MODEL_TRANSFORMS;
+	const int paletteLimit = m_Caps.m_SupportsVertexShaders_2_0 && m_Caps.m_NumVertexShaderConstants >= 208 ? NUM_MODEL_TRANSFORMS : 16;
+	m_Caps.m_MaxVertexShaderBlendMatrices = max( 0, (m_Caps.m_NumVertexShaderConstants - VERTEX_SHADER_MODEL) / 3 );
+	if (m_Caps.m_MaxVertexShaderBlendMatrices > paletteLimit)
+		m_Caps.m_MaxVertexShaderBlendMatrices = paletteLimit;
 
 	bool addSupported = (caps.TextureOpCaps & D3DTEXOPCAPS_ADD) != 0;
 	bool modSupported = (caps.TextureOpCaps & D3DTEXOPCAPS_MODULATE2X) != 0;
@@ -3247,7 +3244,8 @@ int	 CShaderAPIDX8::MaxVertexShaderBlendMatrices() const
 		return 1;
 	}
 
-	return m_Caps.m_MaxVertexShaderBlendMatrices;
+	// The DX8 shader variants still use the original 16-matrix layout.
+	return GetDXSupportLevel() < 90 ? min( m_Caps.m_MaxVertexShaderBlendMatrices, 16 ) : m_Caps.m_MaxVertexShaderBlendMatrices;
 }
 
 int	 CShaderAPIDX8::GetDXSupportLevel() const

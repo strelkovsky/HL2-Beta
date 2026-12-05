@@ -31,7 +31,7 @@ namespace
         IMaterialSystem *materials;
         IMaterial *material;
         IMesh *mesh;
-        bool software;
+        bool software, extendedPalette;
         std::vector<StudioMeshVertex> sourceVertices;
         std::vector<uint16_t> sourceIndices;
         std::vector<StripData> strips;
@@ -47,6 +47,7 @@ namespace
             if ( !materials || !material || !vertexCount || vertexCount > 65535 || !indexCount || indexCount > 0x7fffffff ) return NULL;
             std::vector<StudioMeshVertex> vertices( vertexCount );
             std::vector<uint16_t> indices( indexCount );
+            bool extendedPalette = false;
             for ( unsigned int i = 0; i < vertexCount; ++i )
             {
                 StudioMeshVertex &v = vertices[i];
@@ -60,7 +61,10 @@ namespace
                 else
                 {
                     for ( unsigned int j = 0; j < v.boneCount; ++j )
+                    {
                         if ( v.weightIndex[j] >= v.vertex.boneCount || v.boneId[j] < -1 || v.boneId[j] >= NUM_MODEL_TRANSFORMS ) return NULL;
+                        if ( v.boneId[j] >= 16 ) extendedPalette = true;
+                    }
                     StudioMeshWeights::Result weights;
                     if ( !StudioMeshWeights::Prepare(v.vertex,v.weightIndex,v.boneId,v.boneCount,true,false,weights) ) return NULL;
                 }
@@ -86,11 +90,27 @@ namespace
                     if ( !source.BoneState( i, j, state.hardware, state.bone ) ||
                          ( state.bone >= 0 && ( state.bone >= 128 || state.hardware < 0 || state.hardware >= NUM_MODEL_TRANSFORMS ) ) )
                     { delete result; return NULL; }
+                    if ( state.bone >= 0 && state.hardware >= 16 ) extendedPalette = true;
                     data.states.push_back( state );
                 }
                 result->strips.push_back( data );
             }
             if ( result->strips.empty() ) { delete result; return NULL; }
+            result->extendedPalette = extendedPalette;
+            // Keep the original vertices for a software fallback when a high
+            // palette is drawn with an older override or skin material.
+            if ( extendedPalette && !software )
+            {
+                for ( size_t i=0; i<vertices.size(); ++i )
+                {
+                    const StudioVertexView::Vertex &v=vertices[i].vertex;
+                    if (!v.boneCount) { delete result; return NULL; }
+                    for (unsigned int j=0;j<v.boneCount;++j)
+                        if (v.bones[j]<0 || v.bones[j]>=128 || !std::isfinite(v.weights[j]) || v.weights[j]<0.0f)
+                        { delete result; return NULL; }
+                }
+                result->sourceVertices=vertices; result->sourceIndices=indices;
+            }
             if ( software )
             {
                 result->sourceVertices.swap(vertices); result->sourceIndices.swap(indices);
@@ -197,7 +217,11 @@ namespace
         {
             UploadedMesh *mesh = static_cast<UploadedMesh *>( handle );
             if ( !mesh || !material || !transform ) return false;
-            if ( mesh->software ) return DrawSoftware( mesh, material, transform, bones, boneCount, alpha, deltas, deltaCount, color, proxyData );
+            bool found=false;
+            IMaterialVar *flags=mesh->extendedPalette ? material->FindVar("$flags2",&found,false) : NULL;
+            const bool supportsExtended=found && flags && (flags->GetIntValue() & MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE);
+            if ( StudioMeshSelection::RequiresSoftware(mesh->software,mesh->extendedPalette,supportsExtended) )
+                return DrawSoftware( mesh, material, transform, bones, boneCount, alpha, deltas, deltaCount, color, proxyData );
             if ( deltas ) return false;
             // Validate before changing the material-system matrix stacks.
             for ( size_t i=0; i<mesh->strips.size(); ++i )

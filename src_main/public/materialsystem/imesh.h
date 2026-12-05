@@ -1306,7 +1306,7 @@ inline void CMeshBuilder::BoneMatrix( int idx, int matrixIdx )
 	{
 		matrixIdx = 0;
 	}
-	Assert( (matrixIdx >= 0) && (matrixIdx < 16) );
+	Assert( (matrixIdx >= 0) && (matrixIdx < NUM_MODEL_TRANSFORMS) );
 	
 #ifndef NEW_SKINNING
 	unsigned char* pBoneMatrix = &m_pBoneMatrixIndex[m_CurrentVertex * m_VertexSize_BoneMatrixIndex];

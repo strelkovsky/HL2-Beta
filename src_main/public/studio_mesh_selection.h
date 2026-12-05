@@ -10,6 +10,10 @@ namespace StudioMeshSelection
         if (hasHardwareData && !hasFlex) return HARDWARE;
         return allowSoftware ? SOFTWARE : SKIP_SOFTWARE;
     }
+    // Extended palettes fall back to CPU skinning for older material shaders,
+    // including forced shadow and debug materials.
+    inline bool RequiresSoftware( bool software, bool extendedPalette, bool shaderSupportsExtended )
+    { return software || (extendedPalette && !shaderSupportsExtended); }
     inline bool Selected( int body, int base, unsigned int modelCount, unsigned int model )
     {
         return body >= 0 && base > 0 && modelCount &&

@@ -29,7 +29,7 @@ BEGIN_VS_SHADER( UnlitGeneric_DX9,
 
 	SHADER_FALLBACK
 	{
-		if( g_pHardwareConfig->GetDXSupportLevel() < 90 )
+		if( ( g_pHardwareConfig->GetDXSupportLevel() < 90 || g_pHardwareConfig->NumVertexShaderConstants() < 208 ) )
 		{
 			return "UnlitGeneric_DX8";
 		}
@@ -48,6 +48,7 @@ BEGIN_VS_SHADER( UnlitGeneric_DX9,
 
 	SHADER_INIT
 	{
+		SET_FLAGS2( MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE );
 		InitUnlitGeneric_DX9( 
 			BASETEXTURE,	FRAME,				BASETEXTURETRANSFORM,
 			DETAIL,			DETAILFRAME,		DETAILSCALE,

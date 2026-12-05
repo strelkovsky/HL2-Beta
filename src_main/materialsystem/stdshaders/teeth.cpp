@@ -142,7 +142,7 @@ BEGIN_VS_SHADER( Teeth,
 		DYNAMIC_STATE
 		{
 			BindTexture( SHADER_TEXTURE_STAGE0, BASETEXTURE, FRAME );
-			SetVertexShaderTextureTransform( 90, BASETEXTURETRANSFORM );
+			SetVertexShaderTextureTransform( 201, BASETEXTURETRANSFORM );
 
 			if( params[ENVMAP]->IsDefined() )
 			{
@@ -156,7 +156,7 @@ BEGIN_VS_SHADER( Teeth,
 				if( !g_pConfig->m_bFastNoBump )
 				{
 					BindTexture( SHADER_TEXTURE_STAGE3, BUMPMAP, BUMPFRAME );
-					SetVertexShaderTextureTransform( 92, BUMPTRANSFORM );
+					SetVertexShaderTextureTransform( 203, BUMPTRANSFORM );
 				}
 				else
 				{
@@ -167,7 +167,7 @@ BEGIN_VS_SHADER( Teeth,
 			if( params[ENVMAPMASK]->IsDefined() )
 			{
 				BindTexture( SHADER_TEXTURE_STAGE4, ENVMAPMASK, ENVMAPMASKFRAME );
-				SetVertexShaderTextureTransform( 94, ENVMAPMASKTRANSFORM );
+				SetVertexShaderTextureTransform( 205, ENVMAPMASKTRANSFORM );
 			}
 
 			SetAmbientCubeDynamicStateVertexShader();

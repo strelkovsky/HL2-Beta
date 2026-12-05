@@ -12,6 +12,10 @@ int main()
     assert(Skinning(false,false,true)==SOFTWARE);
     assert(Skinning(false,true,false)==SKIP_SOFTWARE);
     assert(Skinning(false,true,true)==SOFTWARE);
+    assert(!RequiresSoftware(false,false,false));
+    assert(!RequiresSoftware(false,true,true));
+    assert(RequiresSoftware(false,true,false));
+    assert(RequiresSoftware(true,false,true));
     // Two body groups: body = group0 + 2 * group1.
     assert( StudioMeshSelection::Selected(0,1,2,0) );
     assert( StudioMeshSelection::Selected(1,1,2,1) );

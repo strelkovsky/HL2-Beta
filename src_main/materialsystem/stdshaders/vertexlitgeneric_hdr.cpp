@@ -55,7 +55,7 @@ BEGIN_VS_SHADER( VertexLitGeneric,
 
 	SHADER_FALLBACK
 	{	
-		if( !g_pHardwareConfig->SupportsHDR() )
+		if( !g_pHardwareConfig->SupportsHDR() || g_pHardwareConfig->NumVertexShaderConstants() < 208 )
 		{
 			return "VertexLitGeneric_DX9";
 		}
@@ -64,6 +64,7 @@ BEGIN_VS_SHADER( VertexLitGeneric,
 
 	SHADER_INIT
 	{
+		SET_FLAGS2( MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE );
 		const bool bVertexLitGeneric = true;
 		InitVertexLitAndUnlitGeneric_HDR( bVertexLitGeneric,
 			BASETEXTURE,	FRAME,				BASETEXTURETRANSFORM,

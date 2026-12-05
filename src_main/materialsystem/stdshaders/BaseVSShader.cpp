@@ -1491,21 +1491,21 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 
 		s_pShaderAPI->SetVertexShaderIndex( vshIndex );
 		const float halfLambert[4] = { bVertexLitGeneric && IS_FLAG_SET( MATERIAL_VAR_HALFLAMBERT ) ? 1.0f : 0.0f, 0, 0, 0 };
-		s_pShaderAPI->SetVertexShaderConstant( 96, halfLambert );
-		SetVertexShaderTextureTransform( 90, baseTextureTransformVar );
+		s_pShaderAPI->SetVertexShaderConstant( 207, halfLambert );
+		SetVertexShaderTextureTransform( 201, baseTextureTransformVar );
 		if( hasDetailTexture )
 		{
-			SetVertexShaderTextureScaledTransform( 92, baseTextureTransformVar, detailScaleVar );
+			SetVertexShaderTextureScaledTransform( 203, baseTextureTransformVar, detailScaleVar );
 			Assert( !hasBump );
 		}
 		if( hasBump )
 		{
-			SetVertexShaderTextureTransform( 92, bumpTransformVar );
+			SetVertexShaderTextureTransform( 203, bumpTransformVar );
 			Assert( !hasDetailTexture );
 		}
 		if( hasEnvmapMask )
 		{
-			SetVertexShaderTextureTransform( 94, envmapMaskTransformVar );
+			SetVertexShaderTextureTransform( 205, envmapMaskTransformVar );
 		}
 		
 		SetEnvMapTintPixelShaderDynamicState( 0, envmapTintVar, -1 );

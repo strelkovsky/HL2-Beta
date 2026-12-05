@@ -105,7 +105,7 @@ public:
 //   float4 cDetailTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -138,7 +138,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_0[] =
     0x00000000, 0x74654463, 0x546c6961, 0x6f437865, 0x5464726f, 0x736e6172, 
     0x6d726f66, 0x79456300, 0x736f5065, 0x65746157, 0xab005a72, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -176,7 +176,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_0[] =
 //   float4 cDetailTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -209,7 +209,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_1[] =
     0x00000000, 0x74654463, 0x546c6961, 0x6f437865, 0x5464726f, 0x736e6172, 
     0x6d726f66, 0x79456300, 0x736f5065, 0x65746157, 0xab005a72, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -252,7 +252,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_1[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -288,7 +288,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_2[] =
     0x6e456300, 0x70616d76, 0x6b73614d, 0x43786554, 0x64726f6f, 0x6e617254, 
     0x726f6673, 0x4563006d, 0x6f506579, 0x74615773, 0x005a7265, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -330,7 +330,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_2[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -366,7 +366,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_3[] =
     0x6e456300, 0x70616d76, 0x6b73614d, 0x43786554, 0x64726f6f, 0x6e617254, 
     0x726f6673, 0x4563006d, 0x6f506579, 0x74615773, 0x005a7265, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -410,7 +410,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_3[] =
 //   float4 cDetailTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -443,7 +443,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_4[] =
     0x00000000, 0x74654463, 0x546c6961, 0x6f437865, 0x5464726f, 0x736e6172, 
     0x6d726f66, 0x79456300, 0x736f5065, 0x65746157, 0xab005a72, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -482,7 +482,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_4[] =
 //   float4 cDetailTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -515,7 +515,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_5[] =
     0x00000000, 0x74654463, 0x546c6961, 0x6f437865, 0x5464726f, 0x736e6172, 
     0x6d726f66, 0x79456300, 0x736f5065, 0x65746157, 0xab005a72, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -559,7 +559,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_5[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -595,7 +595,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_6[] =
     0x6e456300, 0x70616d76, 0x6b73614d, 0x43786554, 0x64726f6f, 0x6e617254, 
     0x726f6673, 0x4563006d, 0x6f506579, 0x74615773, 0x005a7265, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 
@@ -638,7 +638,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_6[] =
 //   float4 cEnvmapMaskTexCoordTransform[2];
 //   float4 cEyePosWaterZ;
 //   float4 cFogParams;
-//   float4x3 cModel[16];
+//   float4x3 cModel[53];
 //   float4x4 cModelViewProj;
 //   float4 cModulationColor;
 //
@@ -674,7 +674,7 @@ static unsigned int pixelShader_ShatteredGlass_vs20_7[] =
     0x6e456300, 0x70616d76, 0x6b73614d, 0x43786554, 0x64726f6f, 0x6e617254, 
     0x726f6673, 0x4563006d, 0x6f506579, 0x74615773, 0x005a7265, 0x00030001, 
     0x00040001, 0x00000001, 0x00000000, 0x676f4663, 0x61726150, 0x6300736d, 
-    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000010, 0x00000000, 
+    0x65646f4d, 0xabab006c, 0x00030003, 0x00030004, 0x00000035, 0x00000000, 
     0x646f4d63, 0x69566c65, 0x72507765, 0xab006a6f, 0x00030003, 0x00040004, 
     0x00000001, 0x00000000, 0x646f4d63, 0x74616c75, 0x436e6f69, 0x726f6c6f, 
     0x5f737600, 0x00305f32, 0x7263694d, 0x666f736f, 0x52282074, 0x33442029, 

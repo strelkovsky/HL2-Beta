@@ -66,7 +66,7 @@ BEGIN_VS_SHADER( Refract,
 
 	SHADER_FALLBACK
 	{
-		if( g_pHardwareConfig->GetDXSupportLevel() < 82 )
+		if( ( g_pHardwareConfig->GetDXSupportLevel() < 90 || g_pHardwareConfig->NumVertexShaderConstants() < 208 ) )
 			return "Refract_DX80";
 
 		return 0;
@@ -74,6 +74,7 @@ BEGIN_VS_SHADER( Refract,
 
 	SHADER_INIT
 	{
+		SET_FLAGS2( MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE );
 		if (params[DUDVMAP]->IsDefined() )
 		{
 			LoadTexture( DUDVMAP );
@@ -200,7 +201,7 @@ BEGIN_VS_SHADER( Refract,
 			int vshIndex = bIsModel * 4 + numBones;
 			pShaderAPI->SetVertexShaderIndex( vshIndex );
 
-			SetVertexShaderTextureTransform( 91, BUMPTRANSFORM );
+			SetVertexShaderTextureTransform( 202, BUMPTRANSFORM );
 
 			SetPixelShaderConstant( 0, ENVMAPTINT );
 			SetPixelShaderConstant( 1, REFRACTTINT );
