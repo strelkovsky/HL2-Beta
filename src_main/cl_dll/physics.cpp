@@ -17,6 +17,8 @@
 #include "fx.h"
 #include "tier0/vprof.h"
 #include "c_world.h"
+#include "cliententitylist.h"
+#include "model_types.h"
 
 // file system interface
 extern IFileSystem *filesystem;
@@ -114,6 +116,63 @@ bool PhysicsDLLInit( CreateInterfaceFn physicsFactory )
 
 	PhysParseSurfaceData( "scripts/surfaceproperties.txt", physprops, filesystem );
 	return true;
+}
+
+// Moving BSPs need their own client physics object; the static world does not
+// contain their collision geometry.
+struct ClientBrushShadow_t
+{
+	EHANDLE entity;
+	IPhysicsObject *object;
+	int modelIndex;
+};
+static CUtlVector<ClientBrushShadow_t> s_BrushShadows;
+
+static bool IsMovingSolidBrush( C_BaseEntity *entity )
+{
+	return entity && !entity->IsDormant() && entity->GetMoveType() == MOVETYPE_PUSH &&
+		entity->GetSolid() == SOLID_BSP && !entity->IsSolidFlagSet( FSOLID_NOT_SOLID | FSOLID_TRIGGER ) &&
+		entity->GetModel() && modelinfo->GetModelType( entity->GetModel() ) == mod_brush;
+}
+
+static void UpdateClientBrushShadows( float frameTime )
+{
+	for ( int i = s_BrushShadows.Count() - 1; i >= 0; --i )
+	{
+		ClientBrushShadow_t &shadow = s_BrushShadows[i];
+		C_BaseEntity *entity = shadow.entity.Get();
+		if ( !IsMovingSolidBrush( entity ) || entity->GetModelIndex() != shadow.modelIndex || entity->VPhysicsGetObject() )
+		{
+			shadow.object->SetGameData( NULL );
+			physenv->DestroyObject( shadow.object );
+			s_BrushShadows.FastRemove( i );
+			continue;
+		}
+		shadow.object->UpdateShadow( entity->GetAbsOrigin(), entity->GetAbsAngles(), false, frameTime );
+	}
+	for ( int i = 1; i <= cl_entitylist->GetHighestEntityIndex(); ++i )
+	{
+		C_BaseEntity *entity = cl_entitylist->GetBaseEntity( i );
+		if ( !IsMovingSolidBrush( entity ) || entity->VPhysicsGetObject() )
+			continue;
+		int j = 0;
+		for ( ; j < s_BrushShadows.Count(); ++j )
+			if ( s_BrushShadows[j].entity.Get() == entity )
+				break;
+		if ( j != s_BrushShadows.Count() )
+			continue;
+		IPhysicsObject *object = PhysModelCreate( entity, entity->GetModelIndex(), entity->GetAbsOrigin(), entity->GetAbsAngles(), NULL );
+		if ( !object )
+			continue;
+		object->SetShadow( Vector( 10000, 10000, 10000 ), AngularImpulse( 10000, 10000, 10000 ), false, false );
+		object->UpdateShadow( entity->GetAbsOrigin(), entity->GetAbsAngles(), true, 0 );
+		ClientBrushShadow_t shadow;
+		shadow.entity = entity;
+		shadow.object = object;
+		shadow.modelIndex = entity->GetModelIndex();
+		s_BrushShadows.AddToTail( shadow );
+		DevMsg( 1, "Client physics: moving BSP shadow %s\n", modelinfo->GetModelName( entity->GetModel() ) );
+	}
 }
 
 void PhysicsLevelInit( void )
@@ -266,6 +325,7 @@ void CPhysicsSystem::LevelShutdownPostEntity()
 	{
 		// environment destroys all objects
 		// entities are gone, so this is safe now
+		s_BrushShadows.RemoveAll();
 		physics->DestroyEnvironment( physenv );
 	}
 
@@ -300,6 +360,7 @@ void CPhysicsSystem::PhysicsSimulate()
 
 	if ( physenv )
 	{
+		UpdateClientBrushShadows( frametime );
 		g_Collisions.BufferTouchEvents( true );
 		physenv->Simulate( frametime * cl_phys_timescale.GetFloat() );
 
