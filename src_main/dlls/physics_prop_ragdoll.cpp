@@ -327,9 +327,11 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 		for ( int i=0; i<header.numbones; ++i )
 		{
 			int chain[MAXSTUDIOBONES], length=0, bone=i;
-			while ( bone>=0 && !ready[bone] && !simulated[bone] )
+			while ( bone>=0 )
 			{
-				if ( bone>=header.numbones || length>=header.numbones ) return;
+				if ( bone>=header.numbones ) return;
+				if ( ready[bone] || simulated[bone] ) break;
+				if ( length>=header.numbones ) return;
 				chain[length++]=bone;
 				if ( !g_pServerMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return;
 			}
