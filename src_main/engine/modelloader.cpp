@@ -2187,16 +2187,26 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 		// Load file to temporary space
 		buf = (unsigned *)COM_LoadStackFile (mod->name, stackbuf, sizeof(stackbuf));
 
-		if ( !buf || com_filesize == 0 )
+		if ( !buf || com_filesize < (int)sizeof(unsigned) )
 		{
-			Con_DPrintf("Model %s not found!\n", mod->name );
-			buf = (unsigned *)COM_LoadStackFile ("models/error_legacy.mdl", stackbuf, sizeof(stackbuf));
-			if ( !buf )
+			Con_DPrintf("Model %s not found or truncated!\n", mod->name );
+			// Missing release assets should use the release error model. The
+			// legacy error header is still loaded by Studio_LoadModel as a bridge
+			// for consumers that have not yet moved to the native header.
+			buf = (unsigned *)COM_LoadStackFile( "models/error.mdl", stackbuf, sizeof(stackbuf) );
+			Studio44::studiohdr_t errorHeader;
+			if ( buf && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buf,
+				static_cast<size_t>(com_filesize), sizeof(errorHeader), errorHeader ) )
 			{
-				Sys_Error ("Mod_NumForName: %s not found and %s couldn't be loaded", mod->name, "models/error_legacy.mdl" );
+				Q_strcpy( mod->name, "models/error.mdl" );
 			}
-			// Keep the VTX lookup consistent with the fallback header.
-			Q_strcpy( mod->name, "models/error_legacy.mdl" );
+			else
+			{
+				buf = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
+				if ( !buf || com_filesize < (int)sizeof(unsigned) )
+					Sys_Error( "Mod_NumForName: %s not found and no error model could be loaded", mod->name );
+				Q_strcpy( mod->name, "models/error_legacy.mdl" );
+			}
 		}
 
 		if ( LittleLong(*(unsigned *)buf) == IDSTUDIOHEADER )
@@ -3277,21 +3287,39 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
 	if ( isNative44 ) Mdl44ModelCacheAttach( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
 
-	// Never pass a v44 buffer to the v37 converter or cast it to its header.
-	if( isNative44 || !Mod_LoadStudioModel( mod, buffer, false ) )
+	// Only the formats understood by the old converter may enter it. A
+	// damaged v44 header must not be reinterpreted or modified as v37.
+	int diskVersion = 0;
+	if ( buffer && com_filesize >= (int)( 2 * sizeof(int) ) )
 	{
-		// swap this model with "error.mdl" since it can't be loaded or is the wrong version
+		memcpy( &diskVersion, (const byte *)buffer + sizeof(int), sizeof(diskVersion) );
+		diskVersion = LittleLong( diskVersion );
+	}
+	const bool supportedLegacy = diskVersion > 31 && diskVersion <= STUDIO_VERSION;
+	const bool legacyLoaded = !isNative44 && supportedLegacy && buffer && com_filesize >= (int)sizeof(studiohdr_t) &&
+		Mod_LoadStudioModel( mod, buffer, false );
+	if ( isNative44 || !legacyLoaded )
+	{
 		char stackbuf[1024];
-		if ( !Mdl44ModelCacheHas( mod ) ) Con_DPrintf("Model %s can't be loaded!\n", mod->name );
-		// Native models retain their real name; the old renderer still gets a
-		// distinct fallback header until its studio ABI is migrated.
-		if ( !Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
-		buffer = (unsigned *)COM_LoadStackFile ("models/error_legacy.mdl", stackbuf, sizeof(stackbuf));
-		if ( buffer )
+		if ( !Mdl44ModelCacheHas( mod ) )
 		{
-			if ( !Mod_LoadStudioModel( mod, buffer, false ) )
-				return;
+			Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
+			// An invalid studio model should use the release error model too.
+			void *errorBuffer = COM_LoadStackFile( "models/error.mdl", stackbuf, sizeof(stackbuf) );
+			Studio44::studiohdr_t errorHeader;
+			if ( errorBuffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)errorBuffer,
+				static_cast<size_t>(com_filesize), sizeof(errorHeader), errorHeader ) )
+			{
+				Mdl44ModelCacheAttach( mod, "models/error.mdl", (const unsigned char *)errorBuffer, static_cast<size_t>(com_filesize) );
+				if ( Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error.mdl" );
+			}
+			if ( !Mdl44ModelCacheHas( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
 		}
+		// The native model retains its name and data. This v37 header is still
+		// needed by renderer consumers that have not yet moved to the native ABI.
+		buffer = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
+		if ( buffer && !Mod_LoadStudioModel( mod, buffer, false ) )
+			return;
 	}
 
 	// The fallback header is v37, but the model's spatial data belongs to v44.
