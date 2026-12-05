@@ -21,6 +21,7 @@
 #include "enginetrace.h"
 #include "gametrace.h"
 #include "studio_model_buffer.h"
+#include "studio_model_buffer_cache.h"
 #include "modelloader.h"
 #include "gl_model_private.h"
 #include "interface.h"
@@ -58,6 +59,7 @@ bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
+static StudioModelBufferCache s_Mdl44IncludedBuffers;
 static bool ReadModelFile44( const std::string &name, std::vector<unsigned char> &out )
 {
     FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
@@ -97,10 +99,14 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     if (sources)
     {
-        // Keep the bytes used to construct the virtual group. The root is
-        // pinned by nativeModel; included groups own their original bytes.
+        // Keep exactly the bytes used to construct the group. Identical
+        // included MDLs can share storage across parent models.
         Mdl44GroupSource source;
-        if (!rootBytes) source.mdl.swap(bytes);
+        if (!rootBytes)
+        {
+            source.buffer=s_Mdl44IncludedBuffers.Acquire(name,bytes.data(),bytes.size());
+            if (!source.buffer) source.mdl.swap(bytes);
+        }
         sources->push_back(std::move(source));
     }
     stack.push_back(name);
@@ -143,6 +149,30 @@ static Mdl44CachedModel *FindCached44(const model_t *identity)
     return found == s_Mdl44Models.end() ? NULL : found->second.get();
 }
 bool Mdl44ModelCacheHas(const model_t *model) { return FindCached44(model)!=NULL; }
+CON_COMMAND( mdl44_included_cache_test, "Verify shared included MDLs for two loaded models." )
+{
+    if (Cmd_Argc()!=3) { Msg("Usage: mdl44_included_cache_test model1.mdl model2.mdl\n"); return; }
+    Mdl44CachedModel *first=NULL,*second=NULL;
+    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin();it!=s_Mdl44Models.end();++it)
+    {
+        Mdl44CachedModel *item=it->second.get();
+        if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(1))) first=item;
+        if (Mdl44Sequence::EqualName(item->originalName,Cmd_Argv(2))) second=item;
+    }
+    if (!first || !second || first==second)
+    { Warning("mdl44_included_cache_test: two distinct loaded models are required\n"); return; }
+    unsigned int common=0,shared=0;
+    const std::vector<Mdl44Virtual::Group> &a=first->virtualModel.Groups(),&b=second->virtualModel.Groups();
+    for (size_t i=1;i<a.size();++i) for (size_t j=1;j<b.size();++j)
+        if (Mdl44Sequence::EqualName(a[i].name,b[j].name))
+        {
+            ++common;
+            if (i<first->sources.size() && j<second->sources.size() && first->sources[i].buffer &&
+                first->sources[i].buffer==second->sources[j].buffer) ++shared;
+        }
+    if (common && common==shared) Msg("mdl44_included_cache_test: OK (%u shared groups)\n",shared);
+    else Warning("mdl44_included_cache_test: %u of %u groups share data\n",shared,common);
+}
 std::shared_ptr<const StudioModelBuffer> Mdl44ModelCacheGetBuffer(const model_t *model)
 {
     Mdl44CachedModel *cached=FindCached44(model);
@@ -166,7 +196,7 @@ void Mdl44ModelCacheAttach(model_t *model, const char *name, const unsigned char
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
     Assert(cached->sources.size() == cached->virtualModel.Groups().size());
-    if (!cached->sources.empty()) cached->sources[0].root=cached->nativeModel;
+    if (!cached->sources.empty()) cached->sources[0].buffer=cached->nativeModel;
     Mdl44CachedModel *attached = cached.get();
     s_Mdl44Models.emplace(model, std::move(cached));
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",attached->originalName.c_str(),
@@ -1594,7 +1624,7 @@ static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPrevie
 static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
 static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
 void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); s_Mdl44EntityPreview.ReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); }
+void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); s_Mdl44EntityPreview.Shutdown(); s_Mdl44IncludedBuffers.Prune(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()

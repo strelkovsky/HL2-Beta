@@ -28,7 +28,7 @@ int main(int argc,char **argv)
     std::vector<float> local(32,0.0f);
     std::shared_ptr<StudioModelBuffer> buffer(new StudioModelBuffer);
     assert(buffer->Assign(bytes.data(),bytes.size()));
-    Mdl44GroupSource borrowed; borrowed.root=buffer; borrowed.ani=ani;
+    Mdl44GroupSource borrowed; borrowed.buffer=buffer; borrowed.ani=ani;
     Mdl44GroupSource owned; owned.mdl=bytes; owned.ani=ani;
     Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
     root.masterSkeleton=included.masterSkeleton=&group.skeleton;
@@ -53,7 +53,7 @@ int main(int argc,char **argv)
         for(int j=0;j<3;++j) assert(std::fabs(a[i].position[j]-b[i].position[j])<0.00001f);
         for(int j=0;j<4;++j) assert(std::fabs(a[i].rotation[j]-b[i].rotation[j])<0.00001f);
     }
-    borrowed.root.reset();
+    borrowed.buffer.reset();
     assert(lifetime.expired());
     std::printf("%s: both source storage modes sampled %u bones\n",argv[3],unsigned(a.size()));
     return 0;
