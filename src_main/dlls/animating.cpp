@@ -1980,8 +1980,11 @@ studiocache_t *CBaseAnimating::GetBoneCache( void )
 
 void CBaseAnimating::InvalidateBoneCache( void )
 {
-	studiohdr_t *pStudioHdr = GetModelPtr( );
-	Assert(pStudioHdr);
+	studiohdr_t *pStudioHdr = NULL;
+	// Native model poses are sampled from current entity state on each query,
+	// so there is no legacy bone cache to invalidate.
+	if ( ResolveStudio44Model( this, pStudioHdr ) ) return;
+	if ( !pStudioHdr ) return;
 
 	int boneMask = BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT;
 
