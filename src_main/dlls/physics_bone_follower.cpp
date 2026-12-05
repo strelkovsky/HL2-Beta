@@ -3,6 +3,7 @@
 #include "physics_bone_follower.h"
 #include "vcollide_parse.h"
 #include "imdl44modelinfo.h"
+#include "../game_shared/studio_model_resolver.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
@@ -47,8 +48,8 @@ void CBoneFollowerManager::InitBoneFollowers( CBaseEntity *pEntity, int iNumBone
 bool CBoneFollowerManager::CreatePhysicsFollower( physfollower_t &follow, const char *pBoneName )
 {
 	const model_t *model = m_hOuter->GetModel();
-	const bool native = g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model );
-	studiohdr_t *legacy = native ? NULL : m_hOuter->GetModelPtr();
+	studiohdr_t *legacy = NULL;
+	const bool native = ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy );
 	if ( !native && !legacy ) return false;
 	const int boneIndex = native ? g_pServerMdl44ModelInfo->FindBone( model, pBoneName ) :
 		Studio_BoneIndexByName( legacy, pBoneName );
@@ -187,7 +188,8 @@ static void DrawFollowerHitboxes( const model_t *model, int solidIndex, const Ve
 	const QAngle &angles, int r, int g, int b, float duration )
 {
 	if ( !model ) return;
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	studiohdr_t *header = NULL;
+	if ( ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, header ) )
 	{
 		const char *name; int count;
 		if ( !g_pServerMdl44ModelInfo->HitboxSet( model, 0, name, count ) ) return;
@@ -201,7 +203,6 @@ static void DrawFollowerHitboxes( const model_t *model, int solidIndex, const Ve
 		}
 		return;
 	}
-	studiohdr_t *header = (studiohdr_t *)modelinfo->GetModelExtraData( model );
 	if ( !header || header->numhitboxsets <= 0 ) return;
 	for ( int i=0; i<header->iHitboxCount(0); ++i )
 	{

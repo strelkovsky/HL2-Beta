@@ -13,6 +13,7 @@
 #include "model_types.h"
 #include "bone_setup.h"
 #include "imdl44modelinfo.h"
+#include "studio_model_resolver.h"
 
 #ifdef CLIENT_DLL
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
@@ -112,7 +113,8 @@ IPhysicsObject *PhysModelCreateBox( CBaseEntity *pEntity, const Vector &mins, co
 		{
 			if ( modelinfo->GetModelType( model ) == mod_studio )
 			{
-				if ( g_pPhysicsMdl44ModelInfo && g_pPhysicsMdl44ModelInfo->HasModel( model ) )
+				studiohdr_t *pstudiohdr = NULL;
+				if ( ResolveStudioModelHeader( model, modelinfo, g_pPhysicsMdl44ModelInfo, pstudiohdr ) )
 				{
 					const char *nativeSurface = NULL;
 					if ( g_pPhysicsMdl44ModelInfo->SurfaceProperty( model, nativeSurface ) && nativeSurface && *nativeSurface )
@@ -120,7 +122,6 @@ IPhysicsObject *PhysModelCreateBox( CBaseEntity *pEntity, const Vector &mins, co
 				}
 				else
 				{
-					studiohdr_t *pstudiohdr = static_cast< studiohdr_t * >( modelinfo->GetModelExtraData( model ) );
 					if ( pstudiohdr ) pSurfaceProps = Studio_GetDefaultSurfaceProps( pstudiohdr );
 				}
 			}

@@ -2721,6 +2721,7 @@
     <ClInclude Include=".\..\Public\physdll.h" />
     <ClInclude Include=".\physics.h" />
     <ClInclude Include="..\game_shared\physics_shared.h" />
+    <ClInclude Include="..\game_shared\studio_model_resolver.h" />
     <ClInclude Include="..\Public\PixelWriter.h" />
     <ClInclude Include="..\Public\plane.h" />
     <ClInclude Include="..\public\tier0\platform.h" />

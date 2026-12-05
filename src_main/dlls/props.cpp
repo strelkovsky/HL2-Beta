@@ -20,6 +20,7 @@
 #include "bone_setup.h"
 #include "studio.h"
 #include "imdl44modelinfo.h"
+#include "../game_shared/studio_model_resolver.h"
 #include "explode.h"
 #include "igamesystem.h"
 #include "utlrbtree.h"
@@ -1538,14 +1539,15 @@ static bool PropPlacementOrigin( const model_t *model, Vector &origin )
 {
 	if ( !model ) return false;
 	matrix3x4_t local;
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	studiohdr_t *header = NULL;
+	if ( ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, header ) )
 	{
 		const int index = g_pServerMdl44ModelInfo->FindAttachment( model, "placementOrigin" );
 		if ( index < 0 || !g_pServerMdl44ModelInfo->AttachmentLocalTransform( model, index, &local[0][0] ) ) return false;
 	}
 	else
 	{
-		studiohdr_t *header = static_cast<studiohdr_t *>( modelinfo->GetModelExtraData( model ) );
+		if ( !header ) return false;
 		const int index = Studio_FindAttachment( header, "placementOrigin" );
 		if ( index < 0 ) return false;
 		GetAttachmentLocalSpace( header, index, local );
@@ -1557,13 +1559,13 @@ static bool PropPlacementOrigin( const model_t *model, Vector &origin )
 static int PropModelSkinFamilies( const model_t *model )
 {
 	if ( !model ) return 0;
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( model ) )
+	studiohdr_t *legacy = NULL;
+	if ( ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
 		Studio44::studiohdr_t header;
 		return g_pServerMdl44ModelInfo->GetStudioHeader( model, header ) ? max( 0, header.numskinfamilies ) : 0;
 	}
-	studiohdr_t *header = static_cast<studiohdr_t *>( modelinfo->GetModelExtraData( model ) );
-	return header ? max( 0, header->numskinfamilies ) : 0;
+	return legacy ? max( 0, legacy->numskinfamilies ) : 0;
 }
 
 void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params )

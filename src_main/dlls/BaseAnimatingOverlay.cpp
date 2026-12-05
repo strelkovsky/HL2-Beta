@@ -6,6 +6,7 @@
 #include "ai_basenpc.h"
 #include "npcevent.h"
 #include "imdl44modelinfo.h"
+#include "../game_shared/studio_model_resolver.h"
 
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
@@ -418,12 +419,12 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 
 void CBaseAnimatingOverlay::GetSkeleton( Vector pos[], Quaternion q[], int boneMask )
 {
-	if ( g_pServerMdl44ModelInfo && g_pServerMdl44ModelInfo->HasModel( GetModel() ) )
+	studiohdr_t *pStudioHdr = NULL;
+	if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, pStudioHdr ) )
 	{
 		if ( !GetStudio44Skeleton( pos, q, true ) ) DevWarning( 2, "MDL 44: unable to evaluate local skeleton for %s\n", GetClassname() );
 		return;
 	}
-	studiohdr_t *pStudioHdr = (studiohdr_t *)modelinfo->GetModelExtraData( GetModel() );
 	if(!pStudioHdr)
 	{
 		Assert(!"CBaseAnimating::GetSkeleton() without a model");
