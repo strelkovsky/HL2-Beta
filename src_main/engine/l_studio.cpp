@@ -832,13 +832,15 @@ void R_ComputeBBox( DrawModelState_t& state, const Vector& origin,
 	static Vector gFakeHullMins( -16, -16, -16 );
 	static Vector gFakeHullMaxs( 16, 16, 16 );
 
-	if (!VectorCompare( vec3_origin, state.m_pStudioHdr->view_bbmin ))
+	if ( !VectorCompare( vec3_origin, state.m_pStudioHdr->view_bbmin ) ||
+		 !VectorCompare( vec3_origin, state.m_pStudioHdr->view_bbmax ) )
 	{
-		// clipping bounding box
+		// Match the studio header's view bounds, including one-sided bounds.
 		VectorAdd ( origin, state.m_pStudioHdr->view_bbmin, mins);
-		VectorAdd ( origin, state.m_pStudioHdr->view_bbmin, maxs);
+		VectorAdd ( origin, state.m_pStudioHdr->view_bbmax, maxs);
 	}
-	else if (!VectorCompare( vec3_origin, state.m_pStudioHdr->hull_min ))
+	else if ( !VectorCompare( vec3_origin, state.m_pStudioHdr->hull_min ) ||
+		 !VectorCompare( vec3_origin, state.m_pStudioHdr->hull_max ) )
 	{
 		// movement bounding box
 		VectorAdd ( origin, state.m_pStudioHdr->hull_min, mins);
