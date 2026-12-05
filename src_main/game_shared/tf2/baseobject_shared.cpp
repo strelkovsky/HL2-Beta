@@ -486,7 +486,7 @@ void CBaseObject::SetActivity( Activity act )
 	OnActivityChanged( act );
 
 	// Hrm, it's not actually a studio model...
-	if ( !GetModelPtr() )
+	if ( !HasStudioModel() )
 		return;
 
 	int sequence = SelectWeightedSequence( act ); 
@@ -556,7 +556,7 @@ void CBaseObject::OnGoActive( void )
 	PlayStartupAnimation();
 
 	// Switch to the on state
-	if ( GetModelPtr() )
+	if ( HasStudioModel() )
 	{
 		int index = FindBodygroupByName( "powertoggle" );
 		if ( index >= 0 )
@@ -573,7 +573,7 @@ void CBaseObject::OnGoActive( void )
 void CBaseObject::OnGoInactive( void )
 {
 #ifndef CLIENT_DLL
-	if ( GetModelPtr() )
+	if ( HasStudioModel() )
 	{
 		// Switch to the off state
 		int index = FindBodygroupByName( "powertoggle" );

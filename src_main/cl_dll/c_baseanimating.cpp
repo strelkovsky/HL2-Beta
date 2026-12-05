@@ -334,6 +334,10 @@ studiohdr_t* C_BaseAnimating::GetModelPtr()
 	return ResolveLegacyStudioModelHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo );
 }
 
+bool C_BaseAnimating::HasStudioModel()
+{
+	return StudioModelIsAvailable( GetModel(), modelinfo, g_pClientMdl44ModelInfo );
+}
 
 void C_BaseAnimating::InitRopes()
 {

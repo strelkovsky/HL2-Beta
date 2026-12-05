@@ -135,6 +135,7 @@ public:
 
 	virtual bool OnNewModel( void );
 	studiohdr_t	*GetModelPtr();
+	bool HasStudioModel();
 
 	// C_BaseClientShader **p_ClientShaders;
 
