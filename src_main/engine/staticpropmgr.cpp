@@ -662,6 +662,9 @@ int	CStaticProp::GetSolidFlags() const
 
 bool CStaticProp::UsesFrameBufferTexture( void )
 {
+	StudioModelData nativeData;
+	if ( modelloader->GetOrLoadStudioModelData( (model_t *)m_pModel, nativeData ) )
+		return ( nativeData.header->flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;
 	StudioModelHeaderInfo headerInfo;
 	return modelloader->GetStudioHeaderInfo( (model_t *)m_pModel, headerInfo ) &&
 		( headerInfo.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;

@@ -2469,10 +2469,8 @@ template <typename Visitor>
 static bool VisitNativeStudioMaterials( model_t *model, Visitor visitor )
 {
     if ( !model || model->type != mod_studio ) return false;
-    StudioModelHeaderInfo headerInfo;
-    if ( !modelloader->GetStudioHeaderInfo( model, headerInfo ) ) return false;
     StudioModelData data;
-    if ( !modelloader->GetStudioModelData( model, data ) ) return false;
+    if ( !modelloader->GetOrLoadStudioModelData( model, data ) ) return false;
     if ( data.header->numtextures < 0 || data.header->numcdtextures < 0 ) return true;
     const char *unused;
     if ( ( data.header->numtextures && !Studio44::TextureName( data.bytes, data.length, *data.header, data.header->numtextures - 1, unused ) ) ||
@@ -2486,6 +2484,22 @@ static bool VisitNativeStudioMaterials( model_t *model, Visitor visitor )
     for ( int i = 0; i < count; ++i )
         if ( !visitor( resolved[i] ) ) break;
     return true;
+}
+
+// Read flags from the pinned native header; retain the compatibility path for
+// older models until their consumers are migrated.
+static bool StudioModelFlags( model_t *model, int &flags )
+{
+	StudioModelData nativeData;
+	if ( modelloader->GetOrLoadStudioModelData( model, nativeData ) )
+	{
+		flags = nativeData.header->flags;
+		return true;
+	}
+	StudioModelHeaderInfo info;
+	if ( !modelloader->GetStudioHeaderInfo( model, info ) ) return false;
+	flags = info.flags;
+	return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -2515,10 +2529,9 @@ void Mod_RecomputeTranslucency( model_t* mod )
 
 	case mod_studio:
 		{
-			StudioModelHeaderInfo headerInfo;
-			if ( !modelloader->GetStudioHeaderInfo( mod, headerInfo ) )
-				return;
-			if (headerInfo.flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)
+			int studioFlags;
+			if ( !StudioModelFlags( mod, studioFlags ) ) return;
+			if (studioFlags & STUDIOHDR_FLAGS_FORCE_OPAQUE)
 				return;
 
 			if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
@@ -3178,12 +3191,11 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *
 
 static void ComputeFlags( model_t* mod )
 {
-	StudioModelHeaderInfo headerInfo;
-	if ( !modelloader->GetStudioHeaderInfo( mod, headerInfo ) )
-		return;
-	bool forceOpaque = (headerInfo.flags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
+	int studioFlags;
+	if ( !StudioModelFlags( mod, studioFlags ) ) return;
+	bool forceOpaque = (studioFlags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
 
-	if (headerInfo.flags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
+	if (studioFlags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
 		mod->flags |= MODELFLAG_TRANSLUCENT_TWOPASS;
 
 	if ( VisitNativeStudioMaterials( mod, [&]( IMaterial *material ) {
