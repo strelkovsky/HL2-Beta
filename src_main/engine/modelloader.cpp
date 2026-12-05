@@ -35,6 +35,7 @@
 #include "mdl44_modelcache.h"
 #include "mdl44_model.h"
 #include "studio_geometry_cache.h"
+#include "studio_gpu_cache.h"
 #include "optimize.h"
 #include "studio44.h"
 #include "studio_material_view.h"
@@ -83,6 +84,10 @@ public:
     std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name, const model_t *model, bool staticOnly );
     std::shared_ptr<const Mdl44::StudioModel> GetCachedStudioGeometry( const model_t *model, const std::shared_ptr<const StudioModelBuffer> &source ) const;
     void InvalidateStudioGeometry( const model_t *model );
+    std::shared_ptr<StudioModelGpuData> GetStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry, bool animated ) const;
+    bool StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry, const std::shared_ptr<StudioModelGpuData> &gpu, bool animated );
+    void InvalidateStudioGpuData( const model_t *model );
+    void ReleaseStudioGpuResources();
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
 	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
@@ -172,6 +177,7 @@ private:
 
 	CUtlDict< ModelEntry, int >	m_Models;
 	StudioGeometryCache<const model_t *, StudioModelBuffer, Mdl44::StudioModel> m_StudioGeometry;
+	StudioGpuCache<const model_t *, Mdl44::StudioModel, StudioModelGpuData> m_StudioGpu;
 
 	CMemoryPool			m_ModelPool;
 
@@ -2015,6 +2021,7 @@ void Mod_LoadGameLumpDict( void )
 //-----------------------------------------------------------------------------
 void CModelLoader::Init( void )
 {
+	m_StudioGpu.Clear();
 	m_StudioGeometry.Clear();
 	m_Models.Purge();
 	memset( m_InlineModels, 0, sizeof( m_InlineModels ) );
@@ -2034,6 +2041,7 @@ void CModelLoader::Shutdown( void )
 	m_pWorldModel = NULL;
 
 	UnloadAllModels( false );
+	m_StudioGpu.Clear();
 	m_StudioGeometry.Clear();
 
 	m_ModelPool.Clear();
@@ -3629,7 +3637,27 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetCachedStudioGeometry(
 }
 void CModelLoader::InvalidateStudioGeometry( const model_t *model )
 {
+    m_StudioGpu.Invalidate(model);
     m_StudioGeometry.Invalidate(model);
+}
+std::shared_ptr<StudioModelGpuData> CModelLoader::GetStudioGpuData( const model_t *model,
+    const std::shared_ptr<const Mdl44::StudioModel> &geometry, bool animated ) const
+{
+    return m_StudioGpu.Get(model,geometry,animated);
+}
+bool CModelLoader::StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry,
+    const std::shared_ptr<StudioModelGpuData> &gpu, bool animated )
+{
+    const std::shared_ptr<const StudioModelBuffer> source=Mdl44ModelCacheGetBuffer(model);
+    return m_StudioGpu.Store(model,geometry,m_StudioGeometry.Get(model,source),gpu,animated);
+}
+void CModelLoader::InvalidateStudioGpuData( const model_t *model )
+{
+    m_StudioGpu.Invalidate(model);
+}
+void CModelLoader::ReleaseStudioGpuResources()
+{
+    m_StudioGpu.Clear();
 }
 
 // Reload the real model first. Native queries must not construct the legacy

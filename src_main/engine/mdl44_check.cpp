@@ -123,17 +123,13 @@ static bool LoadVirtualGroup44(const std::string &name, Mdl44Virtual::Model &mod
 // Metadata is attached to the engine model object, not its mutable legacy name.
 // Kept separate until all users of studiohdr_t are migrated.
 static ConVar r_mdl44_modelcache("r_mdl44_modelcache", "1", 0, "Compatibility option; native MDL 44 model caching is always enabled.");
-class Studio44MeshOwner;
+class StudioModelGpuData;
 struct Mdl44RigidEntry;
 struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
     std::shared_ptr<const StudioModelBuffer> nativeModel;
-    // Weak ownership lets device-loss and level shutdown release the GPU data.
-    std::weak_ptr<Studio44MeshOwner> staticGpu;
-    // Animated mesh data belongs to this exact model-cache generation.
-    std::shared_ptr<Studio44MeshOwner> animatedGpu;
     std::shared_ptr<Mdl44RigidEntry> rigid;
     bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     Mdl44Virtual::Model virtualModel;
@@ -833,11 +829,11 @@ private:
 
 // The owner must be destroyed before StudioRender and the material system.
 static ConVar r_mdl44_lod_debug("r_mdl44_lod_debug", "", 0, "Log selected MDL 44 LODs for model names containing this text.");
-class Studio44MeshOwner
+class StudioModelGpuData
 {
 public:
-    explicit Studio44MeshOwner( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
-    ~Studio44MeshOwner() { m_renderer->DestroyModelMeshCollection( m_handles ); }
+    explicit StudioModelGpuData( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
+    ~StudioModelGpuData() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
     bool Load(IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped)
     { return m_handles && m_handles->LoadModelWithLods(source,allowSoftware,skipped); }
@@ -909,13 +905,13 @@ public:
         LogLod(name,lod,forced,pixels,metric,r_blend,r_colormod,renderPass); return drawn;
     }
 private:
-    Studio44MeshOwner( const Studio44MeshOwner & );
-    Studio44MeshOwner &operator=( const Studio44MeshOwner & );
+    StudioModelGpuData( const StudioModelGpuData & );
+    StudioModelGpuData &operator=( const StudioModelGpuData & );
     IStudioRender *m_renderer;
     IStudioMeshCollection *m_handles;
 };
 
-static bool UploadStaticModel44( const Mdl44::StaticModel &model, Studio44MeshOwner &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
+static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpuData &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     if (skipped>UINT_MAX) return false;
     Studio44MeshModelSource source(model,flexData); unsigned int count=static_cast<unsigned int>(skipped);
@@ -1480,8 +1476,7 @@ void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEnt
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()
 {
-    for (Mdl44ModelCache::iterator it=s_Mdl44Models.begin(); it!=s_Mdl44Models.end(); ++it)
-        it->second->animatedGpu.reset();
+    modelloader->ReleaseStudioGpuResources();
 }
 static void Mdl44AnimatedEntityShutdown()
 {
@@ -1528,21 +1523,22 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
     {
         // A newly loaded geometry generation must not reuse old GPU meshes.
-        if (cached->animatedValid) cached->animatedGpu.reset();
+        if (cached->animatedValid) modelloader->InvalidateStudioGpuData(identity);
         cached->animatedAttempted=true;
         geometry=modelloader->GetStudioGeometry(cached->originalName,identity,false);
         cached->animatedValid=static_cast<bool>(geometry);
         if(!cached->animatedValid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
     }
     if(!cached->animatedValid || !geometry) return false;
-    if(!cached->animatedGpu)
+    std::shared_ptr<StudioModelGpuData> gpu=modelloader->GetStudioGpuData(identity,geometry,true);
+    if(!gpu)
     {
         IStudioRender *renderer = g_pStudioRender;
         if(!renderer || !materialSystemInterface) return false;
-        std::shared_ptr<Studio44MeshOwner> gpu(new Studio44MeshOwner(renderer)); size_t skipped=0;
+        gpu.reset(new StudioModelGpuData(renderer)); size_t skipped=0;
         if(!UploadStaticModel44(*geometry,*gpu,skipped,true,cached->flexValid ? &cached->flex : NULL) || skipped)
         { if(!cached->animatedPoseWarning) { Warning("MDL 44 animated entity: cannot upload %s\n",name); cached->animatedPoseWarning=true; } return false; }
-        cached->animatedGpu=gpu;
+        if(!modelloader->StoreStudioGpuData(identity,geometry,gpu,true)) return false;
     }
     bool animated=true;
     std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
@@ -1595,7 +1591,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         static double nextEyeLog=0; double now=Plat_FloatTime();
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
-    if(!cached->animatedGpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
+    if(!gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
         cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,&eyeStates,&mouthState,body,name,pass,(cached->nativeModel->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
     if(!cached->animatedLogged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");cached->animatedLogged=true; }
     return true;
@@ -1606,7 +1602,7 @@ struct Mdl44MapCache
     std::shared_ptr<const Mdl44::StudioModel> model;
     std::shared_ptr<const StudioModelBuffer> source;
     const model_t *identity;
-    std::shared_ptr<Studio44MeshOwner> gpu;
+    std::shared_ptr<StudioModelGpuData> gpu;
     std::string name;
     bool loggedOpaque, loggedTranslucent, loggedVariant;
     Mdl44MapCache() : identity( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
@@ -1651,17 +1647,17 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     Mdl44CachedModel *cached=FindCached44(cache->identity);
     if ( cached && cached->nativeModel==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
     {
-        cache->gpu=cached->staticGpu.lock();
+        cache->gpu=modelloader->GetStudioGpuData(cache->identity,cache->model,false);
         if ( cache->gpu ) return true;
     }
     IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) return false;
-    std::shared_ptr<Studio44MeshOwner> gpu(new Studio44MeshOwner( renderer ));
+    std::shared_ptr<StudioModelGpuData> gpu(new StudioModelGpuData( renderer ));
     size_t skipped = 0;
     if ( !UploadStaticModel44( *cache->model, *gpu, skipped ) || skipped ) return false;
+    if ( cached && cached->nativeModel==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model &&
+         !modelloader->StoreStudioGpuData(cache->identity,cache->model,gpu,false) ) return false;
     cache->gpu = gpu;
-    if ( cached && cached->nativeModel==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
-        cached->staticGpu=gpu;
     return true;
 }
 
@@ -1723,7 +1719,7 @@ CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded 
             first->gpu==second->gpu && first->gpu.get()!=NULL;
         if (ok)
         {
-            Studio44MeshOwner *shared=second->gpu.get();
+            StudioModelGpuData *shared=second->gpu.get();
             ok=Mdl44MapCacheReleaseGpu(first) && second->gpu.get()==shared &&
                Mdl44MapCacheReleaseGpu(second);
         }
@@ -2027,7 +2023,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
-    Studio44MeshOwner gpu(renderer); size_t skipped=0;
+    StudioModelGpuData gpu(renderer); size_t skipped=0;
     if (!UploadStaticModel44(*model,gpu,skipped,true)) { Warning("mdl44_skin_draw_test: upload failed\n"); return; }
     const float transform[12]={1,0,0,0, 0,1,0,0, 0,0,1,0};
     if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size())))
@@ -2084,7 +2080,7 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
     IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) { Warning( "mdl44_upload: StudioRender 44 is unavailable\n" ); return; }
 
-    Studio44MeshOwner handles( renderer );
+    StudioModelGpuData handles( renderer );
     size_t skipped = 0;
     const bool ok = UploadStaticModel44( *model, handles, skipped );
     const size_t uploaded = handles.Count();

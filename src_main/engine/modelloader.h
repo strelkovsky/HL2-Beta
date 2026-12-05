@@ -13,6 +13,7 @@
 struct model_t;
 struct studiohdr_t;
 class IMaterial;
+class StudioModelGpuData;
 namespace Mdl44 { class StudioModel; }
 
 
@@ -90,6 +91,14 @@ public:
     virtual std::shared_ptr<const Mdl44::StudioModel> GetCachedStudioGeometry( const model_t *model,
         const std::shared_ptr<const StudioModelBuffer> &source ) const = 0;
     virtual void InvalidateStudioGeometry( const model_t *model ) = 0;
+    // GPU collections follow their CPU-geometry generation. Static collections
+    // are weakly shared; animated collections live until device release.
+    virtual std::shared_ptr<StudioModelGpuData> GetStudioGpuData( const model_t *model,
+        const std::shared_ptr<const Mdl44::StudioModel> &geometry, bool animated ) const = 0;
+    virtual bool StoreStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry,
+        const std::shared_ptr<StudioModelGpuData> &gpu, bool animated ) = 0;
+    virtual void InvalidateStudioGpuData( const model_t *model ) = 0;
+    virtual void ReleaseStudioGpuResources() = 0;
 
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;
