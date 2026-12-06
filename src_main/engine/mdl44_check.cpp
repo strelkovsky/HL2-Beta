@@ -2386,7 +2386,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
 // current camera; this is not entity integration or an animation player.
 CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for validation." )
 {
-    if ( Cmd_Argc() != 4 ) { Msg( "Usage: mdl44_skin_draw_test models/path/model.mdl <clip index> <frame>\n" ); return; }
+    if ( Cmd_Argc() != 4 && Cmd_Argc() != 5 ) { Msg( "Usage: mdl44_skin_draw_test models/path/model.mdl <clip index> <frame> [jaw_drop]\n" ); return; }
     const std::string name=Cmd_Argv(1); const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl") || clipIndex<0 || frame<0)
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
@@ -2403,13 +2403,24 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
+    Mdl44Flex::Data face; std::vector<float> weights;
+    const bool testFlex=Cmd_Argc()==5;
+    if (testFlex)
+    {
+        if (!Mdl44Flex::Parse(mdl.data(),mdl.size(),face)) { Warning("mdl44_skin_draw_test: invalid flex data\n"); return; }
+        std::vector<float> controls(face.controllers.size(),0.0f);
+        int jaw=-1; for(size_t i=0;i<face.controllers.size();++i) if(face.controllers[i].name=="jaw_drop") { jaw=static_cast<int>(i); break; }
+        if (jaw<0) { Warning("mdl44_skin_draw_test: no jaw_drop controller\n"); return; }
+        controls[jaw]=clamp(static_cast<float>(atof(Cmd_Argv(4))),0.0f,1.0f);
+        if (!Mdl44Flex::Evaluate(face,controls.data(),controls.size(),weights)) { Warning("mdl44_skin_draw_test: flex rules failed\n"); return; }
+    }
     StudioModelGpuData gpu(renderer); size_t skipped=0;
-    if (!UploadStaticModel44(*model,gpu,skipped,true)) { Warning("mdl44_skin_draw_test: upload failed\n"); return; }
+    if (!UploadStaticModel44(*model,gpu,skipped,true,testFlex ? &face : NULL)) { Warning("mdl44_skin_draw_test: upload failed\n"); return; }
     const float transform[12]={1,0,0,0, 0,1,0,0, 0,0,1,0};
-    if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size())))
+    if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),testFlex ? &face : NULL,testFlex ? &weights : NULL))
     { Warning("mdl44_skin_draw_test: GPU draw failed\n"); return; }
-    Msg("mdl44_skin_draw_test: %s clip '%s' frame %d: draw completed, %u hardware groups and %u software groups uploaded; %u skipped\n",
-        name.c_str(),clip.name.c_str(),frame,static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
+    Msg("mdl44_skin_draw_test: %s clip '%s' frame %d%s: draw completed, %u hardware groups and %u software groups uploaded; %u skipped\n",
+        name.c_str(),clip.name.c_str(),frame,testFlex ? " with jaw flex" : "",static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
         static_cast<unsigned>(gpu.SoftwareCount()),static_cast<unsigned>(skipped));
 }
 

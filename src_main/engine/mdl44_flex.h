@@ -120,6 +120,8 @@ namespace Mdl44Flex
                     if(k<2)return false; { float a=stack[k-2],b=stack[k-1];
                     stack[k-2]=op.code==4?a+b:op.code==5?a-b:op.code==6?a*b:op.code==7?(b>0.0001f?a/b:0):op.code==13?(std::max)(a,b):(std::min)(a,b);--k; }break;
                 case 8:if(k<1)return false;stack[k-1]=-stack[k-1];break;
+                // Parsing tokens are ignored by SE2007 when present in compiled rules.
+                case 10: case 11: case 12: break;
                 case 15: case 16: if(k>=32||op.index<0||size_t(op.index)>=n)return false;stack[k++]=op.code==15?Clamp(-controllers[op.index],0,1):Clamp(controllers[op.index],0,1);break;
                 case 18: case 19: { int count=op.index;if(count<=0||count>k || (op.code==19&&count==k))return false;int base=k-count;float v=stack[base];for(int t=base+1;t<k;++t)v*=stack[t];if(op.code==18){stack[base]=v;k=base+1;}else{stack[base-1]*=1-v;k=base;} }break;
                 default:return false;
