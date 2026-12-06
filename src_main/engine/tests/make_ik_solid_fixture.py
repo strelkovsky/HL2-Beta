@@ -3,12 +3,14 @@
 
 Copy the output into an isolated game's hl2/maps/d1_trainstation_01.bsp.
 Start that game with -skip_gman_intro +r_mdl44_ik_recovery_debug 1.
-Set +r_mdl44_ik_recovery 0 to observe the old behavior. Never use the
-output as the primary game map; it is deliberately not the retail map.
+Set +r_mdl44_ik_recovery 0 to observe the old behavior. Use --close-view
+and +default_fov 50 for a closer view of the passenger's feet. Never use
+the output as the primary game map; it is deliberately not the retail map.
 """
 
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import struct
 
@@ -32,6 +34,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("retail_map", type=Path, help="Unmodified retail d1_trainstation_01.bsp")
     parser.add_argument("output", type=Path, help="New output file in a test directory")
+    parser.add_argument("--close-view", action="store_true", help="Move the initial camera closer to the passenger")
     args = parser.parse_args()
     if args.retail_map.resolve() == args.output.resolve():
         parser.error("output must be separate from the source")
@@ -43,7 +46,21 @@ def main():
     offset, length = struct.unpack_from("<II", source, 8)
     if offset + length > len(source) or not source[offset:offset + length].endswith(b"\0"):
         parser.error("invalid entity lump")
-    entities = source[offset:offset + length].rstrip(b"\0") + OBSTACLE + b"\0"
+    entities = source[offset:offset + length].rstrip(b"\0")
+    if args.close_view:
+        pattern = rb'\{[^{}]*"targetname" "point_teleport_destination"[^{}]*\}'
+        matches = list(re.finditer(pattern, entities))
+        if len(matches) != 1:
+            parser.error("expected one train-ride teleport")
+        match = matches[0]
+        block = match.group()
+        origin, angles = b'"origin" "-9419 -2483 22"', b'"angles" "0 15 0"'
+        if block.count(origin) != 1 or block.count(angles) != 1:
+            parser.error("unexpected train-ride camera coordinates")
+        block = block.replace(origin, b'"origin" "-9319 -2456 22"')
+        block = block.replace(angles, b'"angles" "16 15 0"')
+        entities = entities[:match.start()] + block + entities[match.end():]
+    entities += OBSTACLE + b"\0"
     result = bytearray(source)
     while len(result) % 4:
         result.append(0)

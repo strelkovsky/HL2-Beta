@@ -254,8 +254,9 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
             static float nextSolvedReport=0;
             if (gpGlobals->curtime>=nextSolvedReport)
             {
-                Msg("MDL 44 IK recovered: entity %d slot %d solved foot %.1f %.1f %.1f\n",
-                    entity->entindex(),input.slot,solvedPos.x,solvedPos.y,solvedPos.z);
+                const Vector delta=Vector(solvedPos.x,solvedPos.y,solvedPos.z)-ankle;
+                Msg("MDL 44 IK recovered: entity %d slot %d solved foot %.1f %.1f %.1f delta %.3f %.3f %.3f length %.3f weight %.3f\n",
+                    entity->entindex(),input.slot,solvedPos.x,solvedPos.y,solvedPos.z,delta.x,delta.y,delta.z,delta.Length(),weight);
                 nextSolvedReport=gpGlobals->curtime+0.5f;
             }
         }
