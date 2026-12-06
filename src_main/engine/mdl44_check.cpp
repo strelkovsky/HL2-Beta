@@ -1447,6 +1447,47 @@ static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingO
     matrix3x4_t offset; std::memcpy(&offset[0][0],lightingOffset,sizeof(offset));
     Vector restored; VectorITransform(light.m_Position,offset,restored); light.m_Position=restored;
 }
+// Both rigid and animated models use the same lighting origin and render
+// state, just as they share StudioSetupLighting in SE2007.
+static void StudioSetupNativeModelLighting(const float *transform, const float *illumination,
+                                           const float *lightingOffset, StudioModelDrawPass pass)
+{
+    if (pass==STUDIO_MODEL_DRAW_SHADOW || !g_pStudioRender || !materialSystemInterface) return;
+    Vector position;
+    for (int r=0;r<3;++r) position[r]=transform[r*4+3]+transform[r*4]*illumination[0]+
+        transform[r*4+1]*illumination[1]+transform[r*4+2]*illumination[2];
+    if (lightingOffset)
+    {
+        Vector adjusted;
+        for (int r=0;r<3;++r) adjusted[r]=lightingOffset[r*4+3]+lightingOffset[r*4]*position.x+
+            lightingOffset[r*4+1]*position.y+lightingOffset[r*4+2]*position.z;
+        position=adjusted;
+    }
+    LightingState_t state;
+    ITexture *cubemap=LightcacheGet(position,state);
+    if (cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
+    if (mat_fullbright.GetInt()==1)
+    {
+        Vector white[6]; for (int i=0;i<6;++i) white[i].Init(1,1,1);
+        materialSystemInterface->SetAmbientLight(1,1,1);
+        g_pStudioRender->SetAmbientLightColors(white,white);
+        g_pStudioRender->SetLocalLights(0,NULL);
+        return;
+    }
+    materialSystemInterface->SetAmbientLight(0,0,0);
+    g_pStudioRender->SetAmbientLightColors(state.r_boxcolor,state.totalboxcolor);
+    LightDesc_t lights[MAXLOCALLIGHTS]; int count=0;
+    for (int i=0;i<state.numlights && count<MAXLOCALLIGHTS;++i)
+        if (WorldLightToMaterialLight(state.locallight[i],lights[count]))
+        {
+            Mdl44RestoreLightPosition(lights[count],lightingOffset);
+            const int style=state.locallight[i]->style;
+            const float scale=(style>=0 && style<256) ? g_lightmapScale*d_lightstylevalue[style]/264.0f : 1.0f;
+            for (int c=0;c<3;++c) lights[count].m_Color[c]*=scale;
+            ++count;
+        }
+    g_pStudioRender->SetLocalLights(count,lights);
+}
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
                                     const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
@@ -1492,28 +1533,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
     }
     if (matrices.empty()) return false;
-    if(pass!=STUDIO_MODEL_DRAW_SHADOW && g_pStudioRender && materialSystemInterface)
-    {
-        Vector position;
-        for(int r=0;r<3;++r) position[r]=transform[r*4+3]+transform[r*4]*cached->nativeModel->Header()->illumposition[0]+
-            transform[r*4+1]*cached->nativeModel->Header()->illumposition[1]+transform[r*4+2]*cached->nativeModel->Header()->illumposition[2];
-        if(lightingOffset) { Vector adjusted; for(int r=0;r<3;++r) adjusted[r]=lightingOffset[r*4+3]+lightingOffset[r*4]*position.x+lightingOffset[r*4+1]*position.y+lightingOffset[r*4+2]*position.z; position=adjusted; }
-        LightingState_t light; ITexture *cubemap=LightcacheGet(position,light);
-        if(cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
-        if(mat_fullbright.GetInt()==1) {
-            Vector white[6];for(int i=0;i<6;++i)white[i].Init(1,1,1);
-            materialSystemInterface->SetAmbientLight(1,1,1);g_pStudioRender->SetAmbientLightColors(white,white);g_pStudioRender->SetLocalLights(0,NULL);
-        } else {
-            materialSystemInterface->SetAmbientLight(0,0,0);g_pStudioRender->SetAmbientLightColors(light.r_boxcolor,light.totalboxcolor);
-            LightDesc_t lights[MAXLOCALLIGHTS];int count=0;
-            for(int i=0;i<light.numlights && count<MAXLOCALLIGHTS;++i) if(WorldLightToMaterialLight(light.locallight[i],lights[count])) {
-                Mdl44RestoreLightPosition(lights[count],lightingOffset);
-                int style=light.locallight[i]->style;float scale=(style>=0 && style<256) ? g_lightmapScale*d_lightstylevalue[style]/264.0f : 1.0f;
-                for(int j=0;j<3;++j)lights[count].m_Color[j]*=scale;++count;
-            }
-            g_pStudioRender->SetLocalLights(count,lights);
-        }
-    }
+    StudioSetupNativeModelLighting(transform,cached->nativeModel->Header()->illumposition,lightingOffset,pass);
     std::vector<float> flex;
     bool hasFlex=pass!=STUDIO_MODEL_DRAW_SHADOW && cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
     std::vector<StudioEyeState> eyeStates; Studio44MouthState mouthState;
@@ -1789,42 +1809,9 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
         static bool loggedRelativeLighting=false;
         if(!loggedRelativeLighting) { Msg("MDL 44 relative lighting: using reference for %s\n",name); loggedRelativeLighting=true; }
     }
-    if(g_pStudioRender && materialSystemInterface)
-    {
-        float mins[3],maxs[3],illumination[3];
-        if(Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination))
-        {
-            Vector position;
-            for(int r=0;r<3;++r) position[r]=transform[r*4+3]+transform[r*4]*illumination[0]+
-                transform[r*4+1]*illumination[1]+transform[r*4+2]*illumination[2];
-            if(lightingOffset) { Vector adjusted; for(int r=0;r<3;++r) adjusted[r]=lightingOffset[r*4+3]+lightingOffset[r*4]*position.x+lightingOffset[r*4+1]*position.y+lightingOffset[r*4+2]*position.z; position=adjusted; }
-            LightingState_t state; ITexture *cubemap=LightcacheGet(position,state);
-            if(cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
-            if(mat_fullbright.GetInt()==1)
-            {
-                Vector white[6]; for(int i=0;i<6;++i) white[i].Init(1,1,1);
-                materialSystemInterface->SetAmbientLight(1,1,1);
-                g_pStudioRender->SetAmbientLightColors(white,white);
-                g_pStudioRender->SetLocalLights(0,NULL);
-            }
-            else
-            {
-                materialSystemInterface->SetAmbientLight(0,0,0);
-                g_pStudioRender->SetAmbientLightColors(state.r_boxcolor,state.totalboxcolor);
-                LightDesc_t lights[MAXLOCALLIGHTS]; int count=0;
-                for(int i=0;i<state.numlights && count<MAXLOCALLIGHTS;++i)
-                    if(WorldLightToMaterialLight(state.locallight[i],lights[count]))
-                    {
-                        Mdl44RestoreLightPosition(lights[count],lightingOffset);
-                        int style=state.locallight[i]->style;
-                        float scale=(style>=0 && style<256) ? g_lightmapScale*d_lightstylevalue[style]/264.0f : 1.0f;
-                        for(int c=0;c<3;++c) lights[count].m_Color[c]*=scale;
-                        ++count;
-                    }
-                g_pStudioRender->SetLocalLights(count,lights);
-            }
-        }
-    }
+    float mins[3],maxs[3],illumination[3];
+    if (Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination))
+        StudioSetupNativeModelLighting(transform,illumination,lightingOffset,pass);
     if(!Mdl44MapCacheDraw(entry->cache,transform,skin,r_blend,pass,body,r_colormod,proxyData)) return false;
     if(!entry->logged) { Msg("MDL 44 rigid entity: %s\n",name); entry->logged=true; }
     return true;
