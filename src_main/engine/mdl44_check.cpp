@@ -27,6 +27,7 @@
 #include "gl_model_private.h"
 #include "interface.h"
 #include "mdl44_model.h"
+#include "studio_model_mesh_source.h"
 #include "studio.h"
 #include "mdl44_mapcache.h"
 #include "mdl44_skeleton.h"
@@ -655,78 +656,6 @@ private:
     Studio44MeshFlexSource m_source;
 };
 
-// Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class Studio44MeshModelSource : public IStudioMeshModelSource3
-{
-public:
-    Studio44MeshModelSource(const Mdl44::StudioModel &model, const Mdl44Flex::Data *flex)
-        : m_model(model), m_flex(flex), m_mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0), m_body(0), m_submodel(0), m_meshIndex(0) {}
-    virtual bool Counts(unsigned int &bodies, unsigned int &skins, unsigned int &lods) const
-    {
-        const Studio44::studiohdr_t *header=m_model.Header();
-        if (!header || header->numbodyparts<0 || header->numskinfamilies<0 || m_model.LodCount()>UINT_MAX) return false;
-        bodies=header->numbodyparts; skins=header->numskinfamilies; lods=static_cast<unsigned int>(m_model.LodCount()); return true;
-    }
-    virtual bool BodyPart(unsigned int body, int &base, unsigned int &models) const
-    {
-        Studio44::bodypart_t part;
-        if (body>INT_MAX || !m_model.BodyPart(static_cast<int>(body),part) || part.modelCount<0) return false;
-        base=part.base; models=static_cast<unsigned int>(part.modelCount); return true;
-    }
-    virtual bool MeshCount(unsigned int body, unsigned int model, unsigned int &meshes) const
-    {
-        Studio44::model_t submodel;
-        if (body>INT_MAX || model>INT_MAX || !m_model.SubModel(static_cast<int>(body),static_cast<int>(model),submodel) || submodel.meshCount<0) return false;
-        meshes=static_cast<unsigned int>(submodel.meshCount); return true;
-    }
-    virtual bool PrepareMesh(unsigned int body, unsigned int model, unsigned int mesh)
-    {
-        m_group.reset();
-        if (!m_model.Mesh(body,model,mesh,m_mesh)) return false;
-        m_body=body; m_submodel=model; m_meshIndex=mesh; return true;
-    }
-    virtual StudioMaterialView Materials() const { return m_model.Materials(); }
-    virtual bool MaterialName(unsigned int skin, unsigned int lod, const char *&name) const
-    {
-        uint16_t index;
-        if (!m_model.MeshMaterial(m_body,m_submodel,m_meshIndex,skin,index)) return false;
-        name=m_model.MaterialName(lod,index); return true;
-    }
-    virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const
-    {
-        uint16_t index;
-        if (!m_model.MeshMaterial(m_body,m_submodel,m_meshIndex,skin,index)) return false;
-        material=index; return true;
-    }
-    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
-    {
-        size_t size;
-        if (!m_model.ReplacementCount(lod,size) || size>UINT_MAX) return false;
-        count=static_cast<unsigned int>(size); return true;
-    }
-    virtual bool Replacement(unsigned int lod, unsigned int entry, unsigned int &material, const char *&name) const
-    {
-        uint16_t index;
-        if (!m_model.Replacement(lod,entry,index,name)) return false;
-        material=index; return true;
-    }
-    virtual bool LodSwitchPoint(unsigned int lod, float &out) const { return m_model.LodSwitchPoint(lod,out); }
-    virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
-    {
-        m_group.reset(); Mdl44::GroupView view;
-        if (!m_model.Group(m_body,m_submodel,lod,m_meshIndex,group,view)) return NULL;
-        hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
-        flex=m_flex && (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0;
-        if (m_flex) for (size_t i=0;i<m_flex->meshes.size();++i)
-            if (m_flex->meshes[i].body==m_body && m_flex->meshes[i].model==m_submodel && m_flex->meshes[i].mesh==m_meshIndex) { flex=true; break; }
-        m_group.reset(new Mdl44::MeshSource(m_mesh,view)); return m_group.get();
-    }
-private:
-    const Mdl44::StudioModel &m_model; const Mdl44Flex::Data *m_flex;
-    StudioVertexView::Mesh m_mesh; unsigned int m_body, m_submodel, m_meshIndex;
-    std::unique_ptr<Mdl44::MeshSource> m_group;
-};
-
 // The owner must be destroyed before StudioRender and the material system.
 static ConVar r_mdl44_lod_debug("r_mdl44_lod_debug", "", 0, "Log selected MDL 44 LODs for model names containing this text.");
 class StudioModelGpuData
@@ -814,7 +743,7 @@ private:
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpuData &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     if (skipped>UINT_MAX) return false;
-    Studio44MeshModelSource source(model,flexData); unsigned int count=static_cast<unsigned int>(skipped);
+    StudioModelMeshSource source(model,flexData); unsigned int count=static_cast<unsigned int>(skipped);
     const bool loaded=handles.Load(source,allowSoftware,count); skipped=count; return loaded;
 }
 
