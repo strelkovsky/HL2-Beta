@@ -59,6 +59,15 @@ int main()
     assert( Vtx7Converter::FitsHardwarePalette( states.data(), states.size(), 16 ) );
     assert( !Vtx7Converter::FitsHardwarePalette( states.data(), 144, 16 ) );
 
+    // Delta flex is native VTX 7 data, but cannot be converted to VTX 6.
+    source[97] |= Vtx7::STRIPGROUP_IS_DELTA_FLEXED;
+    assert( Vtx7Converter::ValidateNative( source.data(), source.size() ) );
+    assert( Vtx7Converter::FitsHardwarePalette( source.data(), source.size(), 16 ) );
+    assert( !Vtx7Converter::Convert( source.data(), source.size(), converted ) );
+    source[97] |= 0x80;
+    assert( !Vtx7Converter::ValidateNative( source.data(), source.size() ) );
+    source[97] = Vtx7::STRIPGROUP_IS_HWSKINNED;
+
     assert( !Vtx7Converter::Convert( source.data(), 35, converted ) );
     source[101] = 4;
     assert( !Vtx7Converter::Convert( source.data(), source.size(), converted ) );

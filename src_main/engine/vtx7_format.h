@@ -7,7 +7,7 @@
 
 namespace Vtx7
 {
-    enum StripGroupFlags { STRIPGROUP_IS_HWSKINNED = 0x02 };
+    enum StripGroupFlags { STRIPGROUP_IS_FLEXED = 0x01, STRIPGROUP_IS_HWSKINNED = 0x02, STRIPGROUP_IS_DELTA_FLEXED = 0x04 };
 #pragma pack(push, 1)
     struct Vertex
     {

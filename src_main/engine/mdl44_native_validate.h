@@ -67,7 +67,7 @@ namespace Mdl44NativeValidate
     {
         if (!vtx || size < sizeof(Vtx7::FileHeader) || Vtx7Converter::Read32(vtx,0) != 7 ||
             Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,checksum)) != static_cast<uint32_t>(header.checksum) ||
-            !Vtx7Converter::Validate(vtx,size)) return false;
+            !Vtx7Converter::ValidateNative(vtx,size)) return false;
         size_t bodies; uint32_t bodyCount;
         if (!Vtx7Converter::Child(vtx,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),bodies,bodyCount) ||
             bodyCount != static_cast<uint32_t>(header.numbodyparts)) return false;

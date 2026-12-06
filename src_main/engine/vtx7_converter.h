@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "vtx7_format.h"
 
 namespace Vtx7Converter
 {
@@ -44,7 +45,7 @@ namespace Vtx7Converter
     }
 
     inline bool Process( const unsigned char *data, size_t size,
-                         std::vector<unsigned char> *destination )
+                         std::vector<unsigned char> *destination, bool nativeFormat = false )
     {
         const size_t fileHeader = 36, bodySize = 8, modelSize = 8;
         const size_t lodSize = 12, meshSize = 9, groupSize = 25;
@@ -79,8 +80,10 @@ namespace Vtx7Converter
                             if ( !Child( data, size, group, 0, 4, sourceVertexSize, vertices, vertexCount ) ||
                                  !Child( data, size, group, 8, 12, 2, indices, indexCount ) ||
                                  !Child( data, size, group, 16, 20, stripSize, strips, stripCount ) ) return false;
-                            // Version 6 has no delta-flexed strip groups.
-                            if ( data[group + 24] & ~3u ) return false;
+                            // VTX 7 supports delta-flex groups; the v6 converter does not.
+                            const unsigned int flags = Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_HWSKINNED |
+                                (nativeFormat ? Vtx7::STRIPGROUP_IS_DELTA_FLEXED : 0);
+                            if ( data[group + 24] & ~flags ) return false;
                             if ( vertexCount > ( INT_MAX - size - extra ) / targetVertexSize ) return false;
                             for ( uint32_t i = 0; i < vertexCount; ++i )
                             {
@@ -152,11 +155,17 @@ namespace Vtx7Converter
         return Process( data, size, NULL );
     }
 
+    // Native geometry does not pass through the v6 representation.
+    inline bool ValidateNative( const unsigned char *data, size_t size )
+    {
+        return Process( data, size, NULL, true );
+    }
+
     // DX9 VTX palettes can exceed the old material system's matrix slots.
     // Reject those files before upload so the caller can use the DX8 variant.
     inline bool FitsHardwarePalette( const unsigned char *data, size_t size, unsigned int slots )
     {
-        if ( !slots || !Validate( data, size ) ) return false;
+        if ( !slots || !ValidateNative( data, size ) ) return false;
         size_t bodies; uint32_t bodyCount;
         if ( !Child(data,size,0,28,32,8,bodies,bodyCount) ) return false;
         for (uint32_t b=0;b<bodyCount;++b)

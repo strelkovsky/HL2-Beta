@@ -34,6 +34,23 @@ int main( int argc, char **argv )
     if ( !Vvd4Converter::Convert( vvd.data(), vvd.size(), checksum, 0, vertices ) ) return 4;
     Mdl44Static::Description description;
     if ( !Mdl44Static::Parse( mdl.data(), mdl.size(), static_cast<uint32_t>( vertices.vertices.size() ), description ) ) return 5;
+    // Exercise native delta-flex flags with real MDL/VVD/VTX geometry.
+    {
+        std::vector<unsigned char> deltaVtx=vtx;
+        size_t body, submodel, lod, mesh, group; uint32_t count;
+        assert(Vtx7Converter::Child(deltaVtx.data(),deltaVtx.size(),0,28,32,8,body,count) && count);
+        assert(Vtx7Converter::Child(deltaVtx.data(),deltaVtx.size(),body,0,4,8,submodel,count) && count);
+        assert(Vtx7Converter::Child(deltaVtx.data(),deltaVtx.size(),submodel,0,4,12,lod,count) && count);
+        assert(Vtx7Converter::Child(deltaVtx.data(),deltaVtx.size(),lod,0,4,9,mesh,count) && count);
+        assert(Vtx7Converter::Child(deltaVtx.data(),deltaVtx.size(),mesh,0,4,25,group,count) && count);
+        deltaVtx[group + offsetof(Vtx7::StripGroup,flags)] |= Vtx7::STRIPGROUP_IS_DELTA_FLEXED;
+        Mdl44::StudioModel native;
+        assert(native.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),deltaVtx.data(),deltaVtx.size(),false));
+        Mdl44::GroupView view;
+        assert(native.Group(0,0,0,0,0,view) && (view.Flags() & Vtx7::STRIPGROUP_IS_DELTA_FLEXED));
+        std::vector<unsigned char> converted;
+        assert(!Vtx7Converter::Convert(deltaVtx.data(),deltaVtx.size(),converted));
+    }
     Studio44::studiohdr_t header;
     assert( Studio44::ReadHeader(mdl.data(),mdl.size(),sizeof(header),header) );
     for (int i=0;i<header.numtextures;++i)

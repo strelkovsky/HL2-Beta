@@ -709,7 +709,8 @@ public:
     {
         m_group.reset(); Mdl44::GroupView view;
         if (!m_model.Group(m_body,m_submodel,lod,m_meshIndex,group,view)) return NULL;
-        hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0; flex=false;
+        hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
+        flex=m_flex && (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0;
         if (m_flex) for (size_t i=0;i<m_flex->meshes.size();++i)
             if (m_flex->meshes[i].body==m_body && m_flex->meshes[i].model==m_submodel && m_flex->meshes[i].mesh==m_meshIndex) { flex=true; break; }
         m_group.reset(new Mdl44::MeshSource(m_mesh,view)); return m_group.get();
