@@ -209,6 +209,7 @@ struct mprimvert_t
 #define MODELFLAG_TRANSLUCENT	(1<<1)	// we've got a translucent model
 #define MODELFLAG_VERTEXLIT		(1<<2)	// we've got a vertex-lit model
 #define MODELFLAG_TRANSLUCENT_TWOPASS	(1<<3)	// render opaque part in opaque pass
+#define MODELFLAG_STUDIO_USES_FB_TEXTURE (1<<4) // studio materials sample the framebuffer
 
 // only models with type "mod_brush" have this data
 struct brushdata_t

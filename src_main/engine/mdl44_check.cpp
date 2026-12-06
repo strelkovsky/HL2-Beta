@@ -119,7 +119,13 @@ public:
     virtual bool HasModel(const model_t *model) const
     { StudioModelData data; return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data); }
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
-    { StudioModelData data; if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return false; out=*data.header; return true; }
+    {
+        StudioModelData data;
+        if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return false;
+        out=*data.header;
+        if(model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE) out.flags|=STUDIOHDR_FLAGS_USES_FB_TEXTURE;
+        return true;
+    }
     virtual const char *OriginalName(const model_t *model) const
     { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->originalName.c_str() : NULL; }
     virtual int SequenceCount(const model_t *model) const
@@ -2049,6 +2055,30 @@ CON_COMMAND( mdl44_pose_benchmark, "Benchmark cached model pose evaluation with 
     r_mdl44_autoplay.SetValue(old); modelloader->DetachStudioMetadata(&identity);
     if (ok) Msg("mdl44_pose_benchmark: %s %u autoplay, changing pose off %.3f/on %.3f ms, repeated off %.3f/on %.3f ms (%d runs)\n",name,count,timings[0],timings[1],timings[2],timings[3],runs);
     else Warning("mdl44_pose_benchmark: %s could not evaluate pose\n",name);
+}
+
+CON_COMMAND( studio_framebuffer_material_test, "Check framebuffer use in a studio model's resolved materials." )
+{
+    if (Cmd_Argc()!=3) { Msg("Usage: studio_framebuffer_material_test models/path/model.mdl <expected 0|1>\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData raw; StudioModelHeaderInfo info; Studio44::studiohdr_t header;
+    if (!model || !modelloader->GetStudioModelData(model,raw) ||
+        !modelloader->GetStudioHeaderInfo(model,info) || !s_Mdl44ModelInfo.GetStudioHeader(model,header))
+    { Warning("studio_framebuffer_material_test: cannot load %s\n",name); return; }
+    const int count=Mod_GetMaterialCount(model); std::vector<IMaterial *> materials(count,NULL);
+    if (count>0) Mod_GetModelMaterials(model,count,&materials[0]);
+    bool resolved=false;
+    for (int i=0;i<count;++i) if (materials[i] && materials[i]->NeedsFrameBufferTexture()) resolved=true;
+    const bool expected=atoi(Cmd_Argv(2))!=0;
+    const bool derived=(model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE)!=0;
+    const bool shared=(info.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE)!=0;
+    const bool client=(header.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE)!=0;
+    const bool rawFlag=(raw.header->flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE)!=0;
+    if (count>0 && resolved==expected && derived==(resolved || rawFlag) && shared==derived && client==derived)
+        Msg("studio_framebuffer_material_test: %s OK (materials=%d framebuffer=%d)\n",name,count,derived);
+    else Warning("studio_framebuffer_material_test: %s failed (materials=%d resolved=%d raw=%d derived=%d shared=%d client=%d expected=%d)\n",
+        name,count,resolved,rawFlag,derived,shared,client,expected);
 }
 
 CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation and reload." )

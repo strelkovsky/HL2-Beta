@@ -3260,7 +3260,11 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *
 static void ComputeFlags( model_t* mod )
 {
 	int studioFlags;
+	// Material-derived state belongs to this model generation, not to the
+	// on-disk studio header. Recompute it when materials are restored.
+	mod->flags &= ~MODELFLAG_STUDIO_USES_FB_TEXTURE;
 	if ( !StudioModelFlags( mod, studioFlags ) ) return;
+	if ( studioFlags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) mod->flags |= MODELFLAG_STUDIO_USES_FB_TEXTURE;
 	bool forceOpaque = (studioFlags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
 
 	if (studioFlags & STUDIOHDR_FLAGS_TRANSLUCENT_TWOPASS)
@@ -3272,6 +3276,7 @@ static void ComputeFlags( model_t* mod )
 			if ( material->IsVertexLit() ) mod->flags |= MODELFLAG_VERTEXLIT;
 			if ( !forceOpaque && material->IsTranslucent() ) mod->flags |= MODELFLAG_TRANSLUCENT;
 			if ( material->HasProxy() ) mod->flags |= MODELFLAG_MATERIALPROXY;
+			if ( material->NeedsFrameBufferTexture() ) mod->flags |= MODELFLAG_STUDIO_USES_FB_TEXTURE;
 		}
 		return true;
 	} ) ) return;
@@ -3788,6 +3793,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 		}
 	}
 	else return false;
+	if ( model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE ) result.flags |= STUDIOHDR_FLAGS_USES_FB_TEXTURE;
 	info = result;
 	return true;
 }
