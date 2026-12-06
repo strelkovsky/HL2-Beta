@@ -1642,6 +1642,13 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     return true;
 }
 
+// Only refresh an existing GPU generation here. Device restoration owns
+// creation of released caches; this avoids repeated failed uploads per prop.
+bool Mdl44MapCacheRefreshGpu( Mdl44MapCache *cache )
+{
+    return cache && cache->gpu && !g_LostVideoMemory && Mdl44MapCacheCreateGpu(cache);
+}
+
 bool Mdl44MapCacheReleaseGpu( Mdl44MapCache *cache )
 {
     if ( !cache || !cache->gpu ) return false;
@@ -1666,7 +1673,7 @@ bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, 
 
 bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, Mdl44DrawPass pass, int body, const float *color, void *proxyData )
 {
-    if ( !cache || !cache->gpu || !cache->model || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str(),color, cache->model->Header() && (cache->model->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD), proxyData ) ) return false;
+    if ( !Mdl44MapCacheCanDraw( cache, skin ) || !cache->model || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str(),color, cache->model->Header() && (cache->model->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD), proxyData ) ) return false;
     if ( pass != MDL44_DRAW_TRANSLUCENT && cache->gpu->HasOpaque( skin ) && !cache->loggedOpaque )
     { Msg( "MDL 44 static prop opaque pass: %s\n", cache->name.c_str() ); cache->loggedOpaque = true; }
     if ( pass != MDL44_DRAW_OPAQUE && cache->gpu->HasTranslucent( skin ) && !cache->loggedTranslucent )
@@ -1678,14 +1685,18 @@ bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned i
 
 bool Mdl44MapCacheCanDraw( const Mdl44MapCache *cache, unsigned int skin )
 {
-    return cache && cache->gpu && cache->gpu->HasSkin( skin );
+    if ( !cache || !cache->gpu || !cache->gpu->HasSkin( skin ) ) return false;
+    if ( !cache->identity ) return true; // Standalone diagnostics.
+    const std::shared_ptr<const StudioModelBuffer> current=modelloader->StudioMetadata().GetBuffer(cache->identity);
+    return current && current==cache->source &&
+        modelloader->GetCachedStudioGeometry(cache->identity,current)==cache->model;
 }
 
 bool Mdl44MapCacheHasOpaque( const Mdl44MapCache *cache, unsigned int skin )
-{ return cache && cache->gpu && cache->gpu->HasOpaque( skin ); }
+{ return Mdl44MapCacheCanDraw(cache,skin) && cache->gpu->HasOpaque( skin ); }
 
 bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin )
-{ return cache && cache->gpu && cache->gpu->HasTranslucent( skin ); }
+{ return Mdl44MapCacheCanDraw(cache,skin) && cache->gpu->HasTranslucent( skin ); }
 
 CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded MDL 44 model." )
 {
@@ -2102,6 +2113,12 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
     const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(&identity,false);
     const bool created=pinned && geometry && modelloader->GetCachedStudioGeometry(&identity,pinned)==geometry;
+    // Even when a caller asks for a legacy mesh, a native model must not
+    // build the ERROR compatibility mesh or allocate its legacy header.
+    identity.type=mod_studio;
+    const bool rejectsLegacy=!Mod_EnsureLegacyStudioMeshes(&identity) &&
+        !identity.studio.studiomeshLoaded && !identity.cache.data;
+    identity.type=mod_brush;
     const unsigned char invalid[]={0,0,0,0};
     modelloader->AttachStudioMetadata(&identity,name,invalid,sizeof(invalid));
     const bool invalidated=!modelloader->StudioMetadata().Find(&identity) &&
@@ -2114,10 +2131,10 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     modelloader->DetachStudioMetadata(&identity);
     const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned);
-    if (rejectsUnresolved && standalone && created && invalidated && retained && reloaded && detached)
-        Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, invalidated, pinned, reloaded, detached)\n",name);
-    else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, invalidate %d, pin %d, reload %d, detach %d)\n",
-        name,rejectsUnresolved,standalone,created,invalidated,retained,reloaded,detached);
+    if (rejectsUnresolved && standalone && created && rejectsLegacy && invalidated && retained && reloaded && detached)
+        Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, native-only, invalidated, pinned, reloaded, detached)\n",name);
+    else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",
+        name,rejectsUnresolved,standalone,created,rejectsLegacy,invalidated,retained,reloaded,detached);
 }
 
 CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )
@@ -2145,13 +2162,20 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
         Studio44::Bounds(*source->Header(),true,actualMins,actualMaxs) &&
         !std::memcmp(expectedMins,actualMins,sizeof(expectedMins)) &&
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
+    // A surviving static-prop cache must stop drawing the old GPU generation
+    // after its loader entry is detached, then bind the new generation.
+    Mdl44MapCache *retained=Mdl44MapCacheCreate(&identity);
+    const bool wasDrawable=retained && Mdl44MapCacheCreateGpu(retained) && Mdl44MapCacheCanDraw(retained,0);
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
     modelloader->DetachStudioMetadata(&identity);
-    const bool detached=oldEntry.expired() && !GetRigidEntity44(&identity);
+    const bool detached=oldEntry.expired() && !GetRigidEntity44(&identity) &&
+        wasDrawable && !Mdl44MapCacheCanDraw(retained,0);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     model=FindCached44(&identity);
     Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(&identity) : NULL;
-    const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
+    const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache) &&
+        Mdl44MapCacheRefreshGpu(retained) && Mdl44MapCacheCanDraw(retained,0);
+    Mdl44MapCacheDestroy(retained);
     modelloader->DetachStudioMetadata(&identity);
     if (standaloneLoaded && rejectsUnresolved && created && bounds && detached && restored)
         Msg("mdl44_rigid_cache_test: %s OK (standalone, identity, bounds, owned, detached, reloaded)\n",name);

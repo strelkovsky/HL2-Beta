@@ -701,7 +701,7 @@ const Vector& CStaticProp::WorldSpaceSurroundingMaxs() const
 
 bool CStaticProp::ShouldReceiveShadows()
 { 
-	if ( Mdl44MapCacheCanDraw( m_pModel44, m_Skin ) ) return false;
+	if ( m_pModel44 ) return false;
 	return g_pMaterialSystemHardwareConfig->GetDXSupportLevel() >= 90; 
 }
 
@@ -767,8 +767,15 @@ int CStaticProp::DrawModel( int flags )
 	if ((m_Alpha == 0) || (!m_pModel))
 		return 0;
 
-	if ( Mdl44MapCacheCanDraw( m_pModel44, m_Skin ) )
+	if ( m_pModel44 )
 	{
+		// A missing GPU mesh must not fall through to the v37 placeholder.
+		// RestoreMdl44Gpu recreates the native cache after device loss.
+		if ( !Mdl44MapCacheCanDraw( m_pModel44, m_Skin ) )
+		{
+			Mdl44MapCacheRefreshGpu( m_pModel44 );
+			if ( !Mdl44MapCacheCanDraw( m_pModel44, m_Skin ) ) return 0;
+		}
 		if ( !( flags & STUDIO_RENDER ) ) return 0;
 		if ( m_LightCacheHandle && g_pStudioRender )
 		{

@@ -3303,6 +3303,10 @@ static void ComputeFlags( model_t* mod )
 bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return false;
+	// Native geometry must never be rendered through the v37 bridge. In
+	// particular, an unavailable GPU cache is not a request for error_legacy.
+	StudioModelData nativeData;
+	if ( GetOrLoadStudioModelData( model, nativeData ) ) return false;
 	if ( !model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
 	return model->studio.studiomeshLoaded;
 }
