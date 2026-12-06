@@ -5,6 +5,7 @@
 // $NoKeywords: $
 //=============================================================================
 #include "glquake.h"
+#include "cmd.h"
 #include "gl_model_private.h"
 #include "modelgen.h"
 #include "gl_matsysiface.h"
@@ -3260,9 +3261,10 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *
 static void ComputeFlags( model_t* mod )
 {
 	int studioFlags;
-	// Material-derived state belongs to this model generation, not to the
-	// on-disk studio header. Recompute it when materials are restored.
-	mod->flags &= ~MODELFLAG_STUDIO_USES_FB_TEXTURE;
+	// These flags describe the current header and material generation. As in
+	// SE2007, clear them before recomputing after model or device restoration.
+	mod->flags &= ~(MODELFLAG_TRANSLUCENT_TWOPASS | MODELFLAG_VERTEXLIT |
+		MODELFLAG_TRANSLUCENT | MODELFLAG_MATERIALPROXY | MODELFLAG_STUDIO_USES_FB_TEXTURE);
 	if ( !StudioModelFlags( mod, studioFlags ) ) return;
 	if ( studioFlags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) mod->flags |= MODELFLAG_STUDIO_USES_FB_TEXTURE;
 	bool forceOpaque = (studioFlags & STUDIOHDR_FLAGS_FORCE_OPAQUE) != 0;
@@ -3303,6 +3305,27 @@ static void ComputeFlags( model_t* mod )
 	}
 }
 
+
+#ifdef _DEBUG
+CON_COMMAND( studio_model_flags_recompute_test, "Verify studio material flags are recomputed from the current model." )
+{
+	if ( Cmd_Argc() != 2 ) { Msg( "Usage: studio_model_flags_recompute_test path/model.mdl\n" ); return; }
+	model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+	StudioModelData data;
+	if ( !model || !modelloader->GetStudioModelData(model,data) )
+	{ Warning( "studio_model_flags_recompute_test: cannot load model\n" ); return; }
+	const int mask=MODELFLAG_TRANSLUCENT_TWOPASS | MODELFLAG_VERTEXLIT | MODELFLAG_TRANSLUCENT |
+		MODELFLAG_MATERIALPROXY | MODELFLAG_STUDIO_USES_FB_TEXTURE;
+	ComputeFlags(model);
+	const int expected=model->flags & mask, unrelated=model->flags & ~mask;
+	// Pretend a preceding model generation set every material-derived flag.
+	model->flags |= mask;
+	ComputeFlags(model);
+	const bool ok=(model->flags & mask)==expected && (model->flags & ~mask)==unrelated && expected!=mask;
+	if (ok) Msg("studio_model_flags_recompute_test: %s OK (flags %x, stale flags cleared)\n",Cmd_Argv(1),expected);
+	else Warning("studio_model_flags_recompute_test: %s failed (expected %x, actual %x)\n",Cmd_Argv(1),expected,model->flags & mask);
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // Loads the static meshes
