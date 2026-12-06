@@ -25,6 +25,8 @@
 #include "studio_model_buffer.h"
 #include "modelloader.h"
 #include "gl_model_private.h"
+#include "gl_model.h"
+#include "l_studio.h"
 #include "interface.h"
 #include "mdl44_model.h"
 #include "studio_model_mesh_source.h"
@@ -2203,6 +2205,35 @@ CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a lega
         modelloader->GetExtraData(model)==first;
     if (ok) Msg("mdl44_legacy_cache_test: OK (legacy header retained)\n");
     else Warning("mdl44_legacy_cache_test: failed\n");
+}
+
+// Run before loading a map: this intentionally unloads the model's physics.
+CON_COMMAND( mdl44_collision_reload_test, "Verify native PHY reload after studio metadata eviction." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_collision_reload_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData initial;
+    vcollide_t *collision=model ? Mod_VCollide(model) : NULL;
+    if (!model || !collision || collision->solidCount<=0 ||
+        !modelloader->GetStudioModelData(model,initial) || !model->studio.nativeStudio44 ||
+        !Mdl44Sequence::EqualName(model->name,name))
+    { Warning("mdl44_collision_reload_test: no native collision model %s\n",name); return; }
+    const int solidCount=collision->solidCount, checksum=initial.header->checksum;
+    Mod_UnloadStudioModel(model);
+    modelloader->DetachStudioMetadata(model);
+    const bool evicted=!model->studio.vcollisionLoaded && model->studio.nativeStudio44 &&
+        !modelloader->GetStudioModelData(model,initial);
+    collision=Mod_VCollide(model);
+    StudioModelData restored;
+    const bool native=modelloader->GetStudioModelData(model,restored) && restored.header &&
+        restored.header->checksum==checksum && restored.header->version==44;
+    const bool physics=collision && collision->solidCount==solidCount;
+    const bool noBridge=!model->cache.data && Mdl44Sequence::EqualName(model->name,name);
+    if (evicted && native && physics && noBridge)
+        Msg("mdl44_collision_reload_test: %s OK (header restored, %d physics solids, no bridge)\n",name,solidCount);
+    else Warning("mdl44_collision_reload_test: %s failed (evicted %d, native %d, physics %d, bridge %d)\n",
+        name,evicted,native,physics,noBridge);
 }
 
 CON_COMMAND( mdl44_model_restore_test, "Test native studio model restoration after cache eviction." )
