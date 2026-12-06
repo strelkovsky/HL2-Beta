@@ -633,7 +633,10 @@ void CEngineTrace::ClipRayToCollideable( const Ray_t &ray, unsigned int fMask, I
 		ClipRayToBBox( ray, fMask, pEntity, pTrace );
 	}
 
-	if ( bIsStudioModel && !bTracedHitboxes && pTrace->DidHit() )
+	// Custom traces can already provide the hitbox's surface and contents.
+	// Keep those values, including the valid default material index zero.
+	if ( bIsStudioModel && !bTracedHitboxes && pTrace->DidHit() &&
+		( !bCustomPerformed || ( !( pTrace->surface.flags & SURF_HITBOX ) && pTrace->surface.surfaceProps == 0 ) ) )
 	{
 		pTrace->contents = studioContents;
 		// Collision metadata owns its surface name, so it remains valid even

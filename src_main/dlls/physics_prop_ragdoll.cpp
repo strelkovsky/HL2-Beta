@@ -859,6 +859,13 @@ public:
             !Studio44_TraceHitboxesWithBones(g_pServerMdl44ModelInfo,model,set,bones,count,physprops,ray,~0u,expected) ||
             !actual.DidHit() || !expected.DidHit() || actual.hitbox!=expected.hitbox || fabs(actual.fraction-expected.fraction)>0.001f)
         { Finish(false,"hitbox trace mismatch"); return; }
+        trace_t engineTrace={};
+        enginetrace->ClipRayToEntity(ray,~0u,rag->GetCollideable()->GetEntityHandle(),&engineTrace);
+        if (!engineTrace.DidHit() || engineTrace.hitbox!=actual.hitbox || engineTrace.hitgroup!=actual.hitgroup ||
+            engineTrace.physicsbone!=actual.physicsbone || engineTrace.contents!=actual.contents ||
+            engineTrace.surface.flags!=actual.surface.flags || engineTrace.surface.surfaceProps!=actual.surface.surfaceProps ||
+            fabs(engineTrace.fraction-actual.fraction)>0.001f)
+        { Finish(false,"engine hitbox trace mismatch"); return; }
         trace_t oldTrace={}; oldTrace.fraction=1.0f;
         if (!Studio44_TraceHitboxesWithBones(g_pServerMdl44ModelInfo,model,set,animated,count,physprops,ray,~0u,oldTrace))
         { Finish(false,"animated hitbox trace failed"); return; }
