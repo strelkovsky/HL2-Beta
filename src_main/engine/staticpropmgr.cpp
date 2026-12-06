@@ -193,6 +193,9 @@ public:
 	bool HasMdl44() const { return m_pModel44 != NULL; }
 	bool CanDrawMdl44() const { return Mdl44MapCacheCanDraw( m_pModel44, m_Skin ); }
 	RenderGroup_t Mdl44RenderGroup() const;
+#ifdef _DEBUG
+	const Vector &DebugLightingOrigin() const { return m_LightingOrigin; }
+#endif
 
 	// Create VPhysics representation
 	void CreateVPhysics( IPhysicsEnvironment *physenv, IVPhysicsKeyHandler *pDefaults, void *pGameData );
@@ -361,10 +364,9 @@ bool CStaticProp::Init( int index, StaticPropLump_t &lump, model_t *pModel, Mdl4
 	m_Alpha = 255;
 	m_Skin = (unsigned char)lump.m_Skin;
 
-	// Cache the collision bounding box since it'll never change.
+	// Like SE2007, bounds and lighting origin come from model info rather
+	// than the render mesh cache. The header can exist without VTX/GPU data.
 	modelinfo->GetModelRenderBounds( m_pModel, 0, m_RenderBBoxMin, m_RenderBBoxMax );
-	Vector releaseIllumination;
-	const bool hasReleaseBounds = Mdl44MapCacheBounds( m_pModel44, m_RenderBBoxMin.Base(), m_RenderBBoxMax.Base(), releaseIllumination.Base() );
 
 	// Cache the model to world matrix since it never changes.
 	AngleMatrix( lump.m_Angles, lump.m_Origin, m_ModelToWorld );
@@ -377,12 +379,48 @@ bool CStaticProp::Init( int index, StaticPropLump_t &lump, model_t *pModel, Mdl4
 	}
 	else
 	{
-		if ( hasReleaseBounds ) VectorTransform( releaseIllumination, m_ModelToWorld, m_LightingOrigin );
-		else modelinfo->GetIlluminationPoint( m_pModel, m_Origin, m_Angles, &m_LightingOrigin );
+		modelinfo->GetIlluminationPoint( m_pModel, m_Origin, m_Angles, &m_LightingOrigin );
 	}
 
 	return true;
 }
+
+#ifdef _DEBUG
+CON_COMMAND( studio_static_prop_header_test, "Verify static prop bounds and lighting without a render mesh." )
+{
+	if ( Cmd_Argc() != 2 ) { Msg( "Usage: studio_static_prop_header_test path/model.mdl\n" ); return; }
+	model_t *model = modelloader->GetModelForName( Cmd_Argv(1), IModelLoader::FMODELLOADER_CLIENT );
+	StudioModelData data;
+	float mins[3], maxs[3];
+	if ( !model || !modelloader->GetStudioModelData( model, data ) ||
+		 !( data.header->flags & STUDIOHDR_FLAGS_STATIC_PROP ) ||
+		 !Studio44::Bounds( *data.header, true, mins, maxs ) ||
+		 !Studio44::ValidVector( data.header->illumposition ) )
+	{ Warning( "studio_static_prop_header_test: invalid static model\n" ); return; }
+	StaticPropLump_t lump = {};
+	lump.m_Origin.Init( 43, -26, 91 );
+	lump.m_Angles.Init( 13, 47, -8 );
+	CStaticProp prop;
+	prop.Init( 0, lump, model, NULL );
+	Vector actualMin, actualMax, expectedLight, localLight;
+	prop.GetRenderBounds( actualMin, actualMax );
+	localLight.Init( data.header->illumposition[0], data.header->illumposition[1], data.header->illumposition[2] );
+	matrix3x4_t transform;
+	AngleMatrix( lump.m_Angles, lump.m_Origin, transform );
+	VectorTransform( localLight, transform, expectedLight );
+	const bool bounds = actualMin.DistTo( Vector(mins[0],mins[1],mins[2]) ) < 0.001f &&
+		actualMax.DistTo( Vector(maxs[0],maxs[1],maxs[2]) ) < 0.001f;
+	const bool lighting = prop.DebugLightingOrigin().DistTo( expectedLight ) < 0.001f;
+	lump.m_Flags |= STATIC_PROP_USE_LIGHTING_ORIGIN;
+	lump.m_LightingOrigin.Init( -4, 17, 81 );
+	CStaticProp overrideProp;
+	overrideProp.Init( 1, lump, model, NULL );
+	const bool lightingOverride = overrideProp.DebugLightingOrigin().DistTo( lump.m_LightingOrigin ) < 0.001f;
+	if ( bounds && lighting && lightingOverride )
+		Msg( "studio_static_prop_header_test: %s OK (header bounds, lighting origin, explicit origin, no mesh)\n", Cmd_Argv(1) );
+	else Warning( "studio_static_prop_header_test: failed (bounds %d, lighting %d, override %d)\n", bounds, lighting, lightingOverride );
+}
+#endif
 
 
 //-----------------------------------------------------------------------------
