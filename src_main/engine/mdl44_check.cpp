@@ -2070,7 +2070,7 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     identity.type=mod_studio;
     StudioModelHeaderInfo headerInfo;
     const bool nativeHeader=modelloader->GetStudioHeaderInfo(&identity,headerInfo) && headerInfo.isNative &&
-        pinned && pinned->Header() && headerInfo.version==pinned->Header()->version &&
+        pinned && pinned->Header() && headerInfo.version==pinned->Header()->version && headerInfo.checksum==pinned->Header()->checksum &&
         headerInfo.flags==pinned->Header()->flags && headerInfo.bodyPartCount==pinned->Header()->numbodyparts && !identity.cache.data;
     const bool rejectsLegacy=!Mod_EnsureLegacyStudioMeshes(&identity) &&
         !identity.studio.studiomeshLoaded && !identity.cache.data;
@@ -2200,6 +2200,7 @@ CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a lega
         !modelloader->GetOrLoadStudioModelData(model,native) &&
         modelloader->GetStudioHeaderInfo(model,headerInfo) && !headerInfo.isNative &&
         headerInfo.version==static_cast<studiohdr_t *>(first)->version &&
+        headerInfo.checksum==static_cast<studiohdr_t *>(first)->checksum &&
         headerInfo.flags==static_cast<studiohdr_t *>(first)->flags &&
         headerInfo.bodyPartCount==static_cast<studiohdr_t *>(first)->numbodyparts &&
         modelloader->GetExtraData(model)==first;

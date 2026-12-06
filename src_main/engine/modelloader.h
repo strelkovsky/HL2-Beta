@@ -30,6 +30,7 @@ struct StudioModelHeaderInfo
 {
  bool isNative;
  int version;
+ int checksum;
  int flags;
  int bodyPartCount;
  int bodyVariations;

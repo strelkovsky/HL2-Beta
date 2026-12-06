@@ -3753,6 +3753,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	{
 		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
 		result.version = nativeHeader.version;
+		result.checksum = nativeHeader.checksum;
 		result.flags = nativeHeader.flags;
 		result.bodyPartCount = nativeHeader.numbodyparts;
 		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
@@ -3763,6 +3764,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	else if ( legacy )
 	{
 		result.version = legacy->version;
+		result.checksum = legacy->checksum;
 		result.flags = legacy->flags;
 		result.bodyPartCount = legacy->numbodyparts;
 		result.hasIllumination = true;

@@ -255,13 +255,8 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 	// A native header can be evicted independently of the collision data.
 	// Reload it before reading the PHY: both reads may use temporary storage,
 	// and Studio_LoadModel may re-enter Mod_VCollide while the flag above is set.
-	StudioModelData modelData;
-	if ( pModel->studio.nativeStudio44 )
-	{
-		if ( !modelloader->GetOrLoadStudioModelData( pModel, modelData ) ) return NULL;
-	}
-	else
-		modelloader->GetStudioModelData( pModel, modelData );
+	StudioModelHeaderInfo modelInfo;
+	if ( !modelloader->GetStudioHeaderInfo( pModel, modelInfo ) ) return NULL;
 
 	char fileName[256];
 	int fileSize = 0;
@@ -284,9 +279,9 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 		return NULL;
 
 	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	if ( modelData.header )
+	if ( modelInfo.isNative )
 	{
-		if ( modelData.header->checksum != header.checkSum )
+		if ( modelInfo.checksum != header.checkSum )
 		{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
 		CUtlBuffer converted( 0, fileSize );
 		if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )
