@@ -1,6 +1,7 @@
 // Format-independent parameters borrowed for one studio-model draw.
 #ifndef STUDIO_MODEL_RENDER_INFO_H
 #define STUDIO_MODEL_RENDER_INFO_H
+#include "model_types.h"
 struct model_t;
 // Per-entity storage, owned by the client and borrowed during a draw.
 struct StudioFlexDelayState
@@ -19,6 +20,13 @@ static_assert(sizeof(StudioModelAnimationLayer)==12, "animation layer ABI");
 // Compatibility name for existing model-info consumers.
 typedef StudioModelAnimationLayer Studio44Layer;
 enum StudioModelDrawPass { STUDIO_MODEL_DRAW_ALL, STUDIO_MODEL_DRAW_OPAQUE, STUDIO_MODEL_DRAW_TRANSLUCENT, STUDIO_MODEL_DRAW_SHADOW };
+// Both animated entities and static props use the same pass precedence.
+inline StudioModelDrawPass StudioModelPassForFlags( unsigned int flags )
+{
+    if ( flags & STUDIO_SHADOW_RENDER ) return STUDIO_MODEL_DRAW_SHADOW;
+    if ( flags & STUDIO_TWOPASS ) return ( flags & STUDIO_TRANSPARENCY ) ? STUDIO_MODEL_DRAW_TRANSLUCENT : STUDIO_MODEL_DRAW_OPAQUE;
+    return STUDIO_MODEL_DRAW_ALL;
+}
 struct StudioModelRenderInfo
 {
     const model_t *model;

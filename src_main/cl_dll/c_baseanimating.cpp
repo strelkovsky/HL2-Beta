@@ -1524,9 +1524,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			draw.lightingOffset=hasLightingOffset ? &lightingOffset[0][0] : NULL;
 			draw.poseParameters=m_flPoseParameter; draw.poseCount=ARRAYSIZE(m_flPoseParameter);
 			draw.controllers=controllers; draw.controllerCount=ARRAYSIZE(controllers);
-			draw.pass=STUDIO_MODEL_DRAW_ALL;
-			if (flags & STUDIO_TWOPASS) draw.pass=(flags & STUDIO_TRANSPARENCY) ? STUDIO_MODEL_DRAW_TRANSLUCENT : STUDIO_MODEL_DRAW_OPAQUE;
-			if (flags & STUDIO_SHADOW_RENDER) draw.pass=STUDIO_MODEL_DRAW_SHADOW;
+			draw.pass=StudioModelPassForFlags( flags );
 			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 			{
 				Studio44::studiohdr_t header; matrix3x4_t worldBones[MAXSTUDIOBONES];
