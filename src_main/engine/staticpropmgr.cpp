@@ -798,11 +798,11 @@ int CStaticProp::DrawModel( int flags )
             }
             g_pStudioRender->SetLocalLights( count, lights );
 		}
-		Mdl44DrawPass pass = MDL44_DRAW_ALL;
+		StudioModelDrawPass pass = STUDIO_MODEL_DRAW_ALL;
 		if ( flags & STUDIO_TWOPASS )
-			pass = ( flags & STUDIO_TRANSPARENCY ) ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_OPAQUE;
+			pass = ( flags & STUDIO_TRANSPARENCY ) ? STUDIO_MODEL_DRAW_TRANSLUCENT : STUDIO_MODEL_DRAW_OPAQUE;
 		if ( flags & STUDIO_SHADOW_RENDER )
-			pass = MDL44_DRAW_SHADOW;
+			pass = STUDIO_MODEL_DRAW_SHADOW;
 		return Mdl44MapCacheDraw( m_pModel44, &m_ModelToWorld[0][0], m_Skin, m_Alpha / 255.0f, pass, 0, NULL, static_cast<IClientRenderable *>(this) ) ? 1 : 0;
 	}
 
