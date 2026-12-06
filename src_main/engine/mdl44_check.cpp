@@ -522,14 +522,12 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
     {
         Mdl44CachedModel *cached=it->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
-        const std::shared_ptr<const Mdl44::StudioModel> first=modelloader->GetStudioGeometry(cached->originalName,cached->identity,false);
-        const std::shared_ptr<const Mdl44::StudioModel> second=modelloader->GetStudioGeometry(cached->originalName,cached->identity,false);
-        const std::shared_ptr<const Mdl44::StudioModel> asStatic=modelloader->GetStudioGeometry(cached->originalName,cached->identity,true);
-        // The loader identity, not a stale requested path, selects the model.
-        const std::shared_ptr<const Mdl44::StudioModel> alias=modelloader->GetStudioGeometry("models/__studio_cache_test_missing__.mdl",cached->identity,false);
+        const std::shared_ptr<const Mdl44::StudioModel> first=modelloader->GetStudioGeometry(cached->identity,false);
+        const std::shared_ptr<const Mdl44::StudioModel> second=modelloader->GetStudioGeometry(cached->identity,false);
+        const std::shared_ptr<const Mdl44::StudioModel> asStatic=modelloader->GetStudioGeometry(cached->identity,true);
         const Studio44::studiohdr_t *header=cached->nativeModel->Header();
         const bool staticEligible=header && (header->flags & STUDIOHDR_FLAGS_STATIC_PROP) && header->numbones==1;
-        if (first && first==second && first==alias && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->nativeModel) &&
+        if (first && first==second && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->nativeModel) &&
             (staticEligible ? asStatic==first : !asStatic))
             Msg("mdl44_geometry_cache_test: %s OK (shared geometry, static %d)\n",Cmd_Argv(1),staticEligible);
         else Warning("mdl44_geometry_cache_test: %s failed\n",Cmd_Argv(1));
@@ -1548,7 +1546,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         // A newly loaded geometry generation must not reuse old GPU meshes.
         if (cached->animatedValid) modelloader->InvalidateStudioGpuData(identity);
         cached->animatedAttempted=true;
-        geometry=modelloader->GetStudioGeometry(cached->originalName,identity,false);
+        geometry=modelloader->GetStudioGeometry(identity,false);
         cached->animatedValid=static_cast<bool>(geometry);
         if(!cached->animatedValid) Warning("MDL 44 animated entity: unable to load geometry for %s\n",name);
     }
@@ -1631,7 +1629,8 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
     if ( !name ) return NULL;
     Mdl44MapCache *cache = new Mdl44MapCache;
     if ( !cache ) return NULL;
-    cache->model=modelloader->GetStudioGeometry( name, identity, true );
+    cache->model=identity ? modelloader->GetStudioGeometry( identity, true ) :
+        modelloader->LoadStandaloneStudioGeometry( name, true );
     if ( !cache->model ) { delete cache; return NULL; }
     cache->identity = identity;
     cache->source = modelloader->StudioMetadata().GetBuffer( identity );
@@ -1652,7 +1651,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
         // Detach/reload can reuse the same pinned header allocation while the
         // loader has replaced its geometry entry. Check both generations.
         const std::shared_ptr<const Mdl44::StudioModel> replacement=
-            modelloader->GetStudioGeometry(cache->name,cache->identity,true);
+            modelloader->GetStudioGeometry(cache->identity,true);
         if ( !replacement ) return false;
         if ( current != cache->source || replacement != cache->model )
         {
@@ -1785,6 +1784,7 @@ static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identi
 {
     if (!name || !*name) return NULL;
     Mdl44CachedModel *model=FindOrLoadCached44(identity);
+    if (identity && !model) return NULL;
     if (model)
     {
         if (!model->rigid) model->rigid=CreateRigidEntity44(model->originalName.c_str(),identity);
@@ -2147,21 +2147,21 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_metadata_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
     // An unresolved identity must not load a separate model by name.
-    const bool rejectsUnresolved=!modelloader->GetStudioGeometry(name,&identity,false);
-    const bool standalone=static_cast<bool>(modelloader->GetStudioGeometry(name,NULL,false));
+    const bool rejectsUnresolved=!modelloader->GetStudioGeometry(&identity,false);
+    const bool standalone=static_cast<bool>(modelloader->LoadStandaloneStudioGeometry(name,false));
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
-    const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(name,&identity,false);
+    const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(&identity,false);
     const bool created=pinned && geometry && modelloader->GetCachedStudioGeometry(&identity,pinned)==geometry;
     const unsigned char invalid[]={0,0,0,0};
     modelloader->AttachStudioMetadata(&identity,name,invalid,sizeof(invalid));
     const bool invalidated=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned) &&
-        !modelloader->GetStudioGeometry(name,&identity,false);
+        !modelloader->GetStudioGeometry(&identity,false);
     const bool retained=pinned && pinned->Header() && pinned->Header()->version==44;
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     const bool reloaded=modelloader->StudioMetadata().Find(&identity) &&
-        modelloader->GetStudioGeometry(name,&identity,false);
+        modelloader->GetStudioGeometry(&identity,false);
     modelloader->DetachStudioMetadata(&identity);
     const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned);
@@ -2178,6 +2178,9 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     std::vector<unsigned char> bytes;
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
+    Mdl44RigidEntry *standalone=GetRigidEntity44(name,NULL);
+    const bool standaloneLoaded=standalone && standalone->cache;
+    const bool rejectsUnresolved=!GetRigidEntity44(name,&identity);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *model=FindCached44(&identity);
     Mdl44RigidEntry *first=model ? GetRigidEntity44(name,&identity) : NULL;
@@ -2191,15 +2194,15 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
     modelloader->DetachStudioMetadata(&identity);
-    const bool detached=oldEntry.expired();
+    const bool detached=oldEntry.expired() && !GetRigidEntity44(name,&identity);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     model=FindCached44(&identity);
     Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(name,&identity) : NULL;
     const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
     modelloader->DetachStudioMetadata(&identity);
-    if (created && bounds && detached && restored)
-        Msg("mdl44_rigid_cache_test: %s OK (bounds, owned, detached, reloaded)\n",name);
-    else Warning("mdl44_rigid_cache_test: %s failed (create %d, bounds %d, detach %d, reload %d)\n",name,created,bounds,detached,restored);
+    if (standaloneLoaded && rejectsUnresolved && created && bounds && detached && restored)
+        Msg("mdl44_rigid_cache_test: %s OK (standalone, identity, bounds, owned, detached, reloaded)\n",name);
+    else Warning("mdl44_rigid_cache_test: %s failed (standalone %d, identity %d, create %d, bounds %d, detach %d, reload %d)\n",name,standaloneLoaded,rejectsUnresolved,created,bounds,detached,restored);
 }
 
 CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
@@ -2304,7 +2307,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl") || clipIndex<0 || frame<0)
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
     std::vector<unsigned char> mdl,ani; Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations anims;
-    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->GetStudioGeometry(name,NULL,false);
+    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,false);
     if (!StudioReadModelFile(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) || static_cast<size_t>(clipIndex)>=anims.clips.size() || !model)
     { Warning("mdl44_skin_draw_test: invalid model or clip index: %s\n",name.c_str()); return; }
@@ -2339,7 +2342,7 @@ CON_COMMAND( mdl44_check, "Validate and inspect a static MDL 44 model and its VV
         Warning( "mdl44_check: expected a .mdl path\n" );
         return;
     }
-    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->GetStudioGeometry(name,NULL,true);
+    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,true);
     if ( !model )
     {
         Warning( "mdl44_check: unsupported or inconsistent static model %s\n", name.c_str() );
@@ -2368,7 +2371,7 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
 {
     if ( Cmd_Argc() != 2 && Cmd_Argc() != 3 ) { Msg( "Usage: mdl44_upload models/path/model.mdl [unit_sphere_pixels]\n" ); return; }
     const std::string name( Cmd_Argv( 1 ) );
-    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->GetStudioGeometry(name,NULL,true);
+    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,true);
     if ( !model ) { Warning( "mdl44_upload: could not load static model %s\n", name.c_str() ); return; }
     IStudioRender *renderer = g_pStudioRender;
     if ( !renderer || !materialSystemInterface ) { Warning( "mdl44_upload: StudioRender 44 is unavailable\n" ); return; }

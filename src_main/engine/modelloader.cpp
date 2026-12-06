@@ -83,7 +83,8 @@ public:
 	void		*GetExtraData( model_t *model );
 	bool GetStudioModelData( const model_t *model, StudioModelData &data );
 	bool GetOrLoadStudioModelData( model_t *model, StudioModelData &data );
-    std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const std::string &name, const model_t *model, bool staticOnly );
+    std::shared_ptr<const Mdl44::StudioModel> GetStudioGeometry( const model_t *model, bool staticOnly );
+    std::shared_ptr<const Mdl44::StudioModel> LoadStandaloneStudioGeometry( const std::string &name, bool staticOnly );
     std::shared_ptr<const Mdl44::StudioModel> GetCachedStudioGeometry( const model_t *model, const std::shared_ptr<const StudioModelBuffer> &source ) const;
     void InvalidateStudioGeometry( const model_t *model );
     std::shared_ptr<StudioModelGpuData> GetStudioGpuData( const model_t *model, const std::shared_ptr<const Mdl44::StudioModel> &geometry, bool animated ) const;
@@ -3643,10 +3644,11 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
 }
 
 // Geometry is owned by the model-cache generation and shared by static props
-// and animated entities. Standalone tools can still load without an identity.
+// and animated entities.
 std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
-    const std::string &name, const model_t *model, bool staticOnly )
+    const model_t *model, bool staticOnly )
 {
+    if (!model) return std::shared_ptr<const Mdl44::StudioModel>();
     std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(model);
     if (!source && model)
     {
@@ -3670,11 +3672,15 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
             !m_StudioGeometry.Store(model,source,modelloader->StudioMetadata().GetBuffer(model),loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
         return loaded;
     }
-    // Never manufacture uncached geometry for an unresolved model identity:
-    // it could outlive eviction or disagree with the model's fallback header.
-    if (model) return std::shared_ptr<const Mdl44::StudioModel>();
+    return std::shared_ptr<const Mdl44::StudioModel>();
+}
+
+std::shared_ptr<const Mdl44::StudioModel> CModelLoader::LoadStandaloneStudioGeometry(
+    const std::string &name, bool staticOnly )
+{
     std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
-    if (!LoadStudioGeometry(name,source,staticOnly,*loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+    if (!LoadStudioGeometry(name,std::shared_ptr<const StudioModelBuffer>(),staticOnly,*loaded))
+        return std::shared_ptr<const Mdl44::StudioModel>();
     return loaded;
 }
 
