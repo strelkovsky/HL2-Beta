@@ -2066,6 +2066,10 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     // Even when a caller asks for a legacy mesh, a native model must not
     // build the ERROR compatibility mesh or allocate its legacy header.
     identity.type=mod_studio;
+    StudioModelHeaderInfo headerInfo;
+    const bool nativeHeader=modelloader->GetStudioHeaderInfo(&identity,headerInfo) && headerInfo.isNative &&
+        pinned && pinned->Header() && headerInfo.version==pinned->Header()->version &&
+        headerInfo.flags==pinned->Header()->flags && headerInfo.bodyPartCount==pinned->Header()->numbodyparts && !identity.cache.data;
     const bool rejectsLegacy=!Mod_EnsureLegacyStudioMeshes(&identity) &&
         !identity.studio.studiomeshLoaded && !identity.cache.data;
     identity.type=mod_brush;
@@ -2087,10 +2091,10 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
         standaloneHeader->version==pinned->Header()->version &&
         standaloneHeader->checksum==pinned->Header()->checksum &&
         standaloneHeader->numbones==pinned->Header()->numbones;
-    if (rejectsUnresolved && standalone && created && rejectsLegacy && invalidated && retained && reloaded && detached)
+    if (rejectsUnresolved && standalone && created && nativeHeader && rejectsLegacy && invalidated && retained && reloaded && detached)
         Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, native-only, invalidated, pinned, reloaded, detached)\n",name);
-    else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",
-        name,rejectsUnresolved,standalone,created,rejectsLegacy,invalidated,retained,reloaded,detached);
+    else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, header %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",
+        name,rejectsUnresolved,standalone,created,nativeHeader,rejectsLegacy,invalidated,retained,reloaded,detached);
 }
 
 CON_COMMAND( mdl44_transition_layers_test, "Validate combined transition and overlay layer limits." )
@@ -2189,8 +2193,13 @@ CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a lega
     model_t *model=modelloader->GetModelForName("models/error_legacy.mdl",IModelLoader::FMODELLOADER_CLIENT);
     StudioModelData native;
     void *first=model ? modelloader->GetExtraData(model) : NULL;
+    StudioModelHeaderInfo headerInfo;
     const bool ok=model && first && !model->studio.nativeStudio44 &&
         !modelloader->GetOrLoadStudioModelData(model,native) &&
+        modelloader->GetStudioHeaderInfo(model,headerInfo) && !headerInfo.isNative &&
+        headerInfo.version==static_cast<studiohdr_t *>(first)->version &&
+        headerInfo.flags==static_cast<studiohdr_t *>(first)->flags &&
+        headerInfo.bodyPartCount==static_cast<studiohdr_t *>(first)->numbodyparts &&
         modelloader->GetExtraData(model)==first;
     if (ok) Msg("mdl44_legacy_cache_test: OK (legacy header retained)\n");
     else Warning("mdl44_legacy_cache_test: failed\n");

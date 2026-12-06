@@ -3748,6 +3748,7 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	StudioModelData nativeData;
 	studiohdr_t *legacy = NULL;
 	const bool hasNativeHeader = ResolveStudioData( model, nativeData, legacy );
+	result.isNative = hasNativeHeader;
 	if ( hasNativeHeader )
 	{
 		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;

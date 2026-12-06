@@ -1377,17 +1377,9 @@ void CModelRender::SetupModelState( IClientRenderable *pRenderable )
 	if (!pModel)
 		return;
 
-	StudioModelData nativeData;
-	if ( modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(pModel), nativeData ) )
-	{
-		if ( nativeData.header->numbodyparts <= 0 ) return;
-	}
-	else
-	{
-		StudioModelHeaderInfo headerInfo;
-		if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ||
-			 headerInfo.bodyPartCount <= 0 ) return;
-	}
+	StudioModelHeaderInfo headerInfo;
+	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ||
+		 headerInfo.bodyPartCount <= 0 ) return;
 
 #ifndef SWDS
 	// Set up skinning state
@@ -1669,14 +1661,15 @@ void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 		return;
 
 	// Native models provide their current animated pose through the renderable.
-	StudioModelData nativeData;
-	if ( modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(pModel), nativeData ) )
+	StudioModelHeaderInfo headerInfo;
+	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ) return;
+	if ( headerInfo.isNative )
 	{
-		if ( !nativeData.header || nativeData.header->numbodyparts <= 0 ) return;
+		if ( headerInfo.bodyPartCount <= 0 ) return;
 		Vector white( 1, 1, 1 );
 		g_pStudioRender->SetColorModulation( white.Base() );
 		g_pStudioRender->SetAlphaModulation( 1.0f );
-		if ( !( nativeData.header->flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS ) )
+		if ( !( headerInfo.flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS ) )
 			g_pStudioRender->ForcedMaterialOverride( g_pMaterialShadowBuild, OVERRIDE_BUILD_SHADOWS );
 		pRenderable->DrawModel( STUDIO_RENDER | STUDIO_SHADOW_RENDER );
 		g_pStudioRender->ForcedMaterialOverride( NULL );
@@ -2188,17 +2181,16 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	m_ModelInstances[handle].m_flLightingTime = CURRENT_LIGHTING_UNINITIALIZED;
 
 	model_t *pModel = m_ModelInstances[handle].m_pModel;
-	StudioModelData nativeData;
-	const bool native = modelloader->GetOrLoadStudioModelData( pModel, nativeData );
 	StudioModelHeaderInfo headerInfo;
-	const bool hasHeader = native || modelloader->GetStudioHeaderInfo( pModel, headerInfo );
+	const bool hasHeader = modelloader->GetStudioHeaderInfo( pModel, headerInfo );
+	const bool native = hasHeader && headerInfo.isNative;
 	Assert( hasHeader );
 	if( !hasHeader )
 	{
 		m_ModelInstances.Remove( handle );
 		return MODEL_INSTANCE_INVALID;
 	}
-	const int studioFlags = native ? nativeData.header->flags : headerInfo.flags;
+	const int studioFlags = headerInfo.flags;
 	if( bStaticProp && !( studioFlags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		static int bitchCount = 0;
@@ -2225,12 +2217,11 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 void CModelRender::RecomputeStaticLighting( IClientRenderable *pRenderable, ModelInstanceHandle_t handle )
 {
 	model_t *model = m_ModelInstances[handle].m_pModel;
-	StudioModelData nativeData;
-	const bool native = modelloader->GetOrLoadStudioModelData( model, nativeData );
 	StudioModelHeaderInfo headerInfo;
-	const bool hasHeader = native || modelloader->GetStudioHeaderInfo( model, headerInfo );
+	const bool hasHeader = modelloader->GetStudioHeaderInfo( model, headerInfo );
+	const bool native = hasHeader && headerInfo.isNative;
 	Assert( hasHeader );
-	const int studioFlags = native ? nativeData.header->flags : ( hasHeader ? headerInfo.flags : 0 );
+	const int studioFlags = hasHeader ? headerInfo.flags : 0;
 	if( hasHeader && ( studioFlags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
 		// Native meshes use their own lighting path. If fallback colors were

@@ -28,6 +28,7 @@ namespace Mdl44 { class StudioModel; }
 // the model cache escape through this interface.
 struct StudioModelHeaderInfo
 {
+ bool isNative;
  int version;
  int flags;
  int bodyPartCount;
