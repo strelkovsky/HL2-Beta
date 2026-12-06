@@ -1642,10 +1642,11 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
 {
     if ( !cache ) return false;
-    // A loader-owned model must be resolved again after eviction. Do not
-    // silently continue drawing its old pinned data if reloading failed.
-    if ( cache->identity && cache->source && !FindOrLoadCached44(cache->identity) ) return false;
+    // A model identity must always resolve to the loader's current header.
+    // Standalone diagnostic caches have no identity and keep their own data.
+    if ( cache->identity && !FindOrLoadCached44(cache->identity) ) return false;
     const std::shared_ptr<const StudioModelBuffer> current=modelloader->StudioMetadata().GetBuffer(cache->identity);
+    if ( cache->identity && !current ) return false;
     if ( current )
     {
         // Detach/reload can reuse the same pinned header allocation while the
@@ -2145,6 +2146,9 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     std::vector<unsigned char> bytes;
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_metadata_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
+    // An unresolved identity must not load a separate model by name.
+    const bool rejectsUnresolved=!modelloader->GetStudioGeometry(name,&identity,false);
+    const bool standalone=static_cast<bool>(modelloader->GetStudioGeometry(name,NULL,false));
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
     const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(name,&identity,false);
@@ -2152,7 +2156,8 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     const unsigned char invalid[]={0,0,0,0};
     modelloader->AttachStudioMetadata(&identity,name,invalid,sizeof(invalid));
     const bool invalidated=!modelloader->StudioMetadata().Find(&identity) &&
-        !modelloader->GetCachedStudioGeometry(&identity,pinned);
+        !modelloader->GetCachedStudioGeometry(&identity,pinned) &&
+        !modelloader->GetStudioGeometry(name,&identity,false);
     const bool retained=pinned && pinned->Header() && pinned->Header()->version==44;
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     const bool reloaded=modelloader->StudioMetadata().Find(&identity) &&
@@ -2160,10 +2165,10 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     modelloader->DetachStudioMetadata(&identity);
     const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned);
-    if (created && invalidated && retained && reloaded && detached)
-        Msg("mdl44_metadata_cache_test: %s OK (invalidated, pinned, reloaded, detached)\n",name);
-    else Warning("mdl44_metadata_cache_test: %s failed (create %d, invalidate %d, pin %d, reload %d, detach %d)\n",
-        name,created,invalidated,retained,reloaded,detached);
+    if (rejectsUnresolved && standalone && created && invalidated && retained && reloaded && detached)
+        Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, invalidated, pinned, reloaded, detached)\n",name);
+    else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, invalidate %d, pin %d, reload %d, detach %d)\n",
+        name,rejectsUnresolved,standalone,created,invalidated,retained,reloaded,detached);
 }
 
 CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )

@@ -164,7 +164,7 @@ private:
 	void		Sprite_UnloadModel( model_t *mod );
 
 	// Studio models
-    bool LoadStudioGeometry( const std::string &name, const model_t *model, bool staticOnly, Mdl44::StudioModel &out );
+    bool LoadStudioGeometry( const std::string &name, const std::shared_ptr<const StudioModelBuffer> &source, bool staticOnly, Mdl44::StudioModel &out );
 	void		Studio_LoadModel( model_t *mod, void *buffer );
 	void		Studio_UnloadModel( model_t *mod );
 	void		Studio_LoadStaticMeshes( model_t* mod );
@@ -3608,12 +3608,11 @@ static bool ReadStudioGeometryFile( const std::string &name, std::vector<unsigne
     return ok;
 }
 
-bool CModelLoader::LoadStudioGeometry( const std::string &name, const model_t *identity, bool staticOnly, Mdl44::StudioModel &model )
+bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::shared_ptr<const StudioModelBuffer> &cached, bool staticOnly, Mdl44::StudioModel &model )
 {
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
     const std::string base = name.substr( 0, name.size() - 4 );
     std::vector<unsigned char> diskMdl, vvd, vtx;
-    std::shared_ptr<const StudioModelBuffer> cached = modelloader->StudioMetadata().GetBuffer( identity );
     const unsigned char *mdl = NULL;
     size_t mdlSize = 0;
     if ( cached && cached->Header() )
@@ -3622,9 +3621,7 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const model_t *i
     }
     else
     {
-        // Standalone diagnostics and models outside the native cache still
-        // need the filesystem path. The model loader remains authoritative
-        // whenever it has a validated header for this identity.
+        // Diagnostics without a model identity can load directly by name.
         if ( !ReadStudioGeometryFile( name, diskMdl ) ) return false;
         mdl = diskMdl.data(); mdlSize = diskMdl.size();
     }
@@ -3669,12 +3666,15 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
         // The loader may have replaced the requested file with error.mdl.
         const std::string actualName(cachedName);
         std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
-        if (!LoadStudioGeometry(actualName,model,false,*loaded) ||
+        if (!LoadStudioGeometry(actualName,source,false,*loaded) ||
             !m_StudioGeometry.Store(model,source,modelloader->StudioMetadata().GetBuffer(model),loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
         return loaded;
     }
+    // Never manufacture uncached geometry for an unresolved model identity:
+    // it could outlive eviction or disagree with the model's fallback header.
+    if (model) return std::shared_ptr<const Mdl44::StudioModel>();
     std::shared_ptr<Mdl44::StudioModel> loaded(new Mdl44::StudioModel);
-    if (!LoadStudioGeometry(name,model,staticOnly,*loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
+    if (!LoadStudioGeometry(name,source,staticOnly,*loaded)) return std::shared_ptr<const Mdl44::StudioModel>();
     return loaded;
 }
 
