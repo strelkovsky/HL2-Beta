@@ -1711,13 +1711,6 @@ private:
     Mdl44RigidEntry(const Mdl44RigidEntry &);
     Mdl44RigidEntry &operator=(const Mdl44RigidEntry &);
 };
-struct Mdl44RigidBoundsEntry
-{
-    std::string name;
-    float mins[3], maxs[3];
-    bool valid;
-};
-static std::vector<Mdl44RigidBoundsEntry> s_Mdl44RigidBounds;
 static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const model_t *identity)
 {
     std::shared_ptr<Mdl44RigidEntry> entry(new Mdl44RigidEntry);
@@ -1736,29 +1729,19 @@ static Mdl44RigidEntry *GetRigidEntity44(const model_t *identity)
 }
 bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
-    if (!name || !*name || !mins || !maxs) return false;
-    for (size_t i=0;i<s_Mdl44RigidBounds.size();++i)
-    {
-        const Mdl44RigidBoundsEntry &entry=s_Mdl44RigidBounds[i];
-        if (!Mdl44Sequence::EqualName(entry.name,name)) continue;
-        if (!entry.valid) return false;
-        std::memcpy(mins,entry.mins,sizeof(entry.mins));
-        std::memcpy(maxs,entry.maxs,sizeof(entry.maxs));
-        return true;
-    }
-    Mdl44RigidBoundsEntry entry={}; entry.name=name;
-    std::vector<unsigned char> bytes;
-    Studio44::studiohdr_t header;
-    entry.valid=StudioReadModelFile(name,bytes) &&
-        Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) &&
-        (header.flags & STUDIOHDR_FLAGS_STATIC_PROP) && header.numbones==1 &&
-        Studio44::ValidVector(header.illumposition) &&
-        Studio44::Bounds(header,true,entry.mins,entry.maxs);
-    s_Mdl44RigidBounds.push_back(entry);
-    if (!entry.valid) return false;
-    std::memcpy(mins,entry.mins,sizeof(entry.mins));
-    std::memcpy(maxs,entry.maxs,sizeof(entry.maxs));
-    return true;
+    if (!name || !*name || *name=='*' || !mins || !maxs || std::strlen(name)>=sizeof(model_t::name)) return false;
+    const size_t length=std::strlen(name);
+    if (length<4 || Q_stricmp(name+length-4,".mdl")) return false;
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_NOTLOADEDORREFERENCED);
+    StudioModelData data;
+    const char *actual=model ? modelloader->StudioMetadata().GetName(model) : NULL;
+    // A missing model may be substituted with error.mdl by the loader. This
+    // query promises the requested model's bounds, not its replacement's.
+    if (!actual || !Mdl44Sequence::EqualName(actual,name) ||
+        !modelloader->GetStudioModelData(model,data) ||
+        !(data.header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || data.header->numbones!=1 ||
+        !Studio44::ValidVector(data.header->illumposition)) return false;
+    return Studio44::Bounds(*data.header,true,mins,maxs);
 }
 
 CON_COMMAND( mdl44_rigid_bounds_check, "Inspect rigid model bounds using the MDL header." )
@@ -1769,6 +1752,31 @@ CON_COMMAND( mdl44_rigid_bounds_check, "Inspect rigid model bounds using the MDL
     { Warning("mdl44_rigid_bounds_check: cannot read rigid bounds for %s\n",Cmd_Argv(1)); return; }
     Msg("mdl44_rigid_bounds_check: %s: (%.3f %.3f %.3f) to (%.3f %.3f %.3f)\n",
         Cmd_Argv(1),mins[0],mins[1],mins[2],maxs[0],maxs[1],maxs[2]);
+}
+CON_COMMAND( studio_rigid_bounds_cache_test, "Verify rigid bounds follow the loader's header generation." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_rigid_bounds_cache_test path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData initial;
+    float mins[3],maxs[3],expectedMins[3],expectedMaxs[3];
+    const bool loaded=model && modelloader->GetStudioModelData(model,initial) && initial.header &&
+        Studio44::Bounds(*initial.header,true,expectedMins,expectedMaxs) &&
+        Mdl44RigidEntityBounds(name,mins,maxs) && !std::memcmp(mins,expectedMins,sizeof(mins)) &&
+        !std::memcmp(maxs,expectedMaxs,sizeof(maxs));
+    if (!loaded) { Warning("studio_rigid_bounds_cache_test: invalid rigid model %s\n",name); return; }
+    modelloader->DetachStudioMetadata(model);
+    const bool evicted=!modelloader->GetStudioModelData(model,initial);
+    const bool reloaded=Mdl44RigidEntityBounds(name,mins,maxs) &&
+        !std::memcmp(mins,expectedMins,sizeof(mins)) && !std::memcmp(maxs,expectedMaxs,sizeof(maxs));
+    StudioModelData restored;
+    const bool owned=modelloader->GetStudioModelData(model,restored) && restored.header && restored.header->version==44;
+    const bool rejected=!Mdl44RigidEntityBounds("models/codex_missing_rigid_test.mdl",mins,maxs) &&
+        !Mdl44RigidEntityBounds("*1",mins,maxs);
+    if (evicted && reloaded && owned && rejected)
+        Msg("studio_rigid_bounds_cache_test: %s OK (evicted, reloaded, owned, invalid rejected)\n",name);
+    else Warning("studio_rigid_bounds_cache_test: %s failed (evicted %d, reload %d, owned %d, rejected %d)\n",
+        name,evicted,reloaded,owned,rejected);
 }
 static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,StudioModelDrawPass pass,void *proxyData)
 {
@@ -1830,7 +1838,6 @@ static void Mdl44RigidEntityShutdown()
 {
     for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
         it->second->rigid.reset();
-    s_Mdl44RigidBounds.clear();
 }
 
 CON_COMMAND( mdl44_missing_include_test, "Test a model with a missing included MDL." )
