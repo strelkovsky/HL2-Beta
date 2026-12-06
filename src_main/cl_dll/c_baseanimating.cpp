@@ -49,6 +49,9 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
 ConVar r_mdl44_ik_recovery( "r_mdl44_ik_recovery", "1", 0, "Retry ground IK traces that start inside a solid." );
 ConVar r_mdl44_ik_recovery_debug( "r_mdl44_ik_recovery_debug", "0", 0, "Log solid-start IK recovery; 2 also logs probes and obstacle positions." );
+#ifdef _DEBUG
+static ConVar cl_mdl44_hitbox_pose_autotest( "cl_mdl44_hitbox_pose_autotest", "0", 0, "Run the world-pose hitbox test when a citizen loads." );
+#endif
 static ConVar r_mdl44_transition_debug( "r_mdl44_transition_debug", "0", 0, "Log native model sequence transitions." );
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
@@ -319,6 +322,14 @@ bool C_BaseAnimating::OnNewModel()
 	}
 
 	InitRopes();
+#ifdef _DEBUG
+	if ( mdl44 && cl_mdl44_hitbox_pose_autotest.GetBool() && dynamic_cast<C_AI_BaseNPC *>(this) &&
+		 Q_stristr(modelinfo->GetModelName(GetModel()),"models/humans/") )
+	{
+		cl_mdl44_hitbox_pose_autotest.SetValue(0);
+		engine->ClientCmd("mdl44_client_hitbox_pose_test\n");
+	}
+#endif
 	return true;
 }
 
@@ -2507,11 +2518,17 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 	studiohdr_t *pStudioHdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pStudioHdr ) )
 	{
-		Studio44Layer layers[STUDIO_MODEL_MAX_LAYERS]; const int layerCount=BuildStudio44Layers( layers, ARRAYSIZE(layers), gpGlobals->curtime );
-		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
-		const bool handled=Studio44_TraceHitboxes( g_pClientMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
-			gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter),
-			layers, layerCount, controllers, ARRAYSIZE(controllers), physprops, ray, fContentsMask, tr );
+		if ( !ray.m_IsRay ) return false;
+		Studio44::studiohdr_t nativeHeader;
+		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
+			nativeHeader.numbones <= 0 || nativeHeader.numbones > MAXSTUDIOBONES ) return false;
+		matrix3x4_t worldBones[MAXSTUDIOBONES];
+		PushAllowBoneAccess( true, true );
+		const bool ready=SetupBones( worldBones, MAXSTUDIOBONES, BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT, gpGlobals->curtime );
+		PopBoneAccess();
+		if ( !ready ) return false;
+		const bool handled=Studio44_TraceHitboxesWithBones( g_pClientMdl44ModelInfo, GetModel(), m_nHitboxSet,
+			worldBones, nativeHeader.numbones, physprops, ray, fContentsMask, tr );
 		if ( handled && tr.DidHit() ) m_lastPhysicsBone=tr.physicsbone;
 		return handled;
 	}
@@ -2556,6 +2573,57 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 	return true;
 }
 
+
+#ifdef _DEBUG
+// Verify that hitbox tracing uses caller-provided world bones, and that the
+// public entity trace agrees with the current rendered pose.
+CON_COMMAND( mdl44_client_hitbox_pose_test, "Test world-space hitbox tracing on a live citizen." )
+{
+    C_BaseAnimating *entity=NULL;
+    for ( int i=1; i<=cl_entitylist->GetHighestEntityIndex(); ++i )
+    {
+        IClientEntity *client=cl_entitylist->GetClientEntity(i);
+        C_BaseAnimating *candidate=client ? dynamic_cast<C_BaseAnimating *>(client->GetBaseEntity()) : NULL;
+        const model_t *model=candidate ? candidate->GetModel() : NULL;
+        const char *name=model ? modelinfo->GetModelName(model) : NULL;
+        if ( name && Q_stristr(name,"models/humans/") && g_pClientMdl44ModelInfo->HasModel(model) )
+        { entity=candidate; break; }
+    }
+    if (!entity) { Warning("mdl44_client_hitbox_pose_test: no live citizen model\n"); return; }
+    Studio44::studiohdr_t header; const char *setName=NULL, *boxName=NULL; int boxes=0;
+    const model_t *model=entity->GetModel(); Studio44::hitbox_t box;
+    if (!g_pClientMdl44ModelInfo->GetStudioHeader(model,header) || header.numbones<=0 || header.numbones>MAXSTUDIOBONES ||
+        !g_pClientMdl44ModelInfo->HitboxSet(model,entity->m_nHitboxSet,setName,boxes) || boxes<=0 ||
+        !g_pClientMdl44ModelInfo->Hitbox(model,entity->m_nHitboxSet,0,box,boxName) || box.bone<0 || box.bone>=header.numbones)
+    { Warning("mdl44_client_hitbox_pose_test: invalid model hitboxes\n"); return; }
+    matrix3x4_t bones[MAXSTUDIOBONES], moved[MAXSTUDIOBONES];
+    C_BaseAnimating::PushAllowBoneAccess(true,true);
+    const bool ready=entity->SetupBones(bones,MAXSTUDIOBONES,BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT,gpGlobals->curtime);
+    C_BaseAnimating::PopBoneAccess();
+    if (!ready) { Warning("mdl44_client_hitbox_pose_test: bone setup failed\n"); return; }
+    std::memcpy(moved,bones,header.numbones*sizeof(matrix3x4_t));
+    const Vector shift(4096,0,0);
+    for (int i=0;i<header.numbones;++i) { Vector p; MatrixGetColumn(moved[i],3,p); p+=shift; MatrixSetColumn(p,3,moved[i]); }
+    const Vector centerLocal((box.mins[0]+box.maxs[0])*0.5f,(box.mins[1]+box.maxs[1])*0.5f,(box.mins[2]+box.maxs[2])*0.5f);
+    Vector center; VectorTransform(centerLocal,bones[box.bone],center);
+    Ray_t ray, displaced; ray.Init(center-Vector(128,0,0),center+Vector(128,0,0));
+    displaced.Init(center+shift-Vector(128,0,0),center+shift+Vector(128,0,0));
+    trace_t actual={}; actual.fraction=1.0f;
+    trace_t expected={}; expected.fraction=1.0f;
+    trace_t shifted={}; shifted.fraction=1.0f;
+    trace_t unshifted={}; unshifted.fraction=1.0f;
+    const unsigned int mask=~0u;
+    const bool a=entity->TestHitboxes(ray,mask,actual);
+    const bool e=Studio44_TraceHitboxesWithBones(g_pClientMdl44ModelInfo,model,entity->m_nHitboxSet,bones,header.numbones,physprops,ray,mask,expected);
+    const bool m=Studio44_TraceHitboxesWithBones(g_pClientMdl44ModelInfo,model,entity->m_nHitboxSet,moved,header.numbones,physprops,displaced,mask,shifted);
+    const bool u=Studio44_TraceHitboxesWithBones(g_pClientMdl44ModelInfo,model,entity->m_nHitboxSet,bones,header.numbones,physprops,displaced,mask,unshifted);
+    if (a && e && m && u && actual.DidHit() && expected.DidHit() && shifted.DidHit() && !unshifted.DidHit() &&
+        fabs(actual.fraction-expected.fraction)<0.001f)
+        Msg("mdl44_client_hitbox_pose_test: %s OK (current and displaced world pose)\n",modelinfo->GetModelName(model));
+    else Warning("mdl44_client_hitbox_pose_test: failed (actual %d/%d, expected %d/%d, moved %d/%d, old %d/%d)\n",
+        a,actual.DidHit(),e,expected.DidHit(),m,shifted.DidHit(),u,unshifted.DidHit());
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Check sequence framerate

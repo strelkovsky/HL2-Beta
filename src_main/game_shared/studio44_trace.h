@@ -7,23 +7,16 @@
 // The legacy studio tracer owns the ray/OBB intersection implementation.
 extern int Studio_ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *box, matrix3x4_t &matrix, trace_t &trace );
 
-static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
-    const matrix3x4_t &entityToWorld, float time, int sequence, float cycle, const float *pose, unsigned int poseCount,
-    const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, IPhysicsSurfaceProps *surfaceProps,
+// Client models can pass the actual world-space pose used for rendering,
+// including IK, follow-bone adjustments and ragdoll physics.
+static bool Studio44_TraceHitboxesWithBones( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
+    matrix3x4_t *worldBones, unsigned int boneCount, IPhysicsSurfaceProps *surfaceProps,
     const Ray_t &ray, unsigned int fContentsMask, trace_t &tr )
 {
-	if ( !ray.m_IsRay ) return false; // Hull traces still use vcollide.
-	const char *setName; int boxCount;
-	if ( !info->HitboxSet( model, hitboxSet, setName, boxCount ) || boxCount <= 0 ) return false;
-	Assert( ray.m_StartOffset == vec3_origin );
-	matrix3x4_t localBones[MAXSTUDIOBONES], worldBones[MAXSTUDIOBONES];
-	unsigned int boneCount=0;
-	if ( !info->BoneTransforms( model, time, sequence, cycle,
-		pose, poseCount, layers, layerCount, controllers, controllerCount,
-		&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) ) return false;
-	for ( unsigned int i=0; i<boneCount; ++i )
-		ConcatTransforms( entityToWorld, localBones[i], worldBones[i] );
-
+    if ( !info || !model || !worldBones || !surfaceProps || !boneCount || boneCount>MAXSTUDIOBONES || !ray.m_IsRay ) return false;
+    const char *setName; int boxCount;
+    if ( !info->HitboxSet( model, hitboxSet, setName, boxCount ) || boxCount <= 0 ) return false;
+    Assert( ray.m_StartOffset == vec3_origin );
 	trace_t result=tr; result.fraction=1.0f; result.startsolid=false;
 	int hitIndex=-1, hitSide=-1, hitBone=-1, hitGroup=0, hitContents=0, hitPhysics=0;
 	const char *hitSurface=NULL;
@@ -55,5 +48,22 @@ static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model,
 	}
 	tr=result;
 	return true;
+}
+
+// Server callers without a cached world pose keep sampling their local pose.
+static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
+    const matrix3x4_t &entityToWorld, float time, int sequence, float cycle, const float *pose, unsigned int poseCount,
+    const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, IPhysicsSurfaceProps *surfaceProps,
+    const Ray_t &ray, unsigned int fContentsMask, trace_t &tr )
+{
+    if ( !info || !model || !ray.m_IsRay ) return false;
+    matrix3x4_t localBones[MAXSTUDIOBONES], worldBones[MAXSTUDIOBONES];
+    unsigned int boneCount=0;
+    if ( !info->BoneTransforms( model, time, sequence, cycle,
+        pose, poseCount, layers, layerCount, controllers, controllerCount,
+        &localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount>MAXSTUDIOBONES ) return false;
+    for ( unsigned int i=0; i<boneCount; ++i )
+        ConcatTransforms( entityToWorld, localBones[i], worldBones[i] );
+    return Studio44_TraceHitboxesWithBones( info,model,hitboxSet,worldBones,boneCount,surfaceProps,ray,fContentsMask,tr );
 }
 #endif
