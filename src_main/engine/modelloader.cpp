@@ -3313,6 +3313,11 @@ bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
 
 void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 {
+	// A cache eviction must reload native data before choosing a renderer.
+	// The temporary legacy header is not geometry for an MDL 44 model.
+	StudioModelData nativeData;
+	if ( GetOrLoadStudioModelData( mod, nativeData ) ) return;
+
 	// Don't try to load VTX files if we don't have focus....
 	// Load the vtx file and build static meshes if they haven't already been built.
 	if ((!g_LostVideoMemory) && (!mod->studio.studiomeshLoaded))
@@ -3874,7 +3879,8 @@ void CModelLoader::Studio_RestoreModels( void )
 		if ( mod->type != mod_studio )
 			continue;
 		
-		if ( modelloader->StudioMetadata().Find( mod ) )
+		StudioModelData nativeData;
+		if ( GetOrLoadStudioModelData( mod, nativeData ) )
 			ComputeFlags( mod );
 		else
 			Studio_LoadStaticMeshes( mod );

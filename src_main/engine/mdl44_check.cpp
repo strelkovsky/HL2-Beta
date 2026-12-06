@@ -2137,6 +2137,33 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
         name,rejectsUnresolved,standalone,created,rejectsLegacy,invalidated,retained,reloaded,detached);
 }
 
+// Exercise the real material-system release/restore path with an evicted MDL.
+// This diagnostic invalidates GPU caches, so use it in a test session only.
+CON_COMMAND( mdl44_model_restore_test, "Test native studio model restoration after cache eviction." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_model_restore_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData initial;
+    if (!model || !modelloader->GetStudioModelData(model,initial) ||
+        !Mdl44Sequence::EqualName(model->name,name) || model->cache.data)
+    { Warning("mdl44_model_restore_test: cannot test fresh native model %s\n",name); return; }
+    const std::shared_ptr<const Mdl44::StudioModel> initialGeometry=modelloader->GetStudioGeometry(model,false);
+    modelloader->Studio_ReleaseModels();
+    modelloader->DetachStudioMetadata(model);
+    const bool evicted=!modelloader->StudioMetadata().Find(model);
+    modelloader->Studio_RestoreModels();
+    StudioModelData restored;
+    const bool reloaded=modelloader->GetStudioModelData(model,restored) && restored.header && restored.header->version==44;
+    const bool pinned=initial.header && initial.header->version==44;
+    const bool noLegacy=!model->cache.data && !model->studio.studiomeshLoaded;
+    const bool geometry=static_cast<bool>(modelloader->GetStudioGeometry(model,false));
+    if (initialGeometry && evicted && reloaded && pinned && noLegacy && geometry)
+        Msg("mdl44_model_restore_test: %s OK (evicted, reloaded, pinned, native geometry)\n",name);
+    else Warning("mdl44_model_restore_test: %s failed (initial %d, evicted %d, reload %d, pinned %d, legacy %d, geometry %d)\n",
+        name,!!initialGeometry,evicted,reloaded,pinned,noLegacy,geometry);
+}
+
 CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reload." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_rigid_cache_test models/path/model.mdl\n"); return; }
