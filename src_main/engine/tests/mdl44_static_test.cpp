@@ -270,6 +270,13 @@ int main( int argc, char **argv )
         assert(!alternate.ReplacementCount(lods,replacementCount));
         assert( std::strcmp( alternate.MaterialName( 0, 0 ), name ) == 0 );
         if ( lods > 1 ) assert( std::strcmp( alternate.MaterialName( 1, 0 ), description.materials[0].c_str() ) == 0 );
+        // A replacement name must terminate within the VTX allocation.
+        const int32_t unterminatedOffset = static_cast<int32_t>(replacement.size() - entry);
+        replacement.push_back('X');
+        std::memcpy(replacement.data() + entry + 2, &unterminatedOffset, 4);
+        assert( !alternate.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), replacement.data(), replacement.size() ) );
+        replacement.pop_back();
+        std::memcpy(replacement.data() + entry + 2, &stringOffset, 4);
         replacement[entry] = 0xff; replacement[entry + 1] = 0xff;
         assert( !alternate.Load( mdl.data(), mdl.size(), vvd.data(), vvd.size(), replacement.data(), replacement.size() ) );
     }

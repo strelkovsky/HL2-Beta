@@ -16,7 +16,7 @@ int main(int argc,char **argv)
     if (mdl.size()<12) return 3;
     Mdl44::StudioModel model;
     if (!model.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size(),false)) return 4;
-    const uint32_t checksum=Mdl44Static::Read32(mdl.data(),8);
+    const uint32_t checksum=static_cast<uint32_t>(model.Header()->checksum);
     Vvd4Native::Vertices root;
     if (!Vvd4Native::Load(vvd.data(),vvd.size(),checksum,0,root)) return 5;
     const Studio44::studiohdr_t *header=model.Header();

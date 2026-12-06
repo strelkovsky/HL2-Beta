@@ -2,6 +2,7 @@
 #include "../mdl44_animation.h"
 #include "../mdl44_binding.h"
 #include "../mdl44_model.h"
+#include "../mdl44_static.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>

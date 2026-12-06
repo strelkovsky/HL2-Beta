@@ -3,11 +3,12 @@
 #ifndef ENGINE_MDL44_MODEL_H
 #define ENGINE_MDL44_MODEL_H
 
-#include "mdl44_static.h"
+#include "vtx7_converter.h"
 #include "mdl44_native_validate.h"
 #include "vvd4_native.h"
 #include "studio_model_buffer.h"
 #include <memory>
+#include <string>
 #include <cmath>
 #include "vtx7_format.h"
 #include "../public/studio_vertex_view.h"
@@ -265,6 +266,15 @@ namespace Mdl44
             if ( value < 0 || static_cast<uint64_t>( value ) > size ) return false;
             out = static_cast<size_t>( value ); return true;
         }
+        // VTX material names are relative to their replacement records.
+        static bool ReadReplacementName( const unsigned char *data, size_t size, size_t offset, std::string &out )
+        {
+            if ( !data || offset >= size ) return false;
+            const unsigned char *end=static_cast<const unsigned char *>(std::memchr(data+offset,0,size-offset));
+            if ( !end ) return false;
+            out.assign(reinterpret_cast<const char *>(data+offset),end-(data+offset));
+            return true;
+        }
         static bool ReadReplacements( const unsigned char *p, size_t size, size_t materialCount,
                                       std::vector< std::vector<MaterialReplacement> > &out )
         {
@@ -288,7 +298,7 @@ namespace Mdl44
                     size_t name; MaterialReplacement item;
                     if ( id < 0 || static_cast<size_t>( id ) >= materialCount ||
                          !RelativeSigned( entry, relative, size, name ) ||
-                         !Mdl44Static::ReadString( p, size, name, item.name ) ) return false;
+                         !ReadReplacementName( p, size, name, item.name ) ) return false;
                     item.material = static_cast<uint16_t>( id );
                     result[lod].push_back( item );
                 }

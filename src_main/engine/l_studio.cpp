@@ -1533,8 +1533,7 @@ int CModelRender::DrawModel(
 		Error( "CModelRender::DrawModel: pRenderable == 0x%x", pRenderable );
 	}	
 	
-	// Native models normally bypass this renderer. If one falls back to it,
-	// create the compatibility mesh only at the point it is needed.
+	// Native models use DrawStudioModel and never build legacy meshes.
 	if ( !Mod_EnsureLegacyStudioMeshes( const_cast<model_t *>(pModel) ) ) return 0;
 
 	DrawModelState_t state;
@@ -1604,22 +1603,6 @@ int CModelRender::DrawModel(
 	// Why isn't this always set?!?
 	if (flags & STUDIO_RENDER)
 	{
-		// Native static props normally draw through their own mesh collection.
-		// If that path is unavailable, create the legacy fallback colors only
-		// when its renderer is actually used.
-		if ( (flags & STUDIO_STATIC_LIGHTING) && instance != MODEL_INSTANCE_INVALID &&
-			 !m_ModelInstances[instance].m_ppColorMeshes && m_LightingOriginOverride && m_LightCacheHandle &&
-			 g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
-		{
-			StudioModelData nativeData;
-			if ( modelloader->GetStudioModelData( pModel, nativeData ) &&
-				 (nativeData.header->flags & STUDIOHDR_FLAGS_STATIC_PROP) )
-			{
-				CreateStaticPropColorData( instance );
-				if ( m_ModelInstances[instance].m_ppColorMeshes )
-					UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), instance );
-			}
-		}
 		// Convert the instance to a decal handle.
 		StudioDecalHandle_t decalHandle = STUDIORENDER_DECAL_INVALID;
 		if (instance != MODEL_INSTANCE_INVALID)
