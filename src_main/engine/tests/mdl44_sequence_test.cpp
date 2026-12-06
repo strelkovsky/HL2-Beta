@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 static std::vector<unsigned char> Read(const char *path)
 { std::ifstream f(path,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>()); }
 int main(int argc,char **argv)
@@ -15,7 +16,22 @@ int main(int argc,char **argv)
     if(!Mdl44Sequence::Parse(b.data(),b.size(),include)) { std::puts("included sequence parse failed"); return 1; }
     assert(master.sequences.size()==7 && master.includes.size()==3);
     assert(Mdl44Sequence::Find(master,"IDLE_SUBTLE") == &master.sequences[0]);
+    assert(std::fabs(master.sequences[0].fadeInTime-0.2f)<0.0001f);
     assert(std::fabs(master.sequences[0].fadeOutTime-0.2f)<0.0001f);
+    Mdl44Sequence::Sequence from=master.sequences[0], to=master.sequences[0];
+    float fade=-1;
+    from.fadeOutTime=0.4f; to.fadeInTime=0.1f;
+    assert(Mdl44Sequence::TransitionTime(from,to,fade) && std::fabs(fade-0.1f)<0.0001f);
+    from.fadeOutTime=0.05f;
+    assert(Mdl44Sequence::TransitionTime(from,to,fade) && std::fabs(fade-0.05f)<0.0001f);
+    to.flags |= 0x0002;
+    assert(Mdl44Sequence::TransitionTime(from,to,fade) && fade==0.0f);
+    to.flags &= ~0x0002; to.fadeInTime=-1.0f; fade=3.0f;
+    assert(!Mdl44Sequence::TransitionTime(from,to,fade) && fade==3.0f);
+    to.fadeInTime=0.1f; from.fadeOutTime=std::numeric_limits<float>::quiet_NaN();
+    assert(!Mdl44Sequence::TransitionTime(from,to,fade) && fade==3.0f);
+    to.flags |= 0x0002;
+    assert(Mdl44Sequence::TransitionTime(from,to,fade) && fade==0.0f);
     assert(!Mdl44Sequence::Find(master,"no_such_sequence"));
     bool foundInclude=false,foundGesture=false;
     for(size_t i=0;i<master.includes.size();++i) if(Mdl44Sequence::EqualName(master.includes[i].name,"models/gman_gestures.mdl")) foundInclude=true;

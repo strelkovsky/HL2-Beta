@@ -180,6 +180,18 @@ public:
         if(!seq || !std::isfinite(seq->fadeOutTime) || seq->fadeOutTime<0.0f) return false;
         seconds=seq->fadeOutTime; return true;
     }
+    virtual bool SequenceFadeInTime(const model_t *model, int sequence, float &seconds) const
+    {
+        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
+        if(!seq || !std::isfinite(seq->fadeInTime) || seq->fadeInTime<0.0f) return false;
+        seconds=seq->fadeInTime; return true;
+    }
+    virtual bool SequenceTransitionTime(const model_t *model, int previous, int next, float &seconds) const
+    {
+        const Mdl44Sequence::Sequence *from=GetSequence(model,previous);
+        const Mdl44Sequence::Sequence *to=GetSequence(model,next);
+        return from && to && Mdl44Sequence::TransitionTime(*from,*to,seconds);
+    }
     virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const
     {
         const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
@@ -347,6 +359,7 @@ public:
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V043Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V043);
 static InterfaceReg s_V042Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V042);
 static InterfaceReg s_V041Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V041);
 static InterfaceReg s_V040Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V040);
@@ -2135,6 +2148,24 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
         Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, native-only, invalidated, pinned, reloaded, detached)\n",name);
     else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",
         name,rejectsUnresolved,standalone,created,rejectsLegacy,invalidated,retained,reloaded,detached);
+}
+
+CON_COMMAND( mdl44_transition_time_test, "Check native sequence fade and transition queries." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_transition_time_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    const Mdl44Sequence::Sequence *seq=s_Mdl44ModelInfo.GetSequence(model,0);
+    const IMdl44ModelInfo *info=&s_Mdl44ModelInfo;
+    float fadeIn=-1, fadeOut=-1, transition=-1, invalid=123;
+    const bool ok=seq && info->SequenceFadeInTime(model,0,fadeIn) &&
+        info->SequenceFadeOutTime(model,0,fadeOut) &&
+        info->SequenceTransitionTime(model,0,0,transition) &&
+        !info->SequenceTransitionTime(model,-1,0,invalid) && invalid==123 &&
+        fadeIn==seq->fadeInTime && fadeOut==seq->fadeOutTime &&
+        transition==((seq->flags & 0x0002) ? 0.0f : min(fadeIn,fadeOut));
+    if (ok) Msg("mdl44_transition_time_test: %s OK (in %.3f, out %.3f, transition %.3f)\n",name,fadeIn,fadeOut,transition);
+    else Warning("mdl44_transition_time_test: %s failed\n",name);
 }
 
 // Exercise the real material-system release/restore path with an evicted MDL.

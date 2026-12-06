@@ -42,7 +42,7 @@ namespace Mdl44Sequence
         int32_t flags, width, height, activityWeight;
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float entryPhase, exitPhase;
-        float fadeOutTime;
+        float fadeInTime, fadeOutTime;
         float boundsMin[3], boundsMax[3];
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
@@ -50,6 +50,16 @@ namespace Mdl44Sequence
         std::vector<IKLock> ikLocks;
         std::vector<Event> events;
     };
+    // SE2007 uses the shorter of the old sequence fade-out and the new
+    // sequence fade-in. STUDIO_SNAP bypasses interpolation entirely.
+    inline bool TransitionTime(const Sequence &previous,const Sequence &next,float &seconds)
+    {
+        if (next.flags & 0x0002) { seconds=0.0f; return true; }
+        if (!std::isfinite(previous.fadeOutTime) || previous.fadeOutTime<0.0f ||
+            !std::isfinite(next.fadeInTime) || next.fadeInTime<0.0f) return false;
+        seconds=previous.fadeOutTime<next.fadeInTime ? previous.fadeOutTime : next.fadeInTime;
+        return true;
+    }
     struct Include { std::string label, name; };
     struct Data
     {
@@ -109,7 +119,8 @@ namespace Mdl44Sequence
             // SE2007 mstudioseqdesc_t stores sequence bounds before the blend grid.
             std::memcpy(seq.boundsMin,p+at+32,sizeof(seq.boundsMin));
             std::memcpy(seq.boundsMax,p+at+44,sizeof(seq.boundsMax));
-            // mstudioseqdesc_t::fadeouttime in the SE2007 212-byte disk layout.
+            // Fade-in and fade-out from the SE2007 212-byte sequence descriptor.
+            std::memcpy(&seq.fadeInTime,p+at+104,sizeof(seq.fadeInTime));
             std::memcpy(&seq.fadeOutTime,p+at+108,sizeof(seq.fadeOutTime));
             const int32_t activityOffset=ReadI32(p,at+8);
             if(activityOffset && !RelativeString(p,length,at,activityOffset,seq.activity)) return false;
