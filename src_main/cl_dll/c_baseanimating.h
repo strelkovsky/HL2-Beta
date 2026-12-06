@@ -25,6 +25,7 @@
 #include "ai_activity.h"
 #include "animationlayer.h"
 #include "studio_model_render_info.h"
+#include "studio_sequence_transition.h"
 
 #define LIPSYNC_POSEPARAM_NAME "mouth"
 /*
@@ -110,6 +111,7 @@ public:
 	virtual int DrawModel( int flags );
 	virtual int InternalDrawModel( int flags );
 	virtual int GetStudio44Layers( Studio44Layer *layers, int capacity ) const { return 0; }
+	int BuildStudio44Layers( Studio44Layer *layers, int capacity, float currentTime );
 	virtual int GetStudio44FlexWeights( float *weights, int capacity ) { return 0; }
 	virtual bool GetStudio44ViewTarget( float *target, const float *weights, int count ) { return false; }
 	
@@ -327,6 +329,7 @@ public:
 	CInterpolatedVarArray< float, MAXSTUDIOBONECTRLS >		m_iv_flEncodedController;
 
 	CUtlVector< AnimationLayer_t >	m_animationQueue;
+	StudioSequenceTransition m_StudioSequenceTransition;
 
 	CIKContext						*m_pIk;
 	Mdl44IKClientState *m_pMdl44IKState;

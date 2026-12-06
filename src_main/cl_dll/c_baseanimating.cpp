@@ -37,6 +37,7 @@
 #include "studio44_trace.h"
 #include "studio44_client_events.h"
 #include "client_studio_header.h"
+#include "prediction.h"
 #include "soundemittersystembase.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
@@ -46,6 +47,7 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 
 static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
+static ConVar r_mdl44_transition_debug( "r_mdl44_transition_debug", "0", 0, "Log native model sequence transitions." );
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
 
@@ -240,6 +242,7 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 
 bool C_BaseAnimating::OnNewModel()
 {
+	m_StudioSequenceTransition.Reset();
 	delete m_pMdl44IKState; m_pMdl44IKState=NULL;
 	if ( !GetModel() )
 		return false;
@@ -1027,6 +1030,36 @@ bool C_BaseAnimating::GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulat
 	return true;
 }
 
+// The previous base sequences are accumulated before normal overlay layers.
+// Historical ragdoll samples never advance or rewind the transition state.
+int C_BaseAnimating::BuildStudio44Layers( Studio44Layer *layers, int capacity, float currentTime )
+{
+    if (!layers || capacity<=0) return 0;
+    int count=0;
+    const bool present=fabs(currentTime-gpGlobals->curtime)<0.0001f;
+    if (present && HasStudio44PhysicsBones()) m_StudioSequenceTransition.Reset();
+    if (present && !HasStudio44PhysicsBones() && g_pClientMdl44ModelInfo && !prediction->InPrediction())
+    {
+        const int previous=m_StudioSequenceTransition.CurrentSequence();
+        const bool changed=previous>=0 && (previous!=m_nSequence || m_nNewSequenceParity!=m_nPrevNewSequenceParity);
+        float fade=0;
+        if (changed && !IsEffectActive(EF_NOINTERP))
+            g_pClientMdl44ModelInfo->SequenceTransitionTime(GetModel(),previous,m_nSequence,fade);
+        if (changed && r_mdl44_transition_debug.GetBool())
+            Msg("MDL 44 transition: %s %d -> %d, fade %.3f\n",modelinfo->GetModelName(GetModel()),previous,m_nSequence,fade);
+        m_StudioSequenceTransition.Update(m_nSequence,m_flCycle,m_flPlaybackRate,currentTime,changed,fade);
+        m_nPrevNewSequenceParity=m_nNewSequenceParity;
+        count=m_StudioSequenceTransition.Append(layers,min(capacity,StudioSequenceTransition::MaxPrevious),currentTime,
+            [this](int seq,float &rate,bool &looping) {
+                int flags=0; float duration=0;
+                if (!g_pClientMdl44ModelInfo->SequenceInfoForPose(GetModel(),seq,m_flPoseParameter,ARRAYSIZE(m_flPoseParameter),flags,duration) || duration<=0) return false;
+                rate=1.0f/duration; looping=(flags & STUDIO_LOOPING)!=0; return true;
+            });
+    }
+    count+=GetStudio44Layers(layers+count,capacity-count);
+    return count;
+}
+
 bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
 	VPROF_BUDGET( "C_BaseAnimating::SetupBones", VPROF_BUDGETGROUP_OTHER_ANIMATION );
@@ -1046,7 +1079,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 			return false;
 		}
 		matrix3x4_t localBones[MAXSTUDIOBONES], parentTransform;
-		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
+		Studio44Layer layers[STUDIO_MODEL_MAX_LAYERS]; const int layerCount=BuildStudio44Layers( layers, ARRAYSIZE(layers), currentTime );
 		unsigned int boneCount=0;
 		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 		if ( HasStudio44PhysicsBones() )
@@ -1400,8 +1433,8 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 		{
 			matrix3x4_t transform;
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );
-			Studio44Layer layers[8];
-			const int layerCount = GetStudio44Layers( layers, 8 );
+			Studio44Layer layers[STUDIO_MODEL_MAX_LAYERS];
+			const int layerCount = BuildStudio44Layers( layers, ARRAYSIZE(layers), gpGlobals->curtime );
 			// Use the same world-space bounds for frustum and occlusion tests.
 			// Ragdolls need their simulated bounds rather than animation bounds.
 			if ( flags & ( STUDIO_FRUSTUMCULL | STUDIO_OCCLUSIONCULL ) )
@@ -2468,7 +2501,7 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 	studiohdr_t *pStudioHdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pStudioHdr ) )
 	{
-		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
+		Studio44Layer layers[STUDIO_MODEL_MAX_LAYERS]; const int layerCount=BuildStudio44Layers( layers, ARRAYSIZE(layers), gpGlobals->curtime );
 		float controllers[MAXSTUDIOBONECTRLS]={}; GetBoneControllers( controllers );
 		const bool handled=Studio44_TraceHitboxes( g_pClientMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
 			gpGlobals->curtime, m_nSequence, m_flCycle, m_flPoseParameter, ARRAYSIZE(m_flPoseParameter),

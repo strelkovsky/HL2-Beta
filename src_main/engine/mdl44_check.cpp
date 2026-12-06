@@ -944,7 +944,7 @@ int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,flo
     const Studio44Layer *layers,unsigned int layerCount,Studio44GroundIKTarget *out,unsigned int capacity) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || (capacity && !out) || !cached->ikValid || layerCount>8 || (layerCount && !layers)) return -1;
+    if (!cached || (capacity && !out) || !cached->ikValid || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return -1;
     std::vector<Mdl44IK::Target> targets;
     if (!Mdl44CollectIKWithLayers(cached,sequence,cycle,1.0f,pose,poseCount,targets,0)) return -1;
     for (unsigned int i=0;i<layerCount;++i)
@@ -1180,7 +1180,7 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
 }
 static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose, bool *baseApplied = NULL)
 {
-    if (!cached || cached->virtualModel.Groups().empty() || layerCount>8 || (layerCount && !layers)) return false;
+    if (!cached || cached->virtualModel.Groups().empty() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return false;
     // The same entity pose is queried repeatedly in a frame for collision,
     // attachments and drawing. Key all inputs, including autoplay time.
     const bool cacheable=poseCount<=64 && controllerCount<=64;
@@ -1214,7 +1214,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     }
     const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
     if (baseApplied) *baseApplied=animated;
-    if (layers && layerCount<=8) for(unsigned int i=0;i<layerCount;++i)
+    if (layers && layerCount<=STUDIO_MODEL_MAX_LAYERS) for(unsigned int i=0;i<layerCount;++i)
         Mdl44ApplySequence(cached,layers[i].sequence,layers[i].cycle,layers[i].weight,poseParameters,poseCount,pose);
     // SE2007 captures global locks after overlays, applies autoplay, then
     // resolves the saved contacts before adding bone controllers.
@@ -1533,7 +1533,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     else
     {
         std::vector<Mdl44Animation::LocalPose> pose;
-        const unsigned int validLayers=layers && layerCount<=8 ? layerCount : 0;
+        const unsigned int validLayers=layers && layerCount<=STUDIO_MODEL_MAX_LAYERS ? layerCount : 0;
         if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,validLayers,
                 controllers,controllerCount,pose,&animated) ||
             !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones)) return false;
@@ -2148,6 +2148,48 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
         Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, native-only, invalidated, pinned, reloaded, detached)\n",name);
     else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",
         name,rejectsUnresolved,standalone,created,rejectsLegacy,invalidated,retained,reloaded,detached);
+}
+
+CON_COMMAND( mdl44_transition_layers_test, "Validate combined transition and overlay layer limits." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_transition_layers_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
+    Studio44Layer layers[STUDIO_MODEL_MAX_LAYERS]={};
+    float baseline[MAXSTUDIOBONES*12], combined[MAXSTUDIOBONES*12]; unsigned int nbase=0,ncombined=0;
+    const bool pose=cached && s_Mdl44ModelInfo.BoneTransforms(model,1.0f,0,0.25f,NULL,0,NULL,0,NULL,0,baseline,MAXSTUDIOBONES,nbase) &&
+        s_Mdl44ModelInfo.BoneTransforms(model,1.0f,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0,combined,MAXSTUDIOBONES,ncombined) &&
+        nbase==ncombined && !std::memcmp(baseline,combined,nbase*12*sizeof(float));
+    int ikBase=-1,ikLayers=-1;
+    if (cached && cached->ikValid)
+    {
+        ikBase=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,NULL,0,NULL,0);
+        ikLayers=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0);
+    }
+    const bool ik=!cached || !cached->ikValid || (ikBase>=0 && ikBase==ikLayers);
+    // Exercise non-zero transition and overlay entries at opposite ends of
+    // the combined buffer, rather than only testing the empty-layer case.
+    layers[0].cycle=0.1f; layers[0].weight=0.3f;
+    layers[STUDIO_MODEL_MAX_LAYERS-1].cycle=0.8f; layers[STUDIO_MODEL_MAX_LAYERS-1].weight=0.4f;
+    unsigned int blendedCount=0;
+    const bool blended=cached && s_Mdl44ModelInfo.BoneTransforms(model,1.0f,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0,combined,MAXSTUDIOBONES,blendedCount) &&
+        blendedCount==nbase;
+    const int blendedIK=cached && cached->ikValid ? s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0) : 0;
+    // Retail citizen idle_subtle contains ground contacts. Put it at the
+    // last overlay slot to verify targets are collected beyond layer eight.
+    int contactIK=-1, directIK=-1; const int contactSeq=s_Mdl44ModelInfo.FindSequence(model,"idle_subtle");
+    if (cached && cached->ikValid && contactSeq>=0)
+    {
+        directIK=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,contactSeq,0.5f,NULL,0,NULL,0,NULL,0);
+        layers[STUDIO_MODEL_MAX_LAYERS-1].sequence=contactSeq;
+        layers[STUDIO_MODEL_MAX_LAYERS-1].cycle=0.5f;
+        contactIK=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0);
+    }
+    const bool contact=contactSeq<0 || (directIK>=0 && contactIK>=0 && (directIK==0 || contactIK>0));
+    if (pose && ik && blended && blendedIK>=0 && contact)
+        Msg("mdl44_transition_layers_test: %s OK (16 layers, %u bones, IK %d, contact %d)\n",name,nbase,blendedIK,contactIK);
+    else Warning("mdl44_transition_layers_test: %s failed (pose %d, blend %d, IK %d/%d/%d, contact %d)\n",name,pose,blended,ikBase,ikLayers,blendedIK,contactIK);
 }
 
 CON_COMMAND( mdl44_transition_time_test, "Check native sequence fade and transition queries." )

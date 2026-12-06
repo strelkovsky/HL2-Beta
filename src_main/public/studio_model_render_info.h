@@ -4,6 +4,7 @@
 struct model_t;
 // Animation state is independent of the MDL file version.
 struct StudioModelAnimationLayer { int sequence; float cycle, weight; };
+enum { STUDIO_MODEL_MAX_LAYERS = 16 };
 static_assert(sizeof(StudioModelAnimationLayer)==12, "animation layer ABI");
 // Compatibility name for existing model-info consumers.
 typedef StudioModelAnimationLayer Studio44Layer;

@@ -2471,6 +2471,7 @@
     <ClInclude Include="..\game_shared\studio44_client_events.h" />
     <ClInclude Include=".\studio_eye_target.h" />
     <ClInclude Include="..\game_shared\studio44_controller.h" />
+    <ClInclude Include="..\game_shared\studio_sequence_transition.h" />
     <ClInclude Include="..\Public\BSPFILE.H" />
     <ClInclude Include=".\..\Public\bspflags.h" />
     <ClInclude Include="..\Public\BSPTreeData.h" />
