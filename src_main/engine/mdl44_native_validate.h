@@ -68,6 +68,7 @@ namespace Mdl44NativeValidate
         if (!vtx || size < sizeof(Vtx7::FileHeader) || Vtx7Converter::Read32(vtx,0) != 7 ||
             Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,checksum)) != static_cast<uint32_t>(header.checksum) ||
             !Vtx7Converter::ValidateNative(vtx,size)) return false;
+        const uint32_t expectedLods=Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,numLODs));
         size_t bodies; uint32_t bodyCount;
         if (!Vtx7Converter::Child(vtx,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),bodies,bodyCount) ||
             bodyCount != static_cast<uint32_t>(header.numbodyparts)) return false;
@@ -82,7 +83,9 @@ namespace Mdl44NativeValidate
                 Studio44::model_t model;
                 if (!Studio44::GeometryModel(mdl,mdlSize,header,static_cast<int>(b),static_cast<int>(m),model)) return false;
                 size_t lods; uint32_t lodCount;
-                if (!Vtx7Converter::Child(vtx,size,models+size_t(m)*sizeof(Vtx7::Model),0,4,sizeof(Vtx7::ModelLod),lods,lodCount)) return false;
+                // SE2007 uses the file-wide LOD count for every submodel.
+                if (!Vtx7Converter::Child(vtx,size,models+size_t(m)*sizeof(Vtx7::Model),0,4,sizeof(Vtx7::ModelLod),lods,lodCount) ||
+                    lodCount!=expectedLods) return false;
                 for (uint32_t l=0;l<lodCount;++l)
                 {
                     size_t meshes; uint32_t meshCount;

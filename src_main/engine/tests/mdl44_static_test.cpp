@@ -398,6 +398,28 @@ int main( int argc, char **argv )
     assert( Vtx7Converter::Child( vtx.data(), vtx.size(), lods, 0, 4, 9, meshes, n ) && n );
     assert( Vtx7Converter::Child( vtx.data(), vtx.size(), meshes, 0, 4, 25, groups, n ) && n );
     assert( Vtx7Converter::Child( vtx.data(), vtx.size(), groups, 0, 4, 9, verts, n ) && n );
+    // A submodel must have the file-wide LOD count. Otherwise the source
+    // silently treats absent LODs as empty groups and part of the model vanishes.
+    std::vector<unsigned char> badLods=vtx;
+    const uint32_t fileLods=Vtx7Converter::Read32(vtx.data(),offsetof(Vtx7::FileHeader,numLODs));
+    const uint32_t fewer=fileLods-1;
+    std::memcpy(badLods.data()+models+offsetof(Vtx7::Model,numLODs),&fewer,sizeof(fewer));
+    assert(Vtx7Converter::ValidateNative(badLods.data(),badLods.size()));
+    assert(!Mdl44NativeValidate::Optimized(badLods.data(),badLods.size(),originalMdl.data(),originalMdl.size(),nativeHeader));
+    assert(!model.Load(originalMdl.data(),originalMdl.size(),vvd.data(),vvd.size(),badLods.data(),badLods.size()));
+    assert(model.Header() && model.Materials().MaterialCount()==description.materials.size());
+    // VTX may expose fewer LODs than VVD, but it must not reference more.
+    if(fileLods>1)
+    {
+        std::vector<unsigned char> fewerVvd=vvd; const uint32_t oneLod=1;
+        std::memcpy(fewerVvd.data()+12,&oneLod,sizeof(oneLod));
+        Vvd4Native::Vertices validRoot;
+        if(Vvd4Native::Load(fewerVvd.data(),fewerVvd.size(),checksum,0,validRoot))
+        {
+            assert(!model.Load(originalMdl.data(),originalMdl.size(),fewerVvd.data(),fewerVvd.size(),vtx.data(),vtx.size()));
+            assert(model.Header() && model.Materials().MaterialCount()==description.materials.size());
+        }
+    }
     // A valid VTX can still reference a vertex outside the corresponding MDL mesh.
     const unsigned char original0 = vtx[verts + 4], original1 = vtx[verts + 5];
     vtx[verts + 4] = vtx[verts + 5] = 0xff;

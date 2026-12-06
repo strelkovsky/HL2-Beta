@@ -132,12 +132,13 @@ namespace Mdl44
                    const unsigned char *vtx, size_t vtxSize, bool staticOnly = true,
                    std::shared_ptr<const StudioModelBuffer> sharedStudio = std::shared_ptr<const StudioModelBuffer>() )
         {
-            if ( !vtx ) return false;
+            if ( !vtx || vtxSize < sizeof(Vtx7::FileHeader) ) return false;
             Studio44::studiohdr_t header;
             if ( !Studio44::ReadHeader( mdl, mdlSize, sizeof(header), header ) ) return false;
             Vvd4Native::Vertices vertices;
             std::vector< std::vector<MaterialReplacement> > replacements;
             if ( !Vvd4Native::Load( vvd, vvdSize, static_cast<uint32_t>(header.checksum), 0, vertices ) ||
+                 Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,numLODs)) > Vvd4Native::Read32(vvd,12) ||
                  !Mdl44NativeValidate::Header( mdl, mdlSize, static_cast<uint32_t>( vertices.vertices.size() ), staticOnly, header ) ||
                  !Mdl44NativeValidate::Optimized( vtx, vtxSize, mdl, mdlSize, header ) ||
                  !ReadReplacements( vtx, vtxSize, static_cast<size_t>(header.numtextures), replacements ) ) return false;
