@@ -1472,7 +1472,7 @@ static_assert(static_cast<int>(STUDIO_MODEL_DRAW_ALL)==static_cast<int>(STUDIO44
               static_cast<int>(STUDIO_MODEL_DRAW_SHADOW)==static_cast<int>(STUDIO44_DRAW_SHADOW), "studio draw pass values must match");
 bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
 {
-    if (!info.name || !info.modelToWorld || info.pass < STUDIO_MODEL_DRAW_ALL || info.pass > STUDIO_MODEL_DRAW_SHADOW ||
+    if (!info.model || !info.name || !info.modelToWorld || info.pass < STUDIO_MODEL_DRAW_ALL || info.pass > STUDIO_MODEL_DRAW_SHADOW ||
         (!info.worldBones && info.boneCount)) return false;
     const Mdl44DrawPass pass=info.pass==STUDIO_MODEL_DRAW_SHADOW ? MDL44_DRAW_SHADOW :
         info.pass==STUDIO_MODEL_DRAW_OPAQUE ? MDL44_DRAW_OPAQUE :
@@ -1624,7 +1624,7 @@ struct Mdl44MapCache
     Mdl44MapCache() : identity( NULL ), loggedOpaque( false ), loggedTranslucent( false ), loggedVariant( false ) {}
 };
 
-Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
+static Mdl44MapCache *Mdl44MapCacheCreateInternal( const char *name, const model_t *identity )
 {
     if ( !name ) return NULL;
     Mdl44MapCache *cache = new Mdl44MapCache;
@@ -1636,6 +1636,19 @@ Mdl44MapCache *Mdl44MapCacheCreate( const char *name, const model_t *identity )
     cache->source = modelloader->StudioMetadata().GetBuffer( identity );
     cache->name = name;
     return cache;
+}
+
+Mdl44MapCache *Mdl44MapCacheCreate( const model_t *identity )
+{
+    Mdl44CachedModel *model=identity ? FindOrLoadCached44(identity) : NULL;
+    if (!model) return NULL;
+    const std::string name=model->originalName;
+    return Mdl44MapCacheCreateInternal(name.c_str(),identity);
+}
+
+static Mdl44MapCache *Mdl44MapCacheCreateStandalone( const char *name )
+{
+    return Mdl44MapCacheCreateInternal(name,NULL);
 }
 
 bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
@@ -1731,8 +1744,8 @@ CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded 
     {
         Mdl44CachedModel *model=it->second.get();
         if (!Mdl44Sequence::EqualName(model->originalName,Cmd_Argv(1))) continue;
-        Mdl44MapCache *first=Mdl44MapCacheCreate(model->originalName.c_str(),model->identity);
-        Mdl44MapCache *second=Mdl44MapCacheCreate(model->originalName.c_str(),model->identity);
+        Mdl44MapCache *first=Mdl44MapCacheCreate(model->identity);
+        Mdl44MapCache *second=Mdl44MapCacheCreate(model->identity);
         bool ok=first && second && Mdl44MapCacheCreateGpu(first) && Mdl44MapCacheCreateGpu(second) &&
             first->gpu==second->gpu && first->gpu.get()!=NULL;
         if (ok)
@@ -1750,11 +1763,9 @@ CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded 
     Warning("mdl44_shared_gpu_test: %s is not cached\n",Cmd_Argv(1));
 }
 
-// Name-only requests are still needed by the compatibility bounds interface.
-// Normal draws attach their rigid entry to the loader's model generation.
+// Rigid draw data belongs to the loader's model generation.
 struct Mdl44RigidEntry
 {
-    std::string name;
     Mdl44MapCache *cache;
     bool logged;
     Mdl44RigidEntry() : cache(NULL), logged(false) {}
@@ -1763,7 +1774,6 @@ private:
     Mdl44RigidEntry(const Mdl44RigidEntry &);
     Mdl44RigidEntry &operator=(const Mdl44RigidEntry &);
 };
-static std::vector<std::shared_ptr<Mdl44RigidEntry> > s_Mdl44RigidFallbacks;
 struct Mdl44RigidBoundsEntry
 {
     std::string name;
@@ -1771,30 +1781,21 @@ struct Mdl44RigidBoundsEntry
     bool valid;
 };
 static std::vector<Mdl44RigidBoundsEntry> s_Mdl44RigidBounds;
-static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const char *name, const model_t *identity)
+static std::shared_ptr<Mdl44RigidEntry> CreateRigidEntity44(const model_t *identity)
 {
     std::shared_ptr<Mdl44RigidEntry> entry(new Mdl44RigidEntry);
-    entry->name=name;
-    entry->cache=Mdl44MapCacheCreate(name,identity);
+    entry->cache=Mdl44MapCacheCreate(identity);
     if (entry->cache && (!entry->cache->model->Header() || entry->cache->model->Header()->numbones!=1))
     { Mdl44MapCacheDestroy(entry->cache); entry->cache=NULL; }
     return entry;
 }
-static Mdl44RigidEntry *GetRigidEntity44(const char *name, const model_t *identity)
+static Mdl44RigidEntry *GetRigidEntity44(const model_t *identity)
 {
-    if (!name || !*name) return NULL;
+    if (!identity) return NULL;
     Mdl44CachedModel *model=FindOrLoadCached44(identity);
-    if (identity && !model) return NULL;
-    if (model)
-    {
-        if (!model->rigid) model->rigid=CreateRigidEntity44(model->originalName.c_str(),identity);
-        return model->rigid.get();
-    }
-    for(size_t i=0;i<s_Mdl44RigidFallbacks.size();++i)
-        if(Mdl44Sequence::EqualName(s_Mdl44RigidFallbacks[i]->name,name)) return s_Mdl44RigidFallbacks[i].get();
-    std::shared_ptr<Mdl44RigidEntry> entry=CreateRigidEntity44(name,NULL);
-    s_Mdl44RigidFallbacks.push_back(entry);
-    return entry.get();
+    if (!model) return NULL;
+    if (!model->rigid) model->rigid=CreateRigidEntity44(identity);
+    return model->rigid.get();
 }
 bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
 {
@@ -1834,7 +1835,7 @@ CON_COMMAND( mdl44_rigid_bounds_check, "Inspect rigid model bounds using the MDL
 }
 static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,Mdl44DrawPass pass,void *proxyData)
 {
-    Mdl44RigidEntry *entry=GetRigidEntity44(name,identity);
+    Mdl44RigidEntry *entry=GetRigidEntity44(identity);
     if(!entry || !entry->cache || !Mdl44MapCacheCreateGpu(entry->cache)) return false;
     // Rigid entities bypass the normal studio renderer's lighting setup.
     // Recompute it for this instance instead of inheriting the previous draw.
@@ -1887,13 +1888,11 @@ static void Mdl44RigidEntityReleaseGpu()
 {
     for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
         if (it->second->rigid) Mdl44MapCacheReleaseGpu(it->second->rigid->cache);
-    for(size_t i=0;i<s_Mdl44RigidFallbacks.size();++i) Mdl44MapCacheReleaseGpu(s_Mdl44RigidFallbacks[i]->cache);
 }
 static void Mdl44RigidEntityShutdown()
 {
     for (Mdl44ModelCache::const_iterator it=modelloader->StudioMetadata().All().begin(); it!=modelloader->StudioMetadata().All().end(); ++it)
         it->second->rigid.reset();
-    s_Mdl44RigidFallbacks.clear();
     s_Mdl44RigidBounds.clear();
 }
 
@@ -2178,13 +2177,16 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     std::vector<unsigned char> bytes;
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_rigid_cache_test: cannot read %s\n",name); return; }
     model_t identity = {};
-    Mdl44RigidEntry *standalone=GetRigidEntity44(name,NULL);
-    const bool standaloneLoaded=standalone && standalone->cache;
-    const bool rejectsUnresolved=!GetRigidEntity44(name,&identity);
+    Mdl44MapCache *standalone=Mdl44MapCacheCreateStandalone(name);
+    float transform[12]={};
+    StudioModelRenderInfo noIdentity={}; noIdentity.name=name; noIdentity.modelToWorld=transform;
+    const bool standaloneLoaded=standalone && !GetRigidEntity44(NULL) && !Mdl44DrawStudioModel(noIdentity);
+    Mdl44MapCacheDestroy(standalone);
+    const bool rejectsUnresolved=!GetRigidEntity44(&identity);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *model=FindCached44(&identity);
-    Mdl44RigidEntry *first=model ? GetRigidEntity44(name,&identity) : NULL;
-    const bool created=first && first->cache && GetRigidEntity44(name,&identity)==first &&
+    Mdl44RigidEntry *first=model ? GetRigidEntity44(&identity) : NULL;
+    const bool created=first && first->cache && GetRigidEntity44(&identity)==first &&
         Mdl44MapCacheCreateGpu(first->cache);
     float expectedMins[3],expectedMaxs[3],illumination[3],actualMins[3],actualMaxs[3];
     const bool bounds=first && first->cache &&
@@ -2194,10 +2196,10 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
     modelloader->DetachStudioMetadata(&identity);
-    const bool detached=oldEntry.expired() && !GetRigidEntity44(name,&identity);
+    const bool detached=oldEntry.expired() && !GetRigidEntity44(&identity);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     model=FindCached44(&identity);
-    Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(name,&identity) : NULL;
+    Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(&identity) : NULL;
     const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache);
     modelloader->DetachStudioMetadata(&identity);
     if (standaloneLoaded && rejectsUnresolved && created && bounds && detached && restored)
@@ -2398,7 +2400,7 @@ CON_COMMAND( mdl44_cache_test, "Test releasing and recreating a static MDL 44 GP
 {
     if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_cache_test models/path/model.mdl\n" ); return; }
     const char *name = Cmd_Argv( 1 );
-    Mdl44MapCache *cache = Mdl44MapCacheCreate( name );
+    Mdl44MapCache *cache = Mdl44MapCacheCreateStandalone( name );
     if ( !cache ) { Warning( "mdl44_cache_test: could not load %s\n", name ); return; }
     const bool first = Mdl44MapCacheCreateGpu( cache );
     const bool released = Mdl44MapCacheReleaseGpu( cache );

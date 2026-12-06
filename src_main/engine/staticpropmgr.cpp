@@ -1033,7 +1033,7 @@ void CStaticPropMgr::UnserializeModelDict( CUtlBuffer& buf )
 		StaticPropDict_t dict;
 		dict.m_pModel = (model_t *)modelloader->GetModelForName(
 			lump.m_Name, IModelLoader::FMODELLOADER_STATICPROP );
-		dict.m_pModel44 = dict.m_pModel ? Mdl44MapCacheCreate( lump.m_Name, dict.m_pModel ) : NULL;
+		dict.m_pModel44 = Mdl44MapCacheCreate( dict.m_pModel );
 		m_StaticPropDict.AddToTail( dict );
 	}
 }

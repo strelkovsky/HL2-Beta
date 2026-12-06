@@ -30,7 +30,6 @@
 #include "c_rope.h"
 #include "isaverestore.h"
 #include "cdll_client_int.h"
-#include "networkstringtable_clientdll.h"
 #include "imdl44modelinfo.h"
 #include "studio44_attachment.h"
 #include "studio44_controller.h"
@@ -50,18 +49,11 @@ static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy comp
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
 
-static const char *Mdl44FallbackOriginalName( C_BaseAnimating *entity )
+static const char *StudioModelNameForRendering( C_BaseAnimating *entity )
 {
-	if ( !entity || !entity->GetModel() ) return NULL;
-	if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( entity->GetModel() ) )
-		return modelinfo->GetModelName( entity->GetModel() );
-	if ( !networkstringtable ) return NULL;
-	const char *loaded = modelinfo->GetModelName( entity->GetModel() );
-	if ( !loaded || Q_stricmp( loaded, "models/error_legacy.mdl" ) ) return NULL;
-	TABLEID table = networkstringtable->FindStringTable( "modelprecache" );
-	const int index = entity->GetModelIndex();
-	if ( table == INVALID_STRING_TABLE || index < 0 || index >= networkstringtable->GetNumStrings( table ) ) return NULL;
-	return networkstringtable->GetString( table, index );
+	if ( !entity || !entity->GetModel() || !g_pClientMdl44ModelInfo ||
+		!g_pClientMdl44ModelInfo->HasModel( entity->GetModel() ) ) return NULL;
+	return modelinfo->GetModelName( entity->GetModel() );
 }
 
 static ConVar r_drawmrmmodels(  "r_drawmrmmodels", "1" );
@@ -1399,11 +1391,11 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 		}
 	}
 
-	// The network table retains the original name after ERROR substitution.
+	// Native rendering uses the model resolved by the loader, including ERROR substitutions.
 	if ( modelrender && ( ( flags & STUDIO_RENDER ) ||
 		( visibilityOnly && g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) ) )
 	{
-		const char *name = Mdl44FallbackOriginalName( this );
+		const char *name = StudioModelNameForRendering( this );
 		if ( name )
 		{
 			matrix3x4_t transform;
@@ -2072,14 +2064,6 @@ bool C_BaseAnimating::IsRagdoll() const
 //-----------------------------------------------------------------------------
 void C_BaseAnimating::GetRenderBounds( Vector& theMins, Vector& theMaxs )
 {
-	// Native cached models use IVModelInfo's v44 bounds below. Retain the
-	// fallback for models that could not be attached to the native cache.
-	if ( !IsRagdoll() && modelrender &&
-		!( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) ) )
-	{
-		const char *name = Mdl44FallbackOriginalName( this );
-		if ( name && modelrender->GetModelFallbackBounds( name, theMins, theMaxs ) ) return;
-	}
 	if ( IsRagdoll() )
 	{
 		m_pRagdoll->GetRagdollBounds( theMins, theMaxs );
