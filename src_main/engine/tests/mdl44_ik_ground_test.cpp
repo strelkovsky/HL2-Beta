@@ -21,6 +21,17 @@ int main()
     assert(Mdl44IK::BuildGroundProbe(Matrix(1,2,3),Matrix(2,4,8),target,shifted,&absolute));
     assert(shifted.start.x==5 && shifted.start.y==7 && shifted.start.z==26);
     assert(shifted.end.x==5 && shifted.end.y==7 && shifted.end.z==-14);
+    // A solid-start trace retries from the closest reachable point towards
+    // the same estimated ground position, using the original trace height.
+    Mdl44IK::Point recovery={};
+    const Mdl44IK::Point hip={10,2,35}, knee={8,2,20}, ankle={1,2,5};
+    assert(Mdl44IK::GroundRecoveryStart(probe,hip,knee,ankle,recovery));
+    const Mdl44IK::Point offset=Mdl44IK::Sub(recovery,probe.ground);
+    assert(std::fabs(std::sqrt(Mdl44IK::Dot(offset,offset))-target.height)<0.0001f);
+    assert(std::fabs(recovery.x-5.962825f)<0.0001f &&
+           std::fabs(recovery.y-2.0f)<0.0001f && std::fabs(recovery.z-19.374477f)<0.0001f);
+    const Mdl44IK::Point atTarget=Mdl44IK::Column(probe.footpad,3);
+    assert(!Mdl44IK::GroundRecoveryStart(probe,atTarget,knee,ankle,recovery));
     Mdl44Binding::Matrix result={};
     assert(Mdl44IK::GroundFootTarget(probe,{1,2,0},{0,0,1},true,result));
     assert(std::fabs(result.m[2][3]-2)<0.0001f);

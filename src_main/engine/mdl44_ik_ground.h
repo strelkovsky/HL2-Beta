@@ -8,8 +8,8 @@ namespace Mdl44IK
 {
     struct GroundProbe
     {
-        Point start,end,up;
-        float radius;
+        Point start,end,up,ground;
+        float radius,height;
         Mdl44Binding::Matrix footpad,error,root;
     };
 
@@ -38,10 +38,28 @@ namespace Mdl44IK
         const Point origin=absoluteOrigin ? *absoluteOrigin : renderOrigin;
         if (!std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(origin.z)) return false;
         const Point ground=Add(origin,Add(Sub(delta,Scale(probe.up,Dot(delta,probe.up))),Scale(probe.up,target.floor)));
+        probe.ground=ground; probe.height=target.height;
         probe.start=Add(ground,Scale(probe.up,target.height));
         probe.end=Sub(ground,Scale(probe.up,target.height));
         probe.radius=(std::max)(target.radius,1.0f);
         out=probe; return true;
+    }
+
+    // When the vertical hull starts inside a solid, SE2007 traces from a
+    // reachable point near the hip towards the estimated ground, then down.
+    inline bool GroundRecoveryStart(const GroundProbe &probe,Point hip,Point knee,Point ankle,Point &start)
+    {
+        const Point upper=Sub(knee,hip), lower=Sub(ankle,knee);
+        const float upperLength=std::sqrt(Dot(upper,upper)), lowerLength=std::sqrt(Dot(lower,lower));
+        Point hipToTarget=Sub(Column(probe.footpad,3),hip);
+        if (!std::isfinite(upperLength) || !std::isfinite(lowerLength) ||
+            !std::isfinite(probe.height) || probe.height<=0 || !Normalize(hipToTarget)) return false;
+        const Point closest=Add(hip,Scale(hipToTarget,std::fabs(upperLength-lowerLength)*1.01f));
+        Point direction=Sub(probe.ground,closest);
+        if (!Normalize(direction)) return false;
+        const Point result=Sub(probe.ground,Scale(direction,probe.height));
+        if (!std::isfinite(result.x) || !std::isfinite(result.y) || !std::isfinite(result.z)) return false;
+        start=result; return true;
     }
 
     // A trace miss or start-solid must be rejected by the caller. For a world

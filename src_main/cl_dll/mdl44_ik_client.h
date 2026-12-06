@@ -72,6 +72,27 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         partition->SuppressLists(PARTITION_ALL_CLIENT_EDICTS, false);
         UTIL_TraceHull(start,end,Vector(-probe.radius,-probe.radius,0),Vector(probe.radius,probe.radius,probe.radius*2),
                        entity->PhysicsSolidMaskForEntity(),&filter,&trace);
+        if (trace.startsolid)
+        {
+            // Match SE2007: back out towards the chain's closest reachable
+            // point, then trace down with a thin hull and MASK_SOLID.
+            const Mdl44IK::Point hip={bones[input.bones[0]][0][3],bones[input.bones[0]][1][3],bones[input.bones[0]][2][3]};
+            const Mdl44IK::Point knee={bones[input.bones[1]][0][3],bones[input.bones[1]][1][3],bones[input.bones[1]][2][3]};
+            const Mdl44IK::Point ankle={bones[input.bones[2]][0][3],bones[input.bones[2]][1][3],bones[input.bones[2]][2][3]};
+            Mdl44IK::Point recovery;
+            if (Mdl44IK::GroundRecoveryStart(probe,hip,knee,ankle,recovery))
+            {
+                const Vector back(recovery.x,recovery.y,recovery.z), ground(probe.ground.x,probe.ground.y,probe.ground.z);
+                const Vector mins(-probe.radius,-probe.radius,0), maxs(probe.radius,probe.radius,1);
+                UTIL_TraceHull(back,ground,mins,maxs,MASK_SOLID,&filter,&trace);
+                if (!trace.startsolid)
+                {
+                    const Vector retryStart=trace.endpos;
+                    const Vector down=retryStart-Vector(probe.up.x,probe.up.y,probe.up.z)*probe.height;
+                    UTIL_TraceHull(retryStart,down,mins,maxs,MASK_SOLID,&filter,&trace);
+                }
+            }
+        }
         partition->SuppressLists(suppressed, true);
         if (trace.startsolid || trace.fraction>=1.0f) { state.contacts[input.slot].Reset(); continue; }
         const bool world=trace.DidHitWorld();
