@@ -1042,12 +1042,16 @@ void CBaseAnimating::GetBoneTransform( int iBone, matrix3x4_t &pBoneToWorld )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		matrix3x4_t local; Studio44Layer layers[8];
-		const int layerCount = GetStudio44Layers( layers, 8 );
-		if ( g_pServerMdl44ModelInfo->BoneTransform( GetModel(), iBone, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, &local[0][0] ) )
-			ConcatTransforms( EntityToWorldTransform(), local, pBoneToWorld );
-		else
+		const int boneCount = GetNumBones();
+		if ( iBone < 0 || iBone >= boneCount || boneCount > MAXSTUDIOBONES )
+		{
 			MatrixCopy( EntityToWorldTransform(), pBoneToWorld );
+			return;
+		}
+		matrix3x4_t worldBones[MAXSTUDIOBONES];
+		for ( int i=0; i<boneCount; ++i ) MatrixCopy( EntityToWorldTransform(), worldBones[i] );
+		SetupBones( worldBones, BONE_USED_BY_ANYTHING );
+		MatrixCopy( worldBones[iBone], pBoneToWorld );
 		return;
 	}
 	studiohdr_t *pStudioHdr = legacy;
@@ -1267,10 +1271,14 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		matrix3x4_t local; Studio44Layer layers[8];
-		const int layerCount = GetStudio44Layers( layers, 8 );
-		if ( !g_pServerMdl44ModelInfo->AttachmentTransform( GetModel(), iAttachment - 1, gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter), layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, &local[0][0] ) ) return false;
-		ConcatTransforms( EntityToWorldTransform(), local, attachmentToWorld );
+		const int attachment = iAttachment - 1;
+		int bone = -1;
+		matrix3x4_t local, boneToWorld;
+		if ( !g_pServerMdl44ModelInfo->AttachmentBone( GetModel(), attachment, bone ) ||
+			bone < 0 || bone >= GetNumBones() ||
+			!g_pServerMdl44ModelInfo->AttachmentLocalTransform( GetModel(), attachment, &local[0][0] ) ) return false;
+		GetBoneTransform( bone, boneToWorld );
+		ConcatTransforms( boneToWorld, local, attachmentToWorld );
 		Studio44::AlignAttachmentToWorld( g_pServerMdl44ModelInfo->AttachmentFlags( GetModel(), iAttachment - 1 ), &attachmentToWorld[0][0] );
 		return true;
 	}
@@ -2031,10 +2039,13 @@ bool CBaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask,
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		Studio44Layer layers[8]; const int layerCount=GetStudio44Layers( layers, ARRAYSIZE(layers) );
-		return Studio44_TraceHitboxes( g_pServerMdl44ModelInfo, GetModel(), m_nHitboxSet, EntityToWorldTransform(),
-			gpGlobals->curtime, m_nSequence, m_flCycle, GetPoseParameterArray(), ARRAYSIZE(m_flPoseParameter),
-			layers, layerCount, GetEncodedControllerArray(), NUM_BONECTRLS, physprops, ray, fContentsMask, tr );
+		const int boneCount = GetNumBones();
+		if ( !ray.m_IsRay || boneCount <= 0 || boneCount > MAXSTUDIOBONES ) return false;
+		matrix3x4_t worldBones[MAXSTUDIOBONES];
+		for ( int i=0; i<boneCount; ++i ) MatrixCopy( EntityToWorldTransform(), worldBones[i] );
+		SetupBones( worldBones, BONE_USED_BY_HITBOX | BONE_USED_BY_ATTACHMENT );
+		return Studio44_TraceHitboxesWithBones( g_pServerMdl44ModelInfo, GetModel(), m_nHitboxSet,
+			worldBones, boneCount, physprops, ray, fContentsMask, tr );
 	}
 	studiohdr_t *pStudioHdr = legacy;
 	if (!pStudioHdr)

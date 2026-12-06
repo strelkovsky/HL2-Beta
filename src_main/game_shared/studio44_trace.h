@@ -7,8 +7,8 @@
 // The legacy studio tracer owns the ray/OBB intersection implementation.
 extern int Studio_ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *box, matrix3x4_t &matrix, trace_t &trace );
 
-// Client models can pass the actual world-space pose used for rendering,
-// including IK, follow-bone adjustments and ragdoll physics.
+// Trace against the entity's resolved world-space pose, including IK,
+// follow-bone adjustments and ragdoll physics where applicable.
 static bool Studio44_TraceHitboxesWithBones( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
     matrix3x4_t *worldBones, unsigned int boneCount, IPhysicsSurfaceProps *surfaceProps,
     const Ray_t &ray, unsigned int fContentsMask, trace_t &tr )
@@ -50,20 +50,4 @@ static bool Studio44_TraceHitboxesWithBones( IMdl44ModelInfo *info, const model_
 	return true;
 }
 
-// Server callers without a cached world pose keep sampling their local pose.
-static bool Studio44_TraceHitboxes( IMdl44ModelInfo *info, const model_t *model, int hitboxSet,
-    const matrix3x4_t &entityToWorld, float time, int sequence, float cycle, const float *pose, unsigned int poseCount,
-    const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, IPhysicsSurfaceProps *surfaceProps,
-    const Ray_t &ray, unsigned int fContentsMask, trace_t &tr )
-{
-    if ( !info || !model || !ray.m_IsRay ) return false;
-    matrix3x4_t localBones[MAXSTUDIOBONES], worldBones[MAXSTUDIOBONES];
-    unsigned int boneCount=0;
-    if ( !info->BoneTransforms( model, time, sequence, cycle,
-        pose, poseCount, layers, layerCount, controllers, controllerCount,
-        &localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount>MAXSTUDIOBONES ) return false;
-    for ( unsigned int i=0; i<boneCount; ++i )
-        ConcatTransforms( entityToWorld, localBones[i], worldBones[i] );
-    return Studio44_TraceHitboxesWithBones( info,model,hitboxSet,worldBones,boneCount,surfaceProps,ray,fContentsMask,tr );
-}
 #endif
