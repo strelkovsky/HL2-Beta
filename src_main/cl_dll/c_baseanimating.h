@@ -93,6 +93,7 @@ public:
 	// Get bone controller values.
 	virtual void	GetBoneControllers(float controllers[MAXSTUDIOBONECTRLS]);
 	virtual float	SetBoneController ( int iController, float flValue );
+	float EncodeBoneController( int iController, float flValue, float &encoded );
 
 	// base model functionality
 	float		  ClampCycle( float cycle, bool isLooping );

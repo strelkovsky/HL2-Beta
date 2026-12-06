@@ -3336,24 +3336,26 @@ const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 
 //=========================================================
 //=========================================================
-float C_BaseAnimating::SetBoneController ( int iController, float flValue )
+float C_BaseAnimating::EncodeBoneController( int iController, float flValue, float &encoded )
 {
 	if ( iController < 0 || iController >= NUM_BONECTRLS ) return flValue;
 	studiohdr_t *pmodel = NULL;
 	const bool mdl44 = ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, pmodel );
 	if ( mdl44 )
 	{
-		Studio44::bonecontroller_t controller; float encoded=0, value=flValue;
+		Studio44::bonecontroller_t controller; float result=0, value=flValue;
 		if ( Studio44Controller::Find( g_pClientMdl44ModelInfo, GetModel(), iController, controller ) == Studio44Controller::Found )
-			Studio44Controller::Encode( controller, flValue, encoded, value );
-		m_flEncodedController[iController] = encoded;
+			Studio44Controller::Encode( controller, flValue, result, value );
+		encoded = result;
 		return value;
 	}
-	if ( !pmodel ) return flValue;
-	float controller = m_flEncodedController[iController];
-	float retVal = Studio_SetController( pmodel, iController, flValue, controller );
-	m_flEncodedController[iController] = controller;
-	return retVal;
+	return pmodel ? Studio_SetController( pmodel, iController, flValue, encoded ) : flValue;
+}
+
+float C_BaseAnimating::SetBoneController ( int iController, float flValue )
+{
+	if ( iController < 0 || iController >= NUM_BONECTRLS ) return flValue;
+	return EncodeBoneController( iController, flValue, m_flEncodedController[iController] );
 }
 
 //-----------------------------------------------------------------------------

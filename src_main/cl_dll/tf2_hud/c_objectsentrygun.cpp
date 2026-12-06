@@ -199,22 +199,20 @@ void C_ObjectSentrygun::FinishedBuilding( void )
 //-----------------------------------------------------------------------------
 void C_ObjectSentrygun::GetBoneControllers(float controllers[MAXSTUDIOBONECTRLS])
 {
-	studiohdr_t *pModel = modelinfo->GetStudiomodel( GetModel() );
-
 	// When yaw preview is on,
 	if (!IsPreviewingYaw())
 	{
-		Studio_SetController(pModel, 0, m_fBoneXRotator, controllers[0]);
+		EncodeBoneController( 0, m_fBoneXRotator, controllers[0] );
 	}
 	else
 	{
 		// Bone rotation == 0 here to make it exactly match the preview
-		Studio_SetController(pModel, 0, 0, controllers[0]);
+		EncodeBoneController( 0, 0, controllers[0] );
 	}
 
-	Studio_SetController(pModel, 1, m_fBoneYRotator, controllers[1]);
-	Studio_SetController(pModel, 2, m_fBoneYRotator, controllers[2]);
-	Studio_SetController(pModel, 3, m_fBoneYRotator, controllers[3]);
+	EncodeBoneController( 1, m_fBoneYRotator, controllers[1] );
+	EncodeBoneController( 2, m_fBoneYRotator, controllers[2] );
+	EncodeBoneController( 3, m_fBoneYRotator, controllers[3] );
 }
 
 //-----------------------------------------------------------------------------

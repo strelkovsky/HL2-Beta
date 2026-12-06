@@ -621,13 +621,12 @@ void C_ObjectBaseMannedGun::GetBoneControllers(float controllers[MAXSTUDIOBONECT
 {
 	// turret angle values:
 	// 0 = front, 90 = left, 180 = back, 270 = right
-	studiohdr_t *pModel = modelinfo->GetStudiomodel( GetModel() );
-	Studio_SetController(pModel, 0, m_flGunYaw,   controllers[0]);
-	Studio_SetController(pModel, 1, m_flGunPitch, controllers[1]);
+	EncodeBoneController( 0, m_flGunYaw, controllers[0] );
+	EncodeBoneController( 1, m_flGunPitch, controllers[1] );
 
 	if ( m_nMoveStyle == MOVEMENT_STYLE_BARREL_PIVOT )
 	{
-		Studio_SetController(pModel, 2, m_flBarrelPitch, controllers[2]);
+		EncodeBoneController( 2, m_flBarrelPitch, controllers[2] );
 	}
 }
 
