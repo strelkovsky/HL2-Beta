@@ -10,6 +10,7 @@
 #include "studio_mesh_materials.h"
 #include "studio_mesh_material_state.h"
 #include "studio_mesh_pass.h"
+#include "studio_material_pass.h"
 #include "studio_mesh_model_load.h"
 #include "studio_mesh_lod.h"
 #include "studio_mesh_lod_choice.h"
@@ -432,7 +433,8 @@ public:
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
             present=true;
             IMaterial *effective=m_resolver(m_renderer,material,false);
-            if ( StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),effective->IsTranslucent()) )
+            const bool translucent=StudioMaterialPass::IsTranslucent(effective,[&](IMaterial *m) { m_materials->Bind(m,proxyData); });
+            if ( StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),translucent) )
             {
                 attempted=true;
                 effective=m_resolver(m_renderer,material,true);
@@ -499,7 +501,8 @@ public:
             if ( !Select(i,body,skin,lod,entry,material) ) continue;
             present=true;
             IMaterial *effective=m_resolver(m_renderer,material,false);
-            if (!StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),effective->IsTranslucent())) continue;
+            const bool translucent=StudioMaterialPass::IsTranslucent(effective,[&](IMaterial *m) { m_materials->Bind(m,proxyData); });
+            if (!StudioMeshPass::Matches(StudioMeshPass::Stage(pass,stage),translucent)) continue;
             attempted=true;
             material=m_resolver(m_renderer,material,true);
             const IStudioMeshFlexSource *flex=NULL; StudioMeshFace face={};

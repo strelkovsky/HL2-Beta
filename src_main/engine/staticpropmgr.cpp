@@ -418,6 +418,29 @@ CON_COMMAND( studio_static_prop_header_test, "Verify static prop bounds and ligh
 		Msg( "studio_static_prop_header_test: %s OK (header bounds, lighting origin, explicit origin, no mesh)\n", Cmd_Argv(1) );
 	else Warning( "studio_static_prop_header_test: failed (bounds %d, lighting %d, override %d)\n", bounds, lighting, lightingOverride );
 }
+
+CON_COMMAND( studio_static_prop_proxy_test, "Check a test model whose material proxy makes it translucent." )
+{
+	if ( Cmd_Argc() != 2 ) { Msg( "Usage: studio_static_prop_proxy_test path/model.mdl\n" ); return; }
+	model_t *model=modelloader->GetModelForName( Cmd_Argv(1), IModelLoader::FMODELLOADER_CLIENT );
+	Mdl44MapCache *cache=model ? Mdl44MapCacheCreate(model) : NULL;
+	bool loaded=cache && Mdl44MapCacheCreateGpu(cache);
+	bool hasProxy=false, translucent=false, group=false;
+	if (loaded)
+	{
+		StaticPropLump_t lump={};
+		CStaticProp prop;
+		prop.Init(0,lump,model,cache);
+		hasProxy=modelinfo->ModelHasMaterialProxy(model);
+		translucent=Mdl44MapCacheHasTranslucent(cache,0,static_cast<IClientRenderable *>(&prop));
+		group=prop.Mdl44RenderGroup()==RENDER_GROUP_TRANSLUCENT_ENTITY;
+	}
+	Mdl44MapCacheDestroy(cache);
+	if (loaded && hasProxy && translucent && group)
+		Msg("studio_static_prop_proxy_test: %s OK (proxy, translucent, render group)\n",Cmd_Argv(1));
+	else Warning("studio_static_prop_proxy_test: %s failed (loaded %d, proxy %d, translucent %d, group %d)\n",
+		Cmd_Argv(1),loaded,hasProxy,translucent,group);
+}
 #endif
 
 
@@ -498,7 +521,7 @@ const QAngle& CStaticProp::GetRenderAngles( void )
 
 bool CStaticProp::IsTransparent( void )
 {
-	if ( CanDrawMdl44() ) return m_Alpha < 255 || Mdl44MapCacheHasTranslucent( m_pModel44, m_Skin );
+	if ( CanDrawMdl44() ) return m_Alpha < 255 || Mdl44MapCacheHasTranslucent( m_pModel44, m_Skin, static_cast<IClientRenderable *>(this) );
 	return (m_Alpha < 255) || modelinfo->IsTranslucent(m_pModel);
 }
 
@@ -506,8 +529,9 @@ RenderGroup_t CStaticProp::Mdl44RenderGroup() const
 {
 	if ( m_Alpha == 0 ) return RENDER_GROUP_OPAQUE_ENTITY;
 	if ( m_Alpha < 255 ) return RENDER_GROUP_TRANSLUCENT_ENTITY;
-	if ( Mdl44MapCacheHasTranslucent( m_pModel44, m_Skin ) )
-		return Mdl44MapCacheHasOpaque( m_pModel44, m_Skin ) ? RENDER_GROUP_TWOPASS : RENDER_GROUP_TRANSLUCENT_ENTITY;
+	void *proxyData = static_cast<IClientRenderable *>(const_cast<CStaticProp *>(this));
+	if ( Mdl44MapCacheHasTranslucent( m_pModel44, m_Skin, proxyData ) )
+		return Mdl44MapCacheHasOpaque( m_pModel44, m_Skin, proxyData ) ? RENDER_GROUP_TWOPASS : RENDER_GROUP_TRANSLUCENT_ENTITY;
 	return RENDER_GROUP_OPAQUE_ENTITY;
 }
 
@@ -1481,6 +1505,17 @@ void CStaticPropMgr::ComputePropOpacity( const Vector &viewOrigin )
 		}
 #endif
 	}
+#ifndef SWDS
+	// Like SE2007, evaluate material proxies for each prop: the same material
+	// can have a different alpha for two instances of the same model.
+	for ( i = m_StaticProps.Count(); --i >= 0; )
+	{
+		CStaticProp &prop=m_StaticProps[i];
+		if ( prop.GetRenderHandle()!=INVALID_CLIENT_RENDER_HANDLE && prop.CanDrawMdl44() &&
+			 modelinfoclient->ModelHasMaterialProxy(prop.GetModel()) )
+			clientleafsystem->ChangeRenderableRenderGroup(prop.GetRenderHandle(),prop.Mdl44RenderGroup());
+	}
+#endif
 }
 
 

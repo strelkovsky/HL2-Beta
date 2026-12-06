@@ -1,7 +1,22 @@
 #include "../studio_mesh_pass.h"
+#include "../../public/studio_material_pass.h"
 #include <cassert>
+struct TestMaterial
+{
+    bool proxy, translucent;
+    bool HasProxy() const { return proxy; }
+    bool IsTranslucent() const { return translucent; }
+};
 int main()
 {
+    TestMaterial material={true,false}; int binds=0;
+    assert(StudioMaterialPass::IsTranslucent(&material,[&](TestMaterial *m) { ++binds; m->translucent=true; }));
+    assert(binds==1);
+    assert(!StudioMaterialPass::IsTranslucent(&material,[&](TestMaterial *m) { ++binds; m->translucent=false; }));
+    assert(binds==2);
+    material.proxy=false;
+    assert(!StudioMaterialPass::IsTranslucent(&material,[&](TestMaterial *) { ++binds; }));
+    assert(binds==2);
     assert(StudioMeshPass::Matches(STUDIO_MESH_ALL,false));
     assert(StudioMeshPass::Matches(STUDIO_MESH_ALL,true));
     assert(StudioMeshPass::Matches(STUDIO_MESH_OPAQUE,false));

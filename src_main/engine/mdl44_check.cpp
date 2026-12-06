@@ -9,6 +9,8 @@
 #include "studio_mesh_source.h"
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
+#include "studio_mesh_selection.h"
+#include "studio_material_pass.h"
 #include "studio_model_render_info.h"
 #include "studio_flex_delay.h"
 #include "imdl44modelinfo.h"
@@ -691,8 +693,25 @@ public:
     }
     bool HasSkin( unsigned int skin, int body = 0 ) const
     { return m_handles && m_handles->HasSkin( skin, body ); }
-    bool HasOpaque( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, false ); }
-    bool HasTranslucent( unsigned int skin ) const { return m_handles && m_handles->HasPass( skin, true ); }
+    bool HasPass( unsigned int skin, bool translucent, void *proxyData ) const
+    {
+        if (!m_handles) return false;
+        if (!proxyData || !materialSystemInterface) return m_handles->HasPass(skin,translucent);
+        const unsigned int lodCount=m_handles->LodCount(); float lastSwitch=0;
+        const bool shadowLod=lodCount && m_handles->LodSwitchPoint(lodCount-1,lastSwitch) && lastSwitch<0;
+        for (unsigned int i=0;i<m_handles->Count();++i)
+        {
+            StudioMeshGroupInfo entry;
+            if (!m_handles->Get(i,entry) || entry.model!=0 || (shadowLod && entry.lod==lodCount-1)) continue;
+            IMaterial *material=StudioMeshSelection::Skin(entry.materials,entry.materialCount,skin);
+            if (material && StudioMaterialPass::IsTranslucent(material,[&](IMaterial *m) {
+                materialSystemInterface->Bind(m,proxyData);
+            })==translucent) return true;
+        }
+        return false;
+    }
+    bool HasOpaque( unsigned int skin, void *proxyData = NULL ) const { return HasPass(skin,false,proxyData); }
+    bool HasTranslucent( unsigned int skin, void *proxyData = NULL ) const { return HasPass(skin,true,proxyData); }
     float LodPixels(const float *transform, int forced) const
     {
         if (transform && forced==-1 && g_EngineRenderer)
@@ -1654,11 +1673,19 @@ bool Mdl44MapCacheCanDraw( const Mdl44MapCache *cache, unsigned int skin )
         modelloader->GetCachedStudioGeometry(cache->identity,current)==cache->model;
 }
 
-bool Mdl44MapCacheHasOpaque( const Mdl44MapCache *cache, unsigned int skin )
-{ return Mdl44MapCacheCanDraw(cache,skin) && cache->gpu->HasOpaque( skin ); }
+bool Mdl44MapCacheHasOpaque( const Mdl44MapCache *cache, unsigned int skin, void *proxyData )
+{
+    if (!Mdl44MapCacheCanDraw(cache,skin)) return false;
+    const Studio44::studiohdr_t *header=cache->model ? cache->model->Header() : NULL;
+    return (header && (header->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)) || cache->gpu->HasOpaque(skin,proxyData);
+}
 
-bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin )
-{ return Mdl44MapCacheCanDraw(cache,skin) && cache->gpu->HasTranslucent( skin ); }
+bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin, void *proxyData )
+{
+    if (!Mdl44MapCacheCanDraw(cache,skin)) return false;
+    const Studio44::studiohdr_t *header=cache->model ? cache->model->Header() : NULL;
+    return !(header && (header->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)) && cache->gpu->HasTranslucent(skin,proxyData);
+}
 
 CON_COMMAND( mdl44_shared_gpu_test, "Verify shared static GPU data for a loaded MDL 44 model." )
 {
