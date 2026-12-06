@@ -52,6 +52,8 @@ ConVar r_mdl44_ik_recovery_debug( "r_mdl44_ik_recovery_debug", "0", 0, "Log soli
 #ifdef _DEBUG
 static ConVar cl_mdl44_hitbox_pose_autotest( "cl_mdl44_hitbox_pose_autotest", "0", 0, "Run the world-pose hitbox test when a citizen loads." );
 static ConVar cl_studio_follow_bones_autotest( "cl_studio_follow_bones_autotest", "0", 0, "Test merged model bones when a citizen loads." );
+static const C_BaseAnimating *s_FollowCacheTestOwner=NULL;
+static unsigned int s_FollowCacheTestBuilds=0;
 #endif
 static ConVar r_mdl44_transition_debug( "r_mdl44_transition_debug", "0", 0, "Log native model sequence transitions." );
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
@@ -127,6 +129,15 @@ END_RECV_TABLE()
 // was last time they setup their bones to determine if they need to re-setup their bones.
 static unsigned long	g_iModelBoneCounter = 0;
 
+// Like SE2007's CBoneMergeCache, store indices instead of borrowed headers.
+struct StudioFollowBoneCache
+{
+    const model_t *ownerModel, *followModel;
+    int ownerChecksum, followChecksum, count, followCount, matched;
+    bool nativeFollow;
+    int mapping[MAXSTUDIOBONES], parents[MAXSTUDIOBONES];
+};
+
 //-----------------------------------------------------------------------------
 // Purpose: convert axis rotations to a quaternion
 //-----------------------------------------------------------------------------
@@ -167,6 +178,7 @@ C_BaseAnimating::C_BaseAnimating()
 
 	m_pIk = NULL;
 	m_pMdl44IKState = NULL;
+	m_pStudioFollowBoneCache = NULL;
 
 	// Assume false.  Derived classes might fill in a receive table entry
 	// and in that case this would show up as true
@@ -186,6 +198,7 @@ C_BaseAnimating::~C_BaseAnimating()
 	Assert(!m_pRagdoll);
 	delete m_pIk;
 	delete m_pMdl44IKState;
+	delete m_pStudioFollowBoneCache;
 }
 
 
@@ -249,6 +262,7 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 bool C_BaseAnimating::OnNewModel()
 {
 	m_StudioSequenceTransition.Reset();
+	delete m_pStudioFollowBoneCache; m_pStudioFollowBoneCache=NULL;
 	delete m_pMdl44IKState; m_pMdl44IKState=NULL;
 	if ( !GetModel() )
 		return false;
@@ -1095,34 +1109,53 @@ void C_BaseAnimating::MergeStudio44FollowBones( matrix3x4_t *bones, int count, f
     for ( int depth=0; ancestor; ++depth, ancestor=ancestor->GetMoveParent() )
         if ( ancestor==this || depth>=MAXSTUDIOBONES ) return;
 
-    const model_t *followModel=follow->GetModel();
-    Studio44::studiohdr_t followHeader;
+    const model_t *ownerModel=GetModel(), *followModel=follow->GetModel();
+    Studio44::studiohdr_t ownerHeader, followHeader;
+    if ( !ownerModel || !g_pClientMdl44ModelInfo->GetStudioHeader(ownerModel,ownerHeader) ||
+         ownerHeader.numbones!=count ) return;
     const bool nativeFollow=g_pClientMdl44ModelInfo->GetStudioHeader( followModel, followHeader );
     studiohdr_t *legacyFollow=nativeFollow ? NULL : follow->GetModelPtr();
     const int followCount=nativeFollow ? followHeader.numbones : ( legacyFollow ? legacyFollow->numbones : 0 );
+    const int followChecksum=nativeFollow ? followHeader.checksum : ( legacyFollow ? legacyFollow->checksum : 0 );
     if ( followCount<=0 || followCount>MAXSTUDIOBONES ) return;
-    const char *followNames[MAXSTUDIOBONES];
-    for ( int i=0; i<followCount; ++i )
+    StudioFollowBoneCache *cache=m_pStudioFollowBoneCache;
+    if ( !cache || cache->ownerModel!=ownerModel || cache->followModel!=followModel ||
+         cache->ownerChecksum!=ownerHeader.checksum || cache->followChecksum!=followChecksum ||
+         cache->count!=count || cache->followCount!=followCount || cache->nativeFollow!=nativeFollow )
     {
-        if ( nativeFollow )
+        // Publish only a fully built mapping; failed lookups may be retried.
+        StudioFollowBoneCache next={};
+        next.ownerModel=ownerModel; next.followModel=followModel;
+        next.ownerChecksum=ownerHeader.checksum; next.followChecksum=followChecksum;
+        next.count=count; next.followCount=followCount; next.nativeFollow=nativeFollow;
+        const char *followNames[MAXSTUDIOBONES];
+        for ( int i=0; i<followCount; ++i )
         {
-            if ( !g_pClientMdl44ModelInfo->BoneName( followModel, i, followNames[i] ) ) return;
+            if ( nativeFollow )
+            {
+                if ( !g_pClientMdl44ModelInfo->BoneName( followModel, i, followNames[i] ) ) return;
+            }
+            else followNames[i]=legacyFollow->pBone(i)->pszName();
+            if ( !followNames[i] ) return;
         }
-        else followNames[i]=legacyFollow->pBone(i)->pszName();
-        if ( !followNames[i] ) return;
+        for ( int i=0; i<count; ++i )
+        {
+            const char *name=NULL;
+            if ( !g_pClientMdl44ModelInfo->BoneName( ownerModel, i, name ) || !name ||
+                 !g_pClientMdl44ModelInfo->BoneParent( ownerModel, i, next.parents[i] ) ||
+                 next.parents[i] < -1 || next.parents[i] >= count ) return;
+            next.mapping[i]=-1;
+            for ( int j=0; j<followCount; ++j )
+                if ( !Q_stricmp( name, followNames[j] ) ) { next.mapping[i]=j; ++next.matched; break; }
+        }
+        if ( !cache ) cache=m_pStudioFollowBoneCache=new StudioFollowBoneCache;
+        *cache=next;
+#ifdef _DEBUG
+        if ( this==s_FollowCacheTestOwner ) ++s_FollowCacheTestBuilds;
+#endif
     }
-    int mapping[MAXSTUDIOBONES], parents[MAXSTUDIOBONES], matched=0;
-    for ( int i=0; i<count; ++i )
-    {
-        const char *name=NULL;
-        if ( !g_pClientMdl44ModelInfo->BoneName( GetModel(), i, name ) || !name ||
-             !g_pClientMdl44ModelInfo->BoneParent( GetModel(), i, parents[i] ) ||
-             parents[i] < -1 || parents[i] >= count ) return;
-        mapping[i]=-1;
-        for ( int j=0; j<followCount; ++j )
-            if ( !Q_stricmp( name, followNames[j] ) ) { mapping[i]=j; ++matched; break; }
-    }
-    if ( !matched ) return;
+    if ( !cache->matched ) return;
+    const int *mapping=cache->mapping, *parents=cache->parents;
     matrix3x4_t followed[MAXSTUDIOBONES];
     if ( !follow->SetupBones( followed, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, currentTime ) ) return;
 
@@ -2685,7 +2718,8 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
     C_BaseAnimating::PushAllowBoneAccess(true,true);
     C_BaseAnimating *child=new C_BaseAnimating;
     const bool created=child->InitializeAsClientEntity(modelinfo->GetModelName(model),RENDER_GROUP_OPAQUE_ENTITY);
-    bool ok=created, different=false, attachments=false;
+    bool ok=created, different=false, attachments=false, cacheReuse=false, cacheRebuild=false;
+    s_FollowCacheTestOwner=child; s_FollowCacheTestBuilds=0;
     matrix3x4_t parentBones[MAXSTUDIOBONES], before[MAXSTUDIOBONES], after[MAXSTUDIOBONES];
     if (ok)
     {
@@ -2710,8 +2744,27 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
             for (int row=0;attachments && row<3;++row) for(int col=0;col<4;++col)
                 if (fabs(a[row][col]-b[row][col])>0.1f) attachments=false;
         }
+        const unsigned int built=s_FollowCacheTestBuilds;
+        cacheReuse=ok && built==1 && child->SetupBones(after,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime) &&
+            s_FollowCacheTestBuilds==built;
+        C_BaseAnimating *alternate=new C_BaseAnimating;
+        if ( modelinfo->GetModelIndex("models/weapons/w_pistol.mdl")>=0 &&
+             alternate->InitializeAsClientEntity("models/weapons/w_pistol.mdl",RENDER_GROUP_OPAQUE_ENTITY) )
+        {
+            child->StopFollowingEntity(); child->FollowEntity(alternate);
+            const bool switched=child->SetupBones(after,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime) &&
+                s_FollowCacheTestBuilds==built+1;
+            child->StopFollowingEntity(); child->FollowEntity(parent);
+            cacheRebuild=switched && child->SetupBones(after,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime) &&
+                s_FollowCacheTestBuilds==built+2;
+            for (int i=0;cacheRebuild && i<header.numbones;++i)
+                for (int row=0;row<3;++row) for (int col=0;col<4;++col)
+                    if (fabs(after[i][row][col]-parentBones[i][row][col])>0.1f) cacheRebuild=false;
+        }
+        alternate->Release();
         child->StopFollowingEntity();
     }
+    s_FollowCacheTestOwner=NULL;
     child->Release();
 
     // A pistol has a matching hand bone and an unmatched weapon child bone.
@@ -2761,9 +2814,9 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
         weapon->Release();
     }
     C_BaseAnimating::PopBoneAccess();
-    if (ok && different && attachments && partial)
-        Msg("studio_follow_bones_test: %s OK (%d merged bones, attachment, partial weapon hierarchy)\n",modelinfo->GetModelName(model),header.numbones);
-    else Warning("studio_follow_bones_test: failed (created %d, pose %d, distinct %d, attachment %d, partial %d)\n",created,ok,different,attachments,partial);
+    if (ok && different && attachments && partial && cacheReuse && cacheRebuild)
+        Msg("studio_follow_bones_test: %s OK (%d merged bones, attachment, partial weapon hierarchy, cache reuse and model switch)\n",modelinfo->GetModelName(model),header.numbones);
+    else Warning("studio_follow_bones_test: failed (created %d, pose %d, distinct %d, attachment %d, partial %d, reuse %d, switch %d)\n",created,ok,different,attachments,partial,cacheReuse,cacheRebuild);
 }
 
 CON_COMMAND( mdl44_client_hitbox_pose_test, "Test world-space hitbox tracing on a live citizen." )

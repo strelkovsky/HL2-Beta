@@ -38,6 +38,7 @@ class C_BaseClientShader
 class IRagdoll;
 class CIKContext;
 struct Mdl44IKClientState;
+struct StudioFollowBoneCache;
 class CIKState;
 class ConVar;
 class C_RopeKeyframe;
@@ -370,6 +371,7 @@ protected:
 
 
 private:	
+	StudioFollowBoneCache *m_pStudioFollowBoneCache;
 	
 	// Calculated attachment points
 	CUtlVector<CAttachmentData>		m_Attachments;
