@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Create a separate retail trainstation map with a solid-start IK obstacle.
+
+Copy the output into an isolated game's hl2/maps/d1_trainstation_01.bsp.
+Start that game with -skip_gman_intro +r_mdl44_ik_recovery_debug 1.
+Set +r_mdl44_ik_recovery 0 to observe the old behavior. Never use the
+output as the primary game map; it is deliberately not the retail map.
+"""
+
+import argparse
+import hashlib
+from pathlib import Path
+import struct
+
+RETAIL_SHA256 = "60b94d64311a51b23a7e19e21ae7cbbb4c7a6dbee0504b7e7a6116497a28b051"
+OBSTACLE = b"""
+{
+"classname" "func_brush"
+"targetname" "codex_ik_obstacle"
+"origin" "-5311 -1893 36"
+"angles" "0 0 0"
+"parentname" "intro_train_2"
+"model" "*144"
+"Solidity" "0"
+"StartDisabled" "0"
+"rendermode" "0"
+}
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("retail_map", type=Path, help="Unmodified retail d1_trainstation_01.bsp")
+    parser.add_argument("output", type=Path, help="New output file in a test directory")
+    args = parser.parse_args()
+    if args.retail_map.resolve() == args.output.resolve():
+        parser.error("output must be separate from the source")
+    source = args.retail_map.read_bytes()
+    if hashlib.sha256(source).hexdigest() != RETAIL_SHA256:
+        parser.error("unexpected map hash; brush model and coordinates are specific to this retail map")
+    if source[:4] != b"VBSP" or struct.unpack_from("<I", source, 4)[0] != 19:
+        parser.error("expected BSP version 19")
+    offset, length = struct.unpack_from("<II", source, 8)
+    if offset + length > len(source) or not source[offset:offset + length].endswith(b"\0"):
+        parser.error("invalid entity lump")
+    entities = source[offset:offset + length].rstrip(b"\0") + OBSTACLE + b"\0"
+    result = bytearray(source)
+    while len(result) % 4:
+        result.append(0)
+    new_offset = len(result)
+    result.extend(entities)
+    struct.pack_into("<II", result, 8, new_offset, len(entities))
+    # Refuse to overwrite any existing map, including the primary game copy.
+    with args.output.open("xb") as output:
+        output.write(result)
+    print(f"Created test-only map: {args.output}")
+
+
+if __name__ == "__main__":
+    main()

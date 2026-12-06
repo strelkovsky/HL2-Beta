@@ -5,6 +5,8 @@
 #include "imdl44modelinfo.h"
 #include "../engine/mdl44_ik_ground.h"
 #include "../engine/mdl44_ik_contact.h"
+extern ConVar r_mdl44_ik_recovery;
+extern ConVar r_mdl44_ik_recovery_debug;
 
 struct Mdl44IKContactDecay
 {
@@ -67,29 +69,65 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         if (!Mdl44IK::BuildGroundProbe(root,foot,target,probe,&groundOrigin)) { state.contacts[input.slot].Reset(); continue; }
         const Vector start(probe.start.x,probe.start.y,probe.start.z),end(probe.end.x,probe.end.y,probe.end.z);
         CMdl44IKTraceFilter filter(entity,entity->GetCollisionGroup()); trace_t trace;
+        if (r_mdl44_ik_recovery_debug.GetInt()>1)
+        {
+            static float nextProbeReport=0;
+            if (gpGlobals->curtime>=nextProbeReport)
+            {
+                Msg("MDL 44 IK probe: entity %d slot %d start %.1f %.1f %.1f end %.1f %.1f %.1f radius %.1f\n",
+                    entity->entindex(),input.slot,start.x,start.y,start.z,end.x,end.y,end.z,probe.radius);
+                nextProbeReport=gpGlobals->curtime+1.0f;
+            }
+        }
         // SetupBones can run while client spatial lists are suppressed during view setup.
         SpatialPartitionListMask_t suppressed = partition->GetSuppressedLists();
         partition->SuppressLists(PARTITION_ALL_CLIENT_EDICTS, false);
         UTIL_TraceHull(start,end,Vector(-probe.radius,-probe.radius,0),Vector(probe.radius,probe.radius,probe.radius*2),
                        entity->PhysicsSolidMaskForEntity(),&filter,&trace);
+        bool recoveredTrace=false;
         if (trace.startsolid)
         {
+            const Vector initialStart=start;
+            C_BaseEntity *initialHit=r_mdl44_ik_recovery_debug.GetInt()>1 ? trace.m_pEnt : NULL;
             // Match SE2007: back out towards the chain's closest reachable
             // point, then trace down with a thin hull and MASK_SOLID.
             const Mdl44IK::Point hip={bones[input.bones[0]][0][3],bones[input.bones[0]][1][3],bones[input.bones[0]][2][3]};
             const Mdl44IK::Point knee={bones[input.bones[1]][0][3],bones[input.bones[1]][1][3],bones[input.bones[1]][2][3]};
             const Mdl44IK::Point ankle={bones[input.bones[2]][0][3],bones[input.bones[2]][1][3],bones[input.bones[2]][2][3]};
-            Mdl44IK::Point recovery;
-            if (Mdl44IK::GroundRecoveryStart(probe,hip,knee,ankle,recovery))
+            Mdl44IK::Point recovery={};
+            int retryStage=0; bool retryBackSolid=true; float retryBackFraction=-1;
+            if (r_mdl44_ik_recovery.GetBool() && Mdl44IK::GroundRecoveryStart(probe,hip,knee,ankle,recovery))
             {
                 const Vector back(recovery.x,recovery.y,recovery.z), ground(probe.ground.x,probe.ground.y,probe.ground.z);
                 const Vector mins(-probe.radius,-probe.radius,0), maxs(probe.radius,probe.radius,1);
                 UTIL_TraceHull(back,ground,mins,maxs,MASK_SOLID,&filter,&trace);
+                retryStage=1; retryBackSolid=trace.startsolid; retryBackFraction=trace.fraction;
                 if (!trace.startsolid)
                 {
                     const Vector retryStart=trace.endpos;
                     const Vector down=retryStart-Vector(probe.up.x,probe.up.y,probe.up.z)*probe.height;
                     UTIL_TraceHull(retryStart,down,mins,maxs,MASK_SOLID,&filter,&trace);
+                    retryStage=2;
+                }
+            }
+            recoveredTrace=!trace.startsolid && trace.fraction<1.0f;
+            if (r_mdl44_ik_recovery_debug.GetBool())
+            {
+                static float nextReport=0;
+                if (gpGlobals->curtime>=nextReport)
+                {
+                    Msg("MDL 44 IK solid-start: entity %d slot %d start %.1f %.1f %.1f retry %s stage %d back %.1f %.1f %.1f solid %d fraction %.3f final solid %d fraction %.3f\n",
+                        entity->entindex(),input.slot,initialStart.x,initialStart.y,initialStart.z,
+                        !trace.startsolid && trace.fraction<1.0f ? "hit" : "miss",retryStage,recovery.x,recovery.y,recovery.z,
+                        retryBackSolid,retryBackFraction,trace.startsolid,trace.fraction);
+                    if (r_mdl44_ik_recovery_debug.GetInt()>1)
+                    {
+                        const Vector hitOrigin=initialHit ? initialHit->GetAbsOrigin() : vec3_origin;
+                        const QAngle hitAngles=initialHit ? initialHit->GetAbsAngles() : vec3_angle;
+                        Msg("MDL 44 IK obstacle: %s origin %.1f %.1f %.1f angles %.1f %.1f %.1f\n",
+                            initialHit ? initialHit->GetClassname() : "world",hitOrigin.x,hitOrigin.y,hitOrigin.z,hitAngles.x,hitAngles.y,hitAngles.z);
+                    }
+                    nextReport=gpGlobals->curtime+0.5f;
                 }
             }
         }
@@ -211,6 +249,16 @@ inline bool Mdl44ApplyGroundIK(C_BaseAnimating *entity,IMdl44ModelInfo *info,Mdl
         }
         for(int b=0;b<boneCount;++b) std::memcpy(&bones[b][0][0],solved[b].m,sizeof(solved[b].m));
         changed=true;
+        if (recoveredTrace && r_mdl44_ik_recovery_debug.GetBool())
+        {
+            static float nextSolvedReport=0;
+            if (gpGlobals->curtime>=nextSolvedReport)
+            {
+                Msg("MDL 44 IK recovered: entity %d slot %d solved foot %.1f %.1f %.1f\n",
+                    entity->entindex(),input.slot,solvedPos.x,solvedPos.y,solvedPos.z);
+                nextSolvedReport=gpGlobals->curtime+0.5f;
+            }
+        }
     }
     return changed;
 }

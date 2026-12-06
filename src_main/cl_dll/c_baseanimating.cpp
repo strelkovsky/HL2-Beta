@@ -47,6 +47,8 @@ extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 
 
 static ConVar r_mdl44_gman_preview( "r_mdl44_gman_preview", "0", 0, "Legacy compatibility option; G-Man uses the standard MDL 44 renderer." );
+ConVar r_mdl44_ik_recovery( "r_mdl44_ik_recovery", "1", 0, "Retry ground IK traces that start inside a solid." );
+ConVar r_mdl44_ik_recovery_debug( "r_mdl44_ik_recovery_debug", "0", 0, "Log solid-start IK recovery; 2 also logs probes and obstacle positions." );
 static ConVar r_mdl44_transition_debug( "r_mdl44_transition_debug", "0", 0, "Log native model sequence transitions." );
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
 static ConVar r_mdl44_rigid_entities( "r_mdl44_rigid_entities", "1", 0, "Compatibility option; MDL 44 entity rendering is always enabled." );
