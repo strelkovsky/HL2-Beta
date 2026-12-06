@@ -436,6 +436,30 @@ void Shader_DrawSurfaceDynamic( int surfID )
 		{
 			// Can't have heterogeneous primitive lists
 			Assert( primType == pPrim->type );
+			if ( !pPrim->vertCount )
+			{
+				// Retail BSPs can use primitives that only tessellate the face:
+				// their indices address the face vertices, not primitive vertices.
+				const int vertexCount = MSurf_VertCount( surfID );
+				const int firstIndex = pPrim->firstIndex;
+				const int indexCount = pPrim->indexCount;
+				const brushdata_t &brush = host_state.worldmodel->brush;
+				if ( vertexCount <= 0 || !indexCount || !brush.primindices ||
+					 firstIndex > brush.numprimindices || indexCount > brush.numprimindices - firstIndex ) return;
+				for ( int index = 0; index < indexCount; ++index )
+					if ( brush.primindices[firstIndex + index] >= vertexCount ) return;
+				MaterialPrimitiveType_t type;
+				if ( pPrim->type == PRIM_TRILIST ) type = MATERIAL_TRIANGLES;
+				else if ( pPrim->type == PRIM_TRISTRIP ) type = MATERIAL_TRIANGLE_STRIP;
+				else { Assert( 0 ); return; }
+				meshBuilder.Begin( pMesh, type, vertexCount, indexCount );
+				BuildMSurfaceVertexArrays( host_state.worldmodel, surfID, mat_overbright.GetFloat(), meshBuilder );
+				for ( int index = 0; index < indexCount; ++index )
+					meshBuilder.FastIndex( brush.primindices[firstIndex + index] );
+				meshBuilder.End();
+				pMesh->Draw();
+				continue;
+			}
 			switch( pPrim->type )
 			{
 			case PRIM_TRILIST:
