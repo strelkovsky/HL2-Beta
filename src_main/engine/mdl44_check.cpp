@@ -2477,6 +2477,40 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
         Warning( "mdl44_upload: could not upload all meshes for %s (created %u, skipped %u)\n", name.c_str(), static_cast<unsigned>( uploaded ), static_cast<unsigned>( skipped ) );
 }
 
+// Simulate failure after a first LOD has already been uploaded.
+class StudioFailingLodSource : public StudioModelMeshSource
+{
+public:
+    explicit StudioFailingLodSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,NULL) {}
+    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
+    { return lod==1 ? false : StudioModelMeshSource::ReplacementCount(lod,count); }
+};
+
+CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement after an LOD failure." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_gpu_reload_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,false);
+    if (!model || model->LodCount()<2 || !g_pStudioRender)
+    { Warning("mdl44_gpu_reload_test: model needs at least two LODs: %s\n",name); return; }
+    StudioModelGpuData gpu(g_pStudioRender); unsigned int skipped=0;
+    StudioModelMeshSource source(*model,NULL);
+    if (!gpu.Load(source,true,skipped) || skipped || !gpu.Count())
+    { Warning("mdl44_gpu_reload_test: initial upload failed: %s\n",name); return; }
+    const size_t count=gpu.Count(); unsigned int lodBefore=0, lodAfter=0; float metricBefore=0, metricAfter=0;
+    const bool lod=gpu.LodForPixelWidth(100.0f,lodBefore,metricBefore);
+    StudioFailingLodSource broken(*model);
+    const bool rejected=!gpu.Load(broken,true,skipped);
+    const bool preserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0 &&
+        gpu.LodForPixelWidth(100.0f,lodAfter,metricAfter)==lod &&
+        (!lod || (lodBefore==lodAfter && metricBefore==metricAfter));
+    StudioModelMeshSource retry(*model,NULL);
+    const bool reloaded=gpu.Load(retry,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
+    if (rejected && preserved && reloaded)
+        Msg("mdl44_gpu_reload_test: %s OK (%u groups; failure preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
+    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, retry %d)\n",name,rejected,preserved,reloaded);
+}
+
 CON_COMMAND( mdl44_cache_test, "Test releasing and recreating a static MDL 44 GPU cache." )
 {
     if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_cache_test models/path/model.mdl\n" ); return; }

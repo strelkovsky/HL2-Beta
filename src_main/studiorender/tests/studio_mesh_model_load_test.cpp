@@ -1,6 +1,8 @@
 #include "../studio_mesh_model_load.h"
 #include <cassert>
 #include <cstring>
+#include <utility>
+#include <limits>
 
 class Mesh : public IStudioMeshSource
 {
@@ -37,6 +39,7 @@ class Collection
 {
 public:
     unsigned int added=0, parts=0, resolved=0; int material=1;
+    void Swap(Collection &other) { std::swap(added,other.added); std::swap(parts,other.parts); std::swap(resolved,other.resolved); }
     void ClearBodyParts() { parts=0; }
     bool AddBodyPart(int base,unsigned int models) { ++parts;return base==1 && models==1; }
     bool ResolveModelMaterials(const StudioMaterialView &,const char *const *names,unsigned int count,unsigned int lod,int **out)
@@ -66,4 +69,20 @@ int main()
     Collection invalid; model.invalidMaterial=true;
     assert((!StudioMeshModelLoad::Load<Collection,int>(model,invalid,true,skipped)));
     assert(invalid.added==0);
+    // A replacement failing after the first LOD leaves the old collection and
+    // the caller's skipped count intact; a fresh retry commits atomically.
+    Collection current,failed; current.added=11; current.parts=3; skipped=7;
+    model.invalidMaterial=false; model.invalidReplacement=true;
+    const auto loadReplacement=[&](Collection &target,unsigned int &count) {
+        return StudioMeshModelLoad::LoadWithReplacements<Collection,int>(model,target,false,count);
+    };
+    assert(!StudioMeshModelLoad::Replace(current,failed,skipped,loadReplacement));
+    assert(current.added==11 && current.parts==3 && skipped==7 && failed.added==1);
+    Collection retry; model.invalidReplacement=false;
+    assert(StudioMeshModelLoad::Replace(current,retry,skipped,loadReplacement));
+    assert(current.added==2 && current.parts==1 && skipped==9);
+    assert(retry.added==11 && retry.parts==3);
+    Collection overflow; skipped=(std::numeric_limits<unsigned int>::max)();
+    assert(!StudioMeshModelLoad::Replace(current,overflow,skipped,loadReplacement));
+    assert(current.added==2 && skipped==(std::numeric_limits<unsigned int>::max)());
 }

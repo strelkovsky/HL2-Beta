@@ -3,9 +3,22 @@
 #include "studio_mesh_model_source.h"
 #include "studio_material_replacement.h"
 #include <vector>
+#include <limits>
 
 namespace StudioMeshModelLoad
 {
+    // Build in a temporary owner: failures must not leave partial GPU data or
+    // change the active collection. Swapping transfers old resources to the
+    // temporary owner for destruction after a successful load.
+    template<typename Collection, typename Loader>
+    bool Replace(Collection &current, Collection &candidate, unsigned int &skipped, const Loader &load)
+    {
+        unsigned int nextSkipped=0;
+        if (!load(candidate,nextSkipped) || nextSkipped>(std::numeric_limits<unsigned int>::max)()-skipped) return false;
+        current.Swap(candidate);
+        skipped+=nextSkipped;
+        return true;
+    }
     template<typename Collection, typename Material, typename MaterialName>
     bool LoadWithNames(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped, const MaterialName &materialName)
     {

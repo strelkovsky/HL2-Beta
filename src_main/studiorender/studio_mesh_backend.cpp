@@ -314,19 +314,38 @@ public:
             return material;
         });
     }
+    void Swap( StudioMeshCollection &other )
+    {
+        m_entries.swap(other.m_entries);
+        m_bodyParts.swap(other.m_bodyParts);
+        m_lodSwitches.swap(other.m_lodSwitches);
+    }
     virtual bool LoadModel( IStudioMeshModelSource &source, bool allowSoftware, unsigned int &skipped )
-    { return StudioMeshModelLoad::Load<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
+    {
+        StudioMeshCollection candidate(m_materials,m_renderer,m_resolver);
+        return StudioMeshModelLoad::Replace(*this,candidate,skipped,[&](StudioMeshCollection &target,unsigned int &count) {
+            return StudioMeshModelLoad::Load<StudioMeshCollection,IMaterial>(source,target,allowSoftware,count);
+        });
+    }
     virtual bool LoadModelWithReplacements( IStudioMeshModelSource2 &source, bool allowSoftware, unsigned int &skipped )
-    { return StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped); }
+    {
+        StudioMeshCollection candidate(m_materials,m_renderer,m_resolver);
+        return StudioMeshModelLoad::Replace(*this,candidate,skipped,[&](StudioMeshCollection &target,unsigned int &count) {
+            return StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,target,allowSoftware,count);
+        });
+    }
     virtual bool LoadModelWithLods( IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped )
     {
-        unsigned int bodies,skins,lods;
-        if (!source.Counts(bodies,skins,lods) || !lods) return false;
-        std::vector<float> switches(lods);
-        for (unsigned int i=0;i<lods;++i)
-            if (!source.LodSwitchPoint(i,switches[i]) || !std::isfinite(switches[i])) return false;
-        if (!StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,*this,allowSoftware,skipped)) return false;
-        m_lodSwitches.swap(switches); return true;
+        StudioMeshCollection candidate(m_materials,m_renderer,m_resolver);
+        return StudioMeshModelLoad::Replace(*this,candidate,skipped,[&](StudioMeshCollection &target,unsigned int &count) {
+            unsigned int bodies,skins,lods;
+            if (!source.Counts(bodies,skins,lods) || !lods) return false;
+            std::vector<float> switches(lods);
+            for (unsigned int i=0;i<lods;++i)
+                if (!source.LodSwitchPoint(i,switches[i]) || !std::isfinite(switches[i])) return false;
+            if (!StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,target,allowSoftware,count)) return false;
+            target.m_lodSwitches.swap(switches); return true;
+        });
     }
     virtual unsigned int LodCount() const { return static_cast<unsigned int>(m_lodSwitches.size()); }
     virtual bool LodSwitchPoint( unsigned int lod, float &out ) const
@@ -342,6 +361,7 @@ public:
                 if ( m_entries[i].materials[j] ) m_entries[i].materials[j]->DecrementReferenceCount();
         }
         m_entries.clear();
+        m_bodyParts.clear();
         m_lodSwitches.clear();
     }
     virtual unsigned int Count() const { return static_cast<unsigned int>(m_entries.size()); }
