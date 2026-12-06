@@ -113,6 +113,7 @@ public:
 	virtual int GetStudio44Layers( Studio44Layer *layers, int capacity ) const { return 0; }
 	int BuildStudio44Layers( Studio44Layer *layers, int capacity, float currentTime );
 	virtual int GetStudio44FlexWeights( float *weights, int capacity ) { return 0; }
+	virtual StudioFlexDelayState *GetStudio44FlexDelay() { return NULL; }
 	virtual bool GetStudio44ViewTarget( float *target, const float *weights, int count ) { return false; }
 	
 	//

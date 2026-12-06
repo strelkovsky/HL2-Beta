@@ -11,6 +11,8 @@ struct StudioFlexVertexDelta
 struct StudioMeshFlex
 {
     float target[4], leftWeight, rightWeight;
+    float delayedLeftWeight, delayedRightWeight;
+    bool hasDelayedWeights;
     const StudioFlexVertexDelta *deltas;
     unsigned int deltaCount;
 };

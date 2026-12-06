@@ -465,6 +465,7 @@
     <ClInclude Include=".\studio_geometry_cache.h" />
     <ClInclude Include=".\studio_gpu_cache.h" />
     <ClInclude Include="..\public\studio_model_render_info.h" />
+    <ClInclude Include="..\public\studio_flex_delay.h" />
     <ClInclude Include=".\studio_shadow_lod.h" />
     <ClInclude Include=".\studio44_bone_queries.h" />
     <ClInclude Include=".\mdl44_static.h" />

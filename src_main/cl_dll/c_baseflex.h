@@ -47,6 +47,8 @@ public:
 	// model specific
 	virtual	void	SetupWeights( );
 	virtual int GetStudio44FlexWeights( float *weights, int capacity );
+	virtual StudioFlexDelayState *GetStudio44FlexDelay();
+	virtual bool OnNewModel();
 	virtual bool GetStudio44ViewTarget( float *target, const float *weights, int count );
 
 	virtual void	RunFlexRules( float *dest );
@@ -63,6 +65,8 @@ public:
 
 	// bah, this should be unified with all prev/current stuff.
 private:
+	CUtlVector<float> m_StudioFlexDelayedWeights;
+	StudioFlexDelayState m_StudioFlexDelay;
 	float			m_blinktime;
 	int				m_prevblinktoggle;
 

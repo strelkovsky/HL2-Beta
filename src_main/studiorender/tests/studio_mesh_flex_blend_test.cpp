@@ -22,6 +22,17 @@ int main()
     assert(StudioMeshFlexBlend::Build(source,out));
     assert(out.size()==2 && std::fabs(out[0].position[0]-2)<0.0001f && std::fabs(out[1].position[0]-8)<0.0001f);
     assert(std::fabs(out[0].normal[1]-1)<0.0001f && std::fabs(out[1].normal[1]-4)<0.0001f);
+    // Zero speed follows delayed weights; full speed follows current weights.
+    source.flex.hasDelayedWeights=true;
+    source.flex.delayedLeftWeight=0.0f; source.flex.delayedRightWeight=0.25f;
+    inputs[0].speed=0; inputs[1].speed=255;
+    assert(StudioMeshFlexBlend::Build(source,out));
+    assert(std::fabs(out[0].position[0])<0.0001f && std::fabs(out[1].position[0]-8)<0.0001f);
+    inputs[0].speed=255; inputs[1].speed=0;
+    assert(StudioMeshFlexBlend::Build(source,out));
+    assert(std::fabs(out[0].position[0]-2)<0.0001f && std::fabs(out[1].position[0]-4)<0.0001f);
+    source.flex.hasDelayedWeights=false;
+    assert(StudioMeshFlexBlend::Build(source,out));
     inputs[1].index=2; assert(!StudioMeshFlexBlend::Build(source,out));
     assert(out.size()==2 && std::fabs(out[1].position[0]-8)<0.0001f);
     inputs[1].index=1; source.flex.target[1]=-1;

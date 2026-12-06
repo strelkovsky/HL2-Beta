@@ -10,6 +10,7 @@
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
 #include "studio_model_render_info.h"
+#include "studio_flex_delay.h"
 #include "imdl44modelinfo.h"
 #include "studio_metadata_internal.h"
 #include "mdl44_ik.h"
@@ -580,8 +581,8 @@ struct Studio44MouthState { Vector forward; float illumination; bool valid; Stud
 class Studio44MeshFlexSource : public IStudioMeshFlexSource
 {
 public:
-    Studio44MeshFlexSource() : m_mesh(NULL), m_weights(NULL) {}
-    void Set( const Mdl44Flex::Mesh *mesh, const std::vector<float> *weights ) { m_mesh=mesh; m_weights=weights; }
+    Studio44MeshFlexSource() : m_mesh(NULL), m_weights(NULL), m_delayed(NULL) {}
+    void Set( const Mdl44Flex::Mesh *mesh, const std::vector<float> *weights, const float *delayed ) { m_mesh=mesh; m_weights=weights; m_delayed=delayed; }
     virtual unsigned int VertexCount() const { return m_mesh ? m_mesh->vertexCount : 0; }
     virtual unsigned int FlexCount() const { return m_mesh ? static_cast<unsigned int>(m_mesh->flexes.size()) : 0; }
     virtual bool Flex( unsigned int index, StudioMeshFlex &out ) const
@@ -593,6 +594,9 @@ public:
         std::memcpy(out.target,flex.target,sizeof(out.target));
         out.leftWeight=(*m_weights)[flex.desc];
         out.rightWeight=flex.pair ? (*m_weights)[flex.pair] : out.leftWeight;
+        out.hasDelayedWeights=m_delayed!=NULL;
+        out.delayedLeftWeight=m_delayed ? m_delayed[flex.desc] : out.leftWeight;
+        out.delayedRightWeight=m_delayed && flex.pair ? m_delayed[flex.pair] : out.delayedLeftWeight;
         out.deltas=flex.deltas.empty() ? NULL : &flex.deltas[0];
         out.deltaCount=static_cast<unsigned int>(flex.deltas.size());
         return true;
@@ -600,15 +604,16 @@ public:
 private:
     const Mdl44Flex::Mesh *m_mesh;
     const std::vector<float> *m_weights;
+    const float *m_delayed;
 };
 
 // Supplies format-specific face data while StudioRender owns blending and drawing.
 class Studio44MeshDrawCallback : public IStudioMeshFaceCallback
 {
 public:
-    Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights,
+    Studio44MeshDrawCallback( const Mdl44Flex::Data *data, const std::vector<float> *weights, const float *delayed,
         const std::vector<StudioEyeState> *eyes, const Studio44MouthState *mouth )
-        : m_data(data), m_weights(weights), m_eyes(eyes), m_mouth(mouth) {}
+        : m_data(data), m_weights(weights), m_delayed(delayed), m_eyes(eyes), m_mouth(mouth) {}
     virtual bool Prepare( const StudioMeshGroupInfo &entry, const IStudioMeshFlexSource *&flex,
                           StudioMeshFace &face )
     {
@@ -637,13 +642,14 @@ public:
         {
             const Mdl44Flex::Mesh &mesh=m_data->meshes[i];
             if (mesh.body!=entry.body || mesh.model!=entry.model || mesh.mesh!=entry.mesh) continue;
-            m_source.Set(&mesh,m_weights); flex=&m_source; break;
+            m_source.Set(&mesh,m_weights,m_delayed); flex=&m_source; break;
         }
         return true;
     }
 private:
     const Mdl44Flex::Data *m_data;
     const std::vector<float> *m_weights;
+    const float *m_delayed;
     const std::vector<StudioEyeState> *m_eyes;
     const Studio44MouthState *m_mouth;
     Studio44MeshFlexSource m_source;
@@ -781,7 +787,7 @@ public:
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
-                      const std::vector<StudioEyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, Mdl44DrawPass pass = MDL44_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL ) const
+                      const float *delayedWeights = NULL, const std::vector<StudioEyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, Mdl44DrawPass pass = MDL44_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL ) const
     {
         if ( !m_handles ) return false;
         if ( pass == MDL44_DRAW_SHADOW )
@@ -789,7 +795,7 @@ public:
             const unsigned int lod=StudioShadowLod::Select(*m_handles,hasShadowLod,r_shadowlod.GetInt(),skin,body);
             return m_handles->DrawSkinnedFaceAtLodWithProxy(transform,skin,bones,boneCount,body,NULL,lod,proxyData);
         }
-        Studio44MeshDrawCallback callback( flexData, flexWeights, eyes, mouth );
+        Studio44MeshDrawCallback callback( flexData, flexWeights, delayedWeights, eyes, mouth );
         const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
         unsigned int lod=0; float metric=0;
         StudioMeshDrawPass renderPass=STUDIO_MESH_ALL;
@@ -1432,7 +1438,7 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData);
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
 static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, Mdl44DrawPass pass, void *proxyData);
@@ -1449,7 +1455,7 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
         info.pass==STUDIO_MODEL_DRAW_TRANSLUCENT ? MDL44_DRAW_TRANSLUCENT : MDL44_DRAW_ALL;
     return Mdl44AnimatedEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
         info.time,info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
-        info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
+        info.flexDelay,info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
         pass,info.worldBones,info.boneCount,info.proxyData) ||
         (!info.worldBones && Mdl44RigidEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
             info.lightingOffset,pass,info.proxyData));
@@ -1498,7 +1504,7 @@ static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingO
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Mdl44DrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
     if(!cached || cached->virtualModel.Groups().empty()) return false;
@@ -1567,12 +1573,15 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     bool hasFlex=pass!=MDL44_DRAW_SHADOW && cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
     std::vector<StudioEyeState> eyeStates; Studio44MouthState mouthState;
     Studio44PrepareFace(cached,transform,animatedBones,viewTarget,hasFlex,flex,eyeStates,mouthState);
+    const float *delayedWeights=NULL;
+    if (hasFlex && flexDelay && !flex.empty() && StudioFlexDelay::Update(*flexDelay,flex.data(),static_cast<unsigned int>(flex.size())))
+        delayedWeights=flexDelay->weights;
     if(r_mdl44_eye_debug.GetBool() && !eyeStates.empty()) {
         static double nextEyeLog=0; double now=Plat_FloatTime();
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
     if(!gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,&eyeStates,&mouthState,body,name,pass,(cached->nativeModel->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
+        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState,body,name,pass,(cached->nativeModel->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
     if(!cached->animatedLogged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");cached->animatedLogged=true; }
     return true;
 }
@@ -2386,7 +2395,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
 // current camera; this is not entity integration or an animation player.
 CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for validation." )
 {
-    if ( Cmd_Argc() != 4 && Cmd_Argc() != 5 ) { Msg( "Usage: mdl44_skin_draw_test models/path/model.mdl <clip index> <frame> [jaw_drop]\n" ); return; }
+    if ( Cmd_Argc() < 4 || Cmd_Argc() > 6 ) { Msg( "Usage: mdl44_skin_draw_test models/path/model.mdl <clip index> <frame> [jaw_drop [delay_frames]]\n" ); return; }
     const std::string name=Cmd_Argv(1); const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl") || clipIndex<0 || frame<0)
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
@@ -2403,8 +2412,8 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
-    Mdl44Flex::Data face; std::vector<float> weights;
-    const bool testFlex=Cmd_Argc()==5;
+    Mdl44Flex::Data face; std::vector<float> weights, delayed;
+    const bool testFlex=Cmd_Argc()>=5;
     if (testFlex)
     {
         if (!Mdl44Flex::Parse(mdl.data(),mdl.size(),face)) { Warning("mdl44_skin_draw_test: invalid flex data\n"); return; }
@@ -2413,14 +2422,23 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
         if (jaw<0) { Warning("mdl44_skin_draw_test: no jaw_drop controller\n"); return; }
         controls[jaw]=clamp(static_cast<float>(atof(Cmd_Argv(4))),0.0f,1.0f);
         if (!Mdl44Flex::Evaluate(face,controls.data(),controls.size(),weights)) { Warning("mdl44_skin_draw_test: flex rules failed\n"); return; }
+        if (Cmd_Argc()==6)
+        {
+            const int frames=atoi(Cmd_Argv(5));
+            if (frames<1 || frames>1000) { Warning("mdl44_skin_draw_test: invalid delay frame count\n"); return; }
+            delayed.assign(weights.size(),0.0f);
+            StudioFlexDelayState state={}; state.weights=delayed.data(); state.count=static_cast<unsigned int>(delayed.size());
+            state.lastFrame=-1; state.frameTime=0.033f; state.enabled=true;
+            for(int i=0;i<frames;++i) { state.frame=i; if(!StudioFlexDelay::Update(state,weights.data(),state.count)) return; }
+        }
     }
     StudioModelGpuData gpu(renderer); size_t skipped=0;
     if (!UploadStaticModel44(*model,gpu,skipped,true,testFlex ? &face : NULL)) { Warning("mdl44_skin_draw_test: upload failed\n"); return; }
     const float transform[12]={1,0,0,0, 0,1,0,0, 0,0,1,0};
-    if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),testFlex ? &face : NULL,testFlex ? &weights : NULL))
+    if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),testFlex ? &face : NULL,testFlex ? &weights : NULL,delayed.empty() ? NULL : delayed.data()))
     { Warning("mdl44_skin_draw_test: GPU draw failed\n"); return; }
     Msg("mdl44_skin_draw_test: %s clip '%s' frame %d%s: draw completed, %u hardware groups and %u software groups uploaded; %u skipped\n",
-        name.c_str(),clip.name.c_str(),frame,testFlex ? " with jaw flex" : "",static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
+        name.c_str(),clip.name.c_str(),frame,!delayed.empty() ? " with delayed jaw flex" : testFlex ? " with jaw flex" : "",static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
         static_cast<unsigned>(gpu.SoftwareCount()),static_cast<unsigned>(skipped));
 }
 

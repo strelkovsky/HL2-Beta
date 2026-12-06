@@ -13,6 +13,7 @@
 #include "studio_eye_target.h"
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
 ConVar r_mdl44_flex_debug( "r_mdl44_flex_debug", "0", 0, "Log MDL 44 facial animation state." );
+ConVar flex_smooth( "flex_smooth", "1", 0, "Smooth facial animation with delayed flex weights." );
 
 IMPLEMENT_CLIENTCLASS_DT(C_BaseFlex, DT_BaseFlex, CBaseFlex)
 	RecvPropArray(
@@ -51,6 +52,8 @@ END_PREDICTION_DATA()
 
 C_BaseFlex::C_BaseFlex()
 {
+	memset( &m_StudioFlexDelay, 0, sizeof(m_StudioFlexDelay) );
+	m_StudioFlexDelay.lastFrame = -1;
 #ifdef _DEBUG
 	((Vector&)m_viewtarget).Init();
 #endif
@@ -756,6 +759,34 @@ bool C_BaseFlex::GetStudio44ViewTarget( float *target, const float *weights, int
     }
     for (int i=0;i<3;++i) target[i]=result[i];
     return true;
+}
+
+bool C_BaseFlex::OnNewModel()
+{
+    m_StudioFlexDelayedWeights.RemoveAll();
+    memset(&m_StudioFlexDelay,0,sizeof(m_StudioFlexDelay));
+    m_StudioFlexDelay.lastFrame=-1;
+    return BaseClass::OnNewModel();
+}
+
+StudioFlexDelayState *C_BaseFlex::GetStudio44FlexDelay()
+{
+    if (!flex_smooth.GetBool() || !g_pClientMdl44ModelInfo || !GetModel()) return NULL;
+    Studio44::studiohdr_t header;
+    if (!g_pClientMdl44ModelInfo->GetStudioHeader(GetModel(),header) ||
+        header.numflexdesc<=0 || header.numflexdesc>MAXSTUDIOFLEXDESC) return NULL;
+    if (m_StudioFlexDelayedWeights.Count()!=header.numflexdesc)
+    {
+        m_StudioFlexDelayedWeights.SetCount(header.numflexdesc);
+        memset(m_StudioFlexDelayedWeights.Base(),0,header.numflexdesc*sizeof(float));
+        m_StudioFlexDelay.lastFrame=-1;
+    }
+    m_StudioFlexDelay.weights=m_StudioFlexDelayedWeights.Base();
+    m_StudioFlexDelay.count=header.numflexdesc;
+    m_StudioFlexDelay.frame=gpGlobals->framecount;
+    m_StudioFlexDelay.frameTime=gpGlobals->frametime;
+    m_StudioFlexDelay.enabled=true;
+    return &m_StudioFlexDelay;
 }
 
 int C_BaseFlex::GetStudio44FlexWeights( float *weights, int capacity )

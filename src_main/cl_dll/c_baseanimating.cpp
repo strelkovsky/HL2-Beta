@@ -1519,6 +1519,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			draw.skin=m_nSkin; draw.body=m_nBody; draw.time=gpGlobals->curtime;
 			draw.sequence=m_nSequence; draw.cycle=m_flCycle; draw.layers=layers; draw.layerCount=layerCount;
 			draw.flexWeights=flexWeights; draw.flexCount=flexCount;
+			draw.flexDelay=GetStudio44FlexDelay();
 			draw.viewTarget=hasTarget ? viewTarget : NULL;
 			draw.lightingOffset=hasLightingOffset ? &lightingOffset[0][0] : NULL;
 			draw.poseParameters=m_flPoseParameter; draw.poseCount=ARRAYSIZE(m_flPoseParameter);

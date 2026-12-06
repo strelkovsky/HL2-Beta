@@ -2,6 +2,16 @@
 #ifndef STUDIO_MODEL_RENDER_INFO_H
 #define STUDIO_MODEL_RENDER_INFO_H
 struct model_t;
+// Per-entity storage, owned by the client and borrowed during a draw.
+struct StudioFlexDelayState
+{
+    float *weights;
+    unsigned int count;
+    int lastFrame;
+    int frame;
+    float frameTime;
+    bool enabled;
+};
 // Animation state is independent of the MDL file version.
 struct StudioModelAnimationLayer { int sequence; float cycle, weight; };
 enum { STUDIO_MODEL_MAX_LAYERS = 16 };
@@ -21,6 +31,7 @@ struct StudioModelRenderInfo
     float cycle;
     const StudioModelAnimationLayer *layers; unsigned int layerCount;
     const float *flexWeights; unsigned int flexCount;
+    StudioFlexDelayState *flexDelay;
     const float *viewTarget, *lightingOffset;
     const float *poseParameters; unsigned int poseCount;
     const float *controllers; unsigned int controllerCount;
