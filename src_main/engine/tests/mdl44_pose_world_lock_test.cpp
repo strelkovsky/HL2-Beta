@@ -56,5 +56,24 @@ int main()
     assert(Mdl44Binding::BuildSkinMatrices(sk,pose,skin,&bones));
     assert(std::fabs(bones[2].m[0][3]-locks[0].target.m[0][3])<.01f);
     assert(std::fabs(bones[2].m[1][3]-locks[0].target.m[1][3])<.01f);
+    // A perfectly straight chain without a preferred knee direction cannot
+    // solve position, but SE2007 still restores the end orientation.
+    chains[0].links[0].kneeDirection[1]=0; locks.clear();
+    seq.ikLocks[0].localRotationWeight=0;
+    pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
+    assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
+    assert(locks.size()==1 && !locks[0].hasKneeDirection);
+    pose[2]=Pose(1,0,.6f);
+    assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+    assert(std::fabs(pose[2].rotation[2])<.0001f && std::fabs(pose[2].rotation[3]-1.0f)<.0001f);
+    for (int step=1;step<=2;++step)
+    {
+        seq.ikLocks[0].localRotationWeight=step==1 ? .25f : 1.0f; locks.clear();
+        pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
+        assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
+        pose[2]=Pose(1,0,.6f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
+        const float expected=step==1 ? .15f : .6f;
+        assert(std::fabs(pose[2].rotation[2]-std::sin(expected/2))<.0001f);
+    }
     std::puts("MDL 44 world-space blending and sequence IK locks passed");
 }

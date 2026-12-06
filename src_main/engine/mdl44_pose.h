@@ -243,9 +243,12 @@ namespace Mdl44Pose
             if(!BuildLockWorld(skeleton,pose,targets,world)) return false;
             const int end=lock.bones[2]; const Mdl44IK::Point current=Mdl44IK::Column(world[end],3),saved=Mdl44IK::Column(lock.target,3);
             const Mdl44IK::Point goal=Mdl44IK::Add(Mdl44IK::Scale(current,1-lock.positionWeight),Mdl44IK::Scale(saved,lock.positionWeight));
-            if (!Mdl44IK::SolveTwoBone(lock.bones[0],lock.bones[1],end,goal,world,
+            // SE2007 restores the saved end orientation even when an
+            // unbendable chain cannot be solved. SolveTwoBone leaves the
+            // input matrices unchanged on failure.
+            Mdl44IK::SolveTwoBone(lock.bones[0],lock.bones[1],end,goal,world,
                 lock.hasKneeDirection ? &lock.kneePosition : NULL,
-                lock.hasKneeDirection ? &lock.kneeDirection : NULL)) continue;
+                lock.hasKneeDirection ? &lock.kneeDirection : NULL);
             for(int r=0;r<3;++r) for(int c=0;c<3;++c) world[end].m[r][c]=lock.target.m[r][c];
             for(int j=0;j<3;++j)
             {
