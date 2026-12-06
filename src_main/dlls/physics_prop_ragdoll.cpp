@@ -15,6 +15,12 @@
 #include "physics_prop_ragdoll.h"
 #include "imdl44modelinfo.h"
 #include "studio_model_resolver.h"
+#ifdef _DEBUG
+#include "studio44_trace.h"
+#include "studio44_attachment.h"
+#include "igamesystem.h"
+#include "vstdlib/icommandline.h"
+#endif
 extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 const char *GetMassEquivalent(float flMass);
@@ -763,3 +769,113 @@ void DetachAttachedRagdoll( CBaseEntity *pRagdollIn )
 	}
 }
 
+
+#ifdef _DEBUG
+// Opt-in integration test: sample actual simulated ragdoll poses on successive
+// server frames, not a second animation evaluation of the same model.
+class CStudio44RagdollPoseTest : public CAutoGameSystem
+{
+    EHANDLE m_ragdoll;
+    bool m_done;
+    int m_samples, m_hitboxes, m_attachments, m_hitboxDifferences, m_attachmentDifferences;
+    float m_nextSample;
+    Vector m_start;
+
+    static bool SameMatrix(const matrix3x4_t &a, const matrix3x4_t &b)
+    {
+        for (int i=0; i<3; ++i) for (int j=0; j<4; ++j)
+            if (fabs(a[i][j]-b[i][j])>0.01f) return false;
+        return true;
+    }
+    void Finish(bool ok, const char *reason)
+    {
+        Msg("mdl44_ragdoll_pose_test: %s (%s; samples=%d hitboxes=%d attachments=%d differences=%d/%d)\n",
+            ok ? "PASS" : "FAIL", reason, m_samples, m_hitboxes, m_attachments, m_hitboxDifferences, m_attachmentDifferences);
+        if (m_ragdoll) UTIL_Remove(m_ragdoll);
+        m_ragdoll=NULL; m_done=true;
+    }
+public:
+    void LevelInitPostEntity()
+    {
+        m_ragdoll=NULL; m_done=!CommandLine()->FindParm("-mdl44_ragdoll_pose_test");
+        m_samples=m_hitboxes=m_attachments=m_hitboxDifferences=m_attachmentDifferences=0; m_nextSample=gpGlobals->curtime+1.0f;
+    }
+    void LevelShutdownPreEntity() { m_ragdoll=NULL; m_done=true; }
+    void FrameUpdatePostEntityThink()
+    {
+        if (m_done || gpGlobals->curtime<m_nextSample) return;
+        CRagdollProp *rag=dynamic_cast<CRagdollProp *>((CBaseEntity *)m_ragdoll);
+        if (!rag)
+        {
+            CBaseAnimating *source=dynamic_cast<CBaseAnimating *>(gEntList.FindEntityByClassname(NULL,"npc_citizen"));
+            if (!source || !source->GetModel() || !g_pServerMdl44ModelInfo->HasModel(source->GetModel()))
+            { m_nextSample=gpGlobals->curtime+0.5f; return; }
+            CTakeDamageInfo damage(source,source,0.0f,DMG_GENERIC);
+            rag=dynamic_cast<CRagdollProp *>(CreateServerRagdoll(source,-1,damage,COLLISION_GROUP_DEBRIS));
+            if (!rag || !rag->GetRagdoll()->listCount) { Finish(false,"ragdoll creation failed"); return; }
+            m_ragdoll=rag;
+            const Vector velocity(80,30,80);
+            for (int i=0;i<rag->GetRagdoll()->listCount;++i)
+                if (rag->GetRagdoll()->list[i].pObject) rag->GetRagdoll()->list[i].pObject->SetVelocity(&velocity,NULL);
+            rag->GetRagdoll()->list[0].pObject->GetPosition(&m_start,NULL);
+            m_nextSample=gpGlobals->curtime+0.1f; return;
+        }
+        const model_t *model=rag->GetModel(); const int count=rag->GetNumBones();
+        if (!model || count<=0 || count>MAXSTUDIOBONES) { Finish(false,"invalid skeleton"); return; }
+        matrix3x4_t bones[MAXSTUDIOBONES], animated[MAXSTUDIOBONES];
+        for (int i=0;i<count;++i) { MatrixCopy(rag->EntityToWorldTransform(),bones[i]); MatrixCopy(bones[i],animated[i]); }
+        rag->SetupBones(bones,BONE_USED_BY_ANYTHING);
+        rag->CBaseAnimating::SetupBones(animated,BONE_USED_BY_ANYTHING);
+        for (int i=0;i<count;++i)
+        {
+            matrix3x4_t actual; rag->GetBoneTransform(i,actual);
+            if (!SameMatrix(actual,bones[i])) { Finish(false,"bone transform mismatch"); return; }
+        }
+        const int attachments=g_pServerMdl44ModelInfo->AttachmentCount(model);
+        for (int i=0;i<attachments;++i)
+        {
+            int bone=-1; matrix3x4_t local, expected, actual;
+            if (!g_pServerMdl44ModelInfo->AttachmentBone(model,i,bone) || bone<0 || bone>=count ||
+                !g_pServerMdl44ModelInfo->AttachmentLocalTransform(model,i,&local[0][0]) ||
+                !rag->GetAttachment(i+1,actual)) { Finish(false,"attachment unavailable"); return; }
+            ConcatTransforms(bones[bone],local,expected);
+            Studio44::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&expected[0][0]);
+            if (!SameMatrix(actual,expected)) { Finish(false,"attachment mismatch"); return; }
+            matrix3x4_t oldExpected; ConcatTransforms(animated[bone],local,oldExpected);
+            Studio44::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&oldExpected[0][0]);
+            if (!SameMatrix(actual,oldExpected)) ++m_attachmentDifferences;
+            ++m_attachments;
+        }
+        const char *setName=NULL, *boxName=NULL; int boxCount=0; Studio44::hitbox_t box;
+        const int set=rag->GetHitboxSet();
+        if (!g_pServerMdl44ModelInfo->HitboxSet(model,set,setName,boxCount) || boxCount<=0 ||
+            !g_pServerMdl44ModelInfo->Hitbox(model,set,0,box,boxName) || box.bone<0 || box.bone>=count)
+        { Finish(false,"hitbox unavailable"); return; }
+        const Vector localCenter((box.mins[0]+box.maxs[0])*0.5f,(box.mins[1]+box.maxs[1])*0.5f,(box.mins[2]+box.maxs[2])*0.5f);
+        Vector center; VectorTransform(localCenter,bones[box.bone],center);
+        Ray_t ray; ray.Init(center-Vector(128,0,0),center+Vector(128,0,0));
+        trace_t actual={}, expected={}; actual.fraction=expected.fraction=1.0f;
+        if (!rag->TestHitboxes(ray,~0u,actual) ||
+            !Studio44_TraceHitboxesWithBones(g_pServerMdl44ModelInfo,model,set,bones,count,physprops,ray,~0u,expected) ||
+            !actual.DidHit() || !expected.DidHit() || actual.hitbox!=expected.hitbox || fabs(actual.fraction-expected.fraction)>0.001f)
+        { Finish(false,"hitbox trace mismatch"); return; }
+        trace_t oldTrace={}; oldTrace.fraction=1.0f;
+        if (!Studio44_TraceHitboxesWithBones(g_pServerMdl44ModelInfo,model,set,animated,count,physprops,ray,~0u,oldTrace))
+        { Finish(false,"animated hitbox trace failed"); return; }
+        if (!oldTrace.DidHit() || oldTrace.hitbox!=actual.hitbox || fabs(oldTrace.fraction-actual.fraction)>0.001f) ++m_hitboxDifferences;
+        ++m_hitboxes; ++m_samples;
+        Vector position; rag->GetRagdoll()->list[0].pObject->GetPosition(&position,NULL);
+        if (m_samples>=8)
+        {
+            const float distance=(position-m_start).Length();
+            if (distance<1.0f) { Finish(false,"physics body did not move"); return; }
+            if (!m_attachments) { Finish(false,"model has no attachments"); return; }
+            if (!m_hitboxDifferences || !m_attachmentDifferences) { Finish(false,"physical and animated poses indistinguishable"); return; }
+            Msg("mdl44_ragdoll_pose_test: physics displacement %.2f units\n",distance);
+            Finish(true,"moving physical pose"); return;
+        }
+        m_nextSample=gpGlobals->curtime+0.1f;
+    }
+};
+static CStudio44RagdollPoseTest g_Studio44RagdollPoseTest;
+#endif
