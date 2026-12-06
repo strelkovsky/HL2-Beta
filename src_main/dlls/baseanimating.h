@@ -11,7 +11,7 @@
 #endif
 
 #include "baseentity.h"
-#include "imdl44entitypreview.h"
+#include "studio_model_render_info.h"
 
 struct animevent_t;
 struct studiocache_t;

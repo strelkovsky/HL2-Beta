@@ -3,7 +3,7 @@
 #ifndef IMDL44MODELINFO_H
 #define IMDL44MODELINFO_H
 #include "studio44.h"
-#include "imdl44entitypreview.h"
+#include "studio_model_render_info.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
 struct Studio44GroundIKTarget

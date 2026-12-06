@@ -9,7 +9,6 @@
 #include "studio_mesh_source.h"
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
-#include "imdl44entitypreview.h"
 #include "studio_model_render_info.h"
 #include "imdl44modelinfo.h"
 #include "studio_metadata_internal.h"
@@ -43,7 +42,6 @@
 #include "mdl44_flex.h"
 #include "studio_eye_projection.h"
 #include "render.h"
-#include "IOcclusionSystem.h"
 #include "lightcache.h"
 #include "istudiorender.h"
 #include "bspfile.h"
@@ -1428,48 +1426,6 @@ static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, cons
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
 
-class Mdl44EntityPreview : public IMdl44EntityPreview
-{
-public:
-    virtual bool IsOccluded(const float *mins, const float *maxs)
-    {
-        if (!mins || !maxs) return false;
-        const Vector worldMins(mins[0], mins[1], mins[2]);
-        const Vector worldMaxs(maxs[0], maxs[1], maxs[2]);
-        if (!worldMins.IsValid() || !worldMaxs.IsValid() ||
-            worldMins.x > worldMaxs.x || worldMins.y > worldMaxs.y || worldMins.z > worldMaxs.z) return false;
-        return OcclusionSystem()->IsOccluded(worldMins, worldMaxs);
-    }
-    virtual bool Draw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
-                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount)
-    { return DrawWithPass(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,STUDIO44_DRAW_ALL); }
-    virtual bool DrawWithPass(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
-                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass)
-    { return DrawWithBones(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,drawPass,NULL,0); }
-    virtual bool DrawWithBones(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
-                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass, const float *worldBones, unsigned int boneCount)
-    { return DrawWithBonesAndProxy(identity,name,transform,skin,body,time,sequenceIndex,cycle,layers,layerCount,flexWeights,flexCount,viewTarget,lightingOffset,poseParameters,poseCount,controllers,controllerCount,drawPass,worldBones,boneCount,NULL); }
-    virtual bool DrawWithBonesAndProxy(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, float time,
-                      int sequenceIndex, float cycle, const Studio44Layer *layers, unsigned int layerCount, const float *flexWeights, unsigned int flexCount, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, Studio44RenderPass drawPass, const float *worldBones, unsigned int boneCount, void *proxyData)
-    {
-        if (drawPass<STUDIO44_DRAW_ALL || drawPass>STUDIO44_DRAW_SHADOW) return false;
-        StudioModelRenderInfo info={};
-        info.model=identity; info.name=name; info.modelToWorld=transform; info.skin=skin; info.body=body;
-        info.time=time; info.sequence=sequenceIndex; info.cycle=cycle; info.layers=layers; info.layerCount=layerCount;
-        info.flexWeights=flexWeights; info.flexCount=flexCount; info.viewTarget=viewTarget; info.lightingOffset=lightingOffset;
-        info.poseParameters=poseParameters; info.poseCount=poseCount; info.controllers=controllers; info.controllerCount=controllerCount;
-        info.pass=static_cast<StudioModelDrawPass>(drawPass); info.worldBones=worldBones; info.boneCount=boneCount; info.proxyData=proxyData;
-        return Mdl44DrawStudioModel(info);
-    }
-
-    virtual bool RigidBounds(const char *name, float *mins, float *maxs)
-    { return Mdl44RigidEntityBounds(name,mins,maxs); }
-};
-static Mdl44EntityPreview s_Mdl44EntityPreview;
-static_assert(static_cast<int>(STUDIO_MODEL_DRAW_ALL)==static_cast<int>(STUDIO44_DRAW_ALL) &&
-              static_cast<int>(STUDIO_MODEL_DRAW_OPAQUE)==static_cast<int>(STUDIO44_DRAW_OPAQUE) &&
-              static_cast<int>(STUDIO_MODEL_DRAW_TRANSLUCENT)==static_cast<int>(STUDIO44_DRAW_TRANSLUCENT) &&
-              static_cast<int>(STUDIO_MODEL_DRAW_SHADOW)==static_cast<int>(STUDIO44_DRAW_SHADOW), "studio draw pass values must match");
 bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
 {
     if (!info.model || !info.name || !info.modelToWorld || info.pass < STUDIO_MODEL_DRAW_ALL || info.pass > STUDIO_MODEL_DRAW_SHADOW ||
@@ -1485,14 +1441,8 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
             info.lightingOffset,pass,info.proxyData));
 }
 
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44EntityPreview, IMdl44EntityPreview, MDL44_ENTITY_PREVIEW_VERSION, s_Mdl44EntityPreview);
-static void *CreatePreviousMdl44EntityPreview() { return static_cast<IMdl44EntityPreview *>(&s_Mdl44EntityPreview); }
-static InterfaceReg s_BonesMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_BONES_VERSION);
-static InterfaceReg s_PreviousMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_PREVIOUS_VERSION);
-static InterfaceReg s_CompatMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_COMPAT_VERSION);
-static InterfaceReg s_LegacyMdl44EntityPreview(CreatePreviousMdl44EntityPreview,MDL44_ENTITY_PREVIEW_LEGACY_VERSION);
-void Mdl44EntityPreviewReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
-void Mdl44EntityPreviewShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); }
+void StudioModelRenderReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
+void StudioModelRenderShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); }
 
 // GPU geometry belongs to the loader's model entry; poses remain per entity.
 static void Mdl44AnimatedEntityReleaseGpu()
@@ -2189,9 +2139,10 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     const bool created=first && first->cache && GetRigidEntity44(&identity)==first &&
         Mdl44MapCacheCreateGpu(first->cache);
     float expectedMins[3],expectedMaxs[3],illumination[3],actualMins[3],actualMaxs[3];
-    const bool bounds=first && first->cache &&
+    const std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(&identity);
+    const bool bounds=first && first->cache && source && source->Header() &&
         Mdl44MapCacheBounds(first->cache,expectedMins,expectedMaxs,illumination) &&
-        Mdl44RigidEntityBounds(name,actualMins,actualMaxs) &&
+        Studio44::Bounds(*source->Header(),true,actualMins,actualMaxs) &&
         !std::memcmp(expectedMins,actualMins,sizeof(expectedMins)) &&
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();

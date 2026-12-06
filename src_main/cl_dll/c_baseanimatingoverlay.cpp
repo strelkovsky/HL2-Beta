@@ -10,7 +10,7 @@
 #include "bone_setup.h"
 #include "tier0/vprof.h"
 #include "engine/IVDebugOverlay.h"
-#include "imdl44entitypreview.h"
+#include "studio_model_render_info.h"
 #include "imdl44modelinfo.h"
 
 extern IMdl44ModelInfo *g_pClientMdl44ModelInfo;
