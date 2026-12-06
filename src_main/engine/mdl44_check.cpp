@@ -2121,7 +2121,7 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     model_t identity = {};
     // An unresolved identity must not load a separate model by name.
     const bool rejectsUnresolved=!modelloader->GetStudioGeometry(&identity,false);
-    const bool standalone=static_cast<bool>(modelloader->LoadStandaloneStudioGeometry(name,false));
+    const std::shared_ptr<const Mdl44::StudioModel> standaloneModel=modelloader->LoadStandaloneStudioGeometry(name,false);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     std::shared_ptr<const StudioModelBuffer> pinned=modelloader->StudioMetadata().GetBuffer(&identity);
     const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(&identity,false);
@@ -2144,6 +2144,12 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     modelloader->DetachStudioMetadata(&identity);
     const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned);
+    // Standalone geometry keeps its own header after the cache is detached.
+    const Studio44::studiohdr_t *standaloneHeader=standaloneModel ? standaloneModel->Header() : NULL;
+    const bool standalone=standaloneHeader && pinned && pinned->Header() &&
+        standaloneHeader->version==pinned->Header()->version &&
+        standaloneHeader->checksum==pinned->Header()->checksum &&
+        standaloneHeader->numbones==pinned->Header()->numbones;
     if (rejectsUnresolved && standalone && created && rejectsLegacy && invalidated && retained && reloaded && detached)
         Msg("mdl44_metadata_cache_test: %s OK (identity, standalone, native-only, invalidated, pinned, reloaded, detached)\n",name);
     else Warning("mdl44_metadata_cache_test: %s failed (identity %d, standalone %d, create %d, legacy %d, invalidate %d, pin %d, reload %d, detach %d)\n",

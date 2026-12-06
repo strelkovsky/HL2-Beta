@@ -3622,22 +3622,21 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
 {
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
     const std::string base = name.substr( 0, name.size() - 4 );
-    std::vector<unsigned char> diskMdl, vvd, vtx;
-    const unsigned char *mdl = NULL;
-    size_t mdlSize = 0;
-    if ( cached && cached->Header() )
+    std::vector<unsigned char> vvd, vtx;
+    std::shared_ptr<const StudioModelBuffer> source = cached;
+    if ( !source || !source->Header() )
     {
-        mdl = cached->Data(); mdlSize = cached->Size();
-    }
-    else
-    {
-        // Diagnostics without a model identity can load directly by name.
+        // Standalone diagnostics use the same owned header as cached models.
+        std::vector<unsigned char> diskMdl;
         if ( !ReadStudioGeometryFile( name, diskMdl ) ) return false;
-        mdl = diskMdl.data(); mdlSize = diskMdl.size();
+        std::shared_ptr<StudioModelBuffer> owned( new StudioModelBuffer );
+        if ( !owned->Assign( diskMdl.data(), diskMdl.size() ) ) return false;
+        source = owned;
     }
-    if ( mdlSize < 156 || std::memcmp( mdl, "IDST", 4 ) ||
-         Mdl44Static::Read32( mdl, 4 ) != 44 ||
-         ( staticOnly && !( Mdl44Static::Read32( mdl, 152 ) & 16 ) ) ) return false;
+    const Studio44::studiohdr_t *header = source->Header();
+    if ( staticOnly && !( header->flags & STUDIOHDR_FLAGS_STATIC_PROP ) ) return false;
+    const unsigned char *mdl = source->Data();
+    const size_t mdlSize = source->Size();
     if (!ReadStudioGeometryFile(base + ".vvd",vvd)) return false;
     // SE2007 selects DX9 VTX at DX level 90. Our material system has fewer
     // matrix slots, so use it only when every palette fits the current limit.
@@ -3646,10 +3645,10 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
     if (g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->GetDXSupportLevel()>=90 && paletteSlots>0 &&
         ReadStudioGeometryFile(base + ".dx90.vtx",vtx) &&
         Vtx7Converter::FitsHardwarePalette(vtx.data(),vtx.size(),static_cast<unsigned int>(paletteSlots)) &&
-        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached)) return true;
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,source)) return true;
     vtx.clear();
     return ReadStudioGeometryFile(base + ".dx80.vtx",vtx) &&
-        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,cached);
+        model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,source);
 }
 
 // Geometry is owned by the model-cache generation and shared by static props
