@@ -10,6 +10,8 @@
 #define L_STUDIO_H
 
 struct LightDesc_t;
+struct LightingState_t;
+class ITexture;
 class IStudioRender;
 
 extern IStudioRender *g_pStudioRender;
@@ -24,6 +26,9 @@ unsigned short& FirstShadowOnModelInstance( ModelInstanceHandle_t handle );
 // Converts world lights to materialsystem lights
 //-----------------------------------------------------------------------------
 bool WorldLightToMaterialLight( dworldlight_t* worldlight, LightDesc_t& light );
+
+// Apply a sampled light cache consistently to animated and static models.
+void StudioApplyModelLighting( const LightingState_t &state, ITexture *cubemap, const float *lightingOffset );
 
 //-----------------------------------------------------------------------------
 // Computes the center of the studio model for illumination purposes

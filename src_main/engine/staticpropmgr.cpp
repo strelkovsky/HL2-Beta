@@ -40,8 +40,6 @@
 #include "cdll_engine_int.h"
 #include "tier0/dbg.h"
 
-extern int d_lightstylevalue[256];
-extern float g_lightmapScale;
 
 
 //-----------------------------------------------------------------------------
@@ -812,28 +810,13 @@ int CStaticProp::DrawModel( int flags )
 			if ( !Mdl44MapCacheCanDraw( m_pModel44, m_Skin ) ) return 0;
 		}
 		if ( !( flags & STUDIO_RENDER ) ) return 0;
-		if ( m_LightCacheHandle && g_pStudioRender )
+		const StudioModelDrawPass pass = StudioModelPassForFlags( flags );
+		if ( pass != STUDIO_MODEL_DRAW_SHADOW && m_LightCacheHandle )
 		{
 			LightingState_t light;
 			ITexture *cubemap = LightcacheGet( m_LightCacheHandle, light );
-			g_pStudioRender->SetAmbientLightColors( light.r_boxcolor, light.totalboxcolor );
-			materialSystemInterface->SetAmbientLight( 0.0f, 0.0f, 0.0f );
-			if ( cubemap ) materialSystemInterface->BindLocalCubemap( cubemap );
-            // The MDL 44 path has no baked per-vertex static-prop lighting.
-            // Include the cache's selected lights as well as its ambient cube.
-            LightDesc_t lights[MAXLOCALLIGHTS];
-            int count = 0;
-            for ( int i = 0; i < light.numlights && count < MAXLOCALLIGHTS; ++i )
-            {
-                if ( !WorldLightToMaterialLight( light.locallight[i], lights[count] ) ) continue;
-                const int style = light.locallight[i]->style;
-                const float scale = (style >= 0 && style < 256) ? g_lightmapScale * d_lightstylevalue[style] / 264.0f : 1.0f;
-                for ( int c = 0; c < 3; ++c ) lights[count].m_Color[c] *= scale;
-                ++count;
-            }
-            g_pStudioRender->SetLocalLights( count, lights );
+			StudioApplyModelLighting( light, cubemap, NULL );
 		}
-		const StudioModelDrawPass pass = StudioModelPassForFlags( flags );
 		return Mdl44MapCacheDraw( m_pModel44, &m_ModelToWorld[0][0], m_Skin, m_Alpha / 255.0f, pass, 0, NULL, static_cast<IClientRenderable *>(this) ) ? 1 : 0;
 	}
 

@@ -96,6 +96,42 @@ static ConVar r_drawmodelstatsoverlay( "r_drawmodelstatsoverlay", "0" );
 static ConVar r_drawmodelstatsoverlaydistance( "r_drawmodelstatsoverlaydistance", "0" );
 static ConVar r_lightinterp( "r_lightinterp", "5", 0, "Controls the speed of light interpolation, 0 turns off interpolation" );
 IStudioRender *g_pStudioRender = 0;
+extern int d_lightstylevalue[256];
+extern float g_lightmapScale;
+
+// This is the common material-system state for native studio models. Like
+// SE2007's StudioSetupLighting, fullbright affects static and animated models.
+void StudioApplyModelLighting( const LightingState_t &state, ITexture *cubemap, const float *lightingOffset )
+{
+    if ( !g_pStudioRender || !materialSystemInterface ) return;
+    if ( cubemap ) materialSystemInterface->BindLocalCubemap( cubemap );
+    if ( mat_fullbright.GetInt() == 1 )
+    {
+        Vector white[6]; for ( int i=0; i<6; ++i ) white[i].Init(1,1,1);
+        materialSystemInterface->SetAmbientLight(1,1,1);
+        g_pStudioRender->SetAmbientLightColors(white,white);
+        g_pStudioRender->SetLocalLights(0,NULL);
+        return;
+    }
+    materialSystemInterface->SetAmbientLight(0,0,0);
+    g_pStudioRender->SetAmbientLightColors(state.r_boxcolor,state.totalboxcolor);
+    LightDesc_t lights[MAXLOCALLIGHTS]; int count=0;
+    for ( int i=0; i<state.numlights && count<MAXLOCALLIGHTS; ++i )
+    {
+        if ( !WorldLightToMaterialLight(state.locallight[i],lights[count]) ) continue;
+        if ( lightingOffset && lights[count].m_Type != MATERIAL_LIGHT_DIRECTIONAL )
+        {
+            matrix3x4_t offset; memcpy(&offset[0][0],lightingOffset,sizeof(offset));
+            Vector restored; VectorITransform(lights[count].m_Position,offset,restored);
+            lights[count].m_Position=restored;
+        }
+        const int style=state.locallight[i]->style;
+        const float scale=(style>=0 && style<256) ? g_lightmapScale*d_lightstylevalue[style]/264.0f : 1.0f;
+        for ( int c=0; c<3; ++c ) lights[count].m_Color[c]*=scale;
+        ++count;
+    }
+    g_pStudioRender->SetLocalLights(count,lights);
+}
 
 
 //=============================================================================

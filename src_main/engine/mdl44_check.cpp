@@ -52,12 +52,8 @@
 #include "istudiorender.h"
 #include "bspfile.h"
 extern IStudioRender *g_pStudioRender;
-extern ConVar mat_fullbright;
-extern int d_lightstylevalue[256];
-extern float g_lightmapScale;
 extern ConVar r_lod;
 extern ConVar r_shadowlod;
-bool WorldLightToMaterialLight( dworldlight_t *, LightDesc_t & );
 #include <climits>
 #include <unordered_map>
 
@@ -1438,15 +1434,6 @@ static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cyc
     source.masterIKChains=&cached->ikChains; source.masterIKChainMap=&group.masterIKChain;
     return Mdl44Pose::Accumulate(source,entry.index,clamp(cycle,0.0f,1.0f),clamp(weight,0.0f,1.0f),pose);
 }
-// SE2007 samples light in the reference space, then moves light positions
-// back into the model's world space before shading. Keep the cached world
-// lights untouched: they can be shared by other models.
-static void Mdl44RestoreLightPosition(LightDesc_t &light, const float *lightingOffset)
-{
-    if (!lightingOffset || light.m_Type == MATERIAL_LIGHT_DIRECTIONAL) return;
-    matrix3x4_t offset; std::memcpy(&offset[0][0],lightingOffset,sizeof(offset));
-    Vector restored; VectorITransform(light.m_Position,offset,restored); light.m_Position=restored;
-}
 // Both rigid and animated models use the same lighting origin and render
 // state, just as they share StudioSetupLighting in SE2007.
 static void StudioSetupNativeModelLighting(const float *transform, const float *illumination,
@@ -1465,28 +1452,7 @@ static void StudioSetupNativeModelLighting(const float *transform, const float *
     }
     LightingState_t state;
     ITexture *cubemap=LightcacheGet(position,state);
-    if (cubemap) materialSystemInterface->BindLocalCubemap(cubemap);
-    if (mat_fullbright.GetInt()==1)
-    {
-        Vector white[6]; for (int i=0;i<6;++i) white[i].Init(1,1,1);
-        materialSystemInterface->SetAmbientLight(1,1,1);
-        g_pStudioRender->SetAmbientLightColors(white,white);
-        g_pStudioRender->SetLocalLights(0,NULL);
-        return;
-    }
-    materialSystemInterface->SetAmbientLight(0,0,0);
-    g_pStudioRender->SetAmbientLightColors(state.r_boxcolor,state.totalboxcolor);
-    LightDesc_t lights[MAXLOCALLIGHTS]; int count=0;
-    for (int i=0;i<state.numlights && count<MAXLOCALLIGHTS;++i)
-        if (WorldLightToMaterialLight(state.locallight[i],lights[count]))
-        {
-            Mdl44RestoreLightPosition(lights[count],lightingOffset);
-            const int style=state.locallight[i]->style;
-            const float scale=(style>=0 && style<256) ? g_lightmapScale*d_lightstylevalue[style]/264.0f : 1.0f;
-            for (int c=0;c<3;++c) lights[count].m_Color[c]*=scale;
-            ++count;
-        }
-    g_pStudioRender->SetLocalLights(count,lights);
+    StudioApplyModelLighting(state,cubemap,lightingOffset);
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
