@@ -1633,6 +1633,14 @@ void Mdl44MapCacheDestroy( Mdl44MapCache *cache )
 bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, float *illumination )
 {
     if ( !cache || !mins || !maxs || !illumination ) return false;
+    // The pinned geometry can outlive its loader entry. Never return bounds
+    // from a previous model generation, even when GPU data is not needed.
+    if ( cache->identity )
+    {
+        const std::shared_ptr<const StudioModelBuffer> current=modelloader->StudioMetadata().GetBuffer(cache->identity);
+        if ( !current || current!=cache->source ||
+             modelloader->GetCachedStudioGeometry(cache->identity,current)!=cache->model ) return false;
+    }
     const Studio44::studiohdr_t *header = cache->model ? cache->model->Header() : NULL;
     if ( !header || !Studio44::Bounds( *header, true, mins, maxs ) || !Studio44::ValidVector( header->illumposition ) ) return false;
     std::memcpy( illumination, header->illumposition, sizeof(header->illumposition) );
@@ -2362,20 +2370,31 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     // after its loader entry is detached, then bind the new generation.
     Mdl44MapCache *retained=Mdl44MapCacheCreate(&identity);
     const bool wasDrawable=retained && Mdl44MapCacheCreateGpu(retained) && Mdl44MapCacheCanDraw(retained,0);
+    const bool retainedBounds=retained && Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination);
+    // Geometry can also be invalidated without replacing the header buffer.
+    modelloader->InvalidateStudioGeometry(&identity);
+    const bool geometryRebound=source==modelloader->StudioMetadata().GetBuffer(&identity) &&
+        !Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination) &&
+        !Mdl44MapCacheCanDraw(retained,0) && Mdl44MapCacheRefreshGpu(retained) &&
+        Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination) &&
+        Mdl44MapCacheCanDraw(retained,0);
     std::weak_ptr<Mdl44RigidEntry> oldEntry=model ? model->rigid : std::shared_ptr<Mdl44RigidEntry>();
     modelloader->DetachStudioMetadata(&identity);
     const bool detached=oldEntry.expired() && !GetRigidEntity44(&identity) &&
-        wasDrawable && !Mdl44MapCacheCanDraw(retained,0);
+        wasDrawable && !Mdl44MapCacheCanDraw(retained,0) && retainedBounds &&
+        !Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination);
     modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
+    const bool staleBoundsBlocked=!Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination);
     model=FindCached44(&identity);
     Mdl44RigidEntry *reloaded=model ? GetRigidEntity44(&identity) : NULL;
     const bool restored=reloaded && reloaded->cache && Mdl44MapCacheCreateGpu(reloaded->cache) &&
-        Mdl44MapCacheRefreshGpu(retained) && Mdl44MapCacheCanDraw(retained,0);
+        Mdl44MapCacheRefreshGpu(retained) && Mdl44MapCacheCanDraw(retained,0) &&
+        staleBoundsBlocked && Mdl44MapCacheBounds(retained,expectedMins,expectedMaxs,illumination);
     Mdl44MapCacheDestroy(retained);
     modelloader->DetachStudioMetadata(&identity);
-    if (standaloneLoaded && rejectsUnresolved && created && bounds && detached && restored)
-        Msg("mdl44_rigid_cache_test: %s OK (standalone, identity, bounds, owned, detached, reloaded)\n",name);
-    else Warning("mdl44_rigid_cache_test: %s failed (standalone %d, identity %d, create %d, bounds %d, detach %d, reload %d)\n",name,standaloneLoaded,rejectsUnresolved,created,bounds,detached,restored);
+    if (standaloneLoaded && rejectsUnresolved && created && bounds && geometryRebound && detached && restored)
+        Msg("mdl44_rigid_cache_test: %s OK (standalone, identity, bounds, geometry rebound, detached, reloaded)\n",name);
+    else Warning("mdl44_rigid_cache_test: %s failed (standalone %d, identity %d, create %d, bounds %d, geometry %d, detach %d, reload %d)\n",name,standaloneLoaded,rejectsUnresolved,created,bounds,geometryRebound,detached,restored);
 }
 
 CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
