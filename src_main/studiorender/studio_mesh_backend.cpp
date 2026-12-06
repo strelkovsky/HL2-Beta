@@ -310,7 +310,6 @@ public:
                 Warning("mdl44_upload: material %s was not found for LOD %u\n",name,lod);
                 material=NULL;
             }
-            else if (material->NeedsFrameBufferTexture()) material=NULL;
             return material;
         });
     }
