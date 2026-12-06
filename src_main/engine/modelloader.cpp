@@ -2070,8 +2070,9 @@ void CModelLoader::DetachStudioMetadata(model_t *model)
 
 void CModelLoader::AttachStudioMetadata(model_t *model, const char *name, const unsigned char *bytes, size_t size)
 {
+    if (!model) return;
     DetachStudioMetadata(model);
-    m_StudioMetadata.Create(model,name,bytes,size,*this);
+    model->studio.nativeStudio44=m_StudioMetadata.Create(model,name,bytes,size,*this);
 }
 
 // The header length excludes padding in the containing file. Share included
@@ -2225,7 +2226,8 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 	{
 		// Native model data has its own lifetime; eviction of the temporary
 		// legacy header does not mean the v44 model needs to be reloaded.
-		if ( modelloader->StudioMetadata().Find( mod ) || Cache_Check( &mod->cache ) )
+		if ( modelloader->StudioMetadata().Find( mod ) ||
+			 ( !mod->studio.nativeStudio44 && Cache_Check( &mod->cache ) ) )
 		{
 			Assert( FMODELLOADER_LOADED & mod->needload );
 			return mod;
@@ -3462,6 +3464,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 void CModelLoader::Studio_UnloadModel( model_t *mod )
 {
 	DetachStudioMetadata( mod );
+	mod->studio.nativeStudio44 = false;
 	// leave these flags alone since we are going to return from alt-tab at some point.
 	//	Assert( !( mod->needload & FMODELLOADER_REFERENCEMASK ) );
 	mod->needload &= ~FMODELLOADER_LOADED;
@@ -3600,7 +3603,9 @@ bool CModelLoader::GetOrLoadStudioModelData( model_t *model, StudioModelData &da
 {
 	if ( GetStudioModelData( model, data ) ) return true;
 	if ( !model || model->type != mod_studio ) return false;
-	if ( !Cache_Check( &model->cache ) ) LoadModel( model, NULL );
+	// A retained v37 compatibility header is not the native model. Reload the
+	// original MDL even while that cache entry is still present.
+	if ( model->studio.nativeStudio44 || !Cache_Check( &model->cache ) ) LoadModel( model, NULL );
 	return GetStudioModelData( model, data );
 }
 

@@ -331,6 +331,9 @@ struct studiodata_t
 
 	// true if the collision data has been loaded
 	bool		vcollisionLoaded;
+
+	// Survives metadata eviction while the model identity remains loaded.
+	bool        nativeStudio44;
 };
 
 

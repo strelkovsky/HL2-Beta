@@ -2228,6 +2228,47 @@ CON_COMMAND( mdl44_transition_time_test, "Check native sequence fade and transit
 
 // Exercise the real material-system release/restore path with an evicted MDL.
 // This diagnostic invalidates GPU caches, so use it in a test session only.
+// Exercise metadata eviction while the legacy compatibility cache is still live.
+CON_COMMAND( mdl44_bridge_reload_test, "Verify native metadata reload with a retained legacy cache." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_bridge_reload_test models/path/model.mdl\n"); return; }
+    const char *name=Cmd_Argv(1);
+    model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData initial;
+    if (!model || !modelloader->GetStudioModelData(model,initial) || !model->studio.nativeStudio44 ||
+        !Mdl44Sequence::EqualName(model->name,name))
+    { Warning("mdl44_bridge_reload_test: no native model %s\n",name); return; }
+    const int checksum=initial.header->checksum;
+    const Vector mins=model->mins, maxs=model->maxs;
+    const bool bridge=modelloader->GetExtraData(model)!=NULL && model->cache.data!=NULL;
+    modelloader->DetachStudioMetadata(model);
+    const bool evicted=!modelloader->GetStudioModelData(model,initial) && model->studio.nativeStudio44 && model->cache.data;
+    StudioModelData restored;
+    const bool byName=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT)==model &&
+        modelloader->GetStudioModelData(model,restored) && restored.header && restored.header->checksum==checksum;
+    modelloader->DetachStudioMetadata(model);
+    const bool reloaded=modelloader->GetOrLoadStudioModelData(model,restored) && restored.header &&
+        restored.header->checksum==checksum && restored.header->version==44;
+    const bool retained=model->cache.data && Mdl44Sequence::EqualName(model->name,name) && model->mins==mins && model->maxs==maxs;
+    const bool geometry=static_cast<bool>(modelloader->GetStudioGeometry(model,false));
+    if (bridge && evicted && byName && reloaded && retained && geometry)
+        Msg("mdl44_bridge_reload_test: %s OK (bridge retained, native header reloaded, geometry)\n",name);
+    else Warning("mdl44_bridge_reload_test: %s failed (bridge %d, evicted %d, by name %d, reload %d, retained %d, geometry %d)\n",
+        name,bridge,evicted,byName,reloaded,retained,geometry);
+}
+
+CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a legacy model." )
+{
+    model_t *model=modelloader->GetModelForName("models/error_legacy.mdl",IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData native;
+    void *first=model ? modelloader->GetExtraData(model) : NULL;
+    const bool ok=model && first && !model->studio.nativeStudio44 &&
+        !modelloader->GetOrLoadStudioModelData(model,native) &&
+        modelloader->GetExtraData(model)==first;
+    if (ok) Msg("mdl44_legacy_cache_test: OK (legacy header retained)\n");
+    else Warning("mdl44_legacy_cache_test: failed\n");
+}
+
 CON_COMMAND( mdl44_model_restore_test, "Test native studio model restoration after cache eviction." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_model_restore_test models/path/model.mdl\n"); return; }
