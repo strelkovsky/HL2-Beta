@@ -1038,6 +1038,10 @@ int C_BaseAnimating::BuildStudio44Layers( Studio44Layer *layers, int capacity, f
     int count=0;
     const bool present=fabs(currentTime-gpGlobals->curtime)<0.0001f;
     if (present && HasStudio44PhysicsBones()) m_StudioSequenceTransition.Reset();
+    // As in SE2007, prediction consumes parity changes without starting a
+    // render transition. Otherwise a reset observed only during prediction
+    // would be replayed as a new transition on the next rendered frame.
+    if (present && prediction->InPrediction()) m_nPrevNewSequenceParity=m_nNewSequenceParity;
     if (present && !HasStudio44PhysicsBones() && g_pClientMdl44ModelInfo && !prediction->InPrediction())
     {
         const int previous=m_StudioSequenceTransition.CurrentSequence();
