@@ -80,7 +80,7 @@ public:
 	// Look up name for model
 	virtual const char *GetName( model_t const *model ) = 0;
 
-	// Check for extra data, reload studio model if needed
+	// Sprite data or a legacy studio header; native models return NULL.
 	virtual void		*GetExtraData( model_t *model ) = 0;
 
 	// The native view pins the validated v44 allocation, including across

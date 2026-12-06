@@ -2267,9 +2267,8 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 		if ( !buf || com_filesize < (int)sizeof(unsigned) )
 		{
 			Con_DPrintf("Model %s not found or truncated!\n", mod->name );
-			// Missing release assets should use the release error model. The
-			// legacy error header is still loaded by Studio_LoadModel as a bridge
-			// for consumers that have not yet moved to the native header.
+			// Missing release assets should use the release error model. If it
+			// is unavailable, the old error model remains a last-resort fallback.
 			buf = (unsigned *)COM_LoadStackFile( "models/error.mdl", stackbuf, sizeof(stackbuf) );
 			Studio44::studiohdr_t errorHeader;
 			if ( buf && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buf,
@@ -3164,7 +3163,8 @@ void CModelLoader::Sprite_UnloadModel( model_t *mod )
 
 bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *legacyHeader, CUtlMemory<unsigned char>& tmpVtxMem )
 {
-	if ( !mod || !legacyHeader ) return false;
+	if ( !mod || mod->type != mod_studio || !legacyHeader || mod->studio.nativeStudio44 ||
+		 modelloader->StudioMetadata().Find( mod ) ) return false;
 	char tempFileName[128];
 	FileHandle_t fileHandle;
 	int fileLength;
@@ -3173,9 +3173,9 @@ bool Mod_LoadStudioModelVtxFileIntoTempBuffer( model_t *mod, const studiohdr_t *
 	int nPrefix = 7;
 	strcpy( tempFileName, "models/" );
 
-	// The temporary v37 fallback has a distinct filename from the retail v44
-	// error model, although its embedded studio header still says error.mdl.
-	const char *vtxModelName = ( modelloader->StudioMetadata().Find( mod ) || !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ) ? "error_legacy.mdl" : legacyHeader->name;
+	// The legacy error model has a distinct filename, although its embedded
+	// studio header still says error.mdl.
+	const char *vtxModelName = !Q_stricmp( mod->name, "models/error_legacy.mdl" ) ? "error_legacy.mdl" : legacyHeader->name;
 	COM_StripExtension( vtxModelName, &tempFileName[nPrefix], sizeof( tempFileName ) - nPrefix );
 	int namelen = strlen( tempFileName );
 
@@ -3313,7 +3313,7 @@ bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
 	// Native geometry must never be rendered through the v37 bridge. In
 	// particular, an unavailable GPU cache is not a request for error_legacy.
 	StudioModelData nativeData;
-	if ( GetOrLoadStudioModelData( model, nativeData ) ) return false;
+	if ( GetOrLoadStudioModelData( model, nativeData ) || model->studio.nativeStudio44 ) return false;
 	if ( !model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
 	return model->studio.studiomeshLoaded;
 }
@@ -3323,7 +3323,7 @@ void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 	// A cache eviction must reload native data before choosing a renderer.
 	// The temporary legacy header is not geometry for an MDL 44 model.
 	StudioModelData nativeData;
-	if ( GetOrLoadStudioModelData( mod, nativeData ) ) return;
+	if ( GetOrLoadStudioModelData( mod, nativeData ) || mod->studio.nativeStudio44 ) return;
 
 	// Don't try to load VTX files if we don't have focus....
 	// Load the vtx file and build static meshes if they haven't already been built.
@@ -3371,7 +3371,7 @@ void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
 			// This can happen if the studiohdr_t was uncached.
 			// In that case, make sure we reset all the fields of the studiohdr_t
 			studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
-			g_pStudioRender->RefreshStudioHdr( pStudioHdr, &mod->studio.hardwareData );
+			if ( pStudioHdr ) g_pStudioRender->RefreshStudioHdr( pStudioHdr, &mod->studio.hardwareData );
 		}
 	}
 }
@@ -3393,7 +3393,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	mod->needload |= FMODELLOADER_LOADED;
 
 	// Parse the SE2007 header under the original model identity. Legacy
-	// consumers still use a separate v37 fallback until they are migrated.
+	// consumers must not interpret a different model as this model's header.
 	Studio44::studiohdr_t nativeHeader;
 	const bool isNative44 = buffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buffer,
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
@@ -3429,8 +3429,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 		}
 		if ( modelloader->StudioMetadata().Find( mod ) )
 		{
-			// Native loading needs collision data, but not the old header. Build
-			// that compatibility header later only if a legacy caller requests it.
+			// Native loading needs collision data, but not an old-format header.
 			Mod_VCollide( mod );
 		}
 		else
@@ -3551,37 +3550,20 @@ void *CModelLoader::GetExtraData( model_t *model )
 		break;
 	case mod_studio:
 		{
+			// This interface returns the old studio.h layout. Never expose a
+			// different model as a native model's header, even if an old bridge
+			// cache entry is still present or the native metadata was evicted.
+			if ( model->studio.nativeStudio44 || modelloader->StudioMetadata().Find( model ) ) return NULL;
 			void *r = Cache_Check( &model->cache );
-			if ( r )
-			{
-				return r;
-			}
+			if ( r ) return r;
 
-			if ( !modelloader->StudioMetadata().Find( model ) )
-			{
-				// Reloading a native model does not create its compatibility header.
-				LoadModel( model, NULL );
-				if ( model->cache.data ) return model->cache.data;
-			}
-
-			if ( modelloader->StudioMetadata().Find( model ) )
-			{
-				// Only the compatibility header was evicted. Rebuild it without
-				// replacing the native model, virtual groups or geometry cache.
-				char stackbuf[1024];
-				void *bridge = COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
-				Vector mins = model->mins, maxs = model->maxs;
-				const float radius = model->radius;
-				const bool loaded = bridge && com_filesize >= (int)sizeof(studiohdr_t) &&
-					Mod_LoadStudioModel( model, bridge, false );
-				// The temporary v37 header has unrelated bounds.
-				model->mins = mins; model->maxs = maxs; model->radius = radius;
-				if ( loaded && model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
-			}
+			LoadModel( model, NULL );
+			// Loading may have discovered a native model, or replaced a missing
+			// model with the native ERROR asset.
+			if ( model->type != mod_studio || model->studio.nativeStudio44 ||
+				 modelloader->StudioMetadata().Find( model ) ) return NULL;
 			if ( !model->cache.data )
-			{
 				Sys_Error ("CModelLoader::GetExtraData: re-caching %s failed", model->name );
-			}
 			return model->cache.data;
 		}
 		break;

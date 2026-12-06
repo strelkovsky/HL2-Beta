@@ -26,6 +26,8 @@
 #include "modelloader.h"
 #include "gl_model_private.h"
 #include "gl_model.h"
+#include "cache.h"
+#include "ModelInfo.h"
 #include "l_studio.h"
 #include "interface.h"
 #include "mdl44_model.h"
@@ -2198,35 +2200,65 @@ CON_COMMAND( mdl44_transition_time_test, "Check native sequence fade and transit
     else Warning("mdl44_transition_time_test: %s failed\n",name);
 }
 
-// Exercise the real material-system release/restore path with an evicted MDL.
-// This diagnostic invalidates GPU caches, so use it in a test session only.
-// Exercise metadata eviction while the legacy compatibility cache is still live.
-CON_COMMAND( mdl44_bridge_reload_test, "Verify native metadata reload with a retained legacy cache." )
+// Check the public legacy accessors both before and after native cache eviction.
+// This diagnostic invalidates model caches; use it before loading a map.
+CON_COMMAND( studio_native_header_test, "Verify native models never expose a legacy placeholder header." )
 {
-    if (Cmd_Argc()!=2) { Msg("Usage: mdl44_bridge_reload_test models/path/model.mdl\n"); return; }
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_native_header_test models/path/model.mdl\n"); return; }
     const char *name=Cmd_Argv(1);
     model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
     StudioModelData initial;
     if (!model || !modelloader->GetStudioModelData(model,initial) || !model->studio.nativeStudio44 ||
         !Mdl44Sequence::EqualName(model->name,name))
-    { Warning("mdl44_bridge_reload_test: no native model %s\n",name); return; }
+    { Warning("studio_native_header_test: no native model %s\n",name); return; }
+    const StudioModelData pinned=initial;
     const int checksum=initial.header->checksum;
     const Vector mins=model->mins, maxs=model->maxs;
-    const bool bridge=modelloader->GetExtraData(model)!=NULL && model->cache.data!=NULL;
+    studiohdr_t oldHeader={}; CUtlMemory<unsigned char> oldVtx;
+    const bool nativeOnly=!modelloader->GetExtraData(model) && !modelinfo->GetModelExtraData(model) &&
+        !modelinfo->GetStudiomodel(model) && !model->cache.data &&
+        !Mod_LoadStudioModelVtxFileIntoTempBuffer(model,&oldHeader,oldVtx);
     modelloader->DetachStudioMetadata(model);
-    const bool evicted=!modelloader->GetStudioModelData(model,initial) && model->studio.nativeStudio44 && model->cache.data;
+    const bool evicted=!modelloader->GetStudioModelData(model,initial) && model->studio.nativeStudio44;
+    const bool noBridge=!modelloader->GetExtraData(model) && !modelinfo->GetModelExtraData(model) &&
+        !modelinfo->GetStudiomodel(model) && !model->cache.data && !modelloader->GetStudioModelData(model,initial) &&
+        !Mod_LoadStudioModelVtxFileIntoTempBuffer(model,&oldHeader,oldVtx);
     StudioModelData restored;
     const bool byName=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT)==model &&
         modelloader->GetStudioModelData(model,restored) && restored.header && restored.header->checksum==checksum;
     modelloader->DetachStudioMetadata(model);
     const bool reloaded=modelloader->GetOrLoadStudioModelData(model,restored) && restored.header &&
         restored.header->checksum==checksum && restored.header->version==44;
-    const bool retained=model->cache.data && Mdl44Sequence::EqualName(model->name,name) && model->mins==mins && model->maxs==maxs;
+    const bool retained=pinned.header && pinned.header->checksum==checksum && !model->cache.data &&
+        Mdl44Sequence::EqualName(model->name,name) && model->mins==mins && model->maxs==maxs;
     const bool geometry=static_cast<bool>(modelloader->GetStudioGeometry(model,false));
-    if (bridge && evicted && byName && reloaded && retained && geometry)
-        Msg("mdl44_bridge_reload_test: %s OK (bridge retained, native header reloaded, geometry)\n",name);
-    else Warning("mdl44_bridge_reload_test: %s failed (bridge %d, evicted %d, by name %d, reload %d, retained %d, geometry %d)\n",
-        name,bridge,evicted,byName,reloaded,retained,geometry);
+
+    // An entry retained from an older engine must not leak through the old API.
+    model_t stale={}; stale.type=mod_studio; stale.studio.nativeStudio44=true;
+    const bool allocated=Cache_Alloc(&stale.cache,16,"native-header-test")!=NULL;
+    const bool staleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
+        !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale);
+    if (allocated) Cache_Free(&stale.cache);
+    if (nativeOnly && evicted && noBridge && byName && reloaded && retained && geometry && staleBlocked)
+        Msg("studio_native_header_test: %s OK (no placeholder, evicted, pinned, reloaded, geometry, stale cache blocked)\n",name);
+    else Warning("studio_native_header_test: %s failed (native %d, evicted %d, no bridge %d, by name %d, reload %d, pin %d, geometry %d, stale %d)\n",
+        name,nativeOnly,evicted,noBridge,byName,reloaded,retained,geometry,staleBlocked);
+}
+
+// Missing models must resolve to the retail ERROR model, not an old header.
+CON_COMMAND( studio_missing_model_test, "Verify missing models use native ERROR data." )
+{
+    const char *missing="models/codex_missing_studio_header_test.mdl";
+    model_t *model=modelloader->GetModelForName(missing,IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData data;
+    const bool native=model && modelloader->GetStudioModelData(model,data) && data.header &&
+        data.header->version==44 && Mdl44Sequence::EqualName(model->name,"models/error.mdl");
+    const bool noLegacy=native && !modelloader->GetExtraData(model) &&
+        !modelinfo->GetModelExtraData(model) && !modelinfo->GetStudiomodel(model) && !model->cache.data;
+    const bool geometry=native && static_cast<bool>(modelloader->GetStudioGeometry(model,false));
+    if (native && noLegacy && geometry)
+        Msg("studio_missing_model_test: OK (native ERROR header and geometry, no placeholder)\n");
+    else Warning("studio_missing_model_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
 CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a legacy model." )
