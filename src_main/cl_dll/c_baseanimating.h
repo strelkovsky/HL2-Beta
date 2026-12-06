@@ -104,6 +104,7 @@ public:
 
 	// model specific
 	virtual bool SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime );
+	void MergeStudio44FollowBones( matrix3x4_t *bones, int count, float currentTime );
 	virtual bool HasStudio44PhysicsBones() const { return m_pRagdoll != NULL; }
 	virtual bool GetStudio44PhysicsBones( matrix3x4_t *bones, bool *simulated, int count );
 	virtual void AdjustStudio44PhysicsPose( matrix3x4_t *bones, int count ) {}

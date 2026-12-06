@@ -336,6 +336,13 @@ public:
     virtual int AttachmentCount(const model_t *model) const
     { Mdl44CachedModel *cached=FindOrLoadCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
+    virtual bool BoneName(const model_t *model, int index, const char *&name) const
+    {
+        StudioModelData data; Studio44::bone_t bone; const char *boneName, *surface;
+        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
+            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,boneName,surface)) return false;
+        name=boneName; return true;
+    }
     virtual bool BoneParent(const model_t *model, int index, int &parent) const
     {
         StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
@@ -369,6 +376,7 @@ public:
 static Mdl44ModelInfo s_Mdl44ModelInfo;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
+static InterfaceReg s_V044Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V044);
 static InterfaceReg s_V043Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V043);
 static InterfaceReg s_V042Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V042);
 static InterfaceReg s_V041Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V041);
@@ -1870,8 +1878,9 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         const Mdl44Skeleton::Skeleton &skeleton=vm.Groups()[0].skeleton;
         for (size_t i=0;i<skeleton.bones.size();++i)
         {
-            const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL;
+            const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.name.c_str())!=static_cast<int>(i) ||
+                !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
                 !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=bone.physicsBone ||
                 !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||

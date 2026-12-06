@@ -12,7 +12,8 @@ struct Studio44GroundIKTarget
     float weight, latched, height, radius, floor;
     float errorPosition[3], errorRotation[4];
 };
-#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo044"
+#define MDL44_MODEL_INFO_VERSION "Mdl44ModelInfo045"
+#define MDL44_MODEL_INFO_V044 "Mdl44ModelInfo044"
 #define MDL44_MODEL_INFO_V043 "Mdl44ModelInfo043"
 #define MDL44_MODEL_INFO_V042 "Mdl44ModelInfo042"
 #define MDL44_MODEL_INFO_V041 "Mdl44ModelInfo041"
@@ -113,5 +114,7 @@ public:
     virtual bool Eyeball(const model_t *model, int index, int &bone, float origin[3]) const = 0;
     virtual bool SequenceFadeInTime(const model_t *model, int sequence, float &seconds) const = 0;
     virtual bool SequenceTransitionTime(const model_t *model, int previous, int next, float &seconds) const = 0;
+    // Name is owned by the model cache and is valid until unload/reload.
+    virtual bool BoneName(const model_t *model, int bone, const char *&name) const = 0;
 };
 #endif

@@ -51,6 +51,7 @@ ConVar r_mdl44_ik_recovery( "r_mdl44_ik_recovery", "1", 0, "Retry ground IK trac
 ConVar r_mdl44_ik_recovery_debug( "r_mdl44_ik_recovery_debug", "0", 0, "Log solid-start IK recovery; 2 also logs probes and obstacle positions." );
 #ifdef _DEBUG
 static ConVar cl_mdl44_hitbox_pose_autotest( "cl_mdl44_hitbox_pose_autotest", "0", 0, "Run the world-pose hitbox test when a citizen loads." );
+static ConVar cl_studio_follow_bones_autotest( "cl_studio_follow_bones_autotest", "0", 0, "Test merged model bones when a citizen loads." );
 #endif
 static ConVar r_mdl44_transition_debug( "r_mdl44_transition_debug", "0", 0, "Log native model sequence transitions." );
 static ConVar r_mdl44_ground_ik( "r_mdl44_ground_ik", "1", 0, "Enable ground IK for native MDL 44 NPCs." );
@@ -328,6 +329,12 @@ bool C_BaseAnimating::OnNewModel()
 	{
 		cl_mdl44_hitbox_pose_autotest.SetValue(0);
 		engine->ClientCmd("mdl44_client_hitbox_pose_test\n");
+	}
+	if ( mdl44 && cl_studio_follow_bones_autotest.GetBool() && dynamic_cast<C_AI_BaseNPC *>(this) &&
+		 Q_stristr(modelinfo->GetModelName(GetModel()),"models/humans/") )
+	{
+		cl_studio_follow_bones_autotest.SetValue(0);
+		engine->ClientCmd("studio_follow_bones_test\n");
 	}
 #endif
 	return true;
@@ -1077,6 +1084,82 @@ int C_BaseAnimating::BuildStudio44Layers( Studio44Layer *layers, int capacity, f
     return count;
 }
 
+// Merge by bone name as in SE2007. Unmatched descendants retain their local
+// pose under the merged parent, so attachments and rendering share one pose.
+void C_BaseAnimating::MergeStudio44FollowBones( matrix3x4_t *bones, int count, float currentTime )
+{
+    if ( !bones || count <= 0 || count > MAXSTUDIOBONES || !g_pClientMdl44ModelInfo || !IsFollowingEntity() ) return;
+    C_BaseAnimating *follow=FindFollowedEntity();
+    if ( !follow || follow==this || !follow->GetModel() ) return;
+    C_BaseEntity *ancestor=follow;
+    for ( int depth=0; ancestor; ++depth, ancestor=ancestor->GetMoveParent() )
+        if ( ancestor==this || depth>=MAXSTUDIOBONES ) return;
+
+    const model_t *followModel=follow->GetModel();
+    Studio44::studiohdr_t followHeader;
+    const bool nativeFollow=g_pClientMdl44ModelInfo->GetStudioHeader( followModel, followHeader );
+    studiohdr_t *legacyFollow=nativeFollow ? NULL : follow->GetModelPtr();
+    const int followCount=nativeFollow ? followHeader.numbones : ( legacyFollow ? legacyFollow->numbones : 0 );
+    if ( followCount<=0 || followCount>MAXSTUDIOBONES ) return;
+    const char *followNames[MAXSTUDIOBONES];
+    for ( int i=0; i<followCount; ++i )
+    {
+        if ( nativeFollow )
+        {
+            if ( !g_pClientMdl44ModelInfo->BoneName( followModel, i, followNames[i] ) ) return;
+        }
+        else followNames[i]=legacyFollow->pBone(i)->pszName();
+        if ( !followNames[i] ) return;
+    }
+    int mapping[MAXSTUDIOBONES], parents[MAXSTUDIOBONES], matched=0;
+    for ( int i=0; i<count; ++i )
+    {
+        const char *name=NULL;
+        if ( !g_pClientMdl44ModelInfo->BoneName( GetModel(), i, name ) || !name ||
+             !g_pClientMdl44ModelInfo->BoneParent( GetModel(), i, parents[i] ) ||
+             parents[i] < -1 || parents[i] >= count ) return;
+        mapping[i]=-1;
+        for ( int j=0; j<followCount; ++j )
+            if ( !Q_stricmp( name, followNames[j] ) ) { mapping[i]=j; ++matched; break; }
+    }
+    if ( !matched ) return;
+    matrix3x4_t followed[MAXSTUDIOBONES];
+    if ( !follow->SetupBones( followed, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, currentTime ) ) return;
+
+    matrix3x4_t original[MAXSTUDIOBONES], result[MAXSTUDIOBONES];
+    bool ready[MAXSTUDIOBONES]={}, changed[MAXSTUDIOBONES]={};
+    memcpy( original, bones, count*sizeof(matrix3x4_t) );
+    for ( int i=0; i<count; ++i )
+    {
+        int chain[MAXSTUDIOBONES], length=0, bone=i;
+        while ( bone>=0 && !ready[bone] && mapping[bone]<0 )
+        {
+            if ( length>=count ) return;
+            chain[length++]=bone; bone=parents[bone];
+        }
+        if ( bone>=0 && !ready[bone] )
+        {
+            MatrixCopy( followed[mapping[bone]], result[bone] );
+            ready[bone]=changed[bone]=true;
+        }
+        while ( length )
+        {
+            const int current=chain[--length], parent=parents[current];
+            if ( parent>=0 && changed[parent] )
+            {
+                matrix3x4_t inverse, local;
+                MatrixInvert( original[parent], inverse );
+                ConcatTransforms( inverse, original[current], local );
+                ConcatTransforms( result[parent], local, result[current] );
+                changed[current]=true;
+            }
+            else MatrixCopy( original[current], result[current] );
+            ready[current]=true;
+        }
+    }
+    memcpy( bones, result, count*sizeof(matrix3x4_t) );
+}
+
 bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
 	VPROF_BUDGET( "C_BaseAnimating::SetupBones", VPROF_BUDGETGROUP_OTHER_ANIMATION );
@@ -1132,6 +1215,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 				}
 			}
 			AdjustStudio44PhysicsPose( m_CachedBones.Base(), boneCount );
+			MergeStudio44FollowBones( m_CachedBones.Base(), boneCount, currentTime );
 			if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
 			m_iMostRecentModelBoneCounter=g_iModelBoneCounter; m_CachedBoneFlags=BONE_USED_BY_ANYTHING;
 			return true;
@@ -1154,6 +1238,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 			}
 		}
 		AdjustStudio44AnimatedBones( m_CachedBones.Base(), boneCount );
+		MergeStudio44FollowBones( m_CachedBones.Base(), boneCount, currentTime );
 		if ( pBoneToWorldOut ) memcpy( pBoneToWorldOut, m_CachedBones.Base(), boneCount*sizeof(matrix3x4_t) );
 		m_iMostRecentModelBoneCounter=g_iModelBoneCounter;
 		m_CachedBoneFlags=BONE_USED_BY_ANYTHING;
@@ -2576,6 +2661,111 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 #ifdef _DEBUG
 // Verify that hitbox tracing uses caller-provided world bones, and that the
 // public entity trace agrees with the current rendered pose.
+// Clone a live model with a different animation, then verify that following it
+// copies the actual world pose and propagates it to attachment queries.
+CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a live citizen." )
+{
+    C_BaseAnimating *parent=NULL;
+    for ( int i=1; i<=cl_entitylist->GetHighestEntityIndex(); ++i )
+    {
+        IClientEntity *client=cl_entitylist->GetClientEntity(i);
+        C_BaseAnimating *candidate=client ? dynamic_cast<C_BaseAnimating *>(client->GetBaseEntity()) : NULL;
+        const model_t *model=candidate ? candidate->GetModel() : NULL;
+        const char *name=model ? modelinfo->GetModelName(model) : NULL;
+        if ( name && Q_stristr(name,"models/humans/") && g_pClientMdl44ModelInfo->HasModel(model) )
+        { parent=candidate; break; }
+    }
+    if (!parent) { Warning("studio_follow_bones_test: no live citizen model\n"); return; }
+    Studio44::studiohdr_t header;
+    const model_t *model=parent->GetModel();
+    const int sequences=g_pClientMdl44ModelInfo->SequenceCount(model);
+    if (!g_pClientMdl44ModelInfo->GetStudioHeader(model,header) || header.numbones<=0 ||
+        header.numbones>MAXSTUDIOBONES || sequences<2)
+    { Warning("studio_follow_bones_test: invalid model or sequences\n"); return; }
+    C_BaseAnimating::PushAllowBoneAccess(true,true);
+    C_BaseAnimating *child=new C_BaseAnimating;
+    const bool created=child->InitializeAsClientEntity(modelinfo->GetModelName(model),RENDER_GROUP_OPAQUE_ENTITY);
+    bool ok=created, different=false, attachments=false;
+    matrix3x4_t parentBones[MAXSTUDIOBONES], before[MAXSTUDIOBONES], after[MAXSTUDIOBONES];
+    if (ok)
+    {
+        child->FollowEntity(parent);
+        child->SetSequence((parent->GetSequence()+1)%sequences);
+        child->m_flCycle=0.37f;
+        child->ActivateEffect(EF_BONEMERGE,false);
+        ok=parent->SetupBones(parentBones,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime) &&
+           child->SetupBones(before,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime);
+        child->ActivateEffect(EF_BONEMERGE,true);
+        ok=ok && child->SetupBones(after,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime);
+        for (int i=0;ok && i<header.numbones;++i)
+            for (int row=0;row<3;++row) for (int col=0;col<4;++col)
+            {
+                if (fabs(before[i][row][col]-parentBones[i][row][col])>0.1f) different=true;
+                if (fabs(after[i][row][col]-parentBones[i][row][col])>0.1f) ok=false;
+            }
+        if (ok && g_pClientMdl44ModelInfo->AttachmentCount(model)>0)
+        {
+            matrix3x4_t a,b;
+            attachments=parent->GetAttachment(1,a) && child->GetAttachment(1,b);
+            for (int row=0;attachments && row<3;++row) for(int col=0;col<4;++col)
+                if (fabs(a[row][col]-b[row][col])>0.1f) attachments=false;
+        }
+        child->StopFollowingEntity();
+    }
+    child->Release();
+
+    // A pistol has a matching hand bone and an unmatched weapon child bone.
+    // Verify that the latter retains its original local transform under the
+    // copied hand, instead of staying at the old animation-space position.
+    bool partial=false;
+    if ( modelinfo->GetModelIndex("models/weapons/w_pistol.mdl")>=0 )
+    {
+        C_BaseAnimating *weapon=new C_BaseAnimating;
+        if ( weapon->InitializeAsClientEntity("models/weapons/w_pistol.mdl",RENDER_GROUP_OPAQUE_ENTITY) && weapon->GetModel() )
+        {
+            Studio44::studiohdr_t weaponHeader;
+            const model_t *weaponModel=weapon->GetModel();
+            if ( g_pClientMdl44ModelInfo->GetStudioHeader(weaponModel,weaponHeader) && weaponHeader.numbones>0 && weaponHeader.numbones<=MAXSTUDIOBONES )
+            {
+                weapon->FollowEntity(parent);
+                weapon->ActivateEffect(EF_BONEMERGE,false);
+                matrix3x4_t oldPose[MAXSTUDIOBONES], mergedPose[MAXSTUDIOBONES];
+                const bool sampled=weapon->SetupBones(oldPose,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime);
+                weapon->ActivateEffect(EF_BONEMERGE,true);
+                if (sampled && weapon->SetupBones(mergedPose,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,gpGlobals->curtime))
+                {
+                    for (int i=0;i<weaponHeader.numbones && !partial;++i)
+                    {
+                        const char *name=NULL,*parentName=NULL; int parentIndex=-1;
+                        if (!g_pClientMdl44ModelInfo->BoneName(weaponModel,i,name) ||
+                            g_pClientMdl44ModelInfo->FindBone(model,name)>=0 ||
+                            !g_pClientMdl44ModelInfo->BoneParent(weaponModel,i,parentIndex) || parentIndex<0 ||
+                            !g_pClientMdl44ModelInfo->BoneName(weaponModel,parentIndex,parentName) ||
+                            g_pClientMdl44ModelInfo->FindBone(model,parentName)<0) continue;
+                        matrix3x4_t inverse,local,expected;
+                        MatrixInvert(oldPose[parentIndex],inverse);
+                        ConcatTransforms(inverse,oldPose[i],local);
+                        ConcatTransforms(mergedPose[parentIndex],local,expected);
+                        bool matches=true, moved=false;
+                        for (int row=0;row<3;++row) for(int col=0;col<4;++col)
+                        {
+                            if (fabs(mergedPose[i][row][col]-expected[row][col])>0.1f) matches=false;
+                            if (fabs(mergedPose[i][row][col]-oldPose[i][row][col])>0.1f) moved=true;
+                        }
+                        partial=matches && moved;
+                    }
+                }
+                weapon->StopFollowingEntity();
+            }
+        }
+        weapon->Release();
+    }
+    C_BaseAnimating::PopBoneAccess();
+    if (ok && different && attachments && partial)
+        Msg("studio_follow_bones_test: %s OK (%d merged bones, attachment, partial weapon hierarchy)\n",modelinfo->GetModelName(model),header.numbones);
+    else Warning("studio_follow_bones_test: failed (created %d, pose %d, distinct %d, attachment %d, partial %d)\n",created,ok,different,attachments,partial);
+}
+
 CON_COMMAND( mdl44_client_hitbox_pose_test, "Test world-space hitbox tracing on a live citizen." )
 {
     C_BaseAnimating *entity=NULL;
