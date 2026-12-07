@@ -10,6 +10,7 @@
 
 namespace StudioBoneBlend
 {
+    struct Pose { float position[3], rotation[4]; };
     template <typename Skeleton, typename Pose>
     inline void InitPose(const Skeleton &skeleton,std::vector<Pose> &pose)
     {
@@ -97,6 +98,25 @@ namespace StudioBoneBlend
         }
         for(int i=0;i<4;++i) if(!std::isfinite(out[i])) return false;
         return true;
+    }
+    // SE2007 BlendBones uses normalized linear interpolation between clips,
+    // whereas SlerpBones uses spherical interpolation between sequences.
+    template <typename PoseType>
+    inline bool BlendBone(PoseType &dst,const PoseType &sample,float weight,bool fixedAlignment)
+    {
+        float q[4];
+        if (fixedAlignment)
+        {
+            for(int i=0;i<4;++i) q[i]=sample.rotation[i]*weight+dst.rotation[i]*(1-weight);
+            if (!Normalize(q)) return false;
+        }
+        else if (!BlendQuaternion(sample.rotation,dst.rotation,1-weight,q)) return false;
+        for(int i=0;i<3;++i)
+        {
+            dst.position[i]=dst.position[i]*(1-weight)+sample.position[i]*weight;
+            if (!std::isfinite(dst.position[i])) return false;
+        }
+        std::memcpy(dst.rotation,q,sizeof(q)); return true;
     }
     // Pose is caller-owned; the caller handles transactionality across bones.
     template <typename Pose>

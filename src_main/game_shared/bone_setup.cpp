@@ -2,6 +2,7 @@
 #include "tier0/dbg.h"
 #include "mathlib.h"
 #include "bone_setup.h"
+#include "studio_bone_blend.h"
 #include <string.h>
 
 #include "collisionutils.h"
@@ -350,88 +351,24 @@ void SlerpBones(
 	float s,
 	int boneMask )
 {
-	int			i;
-	Quaternion		q3, q4;
-	float		s1, s2;
-
-	if (s <= 0.0f) 
+	if (s <= 0.0f) return;
+	if (s > 1.0f) s = 1.0f;
+	for (int i=0; i<pStudioHdr->numbones; ++i)
 	{
-		return;
-	}
-	else if (s > 1.0f)
-	{
-		s = 1.0f;		
-	}
-
-	if (pseqdesc->flags & STUDIO_DELTA)
-	{
-		for (i = 0; i < pStudioHdr->numbones; i++)
-		{
-			// skip unused bones
-			if (!(pStudioHdr->pBone(i)->flags & boneMask))
-			{
-				continue;
-			}
-
-			s2 = s * pseqdesc->weight( i );	// blend in based on this bones weight
-			if (s2 > 0.0)
-			{
-				if (pseqdesc->flags & STUDIO_POST)
-				{
-					QuaternionMA( q1[i], s2, q2[i], q1[i] );
-
-					// FIXME: are these correct?
-					pos1[i][0] = pos1[i][0] + pos2[i][0] * s2;
-					pos1[i][1] = pos1[i][1] + pos2[i][1] * s2;
-					pos1[i][2] = pos1[i][2] + pos2[i][2] * s2;
-				}
-				else
-				{
-					QuaternionSM( s2, q2[i], q1[i], q1[i] );
-
-					// FIXME: are these correct?
-					pos1[i][0] = pos1[i][0] + pos2[i][0] * s2;
-					pos1[i][1] = pos1[i][1] + pos2[i][1] * s2;
-					pos1[i][2] = pos1[i][2] + pos2[i][2] * s2;
-				}
-			}
-		}
-	}
-	else
-	{
-		for (i = 0; i < pStudioHdr->numbones; i++)
-		{
-			// skip unused bones
-			if (!(pStudioHdr->pBone(i)->flags & boneMask))
-			{
-				continue;
-			}
-
-			s2 = s * pseqdesc->weight( i );	// blend in based on this animations weights
-			if (s2 > 0.0)
-			{
-				s1 = 1.0 - s2;
-
-				if (pStudioHdr->pBone(i)->flags & BONE_FIXED_ALIGNMENT)
-				{
-					QuaternionSlerpNoAlign( q2[i], q1[i], s1, q3 );
-				}
-				else
-				{
-					QuaternionSlerp( q2[i], q1[i], s1, q3 );
-				}
-				q1[i][0] = q3[0];
-				q1[i][1] = q3[1];
-				q1[i][2] = q3[2];
-				q1[i][3] = q3[3];
-				pos1[i][0] = pos1[i][0] * s1 + pos2[i][0] * s2;
-				pos1[i][1] = pos1[i][1] * s1 + pos2[i][1] * s2;
-				pos1[i][2] = pos1[i][2] * s1 + pos2[i][2] * s2;
-			}
-		}
+		const int flags=pStudioHdr->pBone(i)->flags;
+		if (!(flags & boneMask)) continue;
+		const float weight=s*pseqdesc->weight(i);
+		if (weight<=0.0f) continue;
+		StudioBoneBlend::Pose current, sample;
+		for (int j=0;j<3;++j) { current.position[j]=pos1[i][j]; sample.position[j]=pos2[i][j]; }
+		for (int j=0;j<4;++j) { current.rotation[j]=q1[i][j]; sample.rotation[j]=q2[i][j]; }
+		if (!StudioBoneBlend::SlerpBone(current,sample,weight,
+			(pseqdesc->flags & STUDIO_DELTA)!=0,(pseqdesc->flags & STUDIO_POST)!=0,
+			(flags & BONE_FIXED_ALIGNMENT)!=0)) continue;
+		for (int j=0;j<3;++j) pos1[i][j]=current.position[j];
+		for (int j=0;j<4;++j) q1[i][j]=current.rotation[j];
 	}
 }
-
 
 
 //-----------------------------------------------------------------------------
@@ -448,64 +385,21 @@ void BlendBones(
 	float s,
 	int boneMask )
 {
-	int			i;
-	Quaternion		q3;
-
-	if (s <= 0)
+	if (s <= 0.0f) return;
+	if (s >= 1.0f) s = 1.0f;
+	for (int i=0; i<pStudioHdr->numbones; ++i)
 	{
-		return;
-	}
-	else if (s >= 1.0)
-	{
-		for (i = 0; i < pStudioHdr->numbones; i++)
-		{
-			// skip unused bones
-			if (!(pStudioHdr->pBone(i)->flags & boneMask))
-			{
-				continue;
-			}
-
-			if (pseqdesc->weight( i ) > 0.0)
-			{
-				q1[i] = q2[i];
-				pos1[i] = pos2[i];
-			}
-		}
-		return;
-	}
-
-	float s2 = s;
-	float s1 = 1.0 - s2;
-
-	for (i = 0; i < pStudioHdr->numbones; i++)
-	{
-		// skip unused bones
-		if (!(pStudioHdr->pBone(i)->flags & boneMask))
-		{
-			continue;
-		}
-
-		if (pseqdesc->weight( i ) > 0.0)
-		{
-			if (pStudioHdr->pBone(i)->flags & BONE_FIXED_ALIGNMENT)
-			{
-				QuaternionBlendNoAlign( q2[i], q1[i], s1, q3 );
-			}
-			else
-			{
-				QuaternionBlend( q2[i], q1[i], s1, q3 );
-			}
-			q1[i][0] = q3[0];
-			q1[i][1] = q3[1];
-			q1[i][2] = q3[2];
-			q1[i][3] = q3[3];
-			pos1[i][0] = pos1[i][0] * s1 + pos2[i][0] * s2;
-			pos1[i][1] = pos1[i][1] * s1 + pos2[i][1] * s2;
-			pos1[i][2] = pos1[i][2] * s1 + pos2[i][2] * s2;
-		}
+		const int flags=pStudioHdr->pBone(i)->flags;
+		if (!(flags & boneMask) || pseqdesc->weight(i)<=0.0f) continue;
+		if (s==1.0f) { q1[i]=q2[i]; pos1[i]=pos2[i]; continue; }
+		StudioBoneBlend::Pose current, sample;
+		for (int j=0;j<3;++j) { current.position[j]=pos1[i][j]; sample.position[j]=pos2[i][j]; }
+		for (int j=0;j<4;++j) { current.rotation[j]=q1[i][j]; sample.rotation[j]=q2[i][j]; }
+		if (!StudioBoneBlend::BlendBone(current,sample,s,(flags & BONE_FIXED_ALIGNMENT)!=0)) continue;
+		for (int j=0;j<3;++j) pos1[i][j]=current.position[j];
+		for (int j=0;j<4;++j) q1[i][j]=current.rotation[j];
 	}
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: resolve a global pose parameter to the specific setting for this sequence
