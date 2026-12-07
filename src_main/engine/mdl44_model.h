@@ -15,6 +15,7 @@
 #include "../public/studio_material_view.h"
 #include "../public/studio_mesh_source.h"
 #include "../public/studio_native_mesh_view.h"
+#include "../public/studio_geometry_data_view.h"
 
 namespace Mdl44
 {
@@ -143,6 +144,17 @@ namespace Mdl44
 
         // The returned header belongs to this model and expires on Clear or Load.
         const Studio44::studiohdr_t *Header() const { return m_studio ? m_studio->Header() : NULL; }
+        bool GeometryData(bool flexAvailable, StudioGeometryDataView &out) const
+        {
+            if (!Header() || m_vtx.empty()) return false;
+            StudioGeometryDataView data;
+            data.mdl=m_studio->Data(); data.mdlSize=m_studio->Size();
+            data.vtx=m_vtx.data(); data.vtxSize=m_vtx.size();
+            data.vertexCount=m_vertices.vertices.size();
+            data.vertices=data.vertexCount ? m_vertices.vertices[0].data : NULL;
+            data.tangents=m_vertices.tangents.empty() ? NULL : m_vertices.tangents[0].data;
+            data.flexAvailable=flexAvailable; out=data; return true;
+        }
         bool BodyPart( int index, Studio44::bodypart_t &out ) const
         {
             return Header() && Studio44::GeometryBodyPart( m_studio->Data(), m_studio->Size(), *Header(), index, out );

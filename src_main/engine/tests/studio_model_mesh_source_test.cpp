@@ -2,6 +2,7 @@
 #include "../studio_model_mesh_source.h"
 #include "../mdl44_flex.h"
 #include "../../studiorender/studio_native_mesh_source.h"
+#include "../../studiorender/studio_geometry_data_source.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -21,8 +22,24 @@ int main(int argc,char **argv)
     if(!model.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size(),false)) return 3;
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
     StudioModelMeshSource source(model,hasFlex);
+    StudioGeometryDataView data; assert(model.GeometryData(hasFlex,data));
+    StudioGeometryDataSource direct(data);
     unsigned int bodies=0,skins=0,lods=0;
     assert(source.Counts(bodies,skins,lods) && bodies && skins && lods);
+    unsigned int directBodies=0,directSkins=0,directLods=0;
+    assert(direct.Counts(directBodies,directSkins,directLods) && bodies==directBodies && skins==directSkins && lods==directLods);
+    const StudioMaterialView oldMaterials=source.Materials(), newMaterials=direct.Materials();
+    assert(oldMaterials.MaterialCount()==newMaterials.MaterialCount() && oldMaterials.PathCount()==newMaterials.PathCount());
+    for(size_t i=0;i<oldMaterials.MaterialCount();++i) assert(!std::strcmp(oldMaterials.MaterialName(i),newMaterials.MaterialName(i)));
+    for(size_t i=0;i<oldMaterials.PathCount();++i) assert(!std::strcmp(oldMaterials.Path(i),newMaterials.Path(i)));
+    for(unsigned int l=0;l<lods;++l)
+    {
+        float oldSwitch=0,newSwitch=0; unsigned int oldCount=0,newCount=0;
+        assert(source.LodSwitchPoint(l,oldSwitch) && direct.LodSwitchPoint(l,newSwitch) && oldSwitch==newSwitch);
+        assert(source.ReplacementCount(l,oldCount) && direct.ReplacementCount(l,newCount) && oldCount==newCount);
+        for(unsigned int i=0;i<oldCount;++i)
+        { unsigned int a=0,b=0; const char *x=NULL,*y=NULL; assert(source.Replacement(l,i,a,x) && direct.Replacement(l,i,b,y) && a==b && !std::strcmp(x,y)); }
+    }
     bool hardware=false, flexible=false; unsigned int material=999;
     StudioNativeMeshView initial;
     assert(!source.NativeGroup(0,0,initial,hardware,flexible));
@@ -54,16 +71,21 @@ int main(int argc,char **argv)
     unsigned int checked=0, deltaGroups=0;
     for(unsigned int b=0;b<bodies;++b)
     {
-        int base=0; unsigned int models=0; assert(source.BodyPart(b,base,models));
+        int base=0,directBase=0; unsigned int models=0,directModels=0;
+        assert(source.BodyPart(b,base,models) && direct.BodyPart(b,directBase,directModels) && base==directBase && models==directModels);
         for(unsigned int m=0;m<models;++m)
         {
-            unsigned int meshes=0; assert(source.MeshCount(b,m,meshes));
+            unsigned int meshes=0,directMeshes=0;
+            assert(source.MeshCount(b,m,meshes) && direct.MeshCount(b,m,directMeshes) && meshes==directMeshes);
             for(unsigned int k=0;k<meshes;++k)
             {
-                assert(source.PrepareMesh(b,m,k));
+                assert(source.PrepareMesh(b,m,k) && direct.PrepareMesh(b,m,k));
+                for(unsigned int skin=0;skin<skins;++skin)
+                { unsigned int a=0,b=0; assert(source.MaterialIndex(skin,a) && direct.MaterialIndex(skin,b) && a==b); }
                 for(unsigned int l=0;l<lods;++l)
                 {
-                    unsigned int declared=0; assert(source.GroupCount(l,declared));
+                    unsigned int declared=0,directDeclared=0;
+                    assert(source.GroupCount(l,declared) && direct.GroupCount(l,directDeclared) && declared==directDeclared);
                     for(unsigned int g=0;g<=declared;++g)
                     {
                         Mdl44::GroupView expected;
@@ -71,8 +93,15 @@ int main(int argc,char **argv)
                         StudioNativeMeshView view;
                         const bool available=source.NativeGroup(l,g,view,hardware,flexible);
                         assert(available==exists && exists==(g<declared));
+                        StudioNativeMeshView directView; bool directHardware=false,directFlex=false;
+                        const bool directAvailable=direct.NativeGroup(l,g,directView,directHardware,directFlex);
+                        assert(directAvailable==available);
                         if(!exists) break;
                         StudioNativeMeshSource native; assert(native.Set(view));
+                        StudioNativeMeshSource directNative; assert(directNative.Set(directView));
+                        assert(directHardware==hardware && directFlex==flexible &&
+                            directNative.VertexCount()==native.VertexCount() && directNative.IndexCount()==native.IndexCount() &&
+                            directNative.StripCount()==native.StripCount());
                         assert(native.VertexCount()==expected.VertexCount() && native.IndexCount()==expected.IndexCount() &&
                             native.StripCount()==expected.StripCount());
                         StudioVertexView::Mesh mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0);
@@ -80,7 +109,9 @@ int main(int argc,char **argv)
                         for(unsigned int i=0;i<native.VertexCount();++i)
                         {
                             Mdl44::OptimizedVertex optimized; StudioVertexView::Vertex vertex={}; StudioMeshVertex actual={};
-                            assert(expected.Vertex(i,optimized) && mesh.Read(optimized.meshVertex,vertex) && native.Vertex(i,actual));
+                            StudioMeshVertex directVertex={};
+                            assert(expected.Vertex(i,optimized) && mesh.Read(optimized.meshVertex,vertex) && native.Vertex(i,actual) && directNative.Vertex(i,directVertex));
+                            assert(!std::memcmp(&actual,&directVertex,sizeof(actual)));
                             assert(actual.meshVertex==optimized.meshVertex && actual.boneCount==optimized.boneCount);
                             assert(!std::memcmp(&actual.vertex,&vertex,sizeof(vertex)) &&
                                 !std::memcmp(actual.weightIndex,optimized.weightIndex,sizeof(optimized.weightIndex)) &&
