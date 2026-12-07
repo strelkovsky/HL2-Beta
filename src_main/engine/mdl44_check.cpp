@@ -1001,7 +1001,81 @@ int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *su
     return count;
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
-                               const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose);
+                               const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose,
+                               unsigned int depth=0);
+struct StudioVirtualLayerContext
+{
+    Mdl44CachedModel *cached; size_t group;
+    const float *parameters; unsigned int parameterCount;
+};
+static int StudioResolveLayer(void *opaque,int localSequence)
+{
+    StudioVirtualLayerContext &context=*static_cast<StudioVirtualLayerContext *>(opaque);
+    return context.cached->StudioHeader().GroupSequence(context.group,localSequence);
+}
+static float StudioLayerPoseValue(void *opaque,int sequence,int localParameter)
+{
+    StudioVirtualLayerContext &context=*static_cast<StudioVirtualLayerContext *>(opaque);
+    const int shared=context.cached->StudioHeader().GetSharedPoseParameter(sequence,localParameter);
+    const std::vector<Mdl44Blend::PoseParameter> &descriptions=context.cached->virtualModel.PoseParameters();
+    if (shared<0 || static_cast<size_t>(shared)>=descriptions.size()) return 0;
+    const float value=context.parameters && static_cast<unsigned int>(shared)<context.parameterCount ? context.parameters[shared] : 0;
+    return descriptions[shared].start+value*(descriptions[shared].end-descriptions[shared].start);
+}
+static bool StudioAccumulateVirtualLayer(void *opaque,int sequence,float cycle,float weight,
+                                         std::vector<Mdl44Animation::LocalPose> &pose,unsigned int depth)
+{
+    StudioVirtualLayerContext &context=*static_cast<StudioVirtualLayerContext *>(opaque);
+    return Mdl44ApplySequence(context.cached,sequence,cycle,weight,context.parameters,context.parameterCount,pose,depth);
+}
+static int StudioLocalLayer(void *opaque,int sequence)
+{
+    StudioVirtualLayerContext &context=*static_cast<StudioVirtualLayerContext *>(opaque);
+    return context.cached->StudioHeader().GroupLocalSequence(context.group,sequence);
+}
+CON_COMMAND( studio_virtual_layer_mapping_test, "Check virtual autolayer and child pose-parameter mappings." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_virtual_layer_mapping_test models/path/model.mdl\n"); return; }
+    const model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
+    if (!cached) { Warning("studio_virtual_layer_mapping_test: cannot load model\n"); return; }
+    float parameters[64]; for (int i=0;i<64;++i) parameters[i]=static_cast<float>(i)/64;
+    size_t tested=0,overrides=0,errors=0;
+    const Mdl44Virtual::Model &vm=cached->virtualModel;
+    for (size_t i=0;i<vm.Sequences().size();++i)
+    {
+        const Mdl44Virtual::Entry &where=vm.Sequences()[i];
+        const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
+        if (!seq || where.group>=vm.Groups().size()) { ++errors; continue; }
+        const Mdl44Virtual::Group &group=vm.Groups()[where.group];
+        StudioVirtualLayerContext context={cached,where.group,parameters,64};
+        for (size_t j=0;j<seq->layers.size();++j)
+        {
+            const Mdl44Sequence::Layer &layer=seq->layers[j];
+            if (!layer.validTiming) continue;
+            const int child=StudioResolveLayer(&context,layer.sequence);
+            if (child<0 || static_cast<size_t>(layer.sequence)>=group.masterSequence.size() ||
+                static_cast<size_t>(child)!=group.masterSequence[layer.sequence]) { ++errors; continue; }
+            if (vm.Sequences()[child].group!=where.group) ++overrides;
+            const int expectedLocal=vm.Sequences()[child].group==where.group ? static_cast<int>(vm.Sequences()[child].index) : -1;
+            if (StudioLocalLayer(&context,child)!=expectedLocal) ++errors;
+            if (layer.flags & 0x4000)
+            {
+                const int shared=cached->StudioHeader().GetSharedPoseParameter(child,layer.pose);
+                float expected=0;
+                if (shared>=0 && static_cast<size_t>(shared)<vm.PoseParameters().size())
+                {
+                    const Mdl44Blend::PoseParameter &p=vm.PoseParameters()[shared];
+                    expected=p.start+(shared<64 ? parameters[shared] : 0)*(p.end-p.start);
+                }
+                if (StudioLayerPoseValue(&context,child,layer.pose)!=expected) ++errors;
+            }
+            ++tested;
+        }
+    }
+    if (tested && !errors) Msg("studio_virtual_layer_mapping_test: %s OK (%u layers, %u cross-group)\n",Cmd_Argv(1),static_cast<unsigned>(tested),static_cast<unsigned>(overrides));
+    else Warning("studio_virtual_layer_mapping_test: %s failed (%u layers, %u errors)\n",Cmd_Argv(1),static_cast<unsigned>(tested),static_cast<unsigned>(errors));
+}
 static void Mdl44PoseKeyFloat(std::vector<uint32_t> &key, float value)
 {
     uint32_t bits; std::memcpy(&bits,&value,sizeof(bits)); key.push_back(bits);
@@ -1384,12 +1458,15 @@ static void Mdl44AnimatedEntityShutdown()
     }
 }
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
-                               const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose)
+                               const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose,
+                               unsigned int depth)
 {
     size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
     if(!cached || !cached->StudioHeader().SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
     Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,groupIndex); if(!bytes) return false;
-    return cached->StudioHeader().AccumulatePose(sequence,*bytes,cached->ikChains,cycle,weight,poseParameters,poseCount,pose);
+    StudioVirtualLayerContext context={cached,groupIndex,poseParameters,poseCount};
+    Mdl44Pose::LayerResolver resolver={&context,StudioResolveLayer,StudioLayerPoseValue,StudioAccumulateVirtualLayer,StudioLocalLayer};
+    return cached->StudioHeader().AccumulatePose(sequence,*bytes,cached->ikChains,cycle,weight,poseParameters,poseCount,pose,&resolver,depth);
 }
 // Both rigid and animated models use the same lighting origin and render
 // state, just as they share StudioSetupLighting in SE2007.
@@ -1823,7 +1900,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (studio.RemapSeqBone(static_cast<int>(i),-1)!=-1 ||
                 studio.RemapSeqIKChain(static_cast<int>(i),static_cast<int>(group.masterIKChain.size()))!=-1) ++errors;
             for (size_t j=0;j<group.masterSequence.size();++j)
-                if (studio.iRelativeSeq(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterSequence[j])) ++errors;
+                if (studio.iRelativeSeq(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterSequence[j]) ||
+                    studio.GroupSequence(vm.Sequences()[i].group,static_cast<int>(j))!=static_cast<int>(group.masterSequence[j])) ++errors;
             for (size_t j=0;j<group.masterAnimation.size();++j)
                 if (studio.iRelativeAnim(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterAnimation[j])) ++errors;
             std::vector<float> local;

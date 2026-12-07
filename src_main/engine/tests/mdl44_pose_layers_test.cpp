@@ -6,6 +6,23 @@ static bool Sample(const Mdl44Pose::Source &,size_t seq,float,const float *,size
     Mdl44Animation::LocalPose p={}; p.position[0]=seq ? 20 : 10; p.rotation[3]=1;
     out.assign(1,p); return true;
 }
+static bool SampleIncluded(const Mdl44Pose::Source &,size_t,float,const float *,size_t,std::vector<Mdl44Animation::LocalPose> &out)
+{
+    Mdl44Animation::LocalPose p={}; p.position[0]=30; p.rotation[3]=1;
+    out.assign(1,p); return true;
+}
+struct VirtualTest { Mdl44Pose::Source *included; int calls; bool reject; };
+static int Resolve(void *opaque,int local)
+{ VirtualTest &v=*static_cast<VirtualTest *>(opaque); return !v.reject && local==1 ? 7 : -1; }
+static float PoseValue(void *,int sequence,int local)
+{ assert(sequence==7 && local==0); return .5f; }
+static int SameGroup(void *,int sequence) { return sequence==7 ? 1 : -1; }
+static bool AccumulateIncluded(void *opaque,int sequence,float cycle,float weight,
+                               std::vector<Mdl44Animation::LocalPose> &pose,unsigned int depth)
+{
+    VirtualTest &v=*static_cast<VirtualTest *>(opaque); assert(sequence==7 && depth==1); ++v.calls;
+    return Mdl44Pose::Accumulate(*v.included,0,cycle,weight,pose,depth);
+}
 int main()
 {
     unsigned char data=0; Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1);
@@ -30,5 +47,26 @@ int main()
     float childCycle,childWeight;
     assert(Mdl44Sequence::LayerTiming(seqs.sequences[0].layers[0],.25f,1,-.5f,false,childCycle,childWeight));
     assert(std::fabs(childWeight-.5f)<0.001f && std::fabs(childCycle-.25f)<0.001f);
+    // An included group overrides local layer 1. Its pose parameter is in
+    // the child's group and must not be read from the parent's parameters.
+    Mdl44Sequence::Data childSeqs; childSeqs.sequences.push_back(seqs.sequences[1]);
+    Mdl44Pose::Source child=src; child.sequences=&childSeqs; child.sampleBlend=&SampleIncluded;
+    VirtualTest virtualTest={&child,0,false};
+    Mdl44Pose::LayerResolver resolver={&virtualTest,Resolve,PoseValue,AccumulateIncluded};
+    src.layerResolver=&resolver; result.assign(1,bind);
+    assert(Mdl44Pose::Accumulate(src,0,.25f,1,result) && virtualTest.calls==1);
+    assert(std::fabs(result[0].position[0]-20)<0.001f);
+    virtualTest.reject=true; result.assign(1,bind);
+    assert(!Mdl44Pose::Accumulate(src,0,.25f,1,result) && result[0].position[0]==0);
+    virtualTest.reject=false; virtualTest.calls=0;
+    resolver.localIndex=SameGroup; result.assign(1,bind);
+    assert(Mdl44Pose::Accumulate(src,0,.25f,1,result) && virtualTest.calls==0);
+    assert(std::fabs(result[0].position[0]-15)<0.001f);
+    resolver.localIndex=NULL;
+    seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers[0].flags=0x1000;
+    seqs.sequences[0].layers[0].start=0; seqs.sequences[0].layers[0].peak=.5f;
+    seqs.sequences[0].layers[0].tail=.5f; seqs.sequences[0].layers[0].end=1;
+    result.assign(1,bind); assert(Mdl44Pose::Accumulate(src,0,.25f,.5f,result) && virtualTest.calls==1);
+    assert(std::fabs(result[0].position[0]-10)<0.001f);
     std::puts("MDL 44 local and pose-parameter layers passed");
 }

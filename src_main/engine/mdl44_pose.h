@@ -18,6 +18,16 @@ namespace Mdl44Pose
     using StudioBoneBlend::SlerpQuaternion;
     using StudioBoneBlend::ScaleDelta;
     using StudioBoneBlend::Multiply;
+    struct LayerResolver
+    {
+        void *context;
+        int (*resolve)(void *context,int localSequence);
+        float (*poseValue)(void *context,int sequence,int localParameter);
+        bool (*accumulate)(void *context,int sequence,float cycle,float weight,
+                           std::vector<Mdl44Animation::LocalPose> &pose,unsigned int depth);
+        // A non-negative local index permits the current source to be reused.
+        int (*localIndex)(void *context,int sequence);
+    };
     struct Source
     {
         const unsigned char *mdl, *ani;
@@ -36,6 +46,7 @@ namespace Mdl44Pose
         // Per-group caches are tied to the immutable MDL/ANI generation.
         std::unordered_map<size_t,std::vector<Mdl44Animation::LocalPose> > *staticPoseCache;
         std::unordered_map<size_t,Mdl44Blend::Grid> *blendGridCache;
+        const LayerResolver *layerResolver;
     };
     // Build model-space orientations in parent order, including unmapped bones.
     inline bool WorldRotations(const Mdl44Skeleton::Skeleton &skeleton,
@@ -285,7 +296,18 @@ namespace Mdl44Pose
                     if (!layer.validTiming || !(layer.flags & 0x1000)) continue;
                     float childCycle,childWeight;
                     if (!Mdl44Sequence::LayerTiming(layer,cycle,1.0f,0,true,childCycle,childWeight)) return false;
-                    if (childWeight>0 && !AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,localPose,depth+1)) return false;
+                    if (childWeight>0)
+                    {
+                        if (src.layerResolver)
+                        {
+                            const int child=src.layerResolver->resolve(src.layerResolver->context,layer.sequence);
+                            if (child<0) return false;
+                            const int local=src.layerResolver->localIndex ? src.layerResolver->localIndex(src.layerResolver->context,child) : -1;
+                            if (local>=0 ? !AccumulateImpl(src,static_cast<size_t>(local),childCycle,childWeight,localPose,depth+1) :
+                                !src.layerResolver->accumulate(src.layerResolver->context,child,childCycle,childWeight,localPose,depth+1)) return false;
+                        }
+                        else if (!AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,localPose,depth+1)) return false;
+                    }
                 }
                 for(size_t i=0;i<sampled.size();++i)
                 { int bone=(*src.masterBone)[i]; if(bone>=0 && static_cast<size_t>(bone)<localPose.size()) sampled[i]=localPose[bone]; }
@@ -307,7 +329,14 @@ namespace Mdl44Pose
             if(!layer.validTiming) continue;
             if(layer.flags & 0x1000) continue;
             float value=0;
-            if ((layer.flags & 0x4000) && layer.pose>=0 && src.poseDescriptions &&
+            int virtualChild=-1;
+            if (src.layerResolver && (layer.flags & 0x4000))
+            {
+                virtualChild=src.layerResolver->resolve(src.layerResolver->context,layer.sequence);
+                if (virtualChild<0) return false;
+                value=src.layerResolver->poseValue(src.layerResolver->context,virtualChild,layer.pose);
+            }
+            else if ((layer.flags & 0x4000) && layer.pose>=0 && src.poseDescriptions &&
                 static_cast<size_t>(layer.pose)<src.poseDescriptions->size())
             {
                 const Mdl44Blend::PoseParameter &desc=(*src.poseDescriptions)[layer.pose];
@@ -316,7 +345,18 @@ namespace Mdl44Pose
             }
             float childCycle,childWeight;
             if (!Mdl44Sequence::LayerTiming(layer,cycle,weight,value,false,childCycle,childWeight)) return false;
-            if(childWeight>0 && !AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,pose,depth+1)) return false;
+            if (childWeight>0)
+            {
+                if (src.layerResolver)
+                {
+                    if (virtualChild<0) virtualChild=src.layerResolver->resolve(src.layerResolver->context,layer.sequence);
+                    if (virtualChild<0) return false;
+                    const int local=src.layerResolver->localIndex ? src.layerResolver->localIndex(src.layerResolver->context,virtualChild) : -1;
+                    if (local>=0 ? !AccumulateImpl(src,static_cast<size_t>(local),childCycle,childWeight,pose,depth+1) :
+                        !src.layerResolver->accumulate(src.layerResolver->context,virtualChild,childCycle,childWeight,pose,depth+1)) return false;
+                }
+                else if (!AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,pose,depth+1)) return false;
+            }
         }
         return true;
             },
@@ -324,11 +364,11 @@ namespace Mdl44Pose
     }
     // Transactional: invalid or unsupported data leaves the input pose unchanged.
     inline bool Accumulate(const Source &src,size_t seq,float cycle,float weight,
-                           std::vector<Mdl44Animation::LocalPose> &pose)
+                           std::vector<Mdl44Animation::LocalPose> &pose,unsigned int depth=0)
     {
         if(!src.mdl || !src.skeleton || !src.animations || !src.sequences || !src.masterBone) return false;
         std::vector<Mdl44Animation::LocalPose> result=pose;
-        if(!AccumulateImpl(src,seq,cycle,weight,result,0)) return false;
+        if(!AccumulateImpl(src,seq,cycle,weight,result,depth)) return false;
         pose.swap(result); return true;
     }
 }
