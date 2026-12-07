@@ -31,4 +31,12 @@ int main()
     assert(StudioBoneIK::JointCoordinates(1,2,1.2f,false,along,height) && along<0);
     assert(!StudioBoneIK::JointCoordinates(1,2,1.2f,true,along,height));
     assert(!StudioBoneIK::JointCoordinates(1,1,0,false,along,height));
+    int calls=0;
+    auto capture=[&]() { calls=calls*10+1; return true; };
+    auto apply=[&]() { calls=calls*10+2; return true; };
+    auto solve=[&]() { calls=calls*10+3; return true; };
+    assert(StudioBoneIK::WithLocks(true,capture,apply,solve) && calls==123);
+    calls=0; assert(StudioBoneIK::WithLocks(false,capture,apply,solve) && calls==2);
+    calls=0; assert(!StudioBoneIK::WithLocks(true,[&](){calls=1;return false;},apply,solve) && calls==1);
+    calls=0; assert(!StudioBoneIK::WithLocks(true,capture,[&](){calls=calls*10+2;return false;},solve) && calls==12);
 }

@@ -73,6 +73,32 @@ namespace StudioBoneBlend
         out[3]=-a[0]*x-a[1]*y-a[2]*z+a[3]*w;
         return Normalize(out);
     }
+    // Apply one decoded bone controller, matching CalcBoneAdj in SE2007.
+    template <typename PoseType>
+    inline bool ApplyController(PoseType &bone,int type,float start,float end,float input)
+    {
+        if (!std::isfinite(start) || !std::isfinite(end) || !std::isfinite(input)) return false;
+        if (input<0) input=0; if (input>1) input=1;
+        const float value=(1.0f-input)*start+input*end;
+        if (!std::isfinite(value)) return false;
+        type &= 0x0003ffff;
+        if (type==1 || type==2 || type==4)
+        {
+            const int axis=type==1 ? 0 : type==2 ? 1 : 2;
+            const float result=bone.position[axis]+value;
+            if (!std::isfinite(result)) return false;
+            bone.position[axis]=result;
+        }
+        else if (type==8 || type==16 || type==32)
+        {
+            const float half=value*(3.14159265358979323846f/360.0f);
+            float adjustment[4]={0,0,0,std::cos(half)}, result[4];
+            adjustment[type==8 ? 0 : type==16 ? 1 : 2]=std::sin(half);
+            if (!Multiply(adjustment,bone.rotation,result)) return false;
+            std::memcpy(bone.rotation,result,sizeof(result));
+        }
+        return true;
+    }
     // Valve's no-alignment interpolation keeps the input quaternion signs.
     inline bool SlerpNoAlign(const float p[4],const float q[4],float t,float out[4])
     {

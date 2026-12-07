@@ -267,7 +267,9 @@ namespace Mdl44Pose
         if(seq.animations.empty() ||
            seq.boneWeights.size()!=src.skeleton->bones.size() || src.masterBone->size()!=seq.boneWeights.size()) return false;
         std::vector<SequenceLockTarget> sequenceLocks;
-        if (!CaptureSequenceLocks(src,seq,pose,sequenceLocks)) return false;
+        return StudioBoneIK::WithLocks(!seq.ikLocks.empty(),
+            [&]() { return CaptureSequenceLocks(src,seq,pose,sequenceLocks); },
+            [&]() {
         const unsigned int animation=seq.animations[0]; if(animation>=src.animations->clips.size()) return false;
         bool hasWeight=false; for(size_t i=0;i<seq.boneWeights.size();++i) if(seq.boneWeights[i]>0) {hasWeight=true;break;}
         if(hasWeight && weight>0)
@@ -322,7 +324,9 @@ namespace Mdl44Pose
             if (!Mdl44Sequence::LayerTiming(layer,cycle,weight,value,false,childCycle,childWeight)) return false;
             if(childWeight>0 && !AccumulateImpl(src,static_cast<size_t>(layer.sequence),childCycle,childWeight,pose,depth+1)) return false;
         }
-        return SolveSequenceLocks(src,sequenceLocks,pose);
+        return true;
+            },
+            [&]() { return SolveSequenceLocks(src,sequenceLocks,pose); });
     }
     // Transactional: invalid or unsupported data leaves the input pose unchanged.
     inline bool Accumulate(const Source &src,size_t seq,float cycle,float weight,

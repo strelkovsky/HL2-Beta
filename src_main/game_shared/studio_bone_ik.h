@@ -5,6 +5,15 @@
 
 namespace StudioBoneIK
 {
+    // Capture contacts before pose changes and solve them afterwards. A
+    // failed phase stops subsequent phases so partial work is not hidden.
+    template <typename Capture, typename Apply, typename Solve>
+    inline bool WithLocks(bool enabled,Capture capture,Apply apply,Solve solve)
+    {
+        if (enabled && !capture()) return false;
+        if (!apply()) return false;
+        return !enabled || solve();
+    }
     // Both endpoints are separated by distance. The old solver clamps the
     // projection to the first segment; the newer solver permits negative
     // projection for unequal limb lengths and handles reach before this call.

@@ -709,29 +709,20 @@ void CalcPose(
 	// This shouldn't be necessary, but the Assert should help us catch whoever is screwing this up
 	flWeight = clamp( flWeight, 0.0f, 1.0f );
 
-	if ( pIKContext )
-	{
-		pIKContext->AddDependencies( sequence, cycle, poseParameter, flWeight );
-	}
-	
-	CalcPoseSingle( pStudioHdr, pos, q, sequence, cycle, poseParameter, boneMask );
-
-	// add any IK locks to prevent numautolayers from moving extremities 
 	CIKContext seq_ik;
-	if (pseqdesc->numiklocks)
-	{
-		seq_ik.Init( pStudioHdr, QAngle( 0, 0, 0 ), Vector( 0, 0, 0 ), 0.0 ); // local space relative so absolute position doesn't mater
-		seq_ik.AddSequenceLocks( pseqdesc, pos, q );
-	}
-
-	AddSequenceLayers( 	pStudioHdr, pIKContext, pos, q, sequence, cycle, poseParameter, boneMask, flWeight );
-
-	if (pseqdesc->numiklocks)
-	{
-		seq_ik.SolveSequenceLocks( pseqdesc, pos, q );
-	}
+	StudioBoneIK::WithLocks(pseqdesc->numiklocks!=0,
+		[&]() {
+			seq_ik.Init(pStudioHdr,QAngle(0,0,0),Vector(0,0,0),0.0);
+			seq_ik.AddSequenceLocks(pseqdesc,pos,q); return true;
+		},
+		[&]() {
+			CalcPoseSingle(pStudioHdr,pos,q,sequence,cycle,poseParameter,boneMask);
+			if (pIKContext) pIKContext->AddDependencies(sequence,cycle,poseParameter,flWeight);
+			AddSequenceLayers(pStudioHdr,pIKContext,pos,q,sequence,cycle,poseParameter,boneMask,flWeight);
+			return true;
+		},
+		[&]() { seq_ik.SolveSequenceLocks(pseqdesc,pos,q); return true; });
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: accumulate a pose for a single sequence on top of existing animation
@@ -766,29 +757,20 @@ void AccumulatePose(
 		return;
 	}
 
-	// add any IK locks to prevent extremities from moving
 	CIKContext seq_ik;
-	if (pseqdesc->numiklocks)
-	{
-		seq_ik.Init( pStudioHdr, QAngle( 0, 0, 0 ), Vector( 0, 0, 0 ), 0.0 );  // local space relative so absolute position doesn't mater
-		seq_ik.AddSequenceLocks( pseqdesc, pos, q );
-	}
-
-	if ( pIKContext )
-	{
-		pIKContext->AddDependencies( sequence, cycle, poseParameter, flWeight );
-	}
-
-	SlerpBones( pStudioHdr, q, pos, pseqdesc, q2, pos2, flWeight, boneMask );
-
-	AddSequenceLayers( 	pStudioHdr, pIKContext, pos, q, sequence, cycle, poseParameter, boneMask, flWeight );
-
-	if (pseqdesc->numiklocks)
-	{
-		seq_ik.SolveSequenceLocks( pseqdesc, pos, q );
-	}
+	StudioBoneIK::WithLocks(pseqdesc->numiklocks!=0,
+		[&]() {
+			seq_ik.Init(pStudioHdr,QAngle(0,0,0),Vector(0,0,0),0.0);
+			seq_ik.AddSequenceLocks(pseqdesc,pos,q); return true;
+		},
+		[&]() {
+			if (pIKContext) pIKContext->AddDependencies(sequence,cycle,poseParameter,flWeight);
+			SlerpBones(pStudioHdr,q,pos,pseqdesc,q2,pos2,flWeight,boneMask);
+			AddSequenceLayers(pStudioHdr,pIKContext,pos,q,sequence,cycle,poseParameter,boneMask,flWeight);
+			return true;
+		},
+		[&]() { seq_ik.SolveSequenceLocks(pseqdesc,pos,q); return true; });
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: blend together q1,pos1 with q2,pos2.  Return result in q1,pos1.  
@@ -802,58 +784,19 @@ void CalcBoneAdj(
 	int boneMask
 	)
 {
-	int					i, j, k;
-	float				value;
-	mstudiobonecontroller_t *pbonecontroller;
-	Vector p0;
-	RadianEuler a0;
-	Quaternion q0;
-	
-	pbonecontroller = pStudioHdr->pBonecontroller( 0 );
-
-	for (j = 0; j < pStudioHdr->numbonecontrollers; j++)
+	mstudiobonecontroller_t *records=pStudioHdr->pBonecontroller(0);
+	for (int j=0;j<pStudioHdr->numbonecontrollers;++j)
 	{
-		k = pbonecontroller[j].bone;
-
-		if (pStudioHdr->pBone( k )->flags & boneMask)
-		{
-			i = pbonecontroller[j].inputfield;
-			value = controllers[i];
-			if (value < 0) value = 0;
-			if (value > 1.0) value = 1.0;
-			value = (1.0 - value) * pbonecontroller[j].start + value * pbonecontroller[j].end;
-
-			switch(pbonecontroller[j].type & STUDIO_TYPES)
-			{
-			case STUDIO_XR: 
-				a0.Init( value * (M_PI / 180.0), 0, 0 ); 
-				AngleQuaternion( a0, q0 );
-				QuaternionSM( 1.0, q0, q[k], q[k] );
-				break;
-			case STUDIO_YR: 
-				a0.Init( 0, value * (M_PI / 180.0), 0 ); 
-				AngleQuaternion( a0, q0 );
-				QuaternionSM( 1.0, q0, q[k], q[k] );
-				break;
-			case STUDIO_ZR: 
-				a0.Init( 0, 0, value * (M_PI / 180.0) ); 
-				AngleQuaternion( a0, q0 );
-				QuaternionSM( 1.0, q0, q[k], q[k] );
-				break;
-			case STUDIO_X:	
-				pos[k].x += value;
-				break;
-			case STUDIO_Y:
-				pos[k].y += value;
-				break;
-			case STUDIO_Z:
-				pos[k].z += value;
-				break;
-			}
-		}
+		const int bone=records[j].bone;
+		if (!(pStudioHdr->pBone(bone)->flags & boneMask)) continue;
+		StudioBoneBlend::Pose value;
+		for (int k=0;k<3;++k) value.position[k]=pos[bone][k];
+		for (int k=0;k<4;++k) value.rotation[k]=q[bone][k];
+		if (!StudioBoneBlend::ApplyController(value,records[j].type,records[j].start,records[j].end,controllers[records[j].inputfield])) continue;
+		for (int k=0;k<3;++k) pos[bone][k]=value.position[k];
+		for (int k=0;k<4;++k) q[bone][k]=value.rotation[k];
 	}
 }
-
 
 void CalcBoneDerivatives( Vector &velocity, AngularImpulse &angVel, const matrix3x4_t &prev, const matrix3x4_t &current, float dt )
 {
@@ -1944,33 +1887,21 @@ void CalcAutoplaySequences(
 {
 	ASSERT_NO_REENTRY();
 	
-	int			i;
-
-	if ( pIKContext )
-	{
-		pIKContext->AddAutoplayLocks( pos, q );
-	}
-
-	for (i = 0; i < pStudioHdr->numseq; i++)
-	{
-		mstudioseqdesc_t *pseqdesc = pStudioHdr->pSeqdesc( i );
-		if (pseqdesc->flags & STUDIO_AUTOPLAY)
-		{
-			float cycle = 0;
-			float cps = Studio_CPS( pStudioHdr, i, poseParameters );
-			cycle = time * cps;
-			cycle = cycle - (int)cycle;
-
-			AccumulatePose( pStudioHdr, NULL, pos, q, i, cycle, poseParameters, boneMask );
-		}
-	}
-
-	if ( pIKContext )
-	{
-		pIKContext->SolveAutoplayLocks( pos, q );
-	}
+	StudioBoneIK::WithLocks(pIKContext!=NULL,
+		[&]() { pIKContext->AddAutoplayLocks(pos,q); return true; },
+		[&]() {
+			for (int i=0;i<pStudioHdr->numseq;++i)
+			{
+				mstudioseqdesc_t *sequence=pStudioHdr->pSeqdesc(i);
+				if (!(sequence->flags & STUDIO_AUTOPLAY)) continue;
+				float cycle=time*Studio_CPS(pStudioHdr,i,poseParameters);
+				cycle=cycle-(int)cycle;
+				AccumulatePose(pStudioHdr,NULL,pos,q,i,cycle,poseParameters,boneMask);
+			}
+			return true;
+		},
+		[&]() { pIKContext->SolveAutoplayLocks(pos,q); return true; });
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose:

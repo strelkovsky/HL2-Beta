@@ -1130,10 +1130,11 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     // resolves the saved contacts before adding bone controllers.
     const bool runAutoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time);
     std::vector<Mdl44Pose::SequenceLockTarget> autoplayLocks;
-    if (runAutoplay && cached->ikValid && !cached->virtualModel.AutoplayLocks().empty() &&
-        !Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->ikChains,cached->virtualModel.AutoplayLocks(),pose,autoplayLocks)) return false;
-    if (runAutoplay && !Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
-        for (size_t i=0;i<cached->autoplaySequences.size();++i)
+    if (runAutoplay && !StudioBoneIK::WithLocks(cached->ikValid && !cached->virtualModel.AutoplayLocks().empty(),
+        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->ikChains,cached->virtualModel.AutoplayLocks(),pose,autoplayLocks); },
+        [&]() {
+        if (!Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
+          for (size_t i=0;i<cached->autoplaySequences.size();++i)
         {
             const int autoplay=cached->autoplaySequences[i]; double phase=0;
             if (i>=cached->autoplayDynamic.size() || cached->autoplayDynamic[i])
@@ -1146,13 +1147,15 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
             if (!Mdl44ApplyCachedAutoplay(cached,autoplay,static_cast<float>(phase),poseParameters,poseCount,pose))
                 Mdl44ApplySequence(cached,autoplay,static_cast<float>(phase),1.0f,poseParameters,poseCount,pose);
         }
-    if (!autoplayLocks.empty())
-    {
+        return true;
+        },
+        [&]() {
+        if (autoplayLocks.empty()) return true;
         Mdl44Pose::Source lockSource={}; lockSource.masterSkeleton=&skeleton;
         std::vector<Mdl44Animation::LocalPose> locked=pose;
         if (!Mdl44Pose::SolveSequenceLocks(lockSource,autoplayLocks,locked)) return false;
-        pose.swap(locked);
-    }
+        pose.swap(locked); return true;
+        })) return false;
     if (!Mdl44Controllers::Apply(cached->nativeModel->Data(),cached->nativeModel->Size(),*cached->nativeModel->Header(),controllers,controllerCount,pose)) return false;
     if (cacheable)
     {
