@@ -408,13 +408,22 @@ public:
         return found;
     }
     virtual bool HasPass( unsigned int skin, bool translucent ) const
+    { return HasPassWithProxy(skin,0,translucent,NULL); }
+    virtual bool HasPassWithProxy( unsigned int skin, int body, bool translucent, void *proxyData ) const
     {
         for (size_t i=0;i<m_entries.size();++i)
         {
             const Entry &entry=m_entries[i];
+            if (entry.body>=m_bodyParts.size()) continue;
+            const BodyPart &part=m_bodyParts[entry.body];
+            if (!StudioMeshSelection::Selected(body,part.base,part.modelCount,entry.model)) continue;
             IMaterial *material=StudioMeshSelection::Skin(entry.materials.empty() ? NULL : &entry.materials[0],static_cast<unsigned int>(entry.materials.size()),skin);
             const bool shadowLod=!m_lodSwitches.empty() && entry.lod==m_lodSwitches.size()-1 && m_lodSwitches.back()<0;
-            if ( entry.model == 0 && !shadowLod && material && material->IsTranslucent() == translucent ) return true;
+            if (shadowLod || !material) continue;
+            const bool isTranslucent=proxyData && m_materials ?
+                StudioMaterialPass::IsTranslucent(material,[&](IMaterial *m) { m_materials->Bind(m,proxyData); }) :
+                material->IsTranslucent();
+            if (isTranslucent==translucent) return true;
         }
         return false;
     }

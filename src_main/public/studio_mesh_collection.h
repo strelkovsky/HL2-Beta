@@ -113,5 +113,8 @@ public:
         void *proxyData ) const = 0;
     virtual bool DrawAtLodWithProxy( const float *transform, unsigned int skin, float alpha, StudioMeshDrawPass pass,
         int body, unsigned int lod, void *proxyData ) const = 0;
+    // Query the selected body and skin across visible LODs. A non-null
+    // renderable is passed to proxies before testing their material state.
+    virtual bool HasPassWithProxy( unsigned int skin, int body, bool translucent, void *proxyData ) const = 0;
 };
 #endif
