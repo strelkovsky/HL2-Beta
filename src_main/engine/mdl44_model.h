@@ -15,6 +15,7 @@
 #include "../public/studio_mesh_source.h"
 #include "../public/studio_native_mesh_view.h"
 #include "../public/studio_geometry_data_view.h"
+#include "../public/studio_vtx7_view.h"
 
 namespace Mdl44
 {
@@ -161,33 +162,17 @@ namespace Mdl44
         size_t LodCount() const { return m_vtx.size()>=sizeof(Vtx7::FileHeader) ? Vtx7Converter::Read32(m_vtx.data(),offsetof(Vtx7::FileHeader,numLODs)) : 0; }
         // SE2007 obtains the switch points from bodypart 0, model 0.
         bool LodSwitchPoint( size_t lod, float &out ) const
-        {
-            if (m_vtx.size()<sizeof(Vtx7::FileHeader) || lod>=LodCount()) return false;
-            const unsigned char *p=m_vtx.data(); const size_t size=m_vtx.size();
-            size_t start; uint32_t count;
-            if (!Vtx7Converter::Child(p,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),start,count) || !count) return false;
-            if (!Vtx7Converter::Child(p,size,start,offsetof(Vtx7::BodyPart,numModels),offsetof(Vtx7::BodyPart,modelOffset),sizeof(Vtx7::Model),start,count) || !count) return false;
-            if (!Vtx7Converter::Child(p,size,start,offsetof(Vtx7::Model,numLODs),offsetof(Vtx7::Model,lodOffset),sizeof(Vtx7::ModelLod),start,count) || lod>=count) return false;
-            float value; std::memcpy(&value,p+start+lod*sizeof(Vtx7::ModelLod)+offsetof(Vtx7::ModelLod,switchPoint),sizeof(value));
-            if (!std::isfinite(value)) return false;
-            out=value; return true;
-        }
+        { return lod<LodCount() && StudioVtx7View(m_vtx.data(),m_vtx.size()).LodSwitchPoint(lod,out); }
         bool ReplacementCount( size_t lod, size_t &count ) const
         {
             size_t entries; uint32_t n;
-            if (m_vtx.empty() || !ReplacementList(m_vtx.data(),m_vtx.size(),lod,entries,n)) return false;
+            if (!StudioVtx7View(m_vtx.data(),m_vtx.size()).ReplacementList(lod,entries,n)) return false;
             count=n; return true;
         }
         bool Replacement( size_t lod, size_t entry, uint16_t &material, const char *&name ) const
         {
-            size_t entries; uint32_t count;
-            if (m_vtx.empty() || !ReplacementList(m_vtx.data(),m_vtx.size(),lod,entries,count) || entry>=count) return false;
-            const size_t at=entries+entry*6; int16_t index; int32_t relative;
-            std::memcpy(&index,m_vtx.data()+at,2); std::memcpy(&relative,m_vtx.data()+at+2,4);
-            size_t nameAt;
-            if (!Header() || index<0 || index>=Header()->numtextures || !RelativeSigned(at,relative,m_vtx.size(),nameAt) ||
-                nameAt>=m_vtx.size() || !std::memchr(m_vtx.data()+nameAt,0,m_vtx.size()-nameAt)) return false;
-            material=static_cast<uint16_t>(index); name=reinterpret_cast<const char *>(m_vtx.data()+nameAt); return true;
+            return Header() && Header()->numtextures>=0 && StudioVtx7View(m_vtx.data(),m_vtx.size()).Replacement(
+                lod,entry,static_cast<size_t>(Header()->numtextures),material,name);
         }
         StudioMaterialView Materials() const
         {
@@ -276,53 +261,19 @@ namespace Mdl44
         }
     private:
         bool FindGroupList(size_t body, size_t model, size_t lod, size_t mesh, size_t &start, uint32_t &count) const
-        {
-            if (m_vtx.size()<sizeof(Vtx7::FileHeader)) return false;
-            const unsigned char *p=m_vtx.data(); const size_t size=m_vtx.size();
-            if (!Vtx7Converter::Child(p,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),start,count) || body>=count) return false;
-            if (!Vtx7Converter::Child(p,size,start+body*sizeof(Vtx7::BodyPart),offsetof(Vtx7::BodyPart,numModels),offsetof(Vtx7::BodyPart,modelOffset),sizeof(Vtx7::Model),start,count) || model>=count) return false;
-            if (!Vtx7Converter::Child(p,size,start+model*sizeof(Vtx7::Model),offsetof(Vtx7::Model,numLODs),offsetof(Vtx7::Model,lodOffset),sizeof(Vtx7::ModelLod),start,count) || lod>=count) return false;
-            if (!Vtx7Converter::Child(p,size,start+lod*sizeof(Vtx7::ModelLod),offsetof(Vtx7::ModelLod,numMeshes),offsetof(Vtx7::ModelLod,meshOffset),sizeof(Vtx7::Mesh),start,count) || mesh>=count) return false;
-            return Vtx7Converter::Child(p,size,start+mesh*sizeof(Vtx7::Mesh),offsetof(Vtx7::Mesh,numStripGroups),offsetof(Vtx7::Mesh,stripGroupOffset),sizeof(Vtx7::StripGroup),start,count);
-        }
+        { return StudioVtx7View(m_vtx.data(),m_vtx.size()).GroupList(body,model,lod,mesh,start,count); }
 
-        static bool RelativeSigned( size_t base, int32_t relative, size_t size, size_t &out )
-        {
-            const int64_t value = static_cast<int64_t>( base ) + relative;
-            if ( value < 0 || static_cast<uint64_t>( value ) > size ) return false;
-            out = static_cast<size_t>( value ); return true;
-        }
-        // Names and offsets remain in the pinned VTX buffer. Validate every
-        // replacement once at load time without creating a second metadata copy.
-        static bool ReplacementList(const unsigned char *p,size_t size,size_t lod,size_t &entries,uint32_t &count)
-        {
-            if (!p || size<sizeof(Vtx7::FileHeader)) return false;
-            const uint32_t lods=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,numLODs));
-            const size_t start=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,materialReplacementListOffset));
-            if (!lods || lods>8 || lod>=lods || !Vtx7Converter::Span(start,lods,8,size)) return false;
-            const size_t at=start+lod*8; count=Vtx7Converter::Read32(p,at);
-            if (!count) { entries=0; return true; }
-            int32_t relative; std::memcpy(&relative,p+at+4,4);
-            return RelativeSigned(at,relative,size,entries) && Vtx7Converter::Span(entries,count,6,size);
-        }
+        // Validate once without creating a second copy of VTX metadata.
         static bool ValidateReplacements(const unsigned char *p,size_t size,size_t materialCount)
         {
-            if (!p || size<sizeof(Vtx7::FileHeader)) return false;
-            const uint32_t lods=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,numLODs));
-            if (!lods || lods>8) return false;
+            const StudioVtx7View view(p,size); uint32_t lods;
+            if (!view.LodCount(lods)) return false;
             for (uint32_t lod=0;lod<lods;++lod)
             {
                 size_t entries; uint32_t count;
-                if (!ReplacementList(p,size,lod,entries,count)) return false;
+                if (!view.ReplacementList(lod,entries,count)) return false;
                 for (uint32_t i=0;i<count;++i)
-                {
-                    const size_t at=entries+static_cast<size_t>(i)*6;
-                    int16_t index; int32_t relative;
-                    std::memcpy(&index,p+at,2); std::memcpy(&relative,p+at+2,4);
-                    size_t name;
-                    if (index<0 || static_cast<size_t>(index)>=materialCount ||
-                        !RelativeSigned(at,relative,size,name) || name>=size || !std::memchr(p+name,0,size-name)) return false;
-                }
+                { uint16_t material; const char *name; if (!view.Replacement(lod,i,materialCount,material,name)) return false; }
             }
             return true;
         }
