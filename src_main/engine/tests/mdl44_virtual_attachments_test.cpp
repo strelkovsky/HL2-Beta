@@ -1,5 +1,6 @@
 // mdl44_virtual_attachments_test <Police.mdl> <Police_animations.mdl>
 #include "../mdl44_virtual.h"
+#include "../studio_header.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -41,5 +42,35 @@ int main(int argc, char **argv)
         found=true;
     }
     assert(found);
+    for (size_t g=0;g<model.Groups().size();++g)
+    {
+        const Mdl44Virtual::Group &group=model.Groups()[g];
+        assert(group.masterAttachment.size()==group.attachments.size());
+        for (size_t i=0;i<group.attachments.size();++i)
+        {
+            const int mapped=group.masterAttachment[i];
+            if (mapped<0) continue;
+            const Mdl44Virtual::Attachment *attachment=NULL; int bone=-1;
+            assert(model.GetAttachment(mapped,attachment,bone));
+            assert(Mdl44Sequence::EqualName(attachment->name,group.attachments[i].name));
+        }
+    }
+    // Duplicates reuse earlier groups; an unmapped bone has no global index.
+    Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1); skeleton.bones[0].name="root"; skeleton.bones[0].parent=-1;
+    Mdl44Animation::Animations animations; Mdl44Sequence::Data sequences;
+    Mdl44Virtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
+    std::vector<Mdl44Virtual::Attachment> root(1,a), child(1,a);
+    a.name="flash"; child.push_back(a); a.name="missing"; a.bone=7; child.push_back(a);
+    Mdl44Virtual::Model synthetic;
+    assert(synthetic.Append("root",skeleton,animations,sequences,NULL,&root));
+    assert(synthetic.Append("child",skeleton,animations,sequences,NULL,&child));
+    const std::vector<Mdl44GroupSource> sources;
+    CStudioHdr hdr(StudioModelData(),synthetic,sources);
+    assert(hdr.GetNumAttachments()==2 && hdr.RemapGroupAttachment(0,0)==0);
+    assert(hdr.RemapGroupAttachment(1,0)==0 && hdr.RemapGroupAttachment(1,1)==1);
+    assert(hdr.RemapGroupAttachment(1,2)==-1 && hdr.RemapGroupAttachment(2,0)==-1);
+    const Mdl44Virtual::Attachment *mapped=NULL; int bone=-1;
+    assert(hdr.pAttachment(1,mapped,bone) && mapped->name=="flash" && bone==0);
+    assert(!hdr.pAttachment(-1,mapped,bone) && !hdr.pAttachment(2,mapped,bone));
     return 0;
 }

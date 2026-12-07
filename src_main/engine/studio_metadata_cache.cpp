@@ -61,7 +61,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
         if (!rootBytes)
         {
             source.buffer=loader.AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
-            if (!source.buffer) source.mdl.swap(bytes);
+            if (!source.buffer) return false;
         }
         sources->push_back(std::move(source));
     }
@@ -96,18 +96,6 @@ Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t 
         }
     }
     return source.valid ? &source : NULL;
-}
-
-bool Mdl44CachedModel::AttachmentLocalTransform(int index, float *matrix) const
-{
-    const Mdl44Virtual::Attachment *attachment; int bone;
-    if (!matrix || index<0 || !virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone)) return false;
-    const Mdl44Virtual::Entry &where=virtualModel.Attachments()[index];
-    if (where.group>=sources.size() || where.index>static_cast<size_t>(INT_MAX)) return false;
-    const Mdl44GroupSource &source=sources[where.group];
-    Studio44::studiohdr_t header;
-    return source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
-        Studio44::AttachmentLocalTransform(source.Data(),source.Size(),header,static_cast<int>(where.index),matrix);
 }
 
 StudioMetadataCache::StudioMetadataCache() {}

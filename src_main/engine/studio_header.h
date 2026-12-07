@@ -16,6 +16,24 @@ public:
         : m_data(data), m_model(model), m_sources(sources) {}
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
+    // Returned snapshots pin their group allocation even if the cache entry is
+    // replaced; sequence and animation indices refer to the merged model.
+    StudioModelData GroupStudioHeader(size_t group) const
+    {
+        if (group>=m_sources.size() || group>=m_model.Groups().size()) return StudioModelData();
+        StudioModelData data(m_sources[group].buffer);
+        return data.header && static_cast<uint32_t>(data.header->checksum)==m_model.Groups()[group].skeleton.checksum ? data : StudioModelData();
+    }
+    StudioModelData pSeqStudioHdr(int sequence) const
+    {
+        if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return StudioModelData();
+        return GroupStudioHeader(m_model.Sequences()[sequence].group);
+    }
+    StudioModelData pAnimStudioHdr(int animation) const
+    {
+        if (animation<0 || static_cast<size_t>(animation)>=m_model.Animations().size()) return StudioModelData();
+        return GroupStudioHeader(m_model.Animations()[animation].group);
+    }
     int GetNumSeq() const { return static_cast<int>(m_model.Sequences().size()); }
     const Mdl44Sequence::Sequence *pSeqdesc(int sequence) const
     { return sequence>=0 ? m_model.GetSequence(static_cast<size_t>(sequence)) : NULL; }
@@ -71,6 +89,20 @@ public:
         return SequenceGroup(sequence,groupIndex,localSequence,group,desc) && group->ikValid ?
             StudioBoneMapping::Remap(group->masterIKChain,local) : -1;
     }
+    int GetNumAttachments() const { return static_cast<int>(m_model.Attachments().size()); }
+    bool pAttachment(int attachment,const Mdl44Virtual::Attachment *&record,int &rootBone) const
+    { return attachment>=0 && m_model.GetAttachment(static_cast<size_t>(attachment),record,rootBone); }
+    bool AttachmentLocalTransform(int attachment,float *matrix) const
+    {
+        const Mdl44Virtual::Attachment *record; int rootBone;
+        if (!matrix || !pAttachment(attachment,record,rootBone)) return false;
+        const Mdl44Virtual::Entry &where=m_model.Attachments()[attachment];
+        if (where.index>INT_MAX) return false;
+        const StudioModelData data=GroupStudioHeader(where.group);
+        return data.header && Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,static_cast<int>(where.index),matrix);
+    }
+    int RemapGroupAttachment(size_t group,int local) const
+    { return group<m_model.Groups().size() ? StudioBoneMapping::Remap(m_model.Groups()[group].masterAttachment,local) : -1; }
     bool SequenceGroup(int sequence, size_t &groupIndex, size_t &localSequence,
                        const Mdl44Virtual::Group *&group, const Mdl44Sequence::Sequence *&desc) const
     {
@@ -163,10 +195,8 @@ public:
         if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return NULL;
         const Mdl44Virtual::Entry &where=m_model.Sequences()[sequence];
         if (where.group>=m_sources.size() || where.index>static_cast<size_t>(INT_MAX)) return NULL;
-        const Mdl44GroupSource &source=m_sources[where.group];
-        Studio44::studiohdr_t header; const char *text=NULL;
-        if (!source.Data() || !Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) ||
-            !Studio44::LocalSequenceString(source.Data(),source.Size(),header,static_cast<int>(where.index),activity,text)) return NULL;
+        const StudioModelData data=GroupStudioHeader(where.group); const char *text=NULL;
+        if (!data.header || !Studio44::LocalSequenceString(data.bytes,data.length,*data.header,static_cast<int>(where.index),activity,text)) return NULL;
         return text;
     }
     bool pBone(int index, Studio44::bone_t &bone, const char *&name, const char *&surface) const

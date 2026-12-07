@@ -58,6 +58,7 @@ namespace Mdl44Virtual
         Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
+        std::vector<int> masterAttachment;
         std::vector<Attachment> attachments;
         std::vector<Mdl44IK::Chain> ikChains;
         std::vector<int> masterIKChain;
@@ -136,6 +137,7 @@ namespace Mdl44Virtual
             Group &added=m_groups.back();
             // SE2007 compares names against attachments from earlier groups only.
             const size_t oldAttachments=m_attachments.size();
+            added.masterAttachment.assign(added.attachments.size(),-1);
             for (size_t i=0;i<added.attachments.size();++i)
             {
                 const Attachment &candidate=added.attachments[i];
@@ -146,7 +148,9 @@ namespace Mdl44Virtual
                     const Entry &previous=m_attachments[j];
                     if (Mdl44Sequence::EqualName(candidate.name,m_groups[previous.group].attachments[previous.index].name)) break;
                 }
-                if (j==oldAttachments) { Entry entry={groupIndex,i}; m_attachments.push_back(entry); }
+                if (j==oldAttachments) { j=m_attachments.size(); Entry entry={groupIndex,i}; m_attachments.push_back(entry); }
+                if (j>static_cast<size_t>(INT_MAX)) return false;
+                added.masterAttachment[i]=static_cast<int>(j);
             }
             // As in SE2007, duplicates are looked up among previously added groups.
             for(size_t i=0;i<sequences.sequences.size();++i)

@@ -48,7 +48,6 @@ struct Mdl44CachedModel
     // The returned view borrows the virtual model and expires with this cache entry.
     CStudioHdr StudioHeader() const { return CStudioHdr(StudioModelData(nativeModel),virtualModel,sources); }
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
-    bool AttachmentLocalTransform(int attachment, float *matrix) const;
 };
 
 bool StudioReadModelFile(const std::string &name, std::vector<unsigned char> &out);

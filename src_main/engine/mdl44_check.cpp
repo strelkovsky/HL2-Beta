@@ -308,7 +308,7 @@ public:
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
     virtual int AttachmentCount(const model_t *model) const
-    { Mdl44CachedModel *cached=FindOrLoadCached44(model); return cached ? static_cast<int>(cached->virtualModel.Attachments().size()) : 0; }
+    { Mdl44CachedModel *cached=FindOrLoadCached44(model); return cached ? cached->StudioHeader().GetNumAttachments() : 0; }
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
     virtual bool BoneName(const model_t *model, int index, const char *&name) const
     {
@@ -951,7 +951,7 @@ static bool Mdl44SequenceDistanceCycle(Mdl44CachedModel *cached,int sequence,con
 static bool Mdl44VirtualAttachment(Mdl44CachedModel *cached, int index,
                                    const Mdl44Virtual::Attachment *&attachment, int &bone)
 {
-    return cached && index>=0 && cached->virtualModel.GetAttachment(static_cast<size_t>(index),attachment,bone);
+    return cached && cached->StudioHeader().pAttachment(index,attachment,bone);
 }
 bool Mdl44ModelInfo::AttachmentBone(const model_t *model, int attachment, int &bone) const
 {
@@ -967,22 +967,23 @@ int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    return cached && cached->AttachmentLocalTransform(attachment,output);
+    return cached && cached->StudioHeader().AttachmentLocalTransform(attachment,output);
 }
 bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model); const Mdl44Virtual::Attachment *record; int masterBone;
     if (!position || !cached || cached->virtualModel.Groups().empty() || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
-    Mdl44Binding::Matrix local; if (!cached->AttachmentLocalTransform(attachment,&local.m[0][0])) return false;
+    Mdl44Binding::Matrix local; if (!cached->StudioHeader().AttachmentLocalTransform(attachment,&local.m[0][0])) return false;
     return Mdl44Binding::AttachmentPositionInBoneSpace(cached->virtualModel.Groups()[0].skeleton,masterBone,bone,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model); if (!cached || !name) return -1;
-    for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
+    const CStudioHdr studio=cached->StudioHeader();
+    for(int i=0;i<studio.GetNumAttachments();++i)
     {
         const Mdl44Virtual::Attachment *record; int bone;
-        if (cached->virtualModel.GetAttachment(i,record,bone) && !Q_stricmp(record->name.c_str(),name)) return static_cast<int>(i);
+        if (studio.pAttachment(i,record,bone) && !Q_stricmp(record->name.c_str(),name)) return i;
     }
     return -1;
 }
@@ -991,11 +992,12 @@ int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *su
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !substring || (capacity && !out)) return 0;
     int count=0;
-    for(size_t i=0;i<cached->virtualModel.Attachments().size();++i)
+    const CStudioHdr studio=cached->StudioHeader();
+    for(int i=0;i<studio.GetNumAttachments();++i)
     {
         const Mdl44Virtual::Attachment *record; int bone;
-        if (!cached->virtualModel.GetAttachment(i,record,bone) || !std::strstr(record->name.c_str(),substring)) continue;
-        if (static_cast<unsigned int>(count)<capacity) out[count]=static_cast<int>(i);
+        if (!studio.pAttachment(i,record,bone) || !std::strstr(record->name.c_str(),substring)) continue;
+        if (static_cast<unsigned int>(count)<capacity) out[count]=i;
         ++count;
     }
     return count;
@@ -1874,6 +1876,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     model_t identity={}; identity.type=mod_studio; modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *cached=FindCached44(&identity);
     size_t sequences=0,bones=0,attachments=0,errors=0,included=0;
+    StudioModelData retainedGroup; int retainedChecksum=0;
     if (!cached || cached->virtualModel.Groups().empty()) ++errors;
     else
     {
@@ -1883,10 +1886,26 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             studio.pSeqdesc(-1) || studio.pSeqdesc(studio.GetNumSeq()) || studio.FindSequence(NULL)!=-1 || studio.FindBone(NULL)!=-1 ||
             studio.iRelativeSeq(-1,0)!=-1 || studio.iRelativeAnim(studio.GetNumSeq(),0)!=-1 ||
             studio.GetSharedPoseParameter(-1,0)!=-1) ++errors;
+        for (size_t g=0;g<vm.Groups().size();++g)
+        {
+            const StudioModelData group=studio.GroupStudioHeader(g);
+            if (!group.header || group.header!=cached->sources[g].buffer->Header()) { ++errors; continue; }
+            if (g==1) { retainedGroup=group; retainedChecksum=group.header->checksum; }
+            const Mdl44Virtual::Group &entry=vm.Groups()[g];
+            for (size_t j=0;j<entry.masterAttachment.size();++j)
+                if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
+        }
+        if (studio.GroupStudioHeader(vm.Groups().size()).header || studio.pSeqStudioHdr(-1).header || studio.pAnimStudioHdr(-1).header) ++errors;
+        for (size_t i=0;i<vm.Animations().size();++i)
+        {
+            const Mdl44Virtual::Entry &where=vm.Animations()[i];
+            if (studio.pAnimStudioHdr(static_cast<int>(i)).header!=cached->sources[where.group].buffer->Header()) ++errors;
+        }
         float parameters[64]; for (int p=0;p<64;++p) parameters[p]=static_cast<float>(p)/64;
         for (size_t i=0;i<vm.Sequences().size();++i)
         {
             const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
+            if (studio.pSeqStudioHdr(static_cast<int>(i)).header!=cached->sources[vm.Sequences()[i].group].buffer->Header()) ++errors;
             const char *label=s_Mdl44ModelInfo.SequenceName(&identity,static_cast<int>(i));
             const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
             if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
@@ -1940,6 +1959,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         }
     }
     modelloader->DetachStudioMetadata(&identity);
+    if (retainedGroup.header && (retainedGroup.header->version!=44 || retainedGroup.header->checksum!=retainedChecksum)) ++errors;
     if (!errors) Msg("mdl44_native_queries_test: %s OK (%u sequences, %u included, %u bones, %u attachments)\n",name,
         static_cast<unsigned>(sequences),static_cast<unsigned>(included),static_cast<unsigned>(bones),static_cast<unsigned>(attachments));
     else Warning("mdl44_native_queries_test: %s failed (%u mismatches)\n",name,static_cast<unsigned>(errors));
