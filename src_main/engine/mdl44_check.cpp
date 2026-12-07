@@ -367,6 +367,7 @@ public:
                                 Studio44GroundIKTarget *out, unsigned int capacity) const;
 };
 static Mdl44ModelInfo s_Mdl44ModelInfo;
+IMdl44ModelInfo *GetNativeStudioModelInfo() { return &s_Mdl44ModelInfo; }
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(Mdl44ModelInfo, IMdl44ModelInfo, MDL44_MODEL_INFO_VERSION, s_Mdl44ModelInfo);
 static void *CreatePreviousMdl44ModelInfo() { return static_cast<IMdl44ModelInfo *>(&s_Mdl44ModelInfo); }
 static InterfaceReg s_V044Mdl44ModelInfo(CreatePreviousMdl44ModelInfo,MDL44_MODEL_INFO_V044);
@@ -2057,10 +2058,12 @@ CON_COMMAND( studio_header_interface_test, "Check studio header queries and inte
         shared.checksum==compat.checksum && shared.flags==compat.flags && shared.numbones==compat.numbones;
     const bool invalid=!modelinfo->GetStudioHeader(NULL,unchanged) && unchanged.checksum==0x1234;
     const bool server=CreateInterface(VMODELINFO_SERVER_INTERFACE_VERSION,NULL)==modelinfo &&
+        CreateInterface(VMODELINFO_SERVER_V002_VERSION,NULL)==modelinfo &&
         CreateInterface(VMODELINFO_SERVER_LEGACY_VERSION,NULL)==modelinfo;
 #ifndef SWDS
     Studio44::studiohdr_t clientHeader={};
     const bool client=CreateInterface(VMODELINFO_CLIENT_INTERFACE_VERSION,NULL)==modelinfoclient &&
+        CreateInterface(VMODELINFO_CLIENT_V002_VERSION,NULL)==modelinfoclient &&
         CreateInterface(VMODELINFO_CLIENT_LEGACY_VERSION,NULL)==modelinfoclient &&
         model && modelinfoclient->GetStudioHeader(model,clientHeader) && clientHeader.checksum==shared.checksum;
 #else
@@ -2068,6 +2071,37 @@ CON_COMMAND( studio_header_interface_test, "Check studio header queries and inte
 #endif
     if (header && invalid && server && client) Msg("studio_header_interface_test: %s OK (client, server, legacy, invalid)\n",Cmd_Argv(1));
     else Warning("studio_header_interface_test: %s failed (header=%d invalid=%d server=%d client=%d)\n",Cmd_Argv(1),header,invalid,server,client);
+}
+
+CON_COMMAND( studio_model_query_interface_test, "Compare common and compatible studio model queries." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_model_query_interface_test models/path/model.mdl\n"); return; }
+    const model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    Studio44::studiohdr_t hdr={};
+    bool ok=model && modelinfo->GetStudioHeader(model,hdr);
+    const int sequences=ok ? modelinfo->SequenceCount(model) : 0;
+    ok=ok && sequences==s_Mdl44ModelInfo.SequenceCount(model) && sequences>0;
+    for (int i=0;ok && i<sequences;++i)
+    {
+        const char *name=modelinfo->SequenceName(model,i), *old=s_Mdl44ModelInfo.SequenceName(model,i);
+        int flags=0,oldFlags=0; float duration=0,oldDuration=0;
+        ok=name && old && !std::strcmp(name,old) &&
+            modelinfo->FindSequence(model,name)==s_Mdl44ModelInfo.FindSequence(model,name) &&
+            modelinfo->SequenceInfo(model,i,flags,duration)==s_Mdl44ModelInfo.SequenceInfo(model,i,oldFlags,oldDuration) &&
+            flags==oldFlags && duration==oldDuration;
+    }
+    for (int i=0;ok && i<hdr.numbones;++i)
+    {
+        const char *name=NULL,*old=NULL; int parent=0,oldParent=0;
+        ok=modelinfo->BoneName(model,i,name) && s_Mdl44ModelInfo.BoneName(model,i,old) && name && old &&
+            !std::strcmp(name,old) && modelinfo->FindBone(model,name)==s_Mdl44ModelInfo.FindBone(model,name) &&
+            modelinfo->BoneParent(model,i,parent) && s_Mdl44ModelInfo.BoneParent(model,i,oldParent) && parent==oldParent;
+    }
+    ok=ok && modelinfo->FindSequence(NULL,"idle")==s_Mdl44ModelInfo.FindSequence(NULL,"idle") &&
+        modelinfo->FindBone(NULL,"root")==s_Mdl44ModelInfo.FindBone(NULL,"root") &&
+        modelinfo->FindActivity(model,"ACT_IDLE")==s_Mdl44ModelInfo.FindActivity(model,"ACT_IDLE");
+    if (ok) Msg("studio_model_query_interface_test: %s OK (%d sequences, %d bones)\n",Cmd_Argv(1),sequences,hdr.numbones);
+    else Warning("studio_model_query_interface_test: %s failed\n",Cmd_Argv(1));
 }
 
 CON_COMMAND( studio_framebuffer_material_test, "Check framebuffer use in a studio model's resolved materials." )

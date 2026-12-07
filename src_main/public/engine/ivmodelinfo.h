@@ -33,9 +33,11 @@ namespace Studio44 { struct studiohdr_t; }
 //-----------------------------------------------------------------------------
 
 // change this when the new version is incompatable with the old
-#define VMODELINFO_CLIENT_INTERFACE_VERSION	"VModelInfoClient002"
+#define VMODELINFO_CLIENT_INTERFACE_VERSION	"VModelInfoClient003"
+#define VMODELINFO_CLIENT_V002_VERSION	"VModelInfoClient002"
 #define VMODELINFO_CLIENT_LEGACY_VERSION	"VModelInfoClient001"
-#define VMODELINFO_SERVER_INTERFACE_VERSION	"VModelInfoServer002"
+#define VMODELINFO_SERVER_INTERFACE_VERSION	"VModelInfoServer003"
+#define VMODELINFO_SERVER_V002_VERSION	"VModelInfoServer002"
 #define VMODELINFO_SERVER_LEGACY_VERSION	"VModelInfoServer001"
 
 class IVModelInfo
@@ -77,6 +79,18 @@ public:
 	virtual studiohdr_t				*GetStudiomodel( const model_t *mod ) = 0;
 	// Copies the native model header; relative offsets do not refer to this copy.
 	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const = 0;
+	// These queries currently support native models 44 only.
+	// Sequence indices refer to the merged virtual model. Names are cache-owned
+	// and remain valid until the model is unloaded or reloaded.
+	virtual int SequenceCount( const model_t *model ) const = 0;
+	virtual int FindSequence( const model_t *model, const char *name ) const = 0;
+	virtual int FindActivity( const model_t *model, const char *name ) const = 0;
+	virtual const char *SequenceName( const model_t *model, int sequence ) const = 0;
+	virtual bool SequenceInfo( const model_t *model, int sequence, int &flags, float &duration ) const = 0;
+	// Bone indices refer to the root skeleton of the merged virtual model.
+	virtual int FindBone( const model_t *model, const char *name ) const = 0;
+	virtual bool BoneName( const model_t *model, int bone, const char *&name ) const = 0;
+	virtual bool BoneParent( const model_t *model, int bone, int &parent ) const = 0;
 };
 
 #endif // IVMODELINFO_H

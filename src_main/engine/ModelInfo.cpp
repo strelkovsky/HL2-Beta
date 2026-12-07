@@ -22,6 +22,9 @@
 #include "materialsystem/imaterial.h"
 #include "lightcache.h"
 #include "istudiorender.h"
+#include "imdl44modelinfo.h"
+
+IMdl44ModelInfo *GetNativeStudioModelInfo();
 
 
 static int ModelFrameCount( model_t *model )
@@ -83,6 +86,14 @@ public:
 	virtual float GetModelRadius( const model_t *model );
 	virtual studiohdr_t *GetStudiomodel( const model_t *mod );
 	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const;
+	virtual int SequenceCount( const model_t *model ) const { return GetNativeStudioModelInfo()->SequenceCount(model); }
+	virtual int FindSequence( const model_t *model, const char *name ) const { return GetNativeStudioModelInfo()->FindSequence(model,name); }
+	virtual int FindActivity( const model_t *model, const char *name ) const { return GetNativeStudioModelInfo()->FindActivity(model,name); }
+	virtual const char *SequenceName( const model_t *model, int sequence ) const { return GetNativeStudioModelInfo()->SequenceName(model,sequence); }
+	virtual bool SequenceInfo( const model_t *model, int sequence, int &flags, float &duration ) const { return GetNativeStudioModelInfo()->SequenceInfo(model,sequence,flags,duration); }
+	virtual int FindBone( const model_t *model, const char *name ) const { return GetNativeStudioModelInfo()->FindBone(model,name); }
+	virtual bool BoneName( const model_t *model, int bone, const char *&name ) const { return GetNativeStudioModelInfo()->BoneName(model,bone,name); }
+	virtual bool BoneParent( const model_t *model, int bone, int &parent ) const { return GetNativeStudioModelInfo()->BoneParent(model,bone,parent); }
 };
 
 
@@ -370,6 +381,7 @@ void CModelInfoServer::GetModelMaterialColorAndLighting( const model_t *model, c
 
 static CModelInfoServer	g_ModelInfoServer;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelInfoServer, IVModelInfo, VMODELINFO_SERVER_INTERFACE_VERSION, g_ModelInfoServer );
+static InterfaceReg s_ModelInfoServerV002( __CreateCModelInfoServerIVModelInfo_interface, VMODELINFO_SERVER_V002_VERSION );
 static InterfaceReg s_ModelInfoServerLegacy( __CreateCModelInfoServerIVModelInfo_interface, VMODELINFO_SERVER_LEGACY_VERSION );
 
 // Expose IVModelInfo to the engine
@@ -491,6 +503,7 @@ void CModelInfoClient::GetModelMaterialColorAndLighting( const model_t *model, c
 
 static CModelInfoClient	g_ModelInfoClient;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelInfoClient, IVModelInfo, VMODELINFO_CLIENT_INTERFACE_VERSION, g_ModelInfoClient );
+static InterfaceReg s_ModelInfoClientV002( __CreateCModelInfoClientIVModelInfo_interface, VMODELINFO_CLIENT_V002_VERSION );
 static InterfaceReg s_ModelInfoClientLegacy( __CreateCModelInfoClientIVModelInfo_interface, VMODELINFO_CLIENT_LEGACY_VERSION );
 
 // Expose IVModelInfo to the engine
