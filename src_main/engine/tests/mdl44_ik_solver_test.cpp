@@ -12,6 +12,16 @@ static float Distance(Mdl44IK::Point a,Mdl44IK::Point b)
 { Mdl44IK::Point d=Mdl44IK::Sub(a,b); return std::sqrt(Mdl44IK::Dot(d,d)); }
 int main()
 {
+    // Both model formats use the same planar joint solver, while retaining
+    // their distinct projection policies.
+    const float endpoint[3]={1,0,0}, upHint[3]={0,1,0}, downHint[3]={0,-1,0};
+    float joint[3]={9,9,9};
+    assert(StudioBoneIK::SolveJointArrays(1,1,endpoint,upHint,joint));
+    assert(std::fabs(joint[0]-.5f)<.0001f && joint[1]>.86f);
+    assert(StudioBoneIK::SolveJointArrays(1,1,endpoint,downHint,joint) && joint[1]<-.86f);
+    const float collinear[3]={2,0,0}; joint[0]=joint[1]=joint[2]=9;
+    assert(!StudioBoneIK::SolveJointArrays(1,1,endpoint,collinear,joint));
+    assert(joint[0]==9 && joint[1]==9 && joint[2]==9);
     std::vector<Mdl44Binding::Matrix> bones;
     bones.push_back(Matrix(0,0,0)); bones.push_back(Matrix(1,1,0)); bones.push_back(Matrix(2,0,0));
     const float l1=Distance(Mdl44IK::Column(bones[0],3),Mdl44IK::Column(bones[1],3));

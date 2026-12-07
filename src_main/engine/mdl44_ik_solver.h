@@ -7,18 +7,9 @@
 
 namespace Mdl44IK
 {
-    struct Point { float x,y,z; };
-    inline Point Add(Point a,Point b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
-    inline Point Sub(Point a,Point b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
-    inline Point Scale(Point a,float s) { return {a.x*s,a.y*s,a.z*s}; }
-    inline float Dot(Point a,Point b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
-    inline Point Cross(Point a,Point b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
-    inline bool Normalize(Point &p)
-    {
-        const float n=Dot(p,p);
-        if (!std::isfinite(n) || n<1e-12f) return false;
-        p=Scale(p,1.0f/std::sqrt(n)); return true;
-    }
+    using StudioBoneIK::Point;
+    using StudioBoneIK::Add; using StudioBoneIK::Sub; using StudioBoneIK::Scale;
+    using StudioBoneIK::Dot; using StudioBoneIK::Cross; using StudioBoneIK::Normalize;
     inline Point Column(const Mdl44Binding::Matrix &m,int i) { return {m.m[0][i],m.m[1][i],m.m[2][i]}; }
     inline void SetColumn(Mdl44Binding::Matrix &m,int i,Point p) { m.m[0][i]=p.x; m.m[1][i]=p.y; m.m[2][i]=p.z; }
     inline bool Align(Mdl44Binding::Matrix &m,Point x)
@@ -76,16 +67,12 @@ namespace Mdl44IK
         const float minimum=(std::max)(std::fabs(l1-l2)*1.15f,(std::min)(l1,l2)*0.15f);
         if (minimum>maximum) return false;
         if (distance<minimum) { desired=original; distance=originalLength; }
-        if (!Normalize(desired)) return false;
         distance=(std::max)(minimum,(std::min)(maximum,distance));
         const float targetDistance=std::sqrt(Dot(Sub(target,hip),Sub(target,hip)));
         const float kneeExtent=(std::max)(l1+l2,targetDistance-(std::min)(l1,l2))*100.0f;
         const Point targetKnee=Add(Sub(kneePosition,hip),Scale(kneeDirection,kneeExtent));
-        Point bend=Sub(targetKnee,Scale(desired,Dot(targetKnee,desired)));
-        if (!Normalize(bend)) return false;
-        float along,height;
-        if (!StudioBoneIK::JointCoordinates(l1,l2,distance,false,along,height)) return false;
-        const Point solvedKnee=Add(Scale(desired,along),Scale(bend,height));
+        Point solvedKnee;
+        if (!StudioBoneIK::SolveJoint(l1,l2,distance,desired,targetKnee,false,solvedKnee)) return false;
         const Point solvedFoot=Scale(desired,distance);
         if (!Align(a,solvedKnee) || !Align(b,Sub(solvedFoot,solvedKnee))) return false;
         SetColumn(b,3,Add(hip,solvedKnee)); SetColumn(c,3,Add(hip,solvedFoot));

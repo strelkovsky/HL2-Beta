@@ -5,6 +5,18 @@
 
 namespace StudioBoneIK
 {
+    struct Point { float x,y,z; };
+    inline Point Add(Point a,Point b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
+    inline Point Sub(Point a,Point b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
+    inline Point Scale(Point a,float s) { return {a.x*s,a.y*s,a.z*s}; }
+    inline float Dot(Point a,Point b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
+    inline Point Cross(Point a,Point b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
+    inline bool Normalize(Point &p)
+    {
+        const float n=Dot(p,p);
+        if (!std::isfinite(n) || n<1e-12f) return false;
+        p=Scale(p,1.0f/std::sqrt(n)); return true;
+    }
     // Capture contacts before pose changes and solve them afterwards. A
     // failed phase stops subsequent phases so partial work is not hidden.
     template <typename Capture, typename Apply, typename Solve>
@@ -51,6 +63,29 @@ namespace StudioBoneIK
         if (!std::isfinite(squared) || squared < -1e-4f) return false;
         if (squared<0) squared=0;
         along=projected; height=std::sqrt(squared); return true;
+    }
+    // Solve the knee in the plane selected by the target hint. Direction is
+    // returned normalized; both outputs remain unchanged on failure.
+    inline bool SolveJoint(float first,float second,float distance,Point &direction,Point kneeHint,
+                           bool clampProjection,Point &joint)
+    {
+        Point axis=direction;
+        if (!Normalize(axis)) return false;
+        Point bend=Sub(kneeHint,Scale(axis,Dot(kneeHint,axis)));
+        if (!Normalize(bend)) return false;
+        float along,height;
+        if (!JointCoordinates(first,second,distance,clampProjection,along,height)) return false;
+        const Point result=Add(Scale(axis,along),Scale(bend,height));
+        if (!std::isfinite(result.x) || !std::isfinite(result.y) || !std::isfinite(result.z)) return false;
+        direction=axis; joint=result; return true;
+    }
+    inline bool SolveJointArrays(float first,float second,const float target[3],const float hint[3],float joint[3])
+    {
+        if (!target || !hint || !joint) return false;
+        Point direction={target[0],target[1],target[2]}, kneeHint={hint[0],hint[1],hint[2]}, result;
+        const float distance=std::sqrt(Dot(direction,direction));
+        if (!SolveJoint(first,second,distance,direction,kneeHint,true,result)) return false;
+        joint[0]=result.x; joint[1]=result.y; joint[2]=result.z; return true;
     }
 }
 #endif
