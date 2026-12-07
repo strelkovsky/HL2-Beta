@@ -329,6 +329,18 @@ namespace Studio44
         return count;
     }
 
+    // Flags are read from the same owning group as the local matrix.
+    inline bool AttachmentFlags(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                int index, int &out)
+    {
+        if (!bytes || !AttachmentTableValid(header) || static_cast<size_t>(header.length)>size ||
+            index<0 || index>=header.numlocalattachments) return false;
+        int32_t flags;
+        const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(index)*92;
+        std::memcpy(&flags,bytes+at+4,sizeof(flags));
+        out=flags; return true;
+    }
+
     // The local attachment matrix is relative to its bone, not the animated pose.
     // Records use the 92-byte retail v44/SE2007 mstudioattachment_t layout.
     inline bool AttachmentLocalTransform(const unsigned char *bytes, size_t size, const studiohdr_t &header,

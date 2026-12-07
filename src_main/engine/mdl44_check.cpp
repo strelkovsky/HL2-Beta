@@ -961,8 +961,8 @@ bool Mdl44ModelInfo::AttachmentBone(const model_t *model, int attachment, int &b
 }
 int Mdl44ModelInfo::AttachmentFlags(const model_t *model, int attachment) const
 {
-    const StudioVirtual::Attachment *record; int bone;
-    return Mdl44VirtualAttachment(FindOrLoadCached44(model),attachment,record,bone) ? record->flags : 0;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model); int flags=0;
+    return cached && cached->StudioHeader().AttachmentFlags(attachment,flags) ? flags : 0;
 }
 bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachment, float *output) const
 {
@@ -1963,11 +1963,16 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         }
         for (size_t i=0;i<vm.Attachments().size();++i)
         {
-            const StudioVirtual::Attachment *record=NULL; int expected=-1,actual=-1; float local[12];
-            if (!vm.GetAttachment(i,record,expected) ||
+            const StudioVirtual::Attachment *record=NULL; int expected=-1,actual=-1,flags=0; float local[12],rawLocal[12];
+            const StudioVirtual::Entry &where=vm.Attachments()[i];
+            const StudioModelData group=studio.GroupStudioHeader(where.group);
+            if (!vm.GetAttachment(i,record,expected) || !group.header || where.index>INT_MAX ||
+                !Studio44::AttachmentLocalTransform(group.bytes,group.length,*group.header,static_cast<int>(where.index),rawLocal) ||
+                !Studio44::AttachmentFlags(group.bytes,group.length,*group.header,static_cast<int>(where.index),flags) ||
                 !s_Mdl44ModelInfo.AttachmentBone(&identity,static_cast<int>(i),actual) || actual!=expected ||
+                s_Mdl44ModelInfo.AttachmentFlags(&identity,static_cast<int>(i))!=flags ||
                 !s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),local) ||
-                std::memcmp(local,record->local,sizeof(local))) ++errors;
+                std::memcmp(local,rawLocal,sizeof(local))) ++errors;
             ++attachments;
         }
     }

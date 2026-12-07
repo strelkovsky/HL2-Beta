@@ -8,7 +8,7 @@
 namespace StudioVirtual
 {
     struct Entry { size_t group, index; };
-    struct Attachment { std::string name; int flags, bone; float local[12]; bool valid; };
+    struct Attachment { std::string name; int bone; bool valid; };
     struct SequenceInfo { int flags; float duration; bool hasDuration; };
     struct Group
     {

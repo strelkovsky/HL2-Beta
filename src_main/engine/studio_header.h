@@ -92,6 +92,15 @@ public:
     int GetNumAttachments() const { return static_cast<int>(m_model.Attachments().size()); }
     bool pAttachment(int attachment,const StudioVirtual::Attachment *&record,int &rootBone) const
     { return attachment>=0 && m_model.GetAttachment(static_cast<size_t>(attachment),record,rootBone); }
+    bool AttachmentFlags(int attachment,int &flags) const
+    {
+        const StudioVirtual::Attachment *record; int rootBone;
+        if (!pAttachment(attachment,record,rootBone)) return false;
+        const StudioVirtual::Entry &where=m_model.Attachments()[attachment];
+        if (where.index>INT_MAX) return false;
+        const StudioModelData data=GroupStudioHeader(where.group);
+        return data.header && Studio44::AttachmentFlags(data.bytes,data.length,*data.header,static_cast<int>(where.index),flags);
+    }
     bool AttachmentLocalTransform(int attachment,float *matrix) const
     {
         const StudioVirtual::Attachment *record; int rootBone;

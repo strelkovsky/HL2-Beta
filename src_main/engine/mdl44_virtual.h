@@ -13,13 +13,12 @@ namespace Mdl44Virtual
         std::vector<Attachment> result;
         for (int i=0;i<header.numlocalattachments;++i)
         {
-            Attachment item={}; const char *name=NULL;
+            Attachment item={}; const char *name=NULL; float local[12];
             const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(i)*92;
-            std::memcpy(&item.flags,bytes+at+4,sizeof(item.flags));
             std::memcpy(&item.bone,bytes+at+8,sizeof(item.bone));
             item.valid=item.bone>=0 && item.bone<header.numbones &&
                 Studio44::AttachmentName(bytes,size,header,i,name) &&
-                Studio44::AttachmentLocalTransform(bytes,size,header,i,item.local);
+                Studio44::AttachmentLocalTransform(bytes,size,header,i,local);
             if (item.valid) item.name=name;
             result.push_back(item);
         }

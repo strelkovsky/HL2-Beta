@@ -26,16 +26,24 @@ int main(int argc,char **argv)
     std::memcpy(flagged.data()+header.localattachmentindex+4,&attachmentFlags,sizeof(attachmentFlags));
     std::vector<StudioVirtual::Attachment> decodedAttachments;
     assert(Mdl44Virtual::ReadAttachments(flagged.data(),flagged.size(),decodedAttachments));
-    assert(decodedAttachments[0].valid && decodedAttachments[0].flags==attachmentFlags);
+    int decodedFlags=0;
+    assert(decodedAttachments[0].valid && Studio44::AttachmentFlags(flagged.data(),flagged.size(),header,0,decodedFlags) && decodedFlags==attachmentFlags);
+    assert(!Studio44::AttachmentFlags(flagged.data(),flagged.size(),header,-1,decodedFlags) && decodedFlags==attachmentFlags);
     if (argc==6)
     {
         std::vector<unsigned char> apc=Read(argv[5]);
         std::vector<StudioVirtual::Attachment> apcAttachments;
         assert(Mdl44Virtual::ReadAttachments(apc.data(),apc.size(),apcAttachments));
+        Studio44::studiohdr_t apcHeader={};
+        assert(Studio44::ReadHeader(apc.data(),apc.size(),sizeof(apcHeader),apcHeader));
         int aligned=0;
         for (size_t i=0;i<apcAttachments.size();++i)
+        {
+            int flags=0;
             if (apcAttachments[i].valid && apcAttachments[i].name.find("damage")==0 &&
-                (apcAttachments[i].flags & Studio44::ATTACHMENT_WORLD_ALIGN)) ++aligned;
+                Studio44::AttachmentFlags(apc.data(),apc.size(),apcHeader,static_cast<int>(i),flags) &&
+                (flags & Studio44::ATTACHMENT_WORLD_ALIGN)) ++aligned;
+        }
         assert(aligned==4);
     }
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
@@ -174,11 +182,11 @@ int main(int argc,char **argv)
         bone.name="missing"; child.bones.push_back(bone);
         bone.name="root"; child.bones.push_back(bone);
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
-        eyes.name="eyes";eyes.bone=1;eyes.valid=true;eyes.local[3]=3;
+        eyes.name="eyes";eyes.bone=1;eyes.valid=true;
         same.name="same";same.bone=0;same.valid=true;
         duplicate=same;
         childEyes.name="EYES";childEyes.bone=0;childEyes.valid=true;
-        socket.name="child_socket";socket.bone=0;socket.valid=true;socket.local[7]=7;socket.flags=Studio44::ATTACHMENT_WORLD_ALIGN;
+        socket.name="child_socket";socket.bone=0;socket.valid=true;
         lost.name="lost";lost.bone=1;lost.valid=true;
         other.name="other";other.bone=2;other.valid=true;
         std::vector<StudioVirtual::Attachment> rootAttachments={eyes,same,duplicate};
@@ -188,13 +196,12 @@ int main(int argc,char **argv)
         assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
         const StudioVirtual::Attachment *attachment=NULL;int mapped=-1;
-        assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1 && attachment->local[3]==3);
-        assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1 && attachment->local[7]==7);
-        assert(attachment->flags==Studio44::ATTACHMENT_WORLD_ALIGN);
+        assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1);
+        assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1);
         float world[12]={0,-1,0,10, 1,0,0,20, 0,0,1,30};
         Studio44::AlignAttachmentToWorld(0,world);
         assert(world[1]==-1 && world[4]==1 && world[3]==10 && world[7]==20 && world[11]==30);
-        Studio44::AlignAttachmentToWorld(attachment->flags,world);
+        Studio44::AlignAttachmentToWorld(Studio44::ATTACHMENT_WORLD_ALIGN,world);
         assert(world[0]==1 && world[1]==0 && world[2]==0 && world[3]==10 &&
                world[4]==0 && world[5]==1 && world[6]==0 && world[7]==20 &&
                world[8]==0 && world[9]==0 && world[10]==1 && world[11]==30);
