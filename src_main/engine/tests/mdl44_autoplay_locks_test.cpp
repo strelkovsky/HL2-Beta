@@ -7,7 +7,7 @@
 #include <iterator>
 #include <limits>
 static std::vector<unsigned char> Read(const char *p) { std::ifstream f(p,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),{}); }
-static bool Load(const std::vector<unsigned char> &bytes,Mdl44Virtual::Model &model,const char *name)
+static bool Load(const std::vector<unsigned char> &bytes,StudioVirtual::Model &model,const char *name)
 {
  Mdl44Skeleton::Skeleton sk; Mdl44Animation::Animations an; Mdl44Sequence::Data seq; std::vector<Mdl44IK::Chain> chains;
  std::vector<Mdl44Sequence::IKLock> locks; std::vector<Mdl44Blend::PoseParameter> params; std::vector<StudioVirtual::Attachment> attachments;
@@ -24,10 +24,10 @@ int main(int argc,char **argv)
  assert(Mdl44Virtual::ReadAutoplayLocks(root.data(),root.size(),locks) && locks.size()==2);
  assert(Mdl44Virtual::ReadAutoplayLocks(included.data(),included.size(),shared) && shared.size()==4);
  assert(locks[0].chain==2 && locks[1].chain==3);
- Mdl44Virtual::Model model; assert(Load(root,model,"root")); assert(Load(included,model,"shared"));
+ StudioVirtual::Model model; assert(Load(root,model,"root")); assert(Load(included,model,"shared"));
  assert(model.AutoplayLocks().size()==2);
  // SE2007 only deduplicates against earlier groups, not within a group.
- Mdl44Virtual::Model localDuplicates; assert(Load(included,localDuplicates,"shared-first"));
+ StudioVirtual::Model localDuplicates; assert(Load(included,localDuplicates,"shared-first"));
  assert(localDuplicates.AutoplayLocks().size()==4);
  assert(Load(root,localDuplicates,"root-second") && localDuplicates.AutoplayLocks().size()==4);
  const StudioVirtual::Group &group=model.Groups()[0];

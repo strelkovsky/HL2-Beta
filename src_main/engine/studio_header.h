@@ -12,7 +12,7 @@ class CStudioHdr
 {
 public:
     explicit CStudioHdr(const std::shared_ptr<const StudioVirtualModelData> &virtualData)
-        : m_data(virtualData->root), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
+        : m_data(virtualData->RootBuffer()), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
     CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
@@ -226,7 +226,7 @@ private:
     }
     StudioModelData m_data;
     std::shared_ptr<const StudioVirtualModelData> m_virtualData;
-    const Mdl44Virtual::Model &m_model;
+    const StudioVirtual::Model &m_model;
     const std::vector<Mdl44GroupSource> &m_sources;
 };
 #endif

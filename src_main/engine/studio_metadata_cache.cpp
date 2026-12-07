@@ -4,6 +4,7 @@
 #include "filesystem_engine.h"
 #include "modelloader.h"
 #include "studio_metadata_internal.h"
+#include "mdl44_virtual.h"
 #include <climits>
 
 // memdbgon must be the last include file.
@@ -24,9 +25,10 @@ bool StudioReadModelFile( const std::string &name, std::vector<unsigned char> &o
 
 // Build a virtual model in the same depth-first include order as SE2007.
 // Used for native metadata caching and the standalone diagnostic.
-bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44Virtual::Model &model, std::vector<std::string> &stack,
+bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, StudioVirtual::Model &model, std::vector<std::string> &stack,
                                const unsigned char *rootBytes, size_t rootSize,
-                               std::vector<Mdl44GroupSource> *sources)
+                               std::vector<Mdl44GroupSource> *sources,
+                               const std::shared_ptr<const StudioModelBuffer> &rootBuffer)
 {
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
     for(size_t i=0;i<stack.size();++i)
@@ -58,11 +60,11 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
         // Keep exactly the bytes used to construct the group. Identical
         // included MDLs can share storage across parent models.
         Mdl44GroupSource source;
-        if (!rootBytes)
-        {
+        if (rootBytes)
+            source.buffer=rootBuffer;
+        else
             source.buffer=loader.AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
-            if (!source.buffer) return false;
-        }
+        if (!source.buffer) return false;
         sources->push_back(std::move(source));
     }
     stack.push_back(name);
@@ -110,7 +112,7 @@ void StudioMetadataCache::Clear() { m_entries.clear(); }
 std::shared_ptr<const StudioModelBuffer> StudioMetadataCache::GetBuffer(const model_t *model) const
 {
     Mdl44CachedModel *cached=Find(model);
-    return cached ? cached->studioVirtual->root : std::shared_ptr<const StudioModelBuffer>();
+    return cached ? cached->studioVirtual->RootBuffer() : std::shared_ptr<const StudioModelBuffer>();
 }
 const char *StudioMetadataCache::GetName(const model_t *model) const
 {
@@ -127,10 +129,10 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
     // Root and included models share immutable storage when name and content match.
     // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
-    cached->studioVirtual->root=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
+    const std::shared_ptr<const StudioModelBuffer> rootBuffer=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
-    if(!cached->studioVirtual->root ||
-       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),&cached->studioVirtual->sources)) return false;
+    if(!rootBuffer ||
+       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,rootBuffer->Data(),rootBuffer->Size(),&cached->studioVirtual->sources,rootBuffer)) return false;
     // Use virtual indices after included sequences and overrides are resolved.
     for (size_t i=0;i<cached->studioVirtual->model.Sequences().size();++i)
     {
@@ -150,10 +152,9 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
             cached->autoplayDynamic.push_back(dynamic ? 1 : 0);
         }
     }
-    cached->flexValid=Mdl44Flex::Parse(cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),cached->flex);
-    cached->ikValid=Mdl44IK::Parse(cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),cached->ikChains);
+    cached->flexValid=Mdl44Flex::Parse(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),cached->flex);
+    cached->ikValid=Mdl44IK::Parse(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),cached->ikChains);
     Assert(cached->studioVirtual->sources.size() == cached->studioVirtual->model.Groups().size());
-    if (!cached->studioVirtual->sources.empty()) cached->studioVirtual->sources[0].buffer=cached->studioVirtual->root;
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
         static_cast<unsigned>(cached->studioVirtual->model.Groups().size()),
         static_cast<unsigned>(cached->studioVirtual->model.Sequences().size()));

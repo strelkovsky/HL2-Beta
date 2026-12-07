@@ -1,7 +1,7 @@
 // Root movement in version 44 animation descriptors (SE2007 studio movement layout).
 #ifndef ENGINE_MDL44_MOVEMENT_H
 #define ENGINE_MDL44_MOVEMENT_H
-#include "mdl44_virtual.h"
+#include "studio_virtual_model.h"
 #include <cmath>
 
 namespace Mdl44Movement

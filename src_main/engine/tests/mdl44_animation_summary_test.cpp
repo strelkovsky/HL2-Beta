@@ -1,7 +1,7 @@
 // Validate virtual-animation summaries used by client shadow classification.
 #include "../studio_header.h"
 #include <cassert>
-static CStudioHdr Header(const Mdl44Virtual::Model &model)
+static CStudioHdr Header(const StudioVirtual::Model &model)
 {
     std::shared_ptr<StudioVirtualModelData> data(new StudioVirtualModelData);
     data->model=model;
@@ -9,7 +9,7 @@ static CStudioHdr Header(const Mdl44Virtual::Model &model)
 }
 int main()
 {
-    Mdl44Virtual::Model empty;
+    StudioVirtual::Model empty;
     int count=123; bool singleFrame=true;
     assert(!Header(empty).AnimationSummary(count,singleFrame));
     assert(count==123 && singleFrame);
@@ -23,17 +23,17 @@ int main()
     Mdl44Animation::Animations staticAnim;
     Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1;
     staticAnim.clips.push_back(clip);
-    Mdl44Virtual::Model one;
+    StudioVirtual::Model one;
     assert(one.Append("root",skeleton,staticAnim,sequences));
     assert(Header(one).AnimationSummary(count,singleFrame) && count==1 && singleFrame);
     Mdl44Animation::Animations movingAnim;
     clip.name="walk"; clip.frames=12; movingAnim.clips.push_back(clip);
-    Mdl44Virtual::Model moving;
+    StudioVirtual::Model moving;
     assert(moving.Append("root",skeleton,movingAnim,sequences));
     assert(Header(moving).AnimationSummary(count,singleFrame) && count==1 && !singleFrame);
     assert(one.Append("included",skeleton,movingAnim,sequences));
     assert(Header(one).AnimationSummary(count,singleFrame) && count==2 && !singleFrame);
-    Mdl44Virtual::Model included;
+    StudioVirtual::Model included;
     assert(included.Append("root",skeleton,none,sequences));
     assert(included.Append("included",skeleton,staticAnim,sequences));
     assert(!Header(included).pAnimdesc(-1) && Header(included).pAnimdesc(0) && !Header(included).pAnimdesc(1));
@@ -41,7 +41,7 @@ int main()
     assert(Header(included).AnimationSummary(count,singleFrame) && count==1 && singleFrame);
     Mdl44Animation::Animations invalid;
     clip.name="bad"; clip.frames=0; invalid.clips.push_back(clip);
-    Mdl44Virtual::Model malformed;
+    StudioVirtual::Model malformed;
     assert(malformed.Append("root",skeleton,invalid,sequences));
     count=9; singleFrame=true;
     assert(!Header(malformed).AnimationSummary(count,singleFrame) && count==9 && singleFrame);

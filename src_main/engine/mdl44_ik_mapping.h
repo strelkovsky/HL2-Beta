@@ -1,7 +1,7 @@
 // Resolve animation-group IK references against the root model skeleton.
 #ifndef ENGINE_MDL44_IK_MAPPING_H
 #define ENGINE_MDL44_IK_MAPPING_H
-#include "mdl44_virtual.h"
+#include "studio_virtual_model.h"
 #include "mdl44_ik_rules.h"
 #include "../game_shared/studio_bone_mapping.h"
 

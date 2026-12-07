@@ -13,7 +13,7 @@ static std::vector<unsigned char> Read(const char *p)
 int main(int argc,char **argv)
 {
     if(argc!=5 && argc!=6 && argc!=10) return 2;
-    Mdl44Virtual::Model model;
+    StudioVirtual::Model model;
     // Header decoding also accepts unaligned buffers and rejects truncation.
     std::vector<unsigned char> first=Read(argv[1]), unaligned(first.size()+1);
     std::memcpy(unaligned.data()+1,first.data(),first.size());
@@ -183,7 +183,7 @@ int main(int argc,char **argv)
         other.name="other";other.bone=2;other.valid=true;
         std::vector<StudioVirtual::Attachment> rootAttachments={eyes,same,duplicate};
         std::vector<StudioVirtual::Attachment> childAttachments={childEyes,socket,lost,other};
-        Mdl44Virtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
+        StudioVirtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
         assert(combined.Append("root",root,anims,seqs,NULL,&rootAttachments));
         assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
@@ -254,7 +254,7 @@ int main(int argc,char **argv)
         seq.nodeFlags=i==3 ? 1 : 0; seq.exitPhase=i==3 ? 0.75f : 0.0f;
         graph.sequences.push_back(seq);
     }
-    Mdl44Virtual::Model standalone;
+    StudioVirtual::Model standalone;
     assert(standalone.Append("synthetic",model.Groups()[0].skeleton,model.Groups()[0].animations,graph));
     int direction=1;
     assert(standalone.FindTransitionSequence(0,1,direction)==2 && direction==1);
@@ -270,7 +270,7 @@ int main(int argc,char **argv)
     // Included groups merge node names case-insensitively as in AppendNodes.
     Mdl44Sequence::Data rootGraph=graph;
     Mdl44Sequence::Include include; include.name="child.mdl"; rootGraph.includes.push_back(include);
-    Mdl44Virtual::Model combined;
+    StudioVirtual::Model combined;
     assert(combined.Append("root",model.Groups()[0].skeleton,model.Groups()[0].animations,rootGraph));
     Mdl44Sequence::Data childGraph;
     childGraph.nodes.push_back("WALKING"); childGraph.nodes.push_back("swimming");
@@ -305,7 +305,7 @@ int main(int argc,char **argv)
         unsigned(model.Groups().size()),unsigned(model.Sequences().size()),unsigned(model.Animations().size()),unsigned(head->group));
     if(argc==10)
     {
-        Mdl44Virtual::Model citizen;
+        StudioVirtual::Model citizen;
         for(int i=5;i<10;++i)
         {
             std::vector<unsigned char> bytes=Read(argv[i]); Mdl44Skeleton::Skeleton sk;

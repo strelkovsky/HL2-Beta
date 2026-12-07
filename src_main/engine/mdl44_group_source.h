@@ -2,7 +2,7 @@
 // the model cache; included data and ANI files can share cache buffers.
 #ifndef ENGINE_MDL44_GROUP_SOURCE_H
 #define ENGINE_MDL44_GROUP_SOURCE_H
-#include "mdl44_virtual.h"
+#include "studio_virtual_model.h"
 #include "mdl44_blend_pose.h"
 #include "studio_model_buffer.h"
 #include <memory>

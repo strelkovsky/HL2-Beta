@@ -38,7 +38,7 @@ int main(int argc,char **argv)
  assert(Mdl44Sequence::Parse(masterBytes.data(),masterBytes.size(),masterSeq));
  assert(Mdl44Animation::Parse(masterBytes.data(),masterBytes.size(),masterAnim));
  assert(Mdl44Blend::ParseParameters(masterBytes.data(),masterBytes.size(),masterParameters));
- Mdl44Virtual::Model virtualModel;
+ StudioVirtual::Model virtualModel;
  assert(virtualModel.Append("master",masterSkeleton,masterAnim,masterSeq,&masterParameters));
  assert(virtualModel.Append("citizen_shared",skeleton,animations,sequences,&grid.parameters));
  const std::vector<int> &poseMap=virtualModel.Groups()[1].masterPose;

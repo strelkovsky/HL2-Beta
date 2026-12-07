@@ -9,7 +9,7 @@
 int main(int argc, char **argv)
 {
     if (argc != 3) return 2;
-    Mdl44Virtual::Model model;
+    StudioVirtual::Model model;
     for (int i=1;i<argc;++i)
     {
         std::ifstream file(argv[i],std::ios::binary);

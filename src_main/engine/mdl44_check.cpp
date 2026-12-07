@@ -494,7 +494,7 @@ CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
 CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual sequences." )
 {
     if(Cmd_Argc()<2 || Cmd_Argc()>3) { Msg("Usage: mdl44_virtual_check models/path/model.mdl [sequence]\n"); return; }
-    Mdl44Virtual::Model model; std::vector<std::string> stack;
+    StudioVirtual::Model model; std::vector<std::string> stack;
     if(!StudioLoadVirtualGroup(*modelloader,Cmd_Argv(1),model,stack)) return;
     Msg("MDL 44 virtual model: %u groups, %u sequences, %u animations\n",
         static_cast<unsigned>(model.Groups().size()),static_cast<unsigned>(model.Sequences().size()),
@@ -527,9 +527,9 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
         const std::shared_ptr<const Mdl44::StudioModel> first=modelloader->GetStudioGeometry(cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> second=modelloader->GetStudioGeometry(cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> asStatic=modelloader->GetStudioGeometry(cached->identity,true);
-        const Studio44::studiohdr_t *header=cached->studioVirtual->root->Header();
+        const Studio44::studiohdr_t *header=cached->studioVirtual->RootBuffer()->Header();
         const bool staticEligible=header && (header->flags & STUDIOHDR_FLAGS_STATIC_PROP) && header->numbones==1;
-        if (first && first==second && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->studioVirtual->root) &&
+        if (first && first==second && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->studioVirtual->RootBuffer()) &&
             (staticEligible ? asStatic==first : !asStatic))
             Msg("mdl44_geometry_cache_test: %s OK (shared geometry, static %d)\n",Cmd_Argv(1),staticEligible);
         else Warning("mdl44_geometry_cache_test: %s failed\n",Cmd_Argv(1));
@@ -1043,7 +1043,7 @@ CON_COMMAND( studio_virtual_layer_mapping_test, "Check virtual autolayer and chi
     if (!cached) { Warning("studio_virtual_layer_mapping_test: cannot load model\n"); return; }
     float parameters[64]; for (int i=0;i<64;++i) parameters[i]=static_cast<float>(i)/64;
     size_t tested=0,overrides=0,errors=0;
-    const Mdl44Virtual::Model &vm=cached->studioVirtual->model;
+    const StudioVirtual::Model &vm=cached->studioVirtual->model;
     for (size_t i=0;i<vm.Sequences().size();++i)
     {
         const StudioVirtual::Entry &where=vm.Sequences()[i];
@@ -1232,7 +1232,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         if (!Mdl44Pose::SolveSequenceLocks(lockSource,autoplayLocks,locked)) return false;
         pose.swap(locked); return true;
         })) return false;
-    if (!Mdl44Controllers::Apply(cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),*cached->studioVirtual->root->Header(),controllers,controllerCount,pose)) return false;
+    if (!Mdl44Controllers::Apply(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),*cached->studioVirtual->RootBuffer()->Header(),controllers,controllerCount,pose)) return false;
     if (cacheable)
     {
         if (cached->poseCache.size()>=16) cached->poseCache.erase(cached->poseCache.begin());
@@ -1498,7 +1498,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     if(!cached || cached->studioVirtual->model.Groups().empty()) return false;
     const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
     if(skeleton.bones.empty()) return false;
-    std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->studioVirtual->root);
+    std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->studioVirtual->RootBuffer());
     if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
     {
         // A newly loaded geometry generation must not reuse old GPU meshes.
@@ -1535,7 +1535,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
     }
     if (matrices.empty()) return false;
-    StudioSetupNativeModelLighting(transform,cached->studioVirtual->root->Header()->illumposition,lightingOffset,pass);
+    StudioSetupNativeModelLighting(transform,cached->studioVirtual->RootBuffer()->Header()->illumposition,lightingOffset,pass);
     std::vector<float> flex;
     bool hasFlex=pass!=STUDIO_MODEL_DRAW_SHADOW && cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
     std::vector<StudioEyeState> eyeStates; Studio44MouthState mouthState;
@@ -1548,7 +1548,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
     if(!gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState,body,name,pass,(cached->studioVirtual->root->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
+        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState,body,name,pass,(cached->studioVirtual->RootBuffer()->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
     if(!cached->animatedLogged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");cached->animatedLogged=true; }
     return true;
 }
@@ -1616,7 +1616,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     }
     if ( cache->gpu ) return true;
     Mdl44CachedModel *cached=FindCached44(cache->identity);
-    if ( cached && cached->studioVirtual->root==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
+    if ( cached && cached->studioVirtual->RootBuffer()==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model )
     {
         cache->gpu=modelloader->GetStudioGpuData(cache->identity,cache->model,false);
         if ( cache->gpu ) return true;
@@ -1626,7 +1626,7 @@ bool Mdl44MapCacheCreateGpu( Mdl44MapCache *cache )
     std::shared_ptr<StudioModelGpuData> gpu(new StudioModelGpuData( renderer ));
     size_t skipped = 0;
     if ( !UploadStaticModel44( *cache->model, *gpu, skipped ) || skipped ) return false;
-    if ( cached && cached->studioVirtual->root==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model &&
+    if ( cached && cached->studioVirtual->RootBuffer()==cache->source && modelloader->GetCachedStudioGeometry(cache->identity,cache->source)==cache->model &&
          !modelloader->StoreStudioGpuData(cache->identity,cache->model,gpu,false) ) return false;
     cache->gpu = gpu;
     return true;
@@ -1883,7 +1883,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     if (!cached || cached->studioVirtual->model.Groups().empty()) ++errors;
     else
     {
-        const Mdl44Virtual::Model &vm=cached->studioVirtual->model;
+        const StudioVirtual::Model &vm=cached->studioVirtual->model;
         const CStudioHdr studio=cached->StudioHeader();
         retainedHeader.reset(new CStudioHdr(studio));
         virtualLifetime=cached->studioVirtual;
@@ -1894,7 +1894,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 retainedLabel=studio.pSeqdesc(retainedSequence)->label;
                 break;
             }
-        if (studio.GetRenderHdr()!=cached->studioVirtual->root->Header() || studio.GetNumSeq()!=static_cast<int>(vm.Sequences().size()) ||
+        if (studio.GetRenderHdr()!=cached->studioVirtual->RootBuffer()->Header() ||
+            studio.GroupStudioHeader(0).header!=studio.GetRenderHdr() || studio.GetNumSeq()!=static_cast<int>(vm.Sequences().size()) ||
             studio.pSeqdesc(-1) || studio.pSeqdesc(studio.GetNumSeq()) || studio.FindSequence(NULL)!=-1 || studio.FindBone(NULL)!=-1 ||
             studio.iRelativeSeq(-1,0)!=-1 || studio.iRelativeAnim(studio.GetNumSeq(),0)!=-1 ||
             studio.GetSharedPoseParameter(-1,0)!=-1) ++errors;

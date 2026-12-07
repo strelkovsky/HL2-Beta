@@ -6,8 +6,9 @@
 
 struct StudioVirtualModelData
 {
-    std::shared_ptr<const StudioModelBuffer> root;
-    Mdl44Virtual::Model model;
+    StudioVirtual::Model model;
     std::vector<Mdl44GroupSource> sources;
+    std::shared_ptr<const StudioModelBuffer> RootBuffer() const
+    { return sources.empty() ? std::shared_ptr<const StudioModelBuffer>() : sources[0].buffer; }
 };
 #endif
