@@ -1,5 +1,6 @@
 // Exercise the common StudioRender source with a real matching MDL/VVD/VTX.
 #include "../studio_model_mesh_source.h"
+#include "../mdl44_flex.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -18,7 +19,7 @@ int main(int argc,char **argv)
     Mdl44::StudioModel model;
     if(!model.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size(),false)) return 3;
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
-    StudioModelMeshSource source(model,hasFlex ? &flex : NULL);
+    StudioModelMeshSource source(model,hasFlex);
     unsigned int bodies=0,skins=0,lods=0;
     assert(source.Counts(bodies,skins,lods) && bodies && skins && lods);
     bool hardware=false, flexible=false; unsigned int material=999;
@@ -70,6 +71,9 @@ int main(int argc,char **argv)
                         assert(hardware==((expected.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0));
                         assert(actual->VertexCount()==expected.VertexCount());
                         assert(actual->IndexCount()==expected.IndexCount());
+                        bool meshHasFlex=false; assert(model.MeshHasFlex(b,m,k,meshHasFlex));
+                        assert(flexible==(hasFlex && (meshHasFlex ||
+                            (expected.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0)));
                         if(expected.Flags() & Vtx7::STRIPGROUP_IS_DELTA_FLEXED)
                         { ++deltaGroups; if(hasFlex) assert(flexible); }
                         ++checked;

@@ -238,6 +238,20 @@ namespace Mdl44
                 Studio44::SkinMaterial( m_studio->Data(), m_studio->Size(), *header, static_cast<int>(skin), sourceMesh.material, out );
         }
 
+        // SE2007 stores flex presence on the mesh itself. Animation data is
+        // parsed separately; the geometry uploader only needs this flag.
+        bool MeshHasFlex( size_t body, size_t model, size_t mesh, bool &out ) const
+        {
+            const Studio44::studiohdr_t *header=Header();
+            Studio44::mesh_t sourceMesh;
+            if (!header || body>INT_MAX || model>INT_MAX || mesh>INT_MAX ||
+                !Studio44::GeometryMesh(m_studio->Data(),m_studio->Size(),*header,
+                    static_cast<int>(body),static_cast<int>(model),static_cast<int>(mesh),sourceMesh) ||
+                sourceMesh.flexCount<0) return false;
+            out=sourceMesh.flexCount!=0;
+            return true;
+        }
+
         bool Group( size_t body, size_t model, size_t lod, size_t mesh, size_t group, GroupView &out ) const
         {
             if ( m_vtx.size() < sizeof(Vtx7::FileHeader) ) return false;

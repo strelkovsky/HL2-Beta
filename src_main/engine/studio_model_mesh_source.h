@@ -2,7 +2,6 @@
 #ifndef ENGINE_STUDIO_MODEL_MESH_SOURCE_H
 #define ENGINE_STUDIO_MODEL_MESH_SOURCE_H
 #include "mdl44_model.h"
-#include "mdl44_flex.h"
 #include "studio_mesh_model_source.h"
 #include <climits>
 #include <memory>
@@ -11,8 +10,8 @@
 class StudioModelMeshSource : public IStudioMeshModelSource3
 {
 public:
-    StudioModelMeshSource(const Mdl44::StudioModel &model, const Mdl44Flex::Data *flex)
-        : m_model(model), m_flex(flex), m_mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0), m_body(0), m_submodel(0), m_meshIndex(0), m_prepared(false) {}
+    StudioModelMeshSource(const Mdl44::StudioModel &model, bool flexAvailable)
+        : m_model(model), m_flexAvailable(flexAvailable), m_meshHasFlex(false), m_mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0), m_body(0), m_submodel(0), m_meshIndex(0), m_prepared(false) {}
     virtual bool Counts(unsigned int &bodies, unsigned int &skins, unsigned int &lods) const
     {
         const Studio44::studiohdr_t *header=m_model.Header();
@@ -35,6 +34,8 @@ public:
     {
         m_group.reset(); m_prepared=false;
         if (!m_model.Mesh(body,model,mesh,m_mesh)) return false;
+        m_meshHasFlex=false;
+        if (m_flexAvailable && !m_model.MeshHasFlex(body,model,mesh,m_meshHasFlex)) return false;
         m_body=body; m_submodel=model; m_meshIndex=mesh; m_prepared=true; return true;
     }
     virtual StudioMaterialView Materials() const { return m_model.Materials(); }
@@ -70,13 +71,11 @@ public:
         m_group.reset(); Mdl44::GroupView view;
         if (!m_prepared || !m_model.Group(m_body,m_submodel,lod,m_meshIndex,group,view)) return NULL;
         hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
-        flex=m_flex && (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0;
-        if (m_flex) for (size_t i=0;i<m_flex->meshes.size();++i)
-            if (m_flex->meshes[i].body==m_body && m_flex->meshes[i].model==m_submodel && m_flex->meshes[i].mesh==m_meshIndex) { flex=true; break; }
+        flex=m_flexAvailable && (m_meshHasFlex || (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0);
         m_group.reset(new Mdl44::MeshSource(m_mesh,view)); return m_group.get();
     }
 private:
-    const Mdl44::StudioModel &m_model; const Mdl44Flex::Data *m_flex;
+    const Mdl44::StudioModel &m_model; bool m_flexAvailable, m_meshHasFlex;
     StudioVertexView::Mesh m_mesh; unsigned int m_body, m_submodel, m_meshIndex;
     bool m_prepared;
     std::unique_ptr<Mdl44::MeshSource> m_group;

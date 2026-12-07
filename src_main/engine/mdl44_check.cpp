@@ -759,7 +759,7 @@ private:
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpuData &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     if (skipped>UINT_MAX) return false;
-    StudioModelMeshSource source(model,flexData); unsigned int count=static_cast<unsigned int>(skipped);
+    StudioModelMeshSource source(model,flexData!=NULL); unsigned int count=static_cast<unsigned int>(skipped);
     const bool loaded=handles.Load(source,allowSoftware,count); skipped=count; return loaded;
 }
 
@@ -2580,7 +2580,7 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
 class StudioFailingLodSource : public StudioModelMeshSource
 {
 public:
-    explicit StudioFailingLodSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,NULL) {}
+    explicit StudioFailingLodSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
     virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
     { return lod==1 ? false : StudioModelMeshSource::ReplacementCount(lod,count); }
 };
@@ -2593,7 +2593,7 @@ CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement
     if (!model || model->LodCount()<2 || !g_pStudioRender)
     { Warning("mdl44_gpu_reload_test: model needs at least two LODs: %s\n",name); return; }
     StudioModelGpuData gpu(g_pStudioRender); unsigned int skipped=0;
-    StudioModelMeshSource source(*model,NULL);
+    StudioModelMeshSource source(*model,false);
     if (!gpu.Load(source,true,skipped) || skipped || !gpu.Count())
     { Warning("mdl44_gpu_reload_test: initial upload failed: %s\n",name); return; }
     const size_t count=gpu.Count(); unsigned int lodBefore=0, lodAfter=0; float metricBefore=0, metricAfter=0;
@@ -2603,7 +2603,7 @@ CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement
     const bool preserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0 &&
         gpu.LodForPixelWidth(100.0f,lodAfter,metricAfter)==lod &&
         (!lod || (lodBefore==lodAfter && metricBefore==metricAfter));
-    StudioModelMeshSource retry(*model,NULL);
+    StudioModelMeshSource retry(*model,false);
     const bool reloaded=gpu.Load(retry,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
     if (rejected && preserved && reloaded)
         Msg("mdl44_gpu_reload_test: %s OK (%u groups; failure preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
