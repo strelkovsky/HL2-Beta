@@ -29,6 +29,9 @@ int main()
     source[129] = 1; source[131] = 1;
 
     std::vector<unsigned char> converted;
+    size_t child; uint32_t childCount;
+    assert( !Vtx7Converter::Child( nullptr, source.size(), 0, 28, 32, 8, child, childCount ) );
+    assert( !Vtx7Converter::Child( source.data(), source.size(), 0, source.size() - 3, 32, 8, child, childCount ) );
     assert( Vtx7Converter::Convert( source.data(), source.size(), converted ) );
     assert( converted.size() == source.size() + 15 );
     assert( Vtx7Converter::Read32( converted.data(), 0 ) == 6 );

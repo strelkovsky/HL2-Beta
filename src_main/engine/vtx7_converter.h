@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 #include "vtx7_format.h"
+#include "../public/studio_vtx7_view.h"
 
 namespace Vtx7Converter
 {
@@ -36,12 +37,8 @@ namespace Vtx7Converter
                        size_t countOffset, size_t offsetOffset, size_t stride,
                        size_t &start, uint32_t &count )
     {
-        if ( !Span( parent, offsetOffset + 4, 1, size ) ) return false;
-        count = Read32( data, parent + countOffset );
-        const uint32_t relative = Read32( data, parent + offsetOffset );
-        if ( relative > size - parent ) return false;
-        start = parent + relative;
-        return Span( start, count, stride, size );
+        return StudioVtx7View( data, size ).Child( parent, countOffset, offsetOffset,
+                                                  stride, start, count );
     }
 
     inline bool Process( const unsigned char *data, size_t size,
