@@ -3,8 +3,9 @@
 #include <cassert>
 static CStudioHdr Header(const Mdl44Virtual::Model &model)
 {
-    static const std::vector<Mdl44GroupSource> sources;
-    return CStudioHdr(StudioModelData(),model,sources);
+    std::shared_ptr<StudioVirtualModelData> data(new StudioVirtualModelData);
+    data->model=model;
+    return CStudioHdr(StudioModelData(),data);
 }
 int main()
 {

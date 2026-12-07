@@ -74,12 +74,12 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
 
 Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t index)
 {
-    if(index>=sources.size() || index>=virtualModel.Groups().size()) return NULL;
-    Mdl44GroupSource &source=sources[index];
+    if(index>=studioVirtual->sources.size() || index>=studioVirtual->model.Groups().size()) return NULL;
+    Mdl44GroupSource &source=studioVirtual->sources[index];
     if(!source.attempted)
     {
         source.attempted=true;
-        const Mdl44Virtual::Group &group=virtualModel.Groups()[index];
+        const Mdl44Virtual::Group &group=studioVirtual->model.Groups()[index];
         Studio44::studiohdr_t header;
         if(source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
            static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
@@ -130,15 +130,15 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     cached->nativeModel=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
     if(!cached->nativeModel ||
-       !StudioLoadVirtualGroup(loader,name,cached->virtualModel,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->sources)) return false;
+       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->studioVirtual->sources)) return false;
     // Use virtual indices after included sequences and overrides are resolved.
-    for (size_t i=0;i<cached->virtualModel.Sequences().size();++i)
+    for (size_t i=0;i<cached->studioVirtual->model.Sequences().size();++i)
     {
-        const Mdl44Sequence::Sequence *seq=cached->virtualModel.GetSequence(i);
+        const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(i);
         if (seq && (seq->flags & 0x0008))
         {
-            const Mdl44Virtual::Entry &where=cached->virtualModel.Sequences()[i];
-            const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[where.group];
+            const Mdl44Virtual::Entry &where=cached->studioVirtual->model.Sequences()[i];
+            const Mdl44Virtual::Group &group=cached->studioVirtual->model.Groups()[where.group];
             bool dynamic=false;
             for (size_t j=0;j<seq->animations.size();++j)
             {
@@ -152,11 +152,11 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     }
     cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
     cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
-    Assert(cached->sources.size() == cached->virtualModel.Groups().size());
-    if (!cached->sources.empty()) cached->sources[0].buffer=cached->nativeModel;
+    Assert(cached->studioVirtual->sources.size() == cached->studioVirtual->model.Groups().size());
+    if (!cached->studioVirtual->sources.empty()) cached->studioVirtual->sources[0].buffer=cached->nativeModel;
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
-        static_cast<unsigned>(cached->virtualModel.Groups().size()),
-        static_cast<unsigned>(cached->virtualModel.Sequences().size()));
+        static_cast<unsigned>(cached->studioVirtual->model.Groups().size()),
+        static_cast<unsigned>(cached->studioVirtual->model.Sequences().size()));
     m_entries[model]=std::move(cached);
     return true;
 }

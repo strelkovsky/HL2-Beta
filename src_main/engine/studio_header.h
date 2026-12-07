@@ -1,19 +1,19 @@
 // Bounded native studio header and virtual model access, following CStudioHdr
-// in SE2007. The model cache owns the virtual model and included-group data.
+// in SE2007. A snapshot retains the virtual model and included-group data.
 #ifndef ENGINE_STUDIO_HEADER_H
 #define ENGINE_STUDIO_HEADER_H
 
 #include "studio_model_data.h"
-#include "mdl44_group_source.h"
+#include "studio_virtual_model_data.h"
 #include "../game_shared/studio_bone_mapping.h"
 #include <climits>
 
 class CStudioHdr
 {
 public:
-    CStudioHdr(const StudioModelData &data, const Mdl44Virtual::Model &model,
-               const std::vector<Mdl44GroupSource> &sources)
-        : m_data(data), m_model(model), m_sources(sources) {}
+    CStudioHdr(const StudioModelData &data, const std::shared_ptr<const StudioVirtualModelData> &virtualData)
+        : m_data(data), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
+    CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
     // Returned snapshots pin their group allocation even if the cache entry is
@@ -225,6 +225,7 @@ private:
         return static_cast<int>(mapping[local]);
     }
     StudioModelData m_data;
+    std::shared_ptr<const StudioVirtualModelData> m_virtualData;
     const Mdl44Virtual::Model &m_model;
     const std::vector<Mdl44GroupSource> &m_sources;
 };

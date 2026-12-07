@@ -61,11 +61,13 @@ int main(int argc, char **argv)
     Mdl44Virtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
     std::vector<Mdl44Virtual::Attachment> root(1,a), child(1,a);
     a.name="flash"; child.push_back(a); a.name="missing"; a.bone=7; child.push_back(a);
-    Mdl44Virtual::Model synthetic;
-    assert(synthetic.Append("root",skeleton,animations,sequences,NULL,&root));
-    assert(synthetic.Append("child",skeleton,animations,sequences,NULL,&child));
-    const std::vector<Mdl44GroupSource> sources;
-    CStudioHdr hdr(StudioModelData(),synthetic,sources);
+    std::shared_ptr<StudioVirtualModelData> synthetic(new StudioVirtualModelData);
+    assert(synthetic->model.Append("root",skeleton,animations,sequences,NULL,&root));
+    assert(synthetic->model.Append("child",skeleton,animations,sequences,NULL,&child));
+    std::weak_ptr<StudioVirtualModelData> lifetime=synthetic;
+    CStudioHdr hdr(StudioModelData(),synthetic);
+    synthetic.reset();
+    assert(!lifetime.expired());
     assert(hdr.GetNumAttachments()==2 && hdr.RemapGroupAttachment(0,0)==0);
     assert(hdr.RemapGroupAttachment(1,0)==0 && hdr.RemapGroupAttachment(1,1)==1);
     assert(hdr.RemapGroupAttachment(1,2)==-1 && hdr.RemapGroupAttachment(2,0)==-1);
