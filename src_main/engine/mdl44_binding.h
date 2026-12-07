@@ -5,6 +5,7 @@
 #include "vvd4_native.h"
 #include "../public/studio_vertex_view.h"
 #include "../game_shared/studio_bone_hierarchy.h"
+#include "../game_shared/studio_bone_matrix.h"
 #include <cmath>
 
 namespace Mdl44Binding
@@ -41,13 +42,7 @@ namespace Mdl44Binding
     struct Matrix { float m[3][4]; };
     inline Matrix Multiply(const Matrix &a, const Matrix &b)
     {
-        Matrix r = {};
-        for (int i=0;i<3;++i)
-        {
-            for (int j=0;j<3;++j) for(int k=0;k<3;++k) r.m[i][j] += a.m[i][k]*b.m[k][j];
-            r.m[i][3]=a.m[i][3];
-            for(int k=0;k<3;++k) r.m[i][3]+=a.m[i][k]*b.m[k][3];
-        }
+        Matrix r; StudioBoneMatrix::Concat(a.m,b.m,r.m);
         return r;
     }
     // SE2007 Studio_CalcBoneToBoneTransform: output poseToBone times
@@ -61,11 +56,7 @@ namespace Mdl44Binding
         std::memcpy(output.m,skeleton.bones[outputBone].poseToBone,sizeof(output.m));
         for(int i=0;i<3;++i) for(int j=0;j<4;++j)
             if(!std::isfinite(input.m[i][j]) || !std::isfinite(output.m[i][j])) return false;
-        for(int i=0;i<3;++i)
-        {
-            for(int j=0;j<3;++j) inverse.m[i][j]=input.m[j][i];
-            inverse.m[i][3]=-(inverse.m[i][0]*input.m[0][3]+inverse.m[i][1]*input.m[1][3]+inverse.m[i][2]*input.m[2][3]);
-        }
+        StudioBoneMatrix::InverseRigid(input.m,inverse.m);
         Matrix result=Multiply(output,inverse);
         for(int i=0;i<3;++i) for(int j=0;j<4;++j) if(!std::isfinite(result.m[i][j])) return false;
         out=result; return true;
@@ -155,14 +146,11 @@ namespace Mdl44Binding
         const float *worldBones, unsigned int count, std::vector<Matrix> &skin, std::vector<Matrix> &modelBones)
     {
         if (!modelToWorld || !worldBones || count!=skeleton.bones.size() || !count) return false;
-        Matrix inverse={};
+        Matrix inverse,root;
         for (int i=0;i<3;++i) for(int j=0;j<4;++j)
             if (!std::isfinite(modelToWorld[i*4+j])) return false;
-        for (int i=0;i<3;++i)
-        {
-            for(int j=0;j<3;++j) inverse.m[i][j]=modelToWorld[j*4+i];
-            inverse.m[i][3]=-(inverse.m[i][0]*modelToWorld[3]+inverse.m[i][1]*modelToWorld[7]+inverse.m[i][2]*modelToWorld[11]);
-        }
+        std::memcpy(root.m,modelToWorld,sizeof(root.m));
+        StudioBoneMatrix::InverseRigid(root.m,inverse.m);
         std::vector<Matrix> result(count), local(count);
         for (unsigned int i=0;i<count;++i)
         {

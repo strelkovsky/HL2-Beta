@@ -6,6 +6,8 @@
 #include "studio_bone_sequence.h"
 #include "studio_bone_ik.h"
 #include "studio_bone_hierarchy.h"
+#include "studio_bone_matrix.h"
+#include "studio_bone_contact.h"
 #include <string.h>
 
 #include "collisionutils.h"
@@ -497,8 +499,8 @@ void Studio_CalcBoneToBoneTransform( const studiohdr_t *pStudioHdr, int inputBon
 	mstudiobone_t *pbone = pStudioHdr->pBone( inputBoneIndex );
 
 	matrix3x4_t inputToPose;
-	MatrixInvert( pbone->poseToBone, inputToPose );
-	ConcatTransforms( pStudioHdr->pBone( outputBoneIndex )->poseToBone, inputToPose, matrixOut );
+	StudioBoneMatrix::InverseRigid( pbone->poseToBone.m_flMatVal, inputToPose.m_flMatVal );
+	StudioBoneMatrix::Concat( pStudioHdr->pBone( outputBoneIndex )->poseToBone.m_flMatVal, inputToPose.m_flMatVal, matrixOut.m_flMatVal );
 }
 
 //-----------------------------------------------------------------------------
@@ -1464,8 +1466,8 @@ void BuildBoneChain(
 		[&](int bone) { return pStudioHdr->pBone(bone)->parent; },
 		[&](int bone,int parent) {
 			matrix3x4_t local; QuaternionMatrix(q[bone],pos[bone],local);
-			if (parent<0) ConcatTransforms(rootxform,local,pBoneToWorld[bone]);
-			else ConcatTransforms(pBoneToWorld[parent],local,pBoneToWorld[bone]);
+			if (parent<0) StudioBoneMatrix::Concat(rootxform.m_flMatVal,local.m_flMatVal,pBoneToWorld[bone].m_flMatVal);
+			else StudioBoneMatrix::Concat(pBoneToWorld[parent].m_flMatVal,local.m_flMatVal,pBoneToWorld[bone].m_flMatVal);
 			return true;
 		});
 }
@@ -1484,10 +1486,10 @@ void SolveBone(
 	int iParent = pStudioHdr->pBone( iBone )->parent;
 
 	matrix3x4_t worldToBone;
-	MatrixInvert( pBoneToWorld[iParent], worldToBone );
+	StudioBoneMatrix::InverseRigid( pBoneToWorld[iParent].m_flMatVal, worldToBone.m_flMatVal );
 
 	matrix3x4_t local;
-	ConcatTransforms( worldToBone, pBoneToWorld[iBone], local );
+	StudioBoneMatrix::Concat( worldToBone.m_flMatVal, pBoneToWorld[iBone].m_flMatVal, local.m_flMatVal );
 
 	MatrixAngles( local, q[iBone], pos[iBone] );
 }
@@ -1552,7 +1554,7 @@ void CIKContext::SolveDependencies(
 				int slot = m_ikRule[i].slot;
 
 				bool bIsLatched = (m_target[slot].est.latched == 1.0);
-				bool bLatchAvail = (bIsLatched && m_target[slot].latched.time >= m_flPrevTime && m_flPrevTime >= m_flTime - 0.1);
+				bool bLatchAvail = StudioBoneContact::ReuseTimed(bIsLatched,m_target[slot].latched.time,m_flPrevTime,m_flTime,0.1);
 
 				if (bIsLatched && bLatchAvail)
 				{

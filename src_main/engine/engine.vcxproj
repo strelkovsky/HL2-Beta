@@ -261,6 +261,8 @@
     <ClInclude Include="..\game_shared\studio_bone_ik.h" />
     <ClInclude Include="..\game_shared\studio_bone_hierarchy.h" />
     <ClInclude Include="..\game_shared\studio_bone_mapping.h" />
+    <ClInclude Include="..\game_shared\studio_bone_matrix.h" />
+    <ClInclude Include="..\game_shared\studio_bone_contact.h" />
     <ClCompile Include=".\net_chan.cpp" />
     <ClCompile Include=".\net_synctags.cpp" />
     <ClCompile Include=".\net_ws.cpp">
