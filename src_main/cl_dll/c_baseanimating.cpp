@@ -209,7 +209,7 @@ bool C_BaseAnimating::UsesFrameBufferTexture( void )
 	if ( ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, pmodel ) )
 	{
 		Studio44::studiohdr_t header;
-		return g_pClientMdl44ModelInfo->GetStudioHeader( model, header ) &&
+		return modelinfo->GetStudioHeader( model, header ) &&
 			( header.flags & STUDIOHDR_FLAGS_USES_FB_TEXTURE ) != 0;
 	}
 	if ( !pmodel )
@@ -232,7 +232,7 @@ ShadowType_t C_BaseAnimating::ShadowCastType()
 	if ( mdl44 )
 	{
 		Studio44::studiohdr_t nativeHeader; int animationCount; bool singleFrame;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( model, nativeHeader ) ) return SHADOWS_NONE;
+		if ( !modelinfo->GetStudioHeader( model, nativeHeader ) ) return SHADOWS_NONE;
 		// SE2007 also treats pose parameters, controllers and IK as dynamic.
 		// This older shadow manager needs animated clips marked dynamic as well.
 		if ( IsRagdoll() || nativeHeader.numbonecontrollers != 0 || nativeHeader.numikchains != 0 ||
@@ -275,7 +275,7 @@ bool C_BaseAnimating::OnNewModel()
 	if ( mdl44 )
 	{
 		Studio44::studiohdr_t nativeHeader;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
+		if ( !modelinfo->GetStudioHeader( GetModel(), nativeHeader ) ||
 			nativeHeader.numbones < 0 || nativeHeader.numbones > MAXSTUDIOBONES ||
 			nativeHeader.numbonecontrollers < 0 || !Studio44::AttachmentTableValid( nativeHeader ) ) return false;
 		boneCount = nativeHeader.numbones;
@@ -1111,9 +1111,9 @@ void C_BaseAnimating::MergeStudio44FollowBones( matrix3x4_t *bones, int count, f
 
     const model_t *ownerModel=GetModel(), *followModel=follow->GetModel();
     Studio44::studiohdr_t ownerHeader, followHeader;
-    if ( !ownerModel || !g_pClientMdl44ModelInfo->GetStudioHeader(ownerModel,ownerHeader) ||
+    if ( !ownerModel || !modelinfo->GetStudioHeader(ownerModel,ownerHeader) ||
          ownerHeader.numbones!=count ) return;
-    const bool nativeFollow=g_pClientMdl44ModelInfo->GetStudioHeader( followModel, followHeader );
+    const bool nativeFollow=modelinfo->GetStudioHeader( followModel, followHeader );
     studiohdr_t *legacyFollow=nativeFollow ? NULL : follow->GetModelPtr();
     const int followCount=nativeFollow ? followHeader.numbones : ( legacyFollow ? legacyFollow->numbones : 0 );
     const int followChecksum=nativeFollow ? followHeader.checksum : ( legacyFollow ? legacyFollow->checksum : 0 );
@@ -1204,7 +1204,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 	{
 
 		Studio44::studiohdr_t header;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+		if ( !modelinfo->GetStudioHeader( GetModel(), header ) ||
 			header.numbones<=0 || header.numbones>MAXSTUDIOBONES ) return false;
 		if ( pBoneToWorldOut && nMaxBones<header.numbones )
 		{
@@ -1646,7 +1646,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )
 			{
 				Studio44::studiohdr_t header; matrix3x4_t worldBones[MAXSTUDIOBONES];
-				if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+				if ( !modelinfo->GetStudioHeader( GetModel(), header ) ||
 					header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
 					!SetupBones( worldBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime ) ) return 0;
 				draw.worldBones=&worldBones[0][0][0]; draw.boneCount=header.numbones;
@@ -2637,7 +2637,7 @@ bool C_BaseAnimating::TestHitboxes( const Ray_t &ray, unsigned int fContentsMask
 	{
 		if ( !ray.m_IsRay ) return false;
 		Studio44::studiohdr_t nativeHeader;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( GetModel(), nativeHeader ) ||
+		if ( !modelinfo->GetStudioHeader( GetModel(), nativeHeader ) ||
 			nativeHeader.numbones <= 0 || nativeHeader.numbones > MAXSTUDIOBONES ) return false;
 		matrix3x4_t worldBones[MAXSTUDIOBONES];
 		PushAllowBoneAccess( true, true );
@@ -2712,7 +2712,7 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
     Studio44::studiohdr_t header;
     const model_t *model=parent->GetModel();
     const int sequences=g_pClientMdl44ModelInfo->SequenceCount(model);
-    if (!g_pClientMdl44ModelInfo->GetStudioHeader(model,header) || header.numbones<=0 ||
+    if (!modelinfo->GetStudioHeader(model,header) || header.numbones<=0 ||
         header.numbones>MAXSTUDIOBONES || sequences<2)
     { Warning("studio_follow_bones_test: invalid model or sequences\n"); return; }
     C_BaseAnimating::PushAllowBoneAccess(true,true);
@@ -2778,7 +2778,7 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
         {
             Studio44::studiohdr_t weaponHeader;
             const model_t *weaponModel=weapon->GetModel();
-            if ( g_pClientMdl44ModelInfo->GetStudioHeader(weaponModel,weaponHeader) && weaponHeader.numbones>0 && weaponHeader.numbones<=MAXSTUDIOBONES )
+            if ( modelinfo->GetStudioHeader(weaponModel,weaponHeader) && weaponHeader.numbones>0 && weaponHeader.numbones<=MAXSTUDIOBONES )
             {
                 weapon->FollowEntity(parent);
                 weapon->ActivateEffect(EF_BONEMERGE,false);
@@ -2834,7 +2834,7 @@ CON_COMMAND( mdl44_client_hitbox_pose_test, "Test world-space hitbox tracing on 
     if (!entity) { Warning("mdl44_client_hitbox_pose_test: no live citizen model\n"); return; }
     Studio44::studiohdr_t header; const char *setName=NULL, *boxName=NULL; int boxes=0;
     const model_t *model=entity->GetModel(); Studio44::hitbox_t box;
-    if (!g_pClientMdl44ModelInfo->GetStudioHeader(model,header) || header.numbones<=0 || header.numbones>MAXSTUDIOBONES ||
+    if (!modelinfo->GetStudioHeader(model,header) || header.numbones<=0 || header.numbones>MAXSTUDIOBONES ||
         !g_pClientMdl44ModelInfo->HitboxSet(model,entity->m_nHitboxSet,setName,boxes) || boxes<=0 ||
         !g_pClientMdl44ModelInfo->Hitbox(model,entity->m_nHitboxSet,0,box,boxName) || box.bone<0 || box.bone>=header.numbones)
     { Warning("mdl44_client_hitbox_pose_test: invalid model hitboxes\n"); return; }

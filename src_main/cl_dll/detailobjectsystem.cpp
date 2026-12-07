@@ -314,7 +314,7 @@ bool CBaseStaticModel::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, 
 	if ( ResolveClientStudioHeader( m_pModel, modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
 	{
 		Studio44::studiohdr_t header;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( m_pModel, header ) )
+		if ( !modelinfo->GetStudioHeader( m_pModel, header ) )
 			return false;
 		boneCount = header.numbones;
 	}

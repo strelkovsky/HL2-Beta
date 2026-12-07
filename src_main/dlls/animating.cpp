@@ -1170,7 +1170,7 @@ int CBaseAnimating::GetNumBones ( void )
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
 		Studio44::studiohdr_t header;
-		return g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) && header.numbones>=0 && header.numbones<=MAXSTUDIOBONES ? header.numbones : 0;
+		return modelinfo->GetStudioHeader( GetModel(), header ) && header.numbones>=0 && header.numbones<=MAXSTUDIOBONES ? header.numbones : 0;
 	}
 	studiohdr_t *pStudioHdr = legacy;
 	if(pStudioHdr)
@@ -1944,7 +1944,7 @@ static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_
                                       studiohdr_t *&legacyHeader, bool &isNative )
 {
 	isNative = ResolveStudioModelHeader( anim->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacyHeader );
-	if ( isNative ) return g_pServerMdl44ModelInfo->GetStudioHeader( anim->GetModel(), nativeHeader );
+	if ( isNative ) return modelinfo->GetStudioHeader( anim->GetModel(), nativeHeader );
 	return legacyHeader != NULL;
 }
 
@@ -2181,7 +2181,7 @@ bool CBaseAnimating::GetStudio44Skeleton( Vector pos[], Quaternion q[], bool inc
 {
 	if ( !pos || !q || !g_pServerMdl44ModelInfo ) return false;
 	Studio44::studiohdr_t header;
-	if ( !g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) ||
+	if ( !modelinfo->GetStudioHeader( GetModel(), header ) ||
 		header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return false;
 	static_assert(sizeof(Vector)==3*sizeof(float), "Vector array layout");
 	static_assert(sizeof(Quaternion)==4*sizeof(float), "Quaternion array layout");

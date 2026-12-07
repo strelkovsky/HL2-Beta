@@ -334,7 +334,7 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 	if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
 		Studio44::studiohdr_t header;
-		if ( !g_pServerMdl44ModelInfo->GetStudioHeader( GetModel(), header ) || header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return;
+		if ( !modelinfo->GetStudioHeader( GetModel(), header ) || header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return;
 		matrix3x4_t animated[MAXSTUDIOBONES]; bool simulated[MAXSTUDIOBONES]={}, ready[MAXSTUDIOBONES]={};
 		BaseClass::SetupBones( animated, boneMask );
 		for ( int i=0; i<m_ragdoll.listCount; ++i )

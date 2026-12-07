@@ -489,7 +489,7 @@ public:
 			studiohdr_t *legacyFollow = NULL;
 			if ( ResolveClientStudioHeader( follow->GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyFollow ) )
 			{
-				if ( g_pClientMdl44ModelInfo->GetStudioHeader( follow->GetModel(), followHeader ) )
+				if ( modelinfo->GetStudioHeader( follow->GetModel(), followHeader ) )
 					followBoneCount = followHeader.numbones;
 			}
 			else if ( legacyFollow )

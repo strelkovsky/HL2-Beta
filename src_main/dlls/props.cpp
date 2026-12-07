@@ -1563,7 +1563,7 @@ static int PropModelSkinFamilies( const model_t *model )
 	if ( ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
 		Studio44::studiohdr_t header;
-		return g_pServerMdl44ModelInfo->GetStudioHeader( model, header ) ? max( 0, header.numskinfamilies ) : 0;
+		return modelinfo->GetStudioHeader( model, header ) ? max( 0, header.numskinfamilies ) : 0;
 	}
 	return legacy ? max( 0, legacy->numskinfamilies ) : 0;
 }

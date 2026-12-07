@@ -25,7 +25,7 @@ static bool CollectClientStudioHitboxes( C_BaseAnimating *animating, ClientStudi
 	if ( ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, header ) )
 	{
 		Studio44::studiohdr_t header; const char *name; int boxCount;
-		if ( !g_pClientMdl44ModelInfo->GetStudioHeader( model, header ) ||
+		if ( !modelinfo->GetStudioHeader( model, header ) ||
 			header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
 			!g_pClientMdl44ModelInfo->HitboxSet( model, animating->m_nHitboxSet, name, boxCount ) ||
 			boxCount <= 0 || boxCount > MAXSTUDIOBONES ) return false;
