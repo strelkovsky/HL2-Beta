@@ -5,7 +5,7 @@ static CStudioHdr Header(const Mdl44Virtual::Model &model)
 {
     std::shared_ptr<StudioVirtualModelData> data(new StudioVirtualModelData);
     data->model=model;
-    return CStudioHdr(StudioModelData(),data);
+    return CStudioHdr(data);
 }
 int main()
 {

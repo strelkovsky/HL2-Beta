@@ -34,7 +34,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Mdl44
     std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
-    std::vector<Mdl44Virtual::Attachment> attachments;
+    std::vector<StudioVirtual::Attachment> attachments;
     std::vector<Mdl44IK::Chain> ikChains;
     std::vector<Mdl44Sequence::IKLock> autoplayLocks;
     if(!rootBytes && !StudioReadModelFile(name,bytes))
@@ -79,7 +79,7 @@ Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t 
     if(!source.attempted)
     {
         source.attempted=true;
-        const Mdl44Virtual::Group &group=studioVirtual->model.Groups()[index];
+        const StudioVirtual::Group &group=studioVirtual->model.Groups()[index];
         Studio44::studiohdr_t header;
         if(source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
            static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
@@ -110,7 +110,7 @@ void StudioMetadataCache::Clear() { m_entries.clear(); }
 std::shared_ptr<const StudioModelBuffer> StudioMetadataCache::GetBuffer(const model_t *model) const
 {
     Mdl44CachedModel *cached=Find(model);
-    return cached ? cached->nativeModel : std::shared_ptr<const StudioModelBuffer>();
+    return cached ? cached->studioVirtual->root : std::shared_ptr<const StudioModelBuffer>();
 }
 const char *StudioMetadataCache::GetName(const model_t *model) const
 {
@@ -127,18 +127,18 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
     // Root and included models share immutable storage when name and content match.
     // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
-    cached->nativeModel=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
+    cached->studioVirtual->root=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
-    if(!cached->nativeModel ||
-       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->nativeModel->Data(),cached->nativeModel->Size(),&cached->studioVirtual->sources)) return false;
+    if(!cached->studioVirtual->root ||
+       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),&cached->studioVirtual->sources)) return false;
     // Use virtual indices after included sequences and overrides are resolved.
     for (size_t i=0;i<cached->studioVirtual->model.Sequences().size();++i)
     {
         const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(i);
         if (seq && (seq->flags & 0x0008))
         {
-            const Mdl44Virtual::Entry &where=cached->studioVirtual->model.Sequences()[i];
-            const Mdl44Virtual::Group &group=cached->studioVirtual->model.Groups()[where.group];
+            const StudioVirtual::Entry &where=cached->studioVirtual->model.Sequences()[i];
+            const StudioVirtual::Group &group=cached->studioVirtual->model.Groups()[where.group];
             bool dynamic=false;
             for (size_t j=0;j<seq->animations.size();++j)
             {
@@ -150,10 +150,10 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
             cached->autoplayDynamic.push_back(dynamic ? 1 : 0);
         }
     }
-    cached->flexValid=Mdl44Flex::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->flex);
-    cached->ikValid=Mdl44IK::Parse(cached->nativeModel->Data(),cached->nativeModel->Size(),cached->ikChains);
+    cached->flexValid=Mdl44Flex::Parse(cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),cached->flex);
+    cached->ikValid=Mdl44IK::Parse(cached->studioVirtual->root->Data(),cached->studioVirtual->root->Size(),cached->ikChains);
     Assert(cached->studioVirtual->sources.size() == cached->studioVirtual->model.Groups().size());
-    if (!cached->studioVirtual->sources.empty()) cached->studioVirtual->sources[0].buffer=cached->nativeModel;
+    if (!cached->studioVirtual->sources.empty()) cached->studioVirtual->sources[0].buffer=cached->studioVirtual->root;
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
         static_cast<unsigned>(cached->studioVirtual->model.Groups().size()),
         static_cast<unsigned>(cached->studioVirtual->model.Sequences().size()));

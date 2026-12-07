@@ -7,7 +7,7 @@
 
 namespace Mdl44IK
 {
-    inline bool MapRule(const Mdl44Virtual::Group &group, const Rule &local, Rule &out)
+    inline bool MapRule(const StudioVirtual::Group &group, const Rule &local, Rule &out)
     {
         if (!group.ikValid || local.chain<0 || static_cast<size_t>(local.chain)>=group.masterIKChain.size()) return false;
         const int chain=StudioBoneMapping::Remap(group.masterIKChain,local.chain);

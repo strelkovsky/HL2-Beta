@@ -13,7 +13,7 @@ int main(int argc,char **argv)
 {
     if(argc!=4) return 2;
     const std::vector<unsigned char> bytes=Read(argv[1]), ani=Read(argv[2]);
-    Mdl44Virtual::Group group;
+    StudioVirtual::Group group;
     assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),group.skeleton));
     assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),group.animations));
     assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));

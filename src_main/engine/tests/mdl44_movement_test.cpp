@@ -23,7 +23,7 @@ int main(int argc,char **argv)
  const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(sequences,"walk_all"); assert(seq);
  size_t index=static_cast<size_t>(seq-&sequences.sequences[0]); Mdl44Blend::Grid grid;
  assert(Mdl44Blend::ParseGrid(data.data(),data.size(),index,grid));
- Mdl44Virtual::Group group; group.animations=clips;
+ StudioVirtual::Group group; group.animations=clips;
  for(size_t i=0;i<grid.parameters.size();++i) group.masterPose.push_back(static_cast<int>(i));
  std::vector<float> pose(grid.parameters.size(),0.5f); Mdl44Movement::Motion center,adjacent,blended;
  assert(Mdl44Movement::Sequence(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0,1,center));

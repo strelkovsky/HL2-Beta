@@ -11,8 +11,8 @@
 class CStudioHdr
 {
 public:
-    CStudioHdr(const StudioModelData &data, const std::shared_ptr<const StudioVirtualModelData> &virtualData)
-        : m_data(data), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
+    explicit CStudioHdr(const std::shared_ptr<const StudioVirtualModelData> &virtualData)
+        : m_data(virtualData->root), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
     CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
@@ -40,7 +40,7 @@ public:
     const Mdl44Animation::Descriptor *pAnimdesc(int animation) const
     {
         if (animation<0 || static_cast<size_t>(animation)>=m_model.Animations().size()) return NULL;
-        const Mdl44Virtual::Entry &where=m_model.Animations()[animation];
+        const StudioVirtual::Entry &where=m_model.Animations()[animation];
         if (where.group>=m_model.Groups().size()) return NULL;
         const Mdl44Animation::Animations &clips=m_model.Groups()[where.group].animations;
         return where.index<clips.clips.size() ? &clips.clips[where.index] : NULL;
@@ -74,29 +74,29 @@ public:
     int GroupLocalSequence(size_t groupIndex,int sequence) const
     {
         if (groupIndex>=m_model.Groups().size() || sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return -1;
-        const Mdl44Virtual::Entry &entry=m_model.Sequences()[sequence];
+        const StudioVirtual::Entry &entry=m_model.Sequences()[sequence];
         return entry.group==groupIndex && entry.index<=INT_MAX &&
             entry.index<m_model.Groups()[groupIndex].sequences.sequences.size() ? static_cast<int>(entry.index) : -1;
     }
     int RemapSeqBone(int sequence,int local) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         return SequenceGroup(sequence,groupIndex,localSequence,group,desc) ? StudioBoneMapping::Remap(group->masterBone,local) : -1;
     }
     int RemapSeqIKChain(int sequence,int local) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         return SequenceGroup(sequence,groupIndex,localSequence,group,desc) && group->ikValid ?
             StudioBoneMapping::Remap(group->masterIKChain,local) : -1;
     }
     int GetNumAttachments() const { return static_cast<int>(m_model.Attachments().size()); }
-    bool pAttachment(int attachment,const Mdl44Virtual::Attachment *&record,int &rootBone) const
+    bool pAttachment(int attachment,const StudioVirtual::Attachment *&record,int &rootBone) const
     { return attachment>=0 && m_model.GetAttachment(static_cast<size_t>(attachment),record,rootBone); }
     bool AttachmentLocalTransform(int attachment,float *matrix) const
     {
-        const Mdl44Virtual::Attachment *record; int rootBone;
+        const StudioVirtual::Attachment *record; int rootBone;
         if (!matrix || !pAttachment(attachment,record,rootBone)) return false;
-        const Mdl44Virtual::Entry &where=m_model.Attachments()[attachment];
+        const StudioVirtual::Entry &where=m_model.Attachments()[attachment];
         if (where.index>INT_MAX) return false;
         const StudioModelData data=GroupStudioHeader(where.group);
         return data.header && Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,static_cast<int>(where.index),matrix);
@@ -104,26 +104,26 @@ public:
     int RemapGroupAttachment(size_t group,int local) const
     { return group<m_model.Groups().size() ? StudioBoneMapping::Remap(m_model.Groups()[group].masterAttachment,local) : -1; }
     bool SequenceGroup(int sequence, size_t &groupIndex, size_t &localSequence,
-                       const Mdl44Virtual::Group *&group, const Mdl44Sequence::Sequence *&desc) const
+                       const StudioVirtual::Group *&group, const Mdl44Sequence::Sequence *&desc) const
     {
         if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return false;
-        const Mdl44Virtual::Entry &entry=m_model.Sequences()[sequence];
+        const StudioVirtual::Entry &entry=m_model.Sequences()[sequence];
         if (entry.group>=m_model.Groups().size()) return false;
-        const Mdl44Virtual::Group &found=m_model.Groups()[entry.group];
+        const StudioVirtual::Group &found=m_model.Groups()[entry.group];
         if (entry.index>=found.sequences.sequences.size()) return false;
         groupIndex=entry.group; localSequence=entry.index; group=&found; desc=&found.sequences.sequences[entry.index];
         return true;
     }
     int GetSharedPoseParameter(int sequence, int local) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         if (local<0 || !SequenceGroup(sequence,groupIndex,localSequence,group,desc) ||
             static_cast<size_t>(local)>=group->masterPose.size()) return -1;
         return group->masterPose[local];
     }
     bool LocalPoseParameters(int sequence, const float *pose, unsigned int count, std::vector<float> &out) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
         std::vector<float> local(group->masterPose.size(),0.0f);
         for (size_t i=0;i<local.size();++i)
@@ -136,7 +136,7 @@ public:
     bool SequenceInfoForPose(int sequence, const Mdl44Blend::Grid &grid, const float *pose,
                              unsigned int count, int &flags, float &duration) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
         flags=desc->flags;
         std::vector<float> local;
@@ -159,7 +159,7 @@ public:
                         std::vector<Mdl44Animation::LocalPose> &pose,
                         const Mdl44Pose::LayerResolver *resolver=NULL, unsigned int depth=0) const
     {
-        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
         if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc) || m_model.Groups().empty() ||
             groupIndex>=m_sources.size() || &m_sources[groupIndex]!=&source) return false;
         std::vector<float> local;
@@ -174,7 +174,7 @@ public:
     }
     int FindSequence(const char *name) const
     {
-        const Mdl44Virtual::Entry *entry=m_model.FindSequence(name);
+        const StudioVirtual::Entry *entry=m_model.FindSequence(name);
         return entry ? static_cast<int>(entry-&m_model.Sequences()[0]) : -1;
     }
     int FindActivity(const char *name) const
@@ -193,7 +193,7 @@ public:
     const char *SequenceString(int sequence, bool activity) const
     {
         if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return NULL;
-        const Mdl44Virtual::Entry &where=m_model.Sequences()[sequence];
+        const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
         if (where.group>=m_sources.size() || where.index>static_cast<size_t>(INT_MAX)) return NULL;
         const StudioModelData data=GroupStudioHeader(where.group); const char *text=NULL;
         if (!data.header || !Studio44::LocalSequenceString(data.bytes,data.length,*data.header,static_cast<int>(where.index),activity,text)) return NULL;
@@ -216,9 +216,9 @@ private:
     int Relative(int sequence, int local, bool animation) const
     {
         if (sequence<0 || local<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return -1;
-        const Mdl44Virtual::Entry &entry=m_model.Sequences()[sequence];
+        const StudioVirtual::Entry &entry=m_model.Sequences()[sequence];
         if (entry.group>=m_model.Groups().size()) return -1;
-        const Mdl44Virtual::Group &group=m_model.Groups()[entry.group];
+        const StudioVirtual::Group &group=m_model.Groups()[entry.group];
         const std::vector<size_t> &mapping=animation ? group.masterAnimation : group.masterSequence;
         const size_t total=animation ? m_model.Animations().size() : m_model.Sequences().size();
         if (static_cast<size_t>(local)>=mapping.size() || mapping[local]>=total || mapping[local]>INT_MAX) return -1;

@@ -24,13 +24,13 @@ int main(int argc,char **argv)
     std::vector<unsigned char> flagged=first;
     const int32_t attachmentFlags=Studio44::ATTACHMENT_WORLD_ALIGN;
     std::memcpy(flagged.data()+header.localattachmentindex+4,&attachmentFlags,sizeof(attachmentFlags));
-    std::vector<Mdl44Virtual::Attachment> decodedAttachments;
+    std::vector<StudioVirtual::Attachment> decodedAttachments;
     assert(Mdl44Virtual::ReadAttachments(flagged.data(),flagged.size(),decodedAttachments));
     assert(decodedAttachments[0].valid && decodedAttachments[0].flags==attachmentFlags);
     if (argc==6)
     {
         std::vector<unsigned char> apc=Read(argv[5]);
-        std::vector<Mdl44Virtual::Attachment> apcAttachments;
+        std::vector<StudioVirtual::Attachment> apcAttachments;
         assert(Mdl44Virtual::ReadAttachments(apc.data(),apc.size(),apcAttachments));
         int aligned=0;
         for (size_t i=0;i<apcAttachments.size();++i)
@@ -159,7 +159,7 @@ int main(int argc,char **argv)
         const bool se=Mdl44Sequence::Parse(bytes.data(),bytes.size(),seqs);
         if(!sk || !an || !se)
         { std::fprintf(stderr,"could not parse %s: skeleton=%d anim=%d sequences=%d\n",argv[i],sk,an,se); return 1; }
-        std::vector<Mdl44Virtual::Attachment> attachments;
+        std::vector<StudioVirtual::Attachment> attachments;
         assert(Mdl44Virtual::ReadAttachments(bytes.data(),bytes.size(),attachments));
         assert(model.Append(argv[i],skeleton,anims,seqs,NULL,&attachments));
     }
@@ -173,7 +173,7 @@ int main(int argc,char **argv)
         bone.name="HEAD"; child.bones.push_back(bone);
         bone.name="missing"; child.bones.push_back(bone);
         bone.name="root"; child.bones.push_back(bone);
-        Mdl44Virtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
+        StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;eyes.local[3]=3;
         same.name="same";same.bone=0;same.valid=true;
         duplicate=same;
@@ -181,13 +181,13 @@ int main(int argc,char **argv)
         socket.name="child_socket";socket.bone=0;socket.valid=true;socket.local[7]=7;socket.flags=Studio44::ATTACHMENT_WORLD_ALIGN;
         lost.name="lost";lost.bone=1;lost.valid=true;
         other.name="other";other.bone=2;other.valid=true;
-        std::vector<Mdl44Virtual::Attachment> rootAttachments={eyes,same,duplicate};
-        std::vector<Mdl44Virtual::Attachment> childAttachments={childEyes,socket,lost,other};
+        std::vector<StudioVirtual::Attachment> rootAttachments={eyes,same,duplicate};
+        std::vector<StudioVirtual::Attachment> childAttachments={childEyes,socket,lost,other};
         Mdl44Virtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
         assert(combined.Append("root",root,anims,seqs,NULL,&rootAttachments));
         assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
-        const Mdl44Virtual::Attachment *attachment=NULL;int mapped=-1;
+        const StudioVirtual::Attachment *attachment=NULL;int mapped=-1;
         assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1 && attachment->local[3]==3);
         assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1 && attachment->local[7]==7);
         assert(attachment->flags==Studio44::ATTACHMENT_WORLD_ALIGN);
@@ -201,9 +201,9 @@ int main(int argc,char **argv)
         assert(combined.GetAttachment(4,attachment,mapped) && attachment->name=="other" && mapped==0);
         assert(!combined.GetAttachment(5,attachment,mapped));
     }
-    const Mdl44Virtual::Entry *idle=model.FindSequence("idle_subtle");
-    const Mdl44Virtual::Entry *head=model.FindSequence("HG_headback");
-    const Mdl44Virtual::Entry *lean=model.FindSequence("P_leanback");
+    const StudioVirtual::Entry *idle=model.FindSequence("idle_subtle");
+    const StudioVirtual::Entry *head=model.FindSequence("HG_headback");
+    const StudioVirtual::Entry *lean=model.FindSequence("P_leanback");
     assert(idle && idle->group==0 && head && head->group==3 && lean && lean->group==3);
     // Bounds come from the selected virtual sequence's own MDL group.
     const size_t idleIndex=size_t(idle-&model.Sequences()[0]);
@@ -232,11 +232,11 @@ int main(int argc,char **argv)
     assert(!Mdl44Sequence::Bounds(*idleSequence,NULL,seqMax));
     assert(model.GetSequence(model.Sequences().size())==NULL);
 
-    Mdl44Virtual::SequenceInfo info;
+    StudioVirtual::SequenceInfo info;
     assert(model.GetSequenceInfo(size_t(head-&model.Sequences()[0]),info) && info.hasDuration);
     assert(std::fabs(info.duration-2.3f)<0.001f && info.flags==0);
     assert(!model.GetSequenceInfo(model.Sequences().size(),info));
-    const Mdl44Virtual::Group &gesture=model.Groups()[3];
+    const StudioVirtual::Group &gesture=model.Groups()[3];
     assert(gesture.masterBone.size()==56 && gesture.boneMap.size()==70);
     for(size_t i=0;i<gesture.masterBone.size();++i) assert(gesture.masterBone[i]>=0 && gesture.boneMap[gesture.masterBone[i]]==int(i));
     assert(model.GetSequence(size_t(head-&model.Sequences()[0])) == &model.Groups()[head->group].sequences.sequences[head->index]);
@@ -320,8 +320,8 @@ int main(int argc,char **argv)
         int mappedNodes=0, verifiedEdges=0;
         for(size_t i=0;i<citizen.Sequences().size();++i)
         {
-            const Mdl44Virtual::Entry &where=citizen.Sequences()[i];
-            const Mdl44Virtual::Group &group=citizen.Groups()[where.group];
+            const StudioVirtual::Entry &where=citizen.Sequences()[i];
+            const StudioVirtual::Group &group=citizen.Groups()[where.group];
             const Mdl44Sequence::Sequence &seq=group.sequences.sequences[where.index];
             int in,out,flags; float exitPhase;
             assert(citizen.SequenceNodes(i,in,out,flags,exitPhase));

@@ -23,7 +23,7 @@ struct Mdl44GroupSource
     size_t AnimationSize() const { return animationBuffer ? animationBuffer->size() : ani.size(); }
 
     // The returned view borrows the model, ANI, group and pose arrays.
-    Mdl44Pose::Source PoseSource(const Mdl44Virtual::Group &group, const std::vector<float> &local)
+    Mdl44Pose::Source PoseSource(const StudioVirtual::Group &group, const std::vector<float> &local)
     {
         Mdl44Pose::Source source={Data(),AnimationData(),Size(),AnimationSize(),
             &group.skeleton,&group.animations,&group.sequences,&group.masterBone,

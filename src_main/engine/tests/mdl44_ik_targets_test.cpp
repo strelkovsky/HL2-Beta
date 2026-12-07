@@ -15,7 +15,7 @@ int main(int argc,char **argv)
     if (argc!=4) return 2;
     const std::vector<unsigned char> root=Read(argv[1]), mdl=Read(argv[2]), ani=Read(argv[3]);
     Mdl44Skeleton::Skeleton master;
-    Mdl44Virtual::Group group={}; std::vector<Mdl44IK::Chain> rootChains;
+    StudioVirtual::Group group={}; std::vector<Mdl44IK::Chain> rootChains;
     assert(Mdl44Skeleton::Parse(root.data(),root.size(),master));
     assert(Mdl44Skeleton::Parse(mdl.data(),mdl.size(),group.skeleton));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));

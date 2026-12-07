@@ -2,14 +2,14 @@
 // The caller owns file loading and determines include traversal/lifetime.
 #ifndef ENGINE_MDL44_VIRTUAL_H
 #define ENGINE_MDL44_VIRTUAL_H
-#include "mdl44_sequence.h"
-#include "mdl44_blend.h"
-#include "mdl44_ik.h"
+#include "studio_virtual_types.h"
 
 namespace Mdl44Virtual
 {
-    struct Entry { size_t group, index; };
-    struct Attachment { std::string name; int flags, bone; float local[12]; bool valid; };
+    using StudioVirtual::Entry;
+    using StudioVirtual::Attachment;
+    using StudioVirtual::SequenceInfo;
+    using StudioVirtual::Group;
     inline bool ReadAttachments(const unsigned char *bytes, size_t size, std::vector<Attachment> &out)
     {
         Studio44::studiohdr_t header;
@@ -50,23 +50,6 @@ namespace Mdl44Virtual
         }
         out.swap(result); return true;
     }
-    struct SequenceInfo { int flags; float duration; bool hasDuration; };
-    struct Group
-    {
-        std::string name;
-        Mdl44Skeleton::Skeleton skeleton;
-        Mdl44Animation::Animations animations;
-        Mdl44Sequence::Data sequences;
-        std::vector<int> boneMap, masterBone;
-        std::vector<int> masterAttachment;
-        std::vector<Attachment> attachments;
-        std::vector<Mdl44IK::Chain> ikChains;
-        std::vector<int> masterIKChain;
-        bool ikValid;
-        std::vector<int> masterPose, masterNode;
-        std::vector<Mdl44Blend::PoseParameter> poseDescriptions;
-        std::vector<size_t> masterSequence, masterAnimation;
-    };
     class Model
     {
     public:

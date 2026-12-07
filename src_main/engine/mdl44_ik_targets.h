@@ -19,7 +19,7 @@ namespace Mdl44IK
     // selected animation clips, including phase wrap and ground-rule grace.
     // This does not trace the world or preserve contacts between frames.
     inline bool CollectSequenceTargets(const unsigned char *mdl,size_t mdlSize,const unsigned char *ani,size_t aniSize,
-        const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &sequence,
+        const StudioVirtual::Group &group,const Mdl44Sequence::Sequence &sequence,
         const Mdl44Blend::Weights &weights,float cycle,std::vector<Target> &out)
     {
         if (!std::isfinite(cycle) || sequence.ikRuleCount<0 || sequence.ikRuleCount>256) return false;

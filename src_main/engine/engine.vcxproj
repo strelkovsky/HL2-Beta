@@ -257,6 +257,7 @@
     <ClInclude Include=".\studio_metadata_internal.h" />
     <ClInclude Include=".\studio_header.h" />
     <ClInclude Include=".\studio_virtual_model_data.h" />
+    <ClInclude Include=".\studio_virtual_types.h" />
     <ClInclude Include="..\game_shared\studio_bone_blend.h" />
     <ClInclude Include="..\game_shared\studio_bone_sequence.h" />
     <ClInclude Include="..\game_shared\studio_bone_ik.h" />

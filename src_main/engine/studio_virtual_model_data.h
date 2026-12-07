@@ -6,6 +6,7 @@
 
 struct StudioVirtualModelData
 {
+    std::shared_ptr<const StudioModelBuffer> root;
     Mdl44Virtual::Model model;
     std::vector<Mdl44GroupSource> sources;
 };

@@ -7,7 +7,7 @@ static std::vector<unsigned char> Read(const char *p) { std::ifstream f(p,std::i
 int main(int argc,char **argv)
 {
  if(argc!=3) return 2;
- std::vector<unsigned char> mdl=Read(argv[1]),ani=Read(argv[2]); Mdl44Virtual::Group group;
+ std::vector<unsigned char> mdl=Read(argv[1]),ani=Read(argv[2]); StudioVirtual::Group group;
  assert(Mdl44Skeleton::Parse(mdl.data(),mdl.size(),group.skeleton));
  assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),group.animations));
  assert(Mdl44Sequence::Parse(mdl.data(),mdl.size(),group.sequences));

@@ -123,7 +123,7 @@ namespace Mdl44Movement
         }
         cycle=1.0f; return true;
     }
-    inline bool SequenceVelocity(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float cycle,float *velocity)
+    inline bool SequenceVelocity(const unsigned char *p,size_t size,const StudioVirtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float cycle,float *velocity)
     {
         if(!velocity) return false;
         std::vector<float> local(group.masterPose.size(),0.0f);
@@ -140,7 +140,7 @@ namespace Mdl44Movement
         for(int j=0;j<3;++j) if(!std::isfinite(result[j])) return false;
         std::memcpy(velocity,result,sizeof(result)); return found;
     }
-    inline bool SequenceDistanceCycle(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float distance,float &cycle)
+    inline bool SequenceDistanceCycle(const unsigned char *p,size_t size,const StudioVirtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float distance,float &cycle)
     {
         std::vector<float> local(group.masterPose.size(),0.0f);
         for(size_t i=0;i<local.size();++i) if(pose && group.masterPose[i]>=0 && static_cast<size_t>(group.masterPose[i])<count) local[i]=pose[group.masterPose[i]];
@@ -154,7 +154,7 @@ namespace Mdl44Movement
         }
         if(!std::isfinite(result)) return false; cycle=result; return true;
     }
-    inline bool Sequence(const unsigned char *p,size_t size,const Mdl44Virtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float from,float to,Motion &out)
+    inline bool Sequence(const unsigned char *p,size_t size,const StudioVirtual::Group &group,const Mdl44Sequence::Sequence &seq,const Mdl44Blend::Grid &grid,const float *pose,size_t count,float from,float to,Motion &out)
     {
         Clear(out); std::vector<float> local(group.masterPose.size(),0.0f);
         for(size_t i=0;i<local.size();++i) if(pose && group.masterPose[i]>=0 && static_cast<size_t>(group.masterPose[i])<count) local[i]=pose[group.masterPose[i]];

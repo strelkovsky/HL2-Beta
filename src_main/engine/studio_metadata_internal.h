@@ -32,7 +32,6 @@ struct Mdl44CachedModel
 {
     model_t *identity;
     std::string originalName;
-    std::shared_ptr<const StudioModelBuffer> nativeModel;
     std::shared_ptr<Mdl44RigidEntry> rigid;
     bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     std::shared_ptr<StudioVirtualModelData> studioVirtual;
@@ -46,7 +45,7 @@ struct Mdl44CachedModel
     bool ikValid;
     Mdl44CachedModel() : studioVirtual(new StudioVirtualModelData) {}
     // Header snapshots retain their virtual model and included groups after eviction.
-    CStudioHdr StudioHeader() const { return CStudioHdr(StudioModelData(nativeModel),studioVirtual); }
+    CStudioHdr StudioHeader() const { return CStudioHdr(studioVirtual); }
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
 };
 

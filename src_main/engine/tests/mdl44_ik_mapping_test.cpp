@@ -15,7 +15,7 @@ static void Check(const char *rootPath,const char *groupPath)
     const std::vector<unsigned char> root=Read(rootPath), local=Read(groupPath);
     Mdl44Skeleton::Skeleton rootSkeleton, localSkeleton;
     std::vector<Mdl44IK::Chain> rootChains;
-    Mdl44Virtual::Group group={};
+    StudioVirtual::Group group={};
     assert(Mdl44Skeleton::Parse(root.data(),root.size(),rootSkeleton));
     assert(Mdl44Skeleton::Parse(local.data(),local.size(),localSkeleton));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
