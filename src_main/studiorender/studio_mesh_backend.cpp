@@ -347,6 +347,19 @@ public:
             target.m_lodSwitches.swap(switches); return true;
         });
     }
+    virtual bool LoadModelWithGroupCounts( IStudioMeshModelSource4 &source, bool allowSoftware, unsigned int &skipped )
+    {
+        StudioMeshCollection candidate(m_materials,m_renderer,m_resolver);
+        return StudioMeshModelLoad::Replace(*this,candidate,skipped,[&](StudioMeshCollection &target,unsigned int &count) {
+            unsigned int bodies,skins,lods;
+            if (!source.Counts(bodies,skins,lods) || !lods) return false;
+            std::vector<float> switches(lods);
+            for (unsigned int i=0;i<lods;++i)
+                if (!source.LodSwitchPoint(i,switches[i]) || !std::isfinite(switches[i])) return false;
+            if (!StudioMeshModelLoad::LoadWithReplacements<StudioMeshCollection,IMaterial>(source,target,allowSoftware,count,&source)) return false;
+            target.m_lodSwitches.swap(switches); return true;
+        });
+    }
     virtual unsigned int LodCount() const { return static_cast<unsigned int>(m_lodSwitches.size()); }
     virtual bool LodSwitchPoint( unsigned int lod, float &out ) const
     { if (lod>=m_lodSwitches.size()) return false; out=m_lodSwitches[lod]; return true; }

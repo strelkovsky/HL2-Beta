@@ -116,5 +116,8 @@ public:
     // Query the selected body and skin across visible LODs. A non-null
     // renderable is passed to proxies before testing their material state.
     virtual bool HasPassWithProxy( unsigned int skin, int body, bool translucent, void *proxyData ) const = 0;
+    // Load transactionally, treating a missing group inside the declared
+    // range as an error instead of silently accepting a partial model.
+    virtual bool LoadModelWithGroupCounts( IStudioMeshModelSource4 &source, bool allowSoftware, unsigned int &skipped ) = 0;
 };
 #endif

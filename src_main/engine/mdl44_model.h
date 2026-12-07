@@ -252,16 +252,18 @@ namespace Mdl44
             return true;
         }
 
+        bool GroupCount( size_t body, size_t model, size_t lod, size_t mesh, size_t &out ) const
+        {
+            size_t start; uint32_t count;
+            if (!FindGroupList(body,model,lod,mesh,start,count)) return false;
+            out=count; return true;
+        }
+
         bool Group( size_t body, size_t model, size_t lod, size_t mesh, size_t group, GroupView &out ) const
         {
-            if ( m_vtx.size() < sizeof(Vtx7::FileHeader) ) return false;
-            const unsigned char *p = m_vtx.data(); const size_t size = m_vtx.size();
             size_t start; uint32_t count;
-            if ( !Vtx7Converter::Child( p, size, 0, offsetof(Vtx7::FileHeader, numBodyParts), offsetof(Vtx7::FileHeader, bodyPartOffset), sizeof(Vtx7::BodyPart), start, count ) || body >= count ) return false;
-            if ( !Vtx7Converter::Child( p, size, start + body * sizeof(Vtx7::BodyPart), offsetof(Vtx7::BodyPart, numModels), offsetof(Vtx7::BodyPart, modelOffset), sizeof(Vtx7::Model), start, count ) || model >= count ) return false;
-            if ( !Vtx7Converter::Child( p, size, start + model * sizeof(Vtx7::Model), offsetof(Vtx7::Model, numLODs), offsetof(Vtx7::Model, lodOffset), sizeof(Vtx7::ModelLod), start, count ) || lod >= count ) return false;
-            if ( !Vtx7Converter::Child( p, size, start + lod * sizeof(Vtx7::ModelLod), offsetof(Vtx7::ModelLod, numMeshes), offsetof(Vtx7::ModelLod, meshOffset), sizeof(Vtx7::Mesh), start, count ) || mesh >= count ) return false;
-            if ( !Vtx7Converter::Child( p, size, start + mesh * sizeof(Vtx7::Mesh), offsetof(Vtx7::Mesh, numStripGroups), offsetof(Vtx7::Mesh, stripGroupOffset), sizeof(Vtx7::StripGroup), start, count ) || group >= count ) return false;
+            if ( !FindGroupList(body,model,lod,mesh,start,count) || group>=count ) return false;
+            const unsigned char *p = m_vtx.data(); const size_t size = m_vtx.size();
             const size_t header = start + group * sizeof(Vtx7::StripGroup);
             GroupView result; size_t vertices, indices, strips; uint32_t nVertices, nIndices, nStrips;
             if ( !Vtx7Converter::Child( p, size, header, offsetof(Vtx7::StripGroup, numVerts), offsetof(Vtx7::StripGroup, vertOffset), sizeof(Vtx7::Vertex), vertices, nVertices ) ||
@@ -275,6 +277,17 @@ namespace Mdl44
             out = result; return true;
         }
     private:
+        bool FindGroupList(size_t body, size_t model, size_t lod, size_t mesh, size_t &start, uint32_t &count) const
+        {
+            if (m_vtx.size()<sizeof(Vtx7::FileHeader)) return false;
+            const unsigned char *p=m_vtx.data(); const size_t size=m_vtx.size();
+            if (!Vtx7Converter::Child(p,size,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),start,count) || body>=count) return false;
+            if (!Vtx7Converter::Child(p,size,start+body*sizeof(Vtx7::BodyPart),offsetof(Vtx7::BodyPart,numModels),offsetof(Vtx7::BodyPart,modelOffset),sizeof(Vtx7::Model),start,count) || model>=count) return false;
+            if (!Vtx7Converter::Child(p,size,start+model*sizeof(Vtx7::Model),offsetof(Vtx7::Model,numLODs),offsetof(Vtx7::Model,lodOffset),sizeof(Vtx7::ModelLod),start,count) || lod>=count) return false;
+            if (!Vtx7Converter::Child(p,size,start+lod*sizeof(Vtx7::ModelLod),offsetof(Vtx7::ModelLod,numMeshes),offsetof(Vtx7::ModelLod,meshOffset),sizeof(Vtx7::Mesh),start,count) || mesh>=count) return false;
+            return Vtx7Converter::Child(p,size,start+mesh*sizeof(Vtx7::Mesh),offsetof(Vtx7::Mesh,numStripGroups),offsetof(Vtx7::Mesh,stripGroupOffset),sizeof(Vtx7::StripGroup),start,count);
+        }
+
         static bool RelativeSigned( size_t base, int32_t relative, size_t size, size_t &out )
         {
             const int64_t value = static_cast<int64_t>( base ) + relative;

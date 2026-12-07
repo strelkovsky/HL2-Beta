@@ -7,7 +7,7 @@
 #include <memory>
 
 // Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class StudioModelMeshSource : public IStudioMeshModelSource3
+class StudioModelMeshSource : public IStudioMeshModelSource4
 {
 public:
     StudioModelMeshSource(const Mdl44::StudioModel &model, bool flexAvailable)
@@ -66,6 +66,12 @@ public:
         material=index; return true;
     }
     virtual bool LodSwitchPoint(unsigned int lod, float &out) const { return m_model.LodSwitchPoint(lod,out); }
+    virtual bool GroupCount(unsigned int lod, unsigned int &count) const
+    {
+        size_t size;
+        if (!m_prepared || !m_model.GroupCount(m_body,m_submodel,lod,m_meshIndex,size) || size>UINT_MAX) return false;
+        count=static_cast<unsigned int>(size); return true;
+    }
     virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
     {
         m_group.reset(); Mdl44::GroupView view;

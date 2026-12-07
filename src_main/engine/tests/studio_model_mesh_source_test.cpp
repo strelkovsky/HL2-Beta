@@ -25,6 +25,8 @@ int main(int argc,char **argv)
     bool hardware=false, flexible=false; unsigned int material=999;
     const char *name=NULL;
     assert(!source.Group(0,0,hardware,flexible));
+    unsigned int groupCount=999;
+    assert(!source.GroupCount(0,groupCount));
     assert(!source.MaterialIndex(0,material));
     assert(!source.MaterialName(0,0,name));
     bool found=false; unsigned int foundBody=0,foundModel=0,foundMesh=0;
@@ -61,12 +63,15 @@ int main(int argc,char **argv)
             {
                 assert(source.PrepareMesh(b,m,k));
                 for(unsigned int l=0;l<lods;++l)
-                    for(unsigned int g=0;;++g)
+                {
+                    unsigned int declared=0; assert(source.GroupCount(l,declared));
+                    for(unsigned int g=0;g<=declared;++g)
                     {
                         Mdl44::GroupView expected;
                         const bool exists=model.Group(b,m,l,k,g,expected);
                         const IStudioMeshSource *actual=source.Group(l,g,hardware,flexible);
                         assert(!!actual==exists);
+                        assert(exists==(g<declared));
                         if(!exists) break;
                         assert(hardware==((expected.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0));
                         assert(actual->VertexCount()==expected.VertexCount());
@@ -78,6 +83,7 @@ int main(int argc,char **argv)
                         { ++deltaGroups; if(hasFlex) assert(flexible); }
                         ++checked;
                     }
+                }
             }
         }
     }

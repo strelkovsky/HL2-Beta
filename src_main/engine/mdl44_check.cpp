@@ -678,8 +678,8 @@ public:
     explicit StudioModelGpuData( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~StudioModelGpuData() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
-    bool Load(IStudioMeshModelSource3 &source, bool allowSoftware, unsigned int &skipped)
-    { return m_handles && m_handles->LoadModelWithLods(source,allowSoftware,skipped); }
+    bool Load(IStudioMeshModelSource4 &source, bool allowSoftware, unsigned int &skipped)
+    { return m_handles && m_handles->LoadModelWithGroupCounts(source,allowSoftware,skipped); }
     size_t Count() const { return m_handles ? m_handles->Count() : 0; }
     bool LodForPixelWidth(float pixels, unsigned int &lod, float &metric) const
     { return m_handles && m_handles->LodForPixelWidth(pixels,lod,metric); }
@@ -2585,6 +2585,14 @@ public:
     { return lod==1 ? false : StudioModelMeshSource::ReplacementCount(lod,count); }
 };
 
+class StudioFailingGroupSource : public StudioModelMeshSource
+{
+public:
+    explicit StudioFailingGroupSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
+    virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
+    { return lod==1 && group==0 ? NULL : StudioModelMeshSource::Group(lod,group,hardware,flex); }
+};
+
 CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement after an LOD failure." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_gpu_reload_test models/path/model.mdl\n"); return; }
@@ -2603,11 +2611,14 @@ CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement
     const bool preserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0 &&
         gpu.LodForPixelWidth(100.0f,lodAfter,metricAfter)==lod &&
         (!lod || (lodBefore==lodAfter && metricBefore==metricAfter));
+    StudioFailingGroupSource brokenGroup(*model);
+    const bool groupRejected=!gpu.Load(brokenGroup,true,skipped);
+    const bool groupPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
     StudioModelMeshSource retry(*model,false);
     const bool reloaded=gpu.Load(retry,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
-    if (rejected && preserved && reloaded)
-        Msg("mdl44_gpu_reload_test: %s OK (%u groups; failure preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
-    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, retry %d)\n",name,rejected,preserved,reloaded);
+    if (rejected && preserved && groupRejected && groupPreserved && reloaded)
+        Msg("mdl44_gpu_reload_test: %s OK (%u groups; LOD and missing-group failures preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
+    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, group %d, group preserved %d, retry %d)\n",name,rejected,preserved,groupRejected,groupPreserved,reloaded);
 }
 
 CON_COMMAND( mdl44_cache_test, "Test releasing and recreating a static MDL 44 GPU cache." )

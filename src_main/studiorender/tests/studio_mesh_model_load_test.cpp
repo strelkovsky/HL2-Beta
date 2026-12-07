@@ -15,10 +15,10 @@ public:
     virtual bool Strip(unsigned int, StudioMeshStrip &) const { return false; }
     virtual bool BoneState(unsigned int, unsigned int, int32_t &, int32_t &) const { return false; }
 };
-class Model : public IStudioMeshModelSource2
+class Model : public IStudioMeshModelSource4
 {
 public:
-    bool invalidMaterial=false, invalidReplacement=false; Mesh mesh;
+    bool invalidMaterial=false, invalidReplacement=false, missingGroup=false, invalidGroupCount=false; Mesh mesh;
     static const char *Lookup(const void *,size_t i) { return i==0 ? "lod0" : "alternate"; }
     virtual bool Counts(unsigned int &b, unsigned int &s, unsigned int &l) const { b=1;s=2;l=2;return true; }
     virtual bool BodyPart(unsigned int b,int &base,unsigned int &m) const { base=1;m=1;return b==0; }
@@ -32,8 +32,10 @@ public:
     virtual bool ReplacementCount(unsigned int lod,unsigned int &count) const { count=lod ? 2 : 0;return true; }
     virtual bool Replacement(unsigned int,unsigned int entry,unsigned int &material,const char *&name) const
     { if(invalidReplacement) return false; material=0;name=entry==0 ? "lod1" : "ignored_duplicate";return true; }
+    virtual bool LodSwitchPoint(unsigned int,float &out) const { out=0; return true; }
+    virtual bool GroupCount(unsigned int,unsigned int &count) const { count=2; return !invalidGroupCount; }
     virtual const IStudioMeshSource *Group(unsigned int,unsigned int i,bool &hardware,bool &flex)
-    { hardware=(i==0); flex=false; return i<2 ? &mesh : NULL; }
+    { hardware=(i==0); flex=false; return i<2 && !(missingGroup && i==1) ? &mesh : NULL; }
 };
 class Collection
 {
@@ -85,4 +87,22 @@ int main()
     Collection overflow; skipped=(std::numeric_limits<unsigned int>::max)();
     assert(!StudioMeshModelLoad::Replace(current,overflow,skipped,loadReplacement));
     assert(current.added==2 && skipped==(std::numeric_limits<unsigned int>::max)());
+
+    // A group missing within the declared range must reject the entire upload,
+    // without replacing previously usable geometry or changing skipped count.
+    Collection countedCurrent,countedFailed; countedCurrent.added=9; skipped=3;
+    model.missingGroup=true;
+    const auto loadCounted=[&](Collection &target,unsigned int &count) {
+        return StudioMeshModelLoad::LoadWithReplacements<Collection,int>(model,target,true,count,&model);
+    };
+    assert(!StudioMeshModelLoad::Replace(countedCurrent,countedFailed,skipped,loadCounted));
+    assert(countedCurrent.added==9 && countedFailed.added==1 && skipped==3);
+    model.missingGroup=false; model.invalidGroupCount=true;
+    Collection invalidCount;
+    assert(!StudioMeshModelLoad::Replace(countedCurrent,invalidCount,skipped,loadCounted));
+    assert(countedCurrent.added==9 && invalidCount.added==0 && skipped==3);
+    model.invalidGroupCount=false;
+    Collection countedRetry;
+    assert(StudioMeshModelLoad::Replace(countedCurrent,countedRetry,skipped,loadCounted));
+    assert(countedCurrent.added==4 && countedRetry.added==9 && skipped==3);
 }

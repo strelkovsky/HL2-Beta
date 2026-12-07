@@ -32,4 +32,12 @@ class IStudioMeshModelSource3 : public IStudioMeshModelSource2
 public:
     virtual bool LodSwitchPoint(unsigned int lod, float &out) const = 0;
 };
+
+// Explicit counts let the renderer distinguish an exhausted group list from
+// an invalid group encountered while uploading a validated model.
+class IStudioMeshModelSource4 : public IStudioMeshModelSource3
+{
+public:
+    virtual bool GroupCount(unsigned int lod, unsigned int &count) const = 0;
+};
 #endif

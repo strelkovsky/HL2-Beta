@@ -35,6 +35,7 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender,
 						STUDIO_RENDER_INTERFACE_VERSION, g_StudioRender );
 // Older tools use the unchanged prefix of IStudioRender.
 static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &g_StudioRender ); }
+static InterfaceReg s_V34StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V34_INTERFACE_VERSION );
 static InterfaceReg s_V33StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V33_INTERFACE_VERSION );
 static InterfaceReg s_V32StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V32_INTERFACE_VERSION );
 static InterfaceReg s_V31StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V31_INTERFACE_VERSION );
