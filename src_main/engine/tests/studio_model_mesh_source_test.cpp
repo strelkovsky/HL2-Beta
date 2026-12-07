@@ -1,6 +1,7 @@
 // Exercise the common StudioRender source with a real matching MDL/VVD/VTX.
 #include "../studio_model_mesh_source.h"
 #include "../mdl44_flex.h"
+#include "../../studiorender/studio_native_mesh_source.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -73,6 +74,31 @@ int main(int argc,char **argv)
                         assert(!!actual==exists);
                         assert(exists==(g<declared));
                         if(!exists) break;
+                        StudioNativeMeshView view; bool nativeHardware=false,nativeFlex=false;
+                        assert(source.NativeGroup(l,g,view,nativeHardware,nativeFlex));
+                        assert(nativeHardware==hardware && nativeFlex==flexible);
+                        StudioNativeMeshSource native; assert(native.Set(view));
+                        assert(native.VertexCount()==actual->VertexCount() && native.IndexCount()==actual->IndexCount() &&
+                            native.StripCount()==actual->StripCount());
+                        for(unsigned int i=0;i<actual->VertexCount();++i)
+                        {
+                            StudioMeshVertex oldVertex={},nativeVertex={};
+                            const bool oldOK=actual->Vertex(i,oldVertex), nativeOK=native.Vertex(i,nativeVertex);
+                            assert(oldOK==nativeOK);
+                            if(oldOK) assert(!std::memcmp(&oldVertex,&nativeVertex,sizeof(oldVertex)));
+                        }
+                        for(unsigned int i=0;i<actual->IndexCount();++i)
+                        { uint16_t a=0,b=0; assert(actual->Index(i,a) && native.Index(i,b) && a==b); }
+                        for(unsigned int i=0;i<actual->StripCount();++i)
+                        {
+                            StudioMeshStrip a={},b={}; assert(actual->Strip(i,a) && native.Strip(i,b));
+                            assert(!std::memcmp(&a,&b,sizeof(a)));
+                            for(unsigned int j=0;j<a.boneStateCount;++j)
+                            { int32_t ah=0,ab=0,bh=0,bb=0; assert(actual->BoneState(i,j,ah,ab) && native.BoneState(i,j,bh,bb) && ah==bh && ab==bb); }
+                        }
+                        StudioNativeMeshView invalid=view;
+                        invalid.vertexStart=invalid.vtxSize; invalid.vertexCount=1;
+                        StudioNativeMeshSource rejected; assert(!rejected.Set(invalid));
                         assert(hardware==((expected.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0));
                         assert(actual->VertexCount()==expected.VertexCount());
                         assert(actual->IndexCount()==expected.IndexCount());
@@ -88,6 +114,20 @@ int main(int argc,char **argv)
         }
     }
     assert(checked);
+    // A view crossing the DLL boundary must reject invalid strip-local bone
+    // state offsets even if its outer strip array is in range.
+    unsigned char bytes[sizeof(Vtx7::Strip)+sizeof(Vtx7::BoneStateChange)]={};
+    Vtx7::Strip strip={}; strip.numBones=1; strip.numBoneStateChanges=1;
+    strip.boneStateChangeOffset=sizeof(strip);
+    Vtx7::BoneStateChange state={2,7};
+    std::memcpy(bytes,&strip,sizeof(strip)); std::memcpy(bytes+sizeof(strip),&state,sizeof(state));
+    StudioNativeMeshView bounded; bounded.vtx=bytes; bounded.vtxSize=sizeof(bytes); bounded.stripCount=1;
+    StudioNativeMeshSource probe; assert(probe.Set(bounded));
+    int32_t hardwareId=0,boneId=0; assert(probe.BoneState(0,0,hardwareId,boneId) && hardwareId==2 && boneId==7);
+    strip.boneStateChangeOffset=-1; std::memcpy(bytes,&strip,sizeof(strip));
+    assert(!probe.BoneState(0,0,hardwareId,boneId));
+    strip.boneStateChangeOffset=INT_MAX; std::memcpy(bytes,&strip,sizeof(strip));
+    assert(!probe.BoneState(0,0,hardwareId,boneId));
     std::printf("%u groups checked, %u delta-flex\n",checked,deltaGroups);
     std::printf("%s: %u body parts, %u skins, %u LODs; mesh invalidation OK\n",argv[1],bodies,skins,lods);
     return 0;

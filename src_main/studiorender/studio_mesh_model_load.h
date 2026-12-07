@@ -2,6 +2,7 @@
 #define STUDIO_MESH_MODEL_LOAD_H
 #include "studio_mesh_model_source.h"
 #include "studio_material_replacement.h"
+#include "studio_native_mesh_source.h"
 #include <vector>
 #include <limits>
 
@@ -21,7 +22,7 @@ namespace StudioMeshModelLoad
     }
     template<typename Collection, typename Material, typename MaterialName>
     bool LoadWithNames(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped, const MaterialName &materialName,
-                       IStudioMeshModelSource4 *counted = NULL)
+                       IStudioMeshModelSource4 *counted = NULL, IStudioMeshModelSource5 *native = NULL)
     {
         unsigned int bodies, skins, lods;
         if (!source.Counts(bodies,skins,lods)) return false;
@@ -55,7 +56,15 @@ namespace StudioMeshModelLoad
                         for (unsigned int group=0;!counted || group<groupCount;++group)
                         {
                             bool hardware=false, flex=false;
-                            const IStudioMeshSource *mesh=source.Group(lod,group,hardware,flex);
+                            StudioNativeMeshSource nativeMesh;
+                            const IStudioMeshSource *mesh=NULL;
+                            if (native)
+                            {
+                                StudioNativeMeshView view;
+                                if (!native->NativeGroup(lod,group,view,hardware,flex) || !nativeMesh.Set(view)) return false;
+                                mesh=&nativeMesh;
+                            }
+                            else mesh=source.Group(lod,group,hardware,flex);
                             if (!mesh) { if (counted) return false; break; }
                             if (!mesh->VertexCount() || !mesh->IndexCount()) continue;
                             bool groupSkipped=false;
@@ -76,7 +85,7 @@ namespace StudioMeshModelLoad
     }
     template<typename Collection, typename Material>
     bool LoadWithReplacements(IStudioMeshModelSource2 &source, Collection &collection, bool allowSoftware, unsigned int &skipped,
-                              IStudioMeshModelSource4 *counted = NULL)
+                              IStudioMeshModelSource4 *counted = NULL, IStudioMeshModelSource5 *native = NULL)
     {
         return LoadWithNames<Collection,Material>(source,collection,allowSoftware,skipped,
             [&](unsigned int skin,unsigned int lod,const char *&name) {
@@ -86,7 +95,7 @@ namespace StudioMeshModelLoad
                     [&](unsigned int entry,unsigned int &index,const char *&replacement) {
                         return source.Replacement(lod,entry,index,replacement);
                     },name);
-            },counted);
+            },counted,native);
     }
 }
 #endif

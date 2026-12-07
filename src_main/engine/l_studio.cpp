@@ -799,9 +799,9 @@ CON_COMMAND( studio_render_interface_test, "Verify current and previous StudioRe
 {
     CreateInterfaceFn factory=g_pStudioRenderModule ? Sys_GetFactory(g_pStudioRenderModule) : NULL;
     void *current=factory ? factory(STUDIO_RENDER_INTERFACE_VERSION,NULL) : NULL;
-    void *previous=factory ? factory(STUDIO_RENDER_V34_INTERFACE_VERSION,NULL) : NULL;
+    void *previous=factory ? factory(STUDIO_RENDER_V35_INTERFACE_VERSION,NULL) : NULL;
     if (current && current==g_pStudioRender && previous==current)
-        Msg("studio_render_interface_test: OK (%s and %s)\n",STUDIO_RENDER_INTERFACE_VERSION,STUDIO_RENDER_V34_INTERFACE_VERSION);
+        Msg("studio_render_interface_test: OK (%s and %s)\n",STUDIO_RENDER_INTERFACE_VERSION,STUDIO_RENDER_V35_INTERFACE_VERSION);
     else Warning("studio_render_interface_test: failed (current %d, previous %d, engine %d)\n",current!=NULL,previous!=NULL,current==g_pStudioRender);
 }
 #endif

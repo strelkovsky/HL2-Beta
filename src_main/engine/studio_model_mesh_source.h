@@ -7,7 +7,7 @@
 #include <memory>
 
 // Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class StudioModelMeshSource : public IStudioMeshModelSource4
+class StudioModelMeshSource : public IStudioMeshModelSource5
 {
 public:
     StudioModelMeshSource(const Mdl44::StudioModel &model, bool flexAvailable)
@@ -79,6 +79,14 @@ public:
         hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
         flex=m_flexAvailable && (m_meshHasFlex || (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0);
         m_group.reset(new Mdl44::MeshSource(m_mesh,view)); return m_group.get();
+    }
+    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
+    {
+        Mdl44::GroupView view;
+        if (!m_prepared || !m_model.Group(m_body,m_submodel,lod,m_meshIndex,group,view) || !view.NativeView(m_mesh,out)) return false;
+        hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
+        flex=m_flexAvailable && (m_meshHasFlex || (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0);
+        return true;
     }
 private:
     const Mdl44::StudioModel &m_model; bool m_flexAvailable, m_meshHasFlex;

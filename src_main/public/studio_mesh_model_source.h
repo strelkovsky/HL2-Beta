@@ -2,6 +2,7 @@
 #define STUDIO_MESH_MODEL_SOURCE_H
 #include "studio_mesh_source.h"
 #include "studio_material_view.h"
+#include "studio_native_mesh_view.h"
 
 // Non-owning model data adapter. A returned group is valid until the next
 // Group or PrepareMesh call, and only needs to survive synchronous upload.
@@ -39,5 +40,14 @@ class IStudioMeshModelSource4 : public IStudioMeshModelSource3
 {
 public:
     virtual bool GroupCount(unsigned int lod, unsigned int &count) const = 0;
+};
+
+// VTX and VVD data are borrowed only during synchronous upload; the model
+// cache retains ownership of both buffers and their validated generation.
+class IStudioMeshModelSource5 : public IStudioMeshModelSource4
+{
+public:
+    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out,
+                             bool &hardware, bool &flex) const = 0;
 };
 #endif

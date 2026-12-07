@@ -14,6 +14,7 @@
 #include "../public/studio_vertex_view.h"
 #include "../public/studio_material_view.h"
 #include "../public/studio_mesh_source.h"
+#include "../public/studio_native_mesh_view.h"
 
 namespace Mdl44
 {
@@ -29,11 +30,21 @@ namespace Mdl44
     class GroupView
     {
     public:
-        GroupView() : m_data(NULL), m_vertexStart(0), m_vertexCount(0), m_indexStart(0), m_indexCount(0), m_stripStart(0), m_stripCount(0), m_flags(0) {}
+        GroupView() : m_data(NULL), m_dataSize(0), m_vertexStart(0), m_vertexCount(0), m_indexStart(0), m_indexCount(0), m_stripStart(0), m_stripCount(0), m_flags(0) {}
         size_t VertexCount() const { return m_vertexCount; }
         size_t IndexCount() const { return m_indexCount; }
         size_t StripCount() const { return m_stripCount; }
         unsigned char Flags() const { return m_flags; }
+        bool NativeView(const StudioVertexView::Mesh &mesh, StudioNativeMeshView &out) const
+        {
+            if (!m_data) return false;
+            StudioNativeMeshView view;
+            view.mesh=mesh; view.vtx=m_data; view.vtxSize=m_dataSize;
+            view.vertexStart=m_vertexStart; view.vertexCount=m_vertexCount;
+            view.indexStart=m_indexStart; view.indexCount=m_indexCount;
+            view.stripStart=m_stripStart; view.stripCount=m_stripCount;
+            out=view; return true;
+        }
         bool Vertex( size_t i, OptimizedVertex &out ) const
         {
             if ( !m_data || i >= m_vertexCount ) return false;
@@ -81,6 +92,7 @@ namespace Mdl44
     private:
         friend class StudioModel;
         const unsigned char *m_data;
+        size_t m_dataSize;
         size_t m_vertexStart, m_vertexCount, m_indexStart, m_indexCount, m_stripStart, m_stripCount;
         unsigned char m_flags;
     };
@@ -271,7 +283,7 @@ namespace Mdl44
                  !Vtx7Converter::Child( p, size, header, offsetof(Vtx7::StripGroup, numStrips), offsetof(Vtx7::StripGroup, stripOffset), sizeof(Vtx7::Strip), strips, nStrips ) ) return false;
             Vtx7::StripGroup stripGroup;
             std::memcpy( &stripGroup, p + header, sizeof(stripGroup) );
-            result.m_data = p; result.m_vertexStart = vertices; result.m_vertexCount = nVertices;
+            result.m_data = p; result.m_dataSize = size; result.m_vertexStart = vertices; result.m_vertexCount = nVertices;
             result.m_indexStart = indices; result.m_indexCount = nIndices;
             result.m_stripStart = strips; result.m_stripCount = nStrips; result.m_flags = stripGroup.flags;
             out = result; return true;
