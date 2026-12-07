@@ -1030,12 +1030,6 @@ static void Mdl44BuildAutoplayDeltas(const std::vector<Mdl44Animation::LocalPose
         StudioAutoplayBoneDelta item; item.bone=i; item.delta=d; entry.bones.push_back(item);
     }
 }
-static void Mdl44InitDeltaPose(size_t count, std::vector<Mdl44Animation::LocalPose> &delta)
-{
-    delta.resize(count);
-    for (size_t i=0;i<count;++i)
-    { std::memset(delta[i].position,0,sizeof(delta[i].position)); std::memset(delta[i].rotation,0,sizeof(delta[i].rotation)); delta[i].rotation[3]=1; }
-}
 // Cache only simple additive sequences: their local translation and rotation
 // deltas are independent of the current base pose. All other sequences keep
 // the normal SE2007-order accumulation path.
@@ -1060,7 +1054,7 @@ static bool Mdl44ApplyCachedAutoplay(Mdl44CachedModel *cached, int sequence, flo
         if (cached->autoplayCache[i-1].key==key) { entry=&cached->autoplayCache[i-1]; break; }
     if (!entry)
     {
-        std::vector<Mdl44Animation::LocalPose> delta; Mdl44InitDeltaPose(pose.size(),delta);
+        std::vector<Mdl44Animation::LocalPose> delta; StudioBoneBlend::InitDeltaPose(pose.size(),delta);
         if (!Mdl44ApplySequence(cached,sequence,phase,1.0f,parameters,parameterCount,delta)) return false;
         StudioAutoplayCacheEntry built; built.key.swap(key); built.post=(seq->flags & 16)!=0;
         Mdl44BuildAutoplayDeltas(delta,built);
@@ -1089,7 +1083,7 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
         if (cached->autoplayCache[i-1].key==key) { entry=&cached->autoplayCache[i-1]; break; }
     if (!entry)
     {
-        std::vector<Mdl44Animation::LocalPose> delta; Mdl44InitDeltaPose(pose.size(),delta);
+        std::vector<Mdl44Animation::LocalPose> delta; StudioBoneBlend::InitDeltaPose(pose.size(),delta);
         for (size_t i=0;i<cached->autoplaySequences.size();++i)
             if (!Mdl44ApplyCachedAutoplay(cached,cached->autoplaySequences[i],0.0f,parameters,count,delta)) return false;
         StudioAutoplayCacheEntry built; built.key.swap(key); built.post=post; Mdl44BuildAutoplayDeltas(delta,built);
@@ -1127,11 +1121,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     }
     const Mdl44Skeleton::Skeleton &skeleton=cached->virtualModel.Groups()[0].skeleton;
     Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
-    pose.resize(skeleton.bones.size());
-    for(size_t i=0;i<skeleton.bones.size();++i) {
-        std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
-        std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
-    }
+    StudioBoneBlend::InitPose(skeleton,pose);
     const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
     if (baseApplied) *baseApplied=animated;
     if (layers && layerCount<=STUDIO_MODEL_MAX_LAYERS) for(unsigned int i=0;i<layerCount;++i)

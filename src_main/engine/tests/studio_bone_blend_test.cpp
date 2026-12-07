@@ -1,0 +1,46 @@
+#include "../mdl44_pose.h"
+#include <cassert>
+#include <cmath>
+
+static bool Sample(const Mdl44Pose::Source &, size_t, float, const float *, size_t,
+                   std::vector<Mdl44Animation::LocalPose> &out)
+{
+    Mdl44Animation::LocalPose sample={};
+    sample.rotation[2]=0.8660254038f; sample.rotation[3]=-0.5f;
+    out.assign(1,sample); return true;
+}
+
+int main()
+{
+    unsigned char mdl=0;
+    Mdl44Skeleton::Skeleton local,root; local.bones.resize(1); root.bones.resize(2);
+    Mdl44Animation::Animations animations; animations.clips.resize(1);
+    Mdl44Sequence::Data sequences; sequences.sequences.resize(1);
+    sequences.sequences[0].animations.assign(2,0);
+    sequences.sequences[0].boneWeights.assign(1,1);
+    std::vector<int> mapping(1,1);
+    Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local;
+    source.animations=&animations; source.sequences=&sequences; source.masterBone=&mapping;
+    source.masterSkeleton=&root; source.sampleBlend=&Sample;
+    Mdl44Animation::LocalPose initial={}; initial.rotation[3]=1;
+    std::vector<Mdl44Animation::LocalPose> pose(2,initial);
+    assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
+    assert(pose[1].rotation[2]<-0.49f && pose[1].rotation[3]>0.86f);
+    // The flag belongs to the root bone after virtual-group remapping.
+    root.bones[1].flags=0x00100000;
+    pose.assign(2,initial);
+    assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
+    assert(pose[1].rotation[2]>0.86f && pose[1].rotation[3]>0.49f);
+    assert(pose[0].rotation[3]==1);
+    source.masterSkeleton=NULL; local.bones[0].flags=0x00100000;
+    pose.assign(2,initial); assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
+    assert(pose[1].rotation[2]>0.86f);
+    source.masterSkeleton=&root;
+    mapping[0]=2; pose.assign(2,initial);
+    assert(!Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
+    assert(pose[0].rotation[3]==1 && pose[1].rotation[3]==1 && pose[1].rotation[2]==0);
+    float result[4];
+    const float p[4]={0,0,0,1}, q[4]={0,0,0,-1};
+    assert(StudioBoneBlend::SlerpNoAlign(p,q,0.5f,result));
+    for (int i=0;i<4;++i) assert(std::isfinite(result[i]));
+}

@@ -6,53 +6,17 @@
 #include "mdl44_blend.h"
 #include "mdl44_ik_contact.h"
 #include "mdl44_ik.h"
+#include "../game_shared/studio_bone_blend.h"
 #include <cfloat>
 #include <unordered_map>
 
 namespace Mdl44Pose
 {
-    inline bool Normalize(float q[4])
-    {
-        float n=0; for(int i=0;i<4;++i) { if(!std::isfinite(q[i])) return false; n+=q[i]*q[i]; }
-        if(!std::isfinite(n) || n<1e-12f) return false;
-        n=1.0f/std::sqrt(n); for(int i=0;i<4;++i) q[i]*=n; return true;
-    }
-    inline bool BlendQuaternion(const float a[4],const float b[4],float t,float out[4])
-    {
-        float dot=0; for(int i=0;i<4;++i) dot+=a[i]*b[i];
-        const float sign=dot<0 ? -1.0f : 1.0f;
-        for(int i=0;i<4;++i) out[i]=a[i]*(1-t)+b[i]*(t*sign);
-        return Normalize(out);
-    }
-    inline bool SlerpQuaternion(const float a[4],const float b[4],float t,float out[4])
-    {
-        float dot=0; for(int i=0;i<4;++i) dot+=a[i]*b[i];
-        const float sign=dot<0 ? -1.0f : 1.0f; dot=std::fabs(dot); if(dot>1) dot=1;
-        if(dot>0.9995f) return BlendQuaternion(a,b,t,out);
-        const float angle=std::acos(dot), denom=std::sin(angle);
-        const float left=std::sin((1-t)*angle)/denom, right=std::sin(t*angle)/denom*sign;
-        for(int i=0;i<4;++i) out[i]=a[i]*left+b[i]*right;
-        return Normalize(out);
-    }
-    inline bool ScaleDelta(const float input[4],float weight,float out[4])
-    {
-        float q[4]; std::memcpy(q,input,sizeof(q)); if(!Normalize(q)) return false;
-        float sn=std::sqrt(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]); if(sn>1) sn=1;
-        const float scaled=std::sin(std::asin(sn)*weight), factor=scaled/(sn+FLT_EPSILON);
-        for(int i=0;i<3;++i) out[i]=q[i]*factor;
-        out[3]=std::sqrt((1-scaled*scaled)>0 ? 1-scaled*scaled : 0);
-        if(q[3]<0) out[3]=-out[3]; return true;
-    }
-    inline bool Multiply(const float a[4],const float b[4],float out[4])
-    {
-        float dot=0; for(int i=0;i<4;++i) dot+=a[i]*b[i]; const float s=dot<0 ? -1.0f : 1.0f;
-        const float x=b[0]*s,y=b[1]*s,z=b[2]*s,w=b[3]*s;
-        out[0]=a[0]*w+a[1]*z-a[2]*y+a[3]*x;
-        out[1]=-a[0]*z+a[1]*w+a[2]*x+a[3]*y;
-        out[2]=a[0]*y-a[1]*x+a[2]*w+a[3]*z;
-        out[3]=-a[0]*x-a[1]*y-a[2]*z+a[3]*w;
-        return Normalize(out);
-    }
+    using StudioBoneBlend::Normalize;
+    using StudioBoneBlend::BlendQuaternion;
+    using StudioBoneBlend::SlerpQuaternion;
+    using StudioBoneBlend::ScaleDelta;
+    using StudioBoneBlend::Multiply;
     struct Source
     {
         const unsigned char *mdl, *ani;
@@ -335,25 +299,10 @@ namespace Mdl44Pose
                 const Mdl44Skeleton::Skeleton *master=src.masterSkeleton ? src.masterSkeleton : src.skeleton;
                 if (!BlendWorld(*master,*src.masterBone,seq.boneWeights,sampled,weight,pose)) return false;
             }
-            else for(size_t i=0;i<sampled.size();++i)
+            else
             {
-                int bone=(*src.masterBone)[i]; if(bone<0) continue;
-                if(static_cast<size_t>(bone)>=pose.size()) return false;
-                const float w=weight*seq.boneWeights[i]; if(w<=0) continue;
-                Mdl44Animation::LocalPose &dst=pose[bone]; const Mdl44Animation::LocalPose &delta=sampled[i];
-                for(int k=0;k<3;++k)
-                {
-                    dst.position[k]=(seq.flags & 4) ? dst.position[k]+delta.position[k]*w : dst.position[k]*(1-w)+delta.position[k]*w;
-                    if(!std::isfinite(dst.position[k])) return false;
-                }
-                float q[4];
-                if(seq.flags & 4)
-                {
-                    float scaled[4]; if(!ScaleDelta(delta.rotation,w,scaled)) return false;
-                    if(!(seq.flags & 16) ? !Multiply(scaled,dst.rotation,q) : !Multiply(dst.rotation,scaled,q)) return false;
-                }
-                else if(!SlerpQuaternion(dst.rotation,delta.rotation,w,q)) return false;
-                std::memcpy(dst.rotation,q,sizeof(q));
+                if (!StudioBoneBlend::SlerpBones(*src.skeleton,src.masterSkeleton,*src.masterBone,seq.boneWeights,sampled,weight,
+                                                (seq.flags & 4)!=0,(seq.flags & 16)!=0,pose)) return false;
             }
         }
         for(size_t i=0;i<seq.layers.size();++i)

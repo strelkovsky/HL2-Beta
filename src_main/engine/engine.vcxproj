@@ -256,6 +256,7 @@
     <ClCompile Include=".\studio_metadata_cache.cpp" />
     <ClInclude Include=".\studio_metadata_internal.h" />
     <ClInclude Include=".\studio_header.h" />
+    <ClInclude Include="..\game_shared\studio_bone_blend.h" />
     <ClCompile Include=".\net_chan.cpp" />
     <ClCompile Include=".\net_synctags.cpp" />
     <ClCompile Include=".\net_ws.cpp">
