@@ -678,8 +678,8 @@ public:
     explicit StudioModelGpuData( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~StudioModelGpuData() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
-    bool Load(IStudioMeshModelSource5 &source, bool allowSoftware, unsigned int &skipped)
-    { return m_handles && m_handles->LoadModelWithNativeGroups(source,allowSoftware,skipped); }
+    bool Load(IStudioGeometrySource &source, bool allowSoftware, unsigned int &skipped)
+    { return m_handles && m_handles->LoadStudioGeometry(source,allowSoftware,skipped); }
     size_t Count() const { return m_handles ? m_handles->Count() : 0; }
     bool LodForPixelWidth(float pixels, unsigned int &lod, float &metric) const
     { return m_handles && m_handles->LodForPixelWidth(pixels,lod,metric); }
@@ -2589,8 +2589,6 @@ class StudioFailingGroupSource : public StudioModelMeshSource
 {
 public:
     explicit StudioFailingGroupSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
-    virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
-    { return lod==1 && group==0 ? NULL : StudioModelMeshSource::Group(lod,group,hardware,flex); }
     virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
     { return lod==1 && group==0 ? false : StudioModelMeshSource::NativeGroup(lod,group,out,hardware,flex); }
 };

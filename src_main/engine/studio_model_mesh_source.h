@@ -4,10 +4,9 @@
 #include "mdl44_model.h"
 #include "studio_mesh_model_source.h"
 #include <climits>
-#include <memory>
 
 // Translates MDL/VVD/VTX records into the renderer's model-source interface.
-class StudioModelMeshSource : public IStudioMeshModelSource5
+class StudioModelMeshSource : public IStudioGeometrySource
 {
 public:
     StudioModelMeshSource(const Mdl44::StudioModel &model, bool flexAvailable)
@@ -32,20 +31,13 @@ public:
     }
     virtual bool PrepareMesh(unsigned int body, unsigned int model, unsigned int mesh)
     {
-        m_group.reset(); m_prepared=false;
+        m_prepared=false;
         if (!m_model.Mesh(body,model,mesh,m_mesh)) return false;
         m_meshHasFlex=false;
         if (m_flexAvailable && !m_model.MeshHasFlex(body,model,mesh,m_meshHasFlex)) return false;
         m_body=body; m_submodel=model; m_meshIndex=mesh; m_prepared=true; return true;
     }
     virtual StudioMaterialView Materials() const { return m_model.Materials(); }
-    virtual bool MaterialName(unsigned int skin, unsigned int lod, const char *&name) const
-    {
-        if (!m_prepared) return false;
-        uint16_t index;
-        if (!m_model.MeshMaterial(m_body,m_submodel,m_meshIndex,skin,index)) return false;
-        name=m_model.MaterialName(lod,index); return true;
-    }
     virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const
     {
         if (!m_prepared) return false;
@@ -72,14 +64,6 @@ public:
         if (!m_prepared || !m_model.GroupCount(m_body,m_submodel,lod,m_meshIndex,size) || size>UINT_MAX) return false;
         count=static_cast<unsigned int>(size); return true;
     }
-    virtual const IStudioMeshSource *Group(unsigned int lod, unsigned int group, bool &hardware, bool &flex)
-    {
-        m_group.reset(); Mdl44::GroupView view;
-        if (!m_prepared || !m_model.Group(m_body,m_submodel,lod,m_meshIndex,group,view)) return NULL;
-        hardware=(view.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0;
-        flex=m_flexAvailable && (m_meshHasFlex || (view.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0);
-        m_group.reset(new Mdl44::MeshSource(m_mesh,view)); return m_group.get();
-    }
     virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
     {
         Mdl44::GroupView view;
@@ -92,7 +76,6 @@ private:
     const Mdl44::StudioModel &m_model; bool m_flexAvailable, m_meshHasFlex;
     StudioVertexView::Mesh m_mesh; unsigned int m_body, m_submodel, m_meshIndex;
     bool m_prepared;
-    std::unique_ptr<Mdl44::MeshSource> m_group;
 };
 
 #endif

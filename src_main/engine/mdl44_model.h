@@ -97,39 +97,6 @@ namespace Mdl44
         unsigned char m_flags;
     };
 
-    // Both the mesh vertices and VTX group remain owned by StudioModel.
-    // StudioRender borrows this adapter only while creating a GPU mesh.
-    class MeshSource : public IStudioMeshSource
-    {
-    public:
-        MeshSource(const StudioVertexView::Mesh &mesh, const GroupView &group) : m_mesh(mesh), m_group(group) {}
-        virtual unsigned int VertexCount() const { return static_cast<unsigned int>(m_group.VertexCount()); }
-        virtual unsigned int IndexCount() const { return static_cast<unsigned int>(m_group.IndexCount()); }
-        virtual bool Vertex(unsigned int i, StudioMeshVertex &out) const
-        {
-            OptimizedVertex optimized;
-            if (!m_group.Vertex(i,optimized) || optimized.boneCount>3 || !m_mesh.Read(optimized.meshVertex,out.vertex)) return false;
-            for (unsigned int j=0;j<optimized.boneCount;++j)
-                if (optimized.weightIndex[j]>=out.vertex.boneCount) return false;
-            const float *tangent=m_mesh.Tangent(optimized.meshVertex);
-            if (!tangent) return false;
-            std::memcpy(out.tangent,tangent,sizeof(out.tangent));
-            std::memcpy(out.weightIndex,optimized.weightIndex,sizeof(out.weightIndex));
-            std::memcpy(out.boneId,optimized.boneId,sizeof(out.boneId));
-            out.boneCount=optimized.boneCount;
-            out.meshVertex=optimized.meshVertex;
-            return true;
-        }
-        virtual bool Index(unsigned int i, uint16_t &out) const { return m_group.Index(i,out); }
-        virtual unsigned int StripCount() const { return static_cast<unsigned int>(m_group.StripCount()); }
-        virtual bool Strip(unsigned int i, StudioMeshStrip &out) const { return m_group.GetStrip(i,out); }
-        virtual bool BoneState(unsigned int strip, unsigned int i, int32_t &hardware, int32_t &bone) const
-        { return m_group.BoneState(strip,i,hardware,bone); }
-    private:
-        StudioVertexView::Mesh m_mesh;
-        GroupView m_group;
-    };
-
     class StudioModel
     {
     public:

@@ -24,12 +24,11 @@ int main(int argc,char **argv)
     unsigned int bodies=0,skins=0,lods=0;
     assert(source.Counts(bodies,skins,lods) && bodies && skins && lods);
     bool hardware=false, flexible=false; unsigned int material=999;
-    const char *name=NULL;
-    assert(!source.Group(0,0,hardware,flexible));
+    StudioNativeMeshView initial;
+    assert(!source.NativeGroup(0,0,initial,hardware,flexible));
     unsigned int groupCount=999;
     assert(!source.GroupCount(0,groupCount));
     assert(!source.MaterialIndex(0,material));
-    assert(!source.MaterialName(0,0,name));
     bool found=false; unsigned int foundBody=0,foundModel=0,foundMesh=0;
     for(unsigned int b=0;b<bodies && !found;++b)
     {
@@ -41,18 +40,17 @@ int main(int argc,char **argv)
             for(unsigned int k=0;k<meshes && !found;++k)
             {
                 assert(source.PrepareMesh(b,m,k));
-                if(source.Group(0,0,hardware,flexible)) { found=true; foundBody=b; foundModel=m; foundMesh=k; }
+                if(source.NativeGroup(0,0,initial,hardware,flexible)) { found=true; foundBody=b; foundModel=m; foundMesh=k; }
             }
         }
     }
-    assert(found && source.MaterialIndex(0,material) && source.MaterialName(0,0,name) && name);
+    assert(found && source.MaterialIndex(0,material));
     // Failed preparation must invalidate the previous mesh and group view.
     assert(!source.PrepareMesh(bodies,0,0));
-    assert(!source.Group(0,0,hardware,flexible));
+    assert(!source.NativeGroup(0,0,initial,hardware,flexible));
     assert(!source.MaterialIndex(0,material));
-    assert(!source.MaterialName(0,0,name));
     assert(source.PrepareMesh(foundBody,foundModel,foundMesh));
-    assert(source.Group(0,0,hardware,flexible));
+    assert(source.NativeGroup(0,0,initial,hardware,flexible));
     unsigned int checked=0, deltaGroups=0;
     for(unsigned int b=0;b<bodies;++b)
     {
@@ -70,38 +68,39 @@ int main(int argc,char **argv)
                     {
                         Mdl44::GroupView expected;
                         const bool exists=model.Group(b,m,l,k,g,expected);
-                        const IStudioMeshSource *actual=source.Group(l,g,hardware,flexible);
-                        assert(!!actual==exists);
-                        assert(exists==(g<declared));
+                        StudioNativeMeshView view;
+                        const bool available=source.NativeGroup(l,g,view,hardware,flexible);
+                        assert(available==exists && exists==(g<declared));
                         if(!exists) break;
-                        StudioNativeMeshView view; bool nativeHardware=false,nativeFlex=false;
-                        assert(source.NativeGroup(l,g,view,nativeHardware,nativeFlex));
-                        assert(nativeHardware==hardware && nativeFlex==flexible);
                         StudioNativeMeshSource native; assert(native.Set(view));
-                        assert(native.VertexCount()==actual->VertexCount() && native.IndexCount()==actual->IndexCount() &&
-                            native.StripCount()==actual->StripCount());
-                        for(unsigned int i=0;i<actual->VertexCount();++i)
+                        assert(native.VertexCount()==expected.VertexCount() && native.IndexCount()==expected.IndexCount() &&
+                            native.StripCount()==expected.StripCount());
+                        StudioVertexView::Mesh mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0);
+                        assert(model.Mesh(b,m,k,mesh));
+                        for(unsigned int i=0;i<native.VertexCount();++i)
                         {
-                            StudioMeshVertex oldVertex={},nativeVertex={};
-                            const bool oldOK=actual->Vertex(i,oldVertex), nativeOK=native.Vertex(i,nativeVertex);
-                            assert(oldOK==nativeOK);
-                            if(oldOK) assert(!std::memcmp(&oldVertex,&nativeVertex,sizeof(oldVertex)));
+                            Mdl44::OptimizedVertex optimized; StudioVertexView::Vertex vertex={}; StudioMeshVertex actual={};
+                            assert(expected.Vertex(i,optimized) && mesh.Read(optimized.meshVertex,vertex) && native.Vertex(i,actual));
+                            assert(actual.meshVertex==optimized.meshVertex && actual.boneCount==optimized.boneCount);
+                            assert(!std::memcmp(&actual.vertex,&vertex,sizeof(vertex)) &&
+                                !std::memcmp(actual.weightIndex,optimized.weightIndex,sizeof(optimized.weightIndex)) &&
+                                !std::memcmp(actual.boneId,optimized.boneId,sizeof(optimized.boneId)));
                         }
-                        for(unsigned int i=0;i<actual->IndexCount();++i)
-                        { uint16_t a=0,b=0; assert(actual->Index(i,a) && native.Index(i,b) && a==b); }
-                        for(unsigned int i=0;i<actual->StripCount();++i)
+                        for(unsigned int i=0;i<native.IndexCount();++i)
+                        { uint16_t a=0,b=0; assert(expected.Index(i,a) && native.Index(i,b) && a==b); }
+                        for(unsigned int i=0;i<native.StripCount();++i)
                         {
-                            StudioMeshStrip a={},b={}; assert(actual->Strip(i,a) && native.Strip(i,b));
+                            StudioMeshStrip a={},b={}; assert(expected.GetStrip(i,a) && native.Strip(i,b));
                             assert(!std::memcmp(&a,&b,sizeof(a)));
                             for(unsigned int j=0;j<a.boneStateCount;++j)
-                            { int32_t ah=0,ab=0,bh=0,bb=0; assert(actual->BoneState(i,j,ah,ab) && native.BoneState(i,j,bh,bb) && ah==bh && ab==bb); }
+                            { int32_t ah=0,ab=0,bh=0,bb=0; assert(expected.BoneState(i,j,ah,ab) && native.BoneState(i,j,bh,bb) && ah==bh && ab==bb); }
                         }
                         StudioNativeMeshView invalid=view;
                         invalid.vertexStart=invalid.vtxSize; invalid.vertexCount=1;
                         StudioNativeMeshSource rejected; assert(!rejected.Set(invalid));
                         assert(hardware==((expected.Flags() & Vtx7::STRIPGROUP_IS_HWSKINNED)!=0));
-                        assert(actual->VertexCount()==expected.VertexCount());
-                        assert(actual->IndexCount()==expected.IndexCount());
+                        assert(native.VertexCount()==expected.VertexCount());
+                        assert(native.IndexCount()==expected.IndexCount());
                         bool meshHasFlex=false; assert(model.MeshHasFlex(b,m,k,meshHasFlex));
                         assert(flexible==(hasFlex && (meshHasFlex ||
                             (expected.Flags() & (Vtx7::STRIPGROUP_IS_FLEXED | Vtx7::STRIPGROUP_IS_DELTA_FLEXED))!=0)));

@@ -2,6 +2,7 @@
 #include "../mdl44_static.h"
 #include "../vvd4_converter.h"
 #include "../mdl44_model.h"
+#include "../../studiorender/studio_native_mesh_source.h"
 #include "../studio_model_buffer.h"
 #include "../../public/studio_material_view.h"
 #include "../../public/studio_material_replacement.h"
@@ -316,7 +317,8 @@ int main( int argc, char **argv )
                     {
                         Mdl44::GroupView group;
                         if ( !model.Group( b, m, lod, k, g, group ) ) break;
-                        Mdl44::MeshSource source(mesh,group);
+                        StudioNativeMeshView nativeView; assert(group.NativeView(mesh,nativeView));
+                        StudioNativeMeshSource source; assert(source.Set(nativeView));
                         assert(source.VertexCount()==group.VertexCount());
                         assert(source.IndexCount()==group.IndexCount());
                         assert(source.StripCount()==group.StripCount());

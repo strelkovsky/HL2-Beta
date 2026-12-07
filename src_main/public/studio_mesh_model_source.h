@@ -50,4 +50,23 @@ public:
     virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out,
                              bool &hardware, bool &flex) const = 0;
 };
+
+// Current model-cache input. Unlike the compatibility interfaces above, it
+// exposes no per-vertex adapter: StudioRender reads each bounded VTX view.
+class IStudioGeometrySource
+{
+public:
+    virtual bool Counts(unsigned int &bodies, unsigned int &skins, unsigned int &lods) const = 0;
+    virtual bool BodyPart(unsigned int body, int &base, unsigned int &models) const = 0;
+    virtual bool MeshCount(unsigned int body, unsigned int model, unsigned int &meshes) const = 0;
+    virtual bool PrepareMesh(unsigned int body, unsigned int model, unsigned int mesh) = 0;
+    virtual StudioMaterialView Materials() const = 0;
+    virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const = 0;
+    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const = 0;
+    virtual bool Replacement(unsigned int lod, unsigned int entry, unsigned int &material, const char *&name) const = 0;
+    virtual bool LodSwitchPoint(unsigned int lod, float &out) const = 0;
+    virtual bool GroupCount(unsigned int lod, unsigned int &count) const = 0;
+    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out,
+                             bool &hardware, bool &flex) const = 0;
+};
 #endif

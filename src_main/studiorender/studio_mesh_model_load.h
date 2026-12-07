@@ -8,6 +8,10 @@
 
 namespace StudioMeshModelLoad
 {
+    inline const IStudioMeshSource *LegacyGroup(IStudioMeshModelSource &source, unsigned int lod, unsigned int group, bool &hardware, bool &flex)
+    { return source.Group(lod,group,hardware,flex); }
+    inline const IStudioMeshSource *LegacyGroup(IStudioGeometrySource &, unsigned int, unsigned int, bool &, bool &)
+    { return NULL; }
     // Build in a temporary owner: failures must not leave partial GPU data or
     // change the active collection. Swapping transfers old resources to the
     // temporary owner for destruction after a successful load.
@@ -20,9 +24,9 @@ namespace StudioMeshModelLoad
         skipped+=nextSkipped;
         return true;
     }
-    template<typename Collection, typename Material, typename MaterialName>
-    bool LoadWithNames(IStudioMeshModelSource &source, Collection &collection, bool allowSoftware, unsigned int &skipped, const MaterialName &materialName,
-                       IStudioMeshModelSource4 *counted = NULL, IStudioMeshModelSource5 *native = NULL)
+    template<typename Collection, typename Material, typename Source, typename MaterialName>
+    bool LoadWithNames(Source &source, Collection &collection, bool allowSoftware, unsigned int &skipped, const MaterialName &materialName,
+                       IStudioMeshModelSource4 *counted = NULL, IStudioMeshModelSource5 *native = NULL, IStudioGeometrySource *geometry = NULL)
     {
         unsigned int bodies, skins, lods;
         if (!source.Counts(bodies,skins,lods)) return false;
@@ -52,20 +56,22 @@ namespace StudioMeshModelLoad
                         std::vector<Material *> materials(skins);
                         if (!collection.ResolveModelMaterials(source.Materials(),&names[0],skins,lod,&materials[0])) return false;
                         unsigned int groupCount=0;
-                        if (counted && !counted->GroupCount(lod,groupCount)) return false;
-                        for (unsigned int group=0;!counted || group<groupCount;++group)
+                        if (geometry ? !geometry->GroupCount(lod,groupCount) : (counted && !counted->GroupCount(lod,groupCount))) return false;
+                        const bool bounded=counted || geometry;
+                        for (unsigned int group=0;!bounded || group<groupCount;++group)
                         {
                             bool hardware=false, flex=false;
                             StudioNativeMeshSource nativeMesh;
                             const IStudioMeshSource *mesh=NULL;
-                            if (native)
+                            if (geometry || native)
                             {
                                 StudioNativeMeshView view;
-                                if (!native->NativeGroup(lod,group,view,hardware,flex) || !nativeMesh.Set(view)) return false;
+                                const bool ok=geometry ? geometry->NativeGroup(lod,group,view,hardware,flex) : native->NativeGroup(lod,group,view,hardware,flex);
+                                if (!ok || !nativeMesh.Set(view)) return false;
                                 mesh=&nativeMesh;
                             }
-                            else mesh=source.Group(lod,group,hardware,flex);
-                            if (!mesh) { if (counted) return false; break; }
+                            else mesh=LegacyGroup(source,lod,group,hardware,flex);
+                            if (!mesh) { if (bounded) return false; break; }
                             if (!mesh->VertexCount() || !mesh->IndexCount()) continue;
                             bool groupSkipped=false;
                             if (!collection.AddModelGroup(&materials[0],skins,*mesh,b,m,k,lod,hardware,flex,allowSoftware,groupSkipped)) return false;
@@ -96,6 +102,19 @@ namespace StudioMeshModelLoad
                         return source.Replacement(lod,entry,index,replacement);
                     },name);
             },counted,native);
+    }
+    template<typename Collection, typename Material>
+    bool LoadGeometry(IStudioGeometrySource &source, Collection &collection, bool allowSoftware, unsigned int &skipped)
+    {
+        return LoadWithNames<Collection,Material>(source,collection,allowSoftware,skipped,
+            [&](unsigned int skin,unsigned int lod,const char *&name) {
+                unsigned int material,count;
+                if (!source.MaterialIndex(skin,material) || !source.ReplacementCount(lod,count)) return false;
+                return StudioMaterialReplacement::Select(source.Materials(),material,count,
+                    [&](unsigned int entry,unsigned int &index,const char *&replacement) {
+                        return source.Replacement(lod,entry,index,replacement);
+                    },name);
+            },NULL,NULL,&source);
     }
 }
 #endif

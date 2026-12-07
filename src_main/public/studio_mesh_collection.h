@@ -120,5 +120,6 @@ public:
     // range as an error instead of silently accepting a partial model.
     virtual bool LoadModelWithGroupCounts( IStudioMeshModelSource4 &source, bool allowSoftware, unsigned int &skipped ) = 0;
     virtual bool LoadModelWithNativeGroups( IStudioMeshModelSource5 &source, bool allowSoftware, unsigned int &skipped ) = 0;
+    virtual bool LoadStudioGeometry( IStudioGeometrySource &source, bool allowSoftware, unsigned int &skipped ) = 0;
 };
 #endif

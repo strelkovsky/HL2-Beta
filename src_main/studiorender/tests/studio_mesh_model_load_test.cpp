@@ -54,6 +54,31 @@ public:
     { skipped=!hardware && !allowSoftware; if(!skipped) ++added; return true; }
     unsigned int Count() const { return added; }
 };
+class GeometryModel : public IStudioGeometrySource
+{
+public:
+    Model base; bool invalidView=false, missingGroup=false;
+    unsigned char bytes[3*sizeof(Vtx7::Vertex)+3*sizeof(uint16_t)]={};
+    virtual bool Counts(unsigned int &b,unsigned int &s,unsigned int &l) const { return base.Counts(b,s,l); }
+    virtual bool BodyPart(unsigned int b,int &n,unsigned int &m) const { return base.BodyPart(b,n,m); }
+    virtual bool MeshCount(unsigned int b,unsigned int m,unsigned int &n) const { return base.MeshCount(b,m,n); }
+    virtual bool PrepareMesh(unsigned int b,unsigned int m,unsigned int k) { return base.PrepareMesh(b,m,k); }
+    virtual StudioMaterialView Materials() const { return base.Materials(); }
+    virtual bool MaterialIndex(unsigned int skin,unsigned int &material) const { return base.MaterialIndex(skin,material); }
+    virtual bool ReplacementCount(unsigned int lod,unsigned int &count) const { return base.ReplacementCount(lod,count); }
+    virtual bool Replacement(unsigned int lod,unsigned int entry,unsigned int &material,const char *&name) const
+    { return base.Replacement(lod,entry,material,name); }
+    virtual bool LodSwitchPoint(unsigned int lod,float &out) const { return base.LodSwitchPoint(lod,out); }
+    virtual bool GroupCount(unsigned int lod,unsigned int &count) const { return base.GroupCount(lod,count); }
+    virtual bool NativeGroup(unsigned int,unsigned int group,StudioNativeMeshView &out,bool &hardware,bool &flex) const
+    {
+        if (missingGroup && group==1) return false;
+        out.vtx=bytes; out.vtxSize=sizeof(bytes); out.vertexCount=3;
+        out.indexStart=3*sizeof(Vtx7::Vertex); out.indexCount=3;
+        if (invalidView && group==1) out.vertexStart=sizeof(bytes);
+        hardware=group==0; flex=false; return true;
+    }
+};
 int main()
 {
     Model model; Collection hardware; unsigned int skipped=0;
@@ -105,4 +130,19 @@ int main()
     Collection countedRetry;
     assert(StudioMeshModelLoad::Replace(countedCurrent,countedRetry,skipped,loadCounted));
     assert(countedCurrent.added==4 && countedRetry.added==9 && skipped==3);
+
+    GeometryModel geometry; Collection geometryCurrent,geometryCandidate; geometryCurrent.added=7; skipped=0;
+    const auto loadGeometry=[&](Collection &target,unsigned int &count) {
+        return StudioMeshModelLoad::LoadGeometry<Collection,int>(geometry,target,true,count);
+    };
+    geometry.invalidView=true;
+    assert(!StudioMeshModelLoad::Replace(geometryCurrent,geometryCandidate,skipped,loadGeometry));
+    assert(geometryCurrent.added==7 && geometryCandidate.added==1 && skipped==0);
+    geometry.invalidView=false; geometry.missingGroup=true;
+    Collection missingCandidate;
+    assert(!StudioMeshModelLoad::Replace(geometryCurrent,missingCandidate,skipped,loadGeometry));
+    assert(geometryCurrent.added==7 && missingCandidate.added==1 && skipped==0);
+    geometry.missingGroup=false; Collection validCandidate;
+    assert(StudioMeshModelLoad::Replace(geometryCurrent,validCandidate,skipped,loadGeometry));
+    assert(geometryCurrent.added==4 && validCandidate.added==7);
 }
