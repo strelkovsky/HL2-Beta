@@ -207,16 +207,16 @@ void C_NPC_Barnacle::StandardBlendingRules( Vector pos[], Quaternion q[], float 
 void C_NPC_Barnacle::AdjustStudio44AnimatedBones( matrix3x4_t *bones, int count )
 {
 	if ( !IsAlive() || !bones || !g_pClientMdl44ModelInfo ) return;
-	const int base = g_pClientMdl44ModelInfo->FindBone( GetModel(), "Barnacle.base" );
+	const int base = modelinfo->FindBone( GetModel(), "Barnacle.base" );
 	int tongue[BARNACLE_TONGUE_POINTS+1];
 	if ( base < 0 || base >= count ) return;
 	for ( int i = 0; i <= BARNACLE_TONGUE_POINTS; ++i )
 	{
 		char name[32]; Q_snprintf( name, sizeof(name), "Barnacle.tongue%d", i+1 );
-		tongue[i] = g_pClientMdl44ModelInfo->FindBone( GetModel(), name );
+		tongue[i] = modelinfo->FindBone( GetModel(), name );
 		int parent = -1;
 		if ( tongue[i] < 0 || tongue[i] >= count ||
-			 !g_pClientMdl44ModelInfo->BoneParent( GetModel(), tongue[i], parent ) || parent != -1 ) return;
+			 !modelinfo->BoneParent( GetModel(), tongue[i], parent ) || parent != -1 ) return;
 	}
 	Vector previous, baseWorld, previousRight, forward( 0, 0, 1 );
 	MatrixPosition( bones[base], baseWorld );

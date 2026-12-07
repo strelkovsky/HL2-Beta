@@ -293,7 +293,7 @@ int CBaseAnimating::SelectWeightedSequence ( Activity activity )
 		CUtlVector<Studio44ActivitySequence> overflow;
 		Studio44ActivitySequence *entries = localEntries;
 		const int count = g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, ARRAYSIZE(localEntries) );
-		if ( count < 0 || count > g_pServerMdl44ModelInfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
+		if ( count < 0 || count > modelinfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
 		if ( count > ARRAYSIZE(localEntries) )
 		{
 			overflow.SetCount( count ); entries = overflow.Base();
@@ -336,7 +336,7 @@ int CBaseAnimating::SelectHeaviestSequence ( Activity activity )
 		CUtlVector<Studio44ActivitySequence> overflow;
 		Studio44ActivitySequence *entries = localEntries;
 		const int count = g_pServerMdl44ModelInfo->ActivitySequences( GetModel(), activityName, entries, ARRAYSIZE(localEntries) );
-		if ( count < 0 || count > g_pServerMdl44ModelInfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
+		if ( count < 0 || count > modelinfo->SequenceCount( GetModel() ) ) return ACTIVITY_NOT_AVAILABLE;
 		if ( count > ARRAYSIZE(localEntries) )
 		{
 			overflow.SetCount( count ); entries = overflow.Base();
@@ -360,7 +360,7 @@ int CBaseAnimating::LookupActivity( const char *label )
 	studiohdr_t *legacy;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		const int sequence = g_pServerMdl44ModelInfo->FindActivity( GetModel(), label );
+		const int sequence = modelinfo->FindActivity( GetModel(), label );
 		return sequence >= 0 ? Studio44ServerActivityForName( g_pServerMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
 	}
 	return legacy ? ::LookupActivity( legacy, label ) : ACT_INVALID;
@@ -377,9 +377,9 @@ int CBaseAnimating::LookupSequence( const char *label )
 		const model_t *model = GetModel();
 		if ( model && g_pServerMdl44ModelInfo->HasModel( model ) )
 		{
-			const int nativeSequence = g_pServerMdl44ModelInfo->FindSequence( model, label );
+			const int nativeSequence = modelinfo->FindSequence( model, label );
 			int nativeFlags=0; float nativeDuration=0;
-			if ( g_pServerMdl44ModelInfo->SequenceInfo( model, nativeSequence, nativeFlags, nativeDuration ) )
+			if ( modelinfo->SequenceInfo( model, nativeSequence, nativeFlags, nativeDuration ) )
 				Msg( "MDL 44 server lookup: %s / %s = %d, %.3f s, flags 0x%x\n", g_pServerMdl44ModelInfo->OriginalName( model ), label, nativeSequence, nativeDuration, nativeFlags );
 			else
 				Msg( "MDL 44 server lookup: %s / %s = %d (duration unavailable)\n", g_pServerMdl44ModelInfo->OriginalName( model ), label, nativeSequence );
@@ -389,7 +389,7 @@ int CBaseAnimating::LookupSequence( const char *label )
 	studiohdr_t *legacy;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		const int sequence = g_pServerMdl44ModelInfo->FindSequence( GetModel(), label );
+		const int sequence = modelinfo->FindSequence( GetModel(), label );
 		if ( sequence >= 0 ) return sequence;
 		const int activity = LookupActivity( label );
 		return activity != ACT_INVALID ? SelectWeightedSequence( (Activity)activity ) : ACT_INVALID;
@@ -482,7 +482,7 @@ const char *CBaseAnimating::GetSequenceName( int iSequence )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		const char *name=g_pServerMdl44ModelInfo->SequenceName(GetModel(),iSequence);
+		const char *name=modelinfo->SequenceName(GetModel(),iSequence);
 		return name ? name : "Not Found!";
 	}
 	if( iSequence == -1 )
@@ -590,7 +590,7 @@ bool CBaseAnimating::IsValidSequence( int iSequence )
 {
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
-		return iSequence>=0 && iSequence<g_pServerMdl44ModelInfo->SequenceCount(GetModel());
+		return iSequence>=0 && iSequence<modelinfo->SequenceCount(GetModel());
 	if ( !legacy ) return false;
 	studiohdr_t* pstudiohdr = legacy;
 	if (iSequence < 0 || iSequence >= pstudiohdr->numseq)
@@ -996,7 +996,7 @@ int CBaseAnimating::LookupBone( const char *szName )
 {
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
-		return g_pServerMdl44ModelInfo->FindBone( GetModel(), szName );
+		return modelinfo->FindBone( GetModel(), szName );
 	return legacy ? Studio_BoneIndexByName( legacy, szName ) : -1;
 }
 

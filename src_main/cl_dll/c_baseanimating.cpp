@@ -1133,7 +1133,7 @@ void C_BaseAnimating::MergeStudio44FollowBones( matrix3x4_t *bones, int count, f
         {
             if ( nativeFollow )
             {
-                if ( !g_pClientMdl44ModelInfo->BoneName( followModel, i, followNames[i] ) ) return;
+                if ( !modelinfo->BoneName( followModel, i, followNames[i] ) ) return;
             }
             else followNames[i]=legacyFollow->pBone(i)->pszName();
             if ( !followNames[i] ) return;
@@ -1141,8 +1141,8 @@ void C_BaseAnimating::MergeStudio44FollowBones( matrix3x4_t *bones, int count, f
         for ( int i=0; i<count; ++i )
         {
             const char *name=NULL;
-            if ( !g_pClientMdl44ModelInfo->BoneName( ownerModel, i, name ) || !name ||
-                 !g_pClientMdl44ModelInfo->BoneParent( ownerModel, i, next.parents[i] ) ||
+            if ( !modelinfo->BoneName( ownerModel, i, name ) || !name ||
+                 !modelinfo->BoneParent( ownerModel, i, next.parents[i] ) ||
                  next.parents[i] < -1 || next.parents[i] >= count ) return;
             next.mapping[i]=-1;
             for ( int j=0; j<followCount; ++j )
@@ -1234,13 +1234,13 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 					if ( ready[bone] || simulated[bone] ) break;
 					if ( length>=header.numbones ) return false;
 					chain[length++]=bone;
-					if ( !g_pClientMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return false;
+					if ( !modelinfo->BoneParent( GetModel(), bone, bone ) ) return false;
 				}
 				if ( bone>=0 ) ready[bone]=true;
 				while ( length )
 				{
 					const int current=chain[--length]; int parent=-1;
-					if ( !g_pClientMdl44ModelInfo->BoneParent( GetModel(), current, parent ) ) return false;
+					if ( !modelinfo->BoneParent( GetModel(), current, parent ) ) return false;
 					matrix3x4_t local; QuaternionMatrix( rotations[current], local );
 					MatrixSetColumn( positions[current], 3, local );
 					ConcatTransforms( parent<0 ? parentTransform : m_CachedBones[parent], local, m_CachedBones[current] );
@@ -2711,7 +2711,7 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
     if (!parent) { Warning("studio_follow_bones_test: no live citizen model\n"); return; }
     Studio44::studiohdr_t header;
     const model_t *model=parent->GetModel();
-    const int sequences=g_pClientMdl44ModelInfo->SequenceCount(model);
+    const int sequences=modelinfo->SequenceCount(model);
     if (!modelinfo->GetStudioHeader(model,header) || header.numbones<=0 ||
         header.numbones>MAXSTUDIOBONES || sequences<2)
     { Warning("studio_follow_bones_test: invalid model or sequences\n"); return; }
@@ -2790,11 +2790,11 @@ CON_COMMAND( studio_follow_bones_test, "Test merged bones and attachments on a l
                     for (int i=0;i<weaponHeader.numbones && !partial;++i)
                     {
                         const char *name=NULL,*parentName=NULL; int parentIndex=-1;
-                        if (!g_pClientMdl44ModelInfo->BoneName(weaponModel,i,name) ||
-                            g_pClientMdl44ModelInfo->FindBone(model,name)>=0 ||
-                            !g_pClientMdl44ModelInfo->BoneParent(weaponModel,i,parentIndex) || parentIndex<0 ||
-                            !g_pClientMdl44ModelInfo->BoneName(weaponModel,parentIndex,parentName) ||
-                            g_pClientMdl44ModelInfo->FindBone(model,parentName)<0) continue;
+                        if (!modelinfo->BoneName(weaponModel,i,name) ||
+                            modelinfo->FindBone(model,name)>=0 ||
+                            !modelinfo->BoneParent(weaponModel,i,parentIndex) || parentIndex<0 ||
+                            !modelinfo->BoneName(weaponModel,parentIndex,parentName) ||
+                            modelinfo->FindBone(model,parentName)<0) continue;
                         matrix3x4_t inverse,local,expected;
                         MatrixInvert(oldPose[parentIndex],inverse);
                         ConcatTransforms(inverse,oldPose[i],local);
@@ -3385,7 +3385,7 @@ int C_BaseAnimating::SelectWeightedSequence ( int activity )
 		if ( !activityName ) return ACTIVITY_NOT_AVAILABLE;
 		int selected = ACTIVITY_NOT_AVAILABLE;
 		int total = 0;
-		const int count = g_pClientMdl44ModelInfo->SequenceCount( GetModel() );
+		const int count = modelinfo->SequenceCount( GetModel() );
 		for ( int i = 0; i < count; ++i )
 		{
 			const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), i );
@@ -3495,7 +3495,7 @@ int C_BaseAnimating::LookupSequence( const char *label )
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		if ( !label ) return ACT_INVALID;
-		const int sequence = g_pClientMdl44ModelInfo->FindSequence( GetModel(), label );
+		const int sequence = modelinfo->FindSequence( GetModel(), label );
 		if ( sequence >= 0 ) return sequence;
 		const int activity = LookupActivity( label );
 		return activity != ACT_INVALID ? SelectWeightedSequence( activity ) : ACT_INVALID;
@@ -3541,7 +3541,7 @@ int C_BaseAnimating::LookupActivity( const char *label )
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
 		if ( !label ) return ACT_INVALID;
-		const int sequence = g_pClientMdl44ModelInfo->FindActivity( GetModel(), label );
+		const int sequence = modelinfo->FindActivity( GetModel(), label );
 		return sequence >= 0 ? ClientMdl44ActivityForName( g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), sequence ) ) : ACT_INVALID;
 	}
 	Assert( hdr );
@@ -3562,7 +3562,7 @@ const char *C_BaseAnimating::GetSequenceActivityName( int iSequence )
 	{
 		const char *name = g_pClientMdl44ModelInfo->SequenceActivityName( GetModel(), iSequence );
 		if ( name ) return name;
-		return iSequence >= 0 && iSequence < g_pClientMdl44ModelInfo->SequenceCount( GetModel() ) ? "" : "Not Found!";
+		return iSequence >= 0 && iSequence < modelinfo->SequenceCount( GetModel() ) ? "" : "Not Found!";
 	}
 	if( iSequence == -1 )
 	{
@@ -3611,7 +3611,7 @@ const char *C_BaseAnimating::GetSequenceName( int iSequence )
 	studiohdr_t *hdr;
 	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, hdr ) )
 	{
-		const char *name = g_pClientMdl44ModelInfo->SequenceName( GetModel(), iSequence );
+		const char *name = modelinfo->SequenceName( GetModel(), iSequence );
 		return name ? name : "Not Found!";
 	}
 

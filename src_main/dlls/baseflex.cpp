@@ -273,11 +273,11 @@ static int SceneSequenceIndex( CBaseFlex *actor, const char *name )
 	if ( sv_mdl44_scene_layers.GetBool() &&
 		 ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
-		const int sequence=g_pServerMdl44ModelInfo->FindSequence(model,name);
+		const int sequence=modelinfo->FindSequence(model,name);
 		int flags=0; float duration=0;
 		// Only use sequences representable by the network and supported by the
 		// current single-animation timing implementation.
-		if (sequence<0 || sequence >= (1 << ANIMATION_SEQUENCE_BITS) || !g_pServerMdl44ModelInfo->SequenceInfo(model,sequence,flags,duration) || duration<=0) return -1;
+		if (sequence<0 || sequence >= (1 << ANIMATION_SEQUENCE_BITS) || !modelinfo->SequenceInfo(model,sequence,flags,duration) || duration<=0) return -1;
 		return sequence;
 	}
 	return actor->LookupSequence(name);

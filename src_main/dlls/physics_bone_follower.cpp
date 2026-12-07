@@ -51,7 +51,7 @@ bool CBoneFollowerManager::CreatePhysicsFollower( physfollower_t &follow, const 
 	studiohdr_t *legacy = NULL;
 	const bool native = ResolveStudioModelHeader( model, modelinfo, g_pServerMdl44ModelInfo, legacy );
 	if ( !native && !legacy ) return false;
-	const int boneIndex = native ? g_pServerMdl44ModelInfo->FindBone( model, pBoneName ) :
+	const int boneIndex = native ? modelinfo->FindBone( model, pBoneName ) :
 		Studio_BoneIndexByName( legacy, pBoneName );
 	if ( boneIndex < 0 ) return false;
 
@@ -67,7 +67,7 @@ bool CBoneFollowerManager::CreatePhysicsFollower( physfollower_t &follow, const 
 	if ( !PhysModelParseSolidByIndex( solid, m_hOuter, m_hOuter->GetModelIndex(), physicsBone ) ) return false;
 
 	// The physics solid can belong to a parent of the requested bone.
-	follow.boneIndex = native ? g_pServerMdl44ModelInfo->FindBone( model, solid.name ) :
+	follow.boneIndex = native ? modelinfo->FindBone( model, solid.name ) :
 		Studio_BoneIndexByName( legacy, solid.name );
 	if ( follow.boneIndex < 0 ) follow.boneIndex = boneIndex;
 

@@ -351,13 +351,13 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 				if ( ready[bone] || simulated[bone] ) break;
 				if ( length>=header.numbones ) return;
 				chain[length++]=bone;
-				if ( !g_pServerMdl44ModelInfo->BoneParent( GetModel(), bone, bone ) ) return;
+				if ( !modelinfo->BoneParent( GetModel(), bone, bone ) ) return;
 			}
 			if ( bone>=0 ) ready[bone]=true;
 			while ( length )
 			{
 				const int current=chain[--length]; int parent=-1;
-				if ( !g_pServerMdl44ModelInfo->BoneParent( GetModel(), current, parent ) ) return;
+				if ( !modelinfo->BoneParent( GetModel(), current, parent ) ) return;
 				if ( parent<0 ) MatrixCopy( animated[current], pBoneToWorld[current] );
 				else
 				{
