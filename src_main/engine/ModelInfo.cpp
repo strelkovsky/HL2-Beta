@@ -82,6 +82,7 @@ public:
 	virtual const char *GetModelKeyValueText( const model_t *model );
 	virtual float GetModelRadius( const model_t *model );
 	virtual studiohdr_t *GetStudiomodel( const model_t *mod );
+	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const;
 };
 
 
@@ -329,6 +330,15 @@ studiohdr_t *CModelInfo::GetStudiomodel( const model_t *model )
 
 
 
+bool CModelInfo::GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const
+{
+	StudioModelData data;
+	if ( !modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(model), data ) ) return false;
+	out = *data.header;
+	if ( model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE ) out.flags |= STUDIOHDR_FLAGS_USES_FB_TEXTURE;
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 // implementation of IVModelInfo for server
 //-----------------------------------------------------------------------------
@@ -360,6 +370,7 @@ void CModelInfoServer::GetModelMaterialColorAndLighting( const model_t *model, c
 
 static CModelInfoServer	g_ModelInfoServer;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelInfoServer, IVModelInfo, VMODELINFO_SERVER_INTERFACE_VERSION, g_ModelInfoServer );
+static InterfaceReg s_ModelInfoServerLegacy( __CreateCModelInfoServerIVModelInfo_interface, VMODELINFO_SERVER_LEGACY_VERSION );
 
 // Expose IVModelInfo to the engine
 IVModelInfo *modelinfo = &g_ModelInfoServer;
@@ -480,6 +491,7 @@ void CModelInfoClient::GetModelMaterialColorAndLighting( const model_t *model, c
 
 static CModelInfoClient	g_ModelInfoClient;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelInfoClient, IVModelInfo, VMODELINFO_CLIENT_INTERFACE_VERSION, g_ModelInfoClient );
+static InterfaceReg s_ModelInfoClientLegacy( __CreateCModelInfoClientIVModelInfo_interface, VMODELINFO_CLIENT_LEGACY_VERSION );
 
 // Expose IVModelInfo to the engine
 IVModelInfo *modelinfoclient = &g_ModelInfoClient;

@@ -25,6 +25,7 @@ class QAngle;
 class CGameTrace;
 typedef CGameTrace trace_t;
 struct studiohdr_t;
+namespace Studio44 { struct studiohdr_t; }
 
 
 //-----------------------------------------------------------------------------
@@ -32,8 +33,10 @@ struct studiohdr_t;
 //-----------------------------------------------------------------------------
 
 // change this when the new version is incompatable with the old
-#define VMODELINFO_CLIENT_INTERFACE_VERSION	"VModelInfoClient001"
-#define VMODELINFO_SERVER_INTERFACE_VERSION	"VModelInfoServer001"
+#define VMODELINFO_CLIENT_INTERFACE_VERSION	"VModelInfoClient002"
+#define VMODELINFO_CLIENT_LEGACY_VERSION	"VModelInfoClient001"
+#define VMODELINFO_SERVER_INTERFACE_VERSION	"VModelInfoServer002"
+#define VMODELINFO_SERVER_LEGACY_VERSION	"VModelInfoServer001"
 
 class IVModelInfo
 {
@@ -72,6 +75,8 @@ public:
 
 	virtual int						GetModelContents( int modelIndex ) const = 0;
 	virtual studiohdr_t				*GetStudiomodel( const model_t *mod ) = 0;
+	// Copies the native model header; relative offsets do not refer to this copy.
+	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const = 0;
 };
 
 #endif // IVMODELINFO_H

@@ -117,11 +117,7 @@ public:
     { StudioModelData data; return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data); }
     virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
     {
-        StudioModelData data;
-        if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return false;
-        out=*data.header;
-        if(model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE) out.flags|=STUDIOHDR_FLAGS_USES_FB_TEXTURE;
-        return true;
+        return modelinfo && modelinfo->GetStudioHeader(model,out);
     }
     virtual const char *OriginalName(const model_t *model) const
     { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->originalName.c_str() : NULL; }
@@ -2049,6 +2045,29 @@ CON_COMMAND( mdl44_pose_benchmark, "Benchmark cached model pose evaluation with 
     r_mdl44_autoplay.SetValue(old); modelloader->DetachStudioMetadata(&identity);
     if (ok) Msg("mdl44_pose_benchmark: %s %u autoplay, changing pose off %.3f/on %.3f ms, repeated off %.3f/on %.3f ms (%d runs)\n",name,count,timings[0],timings[1],timings[2],timings[3],runs);
     else Warning("mdl44_pose_benchmark: %s could not evaluate pose\n",name);
+}
+
+CON_COMMAND( studio_header_interface_test, "Check studio header queries and interface compatibility." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_header_interface_test models/path/model.mdl\n"); return; }
+    const model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    Studio44::studiohdr_t shared={},compat={},unchanged={}; unchanged.checksum=0x1234;
+    const bool header=model && modelinfo->GetStudioHeader(model,shared) &&
+        s_Mdl44ModelInfo.GetStudioHeader(model,compat) &&
+        shared.checksum==compat.checksum && shared.flags==compat.flags && shared.numbones==compat.numbones;
+    const bool invalid=!modelinfo->GetStudioHeader(NULL,unchanged) && unchanged.checksum==0x1234;
+    const bool server=CreateInterface(VMODELINFO_SERVER_INTERFACE_VERSION,NULL)==modelinfo &&
+        CreateInterface(VMODELINFO_SERVER_LEGACY_VERSION,NULL)==modelinfo;
+#ifndef SWDS
+    Studio44::studiohdr_t clientHeader={};
+    const bool client=CreateInterface(VMODELINFO_CLIENT_INTERFACE_VERSION,NULL)==modelinfoclient &&
+        CreateInterface(VMODELINFO_CLIENT_LEGACY_VERSION,NULL)==modelinfoclient &&
+        model && modelinfoclient->GetStudioHeader(model,clientHeader) && clientHeader.checksum==shared.checksum;
+#else
+    const bool client=true;
+#endif
+    if (header && invalid && server && client) Msg("studio_header_interface_test: %s OK (client, server, legacy, invalid)\n",Cmd_Argv(1));
+    else Warning("studio_header_interface_test: %s failed (header=%d invalid=%d server=%d client=%d)\n",Cmd_Argv(1),header,invalid,server,client);
 }
 
 CON_COMMAND( studio_framebuffer_material_test, "Check framebuffer use in a studio model's resolved materials." )
