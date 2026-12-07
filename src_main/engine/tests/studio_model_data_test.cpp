@@ -23,6 +23,7 @@ int main()
     std::shared_ptr<StudioModelBuffer> original = MakeModel(17);
     std::weak_ptr<StudioModelBuffer> originalLifetime = original;
     StudioModelData view(original);
+    assert(view.Buffer() == original);
     StudioModelData copy = view;
     StudioModelData moved = std::move(view);
     assert(view.header && view.header->checksum == 17);
@@ -45,4 +46,5 @@ int main()
     std::shared_ptr<StudioModelBuffer> uninitialized(new StudioModelBuffer);
     StudioModelData invalid(uninitialized);
     assert(!invalid.header && !invalid.bytes && invalid.length == 0);
+    assert(!invalid.Buffer() && !empty.Buffer());
 }

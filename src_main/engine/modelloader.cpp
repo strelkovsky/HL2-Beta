@@ -3672,13 +3672,10 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
     const model_t *model, bool staticOnly )
 {
     if (!model) return std::shared_ptr<const Mdl44::StudioModel>();
-    std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(model);
-    if (!source && model)
-    {
-        StudioModelData data;
-        if (GetOrLoadStudioModelData(const_cast<model_t *>(model),data))
-            source=modelloader->StudioMetadata().GetBuffer(model);
-    }
+    StudioModelData data(modelloader->StudioMetadata().GetBuffer(model));
+    if (!data.header && !GetOrLoadStudioModelData(const_cast<model_t *>(model),data))
+        return std::shared_ptr<const Mdl44::StudioModel>();
+    const std::shared_ptr<const StudioModelBuffer> source=data.Buffer();
     if (source)
     {
         const Studio44::studiohdr_t *header=source->Header();
