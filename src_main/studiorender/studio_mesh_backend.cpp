@@ -12,6 +12,7 @@
 #include "studio_mesh_pass.h"
 #include "studio_material_pass.h"
 #include "studio_mesh_model_load.h"
+#include "studio_geometry_data_source.h"
 #include "studio_mesh_lod.h"
 #include "studio_mesh_lod_choice.h"
 #include "istudiorender.h"
@@ -385,6 +386,11 @@ public:
             if (!StudioMeshModelLoad::LoadGeometry<StudioMeshCollection,IMaterial>(source,target,allowSoftware,count)) return false;
             target.m_lodSwitches.swap(switches); return true;
         });
+    }
+    virtual bool LoadStudioGeometryData( const StudioGeometryDataView &data, bool allowSoftware, unsigned int &skipped )
+    {
+        StudioGeometryDataSource source(data);
+        return LoadStudioGeometry(source,allowSoftware,skipped);
     }
     virtual unsigned int LodCount() const { return static_cast<unsigned int>(m_lodSwitches.size()); }
     virtual bool LodSwitchPoint( unsigned int lod, float &out ) const

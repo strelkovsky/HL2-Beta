@@ -31,7 +31,6 @@
 #include "l_studio.h"
 #include "interface.h"
 #include "mdl44_model.h"
-#include "studio_model_mesh_source.h"
 #include "studio.h"
 #include "mdl44_mapcache.h"
 #include "mdl44_skeleton.h"
@@ -678,8 +677,8 @@ public:
     explicit StudioModelGpuData( IStudioRender *renderer ) : m_renderer( renderer ), m_handles( renderer->CreateModelMeshCollection() ) {}
     ~StudioModelGpuData() { m_renderer->DestroyModelMeshCollection( m_handles ); }
     void Clear() { if ( m_handles ) m_handles->Clear(); }
-    bool Load(IStudioGeometrySource &source, bool allowSoftware, unsigned int &skipped)
-    { return m_handles && m_handles->LoadStudioGeometry(source,allowSoftware,skipped); }
+    bool Load(const StudioGeometryDataView &data, bool allowSoftware, unsigned int &skipped)
+    { return m_handles && m_handles->LoadStudioGeometryData(data,allowSoftware,skipped); }
     size_t Count() const { return m_handles ? m_handles->Count() : 0; }
     bool LodForPixelWidth(float pixels, unsigned int &lod, float &metric) const
     { return m_handles && m_handles->LodForPixelWidth(pixels,lod,metric); }
@@ -759,8 +758,10 @@ private:
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpuData &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     if (skipped>UINT_MAX) return false;
-    StudioModelMeshSource source(model,flexData!=NULL); unsigned int count=static_cast<unsigned int>(skipped);
-    const bool loaded=handles.Load(source,allowSoftware,count); skipped=count; return loaded;
+    StudioGeometryDataView data;
+    if (!model.GeometryData(flexData!=NULL,data)) return false;
+    unsigned int count=static_cast<unsigned int>(skipped);
+    const bool loaded=handles.Load(data,allowSoftware,count); skipped=count; return loaded;
 }
 
 static Mdl44GroupSource *Mdl44GetGroupSource(Mdl44CachedModel *cached, size_t index)
@@ -2576,65 +2577,53 @@ CON_COMMAND( mdl44_upload, "Test creation and release of static MDL 44 GPU meshe
         Warning( "mdl44_upload: could not upload all meshes for %s (created %u, skipped %u)\n", name.c_str(), static_cast<unsigned>( uploaded ), static_cast<unsigned>( skipped ) );
 }
 
-// Simulate failure after a first LOD has already been uploaded.
-class StudioFailingLodSource : public StudioModelMeshSource
-{
-public:
-    explicit StudioFailingLodSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
-    virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
-    { return lod==1 ? false : StudioModelMeshSource::ReplacementCount(lod,count); }
-};
-
-class StudioFailingGroupSource : public StudioModelMeshSource
-{
-public:
-    explicit StudioFailingGroupSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
-    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
-    { return lod==1 && group==0 ? false : StudioModelMeshSource::NativeGroup(lod,group,out,hardware,flex); }
-};
-
-class StudioInvalidGroupViewSource : public StudioModelMeshSource
-{
-public:
-    explicit StudioInvalidGroupViewSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
-    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
-    {
-        if (!StudioModelMeshSource::NativeGroup(lod,group,out,hardware,flex)) return false;
-        if (lod==1 && group==0) { out.vertexStart=out.vtxSize; out.vertexCount=1; }
-        return true;
-    }
-};
-
-CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement after an LOD failure." )
+// Exercise the actual cached-buffer upload path, including a failure after
+// an earlier LOD has already allocated GPU meshes.
+CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement after corrupt model data." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_gpu_reload_test models/path/model.mdl\n"); return; }
     const char *name=Cmd_Argv(1);
     const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,false);
-    if (!model || model->LodCount()<2 || !g_pStudioRender)
+    StudioGeometryDataView data;
+    if (!model || model->LodCount()<2 || !g_pStudioRender || !model->GeometryData(false,data))
     { Warning("mdl44_gpu_reload_test: model needs at least two LODs: %s\n",name); return; }
     StudioModelGpuData gpu(g_pStudioRender); unsigned int skipped=0;
-    StudioModelMeshSource source(*model,false);
-    if (!gpu.Load(source,true,skipped) || skipped || !gpu.Count())
+    if (!gpu.Load(data,true,skipped) || skipped || !gpu.Count())
     { Warning("mdl44_gpu_reload_test: initial upload failed: %s\n",name); return; }
     const size_t count=gpu.Count(); unsigned int lodBefore=0, lodAfter=0; float metricBefore=0, metricAfter=0;
     const bool lod=gpu.LodForPixelWidth(100.0f,lodBefore,metricBefore);
-    StudioFailingLodSource broken(*model);
-    const bool rejected=!gpu.Load(broken,true,skipped);
-    const bool preserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0 &&
+    std::vector<unsigned char> corrupt(data.vtx,data.vtx+data.vtxSize);
+    StudioGeometryDataView bad=data; bad.vtx=corrupt.data();
+    const size_t replacementStart=Vtx7Converter::Read32(bad.vtx,offsetof(Vtx7::FileHeader,materialReplacementListOffset));
+    const bool replacementRange=Vtx7Converter::Span(replacementStart,2,8,bad.vtxSize);
+    if (replacementRange)
+    {
+        Vtx7Converter::Write32(corrupt.data(),replacementStart+8,1);
+        Vtx7Converter::Write32(corrupt.data(),replacementStart+12,0x7fffffffu);
+    }
+    const bool replacementRejected=replacementRange && !gpu.Load(bad,true,skipped);
+    const bool replacementPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0 &&
         gpu.LodForPixelWidth(100.0f,lodAfter,metricAfter)==lod &&
         (!lod || (lodBefore==lodAfter && metricBefore==metricAfter));
-    StudioFailingGroupSource brokenGroup(*model);
-    const bool groupRejected=!gpu.Load(brokenGroup,true,skipped);
+    std::memcpy(corrupt.data(),data.vtx,data.vtxSize);
+    size_t bodies,models,lods,meshes,groups; uint32_t nb,nm,nl,nmesh,ngroup;
+    const bool groupRange=Vtx7Converter::Child(bad.vtx,bad.vtxSize,0,offsetof(Vtx7::FileHeader,numBodyParts),offsetof(Vtx7::FileHeader,bodyPartOffset),sizeof(Vtx7::BodyPart),bodies,nb) && nb &&
+        Vtx7Converter::Child(bad.vtx,bad.vtxSize,bodies,offsetof(Vtx7::BodyPart,numModels),offsetof(Vtx7::BodyPart,modelOffset),sizeof(Vtx7::Model),models,nm) && nm &&
+        Vtx7Converter::Child(bad.vtx,bad.vtxSize,models,offsetof(Vtx7::Model,numLODs),offsetof(Vtx7::Model,lodOffset),sizeof(Vtx7::ModelLod),lods,nl) && nl>1 &&
+        Vtx7Converter::Child(bad.vtx,bad.vtxSize,lods+sizeof(Vtx7::ModelLod),offsetof(Vtx7::ModelLod,numMeshes),offsetof(Vtx7::ModelLod,meshOffset),sizeof(Vtx7::Mesh),meshes,nmesh) && nmesh &&
+        Vtx7Converter::Child(bad.vtx,bad.vtxSize,meshes,offsetof(Vtx7::Mesh,numStripGroups),offsetof(Vtx7::Mesh,stripGroupOffset),sizeof(Vtx7::StripGroup),groups,ngroup) && ngroup;
+    if (groupRange) Vtx7Converter::Write32(corrupt.data(),groups+offsetof(Vtx7::StripGroup,vertOffset),0x7fffffffu);
+    const bool groupRejected=groupRange && !gpu.Load(bad,true,skipped);
     const bool groupPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
-    StudioInvalidGroupViewSource invalidView(*model);
-    const bool viewRejected=!gpu.Load(invalidView,true,skipped);
-    const bool viewPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
-    StudioModelMeshSource retry(*model,false);
-    const bool reloaded=gpu.Load(retry,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
-    if (rejected && preserved && groupRejected && groupPreserved && viewRejected && viewPreserved && reloaded)
-        Msg("mdl44_gpu_reload_test: %s OK (%u groups; LOD, missing group and invalid view preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
-    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, group %d, group preserved %d, view %d, view preserved %d, retry %d)\n",
-        name,rejected,preserved,groupRejected,groupPreserved,viewRejected,viewPreserved,reloaded);
+    std::memcpy(corrupt.data(),data.vtx,data.vtxSize);
+    Vtx7Converter::Write32(corrupt.data(),offsetof(Vtx7::FileHeader,checksum),0);
+    const bool checksumRejected=!gpu.Load(bad,true,skipped);
+    const bool checksumPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
+    const bool reloaded=gpu.Load(data,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
+    if (replacementRejected && replacementPreserved && groupRejected && groupPreserved && checksumRejected && checksumPreserved && reloaded)
+        Msg("mdl44_gpu_reload_test: %s OK (%u groups; bad LOD, group and checksum preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
+    else Warning("mdl44_gpu_reload_test: %s failed (LOD %d/%d, group %d/%d, checksum %d/%d, retry %d)\n",
+        name,replacementRejected,replacementPreserved,groupRejected,groupPreserved,checksumRejected,checksumPreserved,reloaded);
 }
 
 CON_COMMAND( mdl44_cache_test, "Test releasing and recreating a static MDL 44 GPU cache." )

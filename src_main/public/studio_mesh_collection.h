@@ -7,6 +7,7 @@
 #include "studio_material_view.h"
 #include "studio_mesh_model_source.h"
 class IMaterial;
+struct StudioGeometryDataView;
 
 struct StudioMeshGroupInfo
 {
@@ -121,5 +122,6 @@ public:
     virtual bool LoadModelWithGroupCounts( IStudioMeshModelSource4 &source, bool allowSoftware, unsigned int &skipped ) = 0;
     virtual bool LoadModelWithNativeGroups( IStudioMeshModelSource5 &source, bool allowSoftware, unsigned int &skipped ) = 0;
     virtual bool LoadStudioGeometry( IStudioGeometrySource &source, bool allowSoftware, unsigned int &skipped ) = 0;
+    virtual bool LoadStudioGeometryData( const StudioGeometryDataView &data, bool allowSoftware, unsigned int &skipped ) = 0;
 };
 #endif
