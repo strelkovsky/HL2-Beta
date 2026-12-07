@@ -7,19 +7,22 @@
 namespace Mdl44Blend
 {
     inline bool MixPoses(const std::vector<Mdl44Animation::LocalPose> &a,
-                         const std::vector<Mdl44Animation::LocalPose> &b, float t,
+                         const std::vector<Mdl44Animation::LocalPose> &b, float t, const Mdl44Pose::Source &source,
                          std::vector<Mdl44Animation::LocalPose> &out)
     {
         if (a.size()!=b.size() || !std::isfinite(t) || t<0 || t>1) return false;
         std::vector<Mdl44Animation::LocalPose> mixed=a;
         for (size_t i=0;i<a.size();++i)
         {
-            for (int k=0;k<3;++k)
+            if (!source.skeleton || i>=source.skeleton->bones.size()) return false;
+            int flags=source.skeleton->bones[i].flags;
+            if (source.masterSkeleton && source.masterBone && i<source.masterBone->size())
             {
-                mixed[i].position[k]=a[i].position[k]*(1-t)+b[i].position[k]*t;
-                if (!std::isfinite(mixed[i].position[k])) return false;
+                const int bone=(*source.masterBone)[i];
+                if (bone>=0 && static_cast<size_t>(bone)<source.masterSkeleton->bones.size())
+                    flags=source.masterSkeleton->bones[bone].flags;
             }
-            if (!Mdl44Pose::SlerpQuaternion(a[i].rotation,b[i].rotation,t,mixed[i].rotation)) return false;
+            if (!StudioBoneBlend::BlendBone(mixed[i],b[i],t,(flags & 0x00100000)!=0)) return false;
         }
         out.swap(mixed); return true;
     }
@@ -63,17 +66,17 @@ namespace Mdl44Blend
         {
             if (x<=0) { if(!have[0]) return false; row0=samples[0]; }
             else if (x>=1) { if(!have[1]) return false; row0=samples[1]; }
-            else if (!have[0] || !have[1] || !MixPoses(samples[0],samples[1],x,row0)) return false;
+            else if (!have[0] || !have[1] || !MixPoses(samples[0],samples[1],x,source,row0)) return false;
         }
         if (y>0)
         {
             if (x<=0) { if(!have[2]) return false; row1=samples[2]; }
             else if (x>=1) { if(!have[3]) return false; row1=samples[3]; }
-            else if (!have[2] || !have[3] || !MixPoses(samples[2],samples[3],x,row1)) return false;
+            else if (!have[2] || !have[3] || !MixPoses(samples[2],samples[3],x,source,row1)) return false;
         }
         if (y<=0) result.swap(row0);
         else if (y>=1) result.swap(row1);
-        else if (!MixPoses(row0,row1,y,result)) return false;
+        else if (!MixPoses(row0,row1,y,source,result)) return false;
         out.swap(result); return true;
     }
 }

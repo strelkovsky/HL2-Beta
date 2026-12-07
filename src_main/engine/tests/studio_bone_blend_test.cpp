@@ -1,4 +1,4 @@
-#include "../mdl44_pose.h"
+#include "../mdl44_blend_pose.h"
 #include <cassert>
 #include <cmath>
 
@@ -43,4 +43,19 @@ int main()
     const float p[4]={0,0,0,1}, q[4]={0,0,0,-1};
     assert(StudioBoneBlend::SlerpNoAlign(p,q,0.5f,result));
     for (int i=0;i<4;++i) assert(std::isfinite(result[i]));
+
+    // Clip blends use normalized linear interpolation, not sequence slerp.
+    mapping[0]=1; root.bones[1].flags=0;
+    std::vector<Mdl44Animation::LocalPose> a(1,initial), b(1), mixed;
+    b[0].rotation[2]=0.8660254038f; b[0].rotation[3]=-0.5f;
+    assert(Mdl44Blend::MixPoses(a,b,0.25f,source,mixed));
+    const float alignedZ=-0.2165063509f, alignedW=0.875f;
+    const float alignedNorm=std::sqrt(alignedZ*alignedZ+alignedW*alignedW);
+    assert(std::fabs(std::fabs(mixed[0].rotation[2])-std::fabs(alignedZ/alignedNorm))<0.00001f);
+    root.bones[1].flags=0x00100000;
+    assert(Mdl44Blend::MixPoses(a,b,0.25f,source,mixed));
+    const float fixedZ=0.2165063509f, fixedW=0.625f;
+    const float fixedNorm=std::sqrt(fixedZ*fixedZ+fixedW*fixedW);
+    assert(std::fabs(mixed[0].rotation[2]-fixedZ/fixedNorm)<0.00001f);
+    assert(std::fabs(mixed[0].rotation[3]-fixedW/fixedNorm)<0.00001f);
 }
