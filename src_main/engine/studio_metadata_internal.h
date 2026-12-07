@@ -5,6 +5,7 @@
 #include "mdl44_virtual.h"
 #include "mdl44_group_source.h"
 #include "mdl44_flex.h"
+#include "studio_header.h"
 #include <string>
 #include <vector>
 
@@ -44,8 +45,9 @@ struct Mdl44CachedModel
     std::vector<Mdl44IK::Chain> ikChains;
     bool ikValid;
     std::vector<Mdl44GroupSource> sources;
+    // The returned view borrows the virtual model and expires with this cache entry.
+    CStudioHdr StudioHeader() const { return CStudioHdr(StudioModelData(nativeModel),virtualModel,sources); }
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
-    const char *SequenceString(int sequence, bool activity) const;
     bool AttachmentLocalTransform(int attachment, float *matrix) const;
 };
 

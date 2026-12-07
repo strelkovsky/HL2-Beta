@@ -202,22 +202,6 @@ namespace Mdl44Virtual
             if (!item.valid || item.bone<0 || static_cast<size_t>(item.bone)>=group.masterBone.size() || group.masterBone[item.bone]<0) return false;
             attachment=&item; masterBone=group.masterBone[item.bone]; return true;
         }
-        // A sole one-frame clip is static even when it comes from an included group.
-        bool AnimationSummary(int &count, bool &singleFrame) const
-        {
-            if (m_groups.empty() || m_animations.size()>static_cast<size_t>(INT32_MAX)) return false;
-            const int result=static_cast<int>(m_animations.size());
-            bool oneFrame=false;
-            if (result==1)
-            {
-                const Entry &where=m_animations[0];
-                if (where.group>=m_groups.size() || where.index>=m_groups[where.group].animations.clips.size()) return false;
-                const int frames=m_groups[where.group].animations.clips[where.index].frames;
-                if (frames<=0) return false;
-                oneFrame=frames==1;
-            }
-            count=result; singleFrame=oneFrame; return true;
-        }
         const Mdl44Sequence::Sequence *GetSequence(size_t index) const
         {
             if(index>=m_sequences.size()) return NULL;

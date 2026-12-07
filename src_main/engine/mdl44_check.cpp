@@ -122,26 +122,16 @@ public:
     virtual const char *OriginalName(const model_t *model) const
     { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->originalName.c_str() : NULL; }
     virtual int SequenceCount(const model_t *model) const
-    { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? static_cast<int>(c->virtualModel.Sequences().size()) : 0; }
+    { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->StudioHeader().GetNumSeq() : 0; }
     virtual int FindSequence(const model_t *model, const char *name) const
     {
         Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || !name) return -1;
-        const Mdl44Virtual::Entry *found=c->virtualModel.FindSequence(name);
-        return found ? static_cast<int>(found-&c->virtualModel.Sequences()[0]) : -1;
+        return c->StudioHeader().FindSequence(name);
     }
     virtual int FindActivity(const model_t *model, const char *activity) const
     {
         Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || !activity) return -1;
-        int best=-1, bestWeight=-1;
-        for(size_t i=0;i<c->virtualModel.Sequences().size();++i)
-        {
-            const Mdl44Virtual::Entry &entry=c->virtualModel.Sequences()[i];
-            const Mdl44Sequence::Sequence &seq=c->virtualModel.Groups()[entry.group].sequences.sequences[entry.index];
-            if(seq.activity.empty() || !Mdl44Sequence::EqualName(seq.activity,activity)) continue;
-            const int weight=seq.activityWeight>0 ? seq.activityWeight : 1;
-            if(weight>bestWeight) { best=static_cast<int>(i);bestWeight=weight; }
-        }
-        return best;
+        return c->StudioHeader().FindActivity(activity);
     }
     virtual int ActivitySequences(const model_t *model, const char *activity, Studio44ActivitySequence *out, unsigned int capacity) const
     {
@@ -160,12 +150,12 @@ public:
     virtual const char *SequenceName(const model_t *model, int sequence) const
     {
         Mdl44CachedModel *cached=FindOrLoadCached44(model);
-        return cached ? cached->SequenceString(sequence,false) : NULL;
+        return cached ? cached->StudioHeader().SequenceString(sequence,false) : NULL;
     }
     virtual const char *SequenceActivityName(const model_t *model, int sequence) const
     {
         Mdl44CachedModel *cached=FindOrLoadCached44(model);
-        return cached ? cached->SequenceString(sequence,true) : NULL;
+        return cached ? cached->StudioHeader().SequenceString(sequence,true) : NULL;
     }
     virtual bool SequenceActivityWeight(const model_t *model, int sequence, int &weight) const
     {
@@ -222,7 +212,7 @@ public:
     virtual bool SequenceDistanceCycle(const model_t *model,int sequence,const float *pose,unsigned int count,float distance,float &cycle) const { return Mdl44SequenceDistanceCycle(FindOrLoadCached44(model),sequence,pose,count,distance,cycle); }
     const Mdl44Sequence::Sequence *GetSequence(const model_t *model,int sequence) const {
         Mdl44CachedModel *c=FindOrLoadCached44(model);
-        return c && sequence>=0 ? c->virtualModel.GetSequence(static_cast<size_t>(sequence)) : NULL;
+        return c ? c->StudioHeader().pSeqdesc(sequence) : NULL;
     }
     virtual int SequenceEventCount(const model_t *model,int sequence) const {
         const Mdl44Sequence::Sequence *s=GetSequence(model,sequence); return s ? static_cast<int>(s->events.size()) : 0;
@@ -277,28 +267,19 @@ public:
     }
     virtual int FindBone(const model_t *model, const char *name) const
     {
-        StudioModelData data;
-        if (!name || !modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return -1;
-        for (int i=0;i<data.header->numbones;++i)
-        {
-            Studio44::bone_t bone; const char *boneName, *surface;
-            if (!Studio44::Bone(data.bytes,data.length,*data.header,i,bone,boneName,surface)) return -1;
-            if (!Q_stricmp(boneName,name)) return i;
-        }
-        return -1;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached ? cached->StudioHeader().FindBone(name) : -1;
     }
     virtual bool PhysicsBone(const model_t *model, int index, int &physicsBone) const
     {
-        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
-        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
-            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
+        if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
         physicsBone=bone.physicsBone; return true;
     }
     virtual bool BoneCollisionInfo(const model_t *model, int index, int &contents, const char *&surfaceProperty) const
     {
-        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
-        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
-            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
+        if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
         contents=bone.contents; surfaceProperty=surface; return true;
     }
     virtual bool BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const;
@@ -322,7 +303,7 @@ public:
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const
     {
         Mdl44CachedModel *cached=FindOrLoadCached44(model);
-        return cached && cached->virtualModel.AnimationSummary(count,singleFrame);
+        return cached && cached->StudioHeader().AnimationSummary(count,singleFrame);
     }
     virtual bool LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *pose, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const;
     virtual int FindMatchingAttachments(const model_t *model, const char *substring, int *out, unsigned int capacity) const;
@@ -331,16 +312,14 @@ public:
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
     virtual bool BoneName(const model_t *model, int index, const char *&name) const
     {
-        StudioModelData data; Studio44::bone_t bone; const char *boneName, *surface;
-        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
-            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,boneName,surface)) return false;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *boneName, *surface;
+        if (!cached || !cached->StudioHeader().pBone(index,bone,boneName,surface)) return false;
         name=boneName; return true;
     }
     virtual bool BoneParent(const model_t *model, int index, int &parent) const
     {
-        StudioModelData data; Studio44::bone_t bone; const char *name, *surface;
-        if (!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) ||
-            !Studio44::Bone(data.bytes,data.length,*data.header,index,bone,name,surface)) return false;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
+        if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
         parent=bone.parent; return true;
     }
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
@@ -848,9 +827,9 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
             const Mdl44Sequence::Layer &layer=seq.layers[i];
             const bool local=(layer.flags & 0x1000)!=0;
             if (!layer.validTiming || local!=(pass==0) || (local && !(seq.flags & 0x0200))) continue;
-            if (layer.sequence<0 || static_cast<size_t>(layer.sequence)>=group.masterSequence.size()) return false;
-            const size_t child=group.masterSequence[layer.sequence];
-            if (child>=cached->virtualModel.Sequences().size()) return false;
+            const int childIndex=cached->StudioHeader().iRelativeSeq(sequence,layer.sequence);
+            if (childIndex<0) return false;
+            const size_t child=static_cast<size_t>(childIndex);
             float value=0;
             if (!local && (layer.flags & 0x4000))
             {
@@ -1848,12 +1827,24 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     else
     {
         const Mdl44Virtual::Model &vm=cached->virtualModel;
+        const CStudioHdr studio=cached->StudioHeader();
+        if (studio.GetRenderHdr()!=cached->nativeModel->Header() || studio.GetNumSeq()!=static_cast<int>(vm.Sequences().size()) ||
+            studio.pSeqdesc(-1) || studio.pSeqdesc(studio.GetNumSeq()) || studio.FindSequence(NULL)!=-1 || studio.FindBone(NULL)!=-1 ||
+            studio.iRelativeSeq(-1,0)!=-1 || studio.iRelativeAnim(studio.GetNumSeq(),0)!=-1) ++errors;
         for (size_t i=0;i<vm.Sequences().size();++i)
         {
             const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
             const char *label=s_Mdl44ModelInfo.SequenceName(&identity,static_cast<int>(i));
             const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
-            if (!seq || !label || seq->label!=label || (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
+            if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
+                (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
+            const Mdl44Virtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
+            for (size_t j=0;j<group.masterSequence.size();++j)
+                if (studio.iRelativeSeq(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterSequence[j])) ++errors;
+            for (size_t j=0;j<group.masterAnimation.size();++j)
+                if (studio.iRelativeAnim(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterAnimation[j])) ++errors;
+            if (studio.iRelativeSeq(static_cast<int>(i),-1)!=-1 ||
+                studio.iRelativeAnim(static_cast<int>(i),static_cast<int>(group.masterAnimation.size()))!=-1) ++errors;
             if (vm.Sequences()[i].group) ++included;
             ++sequences;
         }
