@@ -778,17 +778,16 @@ CON_COMMAND( mdl44_included_ani_test, "Verify shared ANI data for two loaded mod
 
 static bool Mdl44GridForSequence(Mdl44CachedModel *cached,int sequence,Mdl44Blend::Grid &grid,const Mdl44Virtual::Group *&group,const Mdl44Sequence::Sequence *&seq)
 {
-    if(!cached || sequence<0 || static_cast<size_t>(sequence)>=cached->virtualModel.Sequences().size()) return false;
-    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
-    group=&cached->virtualModel.Groups()[entry.group]; seq=&group->sequences.sequences[entry.index];
-    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group);
+    size_t groupIndex,localSequence;
+    if(!cached || !cached->StudioHeader().SequenceGroup(sequence,groupIndex,localSequence,group,seq)) return false;
+    Mdl44GroupSource *source=Mdl44GetGroupSource(cached,groupIndex);
     if (!source) return false;
-    auto found=source->blendGridCache.find(entry.index);
+    auto found=source->blendGridCache.find(localSequence);
     if (found==source->blendGridCache.end())
     {
         Mdl44Blend::Grid parsed;
-        if (!Mdl44Blend::ParseGrid(source->Data(),source->Size(),entry.index,parsed)) return false;
-        found=source->blendGridCache.emplace(entry.index,std::move(parsed)).first;
+        if (!Mdl44Blend::ParseGrid(source->Data(),source->Size(),localSequence,parsed)) return false;
+        found=source->blendGridCache.emplace(localSequence,std::move(parsed)).first;
     }
     grid=found->second; return true;
 }
@@ -798,9 +797,8 @@ static bool Mdl44CollectSequenceIKTargets(Mdl44CachedModel *cached,int sequence,
     if (!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
     const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
     Mdl44GroupSource *source=Mdl44GetGroupSource(cached,entry.group); if (!source) return false;
-    std::vector<float> local(group->masterPose.size(),0.0f);
-    for (size_t i=0;i<local.size();++i)
-        if (pose && group->masterPose[i]>=0 && static_cast<unsigned int>(group->masterPose[i])<poseCount) local[i]=pose[group->masterPose[i]];
+    std::vector<float> local;
+    if (!cached->StudioHeader().LocalPoseParameters(sequence,pose,poseCount,local)) return false;
     Mdl44Blend::Weights weights;
     return Mdl44Blend::Calculate(grid,local.empty()?NULL:local.data(),local.size(),weights) &&
         Mdl44IK::CollectSequenceTargets(source->Data(),source->Size(),source->AnimationData(),
@@ -833,13 +831,11 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
             float value=0;
             if (!local && (layer.flags & 0x4000))
             {
-                const Mdl44Virtual::Entry &childEntry=cached->virtualModel.Sequences()[child];
-                const Mdl44Virtual::Group &childGroup=cached->virtualModel.Groups()[childEntry.group];
-                if (layer.pose>=0 && static_cast<size_t>(layer.pose)<childGroup.masterPose.size())
+                const int master=cached->StudioHeader().GetSharedPoseParameter(childIndex,layer.pose);
+                if (master>=0)
                 {
-                    const int master=childGroup.masterPose[layer.pose];
                     const std::vector<Mdl44Blend::PoseParameter> &desc=cached->virtualModel.PoseParameters();
-                    if (master>=0 && static_cast<size_t>(master)<desc.size())
+                    if (static_cast<size_t>(master)<desc.size())
                     {
                         const float normalized=pose && static_cast<unsigned int>(master)<poseCount ? pose[master] : 0;
                         value=desc[master].start+normalized*(desc[master].end-desc[master].start);
@@ -910,23 +906,14 @@ static bool Mdl44SequenceUsesPose(Mdl44CachedModel *cached,int sequence,int para
 {
     if(parameter<0) return false; Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
     if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
-    for(int axis=0;axis<2;++axis) { int local=grid.axis[axis].parameter; if(local>=0 && static_cast<size_t>(local)<group->masterPose.size() && group->masterPose[local]==parameter) return true; }
+    for(int axis=0;axis<2;++axis) if(cached->StudioHeader().GetSharedPoseParameter(sequence,grid.axis[axis].parameter)==parameter) return true;
     return false;
 }
 static bool Mdl44SequenceInfoForPose(Mdl44CachedModel *cached,int sequence,const float *pose,unsigned int count,int &flags,float &duration)
 {
     Mdl44Blend::Grid grid; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *seq;
     if(!Mdl44GridForSequence(cached,sequence,grid,group,seq)) return false;
-    flags=seq->flags; std::vector<float> local(group->masterPose.size(),0.0f);
-    for(size_t i=0;i<local.size();++i) if(pose && group->masterPose[i]>=0 && static_cast<unsigned int>(group->masterPose[i])<count) local[i]=pose[group->masterPose[i]];
-    Mdl44Blend::Weights weights; if(!Mdl44Blend::Calculate(grid,local.empty()?NULL:&local[0],local.size(),weights)) return false;
-    float cps=0.0f;
-    for(int i=0;i<4;++i) if(weights.weight[i]>0) {
-        if(weights.animation[i]>=seq->animations.size() || seq->animations[weights.animation[i]]>=group->animations.clips.size()) return false;
-        const Mdl44Animation::Descriptor &clip=group->animations.clips[seq->animations[weights.animation[i]]];
-        if(clip.frames>1 && clip.fps>0) cps+=weights.weight[i]*clip.fps/(clip.frames-1);
-    }
-    duration=cps>0 ? 1.0f/cps : 0.0f; return true;
+    return cached->StudioHeader().SequenceInfoForPose(sequence,grid,pose,count,flags,duration);
 }
 
 
@@ -1406,16 +1393,10 @@ static void Mdl44AnimatedEntityShutdown()
 static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cycle, float weight,
                                const float *poseParameters, unsigned int poseCount, std::vector<Mdl44Animation::LocalPose> &pose)
 {
-    if(!cached || sequence<0 || static_cast<size_t>(sequence)>=cached->virtualModel.Sequences().size()) return false;
-    const Mdl44Virtual::Entry &entry=cached->virtualModel.Sequences()[sequence];
-    const Mdl44Virtual::Group &group=cached->virtualModel.Groups()[entry.group];
-    Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,entry.group); if(!bytes) return false;
-    std::vector<float> local(group.masterPose.size(),0.0f);
-    for(size_t i=0;i<local.size();++i) if(poseParameters && group.masterPose[i]>=0 && static_cast<unsigned int>(group.masterPose[i])<poseCount) local[i]=poseParameters[group.masterPose[i]];
-    Mdl44Pose::Source source=bytes->PoseSource(group,local);
-    source.masterSkeleton=&cached->virtualModel.Groups()[0].skeleton;
-    source.masterIKChains=&cached->ikChains; source.masterIKChainMap=&group.masterIKChain;
-    return Mdl44Pose::Accumulate(source,entry.index,clamp(cycle,0.0f,1.0f),clamp(weight,0.0f,1.0f),pose);
+    size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+    if(!cached || !cached->StudioHeader().SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
+    Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,groupIndex); if(!bytes) return false;
+    return cached->StudioHeader().AccumulatePose(sequence,*bytes,cached->ikChains,cycle,weight,poseParameters,poseCount,pose);
 }
 // Both rigid and animated models use the same lighting origin and render
 // state, just as they share StudioSetupLighting in SE2007.
@@ -1830,7 +1811,9 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         const CStudioHdr studio=cached->StudioHeader();
         if (studio.GetRenderHdr()!=cached->nativeModel->Header() || studio.GetNumSeq()!=static_cast<int>(vm.Sequences().size()) ||
             studio.pSeqdesc(-1) || studio.pSeqdesc(studio.GetNumSeq()) || studio.FindSequence(NULL)!=-1 || studio.FindBone(NULL)!=-1 ||
-            studio.iRelativeSeq(-1,0)!=-1 || studio.iRelativeAnim(studio.GetNumSeq(),0)!=-1) ++errors;
+            studio.iRelativeSeq(-1,0)!=-1 || studio.iRelativeAnim(studio.GetNumSeq(),0)!=-1 ||
+            studio.GetSharedPoseParameter(-1,0)!=-1) ++errors;
+        float parameters[64]; for (int p=0;p<64;++p) parameters[p]=static_cast<float>(p)/64;
         for (size_t i=0;i<vm.Sequences().size();++i)
         {
             const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
@@ -1843,6 +1826,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 if (studio.iRelativeSeq(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterSequence[j])) ++errors;
             for (size_t j=0;j<group.masterAnimation.size();++j)
                 if (studio.iRelativeAnim(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterAnimation[j])) ++errors;
+            std::vector<float> local;
+            if (!studio.LocalPoseParameters(static_cast<int>(i),parameters,64,local) || local.size()!=group.masterPose.size()) ++errors;
+            else for (size_t j=0;j<local.size();++j)
+            {
+                const int shared=group.masterPose[j];
+                if (studio.GetSharedPoseParameter(static_cast<int>(i),static_cast<int>(j))!=shared ||
+                    local[j]!=(shared>=0 && shared<64 ? parameters[shared] : 0.0f)) ++errors;
+            }
             if (studio.iRelativeSeq(static_cast<int>(i),-1)!=-1 ||
                 studio.iRelativeAnim(static_cast<int>(i),static_cast<int>(group.masterAnimation.size()))!=-1) ++errors;
             if (vm.Sequences()[i].group) ++included;

@@ -43,6 +43,73 @@ public:
     // virtual group containing the base sequence.
     int iRelativeSeq(int sequence, int local) const { return Relative(sequence,local,false); }
     int iRelativeAnim(int sequence, int local) const { return Relative(sequence,local,true); }
+    bool SequenceGroup(int sequence, size_t &groupIndex, size_t &localSequence,
+                       const Mdl44Virtual::Group *&group, const Mdl44Sequence::Sequence *&desc) const
+    {
+        if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return false;
+        const Mdl44Virtual::Entry &entry=m_model.Sequences()[sequence];
+        if (entry.group>=m_model.Groups().size()) return false;
+        const Mdl44Virtual::Group &found=m_model.Groups()[entry.group];
+        if (entry.index>=found.sequences.sequences.size()) return false;
+        groupIndex=entry.group; localSequence=entry.index; group=&found; desc=&found.sequences.sequences[entry.index];
+        return true;
+    }
+    int GetSharedPoseParameter(int sequence, int local) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        if (local<0 || !SequenceGroup(sequence,groupIndex,localSequence,group,desc) ||
+            static_cast<size_t>(local)>=group->masterPose.size()) return -1;
+        return group->masterPose[local];
+    }
+    bool LocalPoseParameters(int sequence, const float *pose, unsigned int count, std::vector<float> &out) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
+        std::vector<float> local(group->masterPose.size(),0.0f);
+        for (size_t i=0;i<local.size();++i)
+        {
+            const int shared=group->masterPose[i];
+            if (pose && shared>=0 && static_cast<unsigned int>(shared)<count) local[i]=pose[shared];
+        }
+        out.swap(local); return true;
+    }
+    bool SequenceInfoForPose(int sequence, const Mdl44Blend::Grid &grid, const float *pose,
+                             unsigned int count, int &flags, float &duration) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc)) return false;
+        flags=desc->flags;
+        std::vector<float> local;
+        if (!LocalPoseParameters(sequence,pose,count,local)) return false;
+        Mdl44Blend::Weights weights;
+        if (!Mdl44Blend::Calculate(grid,local.empty()?NULL:local.data(),local.size(),weights)) return false;
+        float cps=0.0f;
+        for (int i=0;i<4;++i) if (weights.weight[i]>0)
+        {
+            if (weights.animation[i]>=desc->animations.size() || desc->animations[weights.animation[i]]>=group->animations.clips.size()) return false;
+            const Mdl44Animation::Descriptor &clip=group->animations.clips[desc->animations[weights.animation[i]]];
+            if (clip.frames>1 && clip.fps>0) cps+=weights.weight[i]*clip.fps/(clip.frames-1);
+        }
+        duration=cps>0 ? 1.0f/cps : 0.0f; return true;
+    }
+    // The source is resolved by the model cache; all borrowed data and local
+    // parameters remain alive for the synchronous bone-setup operation.
+    bool AccumulatePose(int sequence, Mdl44GroupSource &source, const std::vector<Mdl44IK::Chain> &ikChains,
+                        float cycle, float weight, const float *parameters, unsigned int parameterCount,
+                        std::vector<Mdl44Animation::LocalPose> &pose) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        if (!SequenceGroup(sequence,groupIndex,localSequence,group,desc) || m_model.Groups().empty() ||
+            groupIndex>=m_sources.size() || &m_sources[groupIndex]!=&source) return false;
+        std::vector<float> local;
+        if (!LocalPoseParameters(sequence,parameters,parameterCount,local)) return false;
+        Mdl44Pose::Source setup=source.PoseSource(*group,local);
+        setup.masterSkeleton=&m_model.Groups()[0].skeleton;
+        setup.masterIKChains=&ikChains; setup.masterIKChainMap=&group->masterIKChain;
+        const float safeCycle=cycle>1.0f ? 1.0f : (cycle<0.0f ? 0.0f : cycle);
+        const float safeWeight=weight>1.0f ? 1.0f : (weight<0.0f ? 0.0f : weight);
+        return Mdl44Pose::Accumulate(setup,localSequence,safeCycle,safeWeight,pose);
+    }
     int FindSequence(const char *name) const
     {
         const Mdl44Virtual::Entry *entry=m_model.FindSequence(name);
