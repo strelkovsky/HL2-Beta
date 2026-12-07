@@ -85,31 +85,10 @@ namespace Mdl44Blend
         index=0; fraction=0; const Axis &a=grid.axis[axis]; const int count=axis ? grid.height : grid.width;
         if (count<=1 || a.parameter<0) return true;
         if (!values || static_cast<size_t>(a.parameter)>=valueCount || !std::isfinite(values[a.parameter])) return false;
-        const PoseParameter &p=grid.parameters[a.parameter]; float value=values[a.parameter];
-        if (p.loop!=0) { float wrap=(p.start+p.end)*0.5f+p.loop*0.5f; float shift=p.loop-wrap; value-=p.loop*std::floor((value+shift)/p.loop); }
-        if (a.keys.empty())
-        {
-            const float span=p.end-p.start; if (span==0) return false;
-            const float localStart=(a.start-p.start)/span, localEnd=(a.end-p.start)/span;
-            if (localEnd==localStart) return false;
-            float setting=(value-localStart)/(localEnd-localStart);
-            if (setting<0) setting=0; if (setting>1) setting=1;
-            float scaled=setting*(count-1); index=static_cast<int>(scaled);
-            if (index>=count-1) index=count-2; fraction=scaled-index;
-        }
-        else
-        {
-            value=value*(p.end-p.start)+p.start;
-            // SE2007 selects by the segment fraction; keys can descend.
-            do
-            {
-                fraction=(value-a.keys[index])/(a.keys[index+1]-a.keys[index]);
-                if (index>=count-2 || fraction<=1.0f) break;
-                ++index;
-            } while (true);
-            if (fraction<0) fraction=0; if (fraction>1) fraction=1;
-        }
-        return std::isfinite(fraction);
+        if (static_cast<size_t>(a.parameter)>=grid.parameters.size() || (!a.keys.empty() && a.keys.size()!=static_cast<size_t>(count))) return false;
+        const PoseParameter &p=grid.parameters[a.parameter];
+        return StudioBoneSequence::PoseAxis(count,p.start,p.end,p.loop,a.start,a.end,values[a.parameter],
+            !a.keys.empty(),[&](int i) { return a.keys[static_cast<size_t>(i)]; },index,fraction);
     }
 
     inline bool Calculate(const Grid &grid,const float *values,size_t valueCount,Weights &out)

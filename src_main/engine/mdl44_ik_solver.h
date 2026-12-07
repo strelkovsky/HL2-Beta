@@ -2,6 +2,7 @@
 #ifndef ENGINE_MDL44_IK_SOLVER_H
 #define ENGINE_MDL44_IK_SOLVER_H
 #include "mdl44_binding.h"
+#include "../game_shared/studio_bone_ik.h"
 #include <algorithm>
 
 namespace Mdl44IK
@@ -82,10 +83,9 @@ namespace Mdl44IK
         const Point targetKnee=Add(Sub(kneePosition,hip),Scale(kneeDirection,kneeExtent));
         Point bend=Sub(targetKnee,Scale(desired,Dot(targetKnee,desired)));
         if (!Normalize(bend)) return false;
-        const float along=(l1*l1-l2*l2+distance*distance)/(2.0f*distance);
-        const float height2=l1*l1-along*along;
-        if (!std::isfinite(height2) || height2 < -1e-4f) return false;
-        const Point solvedKnee=Add(Scale(desired,along),Scale(bend,std::sqrt((std::max)(0.0f,height2))));
+        float along,height;
+        if (!StudioBoneIK::JointCoordinates(l1,l2,distance,false,along,height)) return false;
+        const Point solvedKnee=Add(Scale(desired,along),Scale(bend,height));
         const Point solvedFoot=Scale(desired,distance);
         if (!Align(a,solvedKnee) || !Align(b,Sub(solvedFoot,solvedKnee))) return false;
         SetColumn(b,3,Add(hip,solvedKnee)); SetColumn(c,3,Add(hip,solvedFoot));

@@ -3,6 +3,8 @@
 #include "mathlib.h"
 #include "bone_setup.h"
 #include "studio_bone_blend.h"
+#include "studio_bone_sequence.h"
+#include "studio_bone_ik.h"
 #include <string.h>
 
 #include "collisionutils.h"
@@ -417,6 +419,16 @@ void Studio_LocalPoseParameter( const studiohdr_t *pStudioHdr, const float poseP
 
 	float flValue = poseParameter[pSeqDesc->paramindex[iLocalPose]];
 
+	const int axisSize=pSeqDesc->groupsize[iLocalPose];
+	if (axisSize>=2)
+	{
+		if (!StudioBoneSequence::PoseAxis(axisSize,pPose->start,pPose->end,pPose->loop,
+			pSeqDesc->paramstart[iLocalPose],pSeqDesc->paramend[iLocalPose],flValue,
+			pSeqDesc->posekeyindex!=0,[&](int k) { return pSeqDesc->poseKey(iLocalPose,k); },index,flSetting))
+		{ index=0; flSetting=0; }
+		return;
+	}
+
 	if (pPose->loop)
 	{
 		float wrap = (pPose->start + pPose->end) / 2.0 + pPose->loop / 2.0;
@@ -664,43 +676,11 @@ void AddSequenceLayers(
 	{
 		mstudioautolayer_t *pLayer = pseqdesc->pAutolayer( i );
 
-		float layerCycle = cycle;
-		float layerWeight = flWeight;
-
-		if (pLayer->start != pLayer->end)
-		{
-			float s = 1.0;
-
-			if (cycle < pLayer->start)
-				continue;
-			if (cycle >= pLayer->end)
-				continue;
-
-			if (pLayer->flags & STUDIO_WEIGHT)
-			{
-				if (cycle < pLayer->peak && pLayer->start != pLayer->peak)
-				{
-					s = (cycle - pLayer->start) / (pLayer->peak - pLayer->start);
-				}
-				else if (cycle > pLayer->tail && pLayer->end != pLayer->tail)
-				{
-					s = (pLayer->end - cycle) / (pLayer->end - pLayer->tail);
-				}
-
-				if (pLayer->flags & STUDIO_SPLINE)
-				{
-					s = 3 * s * s - 2 * s * s * s;
-				}
-
-				layerWeight = flWeight * s;
-			}
-			else
-			{
-				layerWeight = flWeight;
-			}
-
-			layerCycle = (cycle - pLayer->start) / (pLayer->end - pLayer->start);
-		}
+		if (pLayer->start!=pLayer->end && (cycle<pLayer->start || cycle>=pLayer->end)) continue;
+		float layerCycle, layerWeight;
+		if (!StudioBoneSequence::LayerTiming(pLayer->start,pLayer->peak,pLayer->tail,pLayer->end,
+			cycle,flWeight,0.0f,(pLayer->flags & STUDIO_WEIGHT)!=0,(pLayer->flags & STUDIO_SPLINE)!=0,
+			false,false,false,layerCycle,layerWeight)) continue;
 
 		AccumulatePose( pStudioHdr, pIKContext, pos, q, pLayer->iSequence, layerCycle, poseParameter, boneMask, layerWeight );
 	}
@@ -936,10 +916,6 @@ public:
 //    d = (c + (a2-b2/c) / 2      -- to solve for d and e.
 //    e = sqrt(a2-d2)
 
-   static float findD(float a, float b, float c) {
-      return max(0, min(a, (c + (a*a-b*b)/c) / 2));
-   }
-   static float findE(float a, float d) { return sqrt(a*a-d*d); } 
 
 // This leads to a solution to the more general problem:
 //
@@ -954,11 +930,11 @@ public:
       float R[3];
       defineM(P,D);
       rot(Minv,P,R);
-      float d = findD(A,B,length(R));
-      float e = findE(A,d);
+      float d,e;
+      if (!StudioBoneIK::JointCoordinates(A,B,length(R),true,d,e)) return false;
       float S[3] = {d,e,0};
       rot(Mfwd,S,Q);
-      return d > 0 && d < A;
+      return true;
    }
 
 // If "knee" position Q needs to be as close as possible to some point D,
