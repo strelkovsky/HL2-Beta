@@ -127,22 +127,15 @@ namespace Mdl44Pose
     {
         const size_t count=skeleton.bones.size();
         if (!count || count>128 || pose.size()!=count) return false;
-        std::vector<Mdl44Binding::Matrix> result(count); unsigned char ready[128]={};
+        std::vector<Mdl44Binding::Matrix> result(count); unsigned char ready[128]={}; int path[128];
         for (size_t i=0;i<targets.size();++i)
         {
-            int path[128],depth=0,bone=targets[i];
-            while (bone!=-1)
-            {
-                if (bone<0 || static_cast<size_t>(bone)>=count || depth>=static_cast<int>(count)) return false;
-                if (ready[bone]) break;
-                path[depth++]=bone; bone=skeleton.bones[bone].parent;
-            }
-            while (depth)
-            {
-                const int current=path[--depth],parent=skeleton.bones[current].parent; Mdl44Binding::Matrix local;
-                if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
-                result[current]=parent<0 ? local : Mdl44Binding::Multiply(result[parent],local); ready[current]=1;
-            }
+            if (!StudioBoneHierarchy::BuildChain(count,targets[i],ready,path,
+                [&](int bone) { return skeleton.bones[bone].parent; },
+                [&](int current,int parent) {
+                    Mdl44Binding::Matrix local; if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
+                    result[current]=parent<0 ? local : Mdl44Binding::Multiply(result[parent],local); return true;
+                })) return false;
         }
         world.swap(result); return true;
     }

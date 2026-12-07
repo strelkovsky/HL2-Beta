@@ -4,6 +4,7 @@
 #include "mdl44_animation.h"
 #include "vvd4_native.h"
 #include "../public/studio_vertex_view.h"
+#include "../game_shared/studio_bone_hierarchy.h"
 #include <cmath>
 
 namespace Mdl44Binding
@@ -130,23 +131,15 @@ namespace Mdl44Binding
         if (!count || pose.size()!=count) return false;
         std::vector<Matrix> world(count), result(count);
         std::vector<unsigned char> ready(count,0);
+        std::vector<int> path(count);
         for(size_t i=0;i<count;++i)
         {
-            std::vector<size_t> path; int32_t bone=static_cast<int32_t>(i);
-            while(bone!=-1)
-            {
-                if(bone<0 || static_cast<size_t>(bone)>=count || path.size()>=count) return false;
-                if(ready[bone]) break;
-                path.push_back(static_cast<size_t>(bone)); bone=skeleton.bones[bone].parent;
-                if(bone < -1 || (bone>=0 && static_cast<size_t>(bone)>=count)) return false;
-            }
-            while(!path.empty())
-            {
-                const size_t current=path.back(); path.pop_back(); Matrix local;
-                if(!LocalMatrix(pose[current],local)) return false;
-                const int32_t parent=skeleton.bones[current].parent;
-                world[current]=parent<0 ? local : Multiply(world[parent],local); ready[current]=1;
-            }
+            if (!StudioBoneHierarchy::BuildChain(count,static_cast<int>(i),ready.data(),path.data(),
+                [&](int bone) { return skeleton.bones[bone].parent; },
+                [&](int current,int parent) {
+                    Matrix local; if (!LocalMatrix(pose[current],local)) return false;
+                    world[current]=parent<0 ? local : Multiply(world[parent],local); return true;
+                })) return false;
         }
         for(size_t i=0;i<count;++i)
         {

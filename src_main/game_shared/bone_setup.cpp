@@ -5,6 +5,7 @@
 #include "studio_bone_blend.h"
 #include "studio_bone_sequence.h"
 #include "studio_bone_ik.h"
+#include "studio_bone_hierarchy.h"
 #include <string.h>
 
 #include "collisionutils.h"
@@ -1176,29 +1177,9 @@ bool Studio_SolveIK( int iThigh, int iKnee, int iFoot, Vector &targetFoot, Vecto
 
 float Studio_IKRuleWeight( mstudioikrule_t &ikRule, float flCycle )
 {
-	if (ikRule.end > 1.0f && flCycle < ikRule.start)
-	{
-		flCycle = flCycle + 1.0f;
-	}
-
-	float value = 0.0f;
-	if (flCycle < ikRule.start)
-	{
-		return 0.0f;
-	}
-	else if (flCycle < ikRule.peak )
-	{
-		value = (flCycle - ikRule.start) / (ikRule.peak - ikRule.start);
-	}
-	else if (flCycle < ikRule.tail )
-	{
-		return 1.0f;
-	}
-	else if (flCycle < ikRule.end )
-	{
-		value = 1.0f - ((flCycle - ikRule.tail) / (ikRule.end - ikRule.tail));
-	}
-	return 3.0f * value * value - 2.0f * value * value * value;
+	float wrapped,sample,weight; bool latch;
+	return StudioBoneIK::RulePhase(ikRule.start,ikRule.peak,ikRule.tail,ikRule.end,flCycle,
+		wrapped,sample,weight,latch) ? weight : 0.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -1207,20 +1188,9 @@ float Studio_IKRuleWeight( mstudioikrule_t &ikRule, float flCycle )
 
 bool Studio_IKShouldLatch( mstudioikrule_t &ikRule, float flCycle )
 {
-	if (ikRule.end > 1.0f && flCycle < ikRule.start)
-	{
-		flCycle = flCycle + 1.0f;
-	}
-
-	if (flCycle < ikRule.peak )
-	{
-		return false;
-	}
-	else if (flCycle < ikRule.end )
-	{
-		return true;
-	}
-	return false;
+	float wrapped,sample,weight; bool latch;
+	return StudioBoneIK::RulePhase(ikRule.start,ikRule.peak,ikRule.tail,ikRule.end,flCycle,
+		wrapped,sample,weight,latch) && latch;
 }
 
 //-----------------------------------------------------------------------------
@@ -1594,23 +1564,17 @@ void BuildBoneChain(
 	int	iBone,
 	matrix3x4_t *pBoneToWorld )
 {
-	matrix3x4_t bonematrix;
-
-	QuaternionMatrix( q[iBone], pos[iBone], bonematrix );
-
-	int parent = pStudioHdr->pBone( iBone )->parent;
-	if (parent == -1) 
-	{
-		ConcatTransforms( rootxform, bonematrix, pBoneToWorld[iBone] );
-	}
-	else
-	{
-		// evil recursive!!!
-		BuildBoneChain( pStudioHdr, rootxform, pos, q, parent, pBoneToWorld );
-		ConcatTransforms( pBoneToWorld[parent], bonematrix, pBoneToWorld[iBone]);
-	}
+	if (!pStudioHdr || pStudioHdr->numbones<=0 || pStudioHdr->numbones>MAXSTUDIOBONES) return;
+	unsigned char ready[MAXSTUDIOBONES]={}; int path[MAXSTUDIOBONES];
+	StudioBoneHierarchy::BuildChain(static_cast<size_t>(pStudioHdr->numbones),iBone,ready,path,
+		[&](int bone) { return pStudioHdr->pBone(bone)->parent; },
+		[&](int bone,int parent) {
+			matrix3x4_t local; QuaternionMatrix(q[bone],pos[bone],local);
+			if (parent<0) ConcatTransforms(rootxform,local,pBoneToWorld[bone]);
+			else ConcatTransforms(pBoneToWorld[parent],local,pBoneToWorld[bone]);
+			return true;
+		});
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: turn a specific bones boneToWorld transform into a pos and q in parents bonespace

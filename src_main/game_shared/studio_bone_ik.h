@@ -14,6 +14,24 @@ namespace StudioBoneIK
         if (!apply()) return false;
         return !enabled || solve();
     }
+    // SE2007 IK rule envelope and contact latch, including a rule crossing
+    // the end of the animation cycle.
+    inline bool RulePhase(float start,float peak,float tail,float end,float cycle,
+                          float &wrapped,float &sample,float &weight,bool &latch)
+    {
+        if (!std::isfinite(start) || !std::isfinite(peak) || !std::isfinite(tail) ||
+            !std::isfinite(end) || !std::isfinite(cycle) || start>peak || peak>tail || tail>end) return false;
+        float current=cycle;
+        if (end>1.0f && current<start) current+=1.0f;
+        float sampleTime=current, amount=0;
+        if (current<start) sampleTime=start;
+        else if (current<peak) amount=(current-start)/(peak-start);
+        else if (current<tail) amount=1;
+        else if (current<end) amount=1-(current-tail)/(end-tail);
+        else sampleTime=end;
+        wrapped=current; sample=sampleTime; weight=amount*amount*(3.0f-2.0f*amount);
+        latch=current>=peak && current<end; return true;
+    }
     // Both endpoints are separated by distance. The old solver clamps the
     // projection to the first segment; the newer solver permits negative
     // projection for unequal limb lengths and handles reach before this call.

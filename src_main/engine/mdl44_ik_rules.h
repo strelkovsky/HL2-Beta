@@ -100,20 +100,13 @@ namespace Mdl44IK
     // SE2007 Studio_IKRuleWeight: retain its wrap and spline behaviour.
     inline bool RuleFrame(const Rule &rule, int frames, float cycle, int &frame, float &fraction, float &weight)
     {
-        if (frames<=0 || !std::isfinite(cycle) || !std::isfinite(rule.start) || !std::isfinite(rule.peak) ||
-            !std::isfinite(rule.tail) || !std::isfinite(rule.end) || rule.start>rule.peak ||
-            rule.peak>rule.tail || rule.tail>rule.end) return false;
-        if (rule.end>1.0f && cycle<rule.start) cycle+=1.0f;
-        float sampleCycle=cycle, value=0.0f;
-        if (cycle<rule.start) sampleCycle=rule.start;
-        else if (cycle<rule.peak) value=(cycle-rule.start)/(rule.peak-rule.start);
-        else if (cycle<rule.tail) value=1.0f;
-        else if (cycle<rule.end) value=1.0f-(cycle-rule.tail)/(rule.end-rule.tail);
-        else sampleCycle=rule.end;
+        float wrapped,sampleCycle,ruleWeight; bool latch;
+        if (frames<=0 || !StudioBoneIK::RulePhase(rule.start,rule.peak,rule.tail,rule.end,cycle,
+                                                  wrapped,sampleCycle,ruleWeight,latch)) return false;
         const double f=static_cast<double>(frames-1)*(sampleCycle-rule.start)+rule.firstFrame;
         if (!std::isfinite(f) || f<0 || f>INT_MAX-1) return false;
         frame=static_cast<int>(f); fraction=static_cast<float>(f-frame);
-        weight=value*value*(3.0f-2.0f*value);
+        weight=ruleWeight;
         return true;
     }
 

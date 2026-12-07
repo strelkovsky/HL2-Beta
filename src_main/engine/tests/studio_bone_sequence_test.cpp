@@ -31,6 +31,14 @@ int main()
     assert(StudioBoneIK::JointCoordinates(1,2,1.2f,false,along,height) && along<0);
     assert(!StudioBoneIK::JointCoordinates(1,2,1.2f,true,along,height));
     assert(!StudioBoneIK::JointCoordinates(1,1,0,false,along,height));
+    float wrapped=0,sample=0,envelope=0; bool latch=false;
+    assert(StudioBoneIK::RulePhase(.8f,.9f,1.1f,1.2f,.05f,wrapped,sample,envelope,latch));
+    assert(std::fabs(wrapped-1.05f)<1e-6f && envelope==1 && latch);
+    assert(StudioBoneIK::RulePhase(.1f,.2f,.5f,.7f,0,wrapped,sample,envelope,latch));
+    assert(sample==.1f && envelope==0 && !latch);
+    assert(StudioBoneIK::RulePhase(.1f,.2f,.5f,.7f,.7f,wrapped,sample,envelope,latch));
+    assert(envelope==0 && !latch);
+    assert(!StudioBoneIK::RulePhase(.5f,.2f,.5f,.7f,.3f,wrapped,sample,envelope,latch));
     int calls=0;
     auto capture=[&]() { calls=calls*10+1; return true; };
     auto apply=[&]() { calls=calls*10+2; return true; };

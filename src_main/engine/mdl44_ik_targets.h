@@ -83,8 +83,10 @@ namespace Mdl44IK
                 const Rule &rule=clipRules[i][r]; const float w=weights.weight[i];
                 target.height+=rule.height*w; target.radius+=rule.radius*w; target.floor+=rule.floor*w;
                 target.drop+=rule.drop*w; target.top+=rule.top*w;
-                float wrapped=sampleCycle; if (phase.end>1 && wrapped<phase.start) wrapped+=1;
-                target.latched=(wrapped>=phase.peak && wrapped<phase.end) ? weight : 0;
+                float wrapped,ignoredSample,ignoredWeight; bool latch;
+                if (!StudioBoneIK::RulePhase(phase.start,phase.peak,phase.tail,phase.end,sampleCycle,
+                                             wrapped,ignoredSample,ignoredWeight,latch)) return false;
+                target.latched=latch ? weight : 0;
                 if (wrapped>phase.tail && wrapped<phase.end) target.release+=(wrapped-phase.tail)/(phase.end-phase.tail)*w;
                 if (rule.type==Self || rule.type==World || rule.type==Ground || rule.type==Attachment)
                 {
