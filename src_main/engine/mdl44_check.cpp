@@ -1815,6 +1815,13 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
                 (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
             const Mdl44Virtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
+            for (size_t j=0;j<group.masterBone.size();++j)
+                if (studio.RemapSeqBone(static_cast<int>(i),static_cast<int>(j))!=group.masterBone[j]) ++errors;
+            for (size_t j=0;j<group.masterIKChain.size();++j)
+                if (studio.RemapSeqIKChain(static_cast<int>(i),static_cast<int>(j))!=
+                    (group.ikValid ? group.masterIKChain[j] : -1)) ++errors;
+            if (studio.RemapSeqBone(static_cast<int>(i),-1)!=-1 ||
+                studio.RemapSeqIKChain(static_cast<int>(i),static_cast<int>(group.masterIKChain.size()))!=-1) ++errors;
             for (size_t j=0;j<group.masterSequence.size();++j)
                 if (studio.iRelativeSeq(static_cast<int>(i),static_cast<int>(j))!=static_cast<int>(group.masterSequence[j])) ++errors;
             for (size_t j=0;j<group.masterAnimation.size();++j)

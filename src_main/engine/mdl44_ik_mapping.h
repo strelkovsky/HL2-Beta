@@ -3,13 +3,14 @@
 #define ENGINE_MDL44_IK_MAPPING_H
 #include "mdl44_virtual.h"
 #include "mdl44_ik_rules.h"
+#include "../game_shared/studio_bone_mapping.h"
 
 namespace Mdl44IK
 {
     inline bool MapRule(const Mdl44Virtual::Group &group, const Rule &local, Rule &out)
     {
         if (!group.ikValid || local.chain<0 || static_cast<size_t>(local.chain)>=group.masterIKChain.size()) return false;
-        const int chain=group.masterIKChain[local.chain];
+        const int chain=StudioBoneMapping::Remap(group.masterIKChain,local.chain);
         if (chain<0) return false;
         Rule mapped=local;
         mapped.chain=chain;
@@ -17,8 +18,8 @@ namespace Mdl44IK
         // and are not chain indices, so they must not be remapped.
         if (local.bone>=0)
         {
-            if (static_cast<size_t>(local.bone)>=group.masterBone.size() || group.masterBone[local.bone]<0) return false;
-            mapped.bone=group.masterBone[local.bone];
+            mapped.bone=StudioBoneMapping::Remap(group.masterBone,local.bone);
+            if (mapped.bone<0) return false;
         }
         out=mapped;
         return true;

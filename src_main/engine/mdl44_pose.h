@@ -6,6 +6,7 @@
 #include "mdl44_blend.h"
 #include "mdl44_ik_contact.h"
 #include "mdl44_ik.h"
+#include "../game_shared/studio_bone_mapping.h"
 #include "../game_shared/studio_bone_blend.h"
 #include <cfloat>
 #include <unordered_map>
@@ -149,7 +150,7 @@ namespace Mdl44Pose
         {
             const int local=seq.ikLocks[i].chain;
             if (local<0 || static_cast<size_t>(local)>=src.masterIKChainMap->size()) return false;
-            const int chain=(*src.masterIKChainMap)[local];
+            const int chain=StudioBoneMapping::Remap(*src.masterIKChainMap,local);
             if (chain<0 || static_cast<size_t>(chain)>=src.masterIKChains->size()) continue;
             const Mdl44IK::Chain &mapped=(*src.masterIKChains)[chain];
             if (mapped.links.size()==3) for (int j=0;j<3;++j) targets.push_back(mapped.links[j].bone);
@@ -161,7 +162,7 @@ namespace Mdl44Pose
         {
             const Mdl44Sequence::IKLock &lock=seq.ikLocks[i];
             if(lock.chain<0 || static_cast<size_t>(lock.chain)>=src.masterIKChainMap->size()) return false;
-            int chain=(*src.masterIKChainMap)[lock.chain];
+            int chain=StudioBoneMapping::Remap(*src.masterIKChainMap,lock.chain);
             if(chain<0 || static_cast<size_t>(chain)>=src.masterIKChains->size()) continue;
             const Mdl44IK::Chain &mapped=(*src.masterIKChains)[chain];
             if(mapped.links.size()!=3) continue;

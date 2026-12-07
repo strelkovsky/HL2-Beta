@@ -5,6 +5,7 @@
 
 #include "studio_model_data.h"
 #include "mdl44_group_source.h"
+#include "../game_shared/studio_bone_mapping.h"
 #include <climits>
 
 class CStudioHdr
@@ -43,6 +44,17 @@ public:
     // virtual group containing the base sequence.
     int iRelativeSeq(int sequence, int local) const { return Relative(sequence,local,false); }
     int iRelativeAnim(int sequence, int local) const { return Relative(sequence,local,true); }
+    int RemapSeqBone(int sequence,int local) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        return SequenceGroup(sequence,groupIndex,localSequence,group,desc) ? StudioBoneMapping::Remap(group->masterBone,local) : -1;
+    }
+    int RemapSeqIKChain(int sequence,int local) const
+    {
+        size_t groupIndex,localSequence; const Mdl44Virtual::Group *group; const Mdl44Sequence::Sequence *desc;
+        return SequenceGroup(sequence,groupIndex,localSequence,group,desc) && group->ikValid ?
+            StudioBoneMapping::Remap(group->masterIKChain,local) : -1;
+    }
     bool SequenceGroup(int sequence, size_t &groupIndex, size_t &localSequence,
                        const Mdl44Virtual::Group *&group, const Mdl44Sequence::Sequence *&desc) const
     {
