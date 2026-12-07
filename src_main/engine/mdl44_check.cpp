@@ -2595,6 +2595,18 @@ public:
     { return lod==1 && group==0 ? false : StudioModelMeshSource::NativeGroup(lod,group,out,hardware,flex); }
 };
 
+class StudioInvalidGroupViewSource : public StudioModelMeshSource
+{
+public:
+    explicit StudioInvalidGroupViewSource(const Mdl44::StudioModel &model) : StudioModelMeshSource(model,false) {}
+    virtual bool NativeGroup(unsigned int lod, unsigned int group, StudioNativeMeshView &out, bool &hardware, bool &flex) const
+    {
+        if (!StudioModelMeshSource::NativeGroup(lod,group,out,hardware,flex)) return false;
+        if (lod==1 && group==0) { out.vertexStart=out.vtxSize; out.vertexCount=1; }
+        return true;
+    }
+};
+
 CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement after an LOD failure." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_gpu_reload_test models/path/model.mdl\n"); return; }
@@ -2616,11 +2628,15 @@ CON_COMMAND( mdl44_gpu_reload_test, "Verify atomic StudioRender mesh replacement
     StudioFailingGroupSource brokenGroup(*model);
     const bool groupRejected=!gpu.Load(brokenGroup,true,skipped);
     const bool groupPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
+    StudioInvalidGroupViewSource invalidView(*model);
+    const bool viewRejected=!gpu.Load(invalidView,true,skipped);
+    const bool viewPreserved=gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
     StudioModelMeshSource retry(*model,false);
     const bool reloaded=gpu.Load(retry,true,skipped) && gpu.Count()==count && gpu.HasSkin(0) && skipped==0;
-    if (rejected && preserved && groupRejected && groupPreserved && reloaded)
-        Msg("mdl44_gpu_reload_test: %s OK (%u groups; LOD and missing-group failures preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
-    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, group %d, group preserved %d, retry %d)\n",name,rejected,preserved,groupRejected,groupPreserved,reloaded);
+    if (rejected && preserved && groupRejected && groupPreserved && viewRejected && viewPreserved && reloaded)
+        Msg("mdl44_gpu_reload_test: %s OK (%u groups; LOD, missing group and invalid view preserved old data; retry succeeded)\n",name,static_cast<unsigned>(count));
+    else Warning("mdl44_gpu_reload_test: %s failed (reject %d, preserve %d, group %d, group preserved %d, view %d, view preserved %d, retry %d)\n",
+        name,rejected,preserved,groupRejected,groupPreserved,viewRejected,viewPreserved,reloaded);
 }
 
 CON_COMMAND( mdl44_cache_test, "Test releasing and recreating a static MDL 44 GPU cache." )
