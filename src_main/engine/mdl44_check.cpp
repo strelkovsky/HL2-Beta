@@ -758,8 +758,12 @@ private:
 static bool UploadStaticModel44( const Mdl44::StaticModel &model, StudioModelGpuData &handles, size_t &skipped, bool allowSoftware = false, const Mdl44Flex::Data *flexData = NULL )
 {
     if (skipped>UINT_MAX) return false;
+    // Keep the same MDL generation pinned while StudioRender consumes the
+    // borrowed geometry view. VVD and VTX stay owned by model for this call.
+    const StudioModelData header=model.HeaderData();
     StudioGeometryDataView data;
-    if (!model.GeometryData(flexData!=NULL,data)) return false;
+    if (!header.header || !model.GeometryData(flexData!=NULL,data) ||
+        data.mdl!=header.bytes || data.mdlSize!=header.length) return false;
     unsigned int count=static_cast<unsigned int>(skipped);
     const bool loaded=handles.Load(data,allowSoftware,count); skipped=count; return loaded;
 }

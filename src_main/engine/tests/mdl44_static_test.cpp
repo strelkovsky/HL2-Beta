@@ -218,13 +218,17 @@ int main( int argc, char **argv )
         Mdl44::StudioModel sharedGeometry;
         assert( sharedGeometry.Load(owned->Data(), owned->Size(), vvd.data(), vvd.size(), vtx.data(), vtx.size(), true, owned) );
         assert( sharedGeometry.Header() == owned->Header() );
+        StudioModelData pinnedHeader = sharedGeometry.HeaderData();
+        assert( pinnedHeader.header == sharedGeometry.Header() && pinnedHeader.bytes == owned->Data() );
         assert( !sharedGeometry.Load(mdl.data(), mdl.size(), vvd.data(), vvd.size(), vtx.data(), vtx.size(), true, owned) );
         owned.reset();
         assert( !lifetime.expired() && sharedGeometry.Header() );
         if ( !description.materials.empty() )
             assert( std::strcmp(sharedGeometry.MaterialName(0,0), description.materials[0].c_str()) == 0 );
         sharedGeometry.Clear();
-        assert( lifetime.expired() && !sharedGeometry.Header() );
+        assert( !lifetime.expired() && !sharedGeometry.Header() && pinnedHeader.header->checksum == checksum );
+        pinnedHeader = StudioModelData();
+        assert( lifetime.expired() );
     }
     assert(cachedGeometry.LodCount()==model.LodCount());
     assert(cachedGeometry.Header() && static_cast<size_t>(cachedGeometry.Header()->numbodyparts)==description.bodyParts.size());

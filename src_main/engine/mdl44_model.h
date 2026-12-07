@@ -6,7 +6,7 @@
 #include "vtx7_converter.h"
 #include "mdl44_native_validate.h"
 #include "vvd4_native.h"
-#include "studio_model_buffer.h"
+#include "studio_model_data.h"
 #include <memory>
 #include <cmath>
 #include "vtx7_format.h"
@@ -101,7 +101,7 @@ namespace Mdl44
     public:
         void Clear()
         {
-            m_studio.reset();
+            m_studio = StudioModelData();
             m_vertices.vertices.clear(); m_vertices.tangents.clear();
             m_vtx.clear();
         }
@@ -131,7 +131,7 @@ namespace Mdl44
                 if ( !owned->Assign( mdl, mdlSize ) ) return false;
                 sharedStudio = owned;
             }
-            m_studio = sharedStudio;
+            m_studio = StudioModelData(sharedStudio);
             m_vertices.vertices.swap( vertices.vertices );
             m_vertices.tangents.swap( vertices.tangents );
             m_vtx.swap( optimized );
@@ -139,12 +139,14 @@ namespace Mdl44
         }
 
         // The returned header belongs to this model and expires on Clear or Load.
-        const Studio44::studiohdr_t *Header() const { return m_studio ? m_studio->Header() : NULL; }
+        const Studio44::studiohdr_t *Header() const { return m_studio.header; }
+        // A copy pins the same header generation used to prepare geometry.
+        StudioModelData HeaderData() const { return m_studio; }
         bool GeometryData(bool flexAvailable, StudioGeometryDataView &out) const
         {
             if (!Header() || m_vtx.empty()) return false;
             StudioGeometryDataView data;
-            data.mdl=m_studio->Data(); data.mdlSize=m_studio->Size();
+            data.mdl=m_studio.bytes; data.mdlSize=m_studio.length;
             data.vtx=m_vtx.data(); data.vtxSize=m_vtx.size();
             data.vertexCount=m_vertices.vertices.size();
             data.vertices=data.vertexCount ? m_vertices.vertices[0].data : NULL;
@@ -153,11 +155,11 @@ namespace Mdl44
         }
         bool BodyPart( int index, Studio44::bodypart_t &out ) const
         {
-            return Header() && Studio44::GeometryBodyPart( m_studio->Data(), m_studio->Size(), *Header(), index, out );
+            return Header() && Studio44::GeometryBodyPart( m_studio.bytes, m_studio.length, *Header(), index, out );
         }
         bool SubModel( int body, int index, Studio44::model_t &out ) const
         {
-            return Header() && Studio44::GeometryModel( m_studio->Data(), m_studio->Size(), *Header(), body, index, out );
+            return Header() && Studio44::GeometryModel( m_studio.bytes, m_studio.length, *Header(), body, index, out );
         }
         size_t LodCount() const { return m_vtx.size()>=sizeof(Vtx7::FileHeader) ? Vtx7Converter::Read32(m_vtx.data(),offsetof(Vtx7::FileHeader,numLODs)) : 0; }
         // SE2007 obtains the switch points from bodypart 0, model 0.
@@ -200,8 +202,8 @@ namespace Mdl44
             if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX ) return false;
             Studio44::model_t sourceModel;
             Studio44::mesh_t sourceMesh;
-            if ( !Studio44::GeometryModel( m_studio->Data(), m_studio->Size(), *header, static_cast<int>(body), static_cast<int>(model), sourceModel ) ||
-                 !Studio44::GeometryMesh( m_studio->Data(), m_studio->Size(), *header, static_cast<int>(body), static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) ||
+            if ( !Studio44::GeometryModel( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), sourceModel ) ||
+                 !Studio44::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) ||
                  sourceModel.vertexOffset < 0 || sourceModel.vertexOffset % 48 || sourceMesh.vertexOffset < 0 || sourceMesh.vertexCount < 0 ) return false;
             const size_t start = static_cast<size_t>(sourceModel.vertexOffset / 48) + static_cast<size_t>(sourceMesh.vertexOffset);
             const size_t count = static_cast<size_t>(sourceMesh.vertexCount);
@@ -216,9 +218,9 @@ namespace Mdl44
             const Studio44::studiohdr_t *header = Header();
             if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX || skin > INT_MAX ) return false;
             Studio44::mesh_t sourceMesh;
-            return Studio44::GeometryMesh( m_studio->Data(), m_studio->Size(), *header, static_cast<int>(body),
+            return Studio44::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body),
                 static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) &&
-                Studio44::SkinMaterial( m_studio->Data(), m_studio->Size(), *header, static_cast<int>(skin), sourceMesh.material, out );
+                Studio44::SkinMaterial( m_studio.bytes, m_studio.length, *header, static_cast<int>(skin), sourceMesh.material, out );
         }
 
         // SE2007 stores flex presence on the mesh itself. Animation data is
@@ -228,7 +230,7 @@ namespace Mdl44
             const Studio44::studiohdr_t *header=Header();
             Studio44::mesh_t sourceMesh;
             if (!header || body>INT_MAX || model>INT_MAX || mesh>INT_MAX ||
-                !Studio44::GeometryMesh(m_studio->Data(),m_studio->Size(),*header,
+                !Studio44::GeometryMesh(m_studio.bytes,m_studio.length,*header,
                     static_cast<int>(body),static_cast<int>(model),static_cast<int>(mesh),sourceMesh) ||
                 sourceMesh.flexCount<0) return false;
             out=sourceMesh.flexCount!=0;
@@ -281,15 +283,15 @@ namespace Mdl44
         {
             const StudioModel &model = *static_cast<const StudioModel *>( p );
             const char *name = NULL;
-            return i <= INT_MAX && model.Header() && Studio44::TextureName( model.m_studio->Data(), model.m_studio->Size(), *model.Header(), static_cast<int>(i), name ) ? name : NULL;
+            return i <= INT_MAX && model.Header() && Studio44::TextureName( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), name ) ? name : NULL;
         }
         static const char *LookupMaterialPath( const void *p, size_t i )
         {
             const StudioModel &model = *static_cast<const StudioModel *>( p );
             const char *path = NULL;
-            return i <= INT_MAX && model.Header() && Studio44::TexturePath( model.m_studio->Data(), model.m_studio->Size(), *model.Header(), static_cast<int>(i), path ) ? path : NULL;
+            return i <= INT_MAX && model.Header() && Studio44::TexturePath( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), path ) ? path : NULL;
         }
-        std::shared_ptr<const StudioModelBuffer> m_studio;
+        StudioModelData m_studio;
         Vvd4Native::Vertices m_vertices;
         std::vector<unsigned char> m_vtx;
     };
