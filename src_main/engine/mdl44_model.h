@@ -8,7 +8,6 @@
 #include "vvd4_native.h"
 #include "studio_model_buffer.h"
 #include <memory>
-#include <string>
 #include <cmath>
 #include "vtx7_format.h"
 #include "../public/studio_vertex_view.h"
@@ -25,8 +24,6 @@ namespace Mdl44
         uint16_t meshVertex;
         int8_t boneId[3];
     };
-
-    struct MaterialReplacement { uint16_t material; std::string name; };
 
     class GroupView
     {
@@ -105,7 +102,7 @@ namespace Mdl44
         {
             m_studio.reset();
             m_vertices.vertices.clear(); m_vertices.tangents.clear();
-            m_vtx.clear(); m_replacements.clear();
+            m_vtx.clear();
         }
         bool Load( const unsigned char *mdl, size_t mdlSize,
                    const unsigned char *vvd, size_t vvdSize,
@@ -116,12 +113,11 @@ namespace Mdl44
             Studio44::studiohdr_t header;
             if ( !Studio44::ReadHeader( mdl, mdlSize, sizeof(header), header ) ) return false;
             Vvd4Native::Vertices vertices;
-            std::vector< std::vector<MaterialReplacement> > replacements;
             if ( !Vvd4Native::Load( vvd, vvdSize, static_cast<uint32_t>(header.checksum), 0, vertices ) ||
                  Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,numLODs)) > Vvd4Native::Read32(vvd,12) ||
                  !Mdl44NativeValidate::Header( mdl, mdlSize, static_cast<uint32_t>( vertices.vertices.size() ), staticOnly, header ) ||
                  !Mdl44NativeValidate::Optimized( vtx, vtxSize, mdl, mdlSize, header ) ||
-                 !ReadReplacements( vtx, vtxSize, static_cast<size_t>(header.numtextures), replacements ) ) return false;
+                 !ValidateReplacements( vtx, vtxSize, static_cast<size_t>(header.numtextures) ) ) return false;
             std::vector<unsigned char> optimized( vtx, vtx + vtxSize );
             if ( sharedStudio )
             {
@@ -138,7 +134,6 @@ namespace Mdl44
             m_vertices.vertices.swap( vertices.vertices );
             m_vertices.tangents.swap( vertices.tangents );
             m_vtx.swap( optimized );
-            m_replacements.swap( replacements );
             return true;
         }
 
@@ -163,7 +158,7 @@ namespace Mdl44
         {
             return Header() && Studio44::GeometryModel( m_studio->Data(), m_studio->Size(), *Header(), body, index, out );
         }
-        size_t LodCount() const { return m_replacements.size(); }
+        size_t LodCount() const { return m_vtx.size()>=sizeof(Vtx7::FileHeader) ? Vtx7Converter::Read32(m_vtx.data(),offsetof(Vtx7::FileHeader,numLODs)) : 0; }
         // SE2007 obtains the switch points from bodypart 0, model 0.
         bool LodSwitchPoint( size_t lod, float &out ) const
         {
@@ -179,14 +174,20 @@ namespace Mdl44
         }
         bool ReplacementCount( size_t lod, size_t &count ) const
         {
-            if (lod>=m_replacements.size()) return false;
-            count=m_replacements[lod].size(); return true;
+            size_t entries; uint32_t n;
+            if (m_vtx.empty() || !ReplacementList(m_vtx.data(),m_vtx.size(),lod,entries,n)) return false;
+            count=n; return true;
         }
         bool Replacement( size_t lod, size_t entry, uint16_t &material, const char *&name ) const
         {
-            if (lod>=m_replacements.size() || entry>=m_replacements[lod].size()) return false;
-            const MaterialReplacement &item=m_replacements[lod][entry];
-            material=item.material; name=item.name.c_str(); return true;
+            size_t entries; uint32_t count;
+            if (m_vtx.empty() || !ReplacementList(m_vtx.data(),m_vtx.size(),lod,entries,count) || entry>=count) return false;
+            const size_t at=entries+entry*6; int16_t index; int32_t relative;
+            std::memcpy(&index,m_vtx.data()+at,2); std::memcpy(&relative,m_vtx.data()+at+2,4);
+            size_t nameAt;
+            if (!Header() || index<0 || index>=Header()->numtextures || !RelativeSigned(at,relative,m_vtx.size(),nameAt) ||
+                nameAt>=m_vtx.size() || !std::memchr(m_vtx.data()+nameAt,0,m_vtx.size()-nameAt)) return false;
+            material=static_cast<uint16_t>(index); name=reinterpret_cast<const char *>(m_vtx.data()+nameAt); return true;
         }
         StudioMaterialView Materials() const
         {
@@ -197,9 +198,15 @@ namespace Mdl44
         const char *MaterialName( size_t lod, size_t material ) const
         {
             const Studio44::studiohdr_t *header = Header();
-            if ( !header || lod >= m_replacements.size() || material >= static_cast<size_t>(header->numtextures) ) return NULL;
-            for ( size_t i = 0; i < m_replacements[lod].size(); ++i )
-                if ( m_replacements[lod][i].material == material ) return m_replacements[lod][i].name.c_str();
+            if ( !header || lod >= LodCount() || material >= static_cast<size_t>(header->numtextures) ) return NULL;
+            size_t count;
+            if (!ReplacementCount(lod,count)) return NULL;
+            for ( size_t i=0; i<count; ++i )
+            {
+                uint16_t index; const char *name;
+                if (!Replacement(lod,i,index,name)) return NULL;
+                if (index==material) return name;
+            }
             return LookupMaterialName( this, material );
         }
         bool Mesh( size_t body, size_t model, size_t mesh, StudioVertexView::Mesh &out ) const
@@ -285,44 +292,39 @@ namespace Mdl44
             if ( value < 0 || static_cast<uint64_t>( value ) > size ) return false;
             out = static_cast<size_t>( value ); return true;
         }
-        // VTX material names are relative to their replacement records.
-        static bool ReadReplacementName( const unsigned char *data, size_t size, size_t offset, std::string &out )
+        // Names and offsets remain in the pinned VTX buffer. Validate every
+        // replacement once at load time without creating a second metadata copy.
+        static bool ReplacementList(const unsigned char *p,size_t size,size_t lod,size_t &entries,uint32_t &count)
         {
-            if ( !data || offset >= size ) return false;
-            const unsigned char *end=static_cast<const unsigned char *>(std::memchr(data+offset,0,size-offset));
-            if ( !end ) return false;
-            out.assign(reinterpret_cast<const char *>(data+offset),end-(data+offset));
-            return true;
+            if (!p || size<sizeof(Vtx7::FileHeader)) return false;
+            const uint32_t lods=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,numLODs));
+            const size_t start=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,materialReplacementListOffset));
+            if (!lods || lods>8 || lod>=lods || !Vtx7Converter::Span(start,lods,8,size)) return false;
+            const size_t at=start+lod*8; count=Vtx7Converter::Read32(p,at);
+            if (!count) { entries=0; return true; }
+            int32_t relative; std::memcpy(&relative,p+at+4,4);
+            return RelativeSigned(at,relative,size,entries) && Vtx7Converter::Span(entries,count,6,size);
         }
-        static bool ReadReplacements( const unsigned char *p, size_t size, size_t materialCount,
-                                      std::vector< std::vector<MaterialReplacement> > &out )
+        static bool ValidateReplacements(const unsigned char *p,size_t size,size_t materialCount)
         {
-            if ( !p || size < 36 ) return false;
-            const uint32_t lodCount = Vtx7Converter::Read32( p, 20 ), start = Vtx7Converter::Read32( p, 24 );
-            if ( !lodCount || lodCount > 8 || !Vtx7Converter::Span( start, lodCount, 8, size ) ) return false;
-            std::vector< std::vector<MaterialReplacement> > result( lodCount );
-            for ( uint32_t lod = 0; lod < lodCount; ++lod )
+            if (!p || size<sizeof(Vtx7::FileHeader)) return false;
+            const uint32_t lods=Vtx7Converter::Read32(p,offsetof(Vtx7::FileHeader,numLODs));
+            if (!lods || lods>8) return false;
+            for (uint32_t lod=0;lod<lods;++lod)
             {
-                const size_t list = start + static_cast<size_t>( lod ) * 8;
-                const uint32_t count = Vtx7Converter::Read32( p, list );
-                if ( !count ) continue;
-                int32_t relative; std::memcpy( &relative, p + list + 4, 4 );
-                size_t entries;
-                if ( !RelativeSigned( list, relative, size, entries ) || !Vtx7Converter::Span( entries, count, 6, size ) ) return false;
-                for ( uint32_t i = 0; i < count; ++i )
+                size_t entries; uint32_t count;
+                if (!ReplacementList(p,size,lod,entries,count)) return false;
+                for (uint32_t i=0;i<count;++i)
                 {
-                    const size_t entry = entries + static_cast<size_t>( i ) * 6;
-                    int16_t id; std::memcpy( &id, p + entry, 2 );
-                    std::memcpy( &relative, p + entry + 2, 4 );
-                    size_t name; MaterialReplacement item;
-                    if ( id < 0 || static_cast<size_t>( id ) >= materialCount ||
-                         !RelativeSigned( entry, relative, size, name ) ||
-                         !ReadReplacementName( p, size, name, item.name ) ) return false;
-                    item.material = static_cast<uint16_t>( id );
-                    result[lod].push_back( item );
+                    const size_t at=entries+static_cast<size_t>(i)*6;
+                    int16_t index; int32_t relative;
+                    std::memcpy(&index,p+at,2); std::memcpy(&relative,p+at+2,4);
+                    size_t name;
+                    if (index<0 || static_cast<size_t>(index)>=materialCount ||
+                        !RelativeSigned(at,relative,size,name) || name>=size || !std::memchr(p+name,0,size-name)) return false;
                 }
             }
-            out.swap( result ); return true;
+            return true;
         }
         static const char *LookupMaterialName( const void *p, size_t i )
         {
@@ -339,7 +341,6 @@ namespace Mdl44
         std::shared_ptr<const StudioModelBuffer> m_studio;
         Vvd4Native::Vertices m_vertices;
         std::vector<unsigned char> m_vtx;
-        std::vector< std::vector<MaterialReplacement> > m_replacements;
     };
     typedef StudioModel StaticModel;
 }
