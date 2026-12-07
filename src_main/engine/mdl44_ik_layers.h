@@ -2,6 +2,7 @@
 #ifndef ENGINE_MDL44_IK_LAYERS_H
 #define ENGINE_MDL44_IK_LAYERS_H
 #include "mdl44_ik_targets.h"
+#include "../game_shared/studio_bone_target.h"
 
 namespace Mdl44IK
 {
@@ -37,13 +38,18 @@ namespace Mdl44IK
                 if (old) *old=target; else out.push_back(target);
                 continue;
             }
-            const float w=layerWeight; float q[4];
-            if (!Mdl44Pose::SlerpQuaternion(old->error.rotation,rule.error.rotation,w,q)) return false;
-            for (int k=0;k<4;++k) old->error.rotation[k]=q[k];
-            for (int k=0;k<3;++k) old->error.position[k]+=(rule.error.position[k]-old->error.position[k])*w;
-            old->height+=(rule.height-old->height)*w; old->radius+=(rule.radius-old->radius)*w;
-            old->floor+=(rule.floor-old->floor)*w; old->weight+=(rule.weight-old->weight)*w;
-            old->latched=(std::min)(old->latched,rule.latched);
+            StudioBoneTarget::GroundEstimate current={},next={};
+            std::memcpy(current.position,old->error.position,sizeof(current.position));
+            std::memcpy(current.rotation,old->error.rotation,sizeof(current.rotation));
+            current.height=old->height; current.radius=old->radius; current.floor=old->floor; current.latched=old->latched;
+            std::memcpy(next.position,rule.error.position,sizeof(next.position));
+            std::memcpy(next.rotation,rule.error.rotation,sizeof(next.rotation));
+            next.height=rule.height; next.radius=rule.radius; next.floor=rule.floor; next.latched=rule.latched;
+            if (!StudioBoneTarget::Blend(current,next,layerWeight,true)) return false;
+            std::memcpy(old->error.position,current.position,sizeof(current.position));
+            std::memcpy(old->error.rotation,current.rotation,sizeof(current.rotation));
+            old->height=current.height; old->radius=current.radius; old->floor=current.floor; old->latched=current.latched;
+            old->weight+=(rule.weight-old->weight)*layerWeight;
         }
         return true;
     }

@@ -8,6 +8,7 @@
 #include "studio_bone_hierarchy.h"
 #include "studio_bone_matrix.h"
 #include "studio_bone_contact.h"
+#include "studio_bone_target.h"
 #include <string.h>
 
 #include "collisionutils.h"
@@ -1302,12 +1303,17 @@ bool CIKContext::Estimate(
 	}
 	else
 	{
-		QuaternionSlerp( m_target[slot].local.q, q, flWeight, m_target[slot].local.q );
-		m_target[slot].local.pos = Lerp( flWeight, m_target[slot].local.pos, pos );
-		m_target[slot].est.height = Lerp( flWeight, m_target[slot].est.height, height );
-		m_target[slot].est.floor = Lerp( flWeight, m_target[slot].est.floor, floor );
-		m_target[slot].est.radius = Lerp( flWeight, m_target[slot].est.radius, radius );
-		m_target[slot].est.latched = Lerp( flWeight, m_target[slot].est.latched, latched );
+		StudioBoneTarget::GroundEstimate current={},next={};
+		for (int k=0;k<3;++k) { current.position[k]=m_target[slot].local.pos[k]; next.position[k]=pos[k]; }
+		for (int k=0;k<4;++k) { current.rotation[k]=m_target[slot].local.q[k]; next.rotation[k]=q[k]; }
+		current.height=m_target[slot].est.height; current.floor=m_target[slot].est.floor;
+		current.radius=m_target[slot].est.radius; current.latched=m_target[slot].est.latched;
+		next.height=height; next.floor=floor; next.radius=radius; next.latched=latched;
+		if (!StudioBoneTarget::Blend(current,next,flWeight,false)) return false;
+		for (int k=0;k<3;++k) m_target[slot].local.pos[k]=current.position[k];
+		for (int k=0;k<4;++k) m_target[slot].local.q[k]=current.rotation[k];
+		m_target[slot].est.height=current.height; m_target[slot].est.floor=current.floor;
+		m_target[slot].est.radius=current.radius; m_target[slot].est.latched=current.latched;
 	}
 
 	m_target[slot].est.time = m_flTime;

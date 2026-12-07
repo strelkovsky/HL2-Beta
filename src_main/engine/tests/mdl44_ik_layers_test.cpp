@@ -14,6 +14,16 @@ int main() {
     rules.clear(); rules.push_back(Rule(Mdl44IK::Ground,0,0,6));
     assert(Mdl44IK::AccumulateLayerTargets(rules,0.5f,out));
     assert(out.size()==2 && std::fabs(out[0].error.position[0]-4)<0.0001f);
+    StudioBoneTarget::GroundEstimate previous={},next={};
+    previous.rotation[3]=next.rotation[3]=1; previous.latched=1; next.latched=0;
+    previous.height=2; next.height=6; next.position[0]=4;
+    StudioBoneTarget::GroundEstimate native=previous,legacy=previous;
+    assert(StudioBoneTarget::Blend(native,next,.5f,true) && native.latched==0 && native.height==4 && native.position[0]==2);
+    assert(StudioBoneTarget::Blend(legacy,next,.5f,false) && legacy.latched==.5f);
+    next.rotation[3]=0; legacy.rotation[3]=0;
+    const StudioBoneTarget::GroundEstimate invalid=legacy;
+    assert(!StudioBoneTarget::Blend(legacy,next,.5f,false));
+    assert(!std::memcmp(&legacy,&invalid,sizeof(invalid)));
     rules.clear(); rules.push_back(Rule(Mdl44IK::Release,0,0,0)); rules[0].latched=0;
     assert(Mdl44IK::AccumulateLayerTargets(rules,0.5f,out));
     assert(std::fabs(out[0].weight-0.5f)<0.0001f && out[0].latched==0);
