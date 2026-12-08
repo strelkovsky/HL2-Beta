@@ -118,7 +118,7 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
 {
     if (!model || !name || !*name || !bytes || !size) return false;
     std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
-    cached->identity=model; cached->originalName=name; cached->flexValid=false; cached->ikValid=false;
+    cached->identity=model; cached->originalName=name; cached->flexValid=false;
     cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
     Studio44::studiohdr_t header;
     if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
@@ -148,7 +148,6 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
         }
     }
     cached->flexValid=Mdl44Flex::Parse(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),cached->flex);
-    cached->ikValid=Mdl44IK::Parse(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),cached->ikChains);
     Assert(cached->studioVirtual->sources.size() == cached->studioVirtual->model.Groups().size());
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),
         static_cast<unsigned>(cached->studioVirtual->model.Groups().size()),

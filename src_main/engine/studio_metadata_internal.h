@@ -41,9 +41,14 @@ struct Mdl44CachedModel
     std::vector<StudioAutoplayCacheEntry> autoplayCache;
     Mdl44Flex::Data flex;
     bool flexValid;
-    std::vector<Mdl44IK::Chain> ikChains;
-    bool ikValid;
     Mdl44CachedModel() : studioVirtual(new StudioVirtualModelData) {}
+    bool HasIK() const
+    { return !studioVirtual->model.Groups().empty() && studioVirtual->model.Groups()[0].ikValid; }
+    const std::vector<Mdl44IK::Chain> &IKChains() const
+    {
+        static const std::vector<Mdl44IK::Chain> empty;
+        return studioVirtual->model.Groups().empty() ? empty : studioVirtual->model.Groups()[0].ikChains;
+    }
     // Header snapshots retain their virtual model and included groups after eviction.
     CStudioHdr StudioHeader() const { return CStudioHdr(studioVirtual); }
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
