@@ -168,7 +168,6 @@ private:
     bool LoadStudioGeometry( const std::string &name, const std::shared_ptr<const StudioModelBuffer> &source, bool staticOnly, Mdl44::StudioModel &out );
 	void		Studio_LoadModel( model_t *mod, void *buffer );
 	void		Studio_UnloadModel( model_t *mod );
-	void		Studio_LoadStaticMeshes( model_t* mod );
 
 	// Internal data
 private:
@@ -3329,72 +3328,12 @@ CON_COMMAND( studio_model_flags_recompute_test, "Verify studio material flags ar
 bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return false;
-	// Native geometry must never be rendered through the v37 bridge. In
-	// particular, an unavailable GPU cache is not a request for error_legacy.
+	// Preserve lazy restoration, but never render a release model or stale
+	// cache entry through the legacy studio mesh layout.
 	StudioModelData nativeData;
-	if ( GetOrLoadStudioModelData( model, nativeData ) || model->studio.nativeStudio44 ) return false;
-	if ( !model->studio.studiomeshLoaded ) Studio_LoadStaticMeshes( model );
-	return model->studio.studiomeshLoaded;
+	GetOrLoadStudioModelData( model, nativeData );
+	return false;
 }
-
-void CModelLoader::Studio_LoadStaticMeshes( model_t* mod )
-{
-	// A cache eviction must reload native data before choosing a renderer.
-	// The temporary legacy header is not geometry for an MDL 44 model.
-	StudioModelData nativeData;
-	if ( GetOrLoadStudioModelData( mod, nativeData ) || mod->studio.nativeStudio44 ) return;
-
-	// Don't try to load VTX files if we don't have focus....
-	// Load the vtx file and build static meshes if they haven't already been built.
-	if ((!g_LostVideoMemory) && (!mod->studio.studiomeshLoaded))
-	{
-		// Recaching may itself load the meshes through Studio_LoadModel.
-		studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
-		if ( !pStudioHdr || mod->studio.studiomeshLoaded )
-			return;
-		mod->studio.studiomeshLoaded = true;
-		CUtlMemory<unsigned char> tmpVtxMem; // This goes away when we leave this scope.
-		bool retVal;
-
-		// Load the vtx file into a temp buffer that'll go away after we leave this scope.
-		retVal = Mod_LoadStudioModelVtxFileIntoTempBuffer( mod, pStudioHdr, tmpVtxMem );
-		if( !retVal )
-		{
-			if ( cls.state != ca_dedicated )
-			{
-				Con_DPrintf( "--ERROR-- : Can't load vtx file for %s\n", pStudioHdr->name );
-			}
-			mod->studio.studiomeshLoaded = false;
-			return;
-		}
-		Assert( pStudioHdr );
-		if( !pStudioHdr )
-		{
-			mod->studio.studiomeshLoaded = false;
-			return;
-		}
-		if( !g_pStudioRender->LoadModel( pStudioHdr, tmpVtxMem.Base(), 
-			&mod->studio.hardwareData ) )
-		{
-			mod->studio.studiomeshLoaded = false;
-			return;
-		}
-
-		// Set flag...
-		ComputeFlags(mod);
-	}
-	else
-	{
-		if (mod->studio.studiomeshLoaded)
-		{
-			// This can happen if the studiohdr_t was uncached.
-			// In that case, make sure we reset all the fields of the studiohdr_t
-			studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( mod );
-			if ( pStudioHdr ) g_pStudioRender->RefreshStudioHdr( pStudioHdr, &mod->studio.hardwareData );
-		}
-	}
-}
-
 
 //-----------------------------------------------------------------------------
 // Purpose: 

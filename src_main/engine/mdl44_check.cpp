@@ -2597,8 +2597,10 @@ CON_COMMAND( studio_native_header_test, "Verify native models never expose a leg
     const bool nativeStaleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
         !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale);
     stale.studio.nativeStudio44=false;
+    stale.studio.studiomeshLoaded=true;
     const bool oldStaleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
-        !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale);
+        !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale) &&
+        !Mod_EnsureLegacyStudioMeshes(&stale);
     if (allocated) Cache_Free(&stale.cache);
     model_t sprite={}; sprite.type=mod_sprite;
     sprite.sprite.sprite=reinterpret_cast<CEngineSprite *>(&stale);
