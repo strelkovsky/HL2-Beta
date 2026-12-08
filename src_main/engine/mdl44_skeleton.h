@@ -28,10 +28,20 @@ namespace Mdl44Skeleton
     {
         const char *name; // Points into Skeleton::owner, or the caller-owned input.
         int32_t parent;
-        float position[3], quaternion[4], rotation[3];
         const unsigned char *record; // Validated 216-byte MDL bone record.
         BoneMatrixView poseToBone;
         int32_t flags;
+        bool ReadBindPose(float (&position)[3], float (&quaternion)[4]) const
+        {
+            if (!record) return false;
+            std::memcpy(position,record+32,sizeof(position));
+            std::memcpy(quaternion,record+44,sizeof(quaternion)); return true;
+        }
+        bool ReadRotation(float (&rotation)[3]) const
+        {
+            if (!record) return false;
+            std::memcpy(rotation,record+60,sizeof(rotation)); return true;
+        }
         bool ReadScale(bool rotation, float (&scale)[3]) const
         {
             if (!record) return false;
@@ -81,9 +91,6 @@ namespace Mdl44Skeleton
             if ( !end || end == name ) return false;
             Bone bone; bone.name=name; bone.parent = ReadI32(data, base + 4);
             if ( bone.parent < -1 || bone.parent >= static_cast<int32_t>(count) || bone.parent == static_cast<int32_t>(i) ) return false;
-            std::memcpy(bone.position, data + base + 32, sizeof(bone.position));
-            std::memcpy(bone.quaternion, data + base + 44, sizeof(bone.quaternion));
-            std::memcpy(bone.rotation, data + base + 60, sizeof(bone.rotation));
             bone.record = data + base;
             bone.poseToBone.data = data + base + 96;
             bone.flags = ReadI32(data, base + 160);

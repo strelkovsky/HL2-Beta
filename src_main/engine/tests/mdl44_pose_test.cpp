@@ -30,7 +30,7 @@ int main(int argc,char **argv)
     src.masterSkeleton=&a; src.masterIKChains=&masterChains; src.masterIKChainMap=&chainMap;
     std::vector<Mdl44Animation::LocalPose> bind(a.bones.size());
     for(size_t i=0;i<bind.size();++i)
-    { std::memcpy(bind[i].position,a.bones[i].position,sizeof(bind[i].position)); std::memcpy(bind[i].rotation,a.bones[i].quaternion,sizeof(bind[i].rotation)); }
+    { assert(a.bones[i].ReadBindPose(bind[i].position,bind[i].rotation)); }
     const char *names[]={"HG_headback","HG_forwardright","P_leanback"};
     for(int i=0;i<3;++i)
     {

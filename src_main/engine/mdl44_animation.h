@@ -219,8 +219,7 @@ namespace Mdl44Animation
             }
             else
             {
-                std::memcpy(result[i].position,skeleton.bones[i].position,sizeof(result[i].position));
-                std::memcpy(result[i].rotation,skeleton.bones[i].quaternion,sizeof(result[i].rotation));
+                if (!skeleton.bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
             }
         }
         size_t at=data.start;
@@ -244,8 +243,7 @@ namespace Mdl44Animation
             }
             else
             {
-                std::memcpy(pose.position,base.position,sizeof(pose.position));
-                std::memcpy(pose.rotation,base.quaternion,sizeof(pose.rotation));
+                if (!base.ReadBindPose(pose.position,pose.rotation)) return false;
             }
             Track track={at,static_cast<unsigned char>(bone),static_cast<unsigned char>(flags)};
             if (flags & (RawRotation|RawRotation64))
@@ -254,11 +252,12 @@ namespace Mdl44Animation
             }
             else if (flags & AnimatedRotation)
             {
-                float angles[3], scale[3]; if (!base.ReadScale(true,scale)) return false;
+                float angles[3], scale[3], rotation[3];
+                if (!base.ReadScale(true,scale) || (!deltaTrack && !base.ReadRotation(rotation))) return false;
                 for(unsigned axis=0;axis<3;++axis)
                 {
                     int16_t v=0; if (SampleChannel(data,track,true,axis,frame,v)!=ChannelValue) return false;
-                    angles[axis]=(deltaTrack ? 0.0f : base.rotation[axis])+v*scale[axis];
+                    angles[axis]=(deltaTrack ? 0.0f : rotation[axis])+v*scale[axis];
                     if (!std::isfinite(angles[axis])) return false;
                 }
                 EulerQuaternion(angles,pose.rotation);
@@ -277,11 +276,12 @@ namespace Mdl44Animation
             }
             else if (flags & AnimatedPosition)
             {
-                float scale[3]; if (!base.ReadScale(false,scale)) return false;
+                float scale[3], position[3], quaternion[4];
+                if (!base.ReadScale(false,scale) || (!deltaTrack && !base.ReadBindPose(position,quaternion))) return false;
                 for(unsigned axis=0;axis<3;++axis)
                 {
                     int16_t v=0; if(SampleChannel(data,track,false,axis,frame,v)!=ChannelValue) return false;
-                    pose.position[axis]=(deltaTrack ? 0.0f : base.position[axis])+v*scale[axis];
+                    pose.position[axis]=(deltaTrack ? 0.0f : position[axis])+v*scale[axis];
                     if (!std::isfinite(pose.position[axis])) return false;
                 }
             }

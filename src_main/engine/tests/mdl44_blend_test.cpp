@@ -59,14 +59,14 @@ int main(int argc,char **argv)
  assert(delta>0.001f);
  source.localPoseParameters=values.data(); source.localPoseParameterCount=values.size(); source.sampleBlend=&Mdl44Blend::SampleGrid;
  std::vector<Mdl44Animation::LocalPose> composed(skeleton.bones.size());
- for(size_t i=0;i<composed.size();++i) { std::memcpy(composed[i].position,skeleton.bones[i].position,sizeof(composed[i].position)); std::memcpy(composed[i].rotation,skeleton.bones[i].quaternion,sizeof(composed[i].rotation)); }
+ for(size_t i=0;i<composed.size();++i) { assert(skeleton.bones[i].ReadBindPose(composed[i].position,composed[i].rotation)); }
  assert(Mdl44Pose::Accumulate(source,index,0.35f,1.0f,composed));
- float applied=0; for(size_t i=0;i<composed.size();++i) for(int k=0;k<3;++k) applied+=std::fabs(composed[i].position[k]-skeleton.bones[i].position[k]);
+ float applied=0; for(size_t i=0;i<composed.size();++i) { float pos[3],quat[4]; assert(skeleton.bones[i].ReadBindPose(pos,quat)); for(int k=0;k<3;++k) applied+=std::fabs(composed[i].position[k]-pos[k]); }
  assert(applied>0.001f);
  // A multi-animation sequence used as an overlay must receive pose parameters.
  // The old collision/attachment path omitted the blend callback and skipped it.
  std::vector<Mdl44Animation::LocalPose> unblended(skeleton.bones.size());
- for(size_t i=0;i<unblended.size();++i) { std::memcpy(unblended[i].position,skeleton.bones[i].position,sizeof(unblended[i].position)); std::memcpy(unblended[i].rotation,skeleton.bones[i].quaternion,sizeof(unblended[i].rotation)); }
+ for(size_t i=0;i<unblended.size();++i) { assert(skeleton.bones[i].ReadBindPose(unblended[i].position,unblended[i].rotation)); }
  Mdl44Pose::Source withoutBlend=source; withoutBlend.sampleBlend=NULL;
  assert(!Mdl44Pose::Accumulate(withoutBlend,index,0.35f,1.0f,unblended));
  std::vector<Mdl44Animation::LocalPose> another=unblended;

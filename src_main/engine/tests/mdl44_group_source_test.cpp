@@ -51,8 +51,7 @@ int main(int argc,char **argv)
     std::vector<Mdl44Animation::LocalPose> bind(group.skeleton.bones.size());
     for(size_t i=0;i<bind.size();++i)
     {
-        std::memcpy(bind[i].position,group.skeleton.bones[i].position,sizeof(bind[i].position));
-        std::memcpy(bind[i].rotation,group.skeleton.bones[i].quaternion,sizeof(bind[i].rotation));
+        assert(group.skeleton.bones[i].ReadBindPose(bind[i].position,bind[i].rotation));
     }
     std::vector<Mdl44Animation::LocalPose> a=bind,b=bind;
     if(!Mdl44Pose::Accumulate(root,sequence,0.35f,1.0f,a) || !Mdl44Pose::Accumulate(included,sequence,0.35f,1.0f,b))

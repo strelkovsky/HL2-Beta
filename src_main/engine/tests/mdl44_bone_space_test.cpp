@@ -1,5 +1,6 @@
 // mdl44_bone_space_test <retail model.mdl> [retail strider.mdl]
 #include "../studio44_bone_queries.h"
+#include "../../game_shared/studio_bone_blend.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -11,6 +12,10 @@ int main(int argc,char **argv)
 {
     if(argc!=2 && argc!=3) return 2;
     Mdl44Skeleton::Skeleton synthetic; synthetic.bones.resize(2);
+    // A missing source record must not replace an already initialized pose.
+    std::vector<Mdl44Animation::LocalPose> preserved(1); preserved[0].position[0]=42;
+    assert(!StudioBoneBlend::InitPose(synthetic,preserved));
+    assert(preserved.size()==1 && preserved[0].position[0]==42);
     float a[3][4]={{0,-1,0,2},{1,0,0,3},{0,0,1,4}};
     const float b[3][4]={{1,0,0,-5},{0,1,0,6},{0,0,1,7}};
     synthetic.bones[0].parent=-1; synthetic.bones[1].parent=0;

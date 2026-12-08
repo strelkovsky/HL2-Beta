@@ -46,7 +46,7 @@ int main(int argc,char **argv)
  assert(Load(root,localDuplicates,"root-second") && localDuplicates.AutoplayLocks().size()==4);
  const StudioVirtual::Group &group=model.Groups()[0];
  std::vector<Mdl44Animation::LocalPose> pose(group.skeleton.bones.size());
- for(size_t i=0;i<pose.size();++i) { std::memcpy(pose[i].position,group.skeleton.bones[i].position,sizeof(pose[i].position)); std::memcpy(pose[i].rotation,group.skeleton.bones[i].quaternion,sizeof(pose[i].rotation)); }
+ for(size_t i=0;i<pose.size();++i) { assert(group.skeleton.bones[i].ReadBindPose(pose[i].position,pose[i].rotation)); }
  std::vector<Mdl44Pose::SequenceLockTarget> targets;
  assert(Mdl44Pose::CaptureAutoplayLocks(group.skeleton,group.ikChains,model.AutoplayLocks(),pose,targets) && targets.size()==2);
  assert(targets[0].hasKneeDirection && targets[1].hasKneeDirection);

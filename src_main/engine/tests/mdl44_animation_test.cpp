@@ -27,8 +27,7 @@ int main(int argc, char **argv)
     std::vector<Mdl44Animation::LocalPose> bindPose(skeleton.bones.size());
     for(size_t i=0;i<skeleton.bones.size();++i)
     {
-        std::memcpy(bindPose[i].position,skeleton.bones[i].position,sizeof(bindPose[i].position));
-        std::memcpy(bindPose[i].rotation,skeleton.bones[i].quaternion,sizeof(bindPose[i].rotation));
+        assert(skeleton.bones[i].ReadBindPose(bindPose[i].position,bindPose[i].rotation));
     }
     std::vector<Mdl44Binding::Matrix> skin; assert(Mdl44Binding::BuildSkinMatrices(skeleton,bindPose,skin));
     float maxError=0;
@@ -161,7 +160,8 @@ int main(int argc, char **argv)
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,0,pose));
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,25,last));
     float positionScale[3]; assert(skeleton.bones[0].ReadScale(false,positionScale));
-    assert(std::fabs(pose[0].position[0] - (skeleton.bones[0].position[0] + 369*positionScale[0])) < 0.0001f);
+    float basePosition[3], baseQuaternion[4]; assert(skeleton.bones[0].ReadBindPose(basePosition,baseQuaternion));
+    assert(std::fabs(pose[0].position[0] - (basePosition[0] + 369*positionScale[0])) < 0.0001f);
     assert(std::fabs(pose[0].rotation[0]-last[0].rotation[0]) > 0.00001f || std::fabs(pose[0].position[0]-last[0].position[0]) > 0.00001f);
     assert(Mdl44Binding::BuildSkinMatrices(skeleton,last,skin));
     float maxMovement=0;

@@ -21,6 +21,9 @@ int main(int argc, char **argv)
         const Mdl44Skeleton::Bone &old=skeleton.bones[i];
         assert(old.name==name && surface);
         assert(old.parent==bone.parent);
+        float position[3],quaternion[4],rotation[3];
+        assert(old.ReadBindPose(position,quaternion) && !std::memcmp(position,bone.position,sizeof(position)) && !std::memcmp(quaternion,bone.quaternion,sizeof(quaternion)));
+        assert(old.ReadRotation(rotation) && !std::memcmp(rotation,bone.rotation,sizeof(rotation)));
         float scale[3],alignment[4];
         assert(old.ReadScale(false,scale) && !std::memcmp(scale,bone.positionScale,sizeof(scale)));
         assert(old.ReadScale(true,scale) && !std::memcmp(scale,bone.rotationScale,sizeof(scale)));

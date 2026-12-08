@@ -12,14 +12,12 @@ namespace StudioBoneBlend
 {
     struct Pose { float position[3], rotation[4]; };
     template <typename Skeleton, typename Pose>
-    inline void InitPose(const Skeleton &skeleton,std::vector<Pose> &pose)
+    inline bool InitPose(const Skeleton &skeleton,std::vector<Pose> &pose)
     {
-        pose.resize(skeleton.bones.size());
-        for (size_t i=0;i<pose.size();++i)
-        {
-            std::memcpy(pose[i].position,skeleton.bones[i].position,sizeof(pose[i].position));
-            std::memcpy(pose[i].rotation,skeleton.bones[i].quaternion,sizeof(pose[i].rotation));
-        }
+        std::vector<Pose> result(skeleton.bones.size());
+        for (size_t i=0;i<result.size();++i)
+            if (!skeleton.bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
+        pose.swap(result); return true;
     }
     template <typename Pose>
     inline void InitDeltaPose(size_t count,std::vector<Pose> &pose)

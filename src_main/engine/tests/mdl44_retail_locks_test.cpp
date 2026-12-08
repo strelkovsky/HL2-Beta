@@ -23,7 +23,7 @@ int main(int argc,char **argv)
  Mdl44Pose::Source src=groupSource.PoseSource(group,params); src.masterSkeleton=&group.skeleton;
  src.masterIKChains=&group.ikChains; src.masterIKChainMap=&group.masterIKChain;
  std::vector<Mdl44Animation::LocalPose> pose(group.skeleton.bones.size());
- for(size_t i=0;i<pose.size();++i) { std::memcpy(pose[i].position,group.skeleton.bones[i].position,sizeof(pose[i].position)); std::memcpy(pose[i].rotation,group.skeleton.bones[i].quaternion,sizeof(pose[i].rotation)); }
+ for(size_t i=0;i<pose.size();++i) { assert(group.skeleton.bones[i].ReadBindPose(pose[i].position,pose[i].rotation)); }
  std::vector<Mdl44Pose::SequenceLockTarget> locks;
  assert(Mdl44Pose::CaptureSequenceLocks(src,*seq,pose,locks) && locks.size()==2);
  assert(locks[0].hasKneeDirection && locks[1].hasKneeDirection);
