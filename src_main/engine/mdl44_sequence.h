@@ -45,6 +45,22 @@ namespace Mdl44Sequence
             (layer.flags & 0x200)!=0,!local && (layer.flags & 0x4000)!=0,childCycle,childWeight);
     }
     struct IKLock { int32_t chain, flags; float positionWeight, localRotationWeight; };
+    // SE2007 mstudioiklock_t records are 32 bytes and sequence-relative.
+    struct IKLockTable
+    {
+        IKLockTable() : data(NULL), count(0) {}
+        IKLockTable(const unsigned char *bytes,size_t size) : data(bytes), count(size) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        IKLock operator[](size_t index) const
+        {
+            const unsigned char *p=data+index*32; IKLock lock;
+            std::memcpy(&lock.chain,p,4); std::memcpy(&lock.positionWeight,p+4,4);
+            std::memcpy(&lock.localRotationWeight,p+8,4); std::memcpy(&lock.flags,p+12,4);
+            return lock;
+        }
+        const unsigned char *data; size_t count;
+    };
     struct Event { size_t offset; };
     struct EventData { float cycle; int32_t event, type; const char *options, *name; };
     // SE2007 stores animation indices as possibly unaligned 16-bit values.
@@ -78,7 +94,7 @@ namespace Mdl44Sequence
         AnimationIndices animations; // Borrows the validated MDL blend table.
         BoneWeights boneWeights; // Borrows the validated MDL weight table.
         LayerTable layers; // Borrows the validated MDL layer table.
-        std::vector<IKLock> ikLocks;
+        IKLockTable ikLocks; // Borrows the validated MDL lock table.
         std::vector<Event> events;
     };
     // SE2007 uses the shorter of the old sequence fade-out and the new
@@ -230,15 +246,12 @@ namespace Mdl44Sequence
             if (lockCount<0 || lockCount>256 || lockOffset<0 || static_cast<size_t>(lockOffset)>length-at) return false;
             const size_t lockStart=at+static_cast<size_t>(lockOffset);
             if (static_cast<size_t>(lockCount)>(length-lockStart)/32) return false;
+            seq.ikLocks=IKLockTable(lockCount ? p+lockStart : NULL,static_cast<size_t>(lockCount));
             for (int32_t j=0;j<lockCount;++j)
             {
-                const size_t pos=lockStart+size_t(j)*32; IKLock lock;
-                lock.chain=ReadI32(p,pos); lock.flags=ReadI32(p,pos+12);
-                std::memcpy(&lock.positionWeight,p+pos+4,4);
-                std::memcpy(&lock.localRotationWeight,p+pos+8,4);
+                const IKLock lock=seq.ikLocks[static_cast<size_t>(j)];
                 if (lock.chain<0 || !std::isfinite(lock.positionWeight) || !std::isfinite(lock.localRotationWeight) ||
                     lock.positionWeight<0 || lock.positionWeight>1 || lock.localRotationWeight<0 || lock.localRotationWeight>1) return false;
-                seq.ikLocks.push_back(lock);
             }
             parsed.sequences.push_back(seq);
         }

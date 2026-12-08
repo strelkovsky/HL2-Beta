@@ -20,7 +20,10 @@ int main()
     std::vector<Mdl44IK::Chain> chains(1,chain); std::vector<int> chainMap(1,0);
     Mdl44Pose::Source src={}; src.masterSkeleton=&sk; src.masterIKChains=&chains; src.masterIKChainMap=&chainMap;
     Mdl44Sequence::Sequence seq={}; Mdl44Sequence::IKLock lock={}; lock.chain=0; lock.positionWeight=1; lock.localRotationWeight=0;
-    seq.ikLocks.push_back(lock); std::vector<Mdl44Pose::SequenceLockTarget> locks;
+    unsigned char lockBytes[32]={};
+    const auto writeLock=[&]() { std::memcpy(lockBytes,&lock.chain,4); std::memcpy(lockBytes+4,&lock.positionWeight,4);
+        std::memcpy(lockBytes+8,&lock.localRotationWeight,4); std::memcpy(lockBytes+12,&lock.flags,4); };
+    writeLock(); seq.ikLocks=Mdl44Sequence::IKLockTable(lockBytes,1); std::vector<Mdl44Pose::SequenceLockTarget> locks;
     assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks) && locks.size()==1);
     pose[0]=Pose(0,0,.25f);
     assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
@@ -29,7 +32,7 @@ int main()
     assert(std::fabs(bones[2].m[1][3]-locks[0].target.m[1][3])<.01f);
     float q[4]; assert(Mdl44Pose::MatrixQuaternion(bones[2],q)); assert(std::fabs(q[3]-1)<.01f);
     // A fully local-rotation-weighted lock keeps the animated local rotation.
-    seq.ikLocks[0].localRotationWeight=1; locks.clear();
+    lock.localRotationWeight=1; writeLock(); locks.clear();
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
     assert(Mdl44Pose::CaptureSequenceLocks(src,seq,pose,locks));
     pose[0]=Pose(0,0,.25f); pose[2]=Pose(1,-1,.3f);
@@ -49,7 +52,7 @@ int main()
     for(int i=0;i<3;++i) for(int r=0;r<3;++r) for(int c=0;c<4;++c)
         assert(std::fabs(selected[i].m[r][c]-fullWorld[i].m[r][c])<0.00001f);
     // Global locks use root chain indices and bracket the entire autoplay pass.
-    seq.ikLocks[0].localRotationWeight=0; locks.clear();
+    lock.localRotationWeight=0; writeLock(); locks.clear();
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
     assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks) && locks.size()==1);
     pose[0]=Pose(0,0,.25f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
@@ -59,7 +62,7 @@ int main()
     // A perfectly straight chain without a preferred knee direction cannot
     // solve position, but SE2007 still restores the end orientation.
     chains[0].links[0].kneeDirection[1]=0; locks.clear();
-    seq.ikLocks[0].localRotationWeight=0;
+    lock.localRotationWeight=0; writeLock();
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
     assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
     assert(locks.size()==1 && !locks[0].hasKneeDirection);
@@ -68,7 +71,7 @@ int main()
     assert(std::fabs(pose[2].rotation[2])<.0001f && std::fabs(pose[2].rotation[3]-1.0f)<.0001f);
     for (int step=1;step<=2;++step)
     {
-        seq.ikLocks[0].localRotationWeight=step==1 ? .25f : 1.0f; locks.clear();
+        lock.localRotationWeight=step==1 ? .25f : 1.0f; writeLock(); locks.clear();
         pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
         assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
         pose[2]=Pose(1,0,.6f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));

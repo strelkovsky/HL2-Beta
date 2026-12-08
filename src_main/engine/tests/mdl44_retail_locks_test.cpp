@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 static std::vector<unsigned char> Read(const char *p) { std::ifstream f(p,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>()); }
 int main(int argc,char **argv)
 {
@@ -34,5 +35,10 @@ int main(int argc,char **argv)
  const int32_t invalid=0x7fffffff; std::memcpy(broken.data()+lockCountOffset,&invalid,sizeof(invalid));
  Mdl44Sequence::Data unchanged=group.sequences; assert(!Mdl44Sequence::Parse(broken.data(),broken.size(),unchanged));
  assert(unchanged.sequences.size()==group.sequences.sequences.size());
+ broken=mdl; const size_t seqAt=static_cast<size_t>(sequenceStart)+(seq-&group.sequences.sequences[0])*212;
+ const int32_t lockOffset=Mdl44Skeleton::ReadI32(mdl.data(),seqAt+168);
+ const float invalidWeight=std::numeric_limits<float>::quiet_NaN();
+ std::memcpy(broken.data()+seqAt+static_cast<size_t>(lockOffset)+4,&invalidWeight,sizeof(invalidWeight));
+ assert(!Mdl44Sequence::Parse(broken.data(),broken.size(),unchanged));
  std::printf("retail idle_noise: %u IK locks, %u bones\n",unsigned(seq->ikLocks.size()),unsigned(bones.size()));
 }

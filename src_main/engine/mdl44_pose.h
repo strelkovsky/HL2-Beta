@@ -152,15 +152,16 @@ namespace Mdl44Pose
         }
         world.swap(result); return true;
     }
-    inline bool CaptureSequenceLocks(const Source &src,const Mdl44Sequence::Sequence &seq,
+    template <typename Locks>
+    inline bool CaptureLocks(const Source &src,const Locks &sourceLocks,
         const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<SequenceLockTarget> &locks)
     {
-        if (seq.ikLocks.empty()) return true;
+        if (sourceLocks.empty()) return true;
         if (!src.masterSkeleton || !src.masterIKChains || !src.masterIKChainMap) return false;
         std::vector<int> targets;
-        for (size_t i=0;i<seq.ikLocks.size();++i)
+        for (size_t i=0;i<sourceLocks.size();++i)
         {
-            const int local=seq.ikLocks[i].chain;
+            const int local=sourceLocks[i].chain;
             if (local<0 || static_cast<size_t>(local)>=src.masterIKChainMap->size()) return false;
             const int chain=StudioBoneMapping::Remap(*src.masterIKChainMap,local);
             if (chain<0 || static_cast<size_t>(chain)>=src.masterIKChains->size()) continue;
@@ -170,9 +171,9 @@ namespace Mdl44Pose
         if (targets.empty()) return true;
         std::vector<Mdl44Binding::Matrix> world;
         if (!BuildLockWorld(*src.masterSkeleton,pose,targets,world)) return false;
-        for(size_t i=0;i<seq.ikLocks.size();++i)
+        for(size_t i=0;i<sourceLocks.size();++i)
         {
-            const Mdl44Sequence::IKLock &lock=seq.ikLocks[i];
+            const Mdl44Sequence::IKLock &lock=sourceLocks[i];
             if(lock.chain<0 || static_cast<size_t>(lock.chain)>=src.masterIKChainMap->size()) return false;
             int chain=StudioBoneMapping::Remap(*src.masterIKChainMap,lock.chain);
             if(chain<0 || static_cast<size_t>(chain)>=src.masterIKChains->size()) continue;
@@ -188,18 +189,25 @@ namespace Mdl44Pose
         }
         return true;
     }
+    inline bool CaptureSequenceLocks(const Source &src,const Mdl44Sequence::Sequence &seq,
+        const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<SequenceLockTarget> &locks)
+    { return CaptureLocks(src,seq.ikLocks,pose,locks); }
     // Global autoplay locks use root chain indices, unlike local sequence locks.
+    template <typename Locks>
     inline bool CaptureAutoplayLocks(const Mdl44Skeleton::Skeleton &skeleton, const std::vector<Mdl44IK::Chain> &chains,
-        const std::vector<Mdl44Sequence::IKLock> &globalLocks, const std::vector<Mdl44Animation::LocalPose> &pose,
+        const Locks &globalLocks, const std::vector<Mdl44Animation::LocalPose> &pose,
         std::vector<SequenceLockTarget> &locks)
     {
-        Mdl44Sequence::Sequence seq={}; std::vector<int> identity(chains.size());
+        std::vector<Mdl44Sequence::IKLock> validLocks; std::vector<int> identity(chains.size());
         for (size_t i=0;i<chains.size();++i) identity[i]=static_cast<int>(i);
         // Ignore invalid root chain references, just as other missing mappings.
         for (size_t i=0;i<globalLocks.size();++i)
-            if (globalLocks[i].chain>=0 && static_cast<size_t>(globalLocks[i].chain)<chains.size()) seq.ikLocks.push_back(globalLocks[i]);
+        {
+            const Mdl44Sequence::IKLock lock=globalLocks[i];
+            if (lock.chain>=0 && static_cast<size_t>(lock.chain)<chains.size()) validLocks.push_back(lock);
+        }
         Source source={}; source.masterSkeleton=&skeleton; source.masterIKChains=&chains; source.masterIKChainMap=&identity;
-        return CaptureSequenceLocks(source,seq,pose,locks);
+        return CaptureLocks(source,validLocks,pose,locks);
     }
     inline bool SolveSequenceLocks(const Source &src,const std::vector<SequenceLockTarget> &locks,
         std::vector<Mdl44Animation::LocalPose> &pose)
