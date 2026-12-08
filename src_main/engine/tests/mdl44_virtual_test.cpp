@@ -17,6 +17,24 @@ int main(int argc,char **argv)
     // Header decoding also accepts unaligned buffers and rejects truncation.
     std::vector<unsigned char> first=Read(argv[1]), unaligned(first.size()+1);
     std::memcpy(unaligned.data()+1,first.data(),first.size());
+    // Every borrowed bind matrix must belong to the group buffer and remain
+    // readable while the virtual model owns that buffer.
+    {
+        std::shared_ptr<StudioModelBuffer> owner(new StudioModelBuffer);
+        assert(owner->Assign(first.data(),first.size()));
+        std::weak_ptr<StudioModelBuffer> lifetime=owner;
+        Mdl44Skeleton::Skeleton sk; assert(Mdl44Skeleton::Parse(owner->Data(),owner->Size(),sk,owner));
+        Mdl44Animation::Animations animations={}; Mdl44Sequence::Data sequences={};
+        StudioVirtual::Model virtualModel;
+        Mdl44Skeleton::Skeleton invalid=sk;
+        invalid.bones[0].poseToBone.data=owner->Data()+owner->Size()-1;
+        assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        assert(virtualModel.Groups().empty());
+        sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
+        assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        sk=Mdl44Skeleton::Skeleton(); owner.reset(); assert(!lifetime.expired());
+        float matrix[3][4]; assert(virtualModel.Groups()[0].skeleton.bones[0].poseToBone.Read(matrix));
+    }
     Studio44::studiohdr_t header={};
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);

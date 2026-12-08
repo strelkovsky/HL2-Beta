@@ -63,7 +63,9 @@ namespace Mdl44Binding
     {
         if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=skeleton.bones.size() ||
             static_cast<size_t>(outputBone)>=skeleton.bones.size()) return false;
-        return BoneToBoneMatrices(skeleton.bones[inputBone].poseToBone,skeleton.bones[outputBone].poseToBone,out);
+        Matrix input, output;
+        return skeleton.bones[inputBone].poseToBone.Read(input.m) &&
+            skeleton.bones[outputBone].poseToBone.Read(output.m) && BoneToBoneMatrices(input.m,output.m,out);
     }
     inline bool TransformAttachmentPosition(const Matrix &transform,const Matrix &attachment,float *position)
     {
@@ -142,7 +144,7 @@ namespace Mdl44Binding
         }
         for(size_t i=0;i<count;++i)
         {
-            Matrix inverse; std::memcpy(inverse.m,skeleton.bones[i].poseToBone,sizeof(inverse.m));
+            Matrix inverse; if (!skeleton.bones[i].poseToBone.Read(inverse.m)) return false;
             for(int r=0;r<3;++r) for(int c=0;c<4;++c) if(!std::isfinite(inverse.m[r][c])) return false;
             result[i]=Multiply(world[i],inverse);
         }
@@ -164,7 +166,7 @@ namespace Mdl44Binding
         {
             Matrix world, bind;
             std::memcpy(world.m,worldBones+i*12,sizeof(world.m));
-            std::memcpy(bind.m,skeleton.bones[i].poseToBone,sizeof(bind.m));
+            if (!skeleton.bones[i].poseToBone.Read(bind.m)) return false;
             for(int r=0;r<3;++r) for(int c=0;c<4;++c)
                 if (!std::isfinite(world.m[r][c]) || !std::isfinite(bind.m[r][c])) return false;
             local[i]=Multiply(inverse,world); result[i]=Multiply(local[i],bind);

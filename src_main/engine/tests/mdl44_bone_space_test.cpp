@@ -11,7 +11,7 @@ int main(int argc,char **argv)
 {
     if(argc!=2 && argc!=3) return 2;
     Mdl44Skeleton::Skeleton synthetic; synthetic.bones.resize(2);
-    const float a[3][4]={{0,-1,0,2},{1,0,0,3},{0,0,1,4}};
+    float a[3][4]={{0,-1,0,2},{1,0,0,3},{0,0,1,4}};
     const float b[3][4]={{1,0,0,-5},{0,1,0,6},{0,0,1,7}};
     synthetic.bones[0].parent=-1; synthetic.bones[1].parent=0;
     int parent=99;
@@ -20,8 +20,8 @@ int main(int argc,char **argv)
     assert(!Studio44BoneQueries::Parent(synthetic,2,parent) && parent==0);
     synthetic.bones[1].parent=1; assert(!Studio44BoneQueries::Parent(synthetic,1,parent) && parent==0);
     synthetic.bones[1].parent=0;
-    std::memcpy(synthetic.bones[0].poseToBone,a,sizeof(a));
-    std::memcpy(synthetic.bones[1].poseToBone,b,sizeof(b));
+    synthetic.bones[0].poseToBone.data=reinterpret_cast<const unsigned char *>(a);
+    synthetic.bones[1].poseToBone.data=reinterpret_cast<const unsigned char *>(b);
     Mdl44Binding::Matrix m;
     assert(Mdl44Binding::BoneToBone(synthetic,0,1,m));
     const float expected[3][4]={{0,1,0,-8},{-1,0,0,8},{0,0,1,3}};
@@ -51,7 +51,7 @@ int main(int argc,char **argv)
     Mdl44Binding::Matrix unchanged=m;
     assert(!Mdl44Binding::BoneToBone(synthetic,-1,1,m));
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));
-    synthetic.bones[0].poseToBone[0][0]=std::numeric_limits<float>::quiet_NaN();
+    a[0][0]=std::numeric_limits<float>::quiet_NaN();
     assert(!Mdl44Binding::BoneToBone(synthetic,0,1,m));
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));
     std::ifstream f(argv[1],std::ios::binary);

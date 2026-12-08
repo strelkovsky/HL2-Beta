@@ -25,6 +25,9 @@ int main(int argc, char **argv)
     assert(!lifetime.expired() && !std::strcmp(copy.bones[0].name,"ValveBiped.Bip01_Pelvis"));
     const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data()), name=reinterpret_cast<uintptr_t>(copy.bones[0].name);
     assert(name>=base && name-base<copy.owner->Size());
+    float pinnedMatrix[3][4]; assert(copy.bones[0].poseToBone.Read(pinnedMatrix));
+    assert(copy.bones[0].poseToBone.data>=copy.owner->Data() &&
+           copy.bones[0].poseToBone.data+sizeof(pinnedMatrix)<=copy.owner->Data()+copy.owner->Size());
     copy=Mdl44Skeleton::Skeleton(); assert(lifetime.expired());
     assert(!std::strcmp(result.bones[0].name,"ValveBiped.Bip01_Pelvis"));
     assert(result.bones[0].parent == -1);

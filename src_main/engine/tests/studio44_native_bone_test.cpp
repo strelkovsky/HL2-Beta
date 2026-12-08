@@ -21,7 +21,9 @@ int main(int argc, char **argv)
         const Mdl44Skeleton::Bone &old=skeleton.bones[i];
         assert(old.name==name && surface);
         assert(old.parent==bone.parent);
-        assert(!std::memcmp(old.poseToBone,bone.poseToBone,sizeof(bone.poseToBone)));
+        float matrix[3][4]; assert(old.poseToBone.Read(matrix));
+        assert(!std::memcmp(matrix,bone.poseToBone,sizeof(bone.poseToBone)));
+        assert(old.poseToBone.data==bytes.data()+header.boneindex+i*sizeof(Studio44::bone_t)+96);
     }
     Studio44::bone_t out={}; out.parent=1234; const char *name="unchanged",*surface="unchanged";
     assert(!Studio44::Bone(bytes.data(),bytes.size(),header,-1,out,name,surface));

@@ -34,6 +34,9 @@ namespace StudioVirtual
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size!=sequences.nodes.size()*sequences.nodes.size() ||
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
+            if (sourceOwner)
+                for (size_t i=0;i<skeleton.bones.size();++i)
+                    if (!SpanInBuffer(sourceOwner,skeleton.bones[i].poseToBone.data,12*sizeof(float))) return false;
             if (sourceOwner && sequences.transitions.size &&
                 !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
             if (sourceOwner && sequences.includes.size() &&
