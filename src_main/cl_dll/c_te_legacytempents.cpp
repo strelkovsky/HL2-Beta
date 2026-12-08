@@ -195,31 +195,12 @@ void C_LocalTempEntity::SetVelocity( const Vector &vecVelocity )
 int C_LocalTempEntity::DrawStudioModel( int flags )
 {
 	VPROF_BUDGET( "C_LocalTempEntity::DrawStudioModel", VPROF_BUDGETGROUP_MODEL_RENDERING );
-	int drawn = 0;
-
 	if ( !GetModel() || modelinfo->GetModelType( GetModel() ) != mod_studio )
-		return drawn;
-	
+		return 0;
 	studiohdr_t *legacyHeader = NULL;
-	if ( ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
-		return C_BaseAnimating::InternalDrawModel( flags );
-
-	if ( !legacyHeader )
-		return drawn;
-
-	drawn = modelrender->DrawModel( 
-		flags, 
-		this,
-		MODEL_INSTANCE_INVALID,
-		index, 
-		GetModel(),
-		GetAbsOrigin(),
-		GetAbsAngles(),
-		GetSequence(),
-		m_nSkin,
-		m_nBody,
-		m_nHitboxSet );
-	return drawn;
+	if ( !ResolveClientStudioHeader( GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyHeader ) )
+		return 0;
+	return C_BaseAnimating::InternalDrawModel( flags );
 }
 
 //-----------------------------------------------------------------------------
