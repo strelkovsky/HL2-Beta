@@ -2619,22 +2619,22 @@ CON_COMMAND( studio_missing_model_test, "Verify missing models use native ERROR 
     else Warning("studio_missing_model_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
-CON_COMMAND( mdl44_legacy_cache_test, "Verify legacy studio cache remains a legacy model." )
+CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model uses release ERROR data." )
 {
-    model_t *model=modelloader->GetModelForName("models/error_legacy.mdl",IModelLoader::FMODELLOADER_CLIENT);
-    StudioModelData native;
-    void *first=model ? modelloader->GetExtraData(model) : NULL;
-    StudioModelHeaderInfo headerInfo;
-    const bool ok=model && first && !model->studio.nativeStudio44 &&
-        !modelloader->GetOrLoadStudioModelData(model,native) &&
-        modelloader->GetStudioHeaderInfo(model,headerInfo) && !headerInfo.isNative &&
-        headerInfo.version==static_cast<studiohdr_t *>(first)->version &&
-        headerInfo.checksum==static_cast<studiohdr_t *>(first)->checksum &&
-        headerInfo.flags==static_cast<studiohdr_t *>(first)->flags &&
-        headerInfo.bodyPartCount==static_cast<studiohdr_t *>(first)->numbodyparts &&
-        modelloader->GetExtraData(model)==first;
-    if (ok) Msg("mdl44_legacy_cache_test: OK (legacy header retained)\n");
-    else Warning("mdl44_legacy_cache_test: failed\n");
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_legacy_rejection_test models/path/legacy.mdl\n"); return; }
+    std::vector<unsigned char> bytes;
+    if (!StudioReadModelFile(Cmd_Argv(1),bytes) || bytes.size()<8 || std::memcmp(bytes.data(),"IDST",4) ||
+        Studio44::ReadI32(bytes.data(),4)<32 || Studio44::ReadI32(bytes.data(),4)>37)
+    { Warning("studio_legacy_rejection_test: expected an existing MDL version 32-37\n"); return; }
+    model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData data;
+    const bool native=model && modelloader->GetStudioModelData(model,data) && data.header &&
+        data.header->version==44 && Mdl44Sequence::EqualName(model->name,"models/error.mdl");
+    const bool noLegacy=native && !modelloader->GetExtraData(model) &&
+        !modelinfo->GetModelExtraData(model) && !modelinfo->GetStudiomodel(model) && !model->cache.data;
+    const bool geometry=native && static_cast<bool>(modelloader->GetStudioGeometry(model,false));
+    if (native && noLegacy && geometry) Msg("studio_legacy_rejection_test: OK (release ERROR, no legacy cache)\n");
+    else Warning("studio_legacy_rejection_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
 // Run before loading a map: this intentionally unloads the model's physics.

@@ -3420,33 +3420,20 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
 	if ( isNative44 ) AttachStudioMetadata( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
 
-	// Only the formats understood by the old converter may enter it. A
-	// damaged v44 header must not be reinterpreted or modified as v37.
-	int diskVersion = 0;
-	if ( buffer && com_filesize >= (int)( 2 * sizeof(int) ) )
-	{
-		memcpy( &diskVersion, (const byte *)buffer + sizeof(int), sizeof(diskVersion) );
-		diskVersion = LittleLong( diskVersion );
-	}
-	const bool supportedLegacy = diskVersion > 31 && diskVersion <= STUDIO_VERSION;
-	const bool legacyLoaded = !isNative44 && supportedLegacy && buffer && com_filesize >= (int)sizeof(studiohdr_t) &&
-		Mod_LoadStudioModel( mod, buffer, false );
-	if ( isNative44 || !legacyLoaded )
+	// This runtime accepts release models only. Missing, invalid and older
+	// studio models all resolve through the same release ERROR metadata.
+	if ( !modelloader->StudioMetadata().Find( mod ) )
 	{
 		char stackbuf[1024];
+		Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
+		void *errorBuffer=LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) );
+		AttachStudioMetadata( mod, "models/error.mdl", static_cast<const unsigned char *>(errorBuffer),
+		                      static_cast<size_t>(com_filesize) );
 		if ( !modelloader->StudioMetadata().Find( mod ) )
-		{
-			Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
-			void *errorBuffer=LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) );
-			AttachStudioMetadata( mod, "models/error.mdl", static_cast<const unsigned char *>(errorBuffer),
-			                      static_cast<size_t>(com_filesize) );
-			if ( !modelloader->StudioMetadata().Find( mod ) )
-				Sys_Error( "Model %s could not be loaded and models/error.mdl has invalid metadata", mod->name );
-			Q_strcpy( mod->name, "models/error.mdl" );
-		}
-		// Native loading needs collision data, but no legacy placeholder.
-		Mod_VCollide( mod );
+			Sys_Error( "Model %s could not be loaded and models/error.mdl has invalid metadata", mod->name );
+		Q_strcpy( mod->name, "models/error.mdl" );
 	}
+	Mod_VCollide( mod );
 
 	// Native spatial data comes from the same model header as its geometry.
 	StudioModelData nativeData;
@@ -3461,12 +3448,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 			if ( fabs(maxs[i]) > mod->radius ) mod->radius = fabs(maxs[i]);
 		}
 	}
-	if ( modelloader->StudioMetadata().Find( mod ) )
-	{
-		if ( !g_LostVideoMemory ) ComputeFlags( mod );
-	}
-	else
-		Studio_LoadStaticMeshes( mod );
+	if ( !g_LostVideoMemory ) ComputeFlags( mod );
 }
 
 //-----------------------------------------------------------------------------
