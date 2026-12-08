@@ -12,10 +12,10 @@ namespace Mdl44Binding
 {
     struct Influence { uint16_t bone; float weight; };
     struct Vertex { unsigned int count; Influence influences[3]; };
-    inline bool Bind(const Mdl44Skeleton::Skeleton &skeleton, const Vvd4Native::Vertices &vertices,
+    inline bool Bind(const Studio44::BoneTable &bones, const Vvd4Native::Vertices &vertices,
                      std::vector<Vertex> &out)
     {
-        if (skeleton.bones.empty()) return false;
+        if (bones.empty()) return false;
         std::vector<Vertex> result; result.reserve(vertices.vertices.size());
         for (size_t i = 0; i < vertices.vertices.size(); ++i)
         {
@@ -26,7 +26,7 @@ namespace Mdl44Binding
             float total = 0.0f;
             for (unsigned int j = 0; j < source.boneCount; ++j)
             {
-                if (source.bones[j] < 0 || static_cast<size_t>(source.bones[j]) >= skeleton.bones.size() ||
+                if (source.bones[j] < 0 || static_cast<size_t>(source.bones[j]) >= bones.size() ||
                     !std::isfinite(source.weights[j]) || source.weights[j] < 0.0f) return false;
                 bound.influences[j].bone = static_cast<uint16_t>(source.bones[j]);
                 bound.influences[j].weight = source.weights[j];
@@ -59,13 +59,13 @@ namespace Mdl44Binding
         for(int i=0;i<3;++i) for(int j=0;j<4;++j) if(!std::isfinite(result.m[i][j])) return false;
         out=result; return true;
     }
-    inline bool BoneToBone(const Mdl44Skeleton::Skeleton &skeleton, int inputBone, int outputBone, Matrix &out)
+    inline bool BoneToBone(const Studio44::BoneTable &bones, int inputBone, int outputBone, Matrix &out)
     {
-        if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=skeleton.bones.size() ||
-            static_cast<size_t>(outputBone)>=skeleton.bones.size()) return false;
+        if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=bones.size() ||
+            static_cast<size_t>(outputBone)>=bones.size()) return false;
         Matrix input, output;
-        return skeleton.bones[inputBone].ReadPoseToBone(input.m) &&
-            skeleton.bones[outputBone].ReadPoseToBone(output.m) && BoneToBoneMatrices(input.m,output.m,out);
+        return bones[inputBone].ReadPoseToBone(input.m) &&
+            bones[outputBone].ReadPoseToBone(output.m) && BoneToBoneMatrices(input.m,output.m,out);
     }
     inline bool TransformAttachmentPosition(const Matrix &transform,const Matrix &attachment,float *position)
     {
@@ -79,11 +79,11 @@ namespace Mdl44Binding
         }
         std::memcpy(position,result,sizeof(result)); return true;
     }
-    inline bool AttachmentPositionInBoneSpace(const Mdl44Skeleton::Skeleton &skeleton, int inputBone,
+    inline bool AttachmentPositionInBoneSpace(const Studio44::BoneTable &bones, int inputBone,
                                                int outputBone, const Matrix &attachment, float *position)
     {
         Matrix transform;
-        return position && BoneToBone(skeleton,inputBone,outputBone,transform) &&
+        return position && BoneToBone(bones,inputBone,outputBone,transform) &&
             TransformAttachmentPosition(transform,attachment,position);
     }
     inline bool LocalMatrix(const Mdl44Animation::LocalPose &pose, Matrix &out)
@@ -124,11 +124,11 @@ namespace Mdl44Binding
     }
 
     // Produces model-space skin matrices: global animated bone * inverse bind.
-    inline bool BuildSkinMatrices(const Mdl44Skeleton::Skeleton &skeleton,
+    inline bool BuildSkinMatrices(const Studio44::BoneTable &bones,
                                   const std::vector<Mdl44Animation::LocalPose> &pose,
                                   std::vector<Matrix> &out, std::vector<Matrix> *animatedBones = NULL)
     {
-        const size_t count=skeleton.bones.size();
+        const size_t count=bones.size();
         if (!count || pose.size()!=count) return false;
         std::vector<Matrix> world(count), result(count);
         std::vector<unsigned char> ready(count,0);
@@ -136,7 +136,7 @@ namespace Mdl44Binding
         for(size_t i=0;i<count;++i)
         {
             if (!StudioBoneHierarchy::BuildChain(count,static_cast<int>(i),ready.data(),path.data(),
-                [&](int bone) { return skeleton.bones[bone].Parent(); },
+                [&](int bone) { return bones[bone].Parent(); },
                 [&](int current,int parent) {
                     Matrix local; if (!LocalMatrix(pose[current],local)) return false;
                     world[current]=parent<0 ? local : Multiply(world[parent],local); return true;
@@ -144,7 +144,7 @@ namespace Mdl44Binding
         }
         for(size_t i=0;i<count;++i)
         {
-            Matrix inverse; if (!skeleton.bones[i].ReadPoseToBone(inverse.m)) return false;
+            Matrix inverse; if (!bones[i].ReadPoseToBone(inverse.m)) return false;
             for(int r=0;r<3;++r) for(int c=0;c<4;++c) if(!std::isfinite(inverse.m[r][c])) return false;
             result[i]=Multiply(world[i],inverse);
         }
@@ -152,10 +152,10 @@ namespace Mdl44Binding
     }
     // Physical bones arrive in world space. Convert them to model space before
     // multiplying by poseToBone, matching the ordinary StudioRender skin path.
-    inline bool BuildSkinMatricesFromWorld(const Mdl44Skeleton::Skeleton &skeleton, const float *modelToWorld,
+    inline bool BuildSkinMatricesFromWorld(const Studio44::BoneTable &bones, const float *modelToWorld,
         const float *worldBones, unsigned int count, std::vector<Matrix> &skin, std::vector<Matrix> &modelBones)
     {
-        if (!modelToWorld || !worldBones || count!=skeleton.bones.size() || !count) return false;
+        if (!modelToWorld || !worldBones || count!=bones.size() || !count) return false;
         Matrix inverse,root;
         for (int i=0;i<3;++i) for(int j=0;j<4;++j)
             if (!std::isfinite(modelToWorld[i*4+j])) return false;
@@ -166,7 +166,7 @@ namespace Mdl44Binding
         {
             Matrix world, bind;
             std::memcpy(world.m,worldBones+i*12,sizeof(world.m));
-            if (!skeleton.bones[i].ReadPoseToBone(bind.m)) return false;
+            if (!bones[i].ReadPoseToBone(bind.m)) return false;
             for(int r=0;r<3;++r) for(int c=0;c<4;++c)
                 if (!std::isfinite(world.m[r][c]) || !std::isfinite(bind.m[r][c])) return false;
             local[i]=Multiply(inverse,world); result[i]=Multiply(local[i],bind);

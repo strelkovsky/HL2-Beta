@@ -38,12 +38,12 @@ int main(int argc,char **argv)
         size_t index=seq-&seqs.sequences[0]; std::vector<Mdl44Animation::LocalPose> result=bind;
         if(!Mdl44Pose::Accumulate(src,index,0.35f,1.0f,result)) {std::fprintf(stderr,"could not evaluate %s\n",names[i]); return 3;}
         const float distance=Distance(bind,result); if(distance<0.01f) { std::fprintf(stderr,"no gesture motion %s\n",names[i]); return 4; }
-        std::vector<Mdl44Binding::Matrix> matrices; assert(Mdl44Binding::BuildSkinMatrices(a,result,matrices));
+        std::vector<Mdl44Binding::Matrix> matrices; assert(Mdl44Binding::BuildSkinMatrices(a.bones,result,matrices));
         std::vector<Mdl44Animation::LocalPose> zero=bind; assert(Mdl44Pose::Accumulate(src,index,0.35f,0.0f,zero));
         // A locked sequence still runs its IK solver at zero weight, as in
         // SE2007; only sequences without locks must be exact no-ops here.
         if (seq->ikLocks.empty()) assert(Distance(bind,zero)<0.0001f);
-        else { std::vector<Mdl44Binding::Matrix> zeroMatrices; assert(Mdl44Binding::BuildSkinMatrices(a,zero,zeroMatrices)); }
+        else { std::vector<Mdl44Binding::Matrix> zeroMatrices; assert(Mdl44Binding::BuildSkinMatrices(a.bones,zero,zeroMatrices)); }
         std::vector<Mdl44Animation::LocalPose> bad=bind; assert(!Mdl44Pose::Accumulate(src,index,1.1f,1.0f,bad)); assert(Distance(bind,bad)==0);
         std::printf("%s: blended %u bones, pose delta %.4f\n",names[i],unsigned(matrices.size()),distance);
     }

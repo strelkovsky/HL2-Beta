@@ -31,7 +31,7 @@ int main(int argc,char **argv)
     std::memcpy(records[0].poseToBone,a,sizeof(a));
     std::memcpy(records[1].poseToBone,b,sizeof(b));
     Mdl44Binding::Matrix m;
-    assert(Mdl44Binding::BoneToBone(synthetic,0,1,m));
+    assert(Mdl44Binding::BoneToBone(synthetic.bones,0,1,m));
     const float expected[3][4]={{0,1,0,-8},{-1,0,0,8},{0,0,1,3}};
     float query[12]={}; assert(Studio44BoneQueries::BoneToBone(synthetic,0,1,query));
     assert(!std::memcmp(query,m.m,sizeof(query)));
@@ -41,7 +41,7 @@ int main(int argc,char **argv)
     for(int i=0;i<3;++i) for(int j=0;j<4;++j) assert(Near(m.m[i][j],expected[i][j]));
     Mdl44Binding::Matrix attachment={}; attachment.m[0][3]=1; attachment.m[1][3]=2; attachment.m[2][3]=3;
     float point[3]={};
-    assert(Mdl44Binding::AttachmentPositionInBoneSpace(synthetic,0,1,attachment,point));
+    assert(Mdl44Binding::AttachmentPositionInBoneSpace(synthetic.bones,0,1,attachment,point));
     assert(Near(point[0],-6) && Near(point[1],7) && Near(point[2],6));
     // Physical bone matrices in world coordinates must produce the same skin
     // transforms as model-space matrices, including a rotated model origin.
@@ -49,18 +49,18 @@ int main(int argc,char **argv)
     const float physicalWorld[24]={0,-1,0,18, 1,0,0,31, 0,0,1,43,
                                    0,-1,0,19, 1,0,0,34, 0,0,1,45};
     std::vector<Mdl44Binding::Matrix> skin, modelBones;
-    assert(Mdl44Binding::BuildSkinMatricesFromWorld(synthetic,modelToWorld,physicalWorld,2,skin,modelBones));
+    assert(Mdl44Binding::BuildSkinMatricesFromWorld(synthetic.bones,modelToWorld,physicalWorld,2,skin,modelBones));
     assert(Near(modelBones[0].m[0][3],1) && Near(modelBones[0].m[1][3],2) && Near(modelBones[0].m[2][3],3));
     assert(Near(modelBones[1].m[0][3],4) && Near(modelBones[1].m[1][3],1) && Near(modelBones[1].m[2][3],5));
     Mdl44Binding::Matrix reference=Mdl44Binding::Multiply(modelBones[0],Mdl44Binding::Matrix{ {{0,-1,0,2},{1,0,0,3},{0,0,1,4}} });
     for(int i=0;i<3;++i) for(int j=0;j<4;++j) assert(Near(skin[0].m[i][j],reference.m[i][j]));
-    assert(!Mdl44Binding::BuildSkinMatricesFromWorld(synthetic,modelToWorld,physicalWorld,1,skin,modelBones));
+    assert(!Mdl44Binding::BuildSkinMatricesFromWorld(synthetic.bones,modelToWorld,physicalWorld,1,skin,modelBones));
     assert(skin.size()==2 && modelBones.size()==2);
     Mdl44Binding::Matrix unchanged=m;
-    assert(!Mdl44Binding::BoneToBone(synthetic,-1,1,m));
+    assert(!Mdl44Binding::BoneToBone(synthetic.bones,-1,1,m));
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));
     records[0].poseToBone[0][0]=std::numeric_limits<float>::quiet_NaN();
-    assert(!Mdl44Binding::BoneToBone(synthetic,0,1,m));
+    assert(!Mdl44Binding::BoneToBone(synthetic.bones,0,1,m));
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));
     std::ifstream f(argv[1],std::ios::binary);
     std::vector<unsigned char> data((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());
@@ -70,14 +70,14 @@ int main(int argc,char **argv)
     StudioModelData pinned(buffer); float direct[12]; Mdl44Binding::Matrix expectedBone;
     for (size_t i=0;i<actual.bones.size();++i)
     {
-        assert(Mdl44Binding::BoneToBone(actual,0,static_cast<int>(i),expectedBone));
+        assert(Mdl44Binding::BoneToBone(actual.bones,0,static_cast<int>(i),expectedBone));
         assert(Studio44BoneQueries::BoneToBone(pinned,0,static_cast<int>(i),direct));
         for (int j=0;j<12;++j) assert(Near(direct[j],expectedBone.m[j/4][j%4]));
     }
     direct[0]=123; assert(!Studio44BoneQueries::BoneToBone(pinned,-1,0,direct) && direct[0]==123);
     Mdl44Binding::Matrix forward,reverse;
-    assert(Mdl44Binding::BoneToBone(actual,0,6,forward));
-    assert(Mdl44Binding::BoneToBone(actual,6,0,reverse));
+    assert(Mdl44Binding::BoneToBone(actual.bones,0,6,forward));
+    assert(Mdl44Binding::BoneToBone(actual.bones,6,0,reverse));
     Mdl44Binding::Matrix identity=Mdl44Binding::Multiply(forward,reverse);
     for(int i=0;i<3;++i) for(int j=0;j<4;++j) assert(Near(identity.m[i][j],i==j?1.0f:0.0f));
     if(argc==3)
@@ -104,7 +104,7 @@ int main(int argc,char **argv)
             const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(attachmentIndex)*92;
             const int inputBone=Mdl44Skeleton::ReadI32(bytes.data(),at+8);
             Mdl44Binding::Matrix local; assert(Studio44::AttachmentLocalTransform(bytes.data(),bytes.size(),header,attachmentIndex,&local.m[0][0]));
-            float result[3]; assert(Mdl44Binding::AttachmentPositionInBoneSpace(strider,inputBone,outputBone,local,result));
+            float result[3]; assert(Mdl44Binding::AttachmentPositionInBoneSpace(strider.bones,inputBone,outputBone,local,result));
             assert(inputBone==outputBone);
             for(int i=0;i<3;++i) assert(Near(result[i],local.m[i][3]));
             std::printf("strider %s: attachment %d, follower bone %d\n",names[side],attachmentIndex,outputBone);

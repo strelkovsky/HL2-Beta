@@ -1266,7 +1266,7 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
         const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
         std::vector<Mdl44Binding::Matrix> skin,bones;
         if (!Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
-            !Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&bones)) { Msg("Cannot build model pose\n"); return; }
+            !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&bones)) { Msg("Cannot build model pose\n"); return; }
         Mdl44IK::Point target=Mdl44IK::Column(bones[chain.links[2].bone],3);
         target.x+=static_cast<float>(atof(Cmd_Argv(3))); target.y+=static_cast<float>(atof(Cmd_Argv(4))); target.z+=static_cast<float>(atof(Cmd_Argv(5)));
         if (!Mdl44IK::SolveTwoBone(chain.links[0].bone,chain.links[1].bone,chain.links[2].bone,target,bones))
@@ -1291,7 +1291,7 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
         std::vector<Mdl44Binding::Matrix> skin,bones;
         if (sequence<0 || !cached->StudioHeader().HasIK() || !Mdl44CollectSequenceIKTargets(cached,sequence,cycle,NULL,0,targets) ||
             !Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
-            !Mdl44Binding::BuildSkinMatrices(*cached->StudioHeader().RootSkeleton(),pose,skin,&bones) || !g_pEngineTraceClient)
+            !Mdl44Binding::BuildSkinMatrices(*cached->StudioHeader().RootBones(),pose,skin,&bones) || !g_pEngineTraceClient)
         { Msg("Cannot prepare ground IK\n"); return; }
         Mdl44Binding::Matrix root={}; root.m[0][0]=root.m[1][1]=root.m[2][2]=1;
         for(int j=0;j<3;++j) root.m[j][3]=static_cast<float>(atof(Cmd_Argv(4+j)));
@@ -1362,7 +1362,7 @@ bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequen
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
     std::vector<Mdl44Binding::Matrix> skin, world;
-    if (!Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&world)) return false;
+    if (!Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&world)) return false;
     for(size_t i=0;i<world.size();++i) std::memcpy(matrices+i*12,world[i].m,sizeof(world[i].m));
     count=static_cast<unsigned int>(world.size()); return true;
 }
@@ -1528,7 +1528,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     std::vector<Mdl44Binding::Matrix> matrices, animatedBones;
     if (worldBones)
     {
-        if (!Mdl44Binding::BuildSkinMatricesFromWorld(skeleton,transform,worldBones,boneCount,matrices,animatedBones)) return false;
+        if (!Mdl44Binding::BuildSkinMatricesFromWorld(skeleton.bones,transform,worldBones,boneCount,matrices,animatedBones)) return false;
     }
     else
     {
@@ -1536,7 +1536,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         const unsigned int validLayers=layers && layerCount<=STUDIO_MODEL_MAX_LAYERS ? layerCount : 0;
         if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,validLayers,
                 controllers,controllerCount,pose,&animated) ||
-            !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices,&animatedBones)) return false;
+            !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices,&animatedBones)) return false;
         if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
     }
     if (matrices.empty()) return false;
@@ -2102,7 +2102,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!studio.pBoneView(static_cast<int>(i),direct) || direct.record!=bone.record ||
                 direct.Name()!=rawName || direct.Parent()!=rawBone.parent) ++errors;
             Mdl44Binding::Matrix expectedTransform; float actualTransform[12];
-            if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
+            if (!Mdl44Binding::BoneToBone(skeleton.bones,0,static_cast<int>(i),expectedTransform) ||
                 !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||
                 std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform))) ++errors;
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.Name())!=static_cast<int>(i) ||
@@ -2129,7 +2129,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             {
                 Mdl44Binding::Matrix attachmentMatrix; float oldPosition[3],newPosition[3];
                 const bool direct=s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),&attachmentMatrix.m[0][0]) &&
-                    Mdl44Binding::AttachmentPositionInBoneSpace(skeleton,expected,0,attachmentMatrix,oldPosition);
+                    Mdl44Binding::AttachmentPositionInBoneSpace(skeleton.bones,expected,0,attachmentMatrix,oldPosition);
                 const bool current=s_Mdl44ModelInfo.AttachmentPositionInBoneSpace(&identity,static_cast<int>(i),0,newPosition);
                 if (direct!=current || (direct && std::memcmp(oldPosition,newPosition,sizeof(oldPosition)))) ++errors;
             }
@@ -2269,9 +2269,9 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     if (ok) for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
         if (!Mdl44ApplySequence(cached,cached->StudioHeader().AutoplaySequences()[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
     std::vector<Mdl44Binding::Matrix> skin,before,after;
-    ok=ok && Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&before);
+    ok=ok && Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&before);
     Mdl44Pose::Source source={}; source.masterSkeleton=&skeleton;
-    ok=ok && Mdl44Pose::SolveSequenceLocks(source,locks,pose) && Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&after);
+    ok=ok && Mdl44Pose::SolveSequenceLocks(source,locks,pose) && Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&after);
     float beforeError=0,afterError=0;
     if (ok) for (size_t i=0;i<locks.size();++i)
     {
@@ -2768,7 +2768,7 @@ CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influ
     if ( !StudioReadModelFile(name, mdl) || !Mdl44Skeleton::Parse(mdl.data(), mdl.size(), skeleton) ||
          !StudioReadModelFile(name.substr(0, name.size()-4) + ".vvd", vvd) ||
          !Vvd4Native::Load(vvd.data(), vvd.size(), skeleton.checksum, 0, vertices) ||
-         !Mdl44Binding::Bind(skeleton, vertices, bound) )
+         !Mdl44Binding::Bind(skeleton.bones, vertices, bound) )
     { Warning( "mdl44_binding_check: invalid model, vertex data or bone influences: %s\n", name.c_str() ); return; }
     Msg( "mdl44_binding_check: %s: %u vertices linked to %u bones\n", name.c_str(),
          static_cast<unsigned>(bound.size()), static_cast<unsigned>(skeleton.bones.size()) );
@@ -2810,13 +2810,13 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) ||
         !StudioReadModelFile(name.substr(0,name.size()-4)+".vvd",vvd) ||
         !Vvd4Native::Load(vvd.data(),vvd.size(),skeleton.checksum,0,vertices) ||
-        !Mdl44Binding::Bind(skeleton,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
+        !Mdl44Binding::Bind(skeleton.bones,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
     { Warning("mdl44_pose_check: invalid model, vertex data or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
     { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name,frame); return; }
     float maxDisplacement=0;
     for (size_t i=0;i<binding.size();++i)
@@ -2851,7 +2851,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name,frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }

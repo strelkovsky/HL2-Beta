@@ -28,7 +28,7 @@ int main(int argc,char **argv)
  assert(Mdl44Pose::CaptureSequenceLocks(src,*seq,pose,locks) && locks.size()==2);
  assert(locks[0].hasKneeDirection && locks[1].hasKneeDirection);
  assert(Mdl44Pose::Accumulate(src,seq-&group.sequences.sequences[0],.35f,1,pose));
- std::vector<Mdl44Binding::Matrix> skin,bones; assert(Mdl44Binding::BuildSkinMatrices(group.skeleton,pose,skin,&bones));
+ std::vector<Mdl44Binding::Matrix> skin,bones; assert(Mdl44Binding::BuildSkinMatrices(group.skeleton.bones,pose,skin,&bones));
  // Reject corrupt sequence-relative lock tables without replacing parsed data.
  std::vector<unsigned char> broken=mdl; const int32_t sequenceStart=Mdl44Skeleton::ReadI32(broken.data(),192);
  const size_t lockCountOffset=static_cast<size_t>(sequenceStart)+(seq-&group.sequences.sequences[0])*212+164;

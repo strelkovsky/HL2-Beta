@@ -19,6 +19,8 @@ public:
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
     const Mdl44Skeleton::Skeleton *RootSkeleton() const
     { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].skeleton; }
+    const Studio44::BoneTable *RootBones() const
+    { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].skeleton.bones; }
     const std::vector<int> &AutoplaySequences() const { return m_model.AutoplaySequences(); }
     const std::vector<unsigned char> &AutoplayDynamic() const { return m_model.AutoplayDynamic(); }
     const std::vector<Mdl44Sequence::IKLock> &AutoplayLocks() const { return m_model.AutoplayLocks(); }

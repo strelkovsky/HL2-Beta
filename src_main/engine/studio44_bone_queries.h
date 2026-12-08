@@ -27,7 +27,7 @@ namespace Studio44BoneQueries
     {
         if (!matrix) return false;
         Mdl44Binding::Matrix result;
-        if (!Mdl44Binding::BoneToBone(skeleton,inputBone,outputBone,result)) return false;
+        if (!Mdl44Binding::BoneToBone(skeleton.bones,inputBone,outputBone,result)) return false;
         std::memcpy(matrix,result.m,sizeof(result.m)); return true;
     }
 }

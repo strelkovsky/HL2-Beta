@@ -16,20 +16,20 @@ int main(int argc, char **argv)
     const std::vector<unsigned char> mdl=Read(argv[1]), vvd=Read(argv[2]), group=Read(argv[3]), ani=Read(argv[4]), vtx=Read(argv[5]);
     Mdl44Skeleton::Skeleton skeleton; assert(Mdl44Skeleton::Parse(mdl.data(), mdl.size(), skeleton));
     Vvd4Native::Vertices vertices; assert(Vvd4Native::Load(vvd.data(), vvd.size(), skeleton.checksum, 0, vertices));
-    std::vector<Mdl44Binding::Vertex> binding; assert(Mdl44Binding::Bind(skeleton, vertices, binding));
+    std::vector<Mdl44Binding::Vertex> binding; assert(Mdl44Binding::Bind(skeleton.bones, vertices, binding));
     assert(binding.size()==4843);
     for(size_t i=0;i<binding.size();++i) for(unsigned j=0;j<binding[i].count;++j) assert(binding[i].influences[j].bone<70);
     Vvd4Native::Vertices badVertices=vertices; badVertices.vertices[0].data[12]=255;
-    assert(!Mdl44Binding::Bind(skeleton, badVertices, binding)); assert(binding.size()==4843);
+    assert(!Mdl44Binding::Bind(skeleton.bones, badVertices, binding)); assert(binding.size()==4843);
     badVertices=vertices; badVertices.vertices[0].data[15]=0;
-    assert(!Mdl44Binding::Bind(skeleton, badVertices, binding));
+    assert(!Mdl44Binding::Bind(skeleton.bones, badVertices, binding));
 
     std::vector<Mdl44Animation::LocalPose> bindPose(skeleton.bones.size());
     for(size_t i=0;i<skeleton.bones.size();++i)
     {
         assert(skeleton.bones[i].ReadBindPose(bindPose[i].position,bindPose[i].rotation));
     }
-    std::vector<Mdl44Binding::Matrix> skin; assert(Mdl44Binding::BuildSkinMatrices(skeleton,bindPose,skin));
+    std::vector<Mdl44Binding::Matrix> skin; assert(Mdl44Binding::BuildSkinMatrices(skeleton.bones,bindPose,skin));
     float maxError=0;
     for(size_t i=0;i<binding.size();++i)
     {
@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     for (size_t i=0;i<invalidBones.size();++i) std::memcpy(&invalidBones[i],skeleton.bones[i].record,sizeof(invalidBones[i]));
     invalidSkeleton.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(invalidBones.data()),invalidBones.size());
     invalidBones[0].parent=1; invalidBones[1].parent=0;
-    assert(!Mdl44Binding::BuildSkinMatrices(invalidSkeleton,bindPose,skin));
+    assert(!Mdl44Binding::BuildSkinMatrices(invalidSkeleton.bones,bindPose,skin));
     Mdl44::StudioModel geometry;
     assert(!geometry.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));
     assert(geometry.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size(),false));
@@ -167,7 +167,7 @@ int main(int argc, char **argv)
     float basePosition[3], baseQuaternion[4]; assert(skeleton.bones[0].ReadBindPose(basePosition,baseQuaternion));
     assert(std::fabs(pose[0].position[0] - (basePosition[0] + 369*positionScale[0])) < 0.0001f);
     assert(std::fabs(pose[0].rotation[0]-last[0].rotation[0]) > 0.00001f || std::fabs(pose[0].position[0]-last[0].position[0]) > 0.00001f);
-    assert(Mdl44Binding::BuildSkinMatrices(skeleton,last,skin));
+    assert(Mdl44Binding::BuildSkinMatrices(skeleton.bones,last,skin));
     float maxMovement=0;
     for(size_t i=0;i<binding.size();++i)
     {
