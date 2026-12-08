@@ -3797,8 +3797,6 @@ void CModelLoader::Studio_RestoreModels( void )
 		StudioModelData nativeData;
 		if ( GetOrLoadStudioModelData( mod, nativeData ) )
 			ComputeFlags( mod );
-		else
-			Studio_LoadStaticMeshes( mod );
 	}
 	Mdl44MapCacheRestoreLevelGpu();
 }

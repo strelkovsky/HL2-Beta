@@ -1160,29 +1160,13 @@ void CStaticPropMgr::OutputLevelStats( void )
 		}
 		Assert( pModel->type == mod_studio );
 		StudioModelData nativeData;
-		if ( modelloader->GetOrLoadStudioModelData( pModel, nativeData ) )
-		{
-			int64_t vertices;
-			if ( Studio44::VertexCount( nativeData.bytes, nativeData.length, *nativeData.header, vertices ) )
-				totalVerts += vertices;
-			else
-				Warning( "Invalid bodyparts in model %s; static prop vertices omitted\n", pModel->name );
+		if ( !modelloader->GetOrLoadStudioModelData( pModel, nativeData ) )
 			continue;
-		}
-		studiohdr_t *pStudioHdr = ( studiohdr_t * )modelloader->GetExtraData( pModel );
-		if ( !pStudioHdr )
-			continue;
-		int bodyPart;
-		for( bodyPart = 0; bodyPart < pStudioHdr->numbodyparts; bodyPart++ )
-		{
-			mstudiobodyparts_t *pBodyPart = pStudioHdr->pBodypart( bodyPart );
-			int model;
-			for( model = 0; model < pBodyPart->nummodels; model++ )
-			{
-				mstudiomodel_t *pModel = pBodyPart->pModel( model );
-				totalVerts += pModel->numvertices;
-			}
-		}
+		int64_t vertices;
+		if ( Studio44::VertexCount( nativeData.bytes, nativeData.length, *nativeData.header, vertices ) )
+			totalVerts += vertices;
+		else
+			Warning( "Invalid bodyparts in model %s; static prop vertices omitted\n", pModel->name );
 	}
 	Warning( "%d static prop instances in map\n", ( int )m_StaticProps.Count() );
 	Warning( "%d static prop models in map\n", ( int )m_StaticPropDict.Count() );
