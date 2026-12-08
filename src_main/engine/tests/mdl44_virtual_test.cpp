@@ -314,6 +314,10 @@ int main(int argc,char **argv)
     const size_t blendAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Mdl44Skeleton::ReadI32(first.data(),header.localseqindex+60));
     const int16_t negativeAnimation=-1; std::memcpy(corruptBlend.data()+blendAt,&negativeAnimation,sizeof(negativeAnimation));
     assert(!Mdl44Sequence::Parse(corruptBlend.data(),corruptBlend.size(),badGraph));
+    std::vector<unsigned char> corruptWeight=first;
+    const size_t weightAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Mdl44Skeleton::ReadI32(first.data(),header.localseqindex+156));
+    const float badWeight=std::numeric_limits<float>::quiet_NaN(); std::memcpy(corruptWeight.data()+weightAt,&badWeight,sizeof(badWeight));
+    assert(!Mdl44Sequence::Parse(corruptWeight.data(),corruptWeight.size(),badGraph));
 
     bool foundActivity=false;
     for(size_t i=0;i<model.Sequences().size();++i)

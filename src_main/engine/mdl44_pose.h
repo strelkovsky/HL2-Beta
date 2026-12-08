@@ -71,8 +71,9 @@ namespace Mdl44Pose
         }
         return true;
     }
+    template <typename Weights>
     inline bool BlendWorld(const Mdl44Skeleton::Skeleton &skeleton,const std::vector<int> &map,
-        const std::vector<float> &weights,const std::vector<Mdl44Animation::LocalPose> &sampled,
+        const Weights &weights,const std::vector<Mdl44Animation::LocalPose> &sampled,
         float weight,std::vector<Mdl44Animation::LocalPose> &pose)
     {
         if (sampled.size()!=map.size() || weights.size()!=map.size()) return false;

@@ -28,8 +28,8 @@ int main()
     unsigned char data=0; Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1);
     Mdl44Animation::Animations animations; animations.clips.resize(2); animations.clips[0].flags=0;
     Mdl44Sequence::Data seqs; seqs.sequences.resize(2);
-    const unsigned char animationIndices[4]={0,0,0,0};
-    for (int i=0;i<2;++i) { seqs.sequences[i].flags=0; seqs.sequences[i].animations=Mdl44Sequence::AnimationIndices(animationIndices,2); seqs.sequences[i].boneWeights.assign(1,1); }
+    const unsigned char animationIndices[4]={0,0,0,0}; const float boneWeight=1.0f;
+    for (int i=0;i<2;++i) { seqs.sequences[i].flags=0; seqs.sequences[i].animations=Mdl44Sequence::AnimationIndices(animationIndices,2); seqs.sequences[i].boneWeights=Mdl44Sequence::BoneWeights(reinterpret_cast<const unsigned char *>(&boneWeight),1); }
     Mdl44Sequence::Layer layer={}; layer.validTiming=true; layer.sequence=1; layer.flags=0x1000;
     layer.start=0; layer.peak=.5f; layer.tail=.5f; layer.end=1;
     seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers.push_back(layer);

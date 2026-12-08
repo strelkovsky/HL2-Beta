@@ -35,6 +35,14 @@ int main(int argc, char **argv)
             assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
+        if (!sequences.sequences.empty() && !sequences.sequences[0].boneWeights.empty())
+        {
+            Mdl44Sequence::Data wrong=sequences;
+            wrong.sequences[0].boneWeights.data=pinned->Data()+pinned->Size()-1;
+            const size_t groups=model.Groups().size();
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(model.Groups().size()==groups);
+        }
         if (sequences.transitions.size>1)
         {
             Mdl44Sequence::Data wrong=sequences;

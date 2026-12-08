@@ -39,6 +39,17 @@ namespace Mdl44Sequence
         { int16_t value; std::memcpy(&value,data+index*2,sizeof(value)); return static_cast<unsigned int>(value); }
         const unsigned char *data; size_t count;
     };
+    // Bone weights are float values in the source MDL and may be unaligned.
+    struct BoneWeights
+    {
+        BoneWeights() : data(NULL), count(0) {}
+        BoneWeights(const unsigned char *bytes,size_t size) : data(bytes), count(size) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        float operator[](size_t index) const
+        { float value; std::memcpy(&value,data+index*sizeof(value),sizeof(value)); return value; }
+        const unsigned char *data; size_t count;
+    };
     struct Sequence
     {
         const char *label; // Points into Data::owner, or the caller-owned input.
@@ -46,7 +57,7 @@ namespace Mdl44Sequence
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float exitPhase;
         AnimationIndices animations; // Borrows the validated MDL blend table.
-        std::vector<float> boneWeights;
+        BoneWeights boneWeights; // Borrows the validated MDL weight table.
         std::vector<Layer> layers;
         std::vector<IKLock> ikLocks;
         std::vector<Event> events;
@@ -186,8 +197,8 @@ namespace Mdl44Sequence
             {
                 float weight; std::memcpy(&weight,p+weightStart+j*4,4);
                 if (!std::isfinite(weight) || weight<0.0f || weight>1.0f) return false;
-                seq.boneWeights.push_back(weight);
             }
+            seq.boneWeights=BoneWeights(boneCount ? p+weightStart : NULL,boneCount);
             for(int32_t j=0;j<layerCount;++j)
             {
                 const size_t pos=layerStart+size_t(j)*24; Layer layer;

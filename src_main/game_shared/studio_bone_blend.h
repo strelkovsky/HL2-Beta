@@ -166,9 +166,9 @@ namespace StudioBoneBlend
         std::memcpy(dst.rotation,q,sizeof(q)); return true;
     }
     // Blend a virtual group's local bones into the root-model pose.
-    template <typename Skeleton, typename Pose>
+    template <typename Skeleton, typename Pose, typename Weights>
     inline bool SlerpBones(const Skeleton &local,const Skeleton *root,const std::vector<int> &boneMap,
-                           const std::vector<float> &boneWeights,const std::vector<Pose> &sampled,
+                           const Weights &boneWeights,const std::vector<Pose> &sampled,
                            float weight,bool delta,bool post,std::vector<Pose> &pose)
     {
         if (sampled.size()>boneMap.size() || sampled.size()>boneWeights.size()) return false;

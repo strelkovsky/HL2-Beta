@@ -18,7 +18,8 @@ int main()
     Mdl44Sequence::Data sequences; sequences.sequences.resize(1);
     const unsigned char animationIndices[4]={0,0,0,0};
     sequences.sequences[0].animations=Mdl44Sequence::AnimationIndices(animationIndices,2);
-    sequences.sequences[0].boneWeights.assign(1,1);
+    const float boneWeight=1.0f;
+    sequences.sequences[0].boneWeights=Mdl44Sequence::BoneWeights(reinterpret_cast<const unsigned char *>(&boneWeight),1);
     std::vector<int> mapping(1,1);
     Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local;
     source.animations=&animations; source.sequences=&sequences; source.masterBone=&mapping;
