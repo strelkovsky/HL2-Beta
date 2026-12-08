@@ -2594,13 +2594,23 @@ CON_COMMAND( studio_native_header_test, "Verify native models never expose a leg
     // An entry retained from an older engine must not leak through the old API.
     model_t stale={}; stale.type=mod_studio; stale.studio.nativeStudio44=true;
     const bool allocated=Cache_Alloc(&stale.cache,16,"native-header-test")!=NULL;
-    const bool staleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
+    const bool nativeStaleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
+        !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale);
+    stale.studio.nativeStudio44=false;
+    const bool oldStaleBlocked=allocated && !modelloader->GetExtraData(&stale) &&
         !modelinfo->GetModelExtraData(&stale) && !modelinfo->GetStudiomodel(&stale);
     if (allocated) Cache_Free(&stale.cache);
-    if (nativeOnly && evicted && noBridge && byName && reloaded && retained && geometry && staleBlocked)
-        Msg("studio_native_header_test: %s OK (no placeholder, evicted, pinned, reloaded, geometry, stale cache blocked)\n",name);
-    else Warning("studio_native_header_test: %s failed (native %d, evicted %d, no bridge %d, by name %d, reload %d, pin %d, geometry %d, stale %d)\n",
-        name,nativeOnly,evicted,noBridge,byName,reloaded,retained,geometry,staleBlocked);
+    model_t sprite={}; sprite.type=mod_sprite;
+    sprite.sprite.sprite=reinterpret_cast<CEngineSprite *>(&stale);
+    const bool unloadedSprite=!modelloader->GetExtraData(&sprite);
+    sprite.needload=IModelLoader::FMODELLOADER_LOADED;
+    const bool loadedSprite=modelloader->GetExtraData(&sprite)==sprite.sprite.sprite &&
+        modelinfo->GetModelExtraData(&sprite)==sprite.sprite.sprite;
+    const bool staleBlocked=nativeStaleBlocked && oldStaleBlocked;
+    if (nativeOnly && evicted && noBridge && byName && reloaded && retained && geometry && staleBlocked && unloadedSprite && loadedSprite)
+        Msg("studio_native_header_test: %s OK (no placeholder, evicted, pinned, reloaded, geometry, stale cache blocked, sprites)\n",name);
+    else Warning("studio_native_header_test: %s failed (native %d, evicted %d, no bridge %d, by name %d, reload %d, pin %d, geometry %d, stale %d, sprites %d)\n",
+        name,nativeOnly,evicted,noBridge,byName,reloaded,retained,geometry,staleBlocked,unloadedSprite && loadedSprite);
 }
 
 // Missing models must resolve to the retail ERROR model, not an old header.

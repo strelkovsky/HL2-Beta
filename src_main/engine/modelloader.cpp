@@ -3537,24 +3537,9 @@ void *CModelLoader::GetExtraData( model_t *model )
 		}
 		break;
 	case mod_studio:
-		{
-			// This interface returns the old studio.h layout. Never expose a
-			// different model as a native model's header, even if an old bridge
-			// cache entry is still present or the native metadata was evicted.
-			if ( model->studio.nativeStudio44 || modelloader->StudioMetadata().Find( model ) ) return NULL;
-			void *r = Cache_Check( &model->cache );
-			if ( r ) return r;
-
-			LoadModel( model, NULL );
-			// Loading may have discovered a native model, or replaced a missing
-			// model with the native ERROR asset.
-			if ( model->type != mod_studio || model->studio.nativeStudio44 ||
-				 modelloader->StudioMetadata().Find( model ) ) return NULL;
-			if ( !model->cache.data )
-				Sys_Error ("CModelLoader::GetExtraData: re-caching %s failed", model->name );
-			return model->cache.data;
-		}
-		break;
+		// Studio data is accessed through the pinned release header interface.
+		// Do not return old-layout cache entries or reload a compatibility model.
+		return NULL;
 	default:
 	case mod_brush:
 		// Should never happen
