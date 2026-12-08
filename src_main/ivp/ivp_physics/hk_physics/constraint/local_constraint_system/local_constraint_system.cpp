@@ -191,8 +191,17 @@ void hk_Local_Constraint_System::apply_effector_PSI( hk_PSI_Info& pi, hk_Array<h
 	{
 		char *p_buffer = &buffer[0];
 		for ( int i = 0; i < m_constraints.length(); i++ ){
+			hk_Constraint *constraint = m_constraints.element_at(i);
+			const IVP_Core *a = constraint->get_rigid_body(0)->get_core();
+			const IVP_Core *b = constraint->get_rigid_body(1)->get_core();
+			// The old solver cannot invert a mass matrix when both bodies
+			// are immovable. Recheck each step so unpinned bodies work normally.
+			if ( (a->pinned || a->physical_unmoveable) && (b->pinned || b->physical_unmoveable) ) {
+				vmq_buffers[i] = NULL;
+				continue;
+			}
 			vmq_buffers[i] = (void *)p_buffer;
-			int b_size = m_constraints.element_at(i)->setup_and_step_constraint( pi, (void *) p_buffer,1.0f, 1.0f);
+			int b_size = constraint->setup_and_step_constraint( pi, (void *) p_buffer,1.0f, 1.0f);
 			p_buffer += b_size;
 		}
 	}
@@ -201,10 +210,10 @@ void hk_Local_Constraint_System::apply_effector_PSI( hk_PSI_Info& pi, hk_Array<h
 	for (int x = 0; x<2 && taus[x]!=0; x++)	
 	{ 
 		for ( int i = m_constraints.length()-1; i >=0 ; i-- ){
-			m_constraints.element_at(i)->step_constraint( pi, (void *)vmq_buffers[i],taus[x], damps[x]);
+			if ( vmq_buffers[i] ) m_constraints.element_at(i)->step_constraint( pi, (void *)vmq_buffers[i],taus[x], damps[x]);
 		}
 		for ( int j = 0; j < m_constraints.length(); j++ ){
-			m_constraints.element_at(j)->step_constraint( pi, (void *)vmq_buffers[j],taus[x], damps[x]);
+			if ( vmq_buffers[j] ) m_constraints.element_at(j)->step_constraint( pi, (void *)vmq_buffers[j],taus[x], damps[x]);
 		}
 	}
 }

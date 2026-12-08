@@ -83,6 +83,10 @@
       <PreprocessorDefinitions>IVP_VERSION_SDK;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions>/U_DEBUG /UDEBUG %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="..\ivp\ivp_physics\hk_physics\constraint\local_constraint_system\local_constraint_system.cpp">
+      <PreprocessorDefinitions>IVP_VERSION_SDK;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalOptions>/U_DEBUG /UDEBUG %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="..\ivp\ivp_compact_builder\qhull_io.cxx">
       <PreprocessorDefinitions>IVP_VERSION_SDK;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions>/U_DEBUG /UDEBUG %(AdditionalOptions)</AdditionalOptions>

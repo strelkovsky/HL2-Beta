@@ -351,8 +351,13 @@ void CVPhysicsParse::ParseSurfaceTable( int *table, IVPhysicsKeyHandler *unknown
 
 		int propIndex = physprops->GetSurfaceIndex( key );
 		int tableIndex = atoi(value);
-		if ( tableIndex < 128 )
+		if ( tableIndex >= 0 && tableIndex < 128 )
 		{
+			if ( propIndex < 0 )
+			{
+				Warning( "Unknown physics surface '%s'; using default\n", key );
+				propIndex = physprops->GetSurfaceIndex( "default" );
+			}
 			table[tableIndex] = propIndex;
 		}
 	}
