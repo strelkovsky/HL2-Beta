@@ -2744,15 +2744,15 @@ CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
 {
     if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_skeleton_check models/path/model.mdl\n" ); return; }
     std::vector<unsigned char> data;
-    Mdl44Skeleton::Skeleton skeleton;
+    Studio44::BoneTable skeleton;
     if ( !StudioReadModelFile( Cmd_Argv( 1 ), data ) ||
-         !Mdl44Skeleton::Parse( data.data(), data.size(), skeleton ) )
+         !Studio44::ReadBoneTable( data.data(), data.size(), skeleton ) )
     { Warning( "mdl44_skeleton_check: could not parse %s\n", Cmd_Argv( 1 ) ); return; }
     size_t roots = 0;
-    for ( size_t i = 0; i < skeleton.bones.size(); ++i )
-        if ( skeleton.bones[i].Parent() == -1 ) ++roots;
+    for ( size_t i = 0; i < skeleton.size(); ++i )
+        if ( skeleton[i].Parent() == -1 ) ++roots;
     Msg( "mdl44_skeleton_check: %s: %u bones, %u roots, checksum %08x\n", Cmd_Argv( 1 ),
-         static_cast<unsigned>( skeleton.bones.size() ), static_cast<unsigned>( roots ), skeleton.checksum );
+         static_cast<unsigned>( skeleton.size() ), static_cast<unsigned>( roots ), Mdl44Skeleton::ReadU32(data.data(),8) );
 }
 
 CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influences." )
@@ -2762,15 +2762,15 @@ CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influ
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) )
     { Warning( "mdl44_binding_check: expected a .mdl file\n" ); return; }
     std::vector<unsigned char> mdl, vvd;
-    Mdl44Skeleton::Skeleton skeleton; Vvd4Native::Vertices vertices;
+    Studio44::BoneTable skeleton; Vvd4Native::Vertices vertices;
     std::vector<Mdl44Binding::Vertex> bound;
-    if ( !StudioReadModelFile(name, mdl) || !Mdl44Skeleton::Parse(mdl.data(), mdl.size(), skeleton) ||
+    if ( !StudioReadModelFile(name, mdl) || !Studio44::ReadBoneTable(mdl.data(), mdl.size(), skeleton) ||
          !StudioReadModelFile(name.substr(0, name.size()-4) + ".vvd", vvd) ||
-         !Vvd4Native::Load(vvd.data(), vvd.size(), skeleton.checksum, 0, vertices) ||
-         !Mdl44Binding::Bind(skeleton.bones, vertices, bound) )
+         !Vvd4Native::Load(vvd.data(), vvd.size(), Mdl44Skeleton::ReadU32(mdl.data(),8), 0, vertices) ||
+         !Mdl44Binding::Bind(skeleton, vertices, bound) )
     { Warning( "mdl44_binding_check: invalid model, vertex data or bone influences: %s\n", name.c_str() ); return; }
     Msg( "mdl44_binding_check: %s: %u vertices linked to %u bones\n", name.c_str(),
-         static_cast<unsigned>(bound.size()), static_cast<unsigned>(skeleton.bones.size()) );
+         static_cast<unsigned>(bound.size()), static_cast<unsigned>(skeleton.size()) );
 }
 
 CON_COMMAND( mdl44_animation_check, "Inspect MDL 44 animation descriptors and blocks." )
@@ -2803,19 +2803,19 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl"))
     { Warning("mdl44_pose_check: expected a .mdl file\n"); return; }
     const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
-    std::vector<unsigned char> mdl,vvd,ani; Mdl44Skeleton::Skeleton skeleton; Vvd4Native::Vertices vertices;
+    std::vector<unsigned char> mdl,vvd,ani; Studio44::BoneTable skeleton; Vvd4Native::Vertices vertices;
     Mdl44Animation::Animations anims; std::vector<Mdl44Binding::Vertex> binding;
-    if (!StudioReadModelFile(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !Studio44::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) ||
         !StudioReadModelFile(name.substr(0,name.size()-4)+".vvd",vvd) ||
-        !Vvd4Native::Load(vvd.data(),vvd.size(),skeleton.checksum,0,vertices) ||
-        !Mdl44Binding::Bind(skeleton.bones,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
+        !Vvd4Native::Load(vvd.data(),vvd.size(),Mdl44Skeleton::ReadU32(mdl.data(),8),0,vertices) ||
+        !Mdl44Binding::Bind(skeleton,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
     { Warning("mdl44_pose_check: invalid model, vertex data or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton.bones,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
     { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name,frame); return; }
     float maxDisplacement=0;
     for (size_t i=0;i<binding.size();++i)
@@ -2841,16 +2841,16 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     const std::string name=Cmd_Argv(1); const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl") || clipIndex<0 || frame<0)
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
-    std::vector<unsigned char> mdl,ani; Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations anims;
+    std::vector<unsigned char> mdl,ani; Studio44::BoneTable skeleton; Mdl44Animation::Animations anims;
     const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,false);
-    if (!StudioReadModelFile(name,mdl) || !Mdl44Skeleton::Parse(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !Studio44::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) || static_cast<size_t>(clipIndex)>=anims.clips.size() || !model)
     { Warning("mdl44_skin_draw_test: invalid model or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton.bones,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name,frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
