@@ -6,6 +6,7 @@
 #include "../../public/studio_decal_triangles.h"
 #include "../../public/studio_decal_projection.h"
 #include "../../studiorender/studio_decal_clip.h"
+#include "../../studiorender/studio_native_decal.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -26,7 +27,7 @@ int main(int argc,char **argv)
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
     StudioGeometryDataView data; assert(model.GeometryData(hasFlex,data));
     StudioGeometryDataSource direct(data);
-    size_t decalTriangles=0, projectedVertices=0, classifiedTriangles=0;
+    size_t decalTriangles=0, projectedVertices=0, classifiedTriangles=0, builtDecalTriangles=0;
     float identity[128*12]={}; for (int i=0;i<128;++i) for (int axis=0;axis<3;++axis) identity[i*12+axis*4+axis]=1;
     unsigned int bodies=0,skins=0,lods=0;
     assert(direct.Counts(bodies,skins,lods) && bodies && skins && lods);
@@ -69,6 +70,11 @@ int main(int argc,char **argv)
                         const bool available=direct.NativeGroup(l,g,view,hardware,flexible);
                         assert(available==exists && exists==(g<count)); if(!exists) break;
                         StudioNativeMeshSource native; assert(native.Set(view));
+                        std::vector<StudioNativeDecal::Triangle> decal;
+                        assert(StudioNativeDecal::BuildGroup(native,identity,128,32.0f,false,false,decal));
+                        builtDecalTriangles+=decal.size();
+                        for(size_t i=0;i<decal.size();++i) for(int j=0;j<3;++j)
+                            assert(!decal[i].vertex[j].clipped && decal[i].vertex[j].source.boneCount);
                         assert(native.VertexCount()==expected.VertexCount() && native.IndexCount()==expected.IndexCount() && native.StripCount()==expected.StripCount());
                         StudioVertexView::Mesh mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0); assert(model.Mesh(b,m,k,mesh));
                         for(unsigned int i=0;i<native.VertexCount();++i)
@@ -132,7 +138,7 @@ int main(int argc,char **argv)
             }
         }
     }
-    assert(checked && decalTriangles && projectedVertices && classifiedTriangles);
+    assert(checked && decalTriangles && projectedVertices && classifiedTriangles && builtDecalTriangles);
     assert(!direct.PrepareMesh(bodies,0,0) && !direct.NativeGroup(0,0,view,hardware,flexible) && !direct.MaterialIndex(0,dummy));
     unsigned char bytes[sizeof(Vtx7::Strip)+sizeof(Vtx7::BoneStateChange)]={};
     Vtx7::Strip strip={}; strip.numBones=1; strip.numBoneStateChanges=1; strip.boneStateChangeOffset=sizeof(strip);

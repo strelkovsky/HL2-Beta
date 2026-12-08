@@ -244,6 +244,10 @@ public:
 	virtual void ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const;
 	virtual bool ComputeEyeSetup( const StudioEyeInput &input, const StudioEyelidInput *eyelid,
 		float *weights, unsigned int count, StudioEyeOutput &output ) const;
+	virtual void *CreateNativeDecalList();
+	virtual void DestroyNativeDecalList( void *list );
+	virtual unsigned int NativeDecalCount( const void *list ) const;
+	virtual bool AddNativeDecal( void *list, const struct StudioGeometryDataView &geometry, const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod );
 private:
 	enum
 	{

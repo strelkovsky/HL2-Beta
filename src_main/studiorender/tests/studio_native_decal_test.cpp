@@ -1,0 +1,44 @@
+#include "../studio_native_decal.h"
+#include <cassert>
+
+class TestMesh : public IStudioMeshSource
+{
+public:
+    StudioMeshVertex vertices[3];
+    TestMesh()
+    {
+        for(int i=0;i<3;++i) { vertices[i]=StudioMeshVertex(); vertices[i].vertex.boneCount=1; vertices[i].vertex.normal[2]=1; }
+        vertices[0].vertex.position[0]=-2; vertices[0].vertex.position[1]=-0.5f;
+        vertices[1].vertex.position[0]=0; vertices[1].vertex.position[1]=0.5f;
+        vertices[2].vertex.position[0]=0; vertices[2].vertex.position[1]=-0.5f;
+    }
+    unsigned int VertexCount() const { return 3; }
+    unsigned int IndexCount() const { return 3; }
+    unsigned int StripCount() const { return 1; }
+    bool Vertex(unsigned int i,StudioMeshVertex &out) const { if(i>=3) return false; out=vertices[i]; return true; }
+    bool Index(unsigned int i,uint16_t &out) const { if(i>=3) return false; out=static_cast<uint16_t>(i); return true; }
+    bool Strip(unsigned int i,StudioMeshStrip &out) const { if(i) return false; out=StudioMeshStrip(); out.indexCount=3; out.flags=1; return true; }
+    bool BoneState(unsigned int,unsigned int,int32_t &,int32_t &) const { return false; }
+};
+
+int main()
+{
+    const float identity[12]={1,0,0,0,0,1,0,0,0,0,1,0};
+    TestMesh mesh; std::vector<StudioNativeDecal::Triangle> out;
+    assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out));
+    assert(out.size()==2);
+    for(size_t t=0;t<out.size();++t) for(int i=0;i<3;++i)
+    { assert(out[t].vertex[i].uv[0]>=0 && out[t].vertex[i].uv[0]<=1); assert(out[t].vertex[i].source.normal[2]==1); }
+    assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,false,out) && out.size()==1);
+    assert(!out[0].vertex[0].clipped && out[0].vertex[0].uv[0]<0);
+    mesh.vertices[0].vertex.bones[0]=1;
+    assert(!StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out) && out.size()==1);
+    mesh.vertices[0].vertex.bones[0]=0;
+    for(int i=0;i<3;++i) mesh.vertices[i].vertex.position[2]=2;
+    assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,true,true,out) && out.empty());
+    for(int i=0;i<3;++i) mesh.vertices[i].vertex.position[2]=0;
+    mesh.vertices[0].vertex.normal[2]=-1;
+    assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out) && out.empty());
+    mesh.vertices[0].vertex.bones[0]=1;
+    assert(!StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out) && out.empty());
+}

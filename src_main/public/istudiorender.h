@@ -310,6 +310,10 @@ public:
 	virtual void ComputeMouth( const StudioMouthInput &input, StudioMouthOutput &output ) const = 0;
 	virtual bool ComputeEyeSetup( const StudioEyeInput &input, const StudioEyelidInput *eyelid,
 		float *weights, unsigned int count, StudioEyeOutput &output ) const = 0;
+	virtual void *CreateNativeDecalList() = 0;
+	virtual void DestroyNativeDecalList( void *list ) = 0;
+	virtual unsigned int NativeDecalCount( const void *list ) const = 0;
+	virtual bool AddNativeDecal( void *list, const struct StudioGeometryDataView &geometry, const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod ) = 0;
 };
 
 extern IStudioRender *g_pStudioRender;

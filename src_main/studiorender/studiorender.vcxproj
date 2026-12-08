@@ -103,6 +103,7 @@
     <ClInclude Include="..\Public\studio_decal_triangles.h" />
     <ClInclude Include="..\Public\studio_decal_projection.h" />
     <ClInclude Include="studio_decal_clip.h" />
+    <ClInclude Include="studio_native_decal.h" />
     <ClInclude Include="..\Public\studio_mesh_source.h" />
     <ClInclude Include="..\Public\studio_mesh_collection.h" />
     <ClInclude Include="..\Public\studio_mesh_selection.h" />

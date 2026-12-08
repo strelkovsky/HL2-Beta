@@ -14,6 +14,9 @@
 #include "cstudiorender.h"
 #include "studio_decal_triangles.h"
 #include "studio_decal_clip.h"
+#include "studio_native_decal.h"
+#include "studio_geometry_data_source.h"
+#include "studio_native_mesh_source.h"
 #include <climits>
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imesh.h"
@@ -24,6 +27,90 @@
 #include "materialsystem/imaterialvar.h"
 
 #include "tier0/vprof.h"
+
+namespace
+{
+	struct NativeDecalRecord
+	{
+		IMaterial *material;
+		std::vector<StudioNativeDecal::Group> groups;
+	};
+	struct NativeDecalList
+	{
+		std::vector<NativeDecalRecord> decals;
+		~NativeDecalList()
+		{
+			for (size_t i=0;i<decals.size();++i) decals[i].material->DecrementReferenceCount();
+		}
+	};
+}
+
+void *CStudioRender::CreateNativeDecalList() { return new NativeDecalList; }
+void CStudioRender::DestroyNativeDecalList( void *list ) { delete static_cast<NativeDecalList *>(list); }
+unsigned int CStudioRender::NativeDecalCount( const void *list ) const
+{
+	return list ? static_cast<unsigned int>(static_cast<const NativeDecalList *>(list)->decals.size()) : 0;
+}
+
+bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &geometry,
+	const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius,
+	int body, bool noPokeThru, int maxLod )
+{
+	if (!handle || !poseToDecal || !boneCount || !material || body<0 || !std::isfinite(radius) || radius<0 ||
+		maxLod < ADDDECAL_TO_ALL_LODS || m_Config.maxDecalsPerModel<=0) return false;
+	Studio44::studiohdr_t header;
+	if (!Studio44::ReadHeader(geometry.mdl,geometry.mdlSize,sizeof(header),header) ||
+		header.numbones<=0 || static_cast<unsigned int>(header.numbones)!=boneCount) return false;
+	StudioGeometryDataSource source(geometry);
+	unsigned int bodies,skins,lods;
+	if (!source.Counts(bodies,skins,lods)) return false;
+	if (maxLod!=ADDDECAL_TO_ALL_LODS && static_cast<unsigned int>(maxLod)<lods) lods=maxLod;
+	bool found=false;
+	IMaterialVar *alternative=material->FindVar("$modelmaterial",&found,false);
+	if (found && alternative)
+	{
+		IMaterial *replacement=m_pMaterialSystem->FindMaterial(alternative->GetStringValue(),&found,false);
+		if (found && replacement) material=replacement;
+	}
+	NativeDecalRecord record; record.material=material; size_t totalTriangles=0;
+	for(unsigned int b=0;b<bodies;++b)
+	{
+		int base; unsigned int models,meshes;
+		if(!source.BodyPart(b,base,models) || base<=0 || !models) return false;
+		const unsigned int model=(static_cast<unsigned int>(body)/static_cast<unsigned int>(base))%models;
+		if(!source.MeshCount(b,model,meshes)) return false;
+		for(unsigned int mesh=0;mesh<meshes;++mesh)
+		{
+			if(!source.PrepareMesh(b,model,mesh)) return false;
+			for(unsigned int lod=0;lod<lods;++lod)
+			{
+				unsigned int groups;
+				if(!source.GroupCount(lod,groups)) return false;
+				for(unsigned int group=0;group<groups;++group)
+				{
+					StudioNativeMeshView view; bool hardware,flex;
+					StudioNativeMeshSource meshSource; StudioNativeDecal::Group result;
+					if(!source.NativeGroup(lod,group,view,hardware,flex) || !meshSource.Set(view)) return false;
+					result.body=b; result.model=model; result.mesh=mesh; result.lod=lod; result.group=group;
+					if(!StudioNativeDecal::BuildGroup(meshSource,poseToDecal,boneCount,radius,noPokeThru,
+						boneCount==1 && header.numflexdesc==0,result.triangles)) return false;
+					if(result.triangles.size()>16384-totalTriangles) return false;
+					totalTriangles+=result.triangles.size();
+					if(!result.triangles.empty()) record.groups.push_back(result);
+				}
+			}
+		}
+	}
+	if(record.groups.empty()) return false;
+	NativeDecalList *list=static_cast<NativeDecalList *>(handle);
+	while(list->decals.size()>=static_cast<size_t>(m_Config.maxDecalsPerModel))
+	{
+		list->decals.front().material->DecrementReferenceCount();
+		list->decals.erase(list->decals.begin());
+	}
+	material->IncrementReferenceCount(); list->decals.push_back(record);
+	return true;
+}
 //-----------------------------------------------------------------------------
 // Decal triangle clip flags
 //-----------------------------------------------------------------------------

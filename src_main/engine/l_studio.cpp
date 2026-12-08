@@ -63,6 +63,8 @@
 #include "utlbuffer.h"
 
 bool ConvertVPhysicsModelData( const byte *data, int size, int solidCount, CUtlBuffer &converted );
+bool Mdl44AddNativeDecal( void *list, const model_t *model, const matrix3x4_t *worldBones,
+	const Ray_t &ray, const Vector &up, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod );
 
 #include "tier0/memdbgon.h"
 
@@ -1078,6 +1080,7 @@ private:
 		// Need to store off the model. When it changes, we lose all instance data..
 		model_t* m_pModel;
 		StudioDecalHandle_t	m_DecalHandle;
+		void *m_pNativeDecals;
 
 		// Stores off the current lighting state
 		LightingState_t m_CurrentLightingState;
@@ -2159,6 +2162,7 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	ModelInstanceHandle_t handle = m_ModelInstances.AddToTail();
 	m_ModelInstances[handle].m_pRenderable = pRenderable;
 	m_ModelInstances[handle].m_DecalHandle = STUDIORENDER_DECAL_INVALID;
+	m_ModelInstances[handle].m_pNativeDecals = NULL;
 #ifndef SWDS
 	m_ModelInstances[handle].m_FirstShadow = g_pShadowMgr->InvalidShadowIndex();
 #endif
@@ -2219,6 +2223,7 @@ void CModelRender::DestroyInstance( ModelInstanceHandle_t handle )
 	if (handle != MODEL_INSTANCE_INVALID)
 	{
 		g_pStudioRender->DestroyDecalList(m_ModelInstances[handle].m_DecalHandle);
+		g_pStudioRender->DestroyNativeDecalList(m_ModelInstances[handle].m_pNativeDecals);
 #ifndef SWDS
 		g_pShadowMgr->RemoveAllShadowsFromModel( handle );
 #endif
@@ -2242,7 +2247,7 @@ bool CModelRender::HasStaticPropColorData( int modelInstanceID )
 bool CModelRender::IsModelInstanceValid( ModelInstanceHandle_t handle )
 {
 	ModelInstance_t inst = m_ModelInstances[handle];
-	if ( inst.m_DecalHandle == STUDIORENDER_DECAL_INVALID )
+	if ( inst.m_DecalHandle == STUDIORENDER_DECAL_INVALID && !inst.m_pNativeDecals )
 		return true;
 
 	model_t const* pModel = inst.m_pRenderable->GetModel();
@@ -2263,6 +2268,7 @@ void CModelRender::AddDecal( ModelInstanceHandle_t handle, Ray_t const& ray,
 	IMaterial* pDecalMaterial;
 	float w, h;
 	R_DecalGetMaterialAndSize( decalIndex, pDecalMaterial, w, h );
+	if (!pDecalMaterial) return;
 	w *= 0.5f;
 	h *= 0.5f;
 
@@ -2276,10 +2282,25 @@ void CModelRender::AddDecal( ModelInstanceHandle_t handle, Ray_t const& ray,
 	float radius = (w > h) ? w : h;
 
 	ModelInstance_t& inst = m_ModelInstances[handle];
-	if (!IsModelInstanceValid(handle))
+	if (inst.m_pModel != inst.m_pRenderable->GetModel())
 	{
 		g_pStudioRender->DestroyDecalList(inst.m_DecalHandle);
 		inst.m_DecalHandle = STUDIORENDER_DECAL_INVALID;
+		g_pStudioRender->DestroyNativeDecalList(inst.m_pNativeDecals);
+		inst.m_pNativeDecals = NULL;
+		inst.m_pModel = (model_t *)inst.m_pRenderable->GetModel();
+	}
+	StudioModelHeaderInfo nativeInfo;
+	if ( inst.m_pModel && modelloader->GetStudioHeaderInfo(inst.m_pModel,nativeInfo) && nativeInfo.version==44 )
+	{
+#ifndef SWDS
+		matrix3x4_t bones[MAXSTUDIOBONES] = {};
+		if (!inst.m_pRenderable->SetupBones(bones,MAXSTUDIOBONES,BONE_USED_BY_ANYTHING,cl.gettime())) return;
+		if (!inst.m_pNativeDecals) inst.m_pNativeDecals=g_pStudioRender->CreateNativeDecalList();
+		if (inst.m_pNativeDecals)
+			Mdl44AddNativeDecal(inst.m_pNativeDecals,inst.m_pModel,bones,ray,decalUp,pDecalMaterial,radius,body,noPokeThru,maxLODToDecal);
+#endif
+		return;
 	}
 	if ( !Mod_EnsureLegacyStudioMeshes( inst.m_pModel ) ) return;
 
@@ -2303,9 +2324,11 @@ void CModelRender::RemoveAllDecals( ModelInstanceHandle_t handle )
 		return;
 
 	ModelInstance_t& inst = m_ModelInstances[handle];
-	if (!IsModelInstanceValid(handle))
-		return;
-
+	if (inst.m_pNativeDecals)
+	{
+		g_pStudioRender->DestroyNativeDecalList(inst.m_pNativeDecals);
+		inst.m_pNativeDecals = NULL;
+	}
 	g_pStudioRender->DestroyDecalList( inst.m_DecalHandle );
 	inst.m_DecalHandle = STUDIORENDER_DECAL_INVALID;
 }

@@ -1445,6 +1445,81 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
             info.lightingOffset,pass,info.proxyData));
 }
 
+// Build the same bind-pose-to-decal matrices used by SE2007 StudioRender.
+bool Mdl44AddNativeDecal( void *list, const model_t *model, const matrix3x4_t *worldBones,
+    const Ray_t &ray, const Vector &up, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod )
+{
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
+    if (!list || !cached || !worldBones || !g_pStudioRender || !cached->StudioHeader().RootBones()) return false;
+    const Studio44::BoneTable &bones=*cached->StudioHeader().RootBones();
+    if (bones.empty() || bones.size()>MAXSTUDIOBONES) return false;
+    const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(model,false);
+    StudioGeometryDataView view;
+    if (!geometry || !geometry->GeometryData(cached->flexValid,view)) return false;
+    Vector normal, u, v;
+    VectorMultiply(ray.m_Delta,-1.0f,normal);
+    if (VectorNormalize(normal)==0.0f) return false;
+    CrossProduct(up,normal,u);
+    if (VectorNormalize(u)<1e-3f)
+    {
+        const Vector fixup(up.y,up.z,up.x); CrossProduct(fixup,normal,u);
+        if (VectorNormalize(u)<1e-3f) return false;
+    }
+    CrossProduct(normal,u,v);
+    Mdl44Binding::Matrix worldToDecal={};
+    const Vector axes[3]={u,v,normal};
+    for(int r=0;r<3;++r)
+    {
+        for(int c=0;c<3;++c) worldToDecal.m[r][c]=axes[r][c];
+        worldToDecal.m[r][3]=-DotProduct(ray.m_Start,axes[r]);
+    }
+    std::vector<Mdl44Binding::Matrix> poseToDecal(bones.size());
+    for(size_t i=0;i<bones.size();++i)
+    {
+        Mdl44Binding::Matrix world,bind;
+        std::memcpy(world.m,&worldBones[i][0][0],sizeof(world.m));
+        if (!bones[i].ReadPoseToBone(bind.m)) return false;
+        poseToDecal[i]=Mdl44Binding::Multiply(worldToDecal,Mdl44Binding::Multiply(world,bind));
+    }
+    return g_pStudioRender->AddNativeDecal(list,view,&poseToDecal[0].m[0][0],
+        static_cast<unsigned int>(poseToDecal.size()),material,radius,body,noPokeThru,maxLod);
+}
+
+CON_COMMAND( studio_native_decal_storage_test, "Test native decal construction and ownership for a model." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_native_decal_storage_test models/path/model.mdl\n"); return; }
+    model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_NOTLOADEDORREFERENCED);
+    Mdl44CachedModel *cached=model ? FindOrLoadCached44(model) : NULL;
+    std::shared_ptr<const Mdl44::StudioModel> geometry=model ? modelloader->GetStudioGeometry(model,false) : std::shared_ptr<const Mdl44::StudioModel>();
+    StudioGeometryDataView view; bool found=false;
+    IMaterial *material=materialSystemInterface->FindMaterial("debug/debugdrawflat",&found,false);
+    if (!cached || !cached->StudioHeader().RootBones() || !geometry || !geometry->GeometryData(cached->flexValid,view) ||
+        !material || !found || !g_pStudioRender) { Warning("studio_native_decal_storage_test: model or material unavailable\n"); return; }
+    const unsigned int count=static_cast<unsigned int>(cached->StudioHeader().RootBones()->size());
+    if (!count || count>MAXSTUDIOBONES) { Warning("studio_native_decal_storage_test: invalid skeleton\n"); return; }
+    std::vector<Mdl44Binding::Matrix> matrices(count);
+    for(unsigned int i=0;i<count;++i) for(int r=0;r<3;++r) for(int c=0;c<4;++c) matrices[i].m[r][c]=(r==c) ? 1.0f : 0.0f;
+    void *list=g_pStudioRender->CreateNativeDecalList();
+    const bool added=list && g_pStudioRender->AddNativeDecal(list,view,&matrices[0].m[0][0],count,material,32.0f,0,false,ADDDECAL_TO_ALL_LODS);
+    const unsigned int before=g_pStudioRender->NativeDecalCount(list);
+    const bool rejected=!g_pStudioRender->AddNativeDecal(list,view,&matrices[0].m[0][0],count,material,-1.0f,0,false,ADDDECAL_TO_ALL_LODS);
+    const bool noLods=!g_pStudioRender->AddNativeDecal(list,view,&matrices[0].m[0][0],count,material,32.0f,0,false,0);
+    const bool intact=noLods && g_pStudioRender->NativeDecalCount(list)==before;
+    matrix3x4_t worldBones[MAXSTUDIOBONES]={};
+    for(unsigned int i=0;i<count;++i) for(int r=0;r<3;++r) worldBones[i][r][r]=1.0f;
+    Ray_t ray; ray.Init(Vector(0,0,1),Vector(0,0,0));
+    const bool enginePath=Mdl44AddNativeDecal(list,model,worldBones,ray,Vector(0,1,0),material,32.0f,0,false,ADDDECAL_TO_ALL_LODS);
+    void *other=g_pStudioRender->CreateNativeDecalList();
+    const bool independent=other && g_pStudioRender->NativeDecalCount(other)==0 &&
+        g_pStudioRender->AddNativeDecal(other,view,&matrices[0].m[0][0],count,material,32.0f,0,false,ADDDECAL_TO_ALL_LODS) &&
+        g_pStudioRender->NativeDecalCount(other)==1;
+    g_pStudioRender->DestroyNativeDecalList(list);
+    const bool survives=g_pStudioRender->NativeDecalCount(other)==1;
+    g_pStudioRender->DestroyNativeDecalList(other);
+    if (added && before==1 && rejected && intact && enginePath && independent && survives) Msg("studio_native_decal_storage_test: %s OK (storage, projection, isolated instances, release)\n",Cmd_Argv(1));
+    else Warning("studio_native_decal_storage_test: %s failed (added %d, count %u, rejected %d, intact %d, engine %d, independent %d, survives %d)\n",Cmd_Argv(1),added,before,rejected,intact,enginePath,independent,survives);
+}
+
 void StudioModelRenderReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
 void StudioModelRenderShutdown() { Mdl44AnimatedEntityShutdown(); Mdl44RigidEntityShutdown(); }
 
