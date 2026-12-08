@@ -233,7 +233,7 @@ namespace Mdl44Animation
                 ((flags & (RawRotation|RawRotation64)) && (flags & AnimatedRotation)) ||
                 ((flags & RawPosition) && (flags & AnimatedPosition))) return false;
             seen[bone]=true;
-            const Mdl44Skeleton::Bone &base=skeleton.bones[bone]; LocalPose &pose=result[bone];
+            const Studio44::BoneView &base=skeleton.bones[bone]; LocalPose &pose=result[bone];
             // Track flags, not descriptor flags, decide whether channels are offsets.
             const bool deltaTrack=(flags & Delta)!=0;
             if (deltaTrack)

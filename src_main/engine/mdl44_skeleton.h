@@ -13,59 +13,11 @@
 
 namespace Mdl44Skeleton
 {
-    struct Bone
-    {
-        const unsigned char *record; // Validated 216-byte MDL bone record.
-        // The name offset was checked when the record was parsed.
-        const char *Name() const
-        {
-            if (!record) return NULL;
-            int32_t offset; std::memcpy(&offset,record,sizeof(offset));
-            return reinterpret_cast<const char *>(record)+offset;
-        }
-        // -2 is invalid: valid roots use -1.
-        int Parent() const
-        {
-            if (!record) return -2;
-            int32_t parent; std::memcpy(&parent,record+4,sizeof(parent)); return parent;
-        }
-        bool ReadPoseToBone(float (&matrix)[3][4]) const
-        {
-            if (!record) return false;
-            std::memcpy(matrix,record+96,sizeof(matrix)); return true;
-        }
-        bool ReadFlags(int &flags) const
-        {
-            if (!record) return false;
-            int32_t value; std::memcpy(&value,record+160,sizeof(value)); flags=value; return true;
-        }
-        bool ReadBindPose(float (&position)[3], float (&quaternion)[4]) const
-        {
-            if (!record) return false;
-            std::memcpy(position,record+32,sizeof(position));
-            std::memcpy(quaternion,record+44,sizeof(quaternion)); return true;
-        }
-        bool ReadRotation(float (&rotation)[3]) const
-        {
-            if (!record) return false;
-            std::memcpy(rotation,record+60,sizeof(rotation)); return true;
-        }
-        bool ReadScale(bool rotation, float (&scale)[3]) const
-        {
-            if (!record) return false;
-            std::memcpy(scale,record+(rotation ? 84 : 72),sizeof(scale)); return true;
-        }
-        bool ReadAlignment(float (&alignment)[4]) const
-        {
-            if (!record) return false;
-            std::memcpy(alignment,record+144,sizeof(alignment)); return true;
-        }
-    };
     struct Skeleton
     {
         uint32_t checksum;
         std::shared_ptr<const StudioModelBuffer> owner;
-        std::vector<Bone> bones;
+        std::vector<Studio44::BoneView> bones;
     };
 
     inline uint32_t ReadU32( const unsigned char *p, size_t at )
@@ -97,7 +49,7 @@ namespace Mdl44Skeleton
             const char *name = reinterpret_cast<const char *>(data + static_cast<size_t>(namePos));
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
             if ( !end || end == name ) return false;
-            Bone bone; bone.record = data + base;
+            Studio44::BoneView bone; bone.record = data + base;
             const int parent=bone.Parent();
             if ( parent < -1 || parent >= static_cast<int32_t>(count) || parent == static_cast<int32_t>(i) ) return false;
             // As in SE2007, the surface-property offset is relative to the

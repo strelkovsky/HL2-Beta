@@ -316,15 +316,15 @@ public:
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
     virtual bool BoneName(const model_t *model, int index, const char *&name) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *boneName, *surface;
-        if (!cached || !cached->StudioHeader().pBone(index,bone,boneName,surface)) return false;
-        name=boneName; return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::BoneView bone;
+        if (!cached || !cached->StudioHeader().pBoneView(index,bone)) return false;
+        name=bone.Name(); return true;
     }
     virtual bool BoneParent(const model_t *model, int index, int &parent) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
-        if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
-        parent=bone.parent; return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::BoneView bone;
+        if (!cached || !cached->StudioHeader().pBoneView(index,bone)) return false;
+        parent=bone.Parent(); return true;
     }
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
     {
@@ -2090,11 +2090,17 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         }
         if (listedCount!=expectedCount || s_Mdl44ModelInfo.FindActivity(&identity,targetActivity)!=expectedBest) ++errors;
         const Mdl44Skeleton::Skeleton &skeleton=vm.Groups()[0].skeleton;
+        Studio44::BoneView invalidView={NULL};
+        if (studio.pBoneView(-1,invalidView) || invalidView.record ||
+            studio.pBoneView(static_cast<int>(skeleton.bones.size()),invalidView) || invalidView.record) ++errors;
         for (size_t i=0;i<skeleton.bones.size();++i)
         {
-            const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
+            const Studio44::BoneView &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
             Studio44::bone_t rawBone; const char *rawName=NULL, *rawSurface=NULL;
             if (!studio.pBone(static_cast<int>(i),rawBone,rawName,rawSurface)) { ++errors; continue; }
+            Studio44::BoneView direct;
+            if (!studio.pBoneView(static_cast<int>(i),direct) || direct.record!=bone.record ||
+                direct.Name()!=rawName || direct.Parent()!=rawBone.parent) ++errors;
             Mdl44Binding::Matrix expectedTransform; float actualTransform[12];
             if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
                 !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||

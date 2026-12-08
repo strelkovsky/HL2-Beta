@@ -207,7 +207,7 @@ int main(int argc,char **argv)
         Mdl44Skeleton::Skeleton root,child;
         StudioTestBone records[]={StudioTestBone("root"),StudioTestBone("head"),
                                   StudioTestBone("HEAD"),StudioTestBone("missing"),StudioTestBone("root")};
-        Mdl44Skeleton::Bone bone={};
+        Studio44::BoneView bone={};
         for (int i=0;i<5;++i) { bone.record=records[i].Data(); (i<2 ? root : child).bones.push_back(bone); }
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;

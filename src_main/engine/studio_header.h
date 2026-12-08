@@ -263,14 +263,23 @@ public:
     { return Studio44BoneQueries::BoneToBone(m_data,inputBone,outputBone,matrix); }
     bool pBone(int index, Studio44::bone_t &bone, const char *&name, const char *&surface) const
     { return m_data.header && Studio44::Bone(m_data.bytes,m_data.length,*m_data.header,index,bone,name,surface); }
+    // The returned view borrows the allocation retained by this CStudioHdr.
+    bool pBoneView(int index,Studio44::BoneView &out) const
+    {
+        Studio44::bone_t checked; const char *name,*surface;
+        if (!pBone(index,checked,name,surface)) return false;
+        Studio44::BoneView view={m_data.bytes+static_cast<size_t>(m_data.header->boneindex)+
+                                 static_cast<size_t>(index)*sizeof(Studio44::bone_t)};
+        out=view; return true;
+    }
     int FindBone(const char *name) const
     {
         if (!m_data.header || !name) return -1;
         for (int i=0;i<m_data.header->numbones;++i)
         {
-            Studio44::bone_t bone; const char *boneName,*surface;
-            if (!pBone(i,bone,boneName,surface)) return -1;
-            if (Mdl44Sequence::EqualName(boneName,name)) return i;
+            Studio44::BoneView bone;
+            if (!pBoneView(i,bone)) return -1;
+            if (Mdl44Sequence::EqualName(bone.Name(),name)) return i;
         }
         return -1;
     }

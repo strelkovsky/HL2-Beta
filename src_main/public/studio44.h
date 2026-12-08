@@ -77,6 +77,56 @@ namespace Studio44
     static_assert(sizeof(bone_t)==216,"MDL 44 bone layout");
     static_assert(offsetof(bone_t,physicsBone)==172,"MDL 44 physics bone layout");
 
+    // Borrowed view of a validated bone record; its model buffer must remain pinned.
+    struct BoneView
+    {
+        const unsigned char *record; // Validated 216-byte MDL bone record.
+        // The name offset was checked when the record was parsed.
+        const char *Name() const
+        {
+            if (!record) return NULL;
+            int32_t offset; std::memcpy(&offset,record,sizeof(offset));
+            return reinterpret_cast<const char *>(record)+offset;
+        }
+        // -2 is invalid: valid roots use -1.
+        int Parent() const
+        {
+            if (!record) return -2;
+            int32_t parent; std::memcpy(&parent,record+4,sizeof(parent)); return parent;
+        }
+        bool ReadPoseToBone(float (&matrix)[3][4]) const
+        {
+            if (!record) return false;
+            std::memcpy(matrix,record+96,sizeof(matrix)); return true;
+        }
+        bool ReadFlags(int &flags) const
+        {
+            if (!record) return false;
+            int32_t value; std::memcpy(&value,record+160,sizeof(value)); flags=value; return true;
+        }
+        bool ReadBindPose(float (&position)[3], float (&quaternion)[4]) const
+        {
+            if (!record) return false;
+            std::memcpy(position,record+32,sizeof(position));
+            std::memcpy(quaternion,record+44,sizeof(quaternion)); return true;
+        }
+        bool ReadRotation(float (&rotation)[3]) const
+        {
+            if (!record) return false;
+            std::memcpy(rotation,record+60,sizeof(rotation)); return true;
+        }
+        bool ReadScale(bool rotation, float (&scale)[3]) const
+        {
+            if (!record) return false;
+            std::memcpy(scale,record+(rotation ? 84 : 72),sizeof(scale)); return true;
+        }
+        bool ReadAlignment(float (&alignment)[4]) const
+        {
+            if (!record) return false;
+            std::memcpy(alignment,record+144,sizeof(alignment)); return true;
+        }
+    };
+
     // Values are copied to avoid unaligned access. Returned strings borrow the
     // pinned model buffer and remain valid while its cache entry is retained.
     inline bool Bone(const unsigned char *bytes, size_t size, const studiohdr_t &header, int index,
