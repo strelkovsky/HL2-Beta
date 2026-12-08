@@ -128,25 +128,6 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     std::vector<std::string> stack;
     if(!rootBuffer ||
        !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->studioVirtual->sources,rootBuffer)) return false;
-    // Use virtual indices after included sequences and overrides are resolved.
-    for (size_t i=0;i<cached->studioVirtual->model.Sequences().size();++i)
-    {
-        const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(i);
-        if (seq && (seq->flags & 0x0008))
-        {
-            const StudioVirtual::Entry &where=cached->studioVirtual->model.Sequences()[i];
-            const StudioVirtual::Group &group=cached->studioVirtual->model.Groups()[where.group];
-            bool dynamic=false;
-            for (size_t j=0;j<seq->animations.size();++j)
-            {
-                const unsigned int clip=seq->animations[j];
-                if (clip>=group.animations.clips.size() ||
-                    (group.animations.clips[clip].frames>1 && group.animations.clips[clip].fps>0)) { dynamic=true; break; }
-            }
-            cached->autoplaySequences.push_back(static_cast<int>(i));
-            cached->autoplayDynamic.push_back(dynamic ? 1 : 0);
-        }
-    }
     cached->flexValid=Mdl44Flex::Parse(cached->studioVirtual->RootBuffer()->Data(),cached->studioVirtual->RootBuffer()->Size(),cached->flex);
     Assert(cached->studioVirtual->sources.size() == cached->studioVirtual->model.Groups().size());
     Msg("MDL 44 model cache: %s: %u groups, %u sequences\n",cached->originalName.c_str(),

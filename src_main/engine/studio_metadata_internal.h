@@ -35,8 +35,6 @@ struct Mdl44CachedModel
     std::shared_ptr<Mdl44RigidEntry> rigid;
     bool animatedAttempted, animatedValid, animatedLogged, animatedPoseWarning;
     std::shared_ptr<StudioVirtualModelData> studioVirtual;
-    std::vector<int> autoplaySequences;
-    std::vector<unsigned char> autoplayDynamic;
     std::vector<StudioPoseCacheEntry> poseCache;
     std::vector<StudioAutoplayCacheEntry> autoplayCache;
     Mdl44Flex::Data flex;

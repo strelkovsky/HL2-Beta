@@ -24,6 +24,19 @@ int main(int argc,char **argv)
  assert(Mdl44Virtual::ReadAutoplayLocks(root.data(),root.size(),locks) && locks.size()==2);
  assert(Mdl44Virtual::ReadAutoplayLocks(included.data(),included.size(),shared) && shared.size()==4);
  assert(locks[0].chain==2 && locks[1].chain==3);
+ // An included sequence can replace a forward declaration and change autoplay.
+ Mdl44Skeleton::Skeleton sk; Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.parent=-1; sk.bones.push_back(bone);
+ Mdl44Animation::Animations still,moving; Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1; clip.fps=1; still.clips.push_back(clip);
+ clip.frames=5; moving.clips.push_back(clip);
+ Mdl44Sequence::Data declaration,replacement; Mdl44Sequence::Sequence seq={}; seq.label="test"; seq.flags=0x0808; seq.animations.push_back(0); declaration.sequences.push_back(seq);
+ seq.flags=0x0008; replacement.sequences.push_back(seq);
+ StudioVirtual::Model overrideModel; assert(overrideModel.Append("root",sk,still,declaration));
+ assert(overrideModel.AutoplaySequences().size()==1 && overrideModel.AutoplayDynamic()[0]==0);
+ assert(overrideModel.Append("child",sk,moving,replacement));
+ assert(overrideModel.AutoplaySequences().size()==1 && overrideModel.AutoplayDynamic()[0]==1);
+ replacement.sequences[0].flags=0; StudioVirtual::Model removed;
+ assert(removed.Append("root",sk,still,declaration) && removed.AutoplaySequences().size()==1);
+ assert(removed.Append("child",sk,moving,replacement) && removed.AutoplaySequences().empty() && removed.AutoplayDynamic().empty());
  StudioVirtual::Model model; assert(Load(root,model,"root")); assert(Load(included,model,"shared"));
  assert(model.AutoplayLocks().size()==2);
  // SE2007 only deduplicates against earlier groups, not within a group.

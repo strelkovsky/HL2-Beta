@@ -148,8 +148,31 @@ namespace StudioVirtual
                 { found=m_animations.size(); Entry entry={groupIndex,i}; m_animations.push_back(entry); }
                 added.masterAnimation.push_back(found);
             }
+            UpdateAutoplaySequences();
             return true;
         }
+        // Rebuild after a group changes the merged sequence table.
+        void UpdateAutoplaySequences()
+        {
+            m_autoplaySequences.clear(); m_autoplayDynamic.clear();
+            for (size_t i=0;i<m_sequences.size();++i)
+            {
+                const Mdl44Sequence::Sequence *seq=GetSequence(i);
+                if (!seq || !(seq->flags & 0x0008)) continue;
+                const Entry &where=m_sequences[i]; const Group &group=m_groups[where.group];
+                bool dynamic=false;
+                for (size_t j=0;j<seq->animations.size();++j)
+                {
+                    const unsigned int clip=seq->animations[j];
+                    if (clip>=group.animations.clips.size() ||
+                        (group.animations.clips[clip].frames>1 && group.animations.clips[clip].fps>0)) { dynamic=true; break; }
+                }
+                m_autoplaySequences.push_back(static_cast<int>(i));
+                m_autoplayDynamic.push_back(dynamic ? 1 : 0);
+            }
+        }
+        const std::vector<int> &AutoplaySequences() const { return m_autoplaySequences; }
+        const std::vector<unsigned char> &AutoplayDynamic() const { return m_autoplayDynamic; }
         const std::vector<Group> &Groups() const { return m_groups; }
         const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
@@ -248,6 +271,8 @@ namespace StudioVirtual
             return NULL;
         }
     private:
+        std::vector<int> m_autoplaySequences;
+        std::vector<unsigned char> m_autoplayDynamic;
         std::vector<Mdl44Sequence::IKLock> m_autoplayLocks;
         std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
         std::vector<std::string> m_nodes;

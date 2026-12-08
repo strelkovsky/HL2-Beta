@@ -1149,12 +1149,12 @@ static bool Mdl44ApplyCachedAutoplay(Mdl44CachedModel *cached, int sequence, flo
 static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float *parameters, unsigned int count,
     std::vector<Mdl44Animation::LocalPose> &pose)
 {
-    if (!cached || count>64 || cached->autoplaySequences.empty() || cached->autoplaySequences.size()!=cached->autoplayDynamic.size()) return false;
+    if (!cached || count>64 || cached->StudioHeader().AutoplaySequences().empty() || cached->StudioHeader().AutoplaySequences().size()!=cached->StudioHeader().AutoplayDynamic().size()) return false;
     bool post=false;
-    for (size_t i=0;i<cached->autoplaySequences.size();++i)
+    for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
     {
-        const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(cached->autoplaySequences[i]);
-        if (!seq || cached->autoplayDynamic[i] || !(seq->flags & 4) || (seq->flags & (0x0200|0x4000)) || !seq->layers.empty() || !seq->ikLocks.empty()) return false;
+        const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(cached->StudioHeader().AutoplaySequences()[i]);
+        if (!seq || cached->StudioHeader().AutoplayDynamic()[i] || !(seq->flags & 4) || (seq->flags & (0x0200|0x4000)) || !seq->layers.empty() || !seq->ikLocks.empty()) return false;
         if (!i) post=(seq->flags & 16)!=0; else if (post!=((seq->flags & 16)!=0)) return false;
     }
     std::vector<uint32_t> key; key.reserve(count+2); key.push_back(UINT_MAX); key.push_back(parameters ? count+1 : 0);
@@ -1165,8 +1165,8 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
     if (!entry)
     {
         std::vector<Mdl44Animation::LocalPose> delta; StudioBoneBlend::InitDeltaPose(pose.size(),delta);
-        for (size_t i=0;i<cached->autoplaySequences.size();++i)
-            if (!Mdl44ApplyCachedAutoplay(cached,cached->autoplaySequences[i],0.0f,parameters,count,delta)) return false;
+        for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
+            if (!Mdl44ApplyCachedAutoplay(cached,cached->StudioHeader().AutoplaySequences()[i],0.0f,parameters,count,delta)) return false;
         StudioAutoplayCacheEntry built; built.key.swap(key); built.post=post; Mdl44BuildAutoplayDeltas(delta,built);
         if (cached->autoplayCache.size()>=64) cached->autoplayCache.erase(cached->autoplayCache.begin());
         cached->autoplayCache.push_back(std::move(built)); entry=&cached->autoplayCache.back();
@@ -1183,9 +1183,9 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     if (cacheable)
     {
         const bool autoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time) &&
-            (!cached->autoplaySequences.empty() || !cached->studioVirtual->model.AutoplayLocks().empty());
-        bool timed=autoplay && cached->autoplayDynamic.size()!=cached->autoplaySequences.size();
-        if (autoplay) for (size_t i=0;i<cached->autoplayDynamic.size();++i) if (cached->autoplayDynamic[i]) { timed=true; break; }
+            (!cached->StudioHeader().AutoplaySequences().empty() || !cached->StudioHeader().AutoplayLocks().empty());
+        bool timed=autoplay && cached->StudioHeader().AutoplayDynamic().size()!=cached->StudioHeader().AutoplaySequences().size();
+        if (autoplay) for (size_t i=0;i<cached->StudioHeader().AutoplayDynamic().size();++i) if (cached->StudioHeader().AutoplayDynamic()[i]) { timed=true; break; }
         key.reserve(8+layerCount*3+poseCount+controllerCount);
         key.push_back(static_cast<uint32_t>(sequence)); Mdl44PoseKeyFloat(key,cycle);
         key.push_back(autoplay ? 1 : 0); if (timed) Mdl44PoseKeyFloat(key,time);
@@ -1211,14 +1211,14 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     // resolves the saved contacts before adding bone controllers.
     const bool runAutoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time);
     std::vector<Mdl44Pose::SequenceLockTarget> autoplayLocks;
-    if (runAutoplay && !StudioBoneIK::WithLocks(cached->StudioHeader().HasIK() && !cached->studioVirtual->model.AutoplayLocks().empty(),
-        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,autoplayLocks); },
+    if (runAutoplay && !StudioBoneIK::WithLocks(cached->StudioHeader().HasIK() && !cached->StudioHeader().AutoplayLocks().empty(),
+        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,autoplayLocks); },
         [&]() {
         if (!Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
-          for (size_t i=0;i<cached->autoplaySequences.size();++i)
+          for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
         {
-            const int autoplay=cached->autoplaySequences[i]; double phase=0;
-            if (i>=cached->autoplayDynamic.size() || cached->autoplayDynamic[i])
+            const int autoplay=cached->StudioHeader().AutoplaySequences()[i]; double phase=0;
+            if (i>=cached->StudioHeader().AutoplayDynamic().size() || cached->StudioHeader().AutoplayDynamic()[i])
             {
                 int flags=0; float duration=0;
                 if (!Mdl44SequenceInfoForPose(cached,autoplay,poseParameters,poseCount,flags,duration)) continue;
@@ -1886,6 +1886,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
     int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
     bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName;
+    std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0;
     if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
     else
     {
@@ -1905,6 +1906,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         }
         retainedHeader.reset(new CStudioHdr(studio));
         retainedIKValid=studio.HasIK(); retainedIKCount=studio.IKChains().size();
+        retainedAutoplay=studio.AutoplaySequences(); retainedDynamic=studio.AutoplayDynamic(); retainedLockCount=studio.AutoplayLocks().size();
         if (retainedIKCount) retainedIKName=studio.IKChains()[0].name;
         if (studio.GetNumPoseParameters()) retainedPoseName=studio.pPoseParameter(0)->name;
         virtualLifetime=cached->studioVirtual;
@@ -2091,6 +2093,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             retainedHeader->pPoseParameter(-1) || retainedHeader->pPoseParameter(retainedHeader->GetNumPoseParameters())) ++errors;
         if (!retainedHeader->RootSkeleton() || retainedHeader->RootSkeleton()->bones.size()!=bones ||
             !retainedHeader->GetRenderHdr() || retainedHeader->RootSkeleton()->checksum!=static_cast<uint32_t>(retainedHeader->GetRenderHdr()->checksum)) ++errors;
+        if (retainedHeader->AutoplaySequences()!=retainedAutoplay || retainedHeader->AutoplayDynamic()!=retainedDynamic ||
+            retainedHeader->AutoplayLocks().size()!=retainedLockCount) ++errors;
         if (retainedHeader->HasIK()!=retainedIKValid || retainedHeader->IKChains().size()!=retainedIKCount ||
             (retainedIKCount && retainedHeader->IKChains()[0].name!=retainedIKName)) ++errors;
         if (retainedAttachment>=0)
@@ -2120,9 +2124,9 @@ CON_COMMAND( mdl44_autoplay_cache_test, "Compare cached autoplay deltas with ful
         float params[24]; for(int i=0;i<24;++i) params[i]=0.1f+0.4f*k;
         std::vector<Mdl44Animation::LocalPose> base;
         if (!Mdl44SampleBonePose(cached,1.3f,0,0.43f,params,24,NULL,0,NULL,0,base)) { ++errors; break; }
-        for (size_t i=0;i<cached->autoplaySequences.size();++i)
+        for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
         {
-            const int seq=cached->autoplaySequences[i]; const Mdl44Sequence::Sequence *desc=cached->studioVirtual->model.GetSequence(seq);
+            const int seq=cached->StudioHeader().AutoplaySequences()[i]; const Mdl44Sequence::Sequence *desc=cached->studioVirtual->model.GetSequence(seq);
             if (!desc || !(desc->flags & 4) || (desc->flags & (0x0200|0x4000)) || !desc->layers.empty() || !desc->ikLocks.empty()) continue;
             std::vector<Mdl44Animation::LocalPose> expected=base,actual=base;
             if (!Mdl44ApplySequence(cached,seq,0.0f,1.0f,params,24,expected) ||
@@ -2138,8 +2142,8 @@ CON_COMMAND( mdl44_autoplay_cache_test, "Compare cached autoplay deltas with ful
         }
         // Check the combined stack against sequential full accumulation too.
         std::vector<Mdl44Animation::LocalPose> expected=base,actual=base; bool valid=true;
-        for (size_t i=0;i<cached->autoplaySequences.size();++i)
-            if (!Mdl44ApplySequence(cached,cached->autoplaySequences[i],0.0f,1.0f,params,24,expected)) { valid=false; break; }
+        for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
+            if (!Mdl44ApplySequence(cached,cached->StudioHeader().AutoplaySequences()[i],0.0f,1.0f,params,24,expected)) { valid=false; break; }
         if (valid && Mdl44ApplyCachedAutoplayStack(cached,params,24,actual))
         {
             for (size_t bone=0;bone<actual.size();++bone)
@@ -2171,9 +2175,9 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     std::vector<Mdl44Animation::LocalPose> pose;
     std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
-        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,locks) && !locks.empty();
-    if (ok) for (size_t i=0;i<cached->autoplaySequences.size();++i)
-        if (!Mdl44ApplySequence(cached,cached->autoplaySequences[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
+        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,locks) && !locks.empty();
+    if (ok) for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
+        if (!Mdl44ApplySequence(cached,cached->StudioHeader().AutoplaySequences()[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
     std::vector<Mdl44Binding::Matrix> skin,before,after;
     ok=ok && Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&before);
     Mdl44Pose::Source source={}; source.masterSkeleton=&skeleton;
@@ -2263,7 +2267,7 @@ CON_COMMAND( mdl44_pose_benchmark, "Benchmark cached model pose evaluation with 
         for(int i=0;i<runs;++i) ok=ok && Mdl44SampleBonePose(cached,mode>=2 ? 1.0f : 1.0f+i*0.016f,0,mode>=2 ? 0.3f : (i%100)*0.01f,params,24,NULL,0,NULL,0,pose);
         timings[mode]=(Plat_FloatTime()-start)*1000.0/runs;
     }
-    const unsigned int count=static_cast<unsigned int>(cached->autoplaySequences.size());
+    const unsigned int count=static_cast<unsigned int>(cached->StudioHeader().AutoplaySequences().size());
     r_mdl44_autoplay.SetValue(old); modelloader->DetachStudioMetadata(&identity);
     if (ok) Msg("mdl44_pose_benchmark: %s %u autoplay, changing pose off %.3f/on %.3f ms, repeated off %.3f/on %.3f ms (%d runs)\n",name,count,timings[0],timings[1],timings[2],timings[3],runs);
     else Warning("mdl44_pose_benchmark: %s could not evaluate pose\n",name);
