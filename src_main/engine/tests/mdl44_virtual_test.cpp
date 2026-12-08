@@ -27,13 +27,13 @@ int main(int argc,char **argv)
         Mdl44Animation::Animations animations={}; Mdl44Sequence::Data sequences={};
         StudioVirtual::Model virtualModel;
         Mdl44Skeleton::Skeleton invalid=sk;
-        invalid.bones[0].poseToBone.data=owner->Data()+owner->Size()-1;
+        invalid.bones[0].record=owner->Data()+owner->Size()-1;
         assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
         assert(virtualModel.Groups().empty());
         sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
         assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
         sk=Mdl44Skeleton::Skeleton(); owner.reset(); assert(!lifetime.expired());
-        float matrix[3][4]; assert(virtualModel.Groups()[0].skeleton.bones[0].poseToBone.Read(matrix));
+        float matrix[3][4]; assert(virtualModel.Groups()[0].skeleton.bones[0].ReadPoseToBone(matrix));
     }
     Studio44::studiohdr_t header={};
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));

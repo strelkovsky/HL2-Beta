@@ -29,9 +29,9 @@ int main(int argc, char **argv)
         assert(old.ReadScale(false,scale) && !std::memcmp(scale,bone.positionScale,sizeof(scale)));
         assert(old.ReadScale(true,scale) && !std::memcmp(scale,bone.rotationScale,sizeof(scale)));
         assert(old.ReadAlignment(alignment) && !std::memcmp(alignment,bone.alignment,sizeof(alignment)));
-        float matrix[3][4]; assert(old.poseToBone.Read(matrix));
+        float matrix[3][4]; assert(old.ReadPoseToBone(matrix));
         assert(!std::memcmp(matrix,bone.poseToBone,sizeof(bone.poseToBone)));
-        assert(old.poseToBone.data==bytes.data()+header.boneindex+i*sizeof(Studio44::bone_t)+96);
+        assert(old.record==bytes.data()+header.boneindex+i*sizeof(Studio44::bone_t));
     }
     Studio44::bone_t out={}; out.parent=1234; const char *name="unchanged",*surface="unchanged";
     assert(!Studio44::Bone(bytes.data(),bytes.size(),header,-1,out,name,surface));

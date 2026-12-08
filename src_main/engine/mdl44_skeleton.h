@@ -13,27 +13,20 @@
 
 namespace Mdl44Skeleton
 {
-    // The inverse bind matrix remains in the retained MDL bone record.
-    struct BoneMatrixView
-    {
-        const unsigned char *data;
-        bool Read(float (&matrix)[3][4]) const
-        {
-            if (!data) return false;
-            std::memcpy(matrix,data,sizeof(matrix));
-            return true;
-        }
-    };
     struct Bone
     {
         const char *name; // Points into Skeleton::owner, or the caller-owned input.
         const unsigned char *record; // Validated 216-byte MDL bone record.
-        BoneMatrixView poseToBone;
         // -2 is invalid: valid roots use -1.
         int Parent() const
         {
             if (!record) return -2;
             int32_t parent; std::memcpy(&parent,record+4,sizeof(parent)); return parent;
+        }
+        bool ReadPoseToBone(float (&matrix)[3][4]) const
+        {
+            if (!record) return false;
+            std::memcpy(matrix,record+96,sizeof(matrix)); return true;
         }
         bool ReadFlags(int &flags) const
         {
@@ -101,7 +94,6 @@ namespace Mdl44Skeleton
             Bone bone; bone.name=name; bone.record = data + base;
             const int parent=bone.Parent();
             if ( parent < -1 || parent >= static_cast<int32_t>(count) || parent == static_cast<int32_t>(i) ) return false;
-            bone.poseToBone.data = data + base + 96;
             // As in SE2007, the surface-property offset is relative to the
             // bone record; it is not relative to the model header.
             const int32_t surfaceOffset=ReadI32(data,base+176);
