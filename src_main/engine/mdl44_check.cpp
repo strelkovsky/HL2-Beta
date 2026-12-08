@@ -206,7 +206,7 @@ public:
     virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? static_cast<int>(c->studioVirtual->model.PoseParameters().size()) : 0; }
     virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
         Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->studioVirtual->model.PoseParameters().size()) return false;
-        const Mdl44Blend::PoseParameter &p=c->studioVirtual->model.PoseParameters()[index]; name=p.name.c_str(); start=p.start; end=p.end; loop=p.loop; return true;
+        const Mdl44Blend::PoseParameter &p=c->studioVirtual->model.PoseParameters()[index]; name=p.name; start=p.start; end=p.end; loop=p.loop; return true;
     }
     virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindOrLoadCached44(model),sequence,parameter); }
     virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindOrLoadCached44(model),sequence,pose,count,flags,duration); }
@@ -1917,7 +1917,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             const StudioVirtual::Group &entry=vm.Groups()[g];
             if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer ||
                 entry.animations.owner!=cached->studioVirtual->sources[g].buffer ||
-                entry.attachmentOwner!=cached->studioVirtual->sources[g].buffer) ++errors;
+                entry.sourceOwner!=cached->studioVirtual->sources[g].buffer) ++errors;
+            std::vector<Mdl44Blend::PoseParameter> directPoses;
+            if (!Mdl44Blend::ParseParameters(group.bytes,group.length,directPoses) || directPoses.size()!=entry.poseDescriptions.size()) ++errors;
+            else for (size_t j=0;j<directPoses.size();++j)
+            {
+                const Mdl44Blend::PoseParameter &a=directPoses[j],&b=entry.poseDescriptions[j];
+                if (a.name!=b.name || a.start!=b.start || a.end!=b.end || a.loop!=b.loop) ++errors;
+            }
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
         }

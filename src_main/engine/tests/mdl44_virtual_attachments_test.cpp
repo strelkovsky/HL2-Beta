@@ -24,6 +24,15 @@ int main(int argc, char **argv)
         assert(Mdl44Animation::Parse(pinned->Data(),pinned->Size(),animations,pinned));
         assert(Mdl44Sequence::Parse(pinned->Data(),pinned->Size(),sequences,pinned));
         assert(Mdl44Virtual::ReadAttachments(pinned->Data(),pinned->Size(),attachments));
+        std::vector<Mdl44Blend::PoseParameter> poses;
+        assert(Mdl44Blend::ParseParameters(pinned->Data(),pinned->Size(),poses));
+        if (!poses.empty())
+        {
+            std::vector<Mdl44Blend::PoseParameter> wrong=poses; wrong[0].name="outside";
+            const size_t groups=model.Groups().size();
+            assert(!model.Append(argv[i],skeleton,animations,sequences,&wrong,&attachments,NULL,NULL,pinned));
+            assert(model.Groups().size()==groups);
+        }
         if (!attachments.empty())
         {
             std::vector<StudioVirtual::Attachment> wrong=attachments;
@@ -32,7 +41,7 @@ int main(int argc, char **argv)
             assert(!model.Append(argv[i],skeleton,animations,sequences,NULL,&wrong,NULL,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
-        assert(model.Append(argv[i],skeleton,animations,sequences,NULL,&attachments,NULL,NULL,pinned));
+        assert(model.Append(argv[i],skeleton,animations,sequences,&poses,&attachments,NULL,NULL,pinned));
         pinned.reset(); animations=Mdl44Animation::Animations(); sequences=Mdl44Sequence::Data();
         assert(!lifetime.expired());
     }

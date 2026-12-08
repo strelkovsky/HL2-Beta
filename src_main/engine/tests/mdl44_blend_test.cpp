@@ -17,7 +17,7 @@ int main(int argc,char **argv)
  assert(Mdl44Blend::ParseGrid(bytes.data(),bytes.size(),index,grid));
  assert(grid.width==9 && grid.height==1 && grid.axis[0].parameter>=0);
  std::vector<Mdl44Blend::PoseParameter> groupParameters; assert(Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),groupParameters));
- assert(groupParameters[grid.axis[0].parameter].name=="move_yaw");
+ assert(!std::strcmp(groupParameters[grid.axis[0].parameter].name,"move_yaw"));
  std::vector<float> values(grid.parameterCount,0.5f); Mdl44Blend::Weights weights;
  values[grid.axis[0].parameter]=0.0f; assert(Mdl44Blend::Calculate(grid,values.data(),values.size(),weights));
  assert(weights.animation[0]==0 && weights.weight[0]>0.999f);
@@ -45,7 +45,7 @@ int main(int argc,char **argv)
  const std::vector<int> &poseMap=virtualModel.Groups()[1].masterPose;
  assert(poseMap.size()==grid.parameterCount);
  const int mapped=poseMap[grid.axis[0].parameter];
- assert(mapped>=0 && virtualModel.PoseParameters()[mapped].name=="move_yaw");
+ assert(mapped>=0 && !std::strcmp(virtualModel.PoseParameters()[mapped].name,"move_yaw"));
  Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton,&animations,&sequences,&bones};
  std::vector<Mdl44Animation::LocalPose> poseA,poseB,poseMid;
  values[grid.axis[0].parameter]=0.5f; assert(Mdl44Blend::SampleGrid(source,index,0.35f,values.data(),values.size(),poseA));
@@ -121,5 +121,5 @@ int main(int argc,char **argv)
  const size_t start=static_cast<size_t>(Mdl44Skeleton::ReadI32(broken.data(),192))+index*212;
  int32_t invalid=0x7fffffff; std::memcpy(broken.data()+start+160,&invalid,4);
  assert(!Mdl44Blend::ParseGrid(broken.data(),broken.size(),index,grid)); assert(grid.width==unchanged.width);
- std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,groupParameters[grid.axis[0].parameter].name.c_str());
+ std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,groupParameters[grid.axis[0].parameter].name);
 }

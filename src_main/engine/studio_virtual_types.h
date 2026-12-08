@@ -18,7 +18,7 @@ namespace StudioVirtual
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
         std::vector<int> masterAttachment;
-        std::shared_ptr<const StudioModelBuffer> attachmentOwner;
+        std::shared_ptr<const StudioModelBuffer> sourceOwner;
         std::vector<Attachment> attachments;
         std::vector<Mdl44IK::Chain> ikChains;
         std::vector<int> masterIKChain;

@@ -7,7 +7,7 @@
 
 namespace Mdl44Blend
 {
-    struct PoseParameter { std::string name; float start, end, loop; };
+    struct PoseParameter { const char *name; float start, end, loop; };
     struct Axis
     {
         Axis() : parameter(-1), start(0), end(0), poseStart(0), poseEnd(0), poseLoop(0) {}
@@ -26,6 +26,7 @@ namespace Mdl44Blend
         std::memcpy(&out,data+offset,4); return std::isfinite(out);
     }
 
+    // Parameter names borrow data; a virtual group retains its source buffer.
     inline bool ParseParameters(const unsigned char *data,size_t size,std::vector<PoseParameter> &out)
     {
         Studio44::studiohdr_t header;
@@ -37,7 +38,10 @@ namespace Mdl44Blend
         for (size_t i=0;i<count;++i)
         {
             const size_t pos=start+i*stride; PoseParameter parameter;
-            if (!Mdl44Sequence::RelativeString(data,length,pos,Mdl44Skeleton::ReadI32(data,pos),parameter.name) || parameter.name.empty() ||
+            const int64_t nameAt=static_cast<int64_t>(pos)+Mdl44Skeleton::ReadI32(data,pos);
+            if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
+            parameter.name=reinterpret_cast<const char *>(data+static_cast<size_t>(nameAt));
+            if (!*parameter.name || !std::memchr(parameter.name,0,length-static_cast<size_t>(nameAt)) ||
                 !ReadFloat(data,length,pos+8,parameter.start) || !ReadFloat(data,length,pos+12,parameter.end) ||
                 !ReadFloat(data,length,pos+16,parameter.loop)) return false;
             result.push_back(parameter);
