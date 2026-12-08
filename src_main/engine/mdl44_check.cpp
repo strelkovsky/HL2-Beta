@@ -374,11 +374,11 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
         Studio44::studiohdr_t header;
         if (!s_Mdl44ModelInfo.GetStudioHeader(c->identity,header)) return;
         Msg("MDL 44 cache: %s: header version %d, %d sequences\n",c->originalName.c_str(),header.version,s_Mdl44ModelInfo.SequenceCount(c->identity));
-        if (c->HasIK())
+        if (c->StudioHeader().HasIK())
         {
-            Msg("  IK chains: %u\n", static_cast<unsigned>(c->IKChains().size()));
-            for (size_t j=0; j<c->IKChains().size(); ++j)
-                Msg("    %s: %u links\n", c->IKChains()[j].name, static_cast<unsigned>(c->IKChains()[j].links.size()));
+            Msg("  IK chains: %u\n", static_cast<unsigned>(c->StudioHeader().IKChains().size()));
+            for (size_t j=0; j<c->StudioHeader().IKChains().size(); ++j)
+                Msg("    %s: %u links\n", c->StudioHeader().IKChains()[j].name, static_cast<unsigned>(c->StudioHeader().IKChains()[j].links.size()));
         }
         else Msg("  IK chains: invalid data\n");
         if(Cmd_Argc()==3)
@@ -855,11 +855,11 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
 bool Mdl44ModelInfo::ChainKneeDirection(const model_t *model,const int bones[3],float direction[3]) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || !cached->HasIK() || !bones || !direction) return false;
+    if (!cached || !cached->StudioHeader().HasIK() || !bones || !direction) return false;
     const Mdl44IK::Chain *match=NULL;
-    for(size_t i=0;i<cached->IKChains().size();++i)
+    for(size_t i=0;i<cached->StudioHeader().IKChains().size();++i)
     {
-        const Mdl44IK::Chain &chain=cached->IKChains()[i];
+        const Mdl44IK::Chain &chain=cached->StudioHeader().IKChains()[i];
         if(chain.links.size()!=3 || chain.links[0].bone!=bones[0] || chain.links[1].bone!=bones[1] || chain.links[2].bone!=bones[2]) continue;
         if(match) return false; // Bone-only lookup must never choose an ambiguous chain.
         match=&chain;
@@ -876,7 +876,7 @@ int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,flo
     const Studio44Layer *layers,unsigned int layerCount,Studio44GroundIKTarget *out,unsigned int capacity) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || (capacity && !out) || !cached->HasIK() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return -1;
+    if (!cached || (capacity && !out) || !cached->StudioHeader().HasIK() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return -1;
     std::vector<Mdl44IK::Target> targets;
     if (!Mdl44CollectIKWithLayers(cached,sequence,cycle,1.0f,pose,poseCount,targets,0)) return -1;
     for (unsigned int i=0;i<layerCount;++i)
@@ -889,8 +889,8 @@ int Mdl44ModelInfo::LayeredGroundIKTargets(const model_t *model,int sequence,flo
     {
         const Mdl44IK::Target &target=targets[i];
         if (target.type!=Mdl44IK::Ground || target.weight<=0 || target.slot<0 ||
-            target.chain<0 || static_cast<size_t>(target.chain)>=cached->IKChains().size()) continue;
-        const Mdl44IK::Chain &chain=cached->IKChains()[target.chain];
+            target.chain<0 || static_cast<size_t>(target.chain)>=cached->StudioHeader().IKChains().size()) continue;
+        const Mdl44IK::Chain &chain=cached->StudioHeader().IKChains()[target.chain];
         if (chain.links.size()!=3) continue;
         if (static_cast<unsigned int>(count)<capacity)
         {
@@ -1209,8 +1209,8 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     // resolves the saved contacts before adding bone controllers.
     const bool runAutoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time);
     std::vector<Mdl44Pose::SequenceLockTarget> autoplayLocks;
-    if (runAutoplay && !StudioBoneIK::WithLocks(cached->HasIK() && !cached->studioVirtual->model.AutoplayLocks().empty(),
-        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,autoplayLocks); },
+    if (runAutoplay && !StudioBoneIK::WithLocks(cached->StudioHeader().HasIK() && !cached->studioVirtual->model.AutoplayLocks().empty(),
+        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,autoplayLocks); },
         [&]() {
         if (!Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
           for (size_t i=0;i<cached->autoplaySequences.size();++i)
@@ -1254,8 +1254,8 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
     {
         Mdl44CachedModel *cached = entry->second.get();
         if (!Mdl44Sequence::EqualName(cached->originalName,Cmd_Argv(1))) continue;
-        if (!cached->HasIK() || static_cast<size_t>(index)>=cached->IKChains().size()) { Msg("IK chain not found\n"); return; }
-        const Mdl44IK::Chain &chain=cached->IKChains()[index];
+        if (!cached->StudioHeader().HasIK() || static_cast<size_t>(index)>=cached->StudioHeader().IKChains().size()) { Msg("IK chain not found\n"); return; }
+        const Mdl44IK::Chain &chain=cached->StudioHeader().IKChains()[index];
         if (chain.links.size()!=3) { Msg("IK chain does not have three links\n"); return; }
         const int sequence=Cmd_Argc()==8 ? s_Mdl44ModelInfo.FindSequence(cached->identity,Cmd_Argv(6)) : 0;
         const float cycle=Cmd_Argc()==8 ? static_cast<float>(atof(Cmd_Argv(7))) : 0.0f;
@@ -1287,7 +1287,7 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
         const float cycle=static_cast<float>(atof(Cmd_Argv(3)));
         std::vector<Mdl44IK::Target> targets; std::vector<Mdl44Animation::LocalPose> pose;
         std::vector<Mdl44Binding::Matrix> skin,bones;
-        if (sequence<0 || !cached->HasIK() || !Mdl44CollectSequenceIKTargets(cached,sequence,cycle,NULL,0,targets) ||
+        if (sequence<0 || !cached->StudioHeader().HasIK() || !Mdl44CollectSequenceIKTargets(cached,sequence,cycle,NULL,0,targets) ||
             !Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
             !Mdl44Binding::BuildSkinMatrices(cached->studioVirtual->model.Groups()[0].skeleton,pose,skin,&bones) || !g_pEngineTraceClient)
         { Msg("Cannot prepare ground IK\n"); return; }
@@ -1297,8 +1297,8 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
         for(size_t j=0;j<targets.size();++j)
         {
             const Mdl44IK::Target &target=targets[j];
-            if (target.type!=Mdl44IK::Ground || target.chain<0 || static_cast<size_t>(target.chain)>=cached->IKChains().size()) continue;
-            const Mdl44IK::Chain &chain=cached->IKChains()[target.chain];
+            if (target.type!=Mdl44IK::Ground || target.chain<0 || static_cast<size_t>(target.chain)>=cached->StudioHeader().IKChains().size()) continue;
+            const Mdl44IK::Chain &chain=cached->StudioHeader().IKChains()[target.chain];
             if (chain.links.size()!=3 || chain.links[2].bone<0 || static_cast<size_t>(chain.links[2].bone)>=bones.size()) continue;
             Mdl44IK::GroundProbe probe;
             if (!Mdl44IK::BuildGroundProbe(root,bones[chain.links[2].bone],target,probe)) continue;
@@ -1471,7 +1471,7 @@ static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cyc
     Mdl44GroupSource *bytes=Mdl44GetGroupSource(cached,groupIndex); if(!bytes) return false;
     StudioVirtualLayerContext context={cached,groupIndex,poseParameters,poseCount};
     Mdl44Pose::LayerResolver resolver={&context,StudioResolveLayer,StudioLayerPoseValue,StudioAccumulateVirtualLayer,StudioLocalLayer};
-    return cached->StudioHeader().AccumulatePose(sequence,*bytes,cached->IKChains(),cycle,weight,poseParameters,poseCount,pose,&resolver,depth);
+    return cached->StudioHeader().AccumulatePose(sequence,*bytes,cycle,weight,poseParameters,poseCount,pose,&resolver,depth);
 }
 // Both rigid and animated models use the same lighting origin and render
 // state, just as they share StudioSetupLighting in SE2007.
@@ -1882,7 +1882,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     StudioModelData retainedGroup; int retainedChecksum=0;
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
-    int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName;
+    int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
+    bool retainedIKValid=false; size_t retainedIKCount=0;
     if (!cached || cached->studioVirtual->model.Groups().empty()) ++errors;
     else
     {
@@ -1891,16 +1892,18 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         const StudioModelData rootData=studio.GroupStudioHeader(0);
         std::vector<Mdl44IK::Chain> parsedChains;
         const bool parsedIK=rootData.header && Mdl44IK::Parse(rootData.bytes,rootData.length,parsedChains);
-        if (cached->HasIK()!=parsedIK || &cached->IKChains()!=&vm.Groups()[0].ikChains ||
-            (parsedIK && parsedChains.size()!=cached->IKChains().size())) ++errors;
+        if (cached->StudioHeader().HasIK()!=parsedIK || &cached->StudioHeader().IKChains()!=&vm.Groups()[0].ikChains ||
+            (parsedIK && parsedChains.size()!=cached->StudioHeader().IKChains().size())) ++errors;
         else if (parsedIK) for (size_t i=0;i<parsedChains.size();++i)
         {
-            const Mdl44IK::Chain &a=parsedChains[i],&b=cached->IKChains()[i];
+            const Mdl44IK::Chain &a=parsedChains[i],&b=cached->StudioHeader().IKChains()[i];
             if (!Mdl44IK::SameName(a.name,b.name) || a.linkType!=b.linkType || a.links.size()!=b.links.size()) { ++errors; continue; }
             for (size_t j=0;j<a.links.size();++j)
                 if (a.links[j].bone!=b.links[j].bone || std::memcmp(a.links[j].kneeDirection,b.links[j].kneeDirection,sizeof(a.links[j].kneeDirection))) ++errors;
         }
         retainedHeader.reset(new CStudioHdr(studio));
+        retainedIKValid=studio.HasIK(); retainedIKCount=studio.IKChains().size();
+        if (retainedIKCount) retainedIKName=studio.IKChains()[0].name;
         virtualLifetime=cached->studioVirtual;
         for (size_t i=0;i<vm.Sequences().size();++i)
             if (vm.Sequences()[i].group && studio.pSeqdesc(static_cast<int>(i)))
@@ -2061,6 +2064,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        if (retainedHeader->HasIK()!=retainedIKValid || retainedHeader->IKChains().size()!=retainedIKCount ||
+            (retainedIKCount && retainedHeader->IKChains()[0].name!=retainedIKName)) ++errors;
         if (retainedAttachment>=0)
         {
             const StudioVirtual::Attachment *attachment=NULL; int bone=-1;
@@ -2132,14 +2137,14 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_autoplay_locks_test: cannot read %s\n",name); return; }
     model_t identity={}; identity.type=mod_studio; modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *cached=FindCached44(&identity);
-    if (!cached || !cached->HasIK() || cached->studioVirtual->model.Groups().empty())
+    if (!cached || !cached->StudioHeader().HasIK() || cached->studioVirtual->model.Groups().empty())
     { Warning("mdl44_autoplay_locks_test: invalid model\n"); modelloader->DetachStudioMetadata(&identity); return; }
     const int old=r_mdl44_autoplay.GetInt(); r_mdl44_autoplay.SetValue(0);
     float params[24]; for(int i=0;i<24;++i) params[i]=0.7f;
     std::vector<Mdl44Animation::LocalPose> pose;
     std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
     bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
-        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,locks) && !locks.empty();
+        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,locks) && !locks.empty();
     if (ok) for (size_t i=0;i<cached->autoplaySequences.size();++i)
         if (!Mdl44ApplySequence(cached,cached->autoplaySequences[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
     std::vector<Mdl44Binding::Matrix> skin,before,after;
@@ -2377,12 +2382,12 @@ CON_COMMAND( mdl44_transition_layers_test, "Validate combined transition and ove
         s_Mdl44ModelInfo.BoneTransforms(model,1.0f,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0,combined,MAXSTUDIOBONES,ncombined) &&
         nbase==ncombined && !std::memcmp(baseline,combined,nbase*12*sizeof(float));
     int ikBase=-1,ikLayers=-1;
-    if (cached && cached->HasIK())
+    if (cached && cached->StudioHeader().HasIK())
     {
         ikBase=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,NULL,0,NULL,0);
         ikLayers=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0);
     }
-    const bool ik=!cached || !cached->HasIK() || (ikBase>=0 && ikBase==ikLayers);
+    const bool ik=!cached || !cached->StudioHeader().HasIK() || (ikBase>=0 && ikBase==ikLayers);
     // Exercise non-zero transition and overlay entries at opposite ends of
     // the combined buffer, rather than only testing the empty-layer case.
     layers[0].cycle=0.1f; layers[0].weight=0.3f;
@@ -2390,11 +2395,11 @@ CON_COMMAND( mdl44_transition_layers_test, "Validate combined transition and ove
     unsigned int blendedCount=0;
     const bool blended=cached && s_Mdl44ModelInfo.BoneTransforms(model,1.0f,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0,combined,MAXSTUDIOBONES,blendedCount) &&
         blendedCount==nbase;
-    const int blendedIK=cached && cached->HasIK() ? s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0) : 0;
+    const int blendedIK=cached && cached->StudioHeader().HasIK() ? s_Mdl44ModelInfo.LayeredGroundIKTargets(model,0,0.25f,NULL,0,layers,STUDIO_MODEL_MAX_LAYERS,NULL,0) : 0;
     // Retail citizen idle_subtle contains ground contacts. Put it at the
     // last overlay slot to verify targets are collected beyond layer eight.
     int contactIK=-1, directIK=-1; const int contactSeq=s_Mdl44ModelInfo.FindSequence(model,"idle_subtle");
-    if (cached && cached->HasIK() && contactSeq>=0)
+    if (cached && cached->StudioHeader().HasIK() && contactSeq>=0)
     {
         directIK=s_Mdl44ModelInfo.LayeredGroundIKTargets(model,contactSeq,0.5f,NULL,0,NULL,0,NULL,0);
         layers[STUDIO_MODEL_MAX_LAYERS-1].sequence=contactSeq;

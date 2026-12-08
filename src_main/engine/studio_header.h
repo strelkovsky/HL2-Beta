@@ -16,6 +16,12 @@ public:
     CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
+    bool HasIK() const { return !m_model.Groups().empty() && m_model.Groups()[0].ikValid; }
+    const std::vector<Mdl44IK::Chain> &IKChains() const
+    {
+        static const std::vector<Mdl44IK::Chain> empty;
+        return m_model.Groups().empty() ? empty : m_model.Groups()[0].ikChains;
+    }
     // Returned snapshots pin their group allocation even if the cache entry is
     // replaced; sequence and animation indices refer to the merged model.
     StudioModelData GroupStudioHeader(size_t group) const
@@ -194,7 +200,7 @@ public:
     }
     // The source is resolved by the model cache; all borrowed data and local
     // parameters remain alive for the synchronous bone-setup operation.
-    bool AccumulatePose(int sequence, Mdl44GroupSource &source, const std::vector<Mdl44IK::Chain> &ikChains,
+    bool AccumulatePose(int sequence, Mdl44GroupSource &source,
                         float cycle, float weight, const float *parameters, unsigned int parameterCount,
                         std::vector<Mdl44Animation::LocalPose> &pose,
                         const Mdl44Pose::LayerResolver *resolver=NULL, unsigned int depth=0) const
@@ -206,7 +212,7 @@ public:
         if (!LocalPoseParameters(sequence,parameters,parameterCount,local)) return false;
         Mdl44Pose::Source setup=source.PoseSource(*group,local);
         setup.masterSkeleton=&m_model.Groups()[0].skeleton;
-        setup.masterIKChains=&ikChains; setup.masterIKChainMap=&group->masterIKChain;
+        setup.masterIKChains=&IKChains(); setup.masterIKChainMap=&group->masterIKChain;
         setup.layerResolver=resolver;
         const float safeCycle=cycle>1.0f ? 1.0f : (cycle<0.0f ? 0.0f : cycle);
         const float safeWeight=weight>1.0f ? 1.0f : (weight<0.0f ? 0.0f : weight);
