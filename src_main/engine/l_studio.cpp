@@ -1702,8 +1702,6 @@ ConVar r_shadowlod("r_shadowlod", "-1");
 void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 {
 #ifndef SWDS
-	static ConVar r_shadowlodbias("r_shadowlodbias", "2");
-
 	MEASURE_TIMED_STAT( ENGINE_STATS_SHADOW_TRIANGLE_TIME ); 
 
 	model_t const* pModel = pRenderable->GetModel();
@@ -1714,78 +1712,17 @@ void CModelRender::DrawModelShadow( IClientRenderable *pRenderable, int body )
 	if (pModel->type == mod_brush)
 		return;
 
-	// Native models provide their current animated pose through the renderable.
+	// StudioRender receives the current pose from the renderable.
 	StudioModelHeaderInfo headerInfo;
-	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ) return;
-	if ( headerInfo.isNative )
-	{
-		if ( headerInfo.bodyPartCount <= 0 ) return;
-		Vector white( 1, 1, 1 );
-		g_pStudioRender->SetColorModulation( white.Base() );
-		g_pStudioRender->SetAlphaModulation( 1.0f );
-		if ( !( headerInfo.flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS ) )
-			g_pStudioRender->ForcedMaterialOverride( g_pMaterialShadowBuild, OVERRIDE_BUILD_SHADOWS );
-		pRenderable->DrawModel( STUDIO_RENDER | STUDIO_SHADOW_RENDER );
-		g_pStudioRender->ForcedMaterialOverride( NULL );
-		return;
-	}
-
-	DrawModelInfo_t info;
-	info.m_pStudioHdr = modelinfo->GetStudiomodel( pModel );
-	if ( !info.m_pStudioHdr ) return;
-	info.m_ppColorMeshes = NULL;
-
-	// quick exit
-	if (info.m_pStudioHdr->numbodyparts == 0)
-		return;
-
-	Assert ( pRenderable );
-	info.m_pHardwareData = (studiohwdata_t *)&pModel->studio.hardwareData;
-	info.m_Decals = STUDIORENDER_DECAL_INVALID;
-	info.m_Skin = 0;
-	info.m_Body = body;
-	info.m_pClientEntity = (void*)pRenderable;
-	info.m_HitboxSet = 0;
-
-	info.m_Lod = r_shadowlod.GetInt();
-	// If the .mdl has a shadowlod, force the use of that one instead
-	if ( info.m_pStudioHdr->flags & STUDIOHDR_FLAGS_HASSHADOWLOD )
-	{
-		info.m_Lod = info.m_pHardwareData->m_NumLODs-1;
-	}
-	if ( info.m_Lod != USESHADOWLOD && info.m_Lod < 0 )
-	{
-		// Compute the shadow LOD...
-		float factor = r_shadowlodbias.GetFloat() > 0.0f ? 1.0f / r_shadowlodbias.GetFloat() : 1.0f;
-		float screenSize = factor * g_EngineRenderer->GetScreenSize( pRenderable->GetRenderOrigin(), 0.5f );
-		info.m_Lod = g_pStudioRender->ComputeModelLod( info.m_pHardwareData, screenSize ); 
-		info.m_Lod = info.m_pHardwareData->m_NumLODs-2;
-		if( info.m_Lod < 0 )
-		{
-			info.m_Lod = 0;
-		}
-	}
-	pRenderable->SetupBones( pBoneToWorldArray(), MAXSTUDIOBONES, BONE_USED_BY_ANYTHING_AT_LOD( info.m_Lod ), cl.gettime() );
-
-	// Does setup for flexes
-	pRenderable->SetupWeights( );
-
-	// Color + alpha modulation
+	if ( !modelloader->GetStudioHeaderInfo( const_cast<model_t *>(pModel), headerInfo ) ||
+		 headerInfo.bodyPartCount <= 0 ) return;
 	Vector white( 1, 1, 1 );
 	g_pStudioRender->SetColorModulation( white.Base() );
 	g_pStudioRender->SetAlphaModulation( 1.0f );
-
-	if ((info.m_pStudioHdr->flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS) == 0)
-	{
+	if ( !( headerInfo.flags & STUDIOHDR_FLAGS_USE_SHADOWLOD_MATERIALS ) )
 		g_pStudioRender->ForcedMaterialOverride( g_pMaterialShadowBuild, OVERRIDE_BUILD_SHADOWS );
-	}
-
-	g_pStudioRender->DrawModel( info, pRenderable->GetRenderOrigin(),
-		NULL, NULL, STUDIORENDER_DRAW_ENTIRE_MODEL | STUDIORENDER_DRAW_NO_FLEXES );
-	g_EngineStats.IncrementCountedStat( 
-		ENGINE_STATS_ACTUAL_SHADOW_RENDER_TO_TEXTURE_TRIANGLES, info.m_ActualTriCount );
-
-	g_pStudioRender->ForcedMaterialOverride( 0 );
+	pRenderable->DrawModel( STUDIO_RENDER | STUDIO_SHADOW_RENDER );
+	g_pStudioRender->ForcedMaterialOverride( NULL );
 #endif
 }
 
