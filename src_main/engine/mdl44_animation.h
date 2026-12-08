@@ -3,6 +3,8 @@
 #ifndef ENGINE_MDL44_ANIMATION_H
 #define ENGINE_MDL44_ANIMATION_H
 #include "mdl44_skeleton.h"
+#include "studio_model_buffer.h"
+#include <memory>
 #include <cmath>
 
 namespace Mdl44Animation
@@ -10,13 +12,13 @@ namespace Mdl44Animation
     enum Flags { RawPosition=1, RawRotation=2, AnimatedPosition=4, AnimatedRotation=8, Delta=16, RawRotation64=32 };
     struct Descriptor
     {
-        std::string name;
+        const char *name; // Points into Animations::owner, or the caller-owned input.
         size_t offset;
         float fps;
         int32_t flags, frames, block, index, ikRuleCount, ikRuleOffset, blockIkRuleOffset, sectionOffset, sectionFrames;
     };
     struct Block { uint32_t begin, end; };
-    struct Animations { std::vector<Descriptor> clips; };
+    struct Animations { std::shared_ptr<const StudioModelBuffer> owner; std::vector<Descriptor> clips; };
     struct Data { const unsigned char *bytes; size_t size, start; };
     struct Track { size_t offset; unsigned char bone, flags; };
     enum ChannelResult { ChannelInvalid, ChannelAbsent, ChannelValue };
@@ -39,8 +41,12 @@ namespace Mdl44Animation
         if (block.begin>block.end) return false;
         out=block; return true;
     }
-    inline bool Parse(const unsigned char *p, size_t size, Animations &out)
+    // When supplied, owner must be the same allocation as the parsed bytes.
+    // Otherwise clip names borrow the caller's buffer.
+    inline bool Parse(const unsigned char *p, size_t size, Animations &out,
+                      const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
+        if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
         using namespace Mdl44Skeleton;
         const size_t headerSize = 360, descSize = 100;
         Studio44::studiohdr_t header;
@@ -50,7 +56,7 @@ namespace Mdl44Animation
         const uint32_t blockCount=static_cast<uint32_t>(header.numanimblocks), blockStart=static_cast<uint32_t>(header.animblockindex);
         if (start > length || count > (length - start) / descSize || blockStart > length ||
             blockCount > (length - blockStart) / 8) return false;
-        Animations result;
+        Animations result; result.owner=owner;
         for (uint32_t i = 0; i < blockCount; ++i)
         {
             Block b = { ReadU32(p, blockStart + size_t(i) * 8), ReadU32(p, blockStart + size_t(i) * 8 + 4) };
@@ -65,7 +71,7 @@ namespace Mdl44Animation
             const char *name = reinterpret_cast<const char *>(p + static_cast<size_t>(nameAt));
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(nameAt)));
             if (!end || end == name) return false;
-            Descriptor d; d.name.assign(name, end); d.offset = at;
+            Descriptor d; d.name=name; d.offset = at;
             std::memcpy(&d.fps, p + at + 8, sizeof(d.fps));
             d.flags = ReadI32(p, at + 12); d.frames = ReadI32(p, at + 16);
             d.block = ReadI32(p, at + 52); d.index = ReadI32(p, at + 56);

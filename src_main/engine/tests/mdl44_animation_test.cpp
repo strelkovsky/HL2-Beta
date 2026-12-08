@@ -89,7 +89,16 @@ int main(int argc, char **argv)
     assert(hardwareGroups>0 && softwareGroups>0 && checkedInfluences>0);
     std::printf("VTX palette: %u hardware groups, %u software groups, %u influences verified\n",static_cast<unsigned>(hardwareGroups),static_cast<unsigned>(softwareGroups),static_cast<unsigned>(checkedInfluences));
     Mdl44Animation::Animations clips; assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),clips));
-    assert(clips.clips.size()==14 && clips.clips[0].name=="@idle_subtle" && clips.clips[0].frames==151);
+    std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(mdl.data(),mdl.size()));
+    std::weak_ptr<StudioModelBuffer> lifetime=pinned;
+    Mdl44Animation::Animations owned; assert(Mdl44Animation::Parse(pinned->Data(),pinned->Size(),owned,pinned));
+    assert(!Mdl44Animation::Parse(mdl.data(),mdl.size(),owned,pinned) && owned.clips.size()==14);
+    Mdl44Animation::Animations copy=owned; pinned.reset(); owned=Mdl44Animation::Animations();
+    assert(!lifetime.expired() && !std::strcmp(copy.clips[0].name,"@idle_subtle"));
+    const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data()), name=reinterpret_cast<uintptr_t>(copy.clips[0].name);
+    assert(name>=base && name-base<copy.owner->Size());
+    copy=Mdl44Animation::Animations(); assert(lifetime.expired());
+    assert(clips.clips.size()==14 && !std::strcmp(clips.clips[0].name,"@idle_subtle") && clips.clips[0].frames==151);
     Mdl44Animation::Data data; Mdl44Animation::Track track;
     assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
     assert(Mdl44Animation::FindTrack(data,0,70,track) && track.flags==12);
@@ -107,7 +116,7 @@ int main(int argc, char **argv)
     assert(!Mdl44Animation::SampleStream(runs,3,0,0,value));
 
     Mdl44Animation::Animations extra; assert(Mdl44Animation::Parse(group.data(),group.size(),extra));
-    assert(extra.clips.size()==68 && extra.clips[1].name=="@P_leanbackapexDelta");
+    assert(extra.clips.size()==68 && !std::strcmp(extra.clips[1].name,"@P_leanbackapexDelta"));
     assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[1],data));
     assert(Mdl44Animation::FindTrack(data,0,56,track) && track.flags==28);
     assert(Mdl44Animation::SampleChannel(data,track,false,0,0,value)==Mdl44Animation::ChannelValue && value==0);
@@ -132,7 +141,7 @@ int main(int argc, char **argv)
                     if (first==Mdl44Animation::ChannelAbsent) continue;
                     if (first!=Mdl44Animation::ChannelValue ||
                         Mdl44Animation::SampleChannel(data,track,mode==0,axis,clip.frames-1,value)!=Mdl44Animation::ChannelValue)
-                    { std::fprintf(stderr,"bad channel clip=%s bone=%u axis=%u mode=%d frames=%d\n",clip.name.c_str(),static_cast<unsigned>(bone),axis,mode,clip.frames); return 10; }
+                    { std::fprintf(stderr,"bad channel clip=%s bone=%u axis=%u mode=%d frames=%d\n",clip.name,static_cast<unsigned>(bone),axis,mode,clip.frames); return 10; }
                 }
             }
         }
@@ -145,7 +154,7 @@ int main(int argc, char **argv)
         assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clip,data));
         if (!Mdl44Animation::SamplePose(data,clip,skeleton,0,pose) ||
             !Mdl44Animation::SamplePose(data,clip,skeleton,clip.frames-1,last))
-        { std::fprintf(stderr,"bad pose clip=%s frames=%d\n",clip.name.c_str(),clip.frames); return 11; }
+        { std::fprintf(stderr,"bad pose clip=%s frames=%d\n",clip.name,clip.frames); return 11; }
         assert(pose.size()==70 && last.size()==70);
     }
     assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
@@ -186,7 +195,7 @@ int main(int argc, char **argv)
         if(!(clip.flags & 4) || !Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),clip,data)) continue;
         if(!Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,0,pose) ||
            !Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,clip.frames-1,last))
-        { std::fprintf(stderr,"bad delta pose %s\n",clip.name.c_str()); return 13; }
+        { std::fprintf(stderr,"bad delta pose %s\n",clip.name); return 13; }
         ++deltaCount;
     }
     assert(deltaCount>0);

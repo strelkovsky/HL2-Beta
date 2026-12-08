@@ -412,8 +412,8 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             std::vector<Mdl44IK::Rule> rules;
             if (!source || !Mdl44IK::ParseRules(source->Data(),source->Size(),source->AnimationData(),
                     source->AnimationSize(),clip,rules))
-            { Msg("Cannot read IK rules for %s in %s\n",clip.name.c_str(),group.name.c_str()); return; }
-            Msg("IK rules for %s in %s: %u\n",clip.name.c_str(),group.name.c_str(),static_cast<unsigned>(rules.size()));
+            { Msg("Cannot read IK rules for %s in %s\n",clip.name,group.name.c_str()); return; }
+            Msg("IK rules for %s in %s: %u\n",clip.name,group.name.c_str(),static_cast<unsigned>(rules.size()));
             for (size_t k=0;k<rules.size();++k)
             {
                 Msg("  %u: type %d chain %d slot %d, interval %.3f %.3f %.3f %.3f\n",static_cast<unsigned>(k),
@@ -1908,7 +1908,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!group.header || group.header!=cached->studioVirtual->sources[g].buffer->Header()) { ++errors; continue; }
             if (g==1) { retainedGroup=group; retainedChecksum=group.header->checksum; }
             const StudioVirtual::Group &entry=vm.Groups()[g];
-            if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer) ++errors;
+            if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer ||
+                entry.animations.owner!=cached->studioVirtual->sources[g].buffer) ++errors;
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
         }
@@ -2657,7 +2658,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
         !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
-    { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name.c_str(),frame); return; }
+    { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name,frame); return; }
     float maxDisplacement=0;
     for (size_t i=0;i<binding.size();++i)
     {
@@ -2670,7 +2671,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
         if (distance>maxDisplacement) maxDisplacement=distance;
     }
     Msg("mdl44_pose_check: %s clip '%s' frame %d/%d: %u bones, %u vertices, max bind-pose displacement %.3f\n",
-        name.c_str(),clip.name.c_str(),frame,clip.frames,static_cast<unsigned>(pose.size()),
+        name.c_str(),clip.name,frame,clip.frames,static_cast<unsigned>(pose.size()),
         static_cast<unsigned>(binding.size()),maxDisplacement);
 }
 
@@ -2692,7 +2693,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
         !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
-    { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
+    { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name,frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }
     Mdl44Flex::Data face; std::vector<float> weights, delayed;
@@ -2721,7 +2722,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     if (!gpu.DrawSkinned(transform,0,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),testFlex ? &face : NULL,testFlex ? &weights : NULL,delayed.empty() ? NULL : delayed.data()))
     { Warning("mdl44_skin_draw_test: GPU draw failed\n"); return; }
     Msg("mdl44_skin_draw_test: %s clip '%s' frame %d%s: draw completed, %u hardware groups and %u software groups uploaded; %u skipped\n",
-        name.c_str(),clip.name.c_str(),frame,!delayed.empty() ? " with delayed jaw flex" : testFlex ? " with jaw flex" : "",static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
+        name.c_str(),clip.name,frame,!delayed.empty() ? " with delayed jaw flex" : testFlex ? " with jaw flex" : "",static_cast<unsigned>(gpu.Count()-gpu.SoftwareCount()),
         static_cast<unsigned>(gpu.SoftwareCount()),static_cast<unsigned>(skipped));
 }
 

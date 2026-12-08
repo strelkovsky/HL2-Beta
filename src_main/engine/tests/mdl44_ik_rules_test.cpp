@@ -14,7 +14,7 @@ int main(int argc, char **argv)
     assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),animations));
     assert(!animations.clips.empty());
     const Mdl44Animation::Descriptor clip=animations.clips[0];
-    assert(clip.name == "@idle_subtle" && clip.ikRuleCount == 4 && clip.ikRuleOffset > 0);
+    assert(!std::strcmp(clip.name,"@idle_subtle") && clip.ikRuleCount == 4 && clip.ikRuleOffset > 0);
     std::vector<Mdl44IK::Rule> rules;
     assert(Mdl44IK::ParseRules(mdl.data(),mdl.size(),NULL,0,clip,rules));
     assert(rules.size()==4 && rules[0].type==3 && rules[0].chain==3);
@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     std::vector<unsigned char> police((std::istreambuf_iterator<char>(policeFile)),std::istreambuf_iterator<char>());
     Mdl44Animation::Animations policeAnimations;
     assert(Mdl44Animation::Parse(police.data(),police.size(),policeAnimations));
-    assert(policeAnimations.clips.size()>17 && policeAnimations.clips[17].name=="@batonidle1");
+    assert(policeAnimations.clips.size()>17 && !std::strcmp(policeAnimations.clips[17].name,"@batonidle1"));
     std::vector<Mdl44IK::Rule> policeRules;
     assert(Mdl44IK::ParseRules(police.data(),police.size(),NULL,0,policeAnimations.clips[17],policeRules));
     assert(policeRules[0].errorOffset>0 && policeRules[0].compressedErrorOffset==0);

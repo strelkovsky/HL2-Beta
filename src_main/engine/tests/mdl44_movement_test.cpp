@@ -9,7 +9,7 @@ int main(int argc,char **argv)
  std::ifstream f(argv[1],std::ios::binary); std::vector<unsigned char> data((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());
  Mdl44Animation::Animations clips; assert(Mdl44Animation::Parse(data.data(),data.size(),clips));
  const Mdl44Animation::Descriptor *walk=NULL;
- for(size_t i=0;i<clips.clips.size();++i) if(clips.clips[i].name=="a_WalkN") { walk=&clips.clips[i]; break; }
+ for(size_t i=0;i<clips.clips.size();++i) if(!std::strcmp(clips.clips[i].name,"a_WalkN")) { walk=&clips.clips[i]; break; }
  assert(walk); Mdl44Movement::Motion full,half,reverse,loop; bool found;
  assert(Mdl44Movement::Delta(data.data(),data.size(),*walk,0,1,full,found) && found);
  assert(full.position[0]>50 && std::fabs(full.position[1])<0.01f);
