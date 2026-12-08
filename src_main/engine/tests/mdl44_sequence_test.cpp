@@ -59,6 +59,14 @@ int main(int argc,char **argv)
     assert(Mdl44Sequence::EqualName(include.sequences[lean->layers[0].sequence].label,"P_leanbackapexDelta"));
     assert(Mdl44Sequence::EqualName(include.sequences[lean->layers[1].sequence].label,"P_leanbackloopDelta"));
     assert(lean->layers[1].flags==64);
+    // Invalid timing is skipped at use time; invalid local sequence is rejected.
+    std::vector<unsigned char> badLayer=b; const size_t leanAt=static_cast<size_t>(includedHeader.localseqindex)+static_cast<size_t>(lean-&include.sequences[0])*212;
+    const size_t layerAt=leanAt+static_cast<size_t>(Mdl44Skeleton::ReadI32(b.data(),leanAt+152));
+    const float nonfinite=std::numeric_limits<float>::quiet_NaN(); std::memcpy(badLayer.data()+layerAt+8,&nonfinite,sizeof(nonfinite));
+    Mdl44Sequence::Data invalidTiming; assert(Mdl44Sequence::Parse(badLayer.data(),badLayer.size(),invalidTiming));
+    assert(!invalidTiming.sequences[lean-&include.sequences[0]].layers[0].validTiming);
+    const int16_t badSequence=-1; std::memcpy(badLayer.data()+layerAt,&badSequence,sizeof(badSequence));
+    assert(!Mdl44Sequence::Parse(badLayer.data(),badLayer.size(),invalidTiming));
     Mdl44Skeleton::Skeleton masterSkeleton,localSkeleton;
     assert(Mdl44Skeleton::Parse(a.data(),a.size(),masterSkeleton) && Mdl44Skeleton::Parse(b.data(),b.size(),localSkeleton));
     std::vector<int> map; assert(Mdl44Sequence::MapBones(masterSkeleton,localSkeleton,map));

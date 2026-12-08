@@ -32,7 +32,13 @@ int main()
     for (int i=0;i<2;++i) { seqs.sequences[i].flags=0; seqs.sequences[i].animations=Mdl44Sequence::AnimationIndices(animationIndices,2); seqs.sequences[i].boneWeights=Mdl44Sequence::BoneWeights(reinterpret_cast<const unsigned char *>(&boneWeight),1); }
     Mdl44Sequence::Layer layer={}; layer.validTiming=true; layer.sequence=1; layer.flags=0x1000;
     layer.start=0; layer.peak=.5f; layer.tail=.5f; layer.end=1;
-    seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers.push_back(layer);
+    unsigned char layerBytes[24]={};
+    const auto writeLayer=[&]() {
+        std::memcpy(layerBytes,&layer.sequence,2); std::memcpy(layerBytes+2,&layer.pose,2);
+        std::memcpy(layerBytes+4,&layer.flags,4); std::memcpy(layerBytes+8,&layer.start,4);
+        std::memcpy(layerBytes+12,&layer.peak,4); std::memcpy(layerBytes+16,&layer.tail,4); std::memcpy(layerBytes+20,&layer.end,4);
+    };
+    writeLayer(); seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers=Mdl44Sequence::LayerTable(layerBytes,1);
     std::vector<int> mapping(1,0); float parameter=.25f;
     std::vector<Mdl44Blend::PoseParameter> descriptions(1); descriptions[0].start=-1; descriptions[0].end=1;
     Mdl44Pose::Source src={&data,NULL,1,0,&skeleton,&animations,&seqs,&mapping,&parameter,1,&Sample,&descriptions};
@@ -40,9 +46,8 @@ int main()
     std::vector<Mdl44Animation::LocalPose> result(1,bind);
     assert(Mdl44Pose::Accumulate(src,0,.25f,.5f,result));
     assert(std::fabs(result[0].position[0]-7.5f)<0.001f);
-    seqs.sequences[0].flags=0; seqs.sequences[0].layers[0].flags=0x4000;
-    seqs.sequences[0].layers[0].pose=0; seqs.sequences[0].layers[0].start=-1;
-    seqs.sequences[0].layers[0].peak=0; seqs.sequences[0].layers[0].tail=0; seqs.sequences[0].layers[0].end=1;
+    seqs.sequences[0].flags=0; layer.flags=0x4000;
+    layer.pose=0; layer.start=-1; layer.peak=0; layer.tail=0; layer.end=1; writeLayer();
     result.assign(1,bind); assert(Mdl44Pose::Accumulate(src,0,.25f,1,result));
     assert(std::fabs(result[0].position[0]-15)<0.001f);
     float childCycle,childWeight;
@@ -64,9 +69,8 @@ int main()
     assert(Mdl44Pose::Accumulate(src,0,.25f,1,result) && virtualTest.calls==0);
     assert(std::fabs(result[0].position[0]-15)<0.001f);
     resolver.localIndex=NULL;
-    seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers[0].flags=0x1000;
-    seqs.sequences[0].layers[0].start=0; seqs.sequences[0].layers[0].peak=.5f;
-    seqs.sequences[0].layers[0].tail=.5f; seqs.sequences[0].layers[0].end=1;
+    seqs.sequences[0].flags=0x0200; layer.flags=0x1000;
+    layer.start=0; layer.peak=.5f; layer.tail=.5f; layer.end=1; writeLayer();
     result.assign(1,bind); assert(Mdl44Pose::Accumulate(src,0,.25f,.5f,result) && virtualTest.calls==1);
     assert(std::fabs(result[0].position[0]-10)<0.001f);
     std::puts("MDL 44 local and pose-parameter layers passed");

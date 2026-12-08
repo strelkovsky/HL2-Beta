@@ -47,6 +47,8 @@ namespace StudioVirtual
                     (sourceOwner && !SpanInBuffer(sourceOwner,seq.animations.data,seq.animations.size()*2)))) return false;
                 if (seq.boneWeights.size() && (!seq.boneWeights.data || seq.boneWeights.size()>SIZE_MAX/sizeof(float) ||
                     (sourceOwner && !SpanInBuffer(sourceOwner,seq.boneWeights.data,seq.boneWeights.size()*sizeof(float))))) return false;
+                if (seq.layers.size() && (!seq.layers.data || seq.layers.size()>SIZE_MAX/24 ||
+                    (sourceOwner && !SpanInBuffer(sourceOwner,seq.layers.data,seq.layers.size()*24)))) return false;
                 for(size_t j=0;j<seq.animations.size();++j)
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }

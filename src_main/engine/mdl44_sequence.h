@@ -17,6 +17,25 @@ namespace Mdl44Sequence
         float start, peak, tail, end;
         bool validTiming;
     };
+    // SE2007 mstudioautolayer_t records use a 24-byte local table.
+    struct LayerTable
+    {
+        LayerTable() : data(NULL), count(0) {}
+        LayerTable(const unsigned char *bytes,size_t size) : data(bytes), count(size) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        Layer operator[](size_t index) const
+        {
+            const unsigned char *p=data+index*24; Layer layer;
+            std::memcpy(&layer.sequence,p,2); std::memcpy(&layer.pose,p+2,2);
+            std::memcpy(&layer.flags,p+4,4); std::memcpy(&layer.start,p+8,4);
+            std::memcpy(&layer.peak,p+12,4); std::memcpy(&layer.tail,p+16,4); std::memcpy(&layer.end,p+20,4);
+            layer.validTiming=std::isfinite(layer.start) && std::isfinite(layer.peak) &&
+                std::isfinite(layer.tail) && std::isfinite(layer.end);
+            return layer;
+        }
+        const unsigned char *data; size_t count;
+    };
     // poseValue is the unnormalized value of the child's shared pose parameter.
     inline bool LayerTiming(const Layer &layer,float cycle,float weight,float poseValue,bool local,float &childCycle,float &childWeight)
     {
@@ -58,7 +77,7 @@ namespace Mdl44Sequence
         float exitPhase;
         AnimationIndices animations; // Borrows the validated MDL blend table.
         BoneWeights boneWeights; // Borrows the validated MDL weight table.
-        std::vector<Layer> layers;
+        LayerTable layers; // Borrows the validated MDL layer table.
         std::vector<IKLock> ikLocks;
         std::vector<Event> events;
     };
@@ -199,19 +218,12 @@ namespace Mdl44Sequence
                 if (!std::isfinite(weight) || weight<0.0f || weight>1.0f) return false;
             }
             seq.boneWeights=BoneWeights(boneCount ? p+weightStart : NULL,boneCount);
+            seq.layers=LayerTable(layerCount ? p+layerStart : NULL,static_cast<size_t>(layerCount));
             for(int32_t j=0;j<layerCount;++j)
             {
-                const size_t pos=layerStart+size_t(j)*24; Layer layer;
-                layer.sequence=Mdl44Animation::ReadI16(p,pos); layer.pose=Mdl44Animation::ReadI16(p,pos+2);
-                layer.flags=ReadI32(p,pos+4);
-                std::memcpy(&layer.start,p+pos+8,4); std::memcpy(&layer.peak,p+pos+12,4);
-                std::memcpy(&layer.tail,p+pos+16,4); std::memcpy(&layer.end,p+pos+20,4);
+                const Layer layer=seq.layers[static_cast<size_t>(j)];
+                // Non-finite timing stays loadable but is never evaluated.
                 if (layer.sequence<0 || static_cast<size_t>(layer.sequence)>=seqCount) return false;
-                // Some retail animation groups contain non-finite editor data.
-                // Keep the sequence but never evaluate an invalid layer.
-                layer.validTiming=std::isfinite(layer.start) && std::isfinite(layer.peak) &&
-                                  std::isfinite(layer.tail) && std::isfinite(layer.end);
-                seq.layers.push_back(layer);
             }
             // mstudioiklock_t is a 32-byte sequence-relative record in v44.
             const int32_t lockCount=ReadI32(p,at+164), lockOffset=ReadI32(p,at+168);

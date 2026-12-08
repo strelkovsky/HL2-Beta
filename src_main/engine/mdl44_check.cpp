@@ -1884,7 +1884,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     StudioModelData retainedGroup; int retainedChecksum=0;
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
-    int retainedSequence=-1,retainedAttachment=-1; unsigned int retainedFirstAnimation=0; float retainedFirstWeight=0; std::string retainedLabel,retainedAttachmentName,retainedIKName;
+    int retainedSequence=-1,retainedAttachment=-1,retainedLayerSequence=-1; Mdl44Sequence::Layer retainedLayer={}; unsigned int retainedFirstAnimation=0; float retainedFirstWeight=0; std::string retainedLabel,retainedAttachmentName,retainedIKName;
     bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName,retainedNodeName;
     std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0; int retainedTransition=-1; bool hasRetainedTransition=false;
     if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
@@ -1990,6 +1990,11 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 const int32_t weightOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+156);
                 if (weightOffset<0 || seq->boneWeights.size()!=static_cast<size_t>(seqGroup.header->numbones) ||
                     (seq->boneWeights.size() && seq->boneWeights.data!=seqGroup.bytes+at+weightOffset)) ++errors;
+                const int32_t layerCount=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+148), layerOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+152);
+                if (layerCount<0 || layerOffset<0 || seq->layers.size()!=static_cast<size_t>(layerCount) ||
+                    (layerCount && seq->layers.data!=seqGroup.bytes+at+layerOffset)) ++errors;
+                if (retainedLayerSequence<0 && seqEntry.group && !seq->layers.empty())
+                { retainedLayerSequence=static_cast<int>(i); retainedLayer=seq->layers[0]; }
             }
             if (studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label || !seqGroup.header || seqEntry.index>INT_MAX ||
                 !Studio44::LocalSequenceString(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),true,rawActivity) ||
@@ -2118,6 +2123,17 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
              retainedHeader->pSeqdesc(retainedSequence)->animations[0]!=retainedFirstAnimation ||
              (retainedHeader->pSeqdesc(retainedSequence)->boneWeights.size() && retainedHeader->pSeqdesc(retainedSequence)->boneWeights[0]!=retainedFirstWeight) ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        if (retainedLayerSequence>=0)
+        {
+            const Mdl44Sequence::Sequence *seq=retainedHeader->pSeqdesc(retainedLayerSequence);
+            if (!seq || seq->layers.empty()) ++errors;
+            else
+            {
+                const Mdl44Sequence::Layer layer=seq->layers[0];
+                if (layer.sequence!=retainedLayer.sequence || layer.pose!=retainedLayer.pose || layer.flags!=retainedLayer.flags ||
+                    layer.validTiming!=retainedLayer.validTiming || std::memcmp(&layer.start,&retainedLayer.start,sizeof(float)*4)) ++errors;
+            }
+        }
         int afterTransition=-1;
         if (hasRetainedTransition && (!retainedHeader->GetTransition(1,1,afterTransition) || afterTransition!=retainedTransition)) ++errors;
         if ((!retainedNodeName.empty() && (!retainedHeader->NodeName(1) || retainedHeader->NodeName(1)!=retainedNodeName)) ||
