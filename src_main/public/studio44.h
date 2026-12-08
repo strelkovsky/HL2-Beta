@@ -99,6 +99,22 @@ namespace Studio44
         bone=record; name=boneName; surface=boneSurface; return true;
     }
 
+    // Sequence bounds are stored in the sequence's own MDL, including
+    // sequences selected from a virtual model's included groups.
+    inline bool LocalSequenceBounds(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                    int index, float *mins, float *maxs)
+    {
+        if (!bytes || !mins || !maxs || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numlocalseq<0 || header.localseqindex<0 || index<0 || index>=header.numlocalseq) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localseqindex), stride=212;
+        if (start>length || static_cast<size_t>(header.numlocalseq)>(length-start)/stride) return false;
+        const size_t at=start+static_cast<size_t>(index)*stride;
+        float low[3],high[3];
+        std::memcpy(low,bytes+at+32,sizeof(low)); std::memcpy(high,bytes+at+44,sizeof(high));
+        for (int i=0;i<3;++i) if (!std::isfinite(low[i]) || !std::isfinite(high[i]) || low[i]>high[i]) return false;
+        std::memcpy(mins,low,sizeof(low)); std::memcpy(maxs,high,sizeof(high)); return true;
+    }
+
     // Sequence labels and activity names belong to the sequence's own MDL,
     // which can be a model included by the root.
     inline bool LocalSequenceString(const unsigned char *bytes, size_t size, const studiohdr_t &header,

@@ -33,7 +33,6 @@ namespace Mdl44Sequence
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float entryPhase, exitPhase;
         float fadeInTime, fadeOutTime;
-        float boundsMin[3], boundsMax[3];
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
@@ -127,9 +126,6 @@ namespace Mdl44Sequence
             std::memcpy(&seq.entryPhase,p+at+124,sizeof(seq.entryPhase));
             std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
             if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>nodeCount || static_cast<size_t>(seq.exitNode)>nodeCount) return false;
-            // SE2007 mstudioseqdesc_t stores sequence bounds before the blend grid.
-            std::memcpy(seq.boundsMin,p+at+32,sizeof(seq.boundsMin));
-            std::memcpy(seq.boundsMax,p+at+44,sizeof(seq.boundsMax));
             // Fade-in and fade-out from the SE2007 212-byte sequence descriptor.
             std::memcpy(&seq.fadeInTime,p+at+104,sizeof(seq.fadeInTime));
             std::memcpy(&seq.fadeOutTime,p+at+108,sizeof(seq.fadeOutTime));
@@ -214,17 +210,6 @@ namespace Mdl44Sequence
             parsed.includes.push_back(item);
         }
         out=parsed; return true;
-    }
-    // Invalid bounds should not invalidate the entire model or overwrite callers' outputs.
-    inline bool Bounds(const Sequence &sequence, float *mins, float *maxs)
-    {
-        if(!mins || !maxs) return false;
-        for(int i=0;i<3;++i)
-            if(!std::isfinite(sequence.boundsMin[i]) || !std::isfinite(sequence.boundsMax[i]) ||
-               sequence.boundsMin[i]>sequence.boundsMax[i]) return false;
-        std::memcpy(mins,sequence.boundsMin,sizeof(sequence.boundsMin));
-        std::memcpy(maxs,sequence.boundsMax,sizeof(sequence.boundsMax));
-        return true;
     }
     inline bool EqualName(const std::string &a, const std::string &b)
     {

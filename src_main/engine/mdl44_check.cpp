@@ -187,8 +187,8 @@ public:
     }
     virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const
     {
-        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
-        return seq && Mdl44Sequence::Bounds(*seq,mins,maxs);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached && cached->StudioHeader().SequenceBounds(sequence,mins,maxs);
     }
     virtual bool SequenceNodes(const model_t *model,int sequence,int &entry,int &exit,int &flags,float &exitPhase) const
     {
@@ -1925,6 +1925,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
                 (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
             const StudioVirtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
+            const StudioVirtual::Entry &boundsEntry=vm.Sequences()[i];
+            const StudioModelData boundsGroup=studio.GroupStudioHeader(boundsEntry.group);
+            float directMin[3],directMax[3],queryMin[3],queryMax[3];
+            const bool directBounds=boundsGroup.header && boundsEntry.index<=INT_MAX &&
+                Studio44::LocalSequenceBounds(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),directMin,directMax);
+            const bool queryBounds=s_Mdl44ModelInfo.SequenceBounds(&identity,static_cast<int>(i),queryMin,queryMax);
+            if (directBounds!=queryBounds || (directBounds && (std::memcmp(directMin,queryMin,sizeof(directMin)) ||
+                std::memcmp(directMax,queryMax,sizeof(directMax))))) ++errors;
             if (s_Mdl44ModelInfo.SequenceEventCount(&identity,static_cast<int>(i))!=static_cast<int>(seq->events.size())) ++errors;
             const StudioModelData eventGroup=studio.pSeqStudioHdr(static_cast<int>(i));
             for (size_t j=0;j<seq->events.size();++j)

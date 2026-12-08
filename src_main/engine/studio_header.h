@@ -45,6 +45,14 @@ public:
         const Mdl44Animation::Animations &clips=m_model.Groups()[where.group].animations;
         return where.index<clips.clips.size() ? &clips.clips[where.index] : NULL;
     }
+    bool SequenceBounds(int sequence,float *mins,float *maxs) const
+    {
+        if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return false;
+        const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
+        if (where.index>INT_MAX) return false;
+        const StudioModelData group=GroupStudioHeader(where.group);
+        return group.header && Studio44::LocalSequenceBounds(group.bytes,group.length,*group.header,static_cast<int>(where.index),mins,maxs);
+    }
     bool SequenceEvent(int sequence,int index,Mdl44Sequence::EventData &event) const
     {
         const Mdl44Sequence::Sequence *desc=pSeqdesc(sequence);

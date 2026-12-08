@@ -218,25 +218,28 @@ int main(int argc,char **argv)
     const Mdl44Sequence::Sequence *idleSequence=model.GetSequence(idleIndex);
     const Mdl44Sequence::Sequence *headSequence=model.GetSequence(headIndex);
     float seqMin[3],seqMax[3];
-    assert(idleSequence && headSequence && Mdl44Sequence::Bounds(*idleSequence,seqMin,seqMax));
+    assert(idleSequence && headSequence && Studio44::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
     assert(seqMin[0]<-8.3f && seqMin[0]>-8.4f && seqMax[2]>72.8f && seqMax[2]<72.9f);
-    assert(Mdl44Sequence::Bounds(*headSequence,seqMin,seqMax));
     const std::vector<unsigned char> gestureBytes=Read(argv[4]);
     Studio44::studiohdr_t gestureHeader;
     assert(Studio44::ReadHeader(gestureBytes.data(),gestureBytes.size(),sizeof(gestureHeader),gestureHeader));
+    assert(Studio44::LocalSequenceBounds(gestureBytes.data(),gestureBytes.size(),gestureHeader,static_cast<int>(head->index),seqMin,seqMax));
     const size_t at=static_cast<size_t>(gestureHeader.localseqindex)+head->index*212;
     float expectedMin[3],expectedMax[3];
     std::memcpy(expectedMin,gestureBytes.data()+at+32,sizeof(expectedMin));
     std::memcpy(expectedMax,gestureBytes.data()+at+44,sizeof(expectedMax));
     for(int i=0;i<3;++i) { assert(seqMin[i]==expectedMin[i]); assert(seqMax[i]==expectedMax[i]); }
-    Mdl44Sequence::Sequence invalidBounds=*idleSequence;
-    invalidBounds.boundsMin[0]=std::numeric_limits<float>::quiet_NaN();
+    std::vector<unsigned char> invalidBounds=first;
+    const size_t idleAt=static_cast<size_t>(header.localseqindex)+idle->index*212;
+    float invalidValue=std::numeric_limits<float>::quiet_NaN();
+    std::memcpy(invalidBounds.data()+idleAt+32,&invalidValue,sizeof(invalidValue));
     seqMin[0]=123.0f; seqMax[0]=456.0f;
-    assert(!Mdl44Sequence::Bounds(invalidBounds,seqMin,seqMax));
+    assert(!Studio44::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
     assert(seqMin[0]==123.0f && seqMax[0]==456.0f);
-    invalidBounds=*idleSequence; invalidBounds.boundsMin[1]=invalidBounds.boundsMax[1]+1.0f;
-    assert(!Mdl44Sequence::Bounds(invalidBounds,seqMin,seqMax));
-    assert(!Mdl44Sequence::Bounds(*idleSequence,NULL,seqMax));
+    invalidValue=100000.0f; std::memcpy(invalidBounds.data()+idleAt+36,&invalidValue,sizeof(invalidValue));
+    invalidValue=0.0f; std::memcpy(invalidBounds.data()+idleAt+32,&invalidValue,sizeof(invalidValue));
+    assert(!Studio44::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
+    assert(!Studio44::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),NULL,seqMax));
     assert(model.GetSequence(model.Sequences().size())==NULL);
 
     StudioVirtual::SequenceInfo info;
