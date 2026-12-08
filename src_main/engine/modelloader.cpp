@@ -169,7 +169,6 @@ private:
 	void		Studio_LoadModel( model_t *mod, void *buffer );
 	void		Studio_UnloadModel( model_t *mod );
 	void		Studio_LoadStaticMeshes( model_t* mod );
-	bool ResolveStudioData( model_t *model, StudioModelData &nativeData, studiohdr_t *&legacy );
 
 	// Internal data
 private:
@@ -3700,16 +3699,6 @@ void CModelLoader::ReleaseStudioGpuResources()
     m_StudioGpu.Clear();
 }
 
-// Reload the real model first. Native queries must not construct the legacy
-// compatibility header as a side effect of cache eviction.
-bool CModelLoader::ResolveStudioData( model_t *model, StudioModelData &nativeData, studiohdr_t *&legacy )
-{
-	legacy = NULL;
-	if ( GetOrLoadStudioModelData( model, nativeData ) ) return true;
-	legacy = static_cast<studiohdr_t *>( GetExtraData( model ) );
-	return GetStudioModelData( model, nativeData );
-}
-
 // Read runtime header properties from the same pinned release model data used
 // for rendering and animation. Missing/old models have already been resolved
 // to the release ERROR model by Studio_LoadModel.
@@ -3755,10 +3744,8 @@ const char *CModelLoader::GetStudioKeyValueText( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return NULL;
 	StudioModelData nativeData;
-	studiohdr_t *legacy = NULL;
-	if ( ResolveStudioData( model, nativeData, legacy ) )
-		return nativeData.header->KeyValueText( nativeData.length );
-	return legacy ? legacy->KeyValueText() : NULL;
+	return GetOrLoadStudioModelData( model, nativeData ) ?
+		nativeData.header->KeyValueText( nativeData.length ) : NULL;
 }
 
 //-----------------------------------------------------------------------------

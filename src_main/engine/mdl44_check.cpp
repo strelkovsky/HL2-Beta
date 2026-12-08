@@ -2637,6 +2637,20 @@ CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model 
     else Warning("studio_legacy_rejection_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
+CON_COMMAND( studio_keyvalues_test, "Compare model KeyValues with the pinned release header." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_keyvalues_test models/path/model.mdl\n"); return; }
+    model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData data;
+    if (!model || !modelloader->GetStudioModelData(model,data))
+    { Warning("studio_keyvalues_test: cannot load %s\n",Cmd_Argv(1)); return; }
+    const char *expected=data.header->KeyValueText(data.length);
+    const char *actual=modelinfo->GetModelKeyValueText(model);
+    if (actual==expected && !modelinfo->GetModelKeyValueText(NULL))
+        Msg("studio_keyvalues_test: %s OK (keyvalues %s)\n",Cmd_Argv(1),actual ? "present" : "absent");
+    else Warning("studio_keyvalues_test: %s failed\n",Cmd_Argv(1));
+}
+
 CON_COMMAND( studio_collision_info_test, "Compare collision properties with release studio data." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: studio_collision_info_test models/path/model.mdl\n"); return; }
