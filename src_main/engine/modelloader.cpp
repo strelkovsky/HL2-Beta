@@ -3711,57 +3711,26 @@ bool CModelLoader::ResolveStudioData( model_t *model, StudioModelData &nativeDat
 	return GetStudioModelData( model, nativeData );
 }
 
-// Access common studio-header properties without exposing the v37 fallback
-// as the header of a v44 model. This is the first step towards the SE2007
-// model-cache interface; full native studiohdr_t access is not available yet.
+// Read runtime header properties from the same pinned release model data used
+// for rendering and animation. Missing/old models have already been resolved
+// to the release ERROR model by Studio_LoadModel.
 bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info )
 {
 	if ( !model || model->type != mod_studio ) return false;
-	StudioModelHeaderInfo result = {};
-	result.bodyVariations = 1;
 	StudioModelData nativeData;
-	studiohdr_t *legacy = NULL;
-	const bool hasNativeHeader = ResolveStudioData( model, nativeData, legacy );
-	result.isNative = hasNativeHeader;
-	if ( hasNativeHeader )
-	{
-		const Studio44::studiohdr_t &nativeHeader = *nativeData.header;
-		result.version = nativeHeader.version;
-		result.checksum = nativeHeader.checksum;
-		result.flags = nativeHeader.flags;
-		result.bodyPartCount = nativeHeader.numbodyparts;
-		result.hasRenderBounds = Studio44::Bounds( nativeHeader, true, result.renderMins, result.renderMaxs );
-		result.hasIllumination = Studio44::ValidVector( nativeHeader.illumposition );
-		if ( result.hasIllumination ) std::memcpy( result.illumination, nativeHeader.illumposition, sizeof(result.illumination) );
-		Studio44::BodyVariations( nativeData.bytes, nativeData.length, nativeHeader, result.bodyVariations );
-	}
-	else if ( legacy )
-	{
-		result.version = legacy->version;
-		result.checksum = legacy->checksum;
-		result.flags = legacy->flags;
-		result.bodyPartCount = legacy->numbodyparts;
-		result.hasIllumination = true;
-		std::memcpy( result.illumination, &legacy->illumposition.x, sizeof(result.illumination) );
-		// Match SE2007: use the view box when either end is nonzero.
-		const bool hasView = legacy->view_bbmin != vec3_origin || legacy->view_bbmax != vec3_origin;
-		const Vector &mins = hasView ? legacy->view_bbmin : legacy->hull_min;
-		const Vector &maxs = hasView ? legacy->view_bbmax : legacy->hull_max;
-		result.hasRenderBounds = mins.IsValid() && maxs.IsValid() &&
-			mins.x <= maxs.x && mins.y <= maxs.y && mins.z <= maxs.z;
-		if ( result.hasRenderBounds )
-		{
-			std::memcpy( result.renderMins, &mins.x, sizeof(result.renderMins) );
-			std::memcpy( result.renderMaxs, &maxs.x, sizeof(result.renderMaxs) );
-		}
-		for ( int i=0; i<legacy->numbodyparts; ++i )
-		{
-			int count = legacy->pBodypart(i)->nummodels;
-			if ( count <= 0 || result.bodyVariations > INT_MAX / count ) { result.bodyVariations = 1; break; }
-			result.bodyVariations *= count;
-		}
-	}
-	else return false;
+	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
+	const Studio44::studiohdr_t &header = *nativeData.header;
+	StudioModelHeaderInfo result = {};
+	result.isNative = true;
+	result.version = header.version;
+	result.checksum = header.checksum;
+	result.flags = header.flags;
+	result.bodyPartCount = header.numbodyparts;
+	result.bodyVariations = 1;
+	result.hasRenderBounds = Studio44::Bounds( header, true, result.renderMins, result.renderMaxs );
+	result.hasIllumination = Studio44::ValidVector( header.illumposition );
+	if ( result.hasIllumination ) std::memcpy( result.illumination, header.illumposition, sizeof(result.illumination) );
+	Studio44::BodyVariations( nativeData.bytes, nativeData.length, header, result.bodyVariations );
 	if ( model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE ) result.flags |= STUDIOHDR_FLAGS_USES_FB_TEXTURE;
 	info = result;
 	return true;
