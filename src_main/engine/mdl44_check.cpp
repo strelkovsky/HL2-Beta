@@ -1202,7 +1202,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     }
     const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
-    if (!StudioBoneBlend::InitPose(skeleton,pose)) return false;
+    if (!StudioBoneBlend::InitPose(skeleton.bones,pose)) return false;
     const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
     if (baseApplied) *baseApplied=animated;
     if (layers && layerCount<=STUDIO_MODEL_MAX_LAYERS) for(unsigned int i=0;i<layerCount;++i)

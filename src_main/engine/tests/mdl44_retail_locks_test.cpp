@@ -13,7 +13,7 @@ int main(int argc,char **argv)
  assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),group.animations));
  assert(Mdl44Sequence::Parse(mdl.data(),mdl.size(),group.sequences));
  assert(Mdl44IK::Parse(mdl.data(),mdl.size(),group.ikChains));
- assert(Mdl44Sequence::MapBones(group.skeleton,group.skeleton,group.masterBone));
+ assert(Mdl44Sequence::MapBones(group.skeleton.bones,group.skeleton.bones,group.masterBone));
  assert(Mdl44Blend::ParseParameters(mdl.data(),mdl.size(),group.poseDescriptions));
  group.masterIKChain.resize(group.ikChains.size()); for(size_t i=0;i<group.ikChains.size();++i) group.masterIKChain[i]=static_cast<int>(i);
  const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,"idle_noise"); assert(seq && seq->ikLocks.size()==2);

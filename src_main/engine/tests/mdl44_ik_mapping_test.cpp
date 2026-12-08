@@ -20,7 +20,7 @@ static void Check(const char *rootPath,const char *groupPath)
     assert(Mdl44Skeleton::Parse(local.data(),local.size(),localSkeleton));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
     assert(Mdl44IK::Parse(local.data(),local.size(),group.ikChains));
-    assert(Mdl44Sequence::MapBones(rootSkeleton,localSkeleton,group.masterBone));
+    assert(Mdl44Sequence::MapBones(rootSkeleton.bones,localSkeleton.bones,group.masterBone));
     Mdl44Animation::Animations rootAnimations, localAnimations;
     Mdl44Sequence::Data rootSequences, localSequences;
     assert(Mdl44Animation::Parse(root.data(),root.size(),rootAnimations));

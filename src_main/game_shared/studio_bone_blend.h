@@ -11,12 +11,12 @@
 namespace StudioBoneBlend
 {
     struct Pose { float position[3], rotation[4]; };
-    template <typename Skeleton, typename Pose>
-    inline bool InitPose(const Skeleton &skeleton,std::vector<Pose> &pose)
+    template <typename BoneTable, typename Pose>
+    inline bool InitPose(const BoneTable &bones,std::vector<Pose> &pose)
     {
-        std::vector<Pose> result(skeleton.bones.size());
+        std::vector<Pose> result(bones.size());
         for (size_t i=0;i<result.size();++i)
-            if (!skeleton.bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
+            if (!bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
         pose.swap(result); return true;
     }
     template <typename Pose>

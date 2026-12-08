@@ -337,14 +337,14 @@ namespace Mdl44Sequence
     }
     // SE2007 virtualgroup_t::masterBone: local included-model bone -> master bone.
     // A missing bone is represented by -1, as in the engine's virtual model.
-    inline bool MapBones(const Mdl44Skeleton::Skeleton &master, const Mdl44Skeleton::Skeleton &local,
+    inline bool MapBones(const Studio44::BoneTable &master, const Studio44::BoneTable &local,
                          std::vector<int> &out)
     {
-        if(master.bones.empty() || local.bones.empty()) return false;
-        std::vector<int> result(local.bones.size(),-1);
-        for(size_t i=0;i<local.bones.size();++i)
-            for(size_t j=0;j<master.bones.size();++j)
-                if(EqualName(local.bones[i].Name(),master.bones[j].Name())) { result[i]=static_cast<int>(j); break; }
+        if(master.empty() || local.empty()) return false;
+        std::vector<int> result(local.size(),-1);
+        for(size_t i=0;i<local.size();++i)
+            for(size_t j=0;j<master.size();++j)
+                if(EqualName(local[i].Name(),master[j].Name())) { result[i]=static_cast<int>(j); break; }
         out.swap(result); return true;
     }
 }

@@ -109,7 +109,7 @@ namespace StudioVirtual
             group.ikValid=ikChains!=NULL;
             if (ikChains) group.ikChains=*ikChains;
             const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;
-            if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
+            if(!Mdl44Sequence::MapBones(master.bones,skeleton.bones,group.masterBone)) return false;
             group.boneMap.assign(master.bones.size(),-1);
             for(size_t i=0;i<group.masterBone.size();++i)
                 if(group.masterBone[i]>=0) group.boneMap[group.masterBone[i]]=static_cast<int>(i);

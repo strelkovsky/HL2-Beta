@@ -19,7 +19,7 @@ int main(int argc,char **argv)
     Mdl44Skeleton::Skeleton a,b; Mdl44Sequence::Data seqs; Mdl44Animation::Animations anims;
     assert(Mdl44Skeleton::Parse(master.data(),master.size(),a) && Mdl44Skeleton::Parse(group.data(),group.size(),b));
     assert(Mdl44Sequence::Parse(group.data(),group.size(),seqs) && Mdl44Animation::Parse(group.data(),group.size(),anims));
-    std::vector<int> mapping; assert(Mdl44Sequence::MapBones(a,b,mapping));
+    std::vector<int> mapping; assert(Mdl44Sequence::MapBones(a.bones,b.bones,mapping));
     Mdl44Pose::Source src={group.data(),ani.data(),group.size(),ani.size(),&b,&anims,&seqs,&mapping};
     // These retail gestures contain sequence IK locks. Supply the same root
     // chains and group-to-root mapping used by the engine's pose path.

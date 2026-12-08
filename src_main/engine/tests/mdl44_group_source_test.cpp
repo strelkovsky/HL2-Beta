@@ -19,7 +19,7 @@ int main(int argc,char **argv)
     assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));
     assert(Mdl44IK::Parse(bytes.data(),bytes.size(),group.ikChains));
     assert(Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),group.poseDescriptions));
-    assert(Mdl44Sequence::MapBones(group.skeleton,group.skeleton,group.masterBone));
+    assert(Mdl44Sequence::MapBones(group.skeleton.bones,group.skeleton.bones,group.masterBone));
     group.masterIKChain.resize(group.ikChains.size());
     for(size_t i=0;i<group.ikChains.size();++i) group.masterIKChain[i]=static_cast<int>(i);
     const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,argv[3]);
