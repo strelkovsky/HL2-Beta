@@ -378,7 +378,7 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
         {
             Msg("  IK chains: %u\n", static_cast<unsigned>(c->IKChains().size()));
             for (size_t j=0; j<c->IKChains().size(); ++j)
-                Msg("    %s: %u links\n", c->IKChains()[j].name.c_str(), static_cast<unsigned>(c->IKChains()[j].links.size()));
+                Msg("    %s: %u links\n", c->IKChains()[j].name, static_cast<unsigned>(c->IKChains()[j].links.size()));
         }
         else Msg("  IK chains: invalid data\n");
         if(Cmd_Argc()==3)
@@ -1268,9 +1268,9 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
         Mdl44IK::Point target=Mdl44IK::Column(bones[chain.links[2].bone],3);
         target.x+=static_cast<float>(atof(Cmd_Argv(3))); target.y+=static_cast<float>(atof(Cmd_Argv(4))); target.z+=static_cast<float>(atof(Cmd_Argv(5)));
         if (!Mdl44IK::SolveTwoBone(chain.links[0].bone,chain.links[1].bone,chain.links[2].bone,target,bones))
-        { Msg("IK solve unavailable for %s\n",chain.name.c_str()); return; }
+        { Msg("IK solve unavailable for %s\n",chain.name); return; }
         const Mdl44IK::Point result=Mdl44IK::Column(bones[chain.links[2].bone],3);
-        Msg("IK %s solved endpoint %.3f %.3f %.3f (target %.3f %.3f %.3f)\n",chain.name.c_str(),result.x,result.y,result.z,target.x,target.y,target.z);
+        Msg("IK %s solved endpoint %.3f %.3f %.3f (target %.3f %.3f %.3f)\n",chain.name,result.x,result.y,result.z,target.x,target.y,target.z);
         return;
     }
     Msg("MDL 44 cache: %s is not cached\n",Cmd_Argv(1));
@@ -1305,14 +1305,14 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
             const Vector start(probe.start.x,probe.start.y,probe.start.z), end(probe.end.x,probe.end.y,probe.end.z);
             Ray_t ray; ray.Init(start,end,Vector(-probe.radius,-probe.radius,0),Vector(probe.radius,probe.radius,probe.radius*2));
             CTraceFilterWorldOnly filter; trace_t trace; g_pEngineTraceClient->TraceRay(ray,MASK_SOLID,&filter,&trace);
-            if (trace.startsolid || trace.fraction>=1.0f) { Msg("IK %s: no usable ground contact\n",chain.name.c_str()); continue; }
+            if (trace.startsolid || trace.fraction>=1.0f) { Msg("IK %s: no usable ground contact\n",chain.name); continue; }
             Mdl44Binding::Matrix goal;
             const Mdl44IK::Point hit={trace.endpos.x,trace.endpos.y,trace.endpos.z}, normal={trace.plane.normal.x,trace.plane.normal.y,trace.plane.normal.z};
             if (!Mdl44IK::GroundFootTarget(probe,hit,normal,true,goal) ||
                 !Mdl44IK::SolveTwoBone(chain.links[0].bone,chain.links[1].bone,chain.links[2].bone,Mdl44IK::Column(goal,3),bones))
-            { Msg("IK %s: contact found, solve failed\n",chain.name.c_str()); continue; }
+            { Msg("IK %s: contact found, solve failed\n",chain.name); continue; }
             const Mdl44IK::Point result=Mdl44IK::Column(bones[chain.links[2].bone],3);
-            Msg("IK %s: ground %.3f, solved foot %.3f %.3f %.3f\n",chain.name.c_str(),trace.endpos.z,result.x,result.y,result.z);
+            Msg("IK %s: ground %.3f, solved foot %.3f %.3f %.3f\n",chain.name,trace.endpos.z,result.x,result.y,result.z);
         }
         return;
     }
@@ -1896,7 +1896,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         else if (parsedIK) for (size_t i=0;i<parsedChains.size();++i)
         {
             const Mdl44IK::Chain &a=parsedChains[i],&b=cached->IKChains()[i];
-            if (a.name!=b.name || a.linkType!=b.linkType || a.links.size()!=b.links.size()) { ++errors; continue; }
+            if (!Mdl44IK::SameName(a.name,b.name) || a.linkType!=b.linkType || a.links.size()!=b.links.size()) { ++errors; continue; }
             for (size_t j=0;j<a.links.size();++j)
                 if (a.links[j].bone!=b.links[j].bone || std::memcmp(a.links[j].kneeDirection,b.links[j].kneeDirection,sizeof(a.links[j].kneeDirection))) ++errors;
         }

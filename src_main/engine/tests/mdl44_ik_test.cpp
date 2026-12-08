@@ -22,8 +22,8 @@ int main(int argc, char **argv)
     std::vector<Mdl44IK::Chain> chains;
     assert(Mdl44IK::Parse(model.data(), model.size(), chains));
     assert(chains.size() == 4);
-    assert(chains[0].name == "rhand" && chains[1].name == "lhand");
-    assert(chains[2].name == "rfoot" && chains[3].name == "lfoot");
+    assert(!std::strcmp(chains[0].name,"rhand") && !std::strcmp(chains[1].name,"lhand"));
+    assert(!std::strcmp(chains[2].name,"rfoot") && !std::strcmp(chains[3].name,"lfoot"));
     assert(chains[2].links.size() == 3);
     assert(chains[2].links[0].bone == 18 && chains[2].links[2].bone == 20);
 
@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     bad = model; const float nan = std::numeric_limits<float>::quiet_NaN();
     std::memcpy(bad.data() + links + 4, &nan, sizeof(nan));
     assert(!Mdl44IK::Parse(bad.data(), bad.size(), chains));
-    assert(chains.size() == 4 && chains[2].name == "rfoot"); // failure is transactional
+    assert(chains.size() == 4 && !std::strcmp(chains[2].name,"rfoot")); // failure is transactional
     assert(Mdl44IK::Parse(prop.data(), prop.size(), chains) && chains.empty());
     std::puts("MDL 44 IK chains: retail data and malformed inputs passed");
 }

@@ -16,13 +16,13 @@ namespace Mdl44IK
 
     struct Chain
     {
-        std::string name;
+        const char *name;
         int32_t linkType;
         std::vector<Link> links;
     };
 
     // SE2007: chain offsets are relative to the header; the name and links
-    // are relative to the chain record. Do not retain pointers into the MDL.
+    // are relative to the chain record. Names borrow the source MDL buffer.
     inline bool Parse(const unsigned char *data, size_t size, std::vector<Chain> &out)
     {
         Studio44::studiohdr_t header;
@@ -52,7 +52,7 @@ namespace Mdl44IK
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
             if (!end || end == name) return false;
             Chain chain;
-            chain.name.assign(name, end);
+            chain.name=name;
             chain.linkType = linkType;
             chain.links.reserve(static_cast<size_t>(linkCount));
             for (int32_t j = 0; j < linkCount; ++j)
@@ -71,12 +71,15 @@ namespace Mdl44IK
         return true;
     }
 
-    inline bool SameName(const std::string &a, const std::string &b)
+    inline bool SameName(const char *a, const char *b)
     {
-        if (a.size()!=b.size()) return false;
-        for (size_t i=0;i<a.size();++i)
-            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
-        return true;
+        if (!a || !b) return false;
+        while (*a && *b)
+        {
+            if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b))) return false;
+            ++a; ++b;
+        }
+        return *a==*b;
     }
 
     // SE2007 passes animation-local chain indices through unchanged (with a

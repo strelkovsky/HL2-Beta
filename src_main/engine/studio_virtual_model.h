@@ -48,6 +48,9 @@ namespace StudioVirtual
             if (poses && sourceOwner)
                 for (size_t i=0;i<poses->size();++i)
                     if (!NameInBuffer(sourceOwner,(*poses)[i].name)) return false;
+            if (ikChains && sourceOwner)
+                for (size_t i=0;i<ikChains->size();++i)
+                    if (!NameInBuffer(sourceOwner,(*ikChains)[i].name)) return false;
             group.sourceOwner=sourceOwner;
             group.ikValid=ikChains!=NULL;
             if (ikChains) group.ikChains=*ikChains;
