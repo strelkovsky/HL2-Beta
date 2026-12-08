@@ -364,24 +364,21 @@ const model_t* CBaseStaticModel::GetModel( )
 
 int CBaseStaticModel::DrawModel( int flags )
 {
-	if ((m_Alpha == 0) || (!m_pModel))
+	if ( m_Alpha == 0 || !m_pModel || !(flags & STUDIO_RENDER) )
 		return 0;
 
-	int drawn = modelrender->DrawModel( 
-		flags, 
-		this,
-		m_ModelInstance,
-		-1,		// no entity index
-		m_pModel,
-		m_Origin,
-		m_Angles,
-		0,	// sequence
-		0,	// skin
-		0,	// body
-		0  // hitboxset
-		);
-
-	return drawn;
+	const char *name = modelinfo->GetModelName( m_pModel );
+	if ( !name || !*name ) return 0;
+	matrix3x4_t transform;
+	AngleMatrix( GetRenderAngles(), GetRenderOrigin(), transform );
+	StudioModelRenderInfo draw = {};
+	draw.model = m_pModel;
+	draw.name = name;
+	draw.modelToWorld = &transform[0][0];
+	draw.time = gpGlobals->curtime;
+	draw.pass = StudioModelPassForFlags( flags );
+	draw.proxyData = static_cast<IClientRenderable *>(this);
+	return modelrender->DrawStudioModel( draw ) ? 1 : 0;
 }
 
 
