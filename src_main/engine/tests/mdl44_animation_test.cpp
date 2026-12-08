@@ -160,7 +160,8 @@ int main(int argc, char **argv)
     assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,0,pose));
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,25,last));
-    assert(std::fabs(pose[0].position[0] - (skeleton.bones[0].position[0] + 369*skeleton.bones[0].positionScale[0])) < 0.0001f);
+    float positionScale[3]; assert(skeleton.bones[0].ReadScale(false,positionScale));
+    assert(std::fabs(pose[0].position[0] - (skeleton.bones[0].position[0] + 369*positionScale[0])) < 0.0001f);
     assert(std::fabs(pose[0].rotation[0]-last[0].rotation[0]) > 0.00001f || std::fabs(pose[0].position[0]-last[0].position[0]) > 0.00001f);
     assert(Mdl44Binding::BuildSkinMatrices(skeleton,last,skin));
     float maxMovement=0;
@@ -183,10 +184,11 @@ int main(int argc, char **argv)
     assert(pose.size()==groupSkeleton.bones.size());
     // Bone 0 has a delta track. Its translation is a scaled offset, not the bind position.
     assert(Mdl44Animation::FindTrack(data,0,56,track) && (track.flags & Mdl44Animation::Delta));
+    assert(groupSkeleton.bones[0].ReadScale(false,positionScale));
     for (unsigned axis=0;axis<3;++axis)
     {
         assert(Mdl44Animation::SampleChannel(data,track,false,axis,0,value)==Mdl44Animation::ChannelValue);
-        assert(std::fabs(pose[0].position[axis]-value*groupSkeleton.bones[0].positionScale[axis])<0.0001f);
+        assert(std::fabs(pose[0].position[axis]-value*positionScale[axis])<0.0001f);
     }
     size_t deltaCount=0;
     for(size_t i=0;i<extra.clips.size();++i)

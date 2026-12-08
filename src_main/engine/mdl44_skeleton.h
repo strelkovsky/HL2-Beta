@@ -29,10 +29,19 @@ namespace Mdl44Skeleton
         const char *name; // Points into Skeleton::owner, or the caller-owned input.
         int32_t parent;
         float position[3], quaternion[4], rotation[3];
-        float positionScale[3], rotationScale[3];
+        const unsigned char *record; // Validated 216-byte MDL bone record.
         BoneMatrixView poseToBone;
-        float alignment[4];
         int32_t flags;
+        bool ReadScale(bool rotation, float (&scale)[3]) const
+        {
+            if (!record) return false;
+            std::memcpy(scale,record+(rotation ? 84 : 72),sizeof(scale)); return true;
+        }
+        bool ReadAlignment(float (&alignment)[4]) const
+        {
+            if (!record) return false;
+            std::memcpy(alignment,record+144,sizeof(alignment)); return true;
+        }
     };
     struct Skeleton
     {
@@ -75,10 +84,8 @@ namespace Mdl44Skeleton
             std::memcpy(bone.position, data + base + 32, sizeof(bone.position));
             std::memcpy(bone.quaternion, data + base + 44, sizeof(bone.quaternion));
             std::memcpy(bone.rotation, data + base + 60, sizeof(bone.rotation));
-            std::memcpy(bone.positionScale, data + base + 72, sizeof(bone.positionScale));
-            std::memcpy(bone.rotationScale, data + base + 84, sizeof(bone.rotationScale));
+            bone.record = data + base;
             bone.poseToBone.data = data + base + 96;
-            std::memcpy(bone.alignment, data + base + 144, sizeof(bone.alignment));
             bone.flags = ReadI32(data, base + 160);
             // As in SE2007, the surface-property offset is relative to the
             // bone record; it is not relative to the model header.

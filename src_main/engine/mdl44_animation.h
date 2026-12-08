@@ -254,17 +254,18 @@ namespace Mdl44Animation
             }
             else if (flags & AnimatedRotation)
             {
-                float angles[3];
+                float angles[3], scale[3]; if (!base.ReadScale(true,scale)) return false;
                 for(unsigned axis=0;axis<3;++axis)
                 {
                     int16_t v=0; if (SampleChannel(data,track,true,axis,frame,v)!=ChannelValue) return false;
-                    angles[axis]=(deltaTrack ? 0.0f : base.rotation[axis])+v*base.rotationScale[axis];
+                    angles[axis]=(deltaTrack ? 0.0f : base.rotation[axis])+v*scale[axis];
                     if (!std::isfinite(angles[axis])) return false;
                 }
                 EulerQuaternion(angles,pose.rotation);
                 if (!deltaTrack && (base.flags & 0x00100000))
                 {
-                    float dot=0; for(int j=0;j<4;++j) dot+=pose.rotation[j]*base.alignment[j];
+                    float alignment[4]; if (!base.ReadAlignment(alignment)) return false;
+                    float dot=0; for(int j=0;j<4;++j) dot+=pose.rotation[j]*alignment[j];
                     if(dot<0) for(int j=0;j<4;++j) pose.rotation[j]=-pose.rotation[j];
                 }
             }
@@ -276,10 +277,11 @@ namespace Mdl44Animation
             }
             else if (flags & AnimatedPosition)
             {
+                float scale[3]; if (!base.ReadScale(false,scale)) return false;
                 for(unsigned axis=0;axis<3;++axis)
                 {
                     int16_t v=0; if(SampleChannel(data,track,false,axis,frame,v)!=ChannelValue) return false;
-                    pose.position[axis]=(deltaTrack ? 0.0f : base.position[axis])+v*base.positionScale[axis];
+                    pose.position[axis]=(deltaTrack ? 0.0f : base.position[axis])+v*scale[axis];
                     if (!std::isfinite(pose.position[axis])) return false;
                 }
             }
