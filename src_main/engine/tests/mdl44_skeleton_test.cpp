@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     Studio44::studiohdr_t header={}; Studio44::bone_t rawBone={}; const char *rawName=NULL,*surface=NULL;
     assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(header),header));
     assert(Studio44::Bone(data.data(),data.size(),header,6,rawBone,rawName,surface) && !std::strcmp(surface,"flesh"));
-    assert(result.bones[6].contents == 1);
+    assert(rawBone.contents == 1);
 
     const size_t boneOffset = Mdl44Skeleton::ReadU32(data.data(), 160);
     const Mdl44Skeleton::Skeleton original = result;

@@ -2093,6 +2093,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         for (size_t i=0;i<skeleton.bones.size();++i)
         {
             const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
+            Studio44::bone_t rawBone; const char *rawName=NULL, *rawSurface=NULL;
+            if (!studio.pBone(static_cast<int>(i),rawBone,rawName,rawSurface)) { ++errors; continue; }
             Mdl44Binding::Matrix expectedTransform; float actualTransform[12];
             if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
                 !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||
@@ -2100,9 +2102,9 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.name)!=static_cast<int>(i) ||
                 !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
-                !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=bone.physicsBone ||
+                !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=rawBone.physicsBone ||
                 !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||
-                contents!=bone.contents || !surface) ++errors;
+                contents!=rawBone.contents || !surface || std::strcmp(surface,rawSurface)) ++errors;
             ++bones;
         }
         for (size_t i=0;i<vm.Attachments().size();++i)

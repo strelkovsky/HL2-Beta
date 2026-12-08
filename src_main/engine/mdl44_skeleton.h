@@ -17,11 +17,10 @@ namespace Mdl44Skeleton
     {
         const char *name; // Points into Skeleton::owner, or the caller-owned input.
         int32_t parent;
-        int32_t controllers[6];
         float position[3], quaternion[4], rotation[3];
         float positionScale[3], rotationScale[3];
         float poseToBone[3][4], alignment[4];
-        int32_t flags, procedureType, procedureOffset, physicsBone, contents;
+        int32_t flags;
     };
     struct Skeleton
     {
@@ -61,7 +60,6 @@ namespace Mdl44Skeleton
             if ( !end || end == name ) return false;
             Bone bone; bone.name=name; bone.parent = ReadI32(data, base + 4);
             if ( bone.parent < -1 || bone.parent >= static_cast<int32_t>(count) || bone.parent == static_cast<int32_t>(i) ) return false;
-            std::memcpy(bone.controllers, data + base + 8, sizeof(bone.controllers));
             std::memcpy(bone.position, data + base + 32, sizeof(bone.position));
             std::memcpy(bone.quaternion, data + base + 44, sizeof(bone.quaternion));
             std::memcpy(bone.rotation, data + base + 60, sizeof(bone.rotation));
@@ -69,8 +67,7 @@ namespace Mdl44Skeleton
             std::memcpy(bone.rotationScale, data + base + 84, sizeof(bone.rotationScale));
             std::memcpy(bone.poseToBone, data + base + 96, sizeof(bone.poseToBone));
             std::memcpy(bone.alignment, data + base + 144, sizeof(bone.alignment));
-            bone.flags = ReadI32(data, base + 160); bone.procedureType = ReadI32(data, base + 164);
-            bone.procedureOffset = ReadI32(data, base + 168); bone.physicsBone = ReadI32(data, base + 172);
+            bone.flags = ReadI32(data, base + 160);
             // As in SE2007, the surface-property offset is relative to the
             // bone record; it is not relative to the model header.
             const int32_t surfaceOffset=ReadI32(data,base+176);
@@ -79,7 +76,6 @@ namespace Mdl44Skeleton
             const char *surface=reinterpret_cast<const char *>(data+static_cast<size_t>(surfacePos));
             const char *surfaceEnd=static_cast<const char *>(std::memchr(surface,0,length-static_cast<size_t>(surfacePos)));
             if(!surfaceEnd) return false;
-            bone.contents = ReadI32(data, base + 180);
             parsed.bones.push_back(bone);
         }
         for ( size_t i = 0; i < parsed.bones.size(); ++i )

@@ -26,8 +26,10 @@ int main(int argc,char **argv)
         }
         assert(head>=0 && static_cast<size_t>(head)<skeleton.bones.size());
         assert(!std::strcmp(skeleton.bones[head].name,"ValveBiped.Bip01_Head1"));
-        assert(skeleton.bones[head].physicsBone==10);
+        Studio44::bone_t bone={}; const char *boneName=NULL,*surface=NULL;
+        assert(Studio44::Bone(data.data(),data.size(),header,head,bone,boneName,surface));
+        assert(bone.physicsBone==10);
         Studio44::hitbox_t box={}; assert(!Studio44::Hitbox(data.data(),data.size(),header,0,count,box,name));
-        std::printf("%s: head bone %d, physics bone %d\n",argv[model],head,skeleton.bones[head].physicsBone);
+        std::printf("%s: head bone %d, physics bone %d\n",argv[model],head,bone.physicsBone);
     }
 }

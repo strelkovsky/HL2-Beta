@@ -20,7 +20,7 @@ int main(int argc, char **argv)
         assert(Studio44::Bone(bytes.data(),bytes.size(),header,i,bone,name,surface));
         const Mdl44Skeleton::Bone &old=skeleton.bones[i];
         assert(old.name==name && surface);
-        assert(old.parent==bone.parent && old.physicsBone==bone.physicsBone && old.contents==bone.contents);
+        assert(old.parent==bone.parent);
         assert(!std::memcmp(old.poseToBone,bone.poseToBone,sizeof(bone.poseToBone)));
     }
     Studio44::bone_t out={}; out.parent=1234; const char *name="unchanged",*surface="unchanged";
