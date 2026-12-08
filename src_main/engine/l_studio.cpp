@@ -316,17 +316,12 @@ vcollide_t *Mod_VCollide( model_t *pModel )
 		return NULL;
 
 	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	if ( modelInfo.isNative )
-	{
-		if ( modelInfo.checksum != header.checkSum )
-		{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
-		CUtlBuffer converted( 0, fileSize );
-		if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )
-		{ Warning( "Invalid VPHY data in %s\n", fileName ); return NULL; }
-		physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)converted.Base(), converted.TellPut() );
-	}
-	else
-		physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)buf, fileSize );
+	if ( modelInfo.checksum != header.checkSum )
+	{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
+	CUtlBuffer converted( 0, fileSize );
+	if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )
+	{ Warning( "Invalid VPHY data in %s\n", fileName ); return NULL; }
+	physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)converted.Base(), converted.TellPut() );
 	
 	return pCollide;
 }
