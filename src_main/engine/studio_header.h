@@ -17,10 +17,8 @@ public:
     CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
-    const Mdl44Skeleton::Skeleton *RootSkeleton() const
-    { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].skeleton; }
     const Studio44::BoneTable *RootBones() const
-    { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].skeleton.bones; }
+    { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].bones; }
     const std::vector<int> &AutoplaySequences() const { return m_model.AutoplaySequences(); }
     const std::vector<unsigned char> &AutoplayDynamic() const { return m_model.AutoplayDynamic(); }
     const std::vector<Mdl44Sequence::IKLock> &AutoplayLocks() const { return m_model.AutoplayLocks(); }
@@ -36,7 +34,7 @@ public:
     {
         if (group>=m_sources.size() || group>=m_model.Groups().size()) return StudioModelData();
         StudioModelData data(m_sources[group].buffer);
-        return data.header && static_cast<uint32_t>(data.header->checksum)==m_model.Groups()[group].skeleton.checksum ? data : StudioModelData();
+        return data.header && data.Buffer()==m_model.Groups()[group].sourceOwner ? data : StudioModelData();
     }
     StudioModelData pSeqStudioHdr(int sequence) const
     {

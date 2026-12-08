@@ -14,12 +14,12 @@ int main(int argc,char **argv)
     if(argc!=4) return 2;
     const std::vector<unsigned char> bytes=Read(argv[1]), ani=Read(argv[2]);
     StudioVirtual::Group group;
-    assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),group.skeleton));
+    assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),group.bones));
     assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),group.animations));
     assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));
     assert(Mdl44IK::Parse(bytes.data(),bytes.size(),group.ikChains));
     assert(Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),group.poseDescriptions));
-    assert(Mdl44Sequence::MapBones(group.skeleton.bones,group.skeleton.bones,group.masterBone));
+    assert(Mdl44Sequence::MapBones(group.bones,group.bones,group.masterBone));
     group.masterIKChain.resize(group.ikChains.size());
     for(size_t i=0;i<group.ikChains.size();++i) group.masterIKChain[i]=static_cast<int>(i);
     const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,argv[3]);
@@ -38,7 +38,7 @@ int main(int argc,char **argv)
     std::shared_ptr<const std::vector<unsigned char> > otherAni(new std::vector<unsigned char>(ani));
     Mdl44GroupSource owned; owned.buffer=otherBuffer; owned.animationBuffer=otherAni;
     Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
-    root.masterSkeleton=included.masterSkeleton=&group.skeleton.bones;
+    root.masterSkeleton=included.masterSkeleton=&group.bones;
     root.masterIKChains=included.masterIKChains=&group.ikChains;
     root.masterIKChainMap=included.masterIKChainMap=&group.masterIKChain;
     assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size());
@@ -48,10 +48,10 @@ int main(int argc,char **argv)
     std::weak_ptr<StudioModelBuffer> lifetime=buffer;
     buffer.reset();
     assert(!lifetime.expired() && borrowed.Data()==root.mdl);
-    std::vector<Mdl44Animation::LocalPose> bind(group.skeleton.bones.size());
+    std::vector<Mdl44Animation::LocalPose> bind(group.bones.size());
     for(size_t i=0;i<bind.size();++i)
     {
-        assert(group.skeleton.bones[i].ReadBindPose(bind[i].position,bind[i].rotation));
+        assert(group.bones[i].ReadBindPose(bind[i].position,bind[i].rotation));
     }
     std::vector<Mdl44Animation::LocalPose> a=bind,b=bind;
     if(!Mdl44Pose::Accumulate(root,sequence,0.35f,1.0f,a) || !Mdl44Pose::Accumulate(included,sequence,0.35f,1.0f,b))

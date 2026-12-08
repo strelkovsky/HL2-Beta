@@ -38,7 +38,7 @@ namespace StudioVirtual
     class Model
     {
     public:
-        bool Append(const char *name, const Mdl44Skeleton::Skeleton &skeleton,
+        bool Append(const char *name, const Studio44::BoneTable &skeleton,
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
                     const std::vector<Attachment> *attachments = NULL,
@@ -46,19 +46,19 @@ namespace StudioVirtual
                     const std::vector<Mdl44Sequence::IKLock> *autoplayLocks = NULL,
                     const std::shared_ptr<const StudioModelBuffer> &sourceOwner = std::shared_ptr<const StudioModelBuffer>())
         {
-            if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
+            if (!name || !*name || skeleton.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size!=sequences.nodes.size()*sequences.nodes.size() ||
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
             if (sourceOwner)
             {
                 const Studio44::studiohdr_t *header=sourceOwner->Header();
                 if (!header || header->boneindex<0 || header->numbones<0 ||
-                    static_cast<size_t>(header->numbones)!=skeleton.bones.size() ||
-                    skeleton.bones.stride!=sizeof(Studio44::bone_t) ||
+                    static_cast<size_t>(header->numbones)!=skeleton.size() ||
+                    skeleton.stride!=sizeof(Studio44::bone_t) ||
                     static_cast<size_t>(header->boneindex)>sourceOwner->Size() ||
-                    skeleton.bones.records!=sourceOwner->Data()+static_cast<size_t>(header->boneindex)) return false;
-                for (size_t i=0;i<skeleton.bones.size();++i)
-                    if (!BoneNameInBuffer(sourceOwner,skeleton.bones[i].record)) return false;
+                    skeleton.records!=sourceOwner->Data()+static_cast<size_t>(header->boneindex)) return false;
+                for (size_t i=0;i<skeleton.size();++i)
+                    if (!BoneNameInBuffer(sourceOwner,skeleton[i].record)) return false;
             }
             if (sourceOwner && sequences.transitions.size &&
                 !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
@@ -88,7 +88,7 @@ namespace StudioVirtual
                 for(size_t j=0;j<seq.animations.size();++j)
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }
-            Group group; group.name=name; group.skeleton=skeleton; group.animations=animations; group.sequences=sequences;
+            Group group; group.name=name; group.bones=skeleton; group.animations=animations; group.sequences=sequences;
             if (attachments)
             {
                 if (sourceOwner)
@@ -108,9 +108,9 @@ namespace StudioVirtual
             group.sourceOwner=sourceOwner;
             group.ikValid=ikChains!=NULL;
             if (ikChains) group.ikChains=*ikChains;
-            const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;
-            if(!Mdl44Sequence::MapBones(master.bones,skeleton.bones,group.masterBone)) return false;
-            group.boneMap.assign(master.bones.size(),-1);
+            const Studio44::BoneTable &master=m_groups.empty()?skeleton:m_groups[0].bones;
+            if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
+            group.boneMap.assign(master.size(),-1);
             for(size_t i=0;i<group.masterBone.size();++i)
                 if(group.masterBone[i]>=0) group.boneMap[group.masterBone[i]]=static_cast<int>(i);
             if (group.ikValid && (m_groups.empty() || m_groups[0].ikValid))

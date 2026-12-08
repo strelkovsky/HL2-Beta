@@ -28,8 +28,8 @@ static void Check(const char *rootPath,const char *groupPath)
     assert(Mdl44Sequence::Parse(root.data(),root.size(),rootSequences));
     assert(Mdl44Sequence::Parse(local.data(),local.size(),localSequences));
     StudioVirtual::Model model;
-    assert(model.Append("root",rootSkeleton,rootAnimations,rootSequences,NULL,NULL,&rootChains));
-    assert(model.Append("group",localSkeleton,localAnimations,localSequences,NULL,NULL,&group.ikChains));
+    assert(model.Append("root",rootSkeleton.bones,rootAnimations,rootSequences,NULL,NULL,&rootChains));
+    assert(model.Append("group",localSkeleton.bones,localAnimations,localSequences,NULL,NULL,&group.ikChains));
     assert(model.Groups().size()==2 && model.Groups()[1].ikValid && model.Groups()[1].masterIKChain.size()==4);
     for (int i=0;i<4;++i) assert(model.Groups()[1].masterIKChain[i]==i);
     group.ikValid=true;

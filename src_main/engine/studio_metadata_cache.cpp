@@ -32,7 +32,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
     for(size_t i=0;i<stack.size();++i)
         if(Mdl44Sequence::EqualName(stack[i],name)) { Warning("MDL 44 virtual model: include cycle at %s\n",name.c_str()); return false; }
-    std::vector<unsigned char> bytes; Mdl44Skeleton::Skeleton skeleton;
+    std::vector<unsigned char> bytes; Studio44::BoneTable bones;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
     std::vector<StudioVirtual::Attachment> attachments;
@@ -53,11 +53,11 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     const unsigned char *data=buffer->Data();
     const size_t size=buffer->Size();
     const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
-    if(!Mdl44Skeleton::Parse(data,size,skeleton,buffer) ||
+    if(!Studio44::ReadBoneTable(data,size,bones) ||
        !Mdl44Animation::Parse(data,size,anims,buffer) || !Mdl44Sequence::Parse(data,size,sequences,buffer) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks,buffer))
+       !model.Append(name.c_str(),bones,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks,buffer))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     // The pinned buffer is the exact allocation used to parse this group.
     Mdl44GroupSource source; source.buffer=buffer;
@@ -81,8 +81,8 @@ Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t 
         source.attempted=true;
         const StudioVirtual::Group &group=studioVirtual->model.Groups()[index];
         Studio44::studiohdr_t header;
-        if(source.Data() && Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header) &&
-           static_cast<uint32_t>(header.checksum)==group.skeleton.checksum)
+        if(source.Data() && source.buffer==group.sourceOwner &&
+           Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header))
         {
             source.valid=true;
             if(header.szanimblocknameindex>0)

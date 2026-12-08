@@ -17,10 +17,10 @@ int main(int argc,char **argv)
     Mdl44Skeleton::Skeleton master;
     StudioVirtual::Group group={}; std::vector<Mdl44IK::Chain> rootChains;
     assert(Mdl44Skeleton::Parse(root.data(),root.size(),master));
-    assert(Mdl44Skeleton::Parse(mdl.data(),mdl.size(),group.skeleton));
+    assert(Studio44::ReadBoneTable(mdl.data(),mdl.size(),group.bones));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
     assert(Mdl44IK::Parse(mdl.data(),mdl.size(),group.ikChains));
-    assert(Mdl44Sequence::MapBones(master.bones,group.skeleton.bones,group.masterBone));
+    assert(Mdl44Sequence::MapBones(master.bones,group.bones,group.masterBone));
     group.ikValid=true;
     Mdl44IK::MapChains(rootChains,group.ikChains,group.masterBone,group.masterIKChain);
     assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),group.animations));

@@ -29,7 +29,7 @@ int main(int argc,char **argv)
         StudioVirtual::Model virtualModel;
         Mdl44Skeleton::Skeleton invalid=sk;
         invalid.bones.records=owner->Data()+owner->Size()-1;
-        assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        assert(!virtualModel.Append("invalid",invalid.bones,animations,sequences,NULL,NULL,NULL,NULL,owner));
         assert(virtualModel.Groups().empty());
         std::vector<unsigned char> corrupt=first; Studio44::studiohdr_t corruptHeader={};
         assert(Studio44::ReadHeader(corrupt.data(),corrupt.size(),sizeof(corruptHeader),corruptHeader));
@@ -38,12 +38,12 @@ int main(int argc,char **argv)
         std::shared_ptr<StudioModelBuffer> corruptOwner(new StudioModelBuffer);
         assert(corruptOwner->Assign(corrupt.data(),corrupt.size()));
         invalid=sk; invalid.bones.records=corruptOwner->Data()+corruptHeader.boneindex;
-        assert(!virtualModel.Append("invalid-name",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
+        assert(!virtualModel.Append("invalid-name",invalid.bones,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
         assert(virtualModel.Groups().empty());
         sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
-        assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        assert(virtualModel.Append("pinned",sk.bones,animations,sequences,NULL,NULL,NULL,NULL,owner));
         sk=Mdl44Skeleton::Skeleton(); owner.reset(); assert(!lifetime.expired());
-        float matrix[3][4]; assert(virtualModel.Groups()[0].skeleton.bones[0].ReadPoseToBone(matrix));
+        float matrix[3][4]; assert(virtualModel.Groups()[0].bones[0].ReadPoseToBone(matrix));
     }
     Studio44::studiohdr_t header={};
     assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
@@ -198,7 +198,7 @@ int main(int argc,char **argv)
         { std::fprintf(stderr,"could not parse %s: skeleton=%d anim=%d sequences=%d\n",argv[i],sk,an,se); return 1; }
         std::vector<StudioVirtual::Attachment> attachments;
         assert(Mdl44Virtual::ReadAttachments(bytes.data(),bytes.size(),attachments));
-        assert(model.Append(argv[i],skeleton,anims,seqs,NULL,&attachments));
+        assert(model.Append(argv[i],skeleton.bones,anims,seqs,NULL,&attachments));
     }
     assert(model.Groups().size()==4);
     // SE2007: remap bones by name, skip unmapped bones, and deduplicate only
@@ -220,8 +220,8 @@ int main(int argc,char **argv)
         std::vector<StudioVirtual::Attachment> rootAttachments={eyes,same,duplicate};
         std::vector<StudioVirtual::Attachment> childAttachments={childEyes,socket,lost,other};
         StudioVirtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
-        assert(combined.Append("root",root,anims,seqs,NULL,&rootAttachments));
-        assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
+        assert(combined.Append("root",root.bones,anims,seqs,NULL,&rootAttachments));
+        assert(combined.Append("child",child.bones,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
         const StudioVirtual::Attachment *attachment=NULL;int mapped=-1;
         assert(combined.GetAttachment(0,attachment,mapped) && !std::strcmp(attachment->name,"eyes") && mapped==1);
@@ -293,7 +293,7 @@ int main(int argc,char **argv)
         graph.sequences.push_back(seq);
     }
     StudioVirtual::Model standalone;
-    assert(standalone.Append("synthetic",model.Groups()[0].skeleton,model.Groups()[0].animations,graph));
+    assert(standalone.Append("synthetic",model.Groups()[0].bones,model.Groups()[0].animations,graph));
     int direction=1;
     assert(standalone.FindTransitionSequence(0,1,direction)==2 && direction==1);
     direction=1; assert(standalone.FindTransitionSequence(2,1,direction)==3 && direction==1);
@@ -315,14 +315,14 @@ int main(int argc,char **argv)
     std::memcpy(includeBytes,&includeLabelOffset,4); std::memcpy(includeBytes+4,&includeNameOffset,4); std::memcpy(includeBytes+9,"child.mdl",10);
     rootGraph.includes=Mdl44Sequence::IncludeTable(includeBytes,sizeof(includeBytes),0,1);
     StudioVirtual::Model combined;
-    assert(combined.Append("root",model.Groups()[0].skeleton,model.Groups()[0].animations,rootGraph));
+    assert(combined.Append("root",model.Groups()[0].bones,model.Groups()[0].animations,rootGraph));
     Mdl44Sequence::Data childGraph;
     childGraph.nodes.push_back("WALKING"); childGraph.nodes.push_back("swimming");
     const unsigned char childTransitions[4]={0,0,0,0};
     childGraph.transitions=Mdl44Sequence::TransitionTable(childTransitions,sizeof(childTransitions));
     Mdl44Sequence::Sequence child={}; child.label="child_transition"; child.entryNode=1; child.exitNode=2;
     childGraph.sequences.push_back(child);
-    assert(combined.Append("child",model.Groups()[0].skeleton,model.Groups()[0].animations,childGraph));
+    assert(combined.Append("child",model.Groups()[0].bones,model.Groups()[0].animations,childGraph));
     assert(combined.SequenceNodes(5,entry,exit,flags,phase));
     assert(entry==2 && exit==4);
     assert(combined.NodeCount()==4 && !std::strcmp(combined.NodeName(2),"walking") && !std::strcmp(combined.NodeName(4),"swimming"));
@@ -372,7 +372,7 @@ int main(int argc,char **argv)
             assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),sk));
             assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),an));
             assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),se));
-            assert(citizen.Append(argv[i],sk,an,se));
+            assert(citizen.Append(argv[i],sk.bones,an,se));
         }
         // Citizen activities are in included animation groups; verify remapping
         // for every exposed sequence with a nonzero entry or exit node.
