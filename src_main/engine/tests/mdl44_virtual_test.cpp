@@ -40,6 +40,18 @@ int main(int argc,char **argv)
         invalid=sk; invalid.records=corruptOwner->Data()+corruptHeader.boneindex;
         assert(!virtualModel.Append("invalid-name",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
         assert(virtualModel.Groups().empty());
+        // The group must reject malformed surface offsets and cyclic parents,
+        // even if the caller supplies a table into the pinned allocation.
+        for (int kind=0;kind<2;++kind)
+        {
+            corrupt=first; const int32_t bad=kind==0 ? INT32_MAX : 1;
+            const size_t field=static_cast<size_t>(corruptHeader.boneindex)+(kind==0 ? 176 : 4);
+            std::memcpy(corrupt.data()+field,&bad,sizeof(bad));
+            assert(corruptOwner->Assign(corrupt.data(),corrupt.size()));
+            invalid=sk; invalid.records=corruptOwner->Data()+corruptHeader.boneindex;
+            assert(!virtualModel.Append("invalid-bone",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
+            assert(virtualModel.Groups().empty());
+        }
         invalid=Studio44::BoneTable();
         assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
         sk=Studio44::BoneTable(); owner.reset(); assert(!lifetime.expired());

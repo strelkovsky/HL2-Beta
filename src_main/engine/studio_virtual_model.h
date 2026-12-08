@@ -12,21 +12,6 @@ namespace StudioVirtual
         const uintptr_t base=reinterpret_cast<uintptr_t>(buffer->Data()), at=reinterpret_cast<uintptr_t>(data);
         return at>=base && at-base<=buffer->Size() && size<=buffer->Size()-static_cast<size_t>(at-base);
     }
-    // Validate the relative bone name before resolving it through the record.
-    inline bool BoneNameInBuffer(const std::shared_ptr<const StudioModelBuffer> &buffer,const unsigned char *record)
-    {
-        if (!SpanInBuffer(buffer,record,sizeof(Studio44::bone_t))) return false;
-        int32_t offset; std::memcpy(&offset,record,sizeof(offset));
-        const Studio44::studiohdr_t *header=buffer->Header();
-        if (!header || header->length<0 || static_cast<size_t>(header->length)>buffer->Size()) return false;
-        const size_t length=static_cast<size_t>(header->length), start=static_cast<size_t>(record-buffer->Data());
-        if (start>length || sizeof(Studio44::bone_t)>length-start) return false;
-        const int64_t name=static_cast<int64_t>(start)+offset;
-        if (name<0 || static_cast<uint64_t>(name)>=length) return false;
-        const char *begin=reinterpret_cast<const char *>(buffer->Data()+static_cast<size_t>(name));
-        const char *end=static_cast<const char *>(std::memchr(begin,0,length-static_cast<size_t>(name)));
-        return end && end!=begin;
-    }
     // Names in parsed group records must point into the retained MDL buffer.
     inline bool NameInBuffer(const std::shared_ptr<const StudioModelBuffer> &buffer,const char *name)
     {
@@ -51,14 +36,10 @@ namespace StudioVirtual
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
             if (sourceOwner)
             {
-                const Studio44::studiohdr_t *header=sourceOwner->Header();
-                if (!header || header->boneindex<0 || header->numbones<0 ||
-                    static_cast<size_t>(header->numbones)!=skeleton.size() ||
-                    skeleton.stride!=sizeof(Studio44::bone_t) ||
-                    static_cast<size_t>(header->boneindex)>sourceOwner->Size() ||
-                    skeleton.records!=sourceOwner->Data()+static_cast<size_t>(header->boneindex)) return false;
-                for (size_t i=0;i<skeleton.size();++i)
-                    if (!BoneNameInBuffer(sourceOwner,skeleton[i].record)) return false;
+                Studio44::BoneTable checked;
+                if (!Studio44::ReadBoneTable(sourceOwner->Data(),sourceOwner->Size(),checked) ||
+                    skeleton.size()!=checked.size() || skeleton.stride!=checked.stride ||
+                    skeleton.records!=checked.records) return false;
             }
             if (sourceOwner && sequences.transitions.size &&
                 !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
