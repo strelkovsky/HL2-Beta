@@ -266,10 +266,11 @@ public:
     // The returned view borrows the allocation retained by this CStudioHdr.
     bool pBoneView(int index,Studio44::BoneView &out) const
     {
-        Studio44::bone_t checked; const char *name,*surface;
-        if (!pBone(index,checked,name,surface)) return false;
-        Studio44::BoneView view={m_data.bytes+static_cast<size_t>(m_data.header->boneindex)+
-                                 static_cast<size_t>(index)*sizeof(Studio44::bone_t)};
+        if (!m_data.header || m_model.Groups().empty() || m_model.Groups()[0].sourceOwner!=m_data.Buffer()) return false;
+        const Studio44::BoneTable &bones=m_model.Groups()[0].bones;
+        if (index<0 || static_cast<size_t>(index)>=bones.size()) return false;
+        const Studio44::BoneView view=bones[static_cast<size_t>(index)];
+        if (!view.record) return false;
         out=view; return true;
     }
     int FindBone(const char *name) const
