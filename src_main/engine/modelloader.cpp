@@ -2211,6 +2211,18 @@ model_t *CModelLoader::ReferenceModel( const char *name, REFERENCETYPE reference
 // Input  : *entry - 
 //			referencetype - 
 //-----------------------------------------------------------------------------
+// Missing or invalid studio assets use the same release-format ERROR model.
+// The returned bytes follow COM_LoadStackFile's usual stack/temporary lifetime.
+static void *LoadReleaseErrorModel( const char *requested, void *stackBuffer, int stackSize )
+{
+    void *bytes=COM_LoadStackFile( "models/error.mdl", stackBuffer, stackSize );
+    Studio44::studiohdr_t header;
+    if ( !bytes || com_filesize<=0 || !Studio44::ReadHeader( static_cast<const unsigned char *>(bytes),
+             static_cast<size_t>(com_filesize), sizeof(header), header ) )
+        Sys_Error( "Model %s could not be loaded and models/error.mdl is missing or invalid", requested );
+    return bytes;
+}
+
 model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 {
 	unsigned *buf = NULL;
@@ -2268,22 +2280,8 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 		if ( !buf || com_filesize < (int)sizeof(unsigned) )
 		{
 			Con_DPrintf("Model %s not found or truncated!\n", mod->name );
-			// Missing release assets should use the release error model. If it
-			// is unavailable, the old error model remains a last-resort fallback.
-			buf = (unsigned *)COM_LoadStackFile( "models/error.mdl", stackbuf, sizeof(stackbuf) );
-			Studio44::studiohdr_t errorHeader;
-			if ( buf && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buf,
-				static_cast<size_t>(com_filesize), sizeof(errorHeader), errorHeader ) )
-			{
-				Q_strcpy( mod->name, "models/error.mdl" );
-			}
-			else
-			{
-				buf = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
-				if ( !buf || com_filesize < (int)sizeof(unsigned) )
-					Sys_Error( "Mod_NumForName: %s not found and no error model could be loaded", mod->name );
-				Q_strcpy( mod->name, "models/error_legacy.mdl" );
-			}
+			buf = static_cast<unsigned *>( LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) ) );
+			Q_strcpy( mod->name, "models/error.mdl" );
 		}
 
 		if ( LittleLong(*(unsigned *)buf) == IDSTUDIOHEADER )
@@ -3439,31 +3437,18 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 		if ( !modelloader->StudioMetadata().Find( mod ) )
 		{
 			Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
-			// An invalid studio model should use the release error model too.
-			void *errorBuffer = COM_LoadStackFile( "models/error.mdl", stackbuf, sizeof(stackbuf) );
-			Studio44::studiohdr_t errorHeader;
-			if ( errorBuffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)errorBuffer,
-				static_cast<size_t>(com_filesize), sizeof(errorHeader), errorHeader ) )
-			{
-				AttachStudioMetadata( mod, "models/error.mdl", (const unsigned char *)errorBuffer, static_cast<size_t>(com_filesize) );
-				if ( modelloader->StudioMetadata().Find( mod ) ) Q_strcpy( mod->name, "models/error.mdl" );
-			}
-			if ( !modelloader->StudioMetadata().Find( mod ) ) Q_strcpy( mod->name, "models/error_legacy.mdl" );
+			void *errorBuffer=LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) );
+			AttachStudioMetadata( mod, "models/error.mdl", static_cast<const unsigned char *>(errorBuffer),
+			                      static_cast<size_t>(com_filesize) );
+			if ( !modelloader->StudioMetadata().Find( mod ) )
+				Sys_Error( "Model %s could not be loaded and models/error.mdl has invalid metadata", mod->name );
+			Q_strcpy( mod->name, "models/error.mdl" );
 		}
-		if ( modelloader->StudioMetadata().Find( mod ) )
-		{
-			// Native loading needs collision data, but not an old-format header.
-			Mod_VCollide( mod );
-		}
-		else
-		{
-			buffer = (unsigned *)COM_LoadStackFile( "models/error_legacy.mdl", stackbuf, sizeof(stackbuf) );
-			if ( buffer && !Mod_LoadStudioModel( mod, buffer, false ) )
-				return;
-		}
+		// Native loading needs collision data, but no legacy placeholder.
+		Mod_VCollide( mod );
 	}
 
-	// The fallback header is v37, but the model's spatial data belongs to v44.
+	// Native spatial data comes from the same model header as its geometry.
 	StudioModelData nativeData;
 	float mins[3], maxs[3];
 	if ( GetStudioModelData( mod, nativeData ) && Studio44::Bounds( *nativeData.header, false, mins, maxs ) )
