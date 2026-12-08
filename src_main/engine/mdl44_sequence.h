@@ -28,13 +28,24 @@ namespace Mdl44Sequence
     struct IKLock { int32_t chain, flags; float positionWeight, localRotationWeight; };
     struct Event { size_t offset; };
     struct EventData { float cycle; int32_t event, type; const char *options, *name; };
+    // SE2007 stores animation indices as possibly unaligned 16-bit values.
+    struct AnimationIndices
+    {
+        AnimationIndices() : data(NULL), count(0) {}
+        AnimationIndices(const unsigned char *bytes,size_t size) : data(bytes), count(size) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        unsigned int operator[](size_t index) const
+        { int16_t value; std::memcpy(&value,data+index*2,sizeof(value)); return static_cast<unsigned int>(value); }
+        const unsigned char *data; size_t count;
+    };
     struct Sequence
     {
         const char *label; // Points into Data::owner, or the caller-owned input.
         int32_t flags;
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float exitPhase;
-        std::vector<unsigned int> animations;
+        AnimationIndices animations; // Borrows the validated MDL blend table.
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
         std::vector<IKLock> ikLocks;
@@ -148,8 +159,8 @@ namespace Mdl44Sequence
             {
                 const int16_t anim=Mdl44Animation::ReadI16(p,blendStart+size_t(j)*2);
                 if (anim<0 || static_cast<size_t>(anim)>=animCount) return false;
-                seq.animations.push_back(static_cast<unsigned int>(anim));
             }
+            seq.animations=AnimationIndices(p+blendStart,static_cast<size_t>(blendCount));
             const int32_t eventCount=ReadI32(p,at+24), eventOffset=ReadI32(p,at+28);
             if (eventCount<0 || eventOffset<0 || static_cast<size_t>(eventOffset)>length-at) return false;
             const size_t eventStart=at+static_cast<size_t>(eventOffset);

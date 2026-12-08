@@ -28,7 +28,8 @@ int main(int argc,char **argv)
  Mdl44Skeleton::Skeleton sk; Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.parent=-1; sk.bones.push_back(bone);
  Mdl44Animation::Animations still,moving; Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1; clip.fps=1; still.clips.push_back(clip);
  clip.frames=5; moving.clips.push_back(clip);
- Mdl44Sequence::Data declaration,replacement; Mdl44Sequence::Sequence seq={}; seq.label="test"; seq.flags=0x0808; seq.animations.push_back(0); declaration.sequences.push_back(seq);
+ const unsigned char animationIndex[3]={255,0,0}; // Deliberately unaligned 16-bit index.
+ Mdl44Sequence::Data declaration,replacement; Mdl44Sequence::Sequence seq={}; seq.label="test"; seq.flags=0x0808; seq.animations=Mdl44Sequence::AnimationIndices(animationIndex+1,1); declaration.sequences.push_back(seq);
  seq.flags=0x0008; replacement.sequences.push_back(seq);
  StudioVirtual::Model overrideModel; assert(overrideModel.Append("root",sk,still,declaration));
  assert(overrideModel.AutoplaySequences().size()==1 && overrideModel.AutoplayDynamic()[0]==0);

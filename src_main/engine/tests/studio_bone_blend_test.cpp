@@ -16,7 +16,8 @@ int main()
     Mdl44Skeleton::Skeleton local,root; local.bones.resize(1); root.bones.resize(2);
     Mdl44Animation::Animations animations; animations.clips.resize(1);
     Mdl44Sequence::Data sequences; sequences.sequences.resize(1);
-    sequences.sequences[0].animations.assign(2,0);
+    const unsigned char animationIndices[4]={0,0,0,0};
+    sequences.sequences[0].animations=Mdl44Sequence::AnimationIndices(animationIndices,2);
     sequences.sequences[0].boneWeights.assign(1,1);
     std::vector<int> mapping(1,1);
     Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local;

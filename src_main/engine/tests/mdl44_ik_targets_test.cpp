@@ -44,7 +44,8 @@ int main(int argc,char **argv)
     assert(targets.size()==4 && targets[0].chain==3);
     // Blend two distinct retail clips with compatible rule layouts.
     Mdl44Sequence::Sequence mixed=*seq;
-    mixed.animations.clear(); mixed.animations.push_back(0); mixed.animations.push_back(1);
+    const unsigned char mixedIndices[4]={0,0,1,0};
+    mixed.animations=Mdl44Sequence::AnimationIndices(mixedIndices,2);
     weights.animation[0]=0; weights.animation[1]=1; weights.weight[0]=weights.weight[1]=0.5f;
     assert(Mdl44IK::CollectSequenceTargets(mdl.data(),mdl.size(),ani.data(),ani.size(),group,mixed,weights,0.5f,targets));
     assert(!targets.empty() && targets[0].chain==3 && targets[0].type==Mdl44IK::Ground);

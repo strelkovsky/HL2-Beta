@@ -1884,7 +1884,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     StudioModelData retainedGroup; int retainedChecksum=0;
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
-    int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
+    int retainedSequence=-1,retainedAttachment=-1; unsigned int retainedFirstAnimation=0; std::string retainedLabel,retainedAttachmentName,retainedIKName;
     bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName,retainedNodeName;
     std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0; int retainedTransition=-1; bool hasRetainedTransition=false;
     if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
@@ -1920,6 +1920,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             {
                 retainedSequence=static_cast<int>(i);
                 retainedLabel=studio.pSeqdesc(retainedSequence)->label;
+                if (!studio.pSeqdesc(retainedSequence)->animations.empty()) retainedFirstAnimation=studio.pSeqdesc(retainedSequence)->animations[0];
                 break;
             }
         for (size_t i=0;i<vm.Attachments().size();++i)
@@ -1980,6 +1981,12 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
             const StudioVirtual::Entry &seqEntry=vm.Sequences()[i];
             const StudioModelData seqGroup=studio.GroupStudioHeader(seqEntry.group); const char *rawActivity=NULL; int rawWeight=0,actualWeight=0;
+            if (seqGroup.header && seqEntry.index<=INT_MAX)
+            {
+                const size_t at=static_cast<size_t>(seqGroup.header->localseqindex)+seqEntry.index*212;
+                const int32_t count=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+56), offset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+60);
+                if (count<=0 || offset<0 || seq->animations.size()!=static_cast<size_t>(count) || seq->animations.data!=seqGroup.bytes+at+offset) ++errors;
+            }
             if (studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label || !seqGroup.header || seqEntry.index>INT_MAX ||
                 !Studio44::LocalSequenceString(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),true,rawActivity) ||
                 rawActivity!=activity || !Studio44::LocalSequenceActivityWeight(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),rawWeight) ||
@@ -2103,6 +2110,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         if (virtualLifetime.expired() || !retainedHeader->GetRenderHdr() ||
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
+             retainedHeader->pSeqdesc(retainedSequence)->animations.empty() ||
+             retainedHeader->pSeqdesc(retainedSequence)->animations[0]!=retainedFirstAnimation ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
         int afterTransition=-1;
         if (hasRetainedTransition && (!retainedHeader->GetTransition(1,1,afterTransition) || afterTransition!=retainedTransition)) ++errors;

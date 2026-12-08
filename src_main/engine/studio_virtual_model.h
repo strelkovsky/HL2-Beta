@@ -6,6 +6,12 @@
 
 namespace StudioVirtual
 {
+    inline bool SpanInBuffer(const std::shared_ptr<const StudioModelBuffer> &buffer,const void *data,size_t size)
+    {
+        if (!buffer || (size && !data)) return false;
+        const uintptr_t base=reinterpret_cast<uintptr_t>(buffer->Data()), at=reinterpret_cast<uintptr_t>(data);
+        return at>=base && at-base<=buffer->Size() && size<=buffer->Size()-static_cast<size_t>(at-base);
+    }
     // Names in parsed group records must point into the retained MDL buffer.
     inline bool NameInBuffer(const std::shared_ptr<const StudioModelBuffer> &buffer,const char *name)
     {
@@ -28,13 +34,8 @@ namespace StudioVirtual
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size!=sequences.nodes.size()*sequences.nodes.size() ||
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
-            if (sourceOwner && sequences.transitions.size)
-            {
-                const uintptr_t base=reinterpret_cast<uintptr_t>(sourceOwner->Data());
-                const uintptr_t table=reinterpret_cast<uintptr_t>(sequences.transitions.data);
-                if (table<base || table-base>sourceOwner->Size() ||
-                    sequences.transitions.size>sourceOwner->Size()-static_cast<size_t>(table-base)) return false;
-            }
+            if (sourceOwner && sequences.transitions.size &&
+                !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
             for(size_t i=0;i<sequences.transitions.size;++i)
                 if(sequences.transitions.data[i]>sequences.nodes.size()) return false;
             for(size_t i=0;i<sequences.sequences.size();++i)
@@ -42,6 +43,8 @@ namespace StudioVirtual
                 const Mdl44Sequence::Sequence &seq=sequences.sequences[i];
                 if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>sequences.nodes.size() ||
                    static_cast<size_t>(seq.exitNode)>sequences.nodes.size()) return false;
+                if (seq.animations.size() && (!seq.animations.data || seq.animations.size()>SIZE_MAX/2 ||
+                    (sourceOwner && !SpanInBuffer(sourceOwner,seq.animations.data,seq.animations.size()*2)))) return false;
                 for(size_t j=0;j<seq.animations.size();++j)
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }
