@@ -3709,7 +3709,6 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
 	const Studio44::studiohdr_t &header = *nativeData.header;
 	StudioModelHeaderInfo result = {};
-	result.isNative = true;
 	result.version = header.version;
 	result.checksum = header.checksum;
 	result.flags = header.flags;

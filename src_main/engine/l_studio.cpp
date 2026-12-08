@@ -2169,7 +2169,6 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 	model_t *pModel = m_ModelInstances[handle].m_pModel;
 	StudioModelHeaderInfo headerInfo;
 	const bool hasHeader = modelloader->GetStudioHeaderInfo( pModel, headerInfo );
-	const bool native = hasHeader && headerInfo.isNative;
 	Assert( hasHeader );
 	if( !hasHeader )
 	{
@@ -2186,16 +2185,6 @@ ModelInstanceHandle_t CModelRender::CreateInstance( IClientRenderable *pRenderab
 			bitchCount++;
 		}
 	}
-	if( bStaticProp && !native )
-	{
-		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
-		{
-			CreateStaticPropColorData( handle );
-			if ( m_ModelInstances[handle].m_ppColorMeshes )
-				UpdateStaticPropColorData( pRenderable->GetIClientUnknown(), handle );
-		}
-	}
-
 	return handle;
 }
 
@@ -2205,14 +2194,13 @@ void CModelRender::RecomputeStaticLighting( IClientRenderable *pRenderable, Mode
 	model_t *model = m_ModelInstances[handle].m_pModel;
 	StudioModelHeaderInfo headerInfo;
 	const bool hasHeader = modelloader->GetStudioHeaderInfo( model, headerInfo );
-	const bool native = hasHeader && headerInfo.isNative;
 	Assert( hasHeader );
 	const int studioFlags = hasHeader ? headerInfo.flags : 0;
 	if( hasHeader && ( studioFlags & STUDIOHDR_FLAGS_STATIC_PROP ) )
 	{
-		// Native meshes use their own lighting path. If fallback colors were
-		// never needed, don't build them merely to recompute lighting.
-		if ( !m_ModelInstances[handle].m_ppColorMeshes && native )
+		// Release meshes use their own lighting path. Do not construct a
+		// legacy color mesh merely to recompute lighting.
+		if ( !m_ModelInstances[handle].m_ppColorMeshes )
 			return;
 		if( g_pMaterialSystemHardwareConfig->SupportsVertexAndPixelShaders() )
 		{

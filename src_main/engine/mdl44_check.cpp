@@ -2467,7 +2467,7 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     // build the ERROR compatibility mesh or allocate its legacy header.
     identity.type=mod_studio;
     StudioModelHeaderInfo headerInfo;
-    const bool nativeHeader=modelloader->GetStudioHeaderInfo(&identity,headerInfo) && headerInfo.isNative &&
+    const bool nativeHeader=modelloader->GetStudioHeaderInfo(&identity,headerInfo) &&
         pinned && pinned->Header() && headerInfo.version==pinned->Header()->version && headerInfo.checksum==pinned->Header()->checksum &&
         headerInfo.flags==pinned->Header()->flags && headerInfo.bodyPartCount==pinned->Header()->numbodyparts && !identity.cache.data;
     const bool rejectsLegacy=!Mod_EnsureLegacyStudioMeshes(&identity) &&
