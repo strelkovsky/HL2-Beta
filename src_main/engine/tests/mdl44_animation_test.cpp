@@ -155,14 +155,14 @@ int main(int argc, char **argv)
         const Mdl44Animation::Descriptor &clip=clips.clips[i];
         if (clip.flags & 4) continue;
         assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clip,data));
-        if (!Mdl44Animation::SamplePose(data,clip,skeleton,0,pose) ||
-            !Mdl44Animation::SamplePose(data,clip,skeleton,clip.frames-1,last))
+        if (!Mdl44Animation::SamplePose(data,clip,skeleton.bones,0,pose) ||
+            !Mdl44Animation::SamplePose(data,clip,skeleton.bones,clip.frames-1,last))
         { std::fprintf(stderr,"bad pose clip=%s frames=%d\n",clip.name,clip.frames); return 11; }
         assert(pose.size()==70 && last.size()==70);
     }
     assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
-    assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,0,pose));
-    assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,25,last));
+    assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton.bones,0,pose));
+    assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton.bones,25,last));
     float positionScale[3]; assert(skeleton.bones[0].ReadScale(false,positionScale));
     float basePosition[3], baseQuaternion[4]; assert(skeleton.bones[0].ReadBindPose(basePosition,baseQuaternion));
     assert(std::fabs(pose[0].position[0] - (basePosition[0] + 369*positionScale[0])) < 0.0001f);
@@ -180,11 +180,11 @@ int main(int argc, char **argv)
     std::printf("bind pose max error %.6f; animated vertex max displacement %.3f\n", maxError, maxMovement);
     Mdl44Skeleton::Skeleton groupSkeleton; assert(Mdl44Skeleton::Parse(group.data(),group.size(),groupSkeleton));
     assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[0],data));
-    assert(Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,0,pose) && pose.size()==56);
-    assert(!Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,1,pose));
+    assert(Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton.bones,0,pose) && pose.size()==56);
+    assert(!Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton.bones,1,pose));
     assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[1],data));
-    assert(!Mdl44Animation::SamplePose(data,extra.clips[1],groupSkeleton,0,pose));
-    assert(Mdl44Animation::SampleDeltaPose(data,extra.clips[1],groupSkeleton,0,pose));
+    assert(!Mdl44Animation::SamplePose(data,extra.clips[1],groupSkeleton.bones,0,pose));
+    assert(Mdl44Animation::SampleDeltaPose(data,extra.clips[1],groupSkeleton.bones,0,pose));
     assert(pose.size()==groupSkeleton.bones.size());
     // Bone 0 has a delta track. Its translation is a scaled offset, not the bind position.
     assert(Mdl44Animation::FindTrack(data,0,56,track) && (track.flags & Mdl44Animation::Delta));
@@ -199,8 +199,8 @@ int main(int argc, char **argv)
     {
         const Mdl44Animation::Descriptor &clip=extra.clips[i];
         if(!(clip.flags & 4) || !Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),clip,data)) continue;
-        if(!Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,0,pose) ||
-           !Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,clip.frames-1,last))
+        if(!Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton.bones,0,pose) ||
+           !Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton.bones,clip.frames-1,last))
         { std::fprintf(stderr,"bad delta pose %s\n",clip.name); return 13; }
         ++deltaCount;
     }

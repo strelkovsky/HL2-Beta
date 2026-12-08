@@ -256,13 +256,13 @@ namespace Mdl44Pose
         const unsigned int b=a+1<static_cast<unsigned int>(clip.frames)?a+1:a;
         std::vector<Mdl44Animation::LocalPose> first,second;
         const bool delta=(clip.flags & 4)!=0;
-        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,a,first) :
-                     Mdl44Animation::SamplePose(data,clip,*src.skeleton,a,first))) return false;
+        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,src.skeleton->bones,a,first) :
+                     Mdl44Animation::SamplePose(data,clip,src.skeleton->bones,a,first))) return false;
         const float fraction=frame-a;
         if(b!=a && fraction>0.00001f)
         {
-            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,b,second) :
-                         Mdl44Animation::SamplePose(data,clip,*src.skeleton,b,second))) return false;
+            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,src.skeleton->bones,b,second) :
+                         Mdl44Animation::SamplePose(data,clip,src.skeleton->bones,b,second))) return false;
             for(size_t i=0;i<first.size();++i)
             {
                 for(int k=0;k<3;++k) first[i].position[k]=first[i].position[k]*(1-fraction)+second[i].position[k]*fraction;

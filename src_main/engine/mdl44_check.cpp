@@ -2816,7 +2816,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton.bones,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
     { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name,frame); return; }
     float maxDisplacement=0;
     for (size_t i=0;i<binding.size();++i)
@@ -2851,7 +2851,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
     if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
-        !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
+        !Mdl44Animation::SamplePose(data,clip,skeleton.bones,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,matrices))
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name,frame); return; }
     IStudioRender *renderer = g_pStudioRender;
     if (!renderer || !materialSystemInterface) { Warning("mdl44_skin_draw_test: StudioRender 44 unavailable\n"); return; }

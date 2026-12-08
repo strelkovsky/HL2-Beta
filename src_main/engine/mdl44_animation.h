@@ -203,13 +203,13 @@ namespace Mdl44Animation
     }
     // Sample local transforms at an integer frame. Delta clips default to an
     // identity transform; blending and fractional frames are separate steps.
-    inline bool SamplePoseImpl(const Data &data, const Descriptor &clip, const Mdl44Skeleton::Skeleton &skeleton,
+    inline bool SamplePoseImpl(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
                                unsigned int frame, bool deltaClip, std::vector<LocalPose> &out)
     {
         if (!data.bytes || frame >= static_cast<unsigned int>(clip.frames) || bool(clip.flags & 4) != deltaClip ||
-            skeleton.bones.empty() || !Span(data.start,4,data.size)) return false;
-        std::vector<LocalPose> result(skeleton.bones.size());
-        std::vector<bool> seen(skeleton.bones.size(),false);
+            bones.empty() || !Span(data.start,4,data.size)) return false;
+        std::vector<LocalPose> result(bones.size());
+        std::vector<bool> seen(bones.size(),false);
         for(size_t i=0;i<result.size();++i)
         {
             if (deltaClip)
@@ -219,11 +219,11 @@ namespace Mdl44Animation
             }
             else
             {
-                if (!skeleton.bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
+                if (!bones[i].ReadBindPose(result[i].position,result[i].rotation)) return false;
             }
         }
         size_t at=data.start;
-        for(size_t count=0; count <= skeleton.bones.size(); ++count)
+        for(size_t count=0; count <= bones.size(); ++count)
         {
             if (!Span(at,4,data.size)) return false;
             const unsigned int bone=data.bytes[at], flags=data.bytes[at+1];
@@ -233,7 +233,7 @@ namespace Mdl44Animation
                 ((flags & (RawRotation|RawRotation64)) && (flags & AnimatedRotation)) ||
                 ((flags & RawPosition) && (flags & AnimatedPosition))) return false;
             seen[bone]=true;
-            const Studio44::BoneView &base=skeleton.bones[bone]; LocalPose &pose=result[bone];
+            const Studio44::BoneView &base=bones[bone]; LocalPose &pose=result[bone];
             // Track flags, not descriptor flags, decide whether channels are offsets.
             const bool deltaTrack=(flags & Delta)!=0;
             if (deltaTrack)
@@ -294,11 +294,11 @@ namespace Mdl44Animation
         }
         return false;
     }
-    inline bool SamplePose(const Data &data, const Descriptor &clip, const Mdl44Skeleton::Skeleton &skeleton,
+    inline bool SamplePose(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
                            unsigned int frame, std::vector<LocalPose> &out)
-    { return SamplePoseImpl(data,clip,skeleton,frame,false,out); }
-    inline bool SampleDeltaPose(const Data &data, const Descriptor &clip, const Mdl44Skeleton::Skeleton &skeleton,
+    { return SamplePoseImpl(data,clip,bones,frame,false,out); }
+    inline bool SampleDeltaPose(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
                                 unsigned int frame, std::vector<LocalPose> &out)
-    { return SamplePoseImpl(data,clip,skeleton,frame,true,out); }
+    { return SamplePoseImpl(data,clip,bones,frame,true,out); }
 }
 #endif
