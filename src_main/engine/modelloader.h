@@ -42,7 +42,6 @@ struct StudioModelHeaderInfo
 // Collision metadata owns the surface name independently of cache eviction.
 struct StudioModelCollisionInfo
 {
- bool isNative;
  int contents;
  std::string surfaceProperty;
 };
@@ -118,7 +117,6 @@ public:
 	// Safe header values for model info; does not expose a legacy fallback.
 	virtual bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info ) = 0;
 	virtual bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info ) = 0;
-	virtual bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface ) = 0;
 	virtual const char *GetStudioKeyValueText( model_t *model ) = 0;
 
 	// Get disk size for model

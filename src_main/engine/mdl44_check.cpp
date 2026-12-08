@@ -2637,6 +2637,24 @@ CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model 
     else Warning("studio_legacy_rejection_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
+CON_COMMAND( studio_collision_info_test, "Compare collision properties with release studio data." )
+{
+    if (Cmd_Argc()!=2) { Msg("Usage: studio_collision_info_test models/path/model.mdl\n"); return; }
+    model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    StudioModelData data; StudioModelCollisionInfo info, unchanged;
+    unchanged.contents=12345; unchanged.surfaceProperty="unchanged";
+    const bool rejectsNull=!modelloader->GetStudioCollisionInfo(NULL,unchanged) &&
+        unchanged.contents==12345 && unchanged.surfaceProperty=="unchanged";
+    const char *surface=NULL;
+    const bool loaded=model && modelloader->GetStudioModelData(model,data) &&
+        modelloader->GetStudioCollisionInfo(model,info);
+    const bool hasSurface=loaded && Studio44::SurfaceProperty(data.bytes,data.length,*data.header,surface);
+    const bool ok=loaded && rejectsNull && info.contents==data.header->contents &&
+        info.surfaceProperty==(hasSurface ? surface : "default");
+    if (ok) Msg("studio_collision_info_test: %s OK (contents %d, surface %s)\n",Cmd_Argv(1),info.contents,info.surfaceProperty.c_str());
+    else Warning("studio_collision_info_test: %s failed\n",Cmd_Argv(1));
+}
+
 // Run before loading a map: this intentionally unloads the model's physics.
 CON_COMMAND( mdl44_collision_reload_test, "Verify native PHY reload after studio metadata eviction." )
 {

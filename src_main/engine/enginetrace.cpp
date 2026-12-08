@@ -415,19 +415,9 @@ bool CEngineTrace::ClipRayToHitboxes( const Ray_t& ray, unsigned int fMask, ICol
 		StudioModelCollisionInfo info;
 		if ( modelloader->GetStudioCollisionInfo( (model_t *)pModel, info ) )
 		{
-			// Native tracing already resolves the actual hit bone; physicsbone is a
-			// physics index and cannot be used to index the native skeleton.
-			if ( info.isNative ) pTrace->surface = hitboxTrace.surface;
-			else
-			{
-				const char *surface;
-				if ( modelloader->GetLegacyStudioBoneSurface( (model_t *)pModel, pTrace->physicsbone, surface ) )
-				{
-					pTrace->surface.name = "**studio**";
-					pTrace->surface.flags = SURF_HITBOX;
-					pTrace->surface.surfaceProps = physprop->GetSurfaceIndex(surface);
-				}
-			}
+			// Native tracing resolves the hit bone and its surface. physicsbone
+			// is a physics index, not an index into the studio skeleton.
+			pTrace->surface = hitboxTrace.surface;
 		}
 	}
 

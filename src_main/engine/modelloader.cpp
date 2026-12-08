@@ -99,7 +99,6 @@ public:
     std::shared_ptr<const std::vector<unsigned char> > LoadStudioAnimationBuffer( const std::string &name );
 	bool GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info );
 	bool GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info );
-	bool GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface );
 	const char *GetStudioKeyValueText( model_t *model );
 
 	int			GetModelFileSize( char const *name );
@@ -3736,41 +3735,19 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	return true;
 }
 
-// Resolve the real cached header before considering the legacy representation.
-// Like GetExtraData, this reloads an evicted model when necessary.
+// Collision properties use the same release header as model rendering.
 bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionInfo &info )
 {
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
-	studiohdr_t *legacy = NULL;
-	const bool hasNative = ResolveStudioData( model, nativeData, legacy );
+	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
 	StudioModelCollisionInfo result = {};
-	result.isNative = hasNative;
+	result.contents = nativeData.header->contents;
 	result.surfaceProperty = "default";
-	if ( hasNative )
-	{
-		result.contents = nativeData.header->contents;
-		const char *surface = NULL;
-		if ( Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, surface ) )
-			result.surfaceProperty = surface;
-	}
-	else if ( legacy )
-	{
-		result.contents = legacy->contents;
-		if ( legacy->surfacepropindex > 0 ) result.surfaceProperty = legacy->pszSurfaceProp();
-	}
-	else return false;
+	const char *surface = NULL;
+	if ( Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, surface ) )
+		result.surfaceProperty = surface;
 	info = result;
-	return true;
-}
-
-bool CModelLoader::GetLegacyStudioBoneSurface( model_t *model, int bone, const char *&surface )
-{
-	if ( !model || model->type != mod_studio ) return false;
-	StudioModelData nativeData;
-	studiohdr_t *legacy = NULL;
-	if ( ResolveStudioData( model, nativeData, legacy ) || !legacy || bone < 0 || bone >= legacy->numbones ) return false;
-	surface = legacy->pBone(bone)->pszSurfaceProp();
 	return true;
 }
 
