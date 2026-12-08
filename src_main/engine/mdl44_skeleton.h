@@ -40,26 +40,12 @@ namespace Mdl44Skeleton
         if ( count > maxBones || offset > length || count > (length - offset) / boneSize ) return false;
         Skeleton parsed; parsed.checksum = static_cast<uint32_t>(header.checksum); parsed.owner=owner;
         parsed.bones=Studio44::BoneTable(data+offset,count);
-        for ( uint32_t i = 0; i < count; ++i )
+        // Use the common bounded studio reader for names, parents and
+        // bone-relative surface properties before exposing any record views.
+        for (uint32_t i=0;i<count;++i)
         {
-            const size_t base = offset + static_cast<size_t>(i) * boneSize;
-            const int32_t relative = ReadI32(data, base);
-            const int64_t namePos = static_cast<int64_t>(base) + relative;
-            if ( namePos < 0 || static_cast<uint64_t>(namePos) >= length ) return false;
-            const char *name = reinterpret_cast<const char *>(data + static_cast<size_t>(namePos));
-            const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
-            if ( !end || end == name ) return false;
-            Studio44::BoneView bone; bone.record = data + base;
-            const int parent=bone.Parent();
-            if ( parent < -1 || parent >= static_cast<int32_t>(count) || parent == static_cast<int32_t>(i) ) return false;
-            // As in SE2007, the surface-property offset is relative to the
-            // bone record; it is not relative to the model header.
-            const int32_t surfaceOffset=ReadI32(data,base+176);
-            const int64_t surfacePos=static_cast<int64_t>(base)+surfaceOffset;
-            if(surfacePos<0 || static_cast<uint64_t>(surfacePos)>=length) return false;
-            const char *surface=reinterpret_cast<const char *>(data+static_cast<size_t>(surfacePos));
-            const char *surfaceEnd=static_cast<const char *>(std::memchr(surface,0,length-static_cast<size_t>(surfacePos)));
-            if(!surfaceEnd) return false;
+            Studio44::bone_t checked; const char *name=NULL,*surface=NULL;
+            if (!Studio44::Bone(data,size,header,static_cast<int>(i),checked,name,surface)) return false;
         }
         for ( size_t i = 0; i < parsed.bones.size(); ++i )
         {
