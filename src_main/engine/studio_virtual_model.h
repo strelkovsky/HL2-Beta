@@ -51,6 +51,10 @@ namespace StudioVirtual
                     (sourceOwner && !SpanInBuffer(sourceOwner,seq.layers.data,seq.layers.size()*24)))) return false;
                 if (seq.ikLocks.size() && (!seq.ikLocks.data || seq.ikLocks.size()>SIZE_MAX/32 ||
                     (sourceOwner && !SpanInBuffer(sourceOwner,seq.ikLocks.data,seq.ikLocks.size()*32)))) return false;
+                if (seq.events.validCount>seq.events.rawCount || (seq.events.rawCount &&
+                    (!seq.events.data || seq.events.rawCount>SIZE_MAX/80 ||
+                     (sourceOwner && (!SpanInBuffer(sourceOwner,seq.events.data,seq.events.rawCount*80) ||
+                      seq.events.offset!=static_cast<size_t>(reinterpret_cast<uintptr_t>(seq.events.data)-reinterpret_cast<uintptr_t>(sourceOwner->Data()))))))) return false;
                 for(size_t j=0;j<seq.animations.size();++j)
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }

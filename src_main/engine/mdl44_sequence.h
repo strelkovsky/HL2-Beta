@@ -63,6 +63,29 @@ namespace Mdl44Sequence
     };
     struct Event { size_t offset; };
     struct EventData { float cycle; int32_t event, type; const char *options, *name; };
+    // Records with non-finite cycles are skipped, as in the original parser.
+    // The usual all-finite table has constant-time indexing.
+    struct EventTable
+    {
+        EventTable() : data(NULL), offset(0), rawCount(0), validCount(0) {}
+        size_t size() const { return validCount; }
+        bool empty() const { return validCount==0; }
+        Event operator[](size_t index) const
+        {
+            size_t raw=index;
+            if (validCount!=rawCount)
+            {
+                size_t valid=0;
+                for (raw=0;raw<rawCount;++raw)
+                {
+                    float cycle; std::memcpy(&cycle,data+raw*80,sizeof(cycle));
+                    if (std::isfinite(cycle) && valid++==index) break;
+                }
+            }
+            Event event={offset+raw*80}; return event;
+        }
+        const unsigned char *data; size_t offset,rawCount,validCount;
+    };
     // SE2007 stores animation indices as possibly unaligned 16-bit values.
     struct AnimationIndices
     {
@@ -95,7 +118,7 @@ namespace Mdl44Sequence
         BoneWeights boneWeights; // Borrows the validated MDL weight table.
         LayerTable layers; // Borrows the validated MDL layer table.
         IKLockTable ikLocks; // Borrows the validated MDL lock table.
-        std::vector<Event> events;
+        EventTable events; // Borrows the validated MDL event table.
     };
     // SE2007 uses the shorter of the old sequence fade-out and the new
     // sequence fade-in. STUDIO_SNAP bypasses interpolation entirely.
@@ -211,6 +234,8 @@ namespace Mdl44Sequence
             if (eventCount<0 || eventOffset<0 || static_cast<size_t>(eventOffset)>length-at) return false;
             const size_t eventStart=at+static_cast<size_t>(eventOffset);
             if (static_cast<size_t>(eventCount)>(length-eventStart)/80) return false;
+            seq.events.data=eventCount ? p+eventStart : NULL;
+            seq.events.offset=eventStart; seq.events.rawCount=static_cast<size_t>(eventCount);
             for(int32_t j=0;j<eventCount;++j)
             {
                 const size_t pos=eventStart+static_cast<size_t>(j)*80;
@@ -219,7 +244,7 @@ namespace Mdl44Sequence
                 if (!std::isfinite(cycle)) continue;
                 EventData event;
                 if (!ReadEvent(p,length,pos,event)) return false;
-                Event entry={pos}; seq.events.push_back(entry);
+                ++seq.events.validCount;
             }
             const int32_t layerCount=ReadI32(p,at+148), layerOffset=ReadI32(p,at+152);
             const int32_t weightOffset=ReadI32(p,at+156);
