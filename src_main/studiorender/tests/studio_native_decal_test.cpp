@@ -23,6 +23,17 @@ public:
 
 int main()
 {
+    StudioNativeDecal::Group bodyPart={}; bodyPart.bodyBase=1; bodyPart.bodyModelCount=2; bodyPart.model=1; bodyPart.lod=2;
+    assert(StudioNativeDecal::MatchesBodyAndLod(bodyPart,1,2));
+    assert(StudioNativeDecal::MatchesBodyAndLod(bodyPart,3,2)); // another body part changed
+    assert(!StudioNativeDecal::MatchesBodyAndLod(bodyPart,2,2));
+    assert(!StudioNativeDecal::MatchesBodyAndLod(bodyPart,1,1));
+    assert(!StudioNativeDecal::MatchesBodyAndLod(bodyPart,-1,2));
+    bodyPart.bodyBase=2; bodyPart.bodyModelCount=3; bodyPart.model=2;
+    assert(StudioNativeDecal::MatchesBodyAndLod(bodyPart,4,2));
+    assert(StudioNativeDecal::MatchesBodyAndLod(bodyPart,5,2)); // lower body part changed
+    assert(!StudioNativeDecal::MatchesBodyAndLod(bodyPart,2,2));
+    bodyPart.bodyBase=0; assert(!StudioNativeDecal::MatchesBodyAndLod(bodyPart,1,2));
     const float identity[12]={1,0,0,0,0,1,0,0,0,0,1,0};
     TestMesh mesh; std::vector<StudioNativeDecal::Triangle> out;
     assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out));

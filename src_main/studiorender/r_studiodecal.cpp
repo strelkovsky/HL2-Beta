@@ -39,7 +39,6 @@ namespace
 	struct NativeDecalRecord
 	{
 		IMaterial *material;
-		int body;
 		std::vector<StudioNativeDecal::Group> groups;
 	};
 	struct NativeDecalList
@@ -69,11 +68,10 @@ bool CStudioRender::DrawNativeDecals( const void *handle, const float *modelToWo
 	for(size_t d=0;d<list.decals.size();++d)
 	{
 		const NativeDecalRecord &decal=list.decals[d];
-		if (decal.body!=body) continue;
 		for(size_t g=0;g<decal.groups.size();++g)
 		{
 			const StudioNativeDecal::Group &group=decal.groups[g];
-			if(group.lod!=lod || group.triangles.empty()) continue;
+			if(!StudioNativeDecal::MatchesBodyAndLod(group,body,lod) || group.triangles.empty()) continue;
 			std::vector<StudioMeshVertexDelta> deltas;
 			if(flexCallback)
 			{
@@ -138,7 +136,7 @@ bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &
 		IMaterial *replacement=m_pMaterialSystem->FindMaterial(alternative->GetStringValue(),&found,false);
 		if (found && replacement) material=replacement;
 	}
-	NativeDecalRecord record; record.material=material; record.body=body; size_t totalTriangles=0;
+	NativeDecalRecord record; record.material=material; size_t totalTriangles=0;
 	for(unsigned int b=0;b<bodies;++b)
 	{
 		int base; unsigned int models,meshes;
@@ -158,6 +156,7 @@ bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &
 					StudioNativeMeshSource meshSource; StudioNativeDecal::Group result;
 					if(!source.NativeGroup(lod,group,view,hardware,flex) || !meshSource.Set(view)) return false;
 					result.body=b; result.model=model; result.mesh=mesh; result.lod=lod; result.group=group;
+					result.bodyBase=static_cast<unsigned int>(base); result.bodyModelCount=models;
 					if(!StudioNativeDecal::BuildGroup(meshSource,poseToDecal,boneCount,radius,noPokeThru,
 						boneCount==1 && header.numflexdesc==0,result.triangles)) return false;
 					if(result.triangles.size()>16384-totalTriangles) return false;

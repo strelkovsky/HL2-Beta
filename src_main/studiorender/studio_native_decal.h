@@ -36,8 +36,16 @@ namespace StudioNativeDecal
     struct Group
     {
         unsigned int body, model, mesh, lod, group;
+        unsigned int bodyBase, bodyModelCount;
         std::vector<Triangle> triangles;
     };
+
+    // A body change in one part must not hide decals on unrelated parts.
+    inline bool MatchesBodyAndLod(const Group &group,int body,unsigned int lod)
+    {
+        return body>=0 && group.lod==lod && group.bodyBase && group.bodyModelCount &&
+            (static_cast<unsigned int>(body)/group.bodyBase)%group.bodyModelCount==group.model;
+    }
 
     inline Vertex Intersect(const Vertex &a,const Vertex &b,int axis,float edge)
     {
