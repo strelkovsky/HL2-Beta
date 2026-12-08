@@ -30,7 +30,11 @@ namespace Mdl44Skeleton
         int32_t parent;
         const unsigned char *record; // Validated 216-byte MDL bone record.
         BoneMatrixView poseToBone;
-        int32_t flags;
+        bool ReadFlags(int &flags) const
+        {
+            if (!record) return false;
+            int32_t value; std::memcpy(&value,record+160,sizeof(value)); flags=value; return true;
+        }
         bool ReadBindPose(float (&position)[3], float (&quaternion)[4]) const
         {
             if (!record) return false;
@@ -93,7 +97,6 @@ namespace Mdl44Skeleton
             if ( bone.parent < -1 || bone.parent >= static_cast<int32_t>(count) || bone.parent == static_cast<int32_t>(i) ) return false;
             bone.record = data + base;
             bone.poseToBone.data = data + base + 96;
-            bone.flags = ReadI32(data, base + 160);
             // As in SE2007, the surface-property offset is relative to the
             // bone record; it is not relative to the model header.
             const int32_t surfaceOffset=ReadI32(data,base+176);

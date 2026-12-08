@@ -15,12 +15,13 @@ namespace Mdl44Blend
         for (size_t i=0;i<a.size();++i)
         {
             if (!source.skeleton || i>=source.skeleton->bones.size()) return false;
-            int flags=source.skeleton->bones[i].flags;
+            int flags=0;
+            if (!source.skeleton->bones[i].ReadFlags(flags)) return false;
             if (source.masterSkeleton && source.masterBone && i<source.masterBone->size())
             {
                 const int bone=(*source.masterBone)[i];
                 if (bone>=0 && static_cast<size_t>(bone)<source.masterSkeleton->bones.size())
-                    flags=source.masterSkeleton->bones[bone].flags;
+                    if (!source.masterSkeleton->bones[bone].ReadFlags(flags)) return false;
             }
             if (!StudioBoneBlend::BlendBone(mixed[i],b[i],t,(flags & 0x00100000)!=0)) return false;
         }

@@ -26,6 +26,7 @@ static bool AccumulateIncluded(void *opaque,int sequence,float cycle,float weigh
 int main()
 {
     unsigned char data=0; Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1);
+    Studio44::bone_t boneRecord={}; skeleton.bones[0].record=reinterpret_cast<const unsigned char *>(&boneRecord);
     Mdl44Animation::Animations animations; animations.clips.resize(2); animations.clips[0].flags=0;
     Mdl44Sequence::Data seqs; seqs.sequences.resize(2);
     const unsigned char animationIndices[4]={0,0,0,0}; const float boneWeight=1.0f;

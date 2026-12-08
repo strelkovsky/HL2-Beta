@@ -261,7 +261,9 @@ namespace Mdl44Animation
                     if (!std::isfinite(angles[axis])) return false;
                 }
                 EulerQuaternion(angles,pose.rotation);
-                if (!deltaTrack && (base.flags & 0x00100000))
+                int boneFlags=0;
+                if (!deltaTrack && !base.ReadFlags(boneFlags)) return false;
+                if (!deltaTrack && (boneFlags & 0x00100000))
                 {
                     float alignment[4]; if (!base.ReadAlignment(alignment)) return false;
                     float dot=0; for(int j=0;j<4;++j) dot+=pose.rotation[j]*alignment[j];
