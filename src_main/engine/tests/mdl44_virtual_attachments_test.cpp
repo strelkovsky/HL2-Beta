@@ -145,7 +145,7 @@ int main(int argc, char **argv)
         }
     }
     // Duplicates reuse earlier groups; an unmapped bone has no global index.
-    Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1); skeleton.bones[0].name="root"; skeleton.bones[0].parent=-1;
+    Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1); Studio44::bone_t record={}; record.parent=-1; skeleton.bones[0].name="root"; skeleton.bones[0].record=reinterpret_cast<const unsigned char *>(&record);
     Mdl44Animation::Animations animations; Mdl44Sequence::Data sequences;
     StudioVirtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
     std::vector<StudioVirtual::Attachment> root(1,a), child(1,a);

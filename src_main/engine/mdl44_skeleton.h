@@ -27,9 +27,14 @@ namespace Mdl44Skeleton
     struct Bone
     {
         const char *name; // Points into Skeleton::owner, or the caller-owned input.
-        int32_t parent;
         const unsigned char *record; // Validated 216-byte MDL bone record.
         BoneMatrixView poseToBone;
+        // -2 is invalid: valid roots use -1.
+        int Parent() const
+        {
+            if (!record) return -2;
+            int32_t parent; std::memcpy(&parent,record+4,sizeof(parent)); return parent;
+        }
         bool ReadFlags(int &flags) const
         {
             if (!record) return false;
@@ -93,9 +98,9 @@ namespace Mdl44Skeleton
             const char *name = reinterpret_cast<const char *>(data + static_cast<size_t>(namePos));
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
             if ( !end || end == name ) return false;
-            Bone bone; bone.name=name; bone.parent = ReadI32(data, base + 4);
-            if ( bone.parent < -1 || bone.parent >= static_cast<int32_t>(count) || bone.parent == static_cast<int32_t>(i) ) return false;
-            bone.record = data + base;
+            Bone bone; bone.name=name; bone.record = data + base;
+            const int parent=bone.Parent();
+            if ( parent < -1 || parent >= static_cast<int32_t>(count) || parent == static_cast<int32_t>(i) ) return false;
             bone.poseToBone.data = data + base + 96;
             // As in SE2007, the surface-property offset is relative to the
             // bone record; it is not relative to the model header.
@@ -109,12 +114,12 @@ namespace Mdl44Skeleton
         }
         for ( size_t i = 0; i < parsed.bones.size(); ++i )
         {
-            int32_t parent = parsed.bones[i].parent;
+            int32_t parent = parsed.bones[i].Parent();
             size_t depth = 0;
             while ( parent != -1 )
             {
                 if ( ++depth > parsed.bones.size() ) return false;
-                parent = parsed.bones[parent].parent;
+                parent = parsed.bones[parent].Parent();
             }
         }
         output = parsed;

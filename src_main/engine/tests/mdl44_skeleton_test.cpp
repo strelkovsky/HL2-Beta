@@ -30,11 +30,11 @@ int main(int argc, char **argv)
            copy.bones[0].poseToBone.data+sizeof(pinnedMatrix)<=copy.owner->Data()+copy.owner->Size());
     copy=Mdl44Skeleton::Skeleton(); assert(lifetime.expired());
     assert(!std::strcmp(result.bones[0].name,"ValveBiped.Bip01_Pelvis"));
-    assert(result.bones[0].parent == -1);
+    assert(result.bones[0].Parent() == -1);
     assert(!std::strcmp(result.bones[1].name,"ValveBiped.Bip01_Spine"));
-    assert(result.bones[1].parent == 0);
+    assert(result.bones[1].Parent() == 0);
     assert(!std::strcmp(result.bones[6].name,"ValveBiped.Bip01_Head1"));
-    assert(result.bones[6].parent == 5);
+    assert(result.bones[6].Parent() == 5);
     Studio44::studiohdr_t header={}; Studio44::bone_t rawBone={}; const char *rawName=NULL,*surface=NULL;
     assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(header),header));
     assert(Studio44::Bone(data.data(),data.size(),header,6,rawBone,rawName,surface) && !std::strcmp(surface,"flesh"));

@@ -14,7 +14,7 @@ int main()
     assert(!Header(empty).AnimationSummary(count,singleFrame));
     assert(count==123 && singleFrame);
     Mdl44Skeleton::Skeleton skeleton={};
-    Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.parent=-1;
+    Studio44::bone_t record={}; record.parent=-1; Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.record=reinterpret_cast<const unsigned char *>(&record);
     skeleton.bones.push_back(bone);
     Mdl44Sequence::Data sequences;
     Mdl44Animation::Animations none;
@@ -37,7 +37,7 @@ int main()
     assert(included.Append("root",skeleton,none,sequences));
     assert(included.Append("included",skeleton,staticAnim,sequences));
     assert(!Header(included).pAnimdesc(-1) && Header(included).pAnimdesc(0) && !Header(included).pAnimdesc(1));
-    assert(Header(included).pAnimdesc(0)->name=="idle");
+    assert(!std::strcmp(Header(included).pAnimdesc(0)->name,"idle"));
     assert(Header(included).AnimationSummary(count,singleFrame) && count==1 && singleFrame);
     Mdl44Animation::Animations invalid;
     clip.name="bad"; clip.frames=0; invalid.clips.push_back(clip);

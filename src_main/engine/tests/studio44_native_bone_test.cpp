@@ -20,7 +20,7 @@ int main(int argc, char **argv)
         assert(Studio44::Bone(bytes.data(),bytes.size(),header,i,bone,name,surface));
         const Mdl44Skeleton::Bone &old=skeleton.bones[i];
         assert(old.name==name && surface);
-        assert(old.parent==bone.parent);
+        assert(old.Parent()==bone.parent);
         int flags=0; assert(old.ReadFlags(flags) && flags==bone.flags);
         float position[3],quaternion[4],rotation[3];
         assert(old.ReadBindPose(position,quaternion) && !std::memcmp(position,bone.position,sizeof(position)) && !std::memcmp(quaternion,bone.quaternion,sizeof(quaternion)));

@@ -58,11 +58,11 @@ namespace Mdl44Pose
         {
             std::vector<int> path; int bone=static_cast<int>(i);
             while (bone>=0 && static_cast<size_t>(bone)<pose.size() && !ready[bone])
-            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].parent; }
+            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].Parent(); }
             if (bone < -1 || (bone>=0 && static_cast<size_t>(bone)>=pose.size())) return false;
             while (!path.empty())
             {
-                const int item=path.back(); path.pop_back(); const int parent=skeleton.bones[item].parent;
+                const int item=path.back(); path.pop_back(); const int parent=skeleton.bones[item].Parent();
                 if (parent>=0)
                 { float q[4]; if(!Multiply(world[parent].rotation,pose[item].rotation,q)) return false; std::memcpy(world[item].rotation,q,sizeof(q)); }
                 else if(!Normalize(world[item].rotation)) return false;
@@ -87,11 +87,11 @@ namespace Mdl44Pose
         {
             std::vector<int> path; int bone=static_cast<int>(i);
             while(bone>=0 && static_cast<size_t>(bone)<pose.size() && !ready[bone])
-            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].parent; }
+            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].Parent(); }
             if(bone < -1 || (bone>=0 && static_cast<size_t>(bone)>=pose.size())) return false;
             while(!path.empty())
             {
-                int current=path.back(); path.pop_back(); int parent=skeleton.bones[current].parent;
+                int current=path.back(); path.pop_back(); int parent=skeleton.bones[current].Parent();
                 const float w=boneWeight[current];
                 if(w>0)
                 {
@@ -144,7 +144,7 @@ namespace Mdl44Pose
         for (size_t i=0;i<targets.size();++i)
         {
             if (!StudioBoneHierarchy::BuildChain(count,targets[i],ready,path,
-                [&](int bone) { return skeleton.bones[bone].parent; },
+                [&](int bone) { return skeleton.bones[bone].Parent(); },
                 [&](int current,int parent) {
                     Mdl44Binding::Matrix local; if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
                     result[current]=parent<0 ? local : Mdl44Binding::Multiply(result[parent],local); return true;
@@ -230,7 +230,8 @@ namespace Mdl44Pose
             for(int r=0;r<3;++r) for(int c=0;c<3;++c) world[end].m[r][c]=lock.target.m[r][c];
             for(int j=0;j<3;++j)
             {
-                const int bone=lock.bones[j],parent=skeleton.bones[bone].parent;
+                const int bone=lock.bones[j],parent=skeleton.bones[bone].Parent();
+                if (parent < -1 || (parent >= 0 && static_cast<size_t>(parent)>=world.size())) return false;
                 Mdl44Binding::Matrix local=parent<0 ? world[bone] : Mdl44Binding::Multiply(Mdl44IK::InverseRigidContact(world[parent]),world[bone]);
                 float q[4]; if(!MatrixQuaternion(local,q)) return false;
                 if(j==2) { float blended[4]; if(!SlerpQuaternion(q,pose[bone].rotation,lock.localRotationWeight,blended)) return false; std::memcpy(q,blended,sizeof(q)); }

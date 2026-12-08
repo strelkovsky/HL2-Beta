@@ -136,7 +136,7 @@ namespace Mdl44Binding
         for(size_t i=0;i<count;++i)
         {
             if (!StudioBoneHierarchy::BuildChain(count,static_cast<int>(i),ready.data(),path.data(),
-                [&](int bone) { return skeleton.bones[bone].parent; },
+                [&](int bone) { return skeleton.bones[bone].Parent(); },
                 [&](int current,int parent) {
                     Matrix local; if (!LocalMatrix(pose[current],local)) return false;
                     world[current]=parent<0 ? local : Multiply(world[parent],local); return true;

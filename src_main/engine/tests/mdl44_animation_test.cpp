@@ -39,7 +39,11 @@ int main(int argc, char **argv)
         for(int j=0;j<3;++j) if(std::fabs(original.position[j]-transformed[j])>maxError) maxError=std::fabs(original.position[j]-transformed[j]);
     }
     if(maxError>0.01f) { std::fprintf(stderr,"bind pose error %f\n",maxError); return 12; }
-    Mdl44Skeleton::Skeleton invalidSkeleton=skeleton; invalidSkeleton.bones[0].parent=1; invalidSkeleton.bones[1].parent=0;
+    Mdl44Skeleton::Skeleton invalidSkeleton=skeleton;
+    Studio44::bone_t invalidBones[2];
+    for (int i=0;i<2;++i) { std::memcpy(&invalidBones[i],skeleton.bones[i].record,sizeof(invalidBones[i]));
+        invalidSkeleton.bones[i].record=reinterpret_cast<const unsigned char *>(&invalidBones[i]); }
+    invalidBones[0].parent=1; invalidBones[1].parent=0;
     assert(!Mdl44Binding::BuildSkinMatrices(invalidSkeleton,bindPose,skin));
     Mdl44::StudioModel geometry;
     assert(!geometry.Load(mdl.data(),mdl.size(),vvd.data(),vvd.size(),vtx.data(),vtx.size()));

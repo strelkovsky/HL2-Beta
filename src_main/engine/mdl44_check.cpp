@@ -1340,9 +1340,9 @@ bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, i
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
     std::vector<int> chain;
-    for (int b=bone; b>=0; b=skeleton.bones[b].parent) {
-        if (static_cast<size_t>(b)>=skeleton.bones.size() || chain.size()>=skeleton.bones.size()) return false;
-        chain.push_back(b);
+    for (int b=bone; b!=-1; ) {
+        if (b<0 || static_cast<size_t>(b)>=skeleton.bones.size() || chain.size()>=skeleton.bones.size()) return false;
+        chain.push_back(b); b=skeleton.bones[b].Parent();
     }
     Mdl44Binding::Matrix world={}; world.m[0][0]=world.m[1][1]=world.m[2][2]=1;
     while(!chain.empty()) {
@@ -2101,7 +2101,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform))) ++errors;
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.name)!=static_cast<int>(i) ||
                 !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
-                !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
+                !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.Parent() ||
                 !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=rawBone.physicsBone ||
                 !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||
                 contents!=rawBone.contents || !surface || std::strcmp(surface,rawSurface)) ++errors;
@@ -2745,7 +2745,7 @@ CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
     { Warning( "mdl44_skeleton_check: could not parse %s\n", Cmd_Argv( 1 ) ); return; }
     size_t roots = 0;
     for ( size_t i = 0; i < skeleton.bones.size(); ++i )
-        if ( skeleton.bones[i].parent == -1 ) ++roots;
+        if ( skeleton.bones[i].Parent() == -1 ) ++roots;
     Msg( "mdl44_skeleton_check: %s: %u bones, %u roots, checksum %08x\n", Cmd_Argv( 1 ),
          static_cast<unsigned>( skeleton.bones.size() ), static_cast<unsigned>( roots ), skeleton.checksum );
 }

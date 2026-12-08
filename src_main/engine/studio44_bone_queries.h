@@ -19,7 +19,7 @@ namespace Studio44BoneQueries
     inline bool Parent(const Mdl44Skeleton::Skeleton &skeleton, int bone, int &parent)
     {
         if (bone<0 || static_cast<size_t>(bone)>=skeleton.bones.size()) return false;
-        const int value=skeleton.bones[bone].parent;
+        const int value=skeleton.bones[bone].Parent();
         if (value < -1 || value==bone || (value>=0 && static_cast<size_t>(value)>=skeleton.bones.size())) return false;
         parent=value; return true;
     }
