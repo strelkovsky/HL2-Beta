@@ -169,21 +169,25 @@ public:
     }
     virtual bool SequenceFadeOutTime(const model_t *model, int sequence, float &seconds) const
     {
-        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
-        if(!seq || !std::isfinite(seq->fadeOutTime) || seq->fadeOutTime<0.0f) return false;
-        seconds=seq->fadeOutTime; return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); float fadeIn,fadeOut;
+        if (!cached || !cached->StudioHeader().SequenceFade(sequence,fadeIn,fadeOut) || !std::isfinite(fadeOut) || fadeOut<0.0f) return false;
+        seconds=fadeOut; return true;
     }
     virtual bool SequenceFadeInTime(const model_t *model, int sequence, float &seconds) const
     {
-        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
-        if(!seq || !std::isfinite(seq->fadeInTime) || seq->fadeInTime<0.0f) return false;
-        seconds=seq->fadeInTime; return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); float fadeIn,fadeOut;
+        if (!cached || !cached->StudioHeader().SequenceFade(sequence,fadeIn,fadeOut) || !std::isfinite(fadeIn) || fadeIn<0.0f) return false;
+        seconds=fadeIn; return true;
     }
     virtual bool SequenceTransitionTime(const model_t *model, int previous, int next, float &seconds) const
     {
-        const Mdl44Sequence::Sequence *from=GetSequence(model,previous);
-        const Mdl44Sequence::Sequence *to=GetSequence(model,next);
-        return from && to && Mdl44Sequence::TransitionTime(*from,*to,seconds);
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        if (!cached) return false;
+        const CStudioHdr studio=cached->StudioHeader();
+        const Mdl44Sequence::Sequence *to=studio.pSeqdesc(next);
+        float fromIn,fromOut,toIn,toOut;
+        return to && studio.SequenceFade(previous,fromIn,fromOut) && studio.SequenceFade(next,toIn,toOut) &&
+            Mdl44Sequence::TransitionTime(fromOut,toIn,to->flags,seconds);
     }
     virtual bool SequenceBounds(const model_t *model, int sequence, float *mins, float *maxs) const
     {
@@ -1931,6 +1935,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             const bool directBounds=boundsGroup.header && boundsEntry.index<=INT_MAX &&
                 Studio44::LocalSequenceBounds(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),directMin,directMax);
             const bool queryBounds=s_Mdl44ModelInfo.SequenceBounds(&identity,static_cast<int>(i),queryMin,queryMax);
+            float sourceIn=0,sourceOut=0,queryIn=0,queryOut=0;
+            const bool sourceFade=boundsGroup.header && boundsEntry.index<=INT_MAX &&
+                Studio44::LocalSequenceFade(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),sourceIn,sourceOut);
+            const bool validIn=sourceFade && std::isfinite(sourceIn) && sourceIn>=0.0f;
+            const bool validOut=sourceFade && std::isfinite(sourceOut) && sourceOut>=0.0f;
+            const bool queryInOK=s_Mdl44ModelInfo.SequenceFadeInTime(&identity,static_cast<int>(i),queryIn);
+            const bool queryOutOK=s_Mdl44ModelInfo.SequenceFadeOutTime(&identity,static_cast<int>(i),queryOut);
+            if (validIn!=queryInOK || validOut!=queryOutOK || (validIn && sourceIn!=queryIn) || (validOut && sourceOut!=queryOut)) ++errors;
             if (directBounds!=queryBounds || (directBounds && (std::memcmp(directMin,queryMin,sizeof(directMin)) ||
                 std::memcmp(directMax,queryMax,sizeof(directMax))))) ++errors;
             if (s_Mdl44ModelInfo.SequenceEventCount(&identity,static_cast<int>(i))!=static_cast<int>(seq->events.size())) ++errors;
@@ -2350,12 +2362,13 @@ CON_COMMAND( mdl44_transition_time_test, "Check native sequence fade and transit
     model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
     const Mdl44Sequence::Sequence *seq=s_Mdl44ModelInfo.GetSequence(model,0);
     const IMdl44ModelInfo *info=&s_Mdl44ModelInfo;
-    float fadeIn=-1, fadeOut=-1, transition=-1, invalid=123;
-    const bool ok=seq && info->SequenceFadeInTime(model,0,fadeIn) &&
+    float fadeIn=-1, fadeOut=-1, transition=-1, invalid=123, sourceIn=-1,sourceOut=-1;
+    Mdl44CachedModel *cached=FindOrLoadCached44(model);
+    const bool ok=seq && cached && cached->StudioHeader().SequenceFade(0,sourceIn,sourceOut) && info->SequenceFadeInTime(model,0,fadeIn) &&
         info->SequenceFadeOutTime(model,0,fadeOut) &&
         info->SequenceTransitionTime(model,0,0,transition) &&
         !info->SequenceTransitionTime(model,-1,0,invalid) && invalid==123 &&
-        fadeIn==seq->fadeInTime && fadeOut==seq->fadeOutTime &&
+        fadeIn==sourceIn && fadeOut==sourceOut &&
         transition==((seq->flags & 0x0002) ? 0.0f : min(fadeIn,fadeOut));
     if (ok) Msg("mdl44_transition_time_test: %s OK (in %.3f, out %.3f, transition %.3f)\n",name,fadeIn,fadeOut,transition);
     else Warning("mdl44_transition_time_test: %s failed\n",name);

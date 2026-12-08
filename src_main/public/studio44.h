@@ -99,6 +99,20 @@ namespace Studio44
         bone=record; name=boneName; surface=boneSurface; return true;
     }
 
+    // Blend times belong to the sequence's own header; preserve invalid
+    // values here so callers can apply STUDIO_SNAP before validating them.
+    inline bool LocalSequenceFade(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                  int index, float &fadeIn, float &fadeOut)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numlocalseq<0 || header.localseqindex<0 || index<0 || index>=header.numlocalseq) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localseqindex), stride=212;
+        if (start>length || static_cast<size_t>(header.numlocalseq)>(length-start)/stride) return false;
+        const size_t at=start+static_cast<size_t>(index)*stride;
+        float in,out; std::memcpy(&in,bytes+at+104,sizeof(in)); std::memcpy(&out,bytes+at+108,sizeof(out));
+        fadeIn=in; fadeOut=out; return true;
+    }
+
     // Sequence bounds are stored in the sequence's own MDL, including
     // sequences selected from a virtual model's included groups.
     inline bool LocalSequenceBounds(const unsigned char *bytes, size_t size, const studiohdr_t &header,
