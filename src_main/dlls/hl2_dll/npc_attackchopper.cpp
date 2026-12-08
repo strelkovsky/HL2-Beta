@@ -114,7 +114,7 @@ void CNPC_AttackHelicopter::Spawn( void )
 {
 	Precache( );
 
-	SetModel( "models/attack_helicopter.mdl" );
+	SetModel( "models/combine_helicopter.mdl" );
 	ExtractBbox( SelectHeaviestSequence( ACT_IDLE ), m_cullBoxMins, m_cullBoxMaxs ); 
 	BaseClass::Spawn();
 
@@ -148,7 +148,7 @@ CNPC_AttackHelicopter::~CNPC_AttackHelicopter(void)
 //------------------------------------------------------------------------------
 void CNPC_AttackHelicopter::Precache( void )
 {
-	engine->PrecacheModel("models/attack_helicopter.mdl");
+	engine->PrecacheModel("models/combine_helicopter.mdl");
 	engine->PrecacheModel("models/combine_soldier.mdl");
 
 	BaseClass::Precache();

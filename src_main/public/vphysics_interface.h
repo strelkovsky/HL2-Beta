@@ -767,6 +767,15 @@ struct surfacedata_t
 	float			thickness;
 
 	float			dampening;
+
+	// Appended to preserve the offsets used by legacy modules.
+	struct
+	{
+		float hardnessFactor, roughnessFactor;
+		float hardThreshold, roughThreshold, hardVelocityThreshold;
+		unsigned short impactHard, impactHardCount, impactSoft, impactSoftCount;
+		unsigned short scrapeRough, scrapeRoughCount, scrapeSmooth, scrapeSmoothCount;
+	} audio;
 };
 
 #define VPHYSICS_SURFACEPROPS_INTERFACE_VERSION	"VPhysicsSurfaceProps001"

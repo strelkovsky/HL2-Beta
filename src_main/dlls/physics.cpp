@@ -65,6 +65,7 @@ struct friction_t
 {
 	CSoundPatch	*patch;
 	CBaseEntity	*pObject;
+	unsigned short soundIndex;
 	float		update;
 };
 
@@ -1414,7 +1415,7 @@ void PhysicsImpactSound( CBaseEntity *pEntity, IPhysicsObject *pPhysObject, int 
 	physicssound::AddImpactSound( g_PhysicsHook.m_impactSounds, pEntity, pEntity->entindex(), channel, pPhysObject, surfaceProps, volume );
 }
 
-void PhysCollisionSound( CBaseEntity *pEntity, IPhysicsObject *pPhysObject, int channel, int surfaceProps, float deltaTime, float speed )
+void PhysCollisionSound( CBaseEntity *pEntity, IPhysicsObject *pPhysObject, int channel, int surfaceProps, float deltaTime, float speed, int surfacePropsHit )
 {
 	if ( deltaTime < 0.05f || speed < 70.0f )
 		return;
@@ -1423,12 +1424,12 @@ void PhysCollisionSound( CBaseEntity *pEntity, IPhysicsObject *pPhysObject, int 
 	if ( volume > 1.0f )
 		volume = 1.0f;
 
-	PhysicsImpactSound( pEntity, pPhysObject, channel, surfaceProps, volume );
+	physicssound::AddImpactSound( g_PhysicsHook.m_impactSounds, pEntity, pEntity->entindex(), channel, pPhysObject, surfaceProps, volume, surfacePropsHit, speed );
 }
 
 #define ENERGY_VOLUME_SCALE		(1.0f / 15500.0f)
 
-void PhysFrictionSound( CBaseEntity *pEntity, IPhysicsObject *pObject, float energy, int surfaceProps )
+void PhysFrictionSound( CBaseEntity *pEntity, IPhysicsObject *pObject, float energy, int surfaceProps, int surfacePropsHit )
 {
 	if ( !pEntity || energy < 75.0 || surfaceProps < 0 )
 		return;
@@ -1452,20 +1453,24 @@ void PhysFrictionSound( CBaseEntity *pEntity, IPhysicsObject *pObject, float ene
 			volume = 0.05f;
 
 		surfacedata_t *psurf = physprops->GetSurfaceData( surfaceProps );
-		int offset = 0;
-		if ( psurf->scrapeCount )
-		{
-			offset = random->RandomInt(0, psurf->scrapeCount-1);
-		}
-		const char *pSound = physprops->GetString( psurf->scrape, 0 );
+		const surfacedata_t *hit = surfacePropsHit >= 0 ? physprops->GetSurfaceData( surfacePropsHit ) : NULL;
+		SurfaceAudioSound selected = SurfaceScrapeSound( *psurf, hit );
+		if ( !selected.count )
+			return;
+		int offset = random->RandomInt( 0, selected.count - 1 );
+		const char *pSound = physprops->GetString( selected.index, offset );
 
 		CSoundParameters params;
 		if ( !CBaseEntity::GetParametersForSound( pSound, params ) )
 			return;
 
+		if ( pFriction->patch && pFriction->soundIndex != selected.index )
+			g_Collisions.ShutdownFriction( *pFriction );
+
 		if ( !pFriction->pObject )
 		{
 			pFriction->pObject = pEntity;
+			pFriction->soundIndex = selected.index;
 			CPASAttenuationFilter filter( pEntity, params.soundlevel );
 			pFriction->patch = CSoundEnvelopeController::GetController().SoundCreate( 
 				filter, pEntity->entindex(), CHAN_BODY, params.soundname, params.soundlevel );

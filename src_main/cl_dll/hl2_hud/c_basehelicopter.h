@@ -21,8 +21,10 @@ public:
 	DECLARE_CLIENTCLASS();
 
 	C_BaseHelicopter();
+	float StartupTime() const { return m_flStartupTime; }
 
 private:
+	float m_flStartupTime;
 	C_BaseHelicopter( const C_BaseHelicopter &other ) {}
 };
 

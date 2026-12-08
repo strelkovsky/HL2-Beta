@@ -382,6 +382,11 @@ enum stringlist_t
 	STRING_BULLET_IMPACT_SOUND,
 	STRING_BULLET_DECAL,
 
+	STRING_IMPACT_HARD,
+	STRING_IMPACT_SOFT,
+	STRING_SCRAPE_ROUGH,
+	STRING_SCRAPE_SMOOTH,
+
 	STRING_LIST_COUNT
 };
 
@@ -395,6 +400,7 @@ void CPhysicsSurfaceProps::CopyPhysicsProperties( CSurface *pOut, int baseIndex 
 		pOut->data.friction = pSurface->data.friction;
 		pOut->data.elasticity = pSurface->data.elasticity;
 
+		pOut->data.audio = pSurface->data.audio;
 		pOut->data.gameMaterial = pSurface->data.gameMaterial;
 	}
 }
@@ -448,6 +454,11 @@ int CPhysicsSurfaceProps::ParseSurfaceData( const char *pFileName, const char *p
 					AddStringList( stringlists[STRING_BULLET_IMPACT_SOUND], &prop.data.bulletImpact, &prop.data.bulletImpactCount );
 					AddStringList( stringlists[STRING_BULLET_DECAL], &prop.data.bulletDecal, &prop.data.bulletDecalCount );
 
+					AddStringList( stringlists[STRING_IMPACT_HARD], &prop.data.audio.impactHard, &prop.data.audio.impactHardCount );
+					AddStringList( stringlists[STRING_IMPACT_SOFT], &prop.data.audio.impactSoft, &prop.data.audio.impactSoftCount );
+					AddStringList( stringlists[STRING_SCRAPE_ROUGH], &prop.data.audio.scrapeRough, &prop.data.audio.scrapeRoughCount );
+					AddStringList( stringlists[STRING_SCRAPE_SMOOTH], &prop.data.audio.scrapeSmooth, &prop.data.audio.scrapeSmoothCount );
+
 					CSurface *pSurface = GetInternalSurface( baseMaterial );
 
 					// Fill in empty slots with default values;
@@ -492,6 +503,42 @@ int CPhysicsSurfaceProps::ParseSurfaceData( const char *pFileName, const char *p
 				{
 					baseMaterial = GetSurfaceIndex( value );
 					CopyPhysicsProperties( &prop, baseMaterial );
+				}
+				else if ( !strcmpi( key, "audiohardnessfactor" ) )
+				{
+					prop.data.audio.hardnessFactor = atof(value);
+				}
+				else if ( !strcmpi( key, "audioroughnessfactor" ) )
+				{
+					prop.data.audio.roughnessFactor = atof(value);
+				}
+				else if ( !strcmpi( key, "impacthardthreshold" ) )
+				{
+					prop.data.audio.hardThreshold = atof(value);
+				}
+				else if ( !strcmpi( key, "scraperoughthreshold" ) )
+				{
+					prop.data.audio.roughThreshold = atof(value);
+				}
+				else if ( !strcmpi( key, "audiohardminvelocity" ) )
+				{
+					prop.data.audio.hardVelocityThreshold = atof(value);
+				}
+				else if ( !strcmpi( key, "impacthard" ) )
+				{
+					stringlists[STRING_IMPACT_HARD].AddToTail( m_strings.AddString( value ) );
+				}
+				else if ( !strcmpi( key, "impactsoft" ) )
+				{
+					stringlists[STRING_IMPACT_SOFT].AddToTail( m_strings.AddString( value ) );
+				}
+				else if ( !strcmpi( key, "scraperough" ) )
+				{
+					stringlists[STRING_SCRAPE_ROUGH].AddToTail( m_strings.AddString( value ) );
+				}
+				else if ( !strcmpi( key, "scrapesmooth" ) )
+				{
+					stringlists[STRING_SCRAPE_SMOOTH].AddToTail( m_strings.AddString( value ) );
 				}
 				else if ( !strcmpi( key, "thickness" ) )
 				{

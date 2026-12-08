@@ -75,6 +75,7 @@ BEGIN_DATADESC( CBaseHelicopter )
 	DEFINE_FIELD( CBaseHelicopter, m_flMaxSpeed,		FIELD_FLOAT ),
 	DEFINE_FIELD( CBaseHelicopter, m_flMaxSpeedFiring,	FIELD_FLOAT ),
 	DEFINE_FIELD( CBaseHelicopter, m_flGoalSpeed,		FIELD_FLOAT ),
+	DEFINE_FIELD( CBaseHelicopter, m_flStartupTime,	FIELD_TIME ),
 	DEFINE_KEYFIELD( CBaseHelicopter, m_flInitialSpeed, FIELD_FLOAT, "InitialSpeed" ),
 
 	DEFINE_FIELD( CBaseHelicopter, m_cullBoxMins,	FIELD_POSITION_VECTOR ),
@@ -96,6 +97,7 @@ BEGIN_DATADESC( CBaseHelicopter )
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CBaseHelicopter, DT_BaseHelicopter )
+	SendPropTime( SENDINFO( m_flStartupTime ) ),
 END_SEND_TABLE()
 
 //-----------------------------------------------------------------------------
@@ -170,6 +172,10 @@ void CBaseHelicopter::Spawn( void )
 	{
 		Startup();
 		SetNextThink( gpGlobals->curtime + 1.0f );
+	}
+	else
+	{
+		m_flStartupTime = FLT_MAX;
 	}
 
 	InitPathingData( BASECHOPPER_LEAD_DISTANCE, BASECHOPPER_MIN_CHASE_DIST_DIFF, BASECHOPPER_AVOID_DIST );
@@ -905,6 +911,7 @@ void CBaseHelicopter::NullThink( void )
 
 void CBaseHelicopter::Startup( void )
 {
+	m_flStartupTime = gpGlobals->curtime;
 	m_flGoalSpeed = m_flInitialSpeed;
 	SetThink( &CBaseHelicopter::HelicopterThink );
 	SetTouch(&CBaseHelicopter::FlyTouch );

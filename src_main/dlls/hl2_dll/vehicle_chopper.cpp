@@ -232,7 +232,7 @@ void CNPC_Helicopter::Spawn( void )
 
 	m_iAmmoType = g_pGameRules->GetAmmoDef()->Index("MediumRound"); 
 	
-	SetModel( "models/attack_helicopter.mdl" );
+	SetModel( "models/combine_helicopter.mdl" );
 
 	UTIL_SetSize( this, Vector( -32, -32, -64 ), Vector( 32, 32, 0 ) );
 	Relink();
@@ -273,7 +273,7 @@ void CNPC_Helicopter::Spawn( void )
 
 void CNPC_Helicopter::Precache( void )
 {
-	engine->PrecacheModel("models/attack_helicopter.mdl");
+	engine->PrecacheModel("models/combine_helicopter.mdl");
 	engine->PrecacheModel("models/combine_soldier.mdl");
 
 	engine->PrecacheSound("vehicles/chopper_rotor1.wav");

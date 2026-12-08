@@ -13,6 +13,8 @@
 
 #include "SoundEmitterSystemBase.h"
 
+#include "surface_audio.h"
+
 namespace physicssound
 {
 	struct impactsound_t
@@ -23,6 +25,8 @@ namespace physicssound
 		IPhysicsObject *pObject;
 		float			volume;
 		int				surfaceProps;
+		int surfacePropsHit;
+		float impactSpeed;
 	};
 
 	// UNDONE: Use a sorted container and sort by volume/distance?
@@ -41,12 +45,12 @@ namespace physicssound
 		{
 			impactsound_t &sound = list.GetElement(i);
 			surfacedata_t *psurf = physprops->GetSurfaceData( sound.surfaceProps );
-			int offset = 0;
-			if ( psurf->impactCount )
-			{
-				offset = random->RandomInt(0, psurf->impactCount-1);
-			}
-			const char *pSound = physprops->GetString( psurf->impact, offset );
+			const surfacedata_t *hit = sound.surfacePropsHit >= 0 ? physprops->GetSurfaceData( sound.surfacePropsHit ) : NULL;
+			SurfaceAudioSound selected = SurfaceImpactSound( *psurf, hit, sound.impactSpeed );
+			if ( !selected.count )
+				continue;
+			int offset = random->RandomInt( 0, selected.count - 1 );
+			const char *pSound = physprops->GetString( selected.index, offset );
 
 			CSoundParameters params;
 			if ( !CBaseEntity::GetParametersForSound( pSound, params ) )
@@ -64,7 +68,7 @@ namespace physicssound
 		}
 		list.RemoveAll();
 	}
-	void AddImpactSound( soundlist_t &list, void *pGameData, int entityIndex, int soundChannel, IPhysicsObject *pObject, int surfaceProps, float volume )
+	void AddImpactSound( soundlist_t &list, void *pGameData, int entityIndex, int soundChannel, IPhysicsObject *pObject, int surfaceProps, float volume, int surfacePropsHit = -1, float impactSpeed = 0 )
 	{
 		for ( int i = list.Count()-1; i >= 0; --i )
 		{
@@ -80,6 +84,8 @@ namespace physicssound
 					sound.pGameData = pGameData;
 					sound.entityIndex = entityIndex;
 					sound.soundChannel = soundChannel;
+					sound.surfacePropsHit = surfacePropsHit;
+					sound.impactSpeed = impactSpeed;
 				}
 				sound.volume += volume;
 				return;
@@ -92,6 +98,8 @@ namespace physicssound
 		sound.soundChannel = soundChannel;
 		sound.pObject = pObject;
 		sound.surfaceProps = surfaceProps;
+		sound.surfacePropsHit = surfacePropsHit;
+		sound.impactSpeed = impactSpeed;
 		sound.volume = volume;
 	}
 };

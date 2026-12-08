@@ -161,6 +161,7 @@ public:
 
 	float			m_flGoalSpeed;		// Goal speed
 	float			m_flInitialSpeed;
+	CNetworkVar( float, m_flStartupTime );
 
 	// Inputs
 	void InputActivate( inputdata_t &inputdata );

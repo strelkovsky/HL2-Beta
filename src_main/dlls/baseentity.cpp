@@ -1968,11 +1968,11 @@ void CBaseEntity::VPhysicsCollision( int index, gamevcollisionevent_t *pEvent )
 
 	if ( pHitEntity == this )
 	{
-		PhysCollisionSound( this, pEvent->pObjects[index], CHAN_BODY, pEvent->surfaceProps[index], pEvent->deltaCollisionTime, pEvent->collisionSpeed );
+		PhysCollisionSound( this, pEvent->pObjects[index], CHAN_BODY, pEvent->surfaceProps[index], pEvent->deltaCollisionTime, pEvent->collisionSpeed, pEvent->surfaceProps[!index] );
 	}
 	else
 	{
-		PhysCollisionSound( this, pEvent->pObjects[index], CHAN_STATIC, pEvent->surfaceProps[index], pEvent->deltaCollisionTime, pEvent->collisionSpeed );
+		PhysCollisionSound( this, pEvent->pObjects[index], CHAN_STATIC, pEvent->surfaceProps[index], pEvent->deltaCollisionTime, pEvent->collisionSpeed, pEvent->surfaceProps[!index] );
 	}
 
 	//Kick up dust
@@ -2013,7 +2013,7 @@ void CBaseEntity::VPhysicsFriction( IPhysicsObject *pObject, float energy, int s
 	if ( phit->gameMaterial == 'X' || pprops->gameMaterial == 'X' )
 		return;
 
-	PhysFrictionSound( this, pObject, energy, surfaceProps );
+	PhysFrictionSound( this, pObject, energy, surfaceProps, surfacePropsHit );
 }
 
 

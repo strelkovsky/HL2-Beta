@@ -285,7 +285,7 @@ public:
 	// Called before rendering
 	virtual void PreRender ( );
 
-	void AddImpactSound( void *pGameData, IPhysicsObject *pObject, int surfaceProps, float volume );
+	void AddImpactSound( void *pGameData, IPhysicsObject *pObject, int surfaceProps, float volume, int surfacePropsHit, float speed );
 
 	virtual void Update( float frametime );
 
@@ -355,9 +355,9 @@ void CPhysicsSystem::PreRender ( )
 }
 
 
-void CPhysicsSystem::AddImpactSound( void *pGameData, IPhysicsObject *pObject, int surfaceProps, float volume )
+void CPhysicsSystem::AddImpactSound( void *pGameData, IPhysicsObject *pObject, int surfaceProps, float volume, int surfacePropsHit, float speed )
 {
-	physicssound::AddImpactSound( m_impactSounds, pGameData, SOUND_FROM_WORLD, CHAN_STATIC, pObject, surfaceProps, volume );
+	physicssound::AddImpactSound( m_impactSounds, pGameData, SOUND_FROM_WORLD, CHAN_STATIC, pObject, surfaceProps, volume, surfacePropsHit, speed );
 }
 
 
@@ -437,7 +437,7 @@ void CCollisionEvent::ObjectSound( int index, vcollisionevent_t *pEvent )
 
 		if ( surfaceProps >= 0 )
 		{
-			g_PhysicsSystem.AddImpactSound( pGameData, pObject, surfaceProps, volume );
+			g_PhysicsSystem.AddImpactSound( pGameData, pObject, surfaceProps, volume, pEvent->surfaceProps[!index], pEvent->collisionSpeed );
 		}
 	}
 }
