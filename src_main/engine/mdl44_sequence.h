@@ -128,7 +128,30 @@ namespace Mdl44Sequence
         if (!std::isfinite(fadeOut) || fadeOut<0.0f || !std::isfinite(fadeIn) || fadeIn<0.0f) return false;
         seconds=fadeOut<fadeIn ? fadeOut : fadeIn; return true;
     }
-    struct Include { std::string label, name; };
+    struct Include { const char *label, *name; };
+    // Records and strings borrow the pinned MDL; offsets are record-relative.
+    struct IncludeTable
+    {
+        IncludeTable() : data(NULL), length(0), offset(0), count(0) {}
+        IncludeTable(const unsigned char *bytes,size_t size,size_t start,size_t entries)
+            : data(bytes), length(size), offset(start), count(entries) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        bool Read(size_t index,Include &out) const
+        {
+            if (!data || offset>length || count>(length-offset)/8 || index>=count) return false;
+            const size_t at=offset+index*8; int32_t labelOffset,nameOffset;
+            std::memcpy(&labelOffset,data+at,4); std::memcpy(&nameOffset,data+at+4,4);
+            const int64_t labelAt=static_cast<int64_t>(at)+labelOffset, nameAt=static_cast<int64_t>(at)+nameOffset;
+            if (labelAt<0 || nameAt<0 || static_cast<uint64_t>(labelAt)>=length || static_cast<uint64_t>(nameAt)>=length) return false;
+            Include item={reinterpret_cast<const char *>(data+static_cast<size_t>(labelAt)),reinterpret_cast<const char *>(data+static_cast<size_t>(nameAt))};
+            if (!std::memchr(item.label,0,length-static_cast<size_t>(labelAt)) || !*item.name ||
+                !std::memchr(item.name,0,length-static_cast<size_t>(nameAt))) return false;
+            out=item; return true;
+        }
+        Include operator[](size_t index) const { Include item={NULL,NULL}; Read(index,item); return item; }
+        const unsigned char *data; size_t length,offset,count;
+    };
     struct TransitionTable
     {
         TransitionTable() : data(NULL), size(0) {}
@@ -139,7 +162,7 @@ namespace Mdl44Sequence
     {
         std::shared_ptr<const StudioModelBuffer> owner;
         std::vector<Sequence> sequences;
-        std::vector<Include> includes;
+        IncludeTable includes;
         std::vector<const char *> nodes; // Names borrow the pinned MDL.
         TransitionTable transitions; // Bytes borrow the pinned MDL.
     };
@@ -280,12 +303,11 @@ namespace Mdl44Sequence
             }
             parsed.sequences.push_back(seq);
         }
+        parsed.includes=IncludeTable(p,length,includeStart,includeCount);
         for(size_t i=0;i<includeCount;++i)
         {
-            const size_t at=includeStart+i*8; Include item;
-            if (!RelativeString(p,length,at,ReadI32(p,at),item.label) ||
-                !RelativeString(p,length,at,ReadI32(p,at+4),item.name) || item.name.empty()) return false;
-            parsed.includes.push_back(item);
+            Include item;
+            if (!parsed.includes.Read(i,item)) return false;
         }
         out=parsed; return true;
     }

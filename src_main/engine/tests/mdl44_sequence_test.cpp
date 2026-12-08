@@ -22,6 +22,10 @@ int main(int argc,char **argv)
     assert(!Mdl44Sequence::Parse(a.data(),a.size(),owned,pinned) && owned.sequences.size()==7);
     Mdl44Sequence::Data copy=owned; pinned.reset(); owned=Mdl44Sequence::Data();
     assert(!lifetime.expired() && Mdl44Sequence::Find(copy,"idle_subtle"));
+    Mdl44Sequence::Include retainedInclude={NULL,NULL};
+    assert(copy.includes.Read(0,retainedInclude) && retainedInclude.name && *retainedInclude.name);
+    const char *savedIncludeName=retainedInclude.name;
+    assert(!copy.includes.Read(copy.includes.size(),retainedInclude) && retainedInclude.name==savedIncludeName);
     const Studio44::studiohdr_t *ownedHeader=copy.owner->Header();
     assert(ownedHeader && ownedHeader->numlocalnodes>0 && copy.transitions.data==copy.owner->Data()+ownedHeader->localnodeindex);
     assert(copy.transitions.size==static_cast<size_t>(ownedHeader->numlocalnodes)*ownedHeader->numlocalnodes);
@@ -46,6 +50,12 @@ int main(int argc,char **argv)
     assert(!Mdl44Sequence::TransitionTime(nan,0.1f,0,fade) && fade==3.0f);
     assert(Mdl44Sequence::TransitionTime(nan,0.1f,0x0002,fade) && fade==0.0f);
     assert(!Mdl44Sequence::Find(master,"no_such_sequence"));
+    std::vector<unsigned char> corruptInclude=a; Studio44::studiohdr_t includeHeader={};
+    assert(Studio44::ReadHeader(a.data(),a.size(),sizeof(includeHeader),includeHeader));
+    const int32_t invalidInclude=INT32_MAX;
+    std::memcpy(corruptInclude.data()+includeHeader.includemodelindex+4,&invalidInclude,sizeof(invalidInclude));
+    Mdl44Sequence::Data untouched=master;
+    assert(!Mdl44Sequence::Parse(corruptInclude.data(),corruptInclude.size(),untouched) && untouched.includes.size()==master.includes.size());
     bool foundInclude=false,foundGesture=false;
     for(size_t i=0;i<master.includes.size();++i) if(Mdl44Sequence::EqualName(master.includes[i].name,"models/gman_gestures.mdl")) foundInclude=true;
     for(size_t i=0;i<include.sequences.size();++i) if(Mdl44Sequence::EqualName(include.sequences[i].label,"HG_headback")) foundGesture=true;

@@ -36,6 +36,10 @@ namespace StudioVirtual
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
             if (sourceOwner && sequences.transitions.size &&
                 !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
+            if (sourceOwner && sequences.includes.size() &&
+                (sequences.includes.data!=sourceOwner->Data() || sequences.includes.length!=sourceOwner->Size() ||
+                 sequences.includes.offset>sequences.includes.length ||
+                 sequences.includes.size()>(sequences.includes.length-sequences.includes.offset)/8)) return false;
             for(size_t i=0;i<sequences.transitions.size;++i)
                 if(sequences.transitions.data[i]>sequences.nodes.size()) return false;
             for(size_t i=0;i<sequences.sequences.size();++i)

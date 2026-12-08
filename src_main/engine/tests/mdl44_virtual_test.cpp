@@ -284,7 +284,9 @@ int main(int argc,char **argv)
 
     // Included groups merge node names case-insensitively as in AppendNodes.
     Mdl44Sequence::Data rootGraph=graph;
-    Mdl44Sequence::Include include; include.name="child.mdl"; rootGraph.includes.push_back(include);
+    unsigned char includeBytes[19]={}; const int32_t includeLabelOffset=8,includeNameOffset=9;
+    std::memcpy(includeBytes,&includeLabelOffset,4); std::memcpy(includeBytes+4,&includeNameOffset,4); std::memcpy(includeBytes+9,"child.mdl",10);
+    rootGraph.includes=Mdl44Sequence::IncludeTable(includeBytes,sizeof(includeBytes),0,1);
     StudioVirtual::Model combined;
     assert(combined.Append("root",model.Groups()[0].skeleton,model.Groups()[0].animations,rootGraph));
     Mdl44Sequence::Data childGraph;

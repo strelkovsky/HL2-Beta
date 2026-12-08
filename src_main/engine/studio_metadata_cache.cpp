@@ -64,7 +64,10 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     sources.push_back(std::move(source));
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
-        if(!StudioLoadVirtualGroup(loader,sequences.includes[i].name,model,stack,sources)) { stack.pop_back(); return false; }
+    {
+        Mdl44Sequence::Include include;
+        if (!sequences.includes.Read(i,include) || !StudioLoadVirtualGroup(loader,include.name,model,stack,sources)) { stack.pop_back(); return false; }
+    }
     stack.pop_back();
     return true;
 }
