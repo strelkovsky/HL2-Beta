@@ -4,6 +4,7 @@
 #include "../../studiorender/studio_native_mesh_source.h"
 #include "../../studiorender/studio_geometry_data_source.h"
 #include "../../public/studio_decal_triangles.h"
+#include "../../public/studio_decal_projection.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -24,7 +25,8 @@ int main(int argc,char **argv)
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
     StudioGeometryDataView data; assert(model.GeometryData(hasFlex,data));
     StudioGeometryDataSource direct(data);
-    size_t decalTriangles=0;
+    size_t decalTriangles=0, projectedVertices=0;
+    float identity[128*12]={}; for (int i=0;i<128;++i) for (int axis=0;axis<3;++axis) identity[i*12+axis*4+axis]=1;
     unsigned int bodies=0,skins=0,lods=0;
     assert(direct.Counts(bodies,skins,lods) && bodies && skins && lods);
     assert(bodies==static_cast<unsigned int>(model.Header()->numbodyparts) && skins==static_cast<unsigned int>(model.Header()->numskinfamilies) && lods==model.LodCount());
@@ -74,6 +76,16 @@ int main(int argc,char **argv)
                             assert(expected.Vertex(i,optimized) && mesh.Read(optimized.meshVertex,vertex) && native.Vertex(i,actual));
                             assert(actual.meshVertex==optimized.meshVertex && actual.boneCount==optimized.boneCount);
                             assert(!std::memcmp(&actual.vertex,&vertex,sizeof(vertex)) && !std::memcmp(actual.weightIndex,optimized.weightIndex,sizeof(optimized.weightIndex)) && !std::memcmp(actual.boneId,optimized.boneId,sizeof(optimized.boneId)));
+                            if (actual.vertex.boneCount)
+                            {
+                                StudioDecalProjection::Result projected;
+                                assert(StudioDecalProjection::Project(actual.vertex,identity,128,2.0f,false,projected));
+                                float weight=actual.vertex.boneCount==1 ? 1.0f : 0.0f;
+                                if (actual.vertex.boneCount>1) for(unsigned int w=0;w<actual.vertex.boneCount;++w) weight+=actual.vertex.weights[w];
+                                assert(std::fabs(projected.uv[0]-(actual.vertex.position[0]*weight*0.25f+0.5f))<0.001f);
+                                assert(std::fabs(projected.depth-actual.vertex.position[2]*weight)<0.001f);
+                                ++projectedVertices;
+                            }
                         }
                         for(unsigned int i=0;i<native.IndexCount();++i)
                         { uint16_t x=0,y=0; assert(expected.Index(i,x) && native.Index(i,y) && x==y); }
@@ -106,7 +118,7 @@ int main(int argc,char **argv)
             }
         }
     }
-    assert(checked && decalTriangles);
+    assert(checked && decalTriangles && projectedVertices);
     assert(!direct.PrepareMesh(bodies,0,0) && !direct.NativeGroup(0,0,view,hardware,flexible) && !direct.MaterialIndex(0,dummy));
     unsigned char bytes[sizeof(Vtx7::Strip)+sizeof(Vtx7::BoneStateChange)]={};
     Vtx7::Strip strip={}; strip.numBones=1; strip.numBoneStateChanges=1; strip.boneStateChangeOffset=sizeof(strip);
