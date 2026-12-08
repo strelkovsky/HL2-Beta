@@ -158,9 +158,10 @@ int main(int argc,char **argv)
     assert(!Studio44::Bounds(invalid,true,mins,maxs));
     invalid=header; invalid.illumposition[0]=std::numeric_limits<float>::quiet_NaN();
     assert(!Studio44::ValidVector(invalid.illumposition));
+    std::vector<std::vector<unsigned char> > modelBytes(5);
     for(int i=1;i<5;++i)
     {
-        std::vector<unsigned char> bytes=Read(argv[i]); Mdl44Skeleton::Skeleton skeleton;
+        modelBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=modelBytes[i]; Mdl44Skeleton::Skeleton skeleton;
         Mdl44Animation::Animations anims; Mdl44Sequence::Data seqs;
         const bool sk=Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton);
         const bool an=Mdl44Animation::Parse(bytes.data(),bytes.size(),anims);
@@ -318,10 +319,10 @@ int main(int argc,char **argv)
         unsigned(model.Groups().size()),unsigned(model.Sequences().size()),unsigned(model.Animations().size()),unsigned(head->group));
     if(argc==10)
     {
-        StudioVirtual::Model citizen;
+        StudioVirtual::Model citizen; std::vector<std::vector<unsigned char> > citizenBytes(10);
         for(int i=5;i<10;++i)
         {
-            std::vector<unsigned char> bytes=Read(argv[i]); Mdl44Skeleton::Skeleton sk;
+            citizenBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=citizenBytes[i]; Mdl44Skeleton::Skeleton sk;
             Mdl44Animation::Animations an; Mdl44Sequence::Data se;
             assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),sk));
             assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),an));

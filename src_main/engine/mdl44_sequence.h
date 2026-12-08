@@ -3,6 +3,8 @@
 #ifndef ENGINE_MDL44_SEQUENCE_H
 #define ENGINE_MDL44_SEQUENCE_H
 #include "mdl44_animation.h"
+#include "studio_model_buffer.h"
+#include <memory>
 #include "../game_shared/studio_bone_sequence.h"
 #include <cctype>
 
@@ -28,7 +30,7 @@ namespace Mdl44Sequence
     struct EventData { float cycle; int32_t event, type; const char *options, *name; };
     struct Sequence
     {
-        std::string label;
+        const char *label; // Points into Data::owner, or the caller-owned input.
         int32_t flags;
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float exitPhase;
@@ -49,6 +51,7 @@ namespace Mdl44Sequence
     struct Include { std::string label, name; };
     struct Data
     {
+        std::shared_ptr<const StudioModelBuffer> owner;
         std::vector<Sequence> sequences;
         std::vector<Include> includes;
         std::vector<std::string> nodes;
@@ -85,8 +88,12 @@ namespace Mdl44Sequence
         if ((e.type & (1 << 10)) && !*e.name) return false;
         out=e; return true;
     }
-    inline bool Parse(const unsigned char *p, size_t size, Data &out)
+    // When supplied, owner must be the same allocation as the parsed bytes.
+    // Otherwise sequence labels borrow the caller's buffer.
+    inline bool Parse(const unsigned char *p, size_t size, Data &out,
+                      const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
+        if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
         using namespace Mdl44Skeleton;
         Studio44::studiohdr_t header;
         if (!Studio44::ReadHeader(p,size,344,header)) return false;
@@ -95,7 +102,7 @@ namespace Mdl44Sequence
         const size_t seqSize=212;
         if (length<344 || length>size || seqStart>length || seqCount>(length-seqStart)/seqSize ||
             includeStart>length || includeCount>(length-includeStart)/8) return false;
-        Data parsed;
+        Data parsed; parsed.owner=owner;
         // Node names are header-relative; transitions are a square byte table.
         if(header.numlocalnodes<0 || header.numlocalnodes>255 || header.localnodeindex<0 || header.localnodenameindex<0) return false;
         const size_t nodeCount=static_cast<size_t>(header.numlocalnodes);
@@ -126,7 +133,7 @@ namespace Mdl44Sequence
             const char *activity=NULL;
             if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
-            if (!RelativeString(p,length,at,ReadI32(p,at+4),seq.label) || seq.label.empty() ||
+            if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),false,seq.label) ||
                 width<=0 || height<=0 || blendCount<=0 ||
                 static_cast<int64_t>(width)*height!=blendCount || blendOffset<0 ||
                 static_cast<size_t>(blendOffset)>length-at) return false;

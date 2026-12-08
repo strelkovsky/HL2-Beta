@@ -15,6 +15,18 @@ int main(int argc,char **argv)
     if(!Mdl44Sequence::Parse(a.data(),a.size(),master)) { std::puts("master sequence parse failed"); return 1; }
     if(!Mdl44Sequence::Parse(b.data(),b.size(),include)) { std::puts("included sequence parse failed"); return 1; }
     assert(master.sequences.size()==7 && master.includes.size()==3);
+    // Parsed labels from an owned MDL remain valid until the last Data copy is released.
+    std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(a.data(),a.size()));
+    std::weak_ptr<StudioModelBuffer> lifetime=pinned;
+    Mdl44Sequence::Data owned; assert(Mdl44Sequence::Parse(pinned->Data(),pinned->Size(),owned,pinned));
+    assert(!Mdl44Sequence::Parse(a.data(),a.size(),owned,pinned) && owned.sequences.size()==7);
+    Mdl44Sequence::Data copy=owned; pinned.reset(); owned=Mdl44Sequence::Data();
+    assert(!lifetime.expired() && Mdl44Sequence::Find(copy,"idle_subtle"));
+    const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data());
+    const uintptr_t label=reinterpret_cast<uintptr_t>(copy.sequences[0].label);
+    assert(label>=base && label-base<copy.owner->Size());
+    copy=Mdl44Sequence::Data(); assert(lifetime.expired());
+
     assert(Mdl44Sequence::Find(master,"IDLE_SUBTLE") == &master.sequences[0]);
     Studio44::studiohdr_t masterHeader={};
     assert(Studio44::ReadHeader(a.data(),a.size(),sizeof(masterHeader),masterHeader));

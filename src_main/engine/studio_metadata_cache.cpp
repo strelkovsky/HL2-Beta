@@ -26,8 +26,7 @@ bool StudioReadModelFile( const std::string &name, std::vector<unsigned char> &o
 // Build a virtual model in the same depth-first include order as SE2007.
 // Used for native metadata caching and the standalone diagnostic.
 bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, StudioVirtual::Model &model, std::vector<std::string> &stack,
-                               const unsigned char *rootBytes, size_t rootSize,
-                               std::vector<Mdl44GroupSource> *sources,
+                               std::vector<Mdl44GroupSource> &sources,
                                const std::shared_ptr<const StudioModelBuffer> &rootBuffer)
 {
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
@@ -39,37 +38,33 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     std::vector<StudioVirtual::Attachment> attachments;
     std::vector<Mdl44IK::Chain> ikChains;
     std::vector<Mdl44Sequence::IKLock> autoplayLocks;
-    if(!rootBytes && !StudioReadModelFile(name,bytes))
+    std::shared_ptr<const StudioModelBuffer> buffer=rootBuffer;
+    if (!buffer)
     {
-        // SE2007 retains the root and other groups when an include is absent.
-        // A missing root is still a load failure. Do not mask malformed data.
-        Warning("MDL 44 virtual model: cannot load %s%s\n",name.c_str(),stack.empty() ? "" : " (skipping include)");
-        return !stack.empty();
+        if (!StudioReadModelFile(name,bytes))
+        {
+            // A missing include is skipped; a missing root is still an error.
+            Warning("MDL 44 virtual model: cannot load %s%s\n",name.c_str(),stack.empty() ? "" : " (skipping include)");
+            return !stack.empty();
+        }
+        buffer=loader.AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
+        if (!buffer) return false;
     }
-    const unsigned char *data = rootBytes ? rootBytes : bytes.data();
-    const size_t size = rootBytes ? rootSize : bytes.size();
+    const unsigned char *data=buffer->Data();
+    const size_t size=buffer->Size();
     const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
     if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
-       !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences) ||
+       !Mdl44Animation::Parse(data,size,anims) || !Mdl44Sequence::Parse(data,size,sequences,buffer) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||
        !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
-    if (sources)
-    {
-        // Keep exactly the bytes used to construct the group. Identical
-        // included MDLs can share storage across parent models.
-        Mdl44GroupSource source;
-        if (rootBytes)
-            source.buffer=rootBuffer;
-        else
-            source.buffer=loader.AcquireStudioModelBuffer(name,bytes.data(),bytes.size());
-        if (!source.buffer) return false;
-        sources->push_back(std::move(source));
-    }
+    // The pinned buffer is the exact allocation used to parse this group.
+    Mdl44GroupSource source; source.buffer=buffer;
+    sources.push_back(std::move(source));
     stack.push_back(name);
     for(size_t i=0;i<sequences.includes.size();++i)
-        if(!StudioLoadVirtualGroup(loader,sequences.includes[i].name,model,stack,NULL,0,sources)) { stack.pop_back(); return false; }
+        if(!StudioLoadVirtualGroup(loader,sequences.includes[i].name,model,stack,sources)) { stack.pop_back(); return false; }
     stack.pop_back();
     return true;
 }
@@ -132,7 +127,7 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     const std::shared_ptr<const StudioModelBuffer> rootBuffer=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));
     std::vector<std::string> stack;
     if(!rootBuffer ||
-       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,rootBuffer->Data(),rootBuffer->Size(),&cached->studioVirtual->sources,rootBuffer)) return false;
+       !StudioLoadVirtualGroup(loader,name,cached->studioVirtual->model,stack,cached->studioVirtual->sources,rootBuffer)) return false;
     // Use virtual indices after included sequences and overrides are resolved.
     for (size_t i=0;i<cached->studioVirtual->model.Sequences().size();++i)
     {

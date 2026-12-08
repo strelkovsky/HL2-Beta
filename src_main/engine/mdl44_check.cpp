@@ -497,8 +497,8 @@ CON_COMMAND( mdl44_bone_check, "Inspect a cached MDL 44 bone in model space." )
 CON_COMMAND( mdl44_virtual_check, "Inspect MDL 44 included models and virtual sequences." )
 {
     if(Cmd_Argc()<2 || Cmd_Argc()>3) { Msg("Usage: mdl44_virtual_check models/path/model.mdl [sequence]\n"); return; }
-    StudioVirtual::Model model; std::vector<std::string> stack;
-    if(!StudioLoadVirtualGroup(*modelloader,Cmd_Argv(1),model,stack)) return;
+    StudioVirtual::Model model; std::vector<std::string> stack; std::vector<Mdl44GroupSource> sources;
+    if(!StudioLoadVirtualGroup(*modelloader,Cmd_Argv(1),model,stack,sources)) return;
     Msg("MDL 44 virtual model: %u groups, %u sequences, %u animations\n",
         static_cast<unsigned>(model.Groups().size()),static_cast<unsigned>(model.Sequences().size()),
         static_cast<unsigned>(model.Animations().size()));
@@ -1908,6 +1908,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!group.header || group.header!=cached->studioVirtual->sources[g].buffer->Header()) { ++errors; continue; }
             if (g==1) { retainedGroup=group; retainedChecksum=group.header->checksum; }
             const StudioVirtual::Group &entry=vm.Groups()[g];
+            if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer) ++errors;
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
         }

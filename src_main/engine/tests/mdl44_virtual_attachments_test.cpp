@@ -9,11 +9,12 @@
 int main(int argc, char **argv)
 {
     if (argc != 3) return 2;
-    StudioVirtual::Model model;
+    StudioVirtual::Model model; std::vector<std::vector<unsigned char> > modelBytes(argc);
     for (int i=1;i<argc;++i)
     {
         std::ifstream file(argv[i],std::ios::binary);
-        std::vector<unsigned char> data((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+        modelBytes[i]=std::vector<unsigned char>((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+        const std::vector<unsigned char> &data=modelBytes[i];
         Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences; std::vector<StudioVirtual::Attachment> attachments;
         assert(!data.empty());

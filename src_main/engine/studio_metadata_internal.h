@@ -51,7 +51,6 @@ struct Mdl44CachedModel
 
 bool StudioReadModelFile(const std::string &name, std::vector<unsigned char> &out);
 bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, StudioVirtual::Model &model,
-    std::vector<std::string> &stack, const unsigned char *rootBytes = NULL, size_t rootSize = 0,
-    std::vector<Mdl44GroupSource> *sources = NULL,
+    std::vector<std::string> &stack, std::vector<Mdl44GroupSource> &sources,
     const std::shared_ptr<const StudioModelBuffer> &rootBuffer = std::shared_ptr<const StudioModelBuffer>());
 #endif
