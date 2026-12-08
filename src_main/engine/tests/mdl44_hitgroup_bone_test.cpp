@@ -25,7 +25,7 @@ int main(int argc,char **argv)
             if(box.group==1) { head=box.bone; break; }
         }
         assert(head>=0 && static_cast<size_t>(head)<skeleton.bones.size());
-        assert(!std::strcmp(skeleton.bones[head].name,"ValveBiped.Bip01_Head1"));
+        assert(!std::strcmp(skeleton.bones[head].Name(),"ValveBiped.Bip01_Head1"));
         Studio44::bone_t bone={}; const char *boneName=NULL,*surface=NULL;
         assert(Studio44::Bone(data.data(),data.size(),header,head,bone,boneName,surface));
         assert(bone.physicsBone==10);

@@ -1,3 +1,4 @@
+#include "studio_test_bone.h"
 // mdl44_virtual_test <gman_high.mdl> <male_shared.mdl> <breen_anims.mdl> <gman_gestures.mdl> [combine_apc.mdl]
 #include "../mdl44_virtual.h"
 #include "../../public/studio44_attachment.h"
@@ -29,6 +30,15 @@ int main(int argc,char **argv)
         Mdl44Skeleton::Skeleton invalid=sk;
         invalid.bones[0].record=owner->Data()+owner->Size()-1;
         assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        assert(virtualModel.Groups().empty());
+        std::vector<unsigned char> corrupt=first; Studio44::studiohdr_t corruptHeader={};
+        assert(Studio44::ReadHeader(corrupt.data(),corrupt.size(),sizeof(corruptHeader),corruptHeader));
+        const int32_t badName=INT32_MAX;
+        std::memcpy(corrupt.data()+corruptHeader.boneindex,&badName,sizeof(badName));
+        std::shared_ptr<StudioModelBuffer> corruptOwner(new StudioModelBuffer);
+        assert(corruptOwner->Assign(corrupt.data(),corrupt.size()));
+        invalid=sk; invalid.bones[0].record=corruptOwner->Data()+corruptHeader.boneindex;
+        assert(!virtualModel.Append("invalid-name",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
         assert(virtualModel.Groups().empty());
         sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
         assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
@@ -195,11 +205,10 @@ int main(int argc,char **argv)
     // against prior groups (not attachments within the same group).
     {
         Mdl44Skeleton::Skeleton root,child;
-        Mdl44Skeleton::Bone bone={}; bone.name="root"; root.bones.push_back(bone);
-        bone.name="head"; root.bones.push_back(bone);
-        bone.name="HEAD"; child.bones.push_back(bone);
-        bone.name="missing"; child.bones.push_back(bone);
-        bone.name="root"; child.bones.push_back(bone);
+        StudioTestBone records[]={StudioTestBone("root"),StudioTestBone("head"),
+                                  StudioTestBone("HEAD"),StudioTestBone("missing"),StudioTestBone("root")};
+        Mdl44Skeleton::Bone bone={};
+        for (int i=0;i<5;++i) { bone.record=records[i].Data(); (i<2 ? root : child).bones.push_back(bone); }
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;
         same.name="same";same.bone=0;same.valid=true;

@@ -1,3 +1,4 @@
+#include "studio_test_bone.h"
 // Validate virtual-animation summaries used by client shadow classification.
 #include "../studio_header.h"
 #include <cassert>
@@ -14,7 +15,7 @@ int main()
     assert(!Header(empty).AnimationSummary(count,singleFrame));
     assert(count==123 && singleFrame);
     Mdl44Skeleton::Skeleton skeleton={};
-    Studio44::bone_t record={}; record.parent=-1; Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.record=reinterpret_cast<const unsigned char *>(&record);
+    StudioTestBone record("root"); Mdl44Skeleton::Bone bone={}; bone.record=record.Data();
     skeleton.bones.push_back(bone);
     Mdl44Sequence::Data sequences;
     Mdl44Animation::Animations none;

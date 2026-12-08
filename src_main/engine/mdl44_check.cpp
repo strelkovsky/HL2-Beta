@@ -2099,8 +2099,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
                 !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||
                 std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform))) ++errors;
-            if (s_Mdl44ModelInfo.FindBone(&identity,bone.name)!=static_cast<int>(i) ||
-                !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
+            if (s_Mdl44ModelInfo.FindBone(&identity,bone.Name())!=static_cast<int>(i) ||
+                !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.Name()!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.Parent() ||
                 !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=rawBone.physicsBone ||
                 !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||

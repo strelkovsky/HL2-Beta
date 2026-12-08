@@ -19,7 +19,7 @@ int main(int argc, char **argv)
         Studio44::bone_t bone; const char *name=NULL,*surface=NULL;
         assert(Studio44::Bone(bytes.data(),bytes.size(),header,i,bone,name,surface));
         const Mdl44Skeleton::Bone &old=skeleton.bones[i];
-        assert(old.name==name && surface);
+        assert(old.Name()==name && surface);
         assert(old.Parent()==bone.parent);
         int flags=0; assert(old.ReadFlags(flags) && flags==bone.flags);
         float position[3],quaternion[4],rotation[3];

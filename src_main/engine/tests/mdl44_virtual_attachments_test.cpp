@@ -1,3 +1,4 @@
+#include "studio_test_bone.h"
 // mdl44_virtual_attachments_test <Police.mdl> <Police_animations.mdl>
 #include "../mdl44_virtual.h"
 #include "../studio_header.h"
@@ -124,10 +125,10 @@ int main(int argc, char **argv)
         assert(entry.group==1);
         const StudioVirtual::Group &included=model.Groups()[entry.group];
         assert(bone>=0 && static_cast<size_t>(bone)<model.Groups()[0].skeleton.bones.size());
-        assert(Mdl44Sequence::EqualName(model.Groups()[0].skeleton.bones[bone].name,
-                                        included.skeleton.bones[attachment->bone].name));
+        assert(Mdl44Sequence::EqualName(model.Groups()[0].skeleton.bones[bone].Name(),
+                                        included.skeleton.bones[attachment->bone].Name()));
         std::printf("baton: attachment %zu, included bone %d -> root bone %d (%s)\n",
-                    i,attachment->bone,bone,model.Groups()[0].skeleton.bones[bone].name);
+                    i,attachment->bone,bone,model.Groups()[0].skeleton.bones[bone].Name());
         found=true;
     }
     assert(found);
@@ -145,7 +146,7 @@ int main(int argc, char **argv)
         }
     }
     // Duplicates reuse earlier groups; an unmapped bone has no global index.
-    Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1); Studio44::bone_t record={}; record.parent=-1; skeleton.bones[0].name="root"; skeleton.bones[0].record=reinterpret_cast<const unsigned char *>(&record);
+    Mdl44Skeleton::Skeleton skeleton; skeleton.bones.resize(1); StudioTestBone record("root"); skeleton.bones[0].record=record.Data();
     Mdl44Animation::Animations animations; Mdl44Sequence::Data sequences;
     StudioVirtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
     std::vector<StudioVirtual::Attachment> root(1,a), child(1,a);

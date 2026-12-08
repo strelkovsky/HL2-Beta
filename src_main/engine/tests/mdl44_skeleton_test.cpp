@@ -22,18 +22,18 @@ int main(int argc, char **argv)
     assert(Mdl44Skeleton::Parse(pinned->Data(),pinned->Size(),owned,pinned));
     assert(!Mdl44Skeleton::Parse(data.data(),data.size(),owned,pinned) && owned.bones.size()==70);
     Mdl44Skeleton::Skeleton copy=owned; pinned.reset(); owned=Mdl44Skeleton::Skeleton();
-    assert(!lifetime.expired() && !std::strcmp(copy.bones[0].name,"ValveBiped.Bip01_Pelvis"));
-    const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data()), name=reinterpret_cast<uintptr_t>(copy.bones[0].name);
+    assert(!lifetime.expired() && !std::strcmp(copy.bones[0].Name(),"ValveBiped.Bip01_Pelvis"));
+    const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data()), name=reinterpret_cast<uintptr_t>(copy.bones[0].Name());
     assert(name>=base && name-base<copy.owner->Size());
     float pinnedMatrix[3][4]; assert(copy.bones[0].ReadPoseToBone(pinnedMatrix));
     assert(copy.bones[0].record>=copy.owner->Data() &&
            copy.bones[0].record+sizeof(Studio44::bone_t)<=copy.owner->Data()+copy.owner->Size());
     copy=Mdl44Skeleton::Skeleton(); assert(lifetime.expired());
-    assert(!std::strcmp(result.bones[0].name,"ValveBiped.Bip01_Pelvis"));
+    assert(!std::strcmp(result.bones[0].Name(),"ValveBiped.Bip01_Pelvis"));
     assert(result.bones[0].Parent() == -1);
-    assert(!std::strcmp(result.bones[1].name,"ValveBiped.Bip01_Spine"));
+    assert(!std::strcmp(result.bones[1].Name(),"ValveBiped.Bip01_Spine"));
     assert(result.bones[1].Parent() == 0);
-    assert(!std::strcmp(result.bones[6].name,"ValveBiped.Bip01_Head1"));
+    assert(!std::strcmp(result.bones[6].Name(),"ValveBiped.Bip01_Head1"));
     assert(result.bones[6].Parent() == 5);
     Studio44::studiohdr_t header={}; Studio44::bone_t rawBone={}; const char *rawName=NULL,*surface=NULL;
     assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(header),header));

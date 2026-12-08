@@ -344,7 +344,7 @@ namespace Mdl44Sequence
         std::vector<int> result(local.bones.size(),-1);
         for(size_t i=0;i<local.bones.size();++i)
             for(size_t j=0;j<master.bones.size();++j)
-                if(EqualName(local.bones[i].name,master.bones[j].name)) { result[i]=static_cast<int>(j); break; }
+                if(EqualName(local.bones[i].Name(),master.bones[j].Name())) { result[i]=static_cast<int>(j); break; }
         out.swap(result); return true;
     }
 }

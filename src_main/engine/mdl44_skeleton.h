@@ -15,8 +15,14 @@ namespace Mdl44Skeleton
 {
     struct Bone
     {
-        const char *name; // Points into Skeleton::owner, or the caller-owned input.
         const unsigned char *record; // Validated 216-byte MDL bone record.
+        // The name offset was checked when the record was parsed.
+        const char *Name() const
+        {
+            if (!record) return NULL;
+            int32_t offset; std::memcpy(&offset,record,sizeof(offset));
+            return reinterpret_cast<const char *>(record)+offset;
+        }
         // -2 is invalid: valid roots use -1.
         int Parent() const
         {
@@ -91,7 +97,7 @@ namespace Mdl44Skeleton
             const char *name = reinterpret_cast<const char *>(data + static_cast<size_t>(namePos));
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
             if ( !end || end == name ) return false;
-            Bone bone; bone.name=name; bone.record = data + base;
+            Bone bone; bone.record = data + base;
             const int parent=bone.Parent();
             if ( parent < -1 || parent >= static_cast<int32_t>(count) || parent == static_cast<int32_t>(i) ) return false;
             // As in SE2007, the surface-property offset is relative to the

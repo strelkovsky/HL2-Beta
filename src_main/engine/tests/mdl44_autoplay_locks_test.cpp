@@ -1,3 +1,4 @@
+#include "studio_test_bone.h"
 #include "../mdl44_virtual.h"
 #include "../mdl44_pose.h"
 #include <cassert>
@@ -25,7 +26,7 @@ int main(int argc,char **argv)
  assert(Mdl44Virtual::ReadAutoplayLocks(included.data(),included.size(),shared) && shared.size()==4);
  assert(locks[0].chain==2 && locks[1].chain==3);
  // An included sequence can replace a forward declaration and change autoplay.
- Mdl44Skeleton::Skeleton sk; Studio44::bone_t record={}; record.parent=-1; Mdl44Skeleton::Bone bone={}; bone.name="root"; bone.record=reinterpret_cast<const unsigned char *>(&record); sk.bones.push_back(bone);
+ Mdl44Skeleton::Skeleton sk; StudioTestBone record("root"); Mdl44Skeleton::Bone bone={}; bone.record=record.Data(); sk.bones.push_back(bone);
  Mdl44Animation::Animations still,moving; Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1; clip.fps=1; still.clips.push_back(clip);
  clip.frames=5; moving.clips.push_back(clip);
  const unsigned char animationIndex[3]={255,0,0}; // Deliberately unaligned 16-bit index.
