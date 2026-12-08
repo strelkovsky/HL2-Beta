@@ -13,10 +13,10 @@ static bool Sample(const Mdl44Pose::Source &, size_t, float, const float *, size
 int main()
 {
     unsigned char mdl=0;
-    Mdl44Skeleton::Skeleton local,root;
+    Studio44::BoneTable local,root;
     Studio44::bone_t localRecord={},rootRecords[2]={};
-    local.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(&localRecord),1);
-    root.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(rootRecords),2);
+    local=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(&localRecord),1);
+    root=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(rootRecords),2);
     Mdl44Animation::Animations animations; animations.clips.resize(1);
     Mdl44Sequence::Data sequences; sequences.sequences.resize(1);
     const unsigned char animationIndices[4]={0,0,0,0};
@@ -24,9 +24,9 @@ int main()
     const float boneWeight=1.0f;
     sequences.sequences[0].boneWeights=Mdl44Sequence::BoneWeights(reinterpret_cast<const unsigned char *>(&boneWeight),1);
     std::vector<int> mapping(1,1);
-    Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local.bones;
+    Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local;
     source.animations=&animations; source.sequences=&sequences; source.masterBone=&mapping;
-    source.masterSkeleton=&root.bones; source.sampleBlend=&Sample;
+    source.masterSkeleton=&root; source.sampleBlend=&Sample;
     Mdl44Animation::LocalPose initial={}; initial.rotation[3]=1;
     std::vector<Mdl44Animation::LocalPose> pose(2,initial);
     assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
@@ -40,7 +40,7 @@ int main()
     source.masterSkeleton=NULL; localRecord.flags=0x00100000;
     pose.assign(2,initial); assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
     assert(pose[1].rotation[2]>0.86f);
-    source.masterSkeleton=&root.bones;
+    source.masterSkeleton=&root;
     mapping[0]=2; pose.assign(2,initial);
     assert(!Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
     assert(pose[0].rotation[3]==1 && pose[1].rotation[3]==1 && pose[1].rotation[2]==0);

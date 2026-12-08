@@ -16,12 +16,12 @@ int main(int argc, char **argv)
         std::ifstream file(argv[i],std::ios::binary);
         modelBytes[i]=std::vector<unsigned char>((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
         const std::vector<unsigned char> &data=modelBytes[i];
-        Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations animations;
+        Studio44::BoneTable skeleton; Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences; std::vector<StudioVirtual::Attachment> attachments;
         assert(!data.empty());
         std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(data.data(),data.size()));
         std::weak_ptr<StudioModelBuffer> lifetime=pinned;
-        assert(Mdl44Skeleton::Parse(pinned->Data(),pinned->Size(),skeleton));
+        assert(Studio44::ReadBoneTable(pinned->Data(),pinned->Size(),skeleton));
         assert(Mdl44Animation::Parse(pinned->Data(),pinned->Size(),animations,pinned));
         assert(Mdl44Sequence::Parse(pinned->Data(),pinned->Size(),sequences,pinned));
         assert(Mdl44Virtual::ReadAttachments(pinned->Data(),pinned->Size(),attachments));
@@ -33,7 +33,7 @@ int main(int argc, char **argv)
             Mdl44Sequence::Data wrong=sequences;
             wrong.sequences[0].animations.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (!sequences.sequences.empty() && !sequences.sequences[0].boneWeights.empty())
@@ -41,35 +41,35 @@ int main(int argc, char **argv)
             Mdl44Sequence::Data wrong=sequences;
             wrong.sequences[0].boneWeights.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         for (size_t s=0;s<sequences.sequences.size();++s) if (!sequences.sequences[s].layers.empty())
         {
             Mdl44Sequence::Data wrong=sequences; wrong.sequences[s].layers.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups); break;
         }
         for (size_t s=0;s<sequences.sequences.size();++s) if (!sequences.sequences[s].ikLocks.empty())
         {
             Mdl44Sequence::Data wrong=sequences; wrong.sequences[s].ikLocks.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups); break;
         }
         for (size_t s=0;s<sequences.sequences.size();++s) if (sequences.sequences[s].events.rawCount)
         {
             Mdl44Sequence::Data wrong=sequences; wrong.sequences[s].events.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups); break;
         }
         if (!sequences.includes.empty())
         {
             Mdl44Sequence::Data wrong=sequences; wrong.includes.data=pinned->Data()+1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (sequences.transitions.size>1)
@@ -77,28 +77,28 @@ int main(int argc, char **argv)
             Mdl44Sequence::Data wrong=sequences;
             wrong.transitions.data=pinned->Data()+pinned->Size()-1;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (!sequences.nodes.empty())
         {
             Mdl44Sequence::Data wrong=sequences; wrong.nodes[0]="outside";
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (!chains.empty())
         {
             std::vector<Mdl44IK::Chain> wrong=chains; wrong[0].name="outside";
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,sequences,&poses,&attachments,&wrong,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,sequences,&poses,&attachments,&wrong,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (!poses.empty())
         {
             std::vector<Mdl44Blend::PoseParameter> wrong=poses; wrong[0].name="outside";
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,sequences,&wrong,&attachments,NULL,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,sequences,&wrong,&attachments,NULL,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
         if (!attachments.empty())
@@ -106,10 +106,10 @@ int main(int argc, char **argv)
             std::vector<StudioVirtual::Attachment> wrong=attachments;
             wrong[0].name="outside"; wrong[0].valid=true;
             const size_t groups=model.Groups().size();
-            assert(!model.Append(argv[i],skeleton.bones,animations,sequences,NULL,&wrong,NULL,NULL,pinned));
+            assert(!model.Append(argv[i],skeleton,animations,sequences,NULL,&wrong,NULL,NULL,pinned));
             assert(model.Groups().size()==groups);
         }
-        assert(model.Append(argv[i],skeleton.bones,animations,sequences,&poses,&attachments,&chains,NULL,pinned));
+        assert(model.Append(argv[i],skeleton,animations,sequences,&poses,&attachments,&chains,NULL,pinned));
         pinned.reset(); animations=Mdl44Animation::Animations(); sequences=Mdl44Sequence::Data();
         assert(!lifetime.expired());
     }
@@ -146,14 +146,14 @@ int main(int argc, char **argv)
         }
     }
     // Duplicates reuse earlier groups; an unmapped bone has no global index.
-    Mdl44Skeleton::Skeleton skeleton; StudioTestBone record("root"); skeleton.bones=Studio44::BoneTable(record.Data(),1);
+    Studio44::BoneTable skeleton; StudioTestBone record("root"); skeleton=Studio44::BoneTable(record.Data(),1);
     Mdl44Animation::Animations animations; Mdl44Sequence::Data sequences;
     StudioVirtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
     std::vector<StudioVirtual::Attachment> root(1,a), child(1,a);
     a.name="flash"; child.push_back(a); a.name="missing"; a.bone=7; child.push_back(a);
     std::shared_ptr<StudioVirtualModelData> synthetic(new StudioVirtualModelData);
-    assert(synthetic->model.Append("root",skeleton.bones,animations,sequences,NULL,&root));
-    assert(synthetic->model.Append("child",skeleton.bones,animations,sequences,NULL,&child));
+    assert(synthetic->model.Append("root",skeleton,animations,sequences,NULL,&root));
+    assert(synthetic->model.Append("child",skeleton,animations,sequences,NULL,&child));
     std::weak_ptr<StudioVirtualModelData> lifetime=synthetic;
     CStudioHdr hdr(synthetic);
     synthetic.reset();

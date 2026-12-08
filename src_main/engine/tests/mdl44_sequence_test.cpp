@@ -77,9 +77,9 @@ int main(int argc,char **argv)
     assert(!invalidTiming.sequences[lean-&include.sequences[0]].layers[0].validTiming);
     const int16_t badSequence=-1; std::memcpy(badLayer.data()+layerAt,&badSequence,sizeof(badSequence));
     assert(!Mdl44Sequence::Parse(badLayer.data(),badLayer.size(),invalidTiming));
-    Mdl44Skeleton::Skeleton masterSkeleton,localSkeleton;
-    assert(Mdl44Skeleton::Parse(a.data(),a.size(),masterSkeleton) && Mdl44Skeleton::Parse(b.data(),b.size(),localSkeleton));
-    std::vector<int> map; assert(Mdl44Sequence::MapBones(masterSkeleton.bones,localSkeleton.bones,map));
+    Studio44::BoneTable masterSkeleton,localSkeleton;
+    assert(Studio44::ReadBoneTable(a.data(),a.size(),masterSkeleton) && Studio44::ReadBoneTable(b.data(),b.size(),localSkeleton));
+    std::vector<int> map; assert(Mdl44Sequence::MapBones(masterSkeleton,localSkeleton,map));
     size_t matched=0; for(size_t i=0;i<map.size();++i) if(map[i]>=0) ++matched;
     assert(matched>0);
     std::vector<unsigned char> corrupt=a; uint32_t bad=0x7fffffff; std::memcpy(corrupt.data()+192,&bad,4);

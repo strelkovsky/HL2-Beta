@@ -12,13 +12,13 @@ int main(int argc, char **argv)
     assert(std::fread(bytes.data(),1,bytes.size(),f)==bytes.size()); std::fclose(f);
     Studio44::studiohdr_t header;
     assert(Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header));
-    Mdl44Skeleton::Skeleton skeleton; assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton));
-    assert(header.numbones>0 && static_cast<size_t>(header.numbones)==skeleton.bones.size());
+    Studio44::BoneTable skeleton; assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),skeleton));
+    assert(header.numbones>0 && static_cast<size_t>(header.numbones)==skeleton.size());
     for (int i=0;i<header.numbones;++i)
     {
         Studio44::bone_t bone; const char *name=NULL,*surface=NULL;
         assert(Studio44::Bone(bytes.data(),bytes.size(),header,i,bone,name,surface));
-        const Studio44::BoneView &old=skeleton.bones[i];
+        const Studio44::BoneView &old=skeleton[i];
         assert(old.Name()==name && surface);
         assert(old.Parent()==bone.parent);
         int flags=0; assert(old.ReadFlags(flags) && flags==bone.flags);

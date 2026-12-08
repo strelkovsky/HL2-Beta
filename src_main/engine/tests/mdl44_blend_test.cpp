@@ -27,26 +27,26 @@ int main(int argc,char **argv)
  values[grid.axis[0].parameter]=0.5625f; assert(Mdl44Blend::Calculate(grid,values.data(),values.size(),weights));
  float left=0,right=0; for(int i=0;i<4;++i) { if(weights.animation[i]==4) left+=weights.weight[i]; if(weights.animation[i]==5) right+=weights.weight[i]; }
  assert(left>0.49f && left<0.51f && right>0.49f && right<0.51f);
- Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations animations;
+ Studio44::BoneTable skeleton; Mdl44Animation::Animations animations;
  std::vector<unsigned char> ani=Read(argv[2]);
- assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton));
+ assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),skeleton));
  assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),animations));
- std::vector<int> bones(skeleton.bones.size()); for(size_t i=0;i<bones.size();++i) bones[i]=static_cast<int>(i);
+ std::vector<int> bones(skeleton.size()); for(size_t i=0;i<bones.size();++i) bones[i]=static_cast<int>(i);
  std::vector<unsigned char> masterBytes=Read(argv[3]);
- Mdl44Skeleton::Skeleton masterSkeleton; Mdl44Sequence::Data masterSeq; Mdl44Animation::Animations masterAnim;
+ Studio44::BoneTable masterSkeleton; Mdl44Sequence::Data masterSeq; Mdl44Animation::Animations masterAnim;
  std::vector<Mdl44Blend::PoseParameter> masterParameters;
- assert(Mdl44Skeleton::Parse(masterBytes.data(),masterBytes.size(),masterSkeleton));
+ assert(Studio44::ReadBoneTable(masterBytes.data(),masterBytes.size(),masterSkeleton));
  assert(Mdl44Sequence::Parse(masterBytes.data(),masterBytes.size(),masterSeq));
  assert(Mdl44Animation::Parse(masterBytes.data(),masterBytes.size(),masterAnim));
  assert(Mdl44Blend::ParseParameters(masterBytes.data(),masterBytes.size(),masterParameters));
  StudioVirtual::Model virtualModel;
- assert(virtualModel.Append("master",masterSkeleton.bones,masterAnim,masterSeq,&masterParameters));
- assert(virtualModel.Append("citizen_shared",skeleton.bones,animations,sequences,&groupParameters));
+ assert(virtualModel.Append("master",masterSkeleton,masterAnim,masterSeq,&masterParameters));
+ assert(virtualModel.Append("citizen_shared",skeleton,animations,sequences,&groupParameters));
  const std::vector<int> &poseMap=virtualModel.Groups()[1].masterPose;
  assert(poseMap.size()==grid.parameterCount);
  const int mapped=poseMap[grid.axis[0].parameter];
  assert(mapped>=0 && !std::strcmp(virtualModel.PoseParameters()[mapped].name,"move_yaw"));
- Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton.bones,&animations,&sequences,&bones};
+ Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton,&animations,&sequences,&bones};
  std::vector<Mdl44Animation::LocalPose> poseA,poseB,poseMid;
  values[grid.axis[0].parameter]=0.5f; assert(Mdl44Blend::SampleGrid(source,index,0.35f,values.data(),values.size(),poseA));
  values[grid.axis[0].parameter]=0.625f; assert(Mdl44Blend::SampleGrid(source,index,0.35f,values.data(),values.size(),poseB));
@@ -58,15 +58,15 @@ int main(int argc,char **argv)
  }
  assert(delta>0.001f);
  source.localPoseParameters=values.data(); source.localPoseParameterCount=values.size(); source.sampleBlend=&Mdl44Blend::SampleGrid;
- std::vector<Mdl44Animation::LocalPose> composed(skeleton.bones.size());
- for(size_t i=0;i<composed.size();++i) { assert(skeleton.bones[i].ReadBindPose(composed[i].position,composed[i].rotation)); }
+ std::vector<Mdl44Animation::LocalPose> composed(skeleton.size());
+ for(size_t i=0;i<composed.size();++i) { assert(skeleton[i].ReadBindPose(composed[i].position,composed[i].rotation)); }
  assert(Mdl44Pose::Accumulate(source,index,0.35f,1.0f,composed));
- float applied=0; for(size_t i=0;i<composed.size();++i) { float pos[3],quat[4]; assert(skeleton.bones[i].ReadBindPose(pos,quat)); for(int k=0;k<3;++k) applied+=std::fabs(composed[i].position[k]-pos[k]); }
+ float applied=0; for(size_t i=0;i<composed.size();++i) { float pos[3],quat[4]; assert(skeleton[i].ReadBindPose(pos,quat)); for(int k=0;k<3;++k) applied+=std::fabs(composed[i].position[k]-pos[k]); }
  assert(applied>0.001f);
  // A multi-animation sequence used as an overlay must receive pose parameters.
  // The old collision/attachment path omitted the blend callback and skipped it.
- std::vector<Mdl44Animation::LocalPose> unblended(skeleton.bones.size());
- for(size_t i=0;i<unblended.size();++i) { assert(skeleton.bones[i].ReadBindPose(unblended[i].position,unblended[i].rotation)); }
+ std::vector<Mdl44Animation::LocalPose> unblended(skeleton.size());
+ for(size_t i=0;i<unblended.size();++i) { assert(skeleton[i].ReadBindPose(unblended[i].position,unblended[i].rotation)); }
  Mdl44Pose::Source withoutBlend=source; withoutBlend.sampleBlend=NULL;
  assert(!Mdl44Pose::Accumulate(withoutBlend,index,0.35f,1.0f,unblended));
  std::vector<Mdl44Animation::LocalPose> another=unblended;

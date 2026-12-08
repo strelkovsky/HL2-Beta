@@ -24,12 +24,12 @@ int main(int argc,char **argv)
         std::shared_ptr<StudioModelBuffer> owner(new StudioModelBuffer);
         assert(owner->Assign(first.data(),first.size()));
         std::weak_ptr<StudioModelBuffer> lifetime=owner;
-        Mdl44Skeleton::Skeleton sk; assert(Mdl44Skeleton::Parse(owner->Data(),owner->Size(),sk,owner));
+        Studio44::BoneTable sk; assert(Studio44::ReadBoneTable(owner->Data(),owner->Size(),sk));
         Mdl44Animation::Animations animations={}; Mdl44Sequence::Data sequences={};
         StudioVirtual::Model virtualModel;
-        Mdl44Skeleton::Skeleton invalid=sk;
-        invalid.bones.records=owner->Data()+owner->Size()-1;
-        assert(!virtualModel.Append("invalid",invalid.bones,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        Studio44::BoneTable invalid=sk;
+        invalid.records=owner->Data()+owner->Size()-1;
+        assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
         assert(virtualModel.Groups().empty());
         std::vector<unsigned char> corrupt=first; Studio44::studiohdr_t corruptHeader={};
         assert(Studio44::ReadHeader(corrupt.data(),corrupt.size(),sizeof(corruptHeader),corruptHeader));
@@ -37,12 +37,12 @@ int main(int argc,char **argv)
         std::memcpy(corrupt.data()+corruptHeader.boneindex,&badName,sizeof(badName));
         std::shared_ptr<StudioModelBuffer> corruptOwner(new StudioModelBuffer);
         assert(corruptOwner->Assign(corrupt.data(),corrupt.size()));
-        invalid=sk; invalid.bones.records=corruptOwner->Data()+corruptHeader.boneindex;
-        assert(!virtualModel.Append("invalid-name",invalid.bones,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
+        invalid=sk; invalid.records=corruptOwner->Data()+corruptHeader.boneindex;
+        assert(!virtualModel.Append("invalid-name",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
         assert(virtualModel.Groups().empty());
-        sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
-        assert(virtualModel.Append("pinned",sk.bones,animations,sequences,NULL,NULL,NULL,NULL,owner));
-        sk=Mdl44Skeleton::Skeleton(); owner.reset(); assert(!lifetime.expired());
+        invalid=Studio44::BoneTable();
+        assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
+        sk=Studio44::BoneTable(); owner.reset(); assert(!lifetime.expired());
         float matrix[3][4]; assert(virtualModel.Groups()[0].bones[0].ReadPoseToBone(matrix));
     }
     Studio44::studiohdr_t header={};
@@ -189,26 +189,26 @@ int main(int argc,char **argv)
     std::vector<std::vector<unsigned char> > modelBytes(5);
     for(int i=1;i<5;++i)
     {
-        modelBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=modelBytes[i]; Mdl44Skeleton::Skeleton skeleton;
+        modelBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=modelBytes[i]; Studio44::BoneTable skeleton;
         Mdl44Animation::Animations anims; Mdl44Sequence::Data seqs;
-        const bool sk=Mdl44Skeleton::Parse(bytes.data(),bytes.size(),skeleton);
+        const bool sk=Studio44::ReadBoneTable(bytes.data(),bytes.size(),skeleton);
         const bool an=Mdl44Animation::Parse(bytes.data(),bytes.size(),anims);
         const bool se=Mdl44Sequence::Parse(bytes.data(),bytes.size(),seqs);
         if(!sk || !an || !se)
         { std::fprintf(stderr,"could not parse %s: skeleton=%d anim=%d sequences=%d\n",argv[i],sk,an,se); return 1; }
         std::vector<StudioVirtual::Attachment> attachments;
         assert(Mdl44Virtual::ReadAttachments(bytes.data(),bytes.size(),attachments));
-        assert(model.Append(argv[i],skeleton.bones,anims,seqs,NULL,&attachments));
+        assert(model.Append(argv[i],skeleton,anims,seqs,NULL,&attachments));
     }
     assert(model.Groups().size()==4);
     // SE2007: remap bones by name, skip unmapped bones, and deduplicate only
     // against prior groups (not attachments within the same group).
     {
-        Mdl44Skeleton::Skeleton root,child;
+        Studio44::BoneTable root,child;
         StudioTestBone records[]={StudioTestBone("root"),StudioTestBone("head"),
                                   StudioTestBone("HEAD"),StudioTestBone("missing"),StudioTestBone("root")};
-        root.bones=Studio44::BoneTable(records[0].Data(),2,sizeof(StudioTestBone));
-        child.bones=Studio44::BoneTable(records[2].Data(),3,sizeof(StudioTestBone));
+        root=Studio44::BoneTable(records[0].Data(),2,sizeof(StudioTestBone));
+        child=Studio44::BoneTable(records[2].Data(),3,sizeof(StudioTestBone));
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;
         same.name="same";same.bone=0;same.valid=true;
@@ -220,8 +220,8 @@ int main(int argc,char **argv)
         std::vector<StudioVirtual::Attachment> rootAttachments={eyes,same,duplicate};
         std::vector<StudioVirtual::Attachment> childAttachments={childEyes,socket,lost,other};
         StudioVirtual::Model combined;Mdl44Animation::Animations anims;Mdl44Sequence::Data seqs;
-        assert(combined.Append("root",root.bones,anims,seqs,NULL,&rootAttachments));
-        assert(combined.Append("child",child.bones,anims,seqs,NULL,&childAttachments));
+        assert(combined.Append("root",root,anims,seqs,NULL,&rootAttachments));
+        assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
         const StudioVirtual::Attachment *attachment=NULL;int mapped=-1;
         assert(combined.GetAttachment(0,attachment,mapped) && !std::strcmp(attachment->name,"eyes") && mapped==1);
@@ -367,12 +367,12 @@ int main(int argc,char **argv)
         StudioVirtual::Model citizen; std::vector<std::vector<unsigned char> > citizenBytes(10);
         for(int i=5;i<10;++i)
         {
-            citizenBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=citizenBytes[i]; Mdl44Skeleton::Skeleton sk;
+            citizenBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=citizenBytes[i]; Studio44::BoneTable sk;
             Mdl44Animation::Animations an; Mdl44Sequence::Data se;
-            assert(Mdl44Skeleton::Parse(bytes.data(),bytes.size(),sk));
+            assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),sk));
             assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),an));
             assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),se));
-            assert(citizen.Append(argv[i],sk.bones,an,se));
+            assert(citizen.Append(argv[i],sk,an,se));
         }
         // Citizen activities are in included animation groups; verify remapping
         // for every exposed sequence with a nonzero entry or exit node.

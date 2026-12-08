@@ -13,14 +13,14 @@ static std::vector<unsigned char> Read(const char *path)
 static void Check(const char *rootPath,const char *groupPath)
 {
     const std::vector<unsigned char> root=Read(rootPath), local=Read(groupPath);
-    Mdl44Skeleton::Skeleton rootSkeleton, localSkeleton;
+    Studio44::BoneTable rootSkeleton, localSkeleton;
     std::vector<Mdl44IK::Chain> rootChains;
     StudioVirtual::Group group={};
-    assert(Mdl44Skeleton::Parse(root.data(),root.size(),rootSkeleton));
-    assert(Mdl44Skeleton::Parse(local.data(),local.size(),localSkeleton));
+    assert(Studio44::ReadBoneTable(root.data(),root.size(),rootSkeleton));
+    assert(Studio44::ReadBoneTable(local.data(),local.size(),localSkeleton));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
     assert(Mdl44IK::Parse(local.data(),local.size(),group.ikChains));
-    assert(Mdl44Sequence::MapBones(rootSkeleton.bones,localSkeleton.bones,group.masterBone));
+    assert(Mdl44Sequence::MapBones(rootSkeleton,localSkeleton,group.masterBone));
     Mdl44Animation::Animations rootAnimations, localAnimations;
     Mdl44Sequence::Data rootSequences, localSequences;
     assert(Mdl44Animation::Parse(root.data(),root.size(),rootAnimations));
@@ -28,8 +28,8 @@ static void Check(const char *rootPath,const char *groupPath)
     assert(Mdl44Sequence::Parse(root.data(),root.size(),rootSequences));
     assert(Mdl44Sequence::Parse(local.data(),local.size(),localSequences));
     StudioVirtual::Model model;
-    assert(model.Append("root",rootSkeleton.bones,rootAnimations,rootSequences,NULL,NULL,&rootChains));
-    assert(model.Append("group",localSkeleton.bones,localAnimations,localSequences,NULL,NULL,&group.ikChains));
+    assert(model.Append("root",rootSkeleton,rootAnimations,rootSequences,NULL,NULL,&rootChains));
+    assert(model.Append("group",localSkeleton,localAnimations,localSequences,NULL,NULL,&group.ikChains));
     assert(model.Groups().size()==2 && model.Groups()[1].ikValid && model.Groups()[1].masterIKChain.size()==4);
     for (int i=0;i<4;++i) assert(model.Groups()[1].masterIKChain[i]==i);
     group.ikValid=true;
