@@ -305,9 +305,12 @@ int main(int argc,char **argv)
     bool foundActivity=false;
     for(size_t i=0;i<model.Sequences().size();++i)
     {
-        const Mdl44Sequence::Sequence *seq=model.GetSequence(i);
-        assert(seq);
-        if(!seq->activity.empty()) foundActivity=true;
+        const StudioVirtual::Entry &entry=model.Sequences()[i];
+        const std::vector<unsigned char> data=Read(argv[entry.group+1]); Studio44::studiohdr_t groupHeader={};
+        const char *activity=NULL;
+        assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(groupHeader),groupHeader));
+        assert(Studio44::LocalSequenceString(data.data(),data.size(),groupHeader,static_cast<int>(entry.index),true,activity));
+        if(activity && *activity) foundActivity=true;
     }
     assert(foundActivity);
     assert(!model.FindSequence("not_a_sequence"));

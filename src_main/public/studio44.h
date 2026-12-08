@@ -99,6 +99,18 @@ namespace Studio44
         bone=record; name=boneName; surface=boneSurface; return true;
     }
 
+    // Activity selection uses the weight from the resolved sequence group.
+    inline bool LocalSequenceActivityWeight(const unsigned char *bytes, size_t size, const studiohdr_t &header,
+                                            int index, int &weight)
+    {
+        if (!bytes || header.length<0 || static_cast<size_t>(header.length)>size ||
+            header.numlocalseq<0 || header.localseqindex<0 || index<0 || index>=header.numlocalseq) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localseqindex), stride=212;
+        if (start>length || static_cast<size_t>(header.numlocalseq)>(length-start)/stride) return false;
+        int32_t value; std::memcpy(&value,bytes+start+static_cast<size_t>(index)*stride+20,sizeof(value));
+        weight=value; return true;
+    }
+
     // Blend times belong to the sequence's own header; preserve invalid
     // values here so callers can apply STUDIO_SNAP before validating them.
     inline bool LocalSequenceFade(const unsigned char *bytes, size_t size, const studiohdr_t &header,

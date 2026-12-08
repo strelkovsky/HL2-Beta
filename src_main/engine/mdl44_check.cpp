@@ -137,12 +137,12 @@ public:
     {
         Mdl44CachedModel *c=FindOrLoadCached44(model);
         if(!c || !activity || !*activity || (capacity && !out)) return 0;
-        int count=0;
+        int count=0; const CStudioHdr studio=c->StudioHeader();
         for(size_t i=0;i<c->studioVirtual->model.Sequences().size();++i)
         {
-            const Mdl44Sequence::Sequence *seq=c->studioVirtual->model.GetSequence(i);
-            if(!seq || seq->activity.empty() || !Mdl44Sequence::EqualName(seq->activity,activity)) continue;
-            if(static_cast<unsigned int>(count)<capacity) { out[count].sequence=static_cast<int>(i); out[count].weight=seq->activityWeight; }
+            const char *name=studio.SequenceString(static_cast<int>(i),true); int weight;
+            if(!name || !Mdl44Sequence::EqualName(name,activity) || !studio.SequenceActivityWeight(static_cast<int>(i),weight)) continue;
+            if(static_cast<unsigned int>(count)<capacity) { out[count].sequence=static_cast<int>(i); out[count].weight=weight; }
             ++count;
         }
         return count;
@@ -159,9 +159,8 @@ public:
     }
     virtual bool SequenceActivityWeight(const model_t *model, int sequence, int &weight) const
     {
-        const Mdl44Sequence::Sequence *seq=GetSequence(model,sequence);
-        if(!seq) return false;
-        weight=seq->activityWeight; return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model);
+        return cached && cached->StudioHeader().SequenceActivityWeight(sequence,weight);
     }
     virtual bool SequenceInfo(const model_t *model, int sequence, int &flags, float &duration) const
     {
@@ -1926,8 +1925,12 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (studio.pSeqStudioHdr(static_cast<int>(i)).header!=cached->studioVirtual->sources[vm.Sequences()[i].group].buffer->Header()) ++errors;
             const char *label=s_Mdl44ModelInfo.SequenceName(&identity,static_cast<int>(i));
             const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
-            if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
-                (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
+            const StudioVirtual::Entry &seqEntry=vm.Sequences()[i];
+            const StudioModelData seqGroup=studio.GroupStudioHeader(seqEntry.group); const char *rawActivity=NULL; int rawWeight=0,actualWeight=0;
+            if (studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label || !seqGroup.header || seqEntry.index>INT_MAX ||
+                !Studio44::LocalSequenceString(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),true,rawActivity) ||
+                rawActivity!=activity || !Studio44::LocalSequenceActivityWeight(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),rawWeight) ||
+                !s_Mdl44ModelInfo.SequenceActivityWeight(&identity,static_cast<int>(i),actualWeight) || rawWeight!=actualWeight) ++errors;
             const StudioVirtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
             const StudioVirtual::Entry &boundsEntry=vm.Sequences()[i];
             const StudioModelData boundsGroup=studio.GroupStudioHeader(boundsEntry.group);
@@ -1979,6 +1982,20 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (vm.Sequences()[i].group) ++included;
             ++sequences;
         }
+        // Verify lookup and weighted listings against included group records.
+        const char *targetActivity="ACT_IDLE"; int expectedCount=0,expectedBest=-1,bestWeight=-1;
+        std::vector<Studio44ActivitySequence> listed(vm.Sequences().size());
+        const int listedCount=s_Mdl44ModelInfo.ActivitySequences(&identity,targetActivity,listed.empty()?NULL:listed.data(),static_cast<unsigned int>(listed.size()));
+        for (size_t i=0;i<vm.Sequences().size();++i)
+        {
+            const char *activity=studio.SequenceString(static_cast<int>(i),true); int weight=0;
+            if (!activity || !Mdl44Sequence::EqualName(activity,targetActivity)) continue;
+            if (!studio.SequenceActivityWeight(static_cast<int>(i),weight)) { ++errors; continue; }
+            if (expectedCount>=listedCount || listed[expectedCount].sequence!=static_cast<int>(i) || listed[expectedCount].weight!=weight) ++errors;
+            ++expectedCount; const int rank=weight>0 ? weight : 1;
+            if (rank>bestWeight) { bestWeight=rank; expectedBest=static_cast<int>(i); }
+        }
+        if (listedCount!=expectedCount || s_Mdl44ModelInfo.FindActivity(&identity,targetActivity)!=expectedBest) ++errors;
         const Mdl44Skeleton::Skeleton &skeleton=vm.Groups()[0].skeleton;
         for (size_t i=0;i<skeleton.bones.size();++i)
         {

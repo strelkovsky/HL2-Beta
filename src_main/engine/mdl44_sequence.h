@@ -28,8 +28,8 @@ namespace Mdl44Sequence
     struct EventData { float cycle; int32_t event, type; const char *options, *name; };
     struct Sequence
     {
-        std::string label, activity;
-        int32_t flags, width, height, activityWeight;
+        std::string label;
+        int32_t flags, width, height;
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
         float entryPhase, exitPhase;
         std::vector<unsigned int> animations;
@@ -116,15 +116,15 @@ namespace Mdl44Sequence
         for(size_t i=0;i<seqCount;++i)
         {
             const size_t at=seqStart+i*seqSize;
-            Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72); seq.activityWeight=ReadI32(p,at+20);
+            Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72);
             seq.ikRuleCount=ReadI32(p,at+144);
             if (seq.ikRuleCount<0 || seq.ikRuleCount>256) return false;
             seq.entryNode=ReadI32(p,at+112); seq.exitNode=ReadI32(p,at+116); seq.nodeFlags=ReadI32(p,at+120);
             std::memcpy(&seq.entryPhase,p+at+124,sizeof(seq.entryPhase));
             std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
             if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>nodeCount || static_cast<size_t>(seq.exitNode)>nodeCount) return false;
-            const int32_t activityOffset=ReadI32(p,at+8);
-            if(activityOffset && !RelativeString(p,length,at,activityOffset,seq.activity)) return false;
+            const char *activity=NULL;
+            if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
             if (!RelativeString(p,length,at,ReadI32(p,at+4),seq.label) || seq.label.empty() ||
                 seq.width<=0 || seq.height<=0 || blendCount<=0 ||
@@ -204,6 +204,16 @@ namespace Mdl44Sequence
             parsed.includes.push_back(item);
         }
         out=parsed; return true;
+    }
+    inline bool EqualName(const char *a, const char *b)
+    {
+        if (!a || !b) return false;
+        while (*a && *b)
+        {
+            if (std::tolower(static_cast<unsigned char>(*a))!=std::tolower(static_cast<unsigned char>(*b))) return false;
+            ++a; ++b;
+        }
+        return *a==*b;
     }
     inline bool EqualName(const std::string &a, const std::string &b)
     {

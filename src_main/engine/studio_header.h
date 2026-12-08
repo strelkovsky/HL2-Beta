@@ -45,6 +45,14 @@ public:
         const Mdl44Animation::Animations &clips=m_model.Groups()[where.group].animations;
         return where.index<clips.clips.size() ? &clips.clips[where.index] : NULL;
     }
+    bool SequenceActivityWeight(int sequence,int &weight) const
+    {
+        if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return false;
+        const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
+        if (where.index>INT_MAX) return false;
+        const StudioModelData group=GroupStudioHeader(where.group);
+        return group.header && Studio44::LocalSequenceActivityWeight(group.bytes,group.length,*group.header,static_cast<int>(where.index),weight);
+    }
     bool SequenceFade(int sequence,float &fadeIn,float &fadeOut) const
     {
         if (sequence<0 || static_cast<size_t>(sequence)>=m_model.Sequences().size()) return false;
@@ -215,9 +223,9 @@ public:
         int best=-1, bestWeight=-1;
         for (size_t i=0;i<m_model.Sequences().size();++i)
         {
-            const Mdl44Sequence::Sequence *seq=m_model.GetSequence(i);
-            if (!seq || seq->activity.empty() || !Mdl44Sequence::EqualName(seq->activity,name)) continue;
-            const int weight=seq->activityWeight>0 ? seq->activityWeight : 1;
+            const char *activity=SequenceString(static_cast<int>(i),true); int rawWeight;
+            if (!activity || !Mdl44Sequence::EqualName(activity,name) || !SequenceActivityWeight(static_cast<int>(i),rawWeight)) continue;
+            const int weight=rawWeight>0 ? rawWeight : 1;
             if (weight>bestWeight) { best=static_cast<int>(i); bestWeight=weight; }
         }
         return best;
