@@ -24,9 +24,9 @@ int main()
     const float boneWeight=1.0f;
     sequences.sequences[0].boneWeights=Mdl44Sequence::BoneWeights(reinterpret_cast<const unsigned char *>(&boneWeight),1);
     std::vector<int> mapping(1,1);
-    Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local;
+    Mdl44Pose::Source source={}; source.mdl=&mdl; source.skeleton=&local.bones;
     source.animations=&animations; source.sequences=&sequences; source.masterBone=&mapping;
-    source.masterSkeleton=&root; source.sampleBlend=&Sample;
+    source.masterSkeleton=&root.bones; source.sampleBlend=&Sample;
     Mdl44Animation::LocalPose initial={}; initial.rotation[3]=1;
     std::vector<Mdl44Animation::LocalPose> pose(2,initial);
     assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
@@ -40,7 +40,7 @@ int main()
     source.masterSkeleton=NULL; localRecord.flags=0x00100000;
     pose.assign(2,initial); assert(Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
     assert(pose[1].rotation[2]>0.86f);
-    source.masterSkeleton=&root;
+    source.masterSkeleton=&root.bones;
     mapping[0]=2; pose.assign(2,initial);
     assert(!Mdl44Pose::Accumulate(source,0,0.5f,0.5f,pose));
     assert(pose[0].rotation[3]==1 && pose[1].rotation[3]==1 && pose[1].rotation[2]==0);

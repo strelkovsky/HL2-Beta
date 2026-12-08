@@ -25,7 +25,7 @@ struct Mdl44GroupSource
     Mdl44Pose::Source PoseSource(const StudioVirtual::Group &group, const std::vector<float> &local)
     {
         Mdl44Pose::Source source={Data(),AnimationData(),Size(),AnimationSize(),
-            &group.skeleton,&group.animations,&group.sequences,&group.masterBone,
+            &group.skeleton.bones,&group.animations,&group.sequences,&group.masterBone,
             local.empty()?NULL:local.data(),local.size(),&Mdl44Blend::SampleGrid,&group.poseDescriptions};
         source.staticPoseCache=&staticPoseCache; source.blendGridCache=&blendGridCache;
         return source;

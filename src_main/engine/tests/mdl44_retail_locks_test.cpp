@@ -20,7 +20,7 @@ int main(int argc,char **argv)
  std::shared_ptr<StudioModelBuffer> modelBuffer(new StudioModelBuffer); assert(modelBuffer->Assign(mdl.data(),mdl.size()));
  Mdl44GroupSource groupSource; groupSource.buffer=modelBuffer; groupSource.animationBuffer.reset(new std::vector<unsigned char>(ani));
  std::vector<float> params(group.poseDescriptions.size(),.5f);
- Mdl44Pose::Source src=groupSource.PoseSource(group,params); src.masterSkeleton=&group.skeleton;
+ Mdl44Pose::Source src=groupSource.PoseSource(group,params); src.masterSkeleton=&group.skeleton.bones;
  src.masterIKChains=&group.ikChains; src.masterIKChainMap=&group.masterIKChain;
  std::vector<Mdl44Animation::LocalPose> pose(group.skeleton.bones.size());
  for(size_t i=0;i<pose.size();++i) { assert(group.skeleton.bones[i].ReadBindPose(pose[i].position,pose[i].rotation)); }

@@ -1212,7 +1212,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
     const bool runAutoplay=r_mdl44_autoplay.GetBool() && std::isfinite(time);
     std::vector<Mdl44Pose::SequenceLockTarget> autoplayLocks;
     if (runAutoplay && !StudioBoneIK::WithLocks(cached->StudioHeader().HasIK() && !cached->StudioHeader().AutoplayLocks().empty(),
-        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,autoplayLocks); },
+        [&]() { return Mdl44Pose::CaptureAutoplayLocks(skeleton.bones,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,autoplayLocks); },
         [&]() {
         if (!Mdl44ApplyCachedAutoplayStack(cached,poseParameters,poseCount,pose))
           for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
@@ -1232,7 +1232,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         },
         [&]() {
         if (autoplayLocks.empty()) return true;
-        Mdl44Pose::Source lockSource={}; lockSource.masterSkeleton=&skeleton;
+        Mdl44Pose::Source lockSource={}; lockSource.masterSkeleton=&skeleton.bones;
         std::vector<Mdl44Animation::LocalPose> locked=pose;
         if (!Mdl44Pose::SolveSequenceLocks(lockSource,autoplayLocks,locked)) return false;
         pose.swap(locked); return true;
@@ -2265,12 +2265,12 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     std::vector<Mdl44Animation::LocalPose> pose;
     std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
-        Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,locks) && !locks.empty();
+        Mdl44Pose::CaptureAutoplayLocks(skeleton.bones,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,locks) && !locks.empty();
     if (ok) for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
         if (!Mdl44ApplySequence(cached,cached->StudioHeader().AutoplaySequences()[i],0.0f,1.0f,params,24,pose)) { ok=false; break; }
     std::vector<Mdl44Binding::Matrix> skin,before,after;
     ok=ok && Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&before);
-    Mdl44Pose::Source source={}; source.masterSkeleton=&skeleton;
+    Mdl44Pose::Source source={}; source.masterSkeleton=&skeleton.bones;
     ok=ok && Mdl44Pose::SolveSequenceLocks(source,locks,pose) && Mdl44Binding::BuildSkinMatrices(skeleton.bones,pose,skin,&after);
     float beforeError=0,afterError=0;
     if (ok) for (size_t i=0;i<locks.size();++i)

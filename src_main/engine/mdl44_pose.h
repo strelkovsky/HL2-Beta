@@ -32,7 +32,7 @@ namespace Mdl44Pose
     {
         const unsigned char *mdl, *ani;
         size_t mdlSize, aniSize;
-        const Mdl44Skeleton::Skeleton *skeleton;
+        const Studio44::BoneTable *skeleton;
         const Mdl44Animation::Animations *animations;
         const Mdl44Sequence::Data *sequences;
         const std::vector<int> *masterBone;
@@ -40,7 +40,7 @@ namespace Mdl44Pose
         size_t localPoseParameterCount;
         bool (*sampleBlend)(const Source &,size_t,float,const float *,size_t,std::vector<Mdl44Animation::LocalPose> &);
         const std::vector<Mdl44Blend::PoseParameter> *poseDescriptions;
-        const Mdl44Skeleton::Skeleton *masterSkeleton;
+        const Studio44::BoneTable *masterSkeleton;
         const std::vector<Mdl44IK::Chain> *masterIKChains;
         const std::vector<int> *masterIKChainMap;
         // Per-group caches are tied to the immutable MDL/ANI generation.
@@ -49,20 +49,20 @@ namespace Mdl44Pose
         const LayerResolver *layerResolver;
     };
     // Build model-space orientations in parent order, including unmapped bones.
-    inline bool WorldRotations(const Mdl44Skeleton::Skeleton &skeleton,
+    inline bool WorldRotations(const Studio44::BoneTable &skeleton,
         const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<Mdl44Animation::LocalPose> &world)
     {
-        if (pose.size()!=skeleton.bones.size()) return false;
+        if (pose.size()!=skeleton.size()) return false;
         world=pose; std::vector<unsigned char> ready(pose.size(),0);
         for (size_t i=0;i<pose.size();++i)
         {
             std::vector<int> path; int bone=static_cast<int>(i);
             while (bone>=0 && static_cast<size_t>(bone)<pose.size() && !ready[bone])
-            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].Parent(); }
+            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton[bone].Parent(); }
             if (bone < -1 || (bone>=0 && static_cast<size_t>(bone)>=pose.size())) return false;
             while (!path.empty())
             {
-                const int item=path.back(); path.pop_back(); const int parent=skeleton.bones[item].Parent();
+                const int item=path.back(); path.pop_back(); const int parent=skeleton[item].Parent();
                 if (parent>=0)
                 { float q[4]; if(!Multiply(world[parent].rotation,pose[item].rotation,q)) return false; std::memcpy(world[item].rotation,q,sizeof(q)); }
                 else if(!Normalize(world[item].rotation)) return false;
@@ -72,7 +72,7 @@ namespace Mdl44Pose
         return true;
     }
     template <typename Weights>
-    inline bool BlendWorld(const Mdl44Skeleton::Skeleton &skeleton,const std::vector<int> &map,
+    inline bool BlendWorld(const Studio44::BoneTable &skeleton,const std::vector<int> &map,
         const Weights &weights,const std::vector<Mdl44Animation::LocalPose> &sampled,
         float weight,std::vector<Mdl44Animation::LocalPose> &pose)
     {
@@ -87,11 +87,11 @@ namespace Mdl44Pose
         {
             std::vector<int> path; int bone=static_cast<int>(i);
             while(bone>=0 && static_cast<size_t>(bone)<pose.size() && !ready[bone])
-            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton.bones[bone].Parent(); }
+            { if(path.size()>=pose.size()) return false; path.push_back(bone); bone=skeleton[bone].Parent(); }
             if(bone < -1 || (bone>=0 && static_cast<size_t>(bone)>=pose.size())) return false;
             while(!path.empty())
             {
-                int current=path.back(); path.pop_back(); int parent=skeleton.bones[current].Parent();
+                int current=path.back(); path.pop_back(); int parent=skeleton[current].Parent();
                 const float w=boneWeight[current];
                 if(w>0)
                 {
@@ -134,17 +134,17 @@ namespace Mdl44Pose
     };
     // Build only the chains and ancestors required by IK locks, like
     // SE2007 BuildBoneChain. No inverse-bind/skin matrices are needed.
-    inline bool BuildLockWorld(const Mdl44Skeleton::Skeleton &skeleton,
+    inline bool BuildLockWorld(const Studio44::BoneTable &skeleton,
         const std::vector<Mdl44Animation::LocalPose> &pose,const std::vector<int> &targets,
         std::vector<Mdl44Binding::Matrix> &world)
     {
-        const size_t count=skeleton.bones.size();
+        const size_t count=skeleton.size();
         if (!count || count>128 || pose.size()!=count) return false;
         std::vector<Mdl44Binding::Matrix> result(count); unsigned char ready[128]={}; int path[128];
         for (size_t i=0;i<targets.size();++i)
         {
             if (!StudioBoneHierarchy::BuildChain(count,targets[i],ready,path,
-                [&](int bone) { return skeleton.bones[bone].Parent(); },
+                [&](int bone) { return skeleton[bone].Parent(); },
                 [&](int current,int parent) {
                     Mdl44Binding::Matrix local; if (!Mdl44Binding::LocalMatrix(pose[current],local)) return false;
                     result[current]=parent<0 ? local : Mdl44Binding::Multiply(result[parent],local); return true;
@@ -194,7 +194,7 @@ namespace Mdl44Pose
     { return CaptureLocks(src,seq.ikLocks,pose,locks); }
     // Global autoplay locks use root chain indices, unlike local sequence locks.
     template <typename Locks>
-    inline bool CaptureAutoplayLocks(const Mdl44Skeleton::Skeleton &skeleton, const std::vector<Mdl44IK::Chain> &chains,
+    inline bool CaptureAutoplayLocks(const Studio44::BoneTable &skeleton, const std::vector<Mdl44IK::Chain> &chains,
         const Locks &globalLocks, const std::vector<Mdl44Animation::LocalPose> &pose,
         std::vector<SequenceLockTarget> &locks)
     {
@@ -213,7 +213,7 @@ namespace Mdl44Pose
         std::vector<Mdl44Animation::LocalPose> &pose)
     {
         if (locks.empty()) return true;
-        const Mdl44Skeleton::Skeleton &skeleton=*src.masterSkeleton;
+        const Studio44::BoneTable &skeleton=*src.masterSkeleton;
         for(size_t i=0;i<locks.size();++i)
         {
             const SequenceLockTarget &lock=locks[i]; std::vector<Mdl44Binding::Matrix> world;
@@ -230,7 +230,7 @@ namespace Mdl44Pose
             for(int r=0;r<3;++r) for(int c=0;c<3;++c) world[end].m[r][c]=lock.target.m[r][c];
             for(int j=0;j<3;++j)
             {
-                const int bone=lock.bones[j],parent=skeleton.bones[bone].Parent();
+                const int bone=lock.bones[j],parent=skeleton[bone].Parent();
                 if (parent < -1 || (parent >= 0 && static_cast<size_t>(parent)>=world.size())) return false;
                 Mdl44Binding::Matrix local=parent<0 ? world[bone] : Mdl44Binding::Multiply(Mdl44IK::InverseRigidContact(world[parent]),world[bone]);
                 float q[4]; if(!MatrixQuaternion(local,q)) return false;
@@ -256,13 +256,13 @@ namespace Mdl44Pose
         const unsigned int b=a+1<static_cast<unsigned int>(clip.frames)?a+1:a;
         std::vector<Mdl44Animation::LocalPose> first,second;
         const bool delta=(clip.flags & 4)!=0;
-        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,src.skeleton->bones,a,first) :
-                     Mdl44Animation::SamplePose(data,clip,src.skeleton->bones,a,first))) return false;
+        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,a,first) :
+                     Mdl44Animation::SamplePose(data,clip,*src.skeleton,a,first))) return false;
         const float fraction=frame-a;
         if(b!=a && fraction>0.00001f)
         {
-            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,src.skeleton->bones,b,second) :
-                         Mdl44Animation::SamplePose(data,clip,src.skeleton->bones,b,second))) return false;
+            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,b,second) :
+                         Mdl44Animation::SamplePose(data,clip,*src.skeleton,b,second))) return false;
             for(size_t i=0;i<first.size();++i)
             {
                 for(int k=0;k<3;++k) first[i].position[k]=first[i].position[k]*(1-fraction)+second[i].position[k]*fraction;
@@ -280,7 +280,7 @@ namespace Mdl44Pose
            cycle<0 || cycle>1 || weight<0 || weight>1) return false;
         const Mdl44Sequence::Sequence &seq=src.sequences->sequences[seqIndex];
         if(seq.animations.empty() ||
-           seq.boneWeights.size()!=src.skeleton->bones.size() || src.masterBone->size()!=seq.boneWeights.size()) return false;
+           seq.boneWeights.size()!=src.skeleton->size() || src.masterBone->size()!=seq.boneWeights.size()) return false;
         std::vector<SequenceLockTarget> sequenceLocks;
         return StudioBoneIK::WithLocks(!seq.ikLocks.empty(),
             [&]() { return CaptureSequenceLocks(src,seq,pose,sequenceLocks); },
@@ -324,7 +324,7 @@ namespace Mdl44Pose
             }
             if (seq.flags & 0x4000)
             {
-                const Mdl44Skeleton::Skeleton *master=src.masterSkeleton ? src.masterSkeleton : src.skeleton;
+                const Studio44::BoneTable *master=src.masterSkeleton ? src.masterSkeleton : src.skeleton;
                 if (!BlendWorld(*master,*src.masterBone,seq.boneWeights,sampled,weight,pose)) return false;
             }
             else

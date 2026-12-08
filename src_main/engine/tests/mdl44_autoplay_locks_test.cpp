@@ -49,7 +49,7 @@ int main(int argc,char **argv)
  std::vector<Mdl44Animation::LocalPose> pose(group.skeleton.bones.size());
  for(size_t i=0;i<pose.size();++i) { assert(group.skeleton.bones[i].ReadBindPose(pose[i].position,pose[i].rotation)); }
  std::vector<Mdl44Pose::SequenceLockTarget> targets;
- assert(Mdl44Pose::CaptureAutoplayLocks(group.skeleton,group.ikChains,model.AutoplayLocks(),pose,targets) && targets.size()==2);
+ assert(Mdl44Pose::CaptureAutoplayLocks(group.skeleton.bones,group.ikChains,model.AutoplayLocks(),pose,targets) && targets.size()==2);
  assert(targets[0].hasKneeDirection && targets[1].hasKneeDirection);
  std::vector<unsigned char> broken=root; int32_t invalid=0x7fffffff; std::memcpy(broken.data()+320,&invalid,4);
  assert(!Mdl44Virtual::ReadAutoplayLocks(broken.data(),broken.size(),locks) && locks.size()==2);

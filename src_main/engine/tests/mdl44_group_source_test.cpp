@@ -38,7 +38,7 @@ int main(int argc,char **argv)
     std::shared_ptr<const std::vector<unsigned char> > otherAni(new std::vector<unsigned char>(ani));
     Mdl44GroupSource owned; owned.buffer=otherBuffer; owned.animationBuffer=otherAni;
     Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
-    root.masterSkeleton=included.masterSkeleton=&group.skeleton;
+    root.masterSkeleton=included.masterSkeleton=&group.skeleton.bones;
     root.masterIKChains=included.masterIKChains=&group.ikChains;
     root.masterIKChainMap=included.masterIKChainMap=&group.masterIKChain;
     assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size());

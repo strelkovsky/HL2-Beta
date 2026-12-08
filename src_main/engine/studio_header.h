@@ -227,7 +227,7 @@ public:
         std::vector<float> local;
         if (!LocalPoseParameters(sequence,parameters,parameterCount,local)) return false;
         Mdl44Pose::Source setup=source.PoseSource(*group,local);
-        setup.masterSkeleton=RootSkeleton();
+        setup.masterSkeleton=RootBones();
         setup.masterIKChains=&IKChains(); setup.masterIKChainMap=&group->masterIKChain;
         setup.layerResolver=resolver;
         const float safeCycle=cycle>1.0f ? 1.0f : (cycle<0.0f ? 0.0f : cycle);

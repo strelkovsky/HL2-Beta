@@ -173,10 +173,10 @@ namespace StudioBoneBlend
         for (size_t i=0;i<sampled.size();++i)
         {
             const int bone=boneMap[i]; if (bone<0) continue;
-            if (static_cast<size_t>(bone)>=pose.size() || i>=local.bones.size() ||
-                (root && static_cast<size_t>(bone)>=root->bones.size())) return false;
+            if (static_cast<size_t>(bone)>=pose.size() || i>=local.size() ||
+                (root && static_cast<size_t>(bone)>=root->size())) return false;
             const float w=weight*boneWeights[i]; if (w<=0) continue;
-            int flags=0; if (!(root ? root->bones[bone] : local.bones[i]).ReadFlags(flags)) return false;
+            int flags=0; if (!(root ? (*root)[bone] : local[i]).ReadFlags(flags)) return false;
             const bool fixed=(flags & 0x00100000)!=0;
             if (!SlerpBone(pose[bone],sampled[i],w,delta,post,fixed)) return false;
         }

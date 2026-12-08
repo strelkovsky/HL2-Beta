@@ -42,7 +42,7 @@ int main()
     writeLayer(); seqs.sequences[0].flags=0x0200; seqs.sequences[0].layers=Mdl44Sequence::LayerTable(layerBytes,1);
     std::vector<int> mapping(1,0); float parameter=.25f;
     std::vector<Mdl44Blend::PoseParameter> descriptions(1); descriptions[0].start=-1; descriptions[0].end=1;
-    Mdl44Pose::Source src={&data,NULL,1,0,&skeleton,&animations,&seqs,&mapping,&parameter,1,&Sample,&descriptions};
+    Mdl44Pose::Source src={&data,NULL,1,0,&skeleton.bones,&animations,&seqs,&mapping,&parameter,1,&Sample,&descriptions};
     Mdl44Animation::LocalPose bind={}; bind.rotation[3]=1;
     std::vector<Mdl44Animation::LocalPose> result(1,bind);
     assert(Mdl44Pose::Accumulate(src,0,.25f,.5f,result));

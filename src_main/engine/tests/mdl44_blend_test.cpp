@@ -46,7 +46,7 @@ int main(int argc,char **argv)
  assert(poseMap.size()==grid.parameterCount);
  const int mapped=poseMap[grid.axis[0].parameter];
  assert(mapped>=0 && !std::strcmp(virtualModel.PoseParameters()[mapped].name,"move_yaw"));
- Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton,&animations,&sequences,&bones};
+ Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton.bones,&animations,&sequences,&bones};
  std::vector<Mdl44Animation::LocalPose> poseA,poseB,poseMid;
  values[grid.axis[0].parameter]=0.5f; assert(Mdl44Blend::SampleGrid(source,index,0.35f,values.data(),values.size(),poseA));
  values[grid.axis[0].parameter]=0.625f; assert(Mdl44Blend::SampleGrid(source,index,0.35f,values.data(),values.size(),poseB));

@@ -13,15 +13,15 @@ int main()
     std::vector<Mdl44Animation::LocalPose> pose; pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
     std::vector<Mdl44Animation::LocalPose> sampled=pose; sampled[0]=Pose(0,0,1.0f); sampled[2]=Pose(1,-1,1.0f);
     std::vector<int> map={0,1,2}; std::vector<float> weights={1,0,1};
-    assert(Mdl44Pose::BlendWorld(sk,map,weights,sampled,0.5f,pose));
-    std::vector<Mdl44Animation::LocalPose> world; assert(Mdl44Pose::WorldRotations(sk,pose,world));
+    assert(Mdl44Pose::BlendWorld(sk.bones,map,weights,sampled,0.5f,pose));
+    std::vector<Mdl44Animation::LocalPose> world; assert(Mdl44Pose::WorldRotations(sk.bones,pose,world));
     // The unweighted child follows its parent; the weighted grandchild is blended in model space.
     assert(std::fabs(world[0].rotation[2]-std::sin(.25f))<.001f);
     assert(std::fabs(world[2].rotation[2]-std::sin(.5f))<.001f);
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
     Mdl44IK::Chain chain; chain.links.resize(3); for(int i=0;i<3;++i) chain.links[i].bone=i;
     std::vector<Mdl44IK::Chain> chains(1,chain); std::vector<int> chainMap(1,0);
-    Mdl44Pose::Source src={}; src.masterSkeleton=&sk; src.masterIKChains=&chains; src.masterIKChainMap=&chainMap;
+    Mdl44Pose::Source src={}; src.masterSkeleton=&sk.bones; src.masterIKChains=&chains; src.masterIKChainMap=&chainMap;
     Mdl44Sequence::Sequence seq={}; Mdl44Sequence::IKLock lock={}; lock.chain=0; lock.positionWeight=1; lock.localRotationWeight=0;
     unsigned char lockBytes[32]={};
     const auto writeLock=[&]() { std::memcpy(lockBytes,&lock.chain,4); std::memcpy(lockBytes+4,&lock.positionWeight,4);
@@ -50,14 +50,14 @@ int main()
     // Selective lock-chain matrices must match the full skeleton path.
     std::vector<int> selectedTargets; selectedTargets.push_back(2);
     std::vector<Mdl44Binding::Matrix> selected,fullSkin,fullWorld;
-    assert(Mdl44Pose::BuildLockWorld(sk,pose,selectedTargets,selected));
+    assert(Mdl44Pose::BuildLockWorld(sk.bones,pose,selectedTargets,selected));
     assert(Mdl44Binding::BuildSkinMatrices(sk.bones,pose,fullSkin,&fullWorld));
     for(int i=0;i<3;++i) for(int r=0;r<3;++r) for(int c=0;c<4;++c)
         assert(std::fabs(selected[i].m[r][c]-fullWorld[i].m[r][c])<0.00001f);
     // Global locks use root chain indices and bracket the entire autoplay pass.
     lock.localRotationWeight=0; writeLock(); locks.clear();
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
-    assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks) && locks.size()==1);
+    assert(Mdl44Pose::CaptureAutoplayLocks(sk.bones,chains,seq.ikLocks,pose,locks) && locks.size()==1);
     pose[0]=Pose(0,0,.25f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
     assert(Mdl44Binding::BuildSkinMatrices(sk.bones,pose,skin,&bones));
     assert(std::fabs(bones[2].m[0][3]-locks[0].target.m[0][3])<.01f);
@@ -67,7 +67,7 @@ int main()
     chains[0].links[0].kneeDirection[1]=0; locks.clear();
     lock.localRotationWeight=0; writeLock();
     pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
-    assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
+    assert(Mdl44Pose::CaptureAutoplayLocks(sk.bones,chains,seq.ikLocks,pose,locks));
     assert(locks.size()==1 && !locks[0].hasKneeDirection);
     pose[2]=Pose(1,0,.6f);
     assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
@@ -76,7 +76,7 @@ int main()
     {
         lock.localRotationWeight=step==1 ? .25f : 1.0f; writeLock(); locks.clear();
         pose.clear(); pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,0,0)); pose.push_back(Pose(1,0,0));
-        assert(Mdl44Pose::CaptureAutoplayLocks(sk,chains,seq.ikLocks,pose,locks));
+        assert(Mdl44Pose::CaptureAutoplayLocks(sk.bones,chains,seq.ikLocks,pose,locks));
         pose[2]=Pose(1,0,.6f); assert(Mdl44Pose::SolveSequenceLocks(src,locks,pose));
         const float expected=step==1 ? .15f : .6f;
         assert(std::fabs(pose[2].rotation[2]-std::sin(expected/2))<.0001f);

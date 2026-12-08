@@ -20,14 +20,14 @@ int main(int argc,char **argv)
     assert(Mdl44Skeleton::Parse(master.data(),master.size(),a) && Mdl44Skeleton::Parse(group.data(),group.size(),b));
     assert(Mdl44Sequence::Parse(group.data(),group.size(),seqs) && Mdl44Animation::Parse(group.data(),group.size(),anims));
     std::vector<int> mapping; assert(Mdl44Sequence::MapBones(a.bones,b.bones,mapping));
-    Mdl44Pose::Source src={group.data(),ani.data(),group.size(),ani.size(),&b,&anims,&seqs,&mapping};
+    Mdl44Pose::Source src={group.data(),ani.data(),group.size(),ani.size(),&b.bones,&anims,&seqs,&mapping};
     // These retail gestures contain sequence IK locks. Supply the same root
     // chains and group-to-root mapping used by the engine's pose path.
     std::vector<Mdl44IK::Chain> masterChains,groupChains; std::vector<int> chainMap;
     assert(Mdl44IK::Parse(master.data(),master.size(),masterChains));
     assert(Mdl44IK::Parse(group.data(),group.size(),groupChains));
     Mdl44IK::MapChains(masterChains,groupChains,mapping,chainMap);
-    src.masterSkeleton=&a; src.masterIKChains=&masterChains; src.masterIKChainMap=&chainMap;
+    src.masterSkeleton=&a.bones; src.masterIKChains=&masterChains; src.masterIKChainMap=&chainMap;
     std::vector<Mdl44Animation::LocalPose> bind(a.bones.size());
     for(size_t i=0;i<bind.size();++i)
     { assert(a.bones[i].ReadBindPose(bind[i].position,bind[i].rotation)); }
