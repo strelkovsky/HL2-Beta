@@ -40,7 +40,7 @@ int main(int argc,char **argv)
         for (size_t i=0;i<apcAttachments.size();++i)
         {
             int flags=0;
-            if (apcAttachments[i].valid && apcAttachments[i].name.find("damage")==0 &&
+            if (apcAttachments[i].valid && std::strncmp(apcAttachments[i].name,"damage",6)==0 &&
                 Studio44::AttachmentFlags(apc.data(),apc.size(),apcHeader,static_cast<int>(i),flags) &&
                 (flags & Studio44::ATTACHMENT_WORLD_ALIGN)) ++aligned;
         }
@@ -197,8 +197,8 @@ int main(int argc,char **argv)
         assert(combined.Append("child",child,anims,seqs,NULL,&childAttachments));
         assert(combined.Attachments().size()==5);
         const StudioVirtual::Attachment *attachment=NULL;int mapped=-1;
-        assert(combined.GetAttachment(0,attachment,mapped) && attachment->name=="eyes" && mapped==1);
-        assert(combined.GetAttachment(3,attachment,mapped) && attachment->name=="child_socket" && mapped==1);
+        assert(combined.GetAttachment(0,attachment,mapped) && !std::strcmp(attachment->name,"eyes") && mapped==1);
+        assert(combined.GetAttachment(3,attachment,mapped) && !std::strcmp(attachment->name,"child_socket") && mapped==1);
         float world[12]={0,-1,0,10, 1,0,0,20, 0,0,1,30};
         Studio44::AlignAttachmentToWorld(0,world);
         assert(world[1]==-1 && world[4]==1 && world[3]==10 && world[7]==20 && world[11]==30);
@@ -206,7 +206,7 @@ int main(int argc,char **argv)
         assert(world[0]==1 && world[1]==0 && world[2]==0 && world[3]==10 &&
                world[4]==0 && world[5]==1 && world[6]==0 && world[7]==20 &&
                world[8]==0 && world[9]==0 && world[10]==1 && world[11]==30);
-        assert(combined.GetAttachment(4,attachment,mapped) && attachment->name=="other" && mapped==0);
+        assert(combined.GetAttachment(4,attachment,mapped) && !std::strcmp(attachment->name,"other") && mapped==0);
         assert(!combined.GetAttachment(5,attachment,mapped));
     }
     const StudioVirtual::Entry *idle=model.FindSequence("idle_subtle");

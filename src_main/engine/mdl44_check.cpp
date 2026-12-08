@@ -986,7 +986,7 @@ int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
     for(int i=0;i<studio.GetNumAttachments();++i)
     {
         const StudioVirtual::Attachment *record; int bone;
-        if (studio.pAttachment(i,record,bone) && !Q_stricmp(record->name.c_str(),name)) return i;
+        if (studio.pAttachment(i,record,bone) && !Q_stricmp(record->name,name)) return i;
     }
     return -1;
 }
@@ -999,7 +999,7 @@ int Mdl44ModelInfo::FindMatchingAttachments(const model_t *model, const char *su
     for(int i=0;i<studio.GetNumAttachments();++i)
     {
         const StudioVirtual::Attachment *record; int bone;
-        if (!studio.pAttachment(i,record,bone) || !std::strstr(record->name.c_str(),substring)) continue;
+        if (!studio.pAttachment(i,record,bone) || !std::strstr(record->name,substring)) continue;
         if (static_cast<unsigned int>(count)<capacity) out[count]=i;
         ++count;
     }
@@ -1882,7 +1882,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     StudioModelData retainedGroup; int retainedChecksum=0;
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
-    int retainedSequence=-1; std::string retainedLabel;
+    int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName;
     if (!cached || cached->studioVirtual->model.Groups().empty()) ++errors;
     else
     {
@@ -1897,6 +1897,13 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 retainedLabel=studio.pSeqdesc(retainedSequence)->label;
                 break;
             }
+        for (size_t i=0;i<vm.Attachments().size();++i)
+            if (vm.Attachments()[i].group)
+            {
+                const StudioVirtual::Attachment *attachment=NULL; int bone=-1;
+                if (studio.pAttachment(static_cast<int>(i),attachment,bone))
+                { retainedAttachment=static_cast<int>(i); retainedAttachmentName=attachment->name; break; }
+            }
         if (studio.GetRenderHdr()!=cached->studioVirtual->RootBuffer()->Header() ||
             studio.GroupStudioHeader(0).header!=studio.GetRenderHdr() || studio.GetNumSeq()!=static_cast<int>(vm.Sequences().size()) ||
             studio.pSeqdesc(-1) || studio.pSeqdesc(studio.GetNumSeq()) || studio.FindSequence(NULL)!=-1 || studio.FindBone(NULL)!=-1 ||
@@ -1909,7 +1916,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (g==1) { retainedGroup=group; retainedChecksum=group.header->checksum; }
             const StudioVirtual::Group &entry=vm.Groups()[g];
             if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer ||
-                entry.animations.owner!=cached->studioVirtual->sources[g].buffer) ++errors;
+                entry.animations.owner!=cached->studioVirtual->sources[g].buffer ||
+                entry.attachmentOwner!=cached->studioVirtual->sources[g].buffer) ++errors;
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
         }
@@ -2033,6 +2041,11 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        if (retainedAttachment>=0)
+        {
+            const StudioVirtual::Attachment *attachment=NULL; int bone=-1;
+            if (!retainedHeader->pAttachment(retainedAttachment,attachment,bone) || attachment->name!=retainedAttachmentName) ++errors;
+        }
         retainedHeader.reset();
         if (!virtualLifetime.expired()) ++errors;
     }

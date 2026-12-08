@@ -18,11 +18,23 @@ int main(int argc, char **argv)
         Mdl44Skeleton::Skeleton skeleton; Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences; std::vector<StudioVirtual::Attachment> attachments;
         assert(!data.empty());
-        assert(Mdl44Skeleton::Parse(data.data(),data.size(),skeleton));
-        assert(Mdl44Animation::Parse(data.data(),data.size(),animations));
-        assert(Mdl44Sequence::Parse(data.data(),data.size(),sequences));
-        assert(Mdl44Virtual::ReadAttachments(data.data(),data.size(),attachments));
-        assert(model.Append(argv[i],skeleton,animations,sequences,NULL,&attachments));
+        std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(data.data(),data.size()));
+        std::weak_ptr<StudioModelBuffer> lifetime=pinned;
+        assert(Mdl44Skeleton::Parse(pinned->Data(),pinned->Size(),skeleton));
+        assert(Mdl44Animation::Parse(pinned->Data(),pinned->Size(),animations,pinned));
+        assert(Mdl44Sequence::Parse(pinned->Data(),pinned->Size(),sequences,pinned));
+        assert(Mdl44Virtual::ReadAttachments(pinned->Data(),pinned->Size(),attachments));
+        if (!attachments.empty())
+        {
+            std::vector<StudioVirtual::Attachment> wrong=attachments;
+            wrong[0].name="outside"; wrong[0].valid=true;
+            const size_t groups=model.Groups().size();
+            assert(!model.Append(argv[i],skeleton,animations,sequences,NULL,&wrong,NULL,NULL,pinned));
+            assert(model.Groups().size()==groups);
+        }
+        assert(model.Append(argv[i],skeleton,animations,sequences,NULL,&attachments,NULL,NULL,pinned));
+        pinned.reset(); animations=Mdl44Animation::Animations(); sequences=Mdl44Sequence::Data();
+        assert(!lifetime.expired());
     }
     // The retail policeman obtains the baton's attachment from its included
     // animation model; its bone and transform must come from the right groups.
@@ -31,7 +43,7 @@ int main(int argc, char **argv)
     {
         const StudioVirtual::Attachment *attachment=NULL; int bone=-1;
         assert(model.GetAttachment(i,attachment,bone));
-        if (attachment->name!="baton") continue;
+        if (std::strcmp(attachment->name,"baton")!=0) continue;
         const StudioVirtual::Entry &entry=model.Attachments()[i];
         assert(entry.group==1);
         const StudioVirtual::Group &included=model.Groups()[entry.group];
@@ -73,7 +85,7 @@ int main(int argc, char **argv)
     assert(hdr.RemapGroupAttachment(1,0)==0 && hdr.RemapGroupAttachment(1,1)==1);
     assert(hdr.RemapGroupAttachment(1,2)==-1 && hdr.RemapGroupAttachment(2,0)==-1);
     const StudioVirtual::Attachment *mapped=NULL; int bone=-1;
-    assert(hdr.pAttachment(1,mapped,bone) && mapped->name=="flash" && bone==0);
+    assert(hdr.pAttachment(1,mapped,bone) && !std::strcmp(mapped->name,"flash") && bone==0);
     assert(!hdr.pAttachment(-1,mapped,bone) && !hdr.pAttachment(2,mapped,bone));
     return 0;
 }

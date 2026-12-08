@@ -57,7 +57,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
        !Mdl44Animation::Parse(data,size,anims,buffer) || !Mdl44Sequence::Parse(data,size,sequences,buffer) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||
-       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks))
+       !model.Append(name.c_str(),skeleton,anims,sequences,&poseParameters,&attachments,ikValid?&ikChains:NULL,&autoplayLocks,buffer))
     { Warning("MDL 44 virtual model: cannot load %s\n",name.c_str()); return false; }
     // The pinned buffer is the exact allocation used to parse this group.
     Mdl44GroupSource source; source.buffer=buffer;

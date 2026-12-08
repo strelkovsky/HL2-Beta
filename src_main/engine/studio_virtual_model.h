@@ -14,7 +14,8 @@ namespace StudioVirtual
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
                     const std::vector<Attachment> *attachments = NULL,
                     const std::vector<Mdl44IK::Chain> *ikChains = NULL,
-                    const std::vector<Mdl44Sequence::IKLock> *autoplayLocks = NULL)
+                    const std::vector<Mdl44Sequence::IKLock> *autoplayLocks = NULL,
+                    const std::shared_ptr<const StudioModelBuffer> &attachmentOwner = std::shared_ptr<const StudioModelBuffer>())
         {
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
                 sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
@@ -29,7 +30,20 @@ namespace StudioVirtual
                     if(seq.animations[j]>=animations.clips.size()) return false;
             }
             Group group; group.name=name; group.skeleton=skeleton; group.animations=animations; group.sequences=sequences;
-            if (attachments) group.attachments=*attachments;
+            if (attachments)
+            {
+                if (attachmentOwner)
+                {
+                    const uintptr_t base=reinterpret_cast<uintptr_t>(attachmentOwner->Data());
+                    for (size_t i=0;i<attachments->size();++i) if ((*attachments)[i].valid)
+                    {
+                        const uintptr_t at=reinterpret_cast<uintptr_t>((*attachments)[i].name);
+                        if (at<base || at-base>=attachmentOwner->Size() ||
+                            !std::memchr((*attachments)[i].name,0,attachmentOwner->Size()-static_cast<size_t>(at-base))) return false;
+                    }
+                }
+                group.attachmentOwner=attachmentOwner; group.attachments=*attachments;
+            }
             group.ikValid=ikChains!=NULL;
             if (ikChains) group.ikChains=*ikChains;
             const Mdl44Skeleton::Skeleton &master=m_groups.empty()?skeleton:m_groups[0].skeleton;

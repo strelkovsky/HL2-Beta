@@ -8,7 +8,7 @@
 namespace StudioVirtual
 {
     struct Entry { size_t group, index; };
-    struct Attachment { std::string name; int bone; bool valid; };
+    struct Attachment { const char *name; int bone; bool valid; };
     struct SequenceInfo { int flags; float duration; bool hasDuration; };
     struct Group
     {
@@ -18,6 +18,7 @@ namespace StudioVirtual
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;
         std::vector<int> masterAttachment;
+        std::shared_ptr<const StudioModelBuffer> attachmentOwner;
         std::vector<Attachment> attachments;
         std::vector<Mdl44IK::Chain> ikChains;
         std::vector<int> masterIKChain;
