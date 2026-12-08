@@ -1416,7 +1416,10 @@ bool CMaterial::PrecacheVars()
 	{
 		Warning( "CMaterial::PrecacheVars: error loading vmt file for %s\n", GetName() );
 		vmtKeyValues->deleteThis();
-		return false;
+		// A failed patch include must still leave usable shader parameters.
+		// Callers such as IsTwoSided() immediately query the material flags.
+		// Use the same error shader as an unsupported shader fallback.
+		vmtKeyValues = new KeyValues( "wireframe" );
 	}
 
 	// Needed to prevent re-entrancy
