@@ -14,5 +14,5 @@ int main(int argc,char **argv)
     assert(attack && attack->events.empty());
     for (size_t i=0;i<data.sequences.size();++i)
         for (size_t j=0;j<data.sequences[i].events.size();++j)
-            assert(std::isfinite(data.sequences[i].events[j].cycle));
+        { Mdl44Sequence::EventData event; assert(Mdl44Sequence::ReadEvent(bytes.data(),bytes.size(),data.sequences[i].events[j].offset,event) && std::isfinite(event.cycle)); }
 }

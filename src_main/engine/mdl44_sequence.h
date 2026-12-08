@@ -24,7 +24,8 @@ namespace Mdl44Sequence
             (layer.flags & 0x200)!=0,!local && (layer.flags & 0x4000)!=0,childCycle,childWeight);
     }
     struct IKLock { int32_t chain, flags; float positionWeight, localRotationWeight; };
-    struct Event { float cycle; int32_t event, type; std::string options, name; };
+    struct Event { size_t offset; };
+    struct EventData { float cycle; int32_t event, type; const char *options, *name; };
     struct Sequence
     {
         std::string label, activity;
@@ -66,6 +67,27 @@ namespace Mdl44Sequence
         const char *end=static_cast<const char *>(std::memchr(start,0,size-static_cast<size_t>(at)));
         if (!end) return false;
         out.assign(start,end); return true;
+    }
+    // Views point into the pinned source MDL; the index retains only its offset.
+    inline bool ReadEvent(const unsigned char *p, size_t length, size_t pos, EventData &out)
+    {
+        if (!p || pos>length || length-pos<80) return false;
+        EventData e; std::memcpy(&e.cycle,p+pos,4);
+        if (!std::isfinite(e.cycle)) return false;
+        e.event=Mdl44Skeleton::ReadI32(p,pos+4); e.type=Mdl44Skeleton::ReadI32(p,pos+8);
+        e.options=reinterpret_cast<const char *>(p+pos+12);
+        if (!std::memchr(e.options,0,64)) return false;
+        const int32_t offset=Mdl44Skeleton::ReadI32(p,pos+76);
+        e.name="";
+        if (offset)
+        {
+            const int64_t nameAt=static_cast<int64_t>(pos)+offset;
+            if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
+            e.name=reinterpret_cast<const char *>(p+static_cast<size_t>(nameAt));
+            if (!std::memchr(e.name,0,length-static_cast<size_t>(nameAt))) return false;
+        }
+        if ((e.type & (1 << 10)) && !*e.name) return false;
+        out=e; return true;
     }
     inline bool Parse(const unsigned char *p, size_t size, Data &out)
     {
@@ -132,22 +154,13 @@ namespace Mdl44Sequence
             if (static_cast<size_t>(eventCount)>(length-eventStart)/80) return false;
             for(int32_t j=0;j<eventCount;++j)
             {
-                const size_t pos=eventStart+static_cast<size_t>(j)*80; Event e;
-                std::memcpy(&e.cycle,p+pos,4); e.event=ReadI32(p,pos+4); e.type=ReadI32(p,pos+8);
-                const char *options=reinterpret_cast<const char *>(p+pos+12);
-                const char *end=static_cast<const char *>(std::memchr(options,0,64));
-                // Some retail models contain NaN event cycles (e.g. APC).
-                // Such events cannot match a cycle interval; ignore them while
-                // retaining the model and all valid events.
-                if (!std::isfinite(e.cycle)) continue;
-                if (!end) return false;
-                e.options.assign(options,end);
-                // SE2007 mstudioevent_t stores a relative event-name offset
-                // after options. Old numeric events can leave it at zero.
-                const int32_t nameOffset=ReadI32(p,pos+76);
-                if (nameOffset && !RelativeString(p,length,pos,nameOffset,e.name)) return false;
-                if ((e.type & (1 << 10)) && e.name.empty()) return false;
-                seq.events.push_back(e);
+                const size_t pos=eventStart+static_cast<size_t>(j)*80;
+                float cycle; std::memcpy(&cycle,p+pos,4);
+                // Retail APC contains NaN cycles; omit them without rejecting the model.
+                if (!std::isfinite(cycle)) continue;
+                EventData event;
+                if (!ReadEvent(p,length,pos,event)) return false;
+                Event entry={pos}; seq.events.push_back(entry);
             }
             const int32_t layerCount=ReadI32(p,at+148), layerOffset=ReadI32(p,at+152);
             const int32_t weightOffset=ReadI32(p,at+156);

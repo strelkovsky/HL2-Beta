@@ -218,9 +218,9 @@ public:
         const Mdl44Sequence::Sequence *s=GetSequence(model,sequence); return s ? static_cast<int>(s->events.size()) : 0;
     }
     virtual bool SequenceEvent(const model_t *model,int sequence,int index,float &cycle,int &event,int &type,const char *&options,const char *&name) const {
-        const Mdl44Sequence::Sequence *s=GetSequence(model,sequence);
-        if(!s || index<0 || static_cast<size_t>(index)>=s->events.size()) return false;
-        const Mdl44Sequence::Event &e=s->events[index]; cycle=e.cycle;event=e.event;type=e.type;options=e.options.c_str();name=e.name.c_str();return true;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); Mdl44Sequence::EventData e;
+        if (!cached || !cached->StudioHeader().SequenceEvent(sequence,index,e)) return false;
+        cycle=e.cycle; event=e.event; type=e.type; options=e.options; name=e.name; return true;
     }
     virtual bool FlexDescription(const model_t *model, int index, const char *&name) const {
         StudioModelData data;
@@ -1918,12 +1918,22 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         for (size_t i=0;i<vm.Sequences().size();++i)
         {
             const Mdl44Sequence::Sequence *seq=vm.GetSequence(i);
+            if (!seq) { ++errors; continue; }
             if (studio.pSeqStudioHdr(static_cast<int>(i)).header!=cached->studioVirtual->sources[vm.Sequences()[i].group].buffer->Header()) ++errors;
             const char *label=s_Mdl44ModelInfo.SequenceName(&identity,static_cast<int>(i));
             const char *activity=s_Mdl44ModelInfo.SequenceActivityName(&identity,static_cast<int>(i));
             if (!seq || studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label ||
                 (seq->activity.empty() ? activity!=NULL : !activity || seq->activity!=activity)) ++errors;
             const StudioVirtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
+            if (s_Mdl44ModelInfo.SequenceEventCount(&identity,static_cast<int>(i))!=static_cast<int>(seq->events.size())) ++errors;
+            const StudioModelData eventGroup=studio.pSeqStudioHdr(static_cast<int>(i));
+            for (size_t j=0;j<seq->events.size();++j)
+            {
+                Mdl44Sequence::EventData raw; float cycle=0; int event=0,type=0; const char *options=NULL,*name=NULL;
+                if (!eventGroup.header || !Mdl44Sequence::ReadEvent(eventGroup.bytes,eventGroup.length,seq->events[j].offset,raw) ||
+                    !s_Mdl44ModelInfo.SequenceEvent(&identity,static_cast<int>(i),static_cast<int>(j),cycle,event,type,options,name) ||
+                    cycle!=raw.cycle || event!=raw.event || type!=raw.type || options!=raw.options || name!=raw.name) ++errors;
+            }
             for (size_t j=0;j<group.masterBone.size();++j)
                 if (studio.RemapSeqBone(static_cast<int>(i),static_cast<int>(j))!=group.masterBone[j]) ++errors;
             for (size_t j=0;j<group.masterIKChain.size();++j)

@@ -37,8 +37,8 @@ int main(int argc, char **argv)
     for (size_t s=0; s<model.sequences.size(); ++s)
         for (size_t i=0; i<model.sequences[s].events.size(); ++i)
         {
-            const Mdl44Sequence::Event &e=model.sequences[s].events[i];
-            if (Classify(e.type,e.event,e.name.c_str())==Named) ++named;
+            Mdl44Sequence::EventData e; assert(Mdl44Sequence::ReadEvent(bytes.data(),bytes.size(),model.sequences[s].events[i].offset,e));
+            if (Classify(e.type,e.event,e.name)==Named) ++named;
         }
     assert(named>0);
     std::printf("%d named server events recognised; interval and type tests passed\n",named);

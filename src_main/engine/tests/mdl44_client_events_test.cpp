@@ -47,9 +47,9 @@ int main(int argc,char **argv)
     for(size_t i=0;i<sequences.sequences.size();++i)
         for(size_t j=0;j<sequences.sequences[i].events.size();++j)
         {
-            const Mdl44Sequence::Event &e=sequences.sequences[i].events[j];
+            Mdl44Sequence::EventData e; assert(Mdl44Sequence::ReadEvent(data.data(),data.size(),sequences.sequences[i].events[j].offset,e));
             if(!Studio44ClientEvents::IsLegacyClientEvent(e.type,e.event)) continue;
-            if(e.event==6004 || e.event==6005) { assert(e.options=="NPC_Citizen"); if(e.event==6004) ++left; else ++right; }
+            if(e.event==6004 || e.event==6005) { assert(!std::strcmp(e.options,"NPC_Citizen")); if(e.event==6004) ++left; else ++right; }
         }
     assert(left>0 && right>0);
     std::printf("retail citizen: %d left and %d right client footstep events; timing windows passed\n",left,right);
@@ -62,9 +62,9 @@ int main(int argc,char **argv)
         for(size_t i=0;i<model.sequences.size();++i)
             for(size_t j=0;j<model.sequences[i].events.size();++j)
             {
-                const Mdl44Sequence::Event &e=model.sequences[i].events[j];
+                Mdl44Sequence::EventData e; assert(Mdl44Sequence::ReadEvent(bytes.data(),bytes.size(),model.sequences[i].events[j].offset,e));
                 if (!(e.type & (1<<10))) continue;
-                int resolved=Resolve(e.type,e.event,e.name.c_str());
+                int resolved=Resolve(e.type,e.event,e.name);
                 if (resolved==InvalidEvent) continue;
                 ++named;
                 if (resolved==PlaySound) ++sounds;

@@ -45,6 +45,13 @@ public:
         const Mdl44Animation::Animations &clips=m_model.Groups()[where.group].animations;
         return where.index<clips.clips.size() ? &clips.clips[where.index] : NULL;
     }
+    bool SequenceEvent(int sequence,int index,Mdl44Sequence::EventData &event) const
+    {
+        const Mdl44Sequence::Sequence *desc=pSeqdesc(sequence);
+        if (!desc || index<0 || static_cast<size_t>(index)>=desc->events.size()) return false;
+        const StudioModelData group=pSeqStudioHdr(sequence);
+        return group.header && Mdl44Sequence::ReadEvent(group.bytes,group.length,desc->events[index].offset,event);
+    }
     bool AnimationSummary(int &count, bool &singleFrame) const
     {
         if (m_model.Groups().empty() || m_model.Animations().size()>static_cast<size_t>(INT_MAX)) return false;
