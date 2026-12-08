@@ -623,5 +623,32 @@ namespace Studio44
         std::memcpy(&header,bytes,length<sizeof(header)?length:sizeof(header));
         out=header; return true;
     }
+
+    // Validate the on-disk bone array and its parent graph before publishing
+    // views. Input storage must outlive the returned table.
+    inline bool ReadBoneTable(const unsigned char *data,size_t size,BoneTable &out)
+    {
+        studiohdr_t header;
+        if (!ReadHeader(data,size,164,header) || header.numbones<0 || header.numbones>128 || header.boneindex<0) return false;
+        const size_t length=static_cast<size_t>(header.length), count=static_cast<size_t>(header.numbones);
+        const size_t offset=static_cast<size_t>(header.boneindex);
+        if (offset>length || count>(length-offset)/sizeof(bone_t)) return false;
+        BoneTable table(data+offset,count);
+        for (size_t i=0;i<count;++i)
+        {
+            bone_t checked; const char *name=NULL,*surface=NULL;
+            if (!Bone(data,size,header,static_cast<int>(i),checked,name,surface)) return false;
+        }
+        for (size_t i=0;i<count;++i)
+        {
+            int parent=table[i].Parent(); size_t depth=0;
+            while (parent!=-1)
+            {
+                if (parent<0 || static_cast<size_t>(parent)>=count || ++depth>count) return false;
+                parent=table[parent].Parent();
+            }
+        }
+        out=table; return true;
+    }
 }
 #endif

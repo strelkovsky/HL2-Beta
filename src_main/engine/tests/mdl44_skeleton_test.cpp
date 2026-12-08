@@ -21,6 +21,12 @@ int main(int argc, char **argv)
     assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(sourceHeader),sourceHeader));
     assert(result.bones.records==data.data()+sourceHeader.boneindex);
     assert(result.bones.stride==sizeof(Studio44::bone_t));
+    Studio44::BoneTable direct;
+    assert(Studio44::ReadBoneTable(data.data(),data.size(),direct));
+    assert(direct.records==result.bones.records && direct.size()==result.bones.size());
+    const unsigned char *originalRecords=direct.records;
+    assert(!Studio44::ReadBoneTable(data.data(),data.size()-1,direct));
+    assert(direct.records==originalRecords && direct.size()==result.bones.size());
     assert(!result.bones[result.bones.size()].record);
     std::vector<unsigned char> unaligned(data.size()+1);
     std::memcpy(unaligned.data()+1,data.data(),data.size());

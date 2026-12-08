@@ -32,31 +32,9 @@ namespace Mdl44Skeleton
                        const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>() )
     {
         if (owner && (owner->Data()!=data || owner->Size()!=size)) return false;
-        const size_t headerSize = 164, boneSize = 216, maxBones = 128;
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(data,size,headerSize,header)) return false;
-        const size_t length=static_cast<size_t>(header.length);
-        const uint32_t count=static_cast<uint32_t>(header.numbones), offset=static_cast<uint32_t>(header.boneindex);
-        if ( count > maxBones || offset > length || count > (length - offset) / boneSize ) return false;
-        Skeleton parsed; parsed.checksum = static_cast<uint32_t>(header.checksum); parsed.owner=owner;
-        parsed.bones=Studio44::BoneTable(data+offset,count);
-        // Use the common bounded studio reader for names, parents and
-        // bone-relative surface properties before exposing any record views.
-        for (uint32_t i=0;i<count;++i)
-        {
-            Studio44::bone_t checked; const char *name=NULL,*surface=NULL;
-            if (!Studio44::Bone(data,size,header,static_cast<int>(i),checked,name,surface)) return false;
-        }
-        for ( size_t i = 0; i < parsed.bones.size(); ++i )
-        {
-            int32_t parent = parsed.bones[i].Parent();
-            size_t depth = 0;
-            while ( parent != -1 )
-            {
-                if ( ++depth > parsed.bones.size() ) return false;
-                parent = parsed.bones[parent].Parent();
-            }
-        }
+        Studio44::BoneTable bones; Studio44::studiohdr_t header;
+        if (!Studio44::ReadBoneTable(data,size,bones) || !Studio44::ReadHeader(data,size,164,header)) return false;
+        Skeleton parsed; parsed.checksum=static_cast<uint32_t>(header.checksum); parsed.owner=owner; parsed.bones=bones;
         output = parsed;
         return true;
     }
