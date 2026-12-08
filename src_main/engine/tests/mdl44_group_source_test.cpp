@@ -31,17 +31,20 @@ int main(int argc,char **argv)
     std::shared_ptr<const std::vector<unsigned char> > sharedAni(new std::vector<unsigned char>(ani));
     Mdl44GroupSource emptyAni;
     emptyAni.animationBuffer.reset(new std::vector<unsigned char>);
-    assert(!emptyAni.AnimationData() && emptyAni.AnimationSize()==0);
+    assert(!emptyAni.Data() && emptyAni.Size()==0 && !emptyAni.AnimationData() && emptyAni.AnimationSize()==0);
     Mdl44GroupSource borrowed; borrowed.buffer=buffer; borrowed.animationBuffer=sharedAni;
-    Mdl44GroupSource owned; owned.mdl=bytes; owned.ani=ani;
+    std::shared_ptr<StudioModelBuffer> otherBuffer(new StudioModelBuffer);
+    assert(otherBuffer->Assign(bytes.data(),bytes.size()));
+    std::shared_ptr<const std::vector<unsigned char> > otherAni(new std::vector<unsigned char>(ani));
+    Mdl44GroupSource owned; owned.buffer=otherBuffer; owned.animationBuffer=otherAni;
     Mdl44Pose::Source root=borrowed.PoseSource(group,local), included=owned.PoseSource(group,local);
     root.masterSkeleton=included.masterSkeleton=&group.skeleton;
     root.masterIKChains=included.masterIKChains=&group.ikChains;
     root.masterIKChainMap=included.masterIKChainMap=&group.masterIKChain;
-    assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size() && borrowed.mdl.empty());
-    assert(included.mdl==owned.mdl.data() && included.mdlSize==bytes.size());
-    assert(root.ani==sharedAni->data() && root.aniSize==sharedAni->size() && borrowed.ani.empty());
-    assert(included.ani==owned.ani.data() && included.aniSize==owned.ani.size());
+    assert(root.mdl==buffer->Data() && root.mdlSize==buffer->Size());
+    assert(included.mdl==otherBuffer->Data() && included.mdlSize==bytes.size());
+    assert(root.ani==sharedAni->data() && root.aniSize==sharedAni->size());
+    assert(included.ani==otherAni->data() && included.aniSize==otherAni->size());
     std::weak_ptr<StudioModelBuffer> lifetime=buffer;
     buffer.reset();
     assert(!lifetime.expired() && borrowed.Data()==root.mdl);
@@ -61,6 +64,6 @@ int main(int argc,char **argv)
     }
     borrowed.buffer.reset();
     assert(lifetime.expired());
-    std::printf("%s: both source storage modes sampled %u bones\n",argv[3],unsigned(a.size()));
+    std::printf("%s: two shared model buffers sampled %u bones\n",argv[3],unsigned(a.size()));
     return 0;
 }

@@ -16,7 +16,8 @@ int main(int argc,char **argv)
  assert(Mdl44Blend::ParseParameters(mdl.data(),mdl.size(),group.poseDescriptions));
  group.masterIKChain.resize(group.ikChains.size()); for(size_t i=0;i<group.ikChains.size();++i) group.masterIKChain[i]=static_cast<int>(i);
  const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(group.sequences,"idle_noise"); assert(seq && seq->ikLocks.size()==2);
- Mdl44GroupSource groupSource; groupSource.mdl=mdl; groupSource.ani=ani;
+ std::shared_ptr<StudioModelBuffer> modelBuffer(new StudioModelBuffer); assert(modelBuffer->Assign(mdl.data(),mdl.size()));
+ Mdl44GroupSource groupSource; groupSource.buffer=modelBuffer; groupSource.animationBuffer.reset(new std::vector<unsigned char>(ani));
  std::vector<float> params(group.poseDescriptions.size(),.5f);
  Mdl44Pose::Source src=groupSource.PoseSource(group,params); src.masterSkeleton=&group.skeleton;
  src.masterIKChains=&group.ikChains; src.masterIKChainMap=&group.masterIKChain;
