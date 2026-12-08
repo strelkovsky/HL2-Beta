@@ -10,6 +10,11 @@
 
 namespace Studio44
 {
+    // Caller validates the containing span. memcpy permits unaligned MDL/ANI data.
+    inline uint32_t ReadU32(const unsigned char *data,size_t offset)
+    { uint32_t value; std::memcpy(&value,data+offset,sizeof(value)); return value; }
+    inline int32_t ReadI32(const unsigned char *data,size_t offset)
+    { int32_t value; std::memcpy(&value,data+offset,sizeof(value)); return value; }
     struct studiohdr_t
     {
         int32_t id, version, checksum;

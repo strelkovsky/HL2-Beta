@@ -27,7 +27,7 @@ namespace Mdl44Flex
         const Eye &eye=data.eyes[index];
         bone=eye.bone; std::memcpy(origin,eye.origin,sizeof(eye.origin)); return true;
     }
-    inline int I32(const unsigned char *p,size_t at) { return Mdl44Skeleton::ReadI32(p,at); }
+    inline int I32(const unsigned char *p,size_t at) { return Studio44::ReadI32(p,at); }
     inline float F32(const unsigned char *p,size_t at) { float v; std::memcpy(&v,p+at,4); return v; }
     inline bool Span(size_t at,size_t count,size_t stride,size_t len) { return at<=len && (!stride || count<=(len-at)/stride); }
     inline bool Relative(size_t base,int offset,size_t len,size_t &out) {

@@ -118,7 +118,7 @@ int main(int argc,char **argv)
  for(int i=0;i<4;++i) { assert(bilinear.animation[i]==static_cast<unsigned int>(i)); assert(std::fabs(bilinear.weight[i]-expected[i])<0.0001f); }
  assert(!Mdl44Blend::Calculate(two,xy,1,bilinear));
  Mdl44Blend::Grid unchanged=grid; std::vector<unsigned char> broken=bytes;
- const size_t start=static_cast<size_t>(Mdl44Skeleton::ReadI32(broken.data(),192))+index*212;
+ const size_t start=static_cast<size_t>(Studio44::ReadI32(broken.data(),192))+index*212;
  int32_t invalid=0x7fffffff; std::memcpy(broken.data()+start+160,&invalid,4);
  assert(!Mdl44Blend::ParseGrid(broken.data(),broken.size(),index,grid)); assert(grid.width==unchanged.width);
  std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,groupParameters[grid.axis[0].parameter].name);

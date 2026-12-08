@@ -20,11 +20,6 @@ namespace Mdl44Skeleton
         Studio44::BoneTable bones;
     };
 
-    inline uint32_t ReadU32( const unsigned char *p, size_t at )
-    { uint32_t value; std::memcpy( &value, p + at, sizeof(value) ); return value; }
-    inline int32_t ReadI32( const unsigned char *p, size_t at )
-    { int32_t value; std::memcpy( &value, p + at, sizeof(value) ); return value; }
-
     // Offsets and 216-byte bone records match the retail layout and Valve's
     // mstudiobone_t. On failure, leave the caller's skeleton unchanged.
     // Names borrow the input, or remain valid through the supplied owner.

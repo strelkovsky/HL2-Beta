@@ -38,7 +38,7 @@ namespace Mdl44Blend
         for (size_t i=0;i<count;++i)
         {
             const size_t pos=start+i*stride; PoseParameter parameter;
-            const int64_t nameAt=static_cast<int64_t>(pos)+Mdl44Skeleton::ReadI32(data,pos);
+            const int64_t nameAt=static_cast<int64_t>(pos)+Studio44::ReadI32(data,pos);
             if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
             parameter.name=reinterpret_cast<const char *>(data+static_cast<size_t>(nameAt));
             if (!*parameter.name || !std::memchr(parameter.name,0,length-static_cast<size_t>(nameAt)) ||
@@ -61,17 +61,17 @@ namespace Mdl44Blend
         if (seqStart>length || count>(length-seqStart)/seqSize || sequence>=count ||
             poseStart>length || poseCount>(length-poseStart)/poseSize) return false;
         Grid grid; const size_t at=seqStart+sequence*seqSize;
-        grid.width=Mdl44Skeleton::ReadI32(data,at+68); grid.height=Mdl44Skeleton::ReadI32(data,at+72);
+        grid.width=Studio44::ReadI32(data,at+68); grid.height=Studio44::ReadI32(data,at+72);
         if (grid.width<=0 || grid.height<=0 || static_cast<int64_t>(grid.width)*grid.height>INT32_MAX ||
-            Mdl44Skeleton::ReadI32(data,at+56)!=grid.width*grid.height) return false;
+            Studio44::ReadI32(data,at+56)!=grid.width*grid.height) return false;
         std::vector<PoseParameter> parameters;
         if (!ParseParameters(data,size,parameters)) return false;
         grid.parameterCount=parameters.size();
-        const int32_t keyOffset=Mdl44Skeleton::ReadI32(data,at+160);
+        const int32_t keyOffset=Studio44::ReadI32(data,at+160);
         if (keyOffset<0 || static_cast<size_t>(keyOffset)>length-at) return false;
         for (int axis=0;axis<2;++axis)
         {
-            Axis &a=grid.axis[axis]; a.parameter=Mdl44Skeleton::ReadI32(data,at+76+axis*4);
+            Axis &a=grid.axis[axis]; a.parameter=Studio44::ReadI32(data,at+76+axis*4);
             const int dim=axis ? grid.height : grid.width;
             if (dim<=1) a.parameter=-1;
             if (a.parameter < -1 || (a.parameter>=0 && static_cast<size_t>(a.parameter)>=poseCount) ||

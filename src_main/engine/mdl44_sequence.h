@@ -182,10 +182,10 @@ namespace Mdl44Sequence
         if (!p || pos>length || length-pos<80) return false;
         EventData e; std::memcpy(&e.cycle,p+pos,4);
         if (!std::isfinite(e.cycle)) return false;
-        e.event=Mdl44Skeleton::ReadI32(p,pos+4); e.type=Mdl44Skeleton::ReadI32(p,pos+8);
+        e.event=Studio44::ReadI32(p,pos+4); e.type=Studio44::ReadI32(p,pos+8);
         e.options=reinterpret_cast<const char *>(p+pos+12);
         if (!std::memchr(e.options,0,64)) return false;
-        const int32_t offset=Mdl44Skeleton::ReadI32(p,pos+76);
+        const int32_t offset=Studio44::ReadI32(p,pos+76);
         e.name="";
         if (offset)
         {
@@ -203,7 +203,8 @@ namespace Mdl44Sequence
                       const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
         if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
-        using namespace Mdl44Skeleton;
+        using Studio44::ReadI32;
+        using Studio44::ReadU32;
         Studio44::studiohdr_t header;
         if (!Studio44::ReadHeader(p,size,344,header)) return false;
         const size_t length=static_cast<size_t>(header.length), seqCount=static_cast<uint32_t>(header.numlocalseq), seqStart=static_cast<uint32_t>(header.localseqindex);

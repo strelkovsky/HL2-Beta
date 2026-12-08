@@ -15,7 +15,7 @@ namespace Mdl44Movement
     {
         Clear(out); hasMovement=false;
         if(!p || !std::isfinite(cycle) || !Mdl44Animation::Span(clip.offset,28,size)) return false;
-        int count=Mdl44Skeleton::ReadI32(p,clip.offset+20), relative=Mdl44Skeleton::ReadI32(p,clip.offset+24);
+        int count=Studio44::ReadI32(p,clip.offset+20), relative=Studio44::ReadI32(p,clip.offset+24);
         if(count<0 || relative<0) return false;
         if(!count) return true;
         if(!relative || static_cast<size_t>(relative)>size-clip.offset) return false;
@@ -27,7 +27,7 @@ namespace Mdl44Movement
         for(int i=0;i<count;++i)
         {
             size_t at=base+static_cast<size_t>(i)*44;
-            int end=Mdl44Skeleton::ReadI32(p,at); float v0,v1,angle,dir[3],pos[3];
+            int end=Studio44::ReadI32(p,at); float v0,v1,angle,dir[3],pos[3];
             if(end<=prevFrame || end>clip.frames-1 || !ReadFloat(p,size,at+8,v0) || !ReadFloat(p,size,at+12,v1) || !ReadFloat(p,size,at+16,angle)) return false;
             for(int k=0;k<3;++k) if(!ReadFloat(p,size,at+20+k*4,dir[k]) || !ReadFloat(p,size,at+32+k*4,pos[k])) return false;
             if(frame<=end)
@@ -62,8 +62,8 @@ namespace Mdl44Movement
     inline bool MovementTable(const unsigned char *p,size_t size,const Mdl44Animation::Descriptor &clip,size_t &base,int &count)
     {
         if(!p || !Mdl44Animation::Span(clip.offset,28,size)) return false;
-        count=Mdl44Skeleton::ReadI32(p,clip.offset+20);
-        const int relative=Mdl44Skeleton::ReadI32(p,clip.offset+24);
+        count=Studio44::ReadI32(p,clip.offset+20);
+        const int relative=Studio44::ReadI32(p,clip.offset+24);
         if(count<0 || relative<0) return false;
         if(!count) { base=0; return true; }
         if(!relative || clip.frames<2 || static_cast<size_t>(relative)>size-clip.offset) return false;
@@ -83,7 +83,7 @@ namespace Mdl44Movement
         float previous=0;
         for(int i=0;i<count;++i)
         {
-            size_t at=base+static_cast<size_t>(i)*44; int end=Mdl44Skeleton::ReadI32(p,at); float v0,v1,dir[3];
+            size_t at=base+static_cast<size_t>(i)*44; int end=Studio44::ReadI32(p,at); float v0,v1,dir[3];
             if(end<=previous || end>clip.frames-1 || !ReadFloat(p,size,at+8,v0) || !ReadFloat(p,size,at+12,v1)) return false;
             for(int j=0;j<3;++j) if(!ReadFloat(p,size,at+20+j*4,dir[j])) return false;
             if(end>=frame)
@@ -107,7 +107,7 @@ namespace Mdl44Movement
         float previous=0;
         for(int i=0;i<count;++i)
         {
-            size_t at=base+static_cast<size_t>(i)*44; int end=Mdl44Skeleton::ReadI32(p,at); float v0,v1;
+            size_t at=base+static_cast<size_t>(i)*44; int end=Studio44::ReadI32(p,at); float v0,v1;
             if(end<=previous || end>clip.frames-1 || !ReadFloat(p,size,at+8,v0) || !ReadFloat(p,size,at+12,v1)) return false;
             float movement=(v0+v1)*0.5f;
             if(movement>=distance)

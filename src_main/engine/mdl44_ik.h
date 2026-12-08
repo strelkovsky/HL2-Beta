@@ -39,10 +39,10 @@ namespace Mdl44IK
         for (size_t i = 0; i < count; ++i)
         {
             const size_t base = start + i * chainSize;
-            const int32_t nameOffset = Mdl44Skeleton::ReadI32(data, base);
-            const int32_t linkType = Mdl44Skeleton::ReadI32(data, base + 4);
-            const int32_t linkCount = Mdl44Skeleton::ReadI32(data, base + 8);
-            const int32_t linkOffset = Mdl44Skeleton::ReadI32(data, base + 12);
+            const int32_t nameOffset = Studio44::ReadI32(data, base);
+            const int32_t linkType = Studio44::ReadI32(data, base + 4);
+            const int32_t linkCount = Studio44::ReadI32(data, base + 8);
+            const int32_t linkOffset = Studio44::ReadI32(data, base + 12);
             const int64_t namePos = static_cast<int64_t>(base) + nameOffset;
             const int64_t linkPos = static_cast<int64_t>(base) + linkOffset;
             if (nameOffset <= 0 || namePos < 0 || static_cast<uint64_t>(namePos) >= length ||
@@ -59,7 +59,7 @@ namespace Mdl44IK
             {
                 const size_t at = static_cast<size_t>(linkPos) + static_cast<size_t>(j) * linkSize;
                 Link link;
-                link.bone = Mdl44Skeleton::ReadI32(data, at);
+                link.bone = Studio44::ReadI32(data, at);
                 std::memcpy(link.kneeDirection, data + at + sizeof(int32_t), sizeof(link.kneeDirection));
                 if (link.bone < 0 || link.bone >= header.numbones) return false;
                 for (int k = 0; k < 3; ++k) if (!std::isfinite(link.kneeDirection[k])) return false;

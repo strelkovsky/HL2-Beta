@@ -53,7 +53,7 @@ int main(int argc,char **argv)
  assert(targets[0].hasKneeDirection && targets[1].hasKneeDirection);
  std::vector<unsigned char> broken=root; int32_t invalid=0x7fffffff; std::memcpy(broken.data()+320,&invalid,4);
  assert(!Mdl44Virtual::ReadAutoplayLocks(broken.data(),broken.size(),locks) && locks.size()==2);
- broken=root; int32_t start=Mdl44Skeleton::ReadI32(broken.data(),324); const float nan=std::numeric_limits<float>::quiet_NaN();
+ broken=root; int32_t start=Studio44::ReadI32(broken.data(),324); const float nan=std::numeric_limits<float>::quiet_NaN();
  std::memcpy(broken.data()+start+4,&nan,4); assert(!Mdl44Virtual::ReadAutoplayLocks(broken.data(),broken.size(),locks) && locks.size()==2);
  std::puts("retail autoplay IK locks: root and included groups validated");
 }

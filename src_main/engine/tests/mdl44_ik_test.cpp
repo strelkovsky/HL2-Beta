@@ -30,7 +30,7 @@ int main(int argc, char **argv)
     Studio44::studiohdr_t hdr;
     assert(Studio44::ReadHeader(model.data(), model.size(), sizeof(hdr), hdr));
     const size_t base = static_cast<size_t>(hdr.ikchainindex);
-    const size_t links = base + Mdl44Skeleton::ReadI32(model.data(), base + 12);
+    const size_t links = base + Studio44::ReadI32(model.data(), base + 12);
     std::vector<unsigned char> bad = model;
     Put32(bad, offsetof(Studio44::studiohdr_t, numikchains), -1);
     assert(!Mdl44IK::Parse(bad.data(), bad.size(), chains));

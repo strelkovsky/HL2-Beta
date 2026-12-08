@@ -340,11 +340,11 @@ int main(int argc,char **argv)
     corruptNodes=first; corruptNodes[header.localnodeindex]=static_cast<unsigned char>(header.numlocalnodes+1);
     assert(!Mdl44Sequence::Parse(corruptNodes.data(),corruptNodes.size(),badGraph));
     std::vector<unsigned char> corruptBlend=first;
-    const size_t blendAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Mdl44Skeleton::ReadI32(first.data(),header.localseqindex+60));
+    const size_t blendAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Studio44::ReadI32(first.data(),header.localseqindex+60));
     const int16_t negativeAnimation=-1; std::memcpy(corruptBlend.data()+blendAt,&negativeAnimation,sizeof(negativeAnimation));
     assert(!Mdl44Sequence::Parse(corruptBlend.data(),corruptBlend.size(),badGraph));
     std::vector<unsigned char> corruptWeight=first;
-    const size_t weightAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Mdl44Skeleton::ReadI32(first.data(),header.localseqindex+156));
+    const size_t weightAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Studio44::ReadI32(first.data(),header.localseqindex+156));
     const float badWeight=std::numeric_limits<float>::quiet_NaN(); std::memcpy(corruptWeight.data()+weightAt,&badWeight,sizeof(badWeight));
     assert(!Mdl44Sequence::Parse(corruptWeight.data(),corruptWeight.size(),badGraph));
 

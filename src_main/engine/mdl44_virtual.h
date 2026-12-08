@@ -37,7 +37,7 @@ namespace Mdl44Virtual
         for (size_t i=0;i<count;++i)
         {
             const size_t at=start+i*stride; Mdl44Sequence::IKLock lock;
-            lock.chain=Mdl44Skeleton::ReadI32(bytes,at); lock.flags=Mdl44Skeleton::ReadI32(bytes,at+12);
+            lock.chain=Studio44::ReadI32(bytes,at); lock.flags=Studio44::ReadI32(bytes,at+12);
             std::memcpy(&lock.positionWeight,bytes+at+4,4); std::memcpy(&lock.localRotationWeight,bytes+at+8,4);
             if (lock.chain<0 || !std::isfinite(lock.positionWeight) || !std::isfinite(lock.localRotationWeight) ||
                 lock.positionWeight<0 || lock.positionWeight>1 || lock.localRotationWeight<0 || lock.localRotationWeight>1) return false;

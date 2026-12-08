@@ -71,7 +71,7 @@ int main(int argc,char **argv)
     assert(lean->layers[1].flags==64);
     // Invalid timing is skipped at use time; invalid local sequence is rejected.
     std::vector<unsigned char> badLayer=b; const size_t leanAt=static_cast<size_t>(includedHeader.localseqindex)+static_cast<size_t>(lean-&include.sequences[0])*212;
-    const size_t layerAt=leanAt+static_cast<size_t>(Mdl44Skeleton::ReadI32(b.data(),leanAt+152));
+    const size_t layerAt=leanAt+static_cast<size_t>(Studio44::ReadI32(b.data(),leanAt+152));
     const float nonfinite=std::numeric_limits<float>::quiet_NaN(); std::memcpy(badLayer.data()+layerAt+8,&nonfinite,sizeof(nonfinite));
     Mdl44Sequence::Data invalidTiming; assert(Mdl44Sequence::Parse(badLayer.data(),badLayer.size(),invalidTiming));
     assert(!invalidTiming.sequences[lean-&include.sequences[0]].layers[0].validTiming);
@@ -110,9 +110,9 @@ int main(int argc,char **argv)
         {
             size_t seq=static_cast<size_t>(policeHeader.localseqindex)+static_cast<size_t>(i)*212;
             std::string name;
-            assert(Mdl44Sequence::RelativeString(police.data(),police.size(),seq,Mdl44Skeleton::ReadI32(police.data(),seq+4),name));
+            assert(Mdl44Sequence::RelativeString(police.data(),police.size(),seq,Studio44::ReadI32(police.data(),seq+4),name));
             if (!Mdl44Sequence::EqualName(name,"activatebaton")) continue;
-            size_t event=seq+static_cast<size_t>(Mdl44Skeleton::ReadI32(police.data(),seq+28));
+            size_t event=seq+static_cast<size_t>(Studio44::ReadI32(police.data(),seq+28));
             int32_t badName=INT32_MAX;
             std::memcpy(police.data()+event+76,&badName,sizeof(badName)); corrupted=true; break;
         }

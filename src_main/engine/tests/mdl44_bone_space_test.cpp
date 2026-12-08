@@ -95,14 +95,14 @@ int main(int argc,char **argv)
             for(int i=0;i<header.numlocalattachments;++i)
             {
                 const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(i)*92;
-                const int32_t offset=Mdl44Skeleton::ReadI32(bytes.data(),at);
+                const int32_t offset=Studio44::ReadI32(bytes.data(),at);
                 if(offset>0 && at+static_cast<size_t>(offset)<bytes.size() &&
                    !std::strcmp(reinterpret_cast<const char *>(bytes.data()+at+offset),names[side])) { attachmentIndex=i; break; }
             }
             for(size_t i=0;i<strider.bones.size();++i) if(!std::strcmp(strider.bones[i].Name(),boneNames[side])) outputBone=static_cast<int>(i);
             assert(attachmentIndex>=0 && outputBone>=0);
             const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(attachmentIndex)*92;
-            const int inputBone=Mdl44Skeleton::ReadI32(bytes.data(),at+8);
+            const int inputBone=Studio44::ReadI32(bytes.data(),at+8);
             Mdl44Binding::Matrix local; assert(Studio44::AttachmentLocalTransform(bytes.data(),bytes.size(),header,attachmentIndex,&local.m[0][0]));
             float result[3]; assert(Mdl44Binding::AttachmentPositionInBoneSpace(strider.bones,inputBone,outputBone,local,result));
             assert(inputBone==outputBone);

@@ -37,7 +37,7 @@ namespace Mdl44Animation
         const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.animblockindex);
         if (start>length || static_cast<size_t>(header.numanimblocks)>(length-start)/8) return false;
         const size_t at=start+static_cast<size_t>(index)*8;
-        Block block={Mdl44Skeleton::ReadU32(mdl,at),Mdl44Skeleton::ReadU32(mdl,at+4)};
+        Block block={Studio44::ReadU32(mdl,at),Studio44::ReadU32(mdl,at+4)};
         if (block.begin>block.end) return false;
         out=block; return true;
     }
@@ -47,7 +47,8 @@ namespace Mdl44Animation
                       const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
         if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
-        using namespace Mdl44Skeleton;
+        using Studio44::ReadI32;
+        using Studio44::ReadU32;
         const size_t headerSize = 360, descSize = 100;
         Studio44::studiohdr_t header;
         if (!Studio44::ReadHeader(p,size,headerSize,header)) return false;
@@ -95,13 +96,13 @@ namespace Mdl44Animation
         if (clip.block == 0)
         {
             if (mdlSize < 80) return false;
-            const size_t length = Mdl44Skeleton::ReadU32(mdl, 76);
+            const size_t length = Studio44::ReadU32(mdl, 76);
             if (length > mdlSize || clip.offset > length || static_cast<size_t>(clip.index) > length - clip.offset) return false;
             out = { mdl, length, clip.offset + static_cast<size_t>(clip.index) };
             return Span(out.start, 4, out.size);
         }
         Block block;
-        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || Mdl44Skeleton::ReadU32(ani, 4) != 44 ||
+        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || Studio44::ReadU32(ani, 4) != 44 ||
             !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
         if (block.begin > block.end || block.end > aniSize || static_cast<size_t>(clip.index) > block.end - block.begin) return false;
         out = { ani, block.end, block.begin + static_cast<size_t>(clip.index) };

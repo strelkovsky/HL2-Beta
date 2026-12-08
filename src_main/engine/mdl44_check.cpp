@@ -1852,7 +1852,7 @@ CON_COMMAND( mdl44_missing_include_test, "Test a model with a missing included M
         static_cast<size_t>(header.includemodelindex)>bytes.size() || bytes.size()-header.includemodelindex<8)
     { Warning("mdl44_missing_include_test: model has no valid includes\n"); return; }
     const size_t record=static_cast<size_t>(header.includemodelindex);
-    const int offset=Mdl44Skeleton::ReadI32(bytes.data(),record+4);
+    const int offset=Studio44::ReadI32(bytes.data(),record+4);
     std::string original;
     if (!Mdl44Sequence::RelativeString(bytes.data(),header.length,record,offset,original) || original.empty())
     { Warning("mdl44_missing_include_test: invalid include name\n"); return; }
@@ -1985,22 +1985,22 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (seqGroup.header && seqEntry.index<=INT_MAX)
             {
                 const size_t at=static_cast<size_t>(seqGroup.header->localseqindex)+seqEntry.index*212;
-                const int32_t count=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+56), offset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+60);
+                const int32_t count=Studio44::ReadI32(seqGroup.bytes,at+56), offset=Studio44::ReadI32(seqGroup.bytes,at+60);
                 if (count<=0 || offset<0 || seq->animations.size()!=static_cast<size_t>(count) || seq->animations.data!=seqGroup.bytes+at+offset) ++errors;
-                const int32_t weightOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+156);
+                const int32_t weightOffset=Studio44::ReadI32(seqGroup.bytes,at+156);
                 if (weightOffset<0 || seq->boneWeights.size()!=static_cast<size_t>(seqGroup.header->numbones) ||
                     (seq->boneWeights.size() && seq->boneWeights.data!=seqGroup.bytes+at+weightOffset)) ++errors;
-                const int32_t layerCount=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+148), layerOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+152);
+                const int32_t layerCount=Studio44::ReadI32(seqGroup.bytes,at+148), layerOffset=Studio44::ReadI32(seqGroup.bytes,at+152);
                 if (layerCount<0 || layerOffset<0 || seq->layers.size()!=static_cast<size_t>(layerCount) ||
                     (layerCount && seq->layers.data!=seqGroup.bytes+at+layerOffset)) ++errors;
                 if (retainedLayerSequence<0 && seqEntry.group && !seq->layers.empty())
                 { retainedLayerSequence=static_cast<int>(i); retainedLayer=seq->layers[0]; }
-                const int32_t lockCount=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+164), lockOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+168);
+                const int32_t lockCount=Studio44::ReadI32(seqGroup.bytes,at+164), lockOffset=Studio44::ReadI32(seqGroup.bytes,at+168);
                 if (lockCount<0 || lockOffset<0 || seq->ikLocks.size()!=static_cast<size_t>(lockCount) ||
                     (lockCount && seq->ikLocks.data!=seqGroup.bytes+at+lockOffset)) ++errors;
                 if (retainedLockSequence<0 && seqEntry.group && !seq->ikLocks.empty())
                 { retainedLockSequence=static_cast<int>(i); retainedSequenceLock=seq->ikLocks[0]; }
-                const int32_t eventCount=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+24), eventOffset=Mdl44Skeleton::ReadI32(seqGroup.bytes,at+28);
+                const int32_t eventCount=Studio44::ReadI32(seqGroup.bytes,at+24), eventOffset=Studio44::ReadI32(seqGroup.bytes,at+28);
                 if (eventCount<0 || eventOffset<0 || seq->events.rawCount!=static_cast<size_t>(eventCount) ||
                     (eventCount && seq->events.data!=seqGroup.bytes+at+eventOffset)) ++errors;
                 if (retainedEventSequence<0 && seqEntry.group && !seq->events.empty())
@@ -2752,7 +2752,7 @@ CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
     for ( size_t i = 0; i < skeleton.size(); ++i )
         if ( skeleton[i].Parent() == -1 ) ++roots;
     Msg( "mdl44_skeleton_check: %s: %u bones, %u roots, checksum %08x\n", Cmd_Argv( 1 ),
-         static_cast<unsigned>( skeleton.size() ), static_cast<unsigned>( roots ), Mdl44Skeleton::ReadU32(data.data(),8) );
+         static_cast<unsigned>( skeleton.size() ), static_cast<unsigned>( roots ), Studio44::ReadU32(data.data(),8) );
 }
 
 CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influences." )
@@ -2766,7 +2766,7 @@ CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influ
     std::vector<Mdl44Binding::Vertex> bound;
     if ( !StudioReadModelFile(name, mdl) || !Studio44::ReadBoneTable(mdl.data(), mdl.size(), skeleton) ||
          !StudioReadModelFile(name.substr(0, name.size()-4) + ".vvd", vvd) ||
-         !Vvd4Native::Load(vvd.data(), vvd.size(), Mdl44Skeleton::ReadU32(mdl.data(),8), 0, vertices) ||
+         !Vvd4Native::Load(vvd.data(), vvd.size(), Studio44::ReadU32(mdl.data(),8), 0, vertices) ||
          !Mdl44Binding::Bind(skeleton, vertices, bound) )
     { Warning( "mdl44_binding_check: invalid model, vertex data or bone influences: %s\n", name.c_str() ); return; }
     Msg( "mdl44_binding_check: %s: %u vertices linked to %u bones\n", name.c_str(),
@@ -2808,7 +2808,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     if (!StudioReadModelFile(name,mdl) || !Studio44::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) ||
         !StudioReadModelFile(name.substr(0,name.size()-4)+".vvd",vvd) ||
-        !Vvd4Native::Load(vvd.data(),vvd.size(),Mdl44Skeleton::ReadU32(mdl.data(),8),0,vertices) ||
+        !Vvd4Native::Load(vvd.data(),vvd.size(),Studio44::ReadU32(mdl.data(),8),0,vertices) ||
         !Mdl44Binding::Bind(skeleton,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
     { Warning("mdl44_pose_check: invalid model, vertex data or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);

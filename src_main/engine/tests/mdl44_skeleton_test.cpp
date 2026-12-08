@@ -59,7 +59,7 @@ int main(int argc, char **argv)
     assert(Studio44::Bone(data.data(),data.size(),header,6,rawBone,rawName,surface) && !std::strcmp(surface,"flesh"));
     assert(rawBone.contents == 1);
 
-    const size_t boneOffset = Mdl44Skeleton::ReadU32(data.data(), 160);
+    const size_t boneOffset = Studio44::ReadU32(data.data(), 160);
     const Mdl44Skeleton::Skeleton original = result;
     assert(!Mdl44Skeleton::Parse(data.data(), data.size() - 1, result));
     assert(result.bones.size() == original.bones.size());
