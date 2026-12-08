@@ -203,10 +203,11 @@ public:
         Mdl44CachedModel *cached=FindOrLoadCached44(model);
         return cached ? cached->studioVirtual->model.FindTransitionSequence(current,goal,direction) : goal;
     }
-    virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? static_cast<int>(c->studioVirtual->model.PoseParameters().size()) : 0; }
+    virtual int PoseParameterCount(const model_t *model) const { Mdl44CachedModel *c=FindOrLoadCached44(model); return c ? c->StudioHeader().GetNumPoseParameters() : 0; }
     virtual bool PoseParameter(const model_t *model,int index,const char *&name,float &start,float &end,float &loop) const {
-        Mdl44CachedModel *c=FindOrLoadCached44(model); if(!c || index<0 || static_cast<size_t>(index)>=c->studioVirtual->model.PoseParameters().size()) return false;
-        const Mdl44Blend::PoseParameter &p=c->studioVirtual->model.PoseParameters()[index]; name=p.name; start=p.start; end=p.end; loop=p.loop; return true;
+        Mdl44CachedModel *c=FindOrLoadCached44(model); if (!c) return false;
+        const Mdl44Blend::PoseParameter *p=c->StudioHeader().pPoseParameter(index); if (!p) return false;
+        name=p->name; start=p->start; end=p->end; loop=p->loop; return true;
     }
     virtual bool SequenceUsesPoseParameter(const model_t *model,int sequence,int parameter) const { return Mdl44SequenceUsesPose(FindOrLoadCached44(model),sequence,parameter); }
     virtual bool SequenceInfoForPose(const model_t *model,int sequence,const float *pose,unsigned int count,int &flags,float &duration) const { return Mdl44SequenceInfoForPose(FindOrLoadCached44(model),sequence,pose,count,flags,duration); }
@@ -837,11 +838,11 @@ static bool Mdl44CollectIKWithLayers(Mdl44CachedModel *cached,int sequence,float
                 const int master=cached->StudioHeader().GetSharedPoseParameter(childIndex,layer.pose);
                 if (master>=0)
                 {
-                    const std::vector<Mdl44Blend::PoseParameter> &desc=cached->studioVirtual->model.PoseParameters();
-                    if (static_cast<size_t>(master)<desc.size())
+                    const Mdl44Blend::PoseParameter *desc=cached->StudioHeader().pPoseParameter(master);
+                    if (desc)
                     {
                         const float normalized=pose && static_cast<unsigned int>(master)<poseCount ? pose[master] : 0;
-                        value=desc[master].start+normalized*(desc[master].end-desc[master].start);
+                        value=desc->start+normalized*(desc->end-desc->start);
                     }
                 }
             }
@@ -1022,10 +1023,10 @@ static float StudioLayerPoseValue(void *opaque,int sequence,int localParameter)
 {
     StudioVirtualLayerContext &context=*static_cast<StudioVirtualLayerContext *>(opaque);
     const int shared=context.cached->StudioHeader().GetSharedPoseParameter(sequence,localParameter);
-    const std::vector<Mdl44Blend::PoseParameter> &descriptions=context.cached->studioVirtual->model.PoseParameters();
-    if (shared<0 || static_cast<size_t>(shared)>=descriptions.size()) return 0;
+    const Mdl44Blend::PoseParameter *desc=context.cached->StudioHeader().pPoseParameter(shared);
+    if (!desc) return 0;
     const float value=context.parameters && static_cast<unsigned int>(shared)<context.parameterCount ? context.parameters[shared] : 0;
-    return descriptions[shared].start+value*(descriptions[shared].end-descriptions[shared].start);
+    return desc->start+value*(desc->end-desc->start);
 }
 static bool StudioAccumulateVirtualLayer(void *opaque,int sequence,float cycle,float weight,
                                          std::vector<Mdl44Animation::LocalPose> &pose,unsigned int depth)
@@ -1883,7 +1884,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
     int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
-    bool retainedIKValid=false; size_t retainedIKCount=0;
+    bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName;
     if (!cached || cached->studioVirtual->model.Groups().empty()) ++errors;
     else
     {
@@ -1904,6 +1905,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         retainedHeader.reset(new CStudioHdr(studio));
         retainedIKValid=studio.HasIK(); retainedIKCount=studio.IKChains().size();
         if (retainedIKCount) retainedIKName=studio.IKChains()[0].name;
+        if (studio.GetNumPoseParameters()) retainedPoseName=studio.pPoseParameter(0)->name;
         virtualLifetime=cached->studioVirtual;
         for (size_t i=0;i<vm.Sequences().size();++i)
             if (vm.Sequences()[i].group && studio.pSeqdesc(static_cast<int>(i)))
@@ -2016,6 +2018,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             ++sequences;
         }
         // Verify lookup and weighted listings against included group records.
+        if (studio.GetNumPoseParameters()!=static_cast<int>(vm.PoseParameters().size()) || studio.pPoseParameter(-1) ||
+            studio.pPoseParameter(studio.GetNumPoseParameters())) ++errors;
+        for (int i=0;i<studio.GetNumPoseParameters();++i)
+        {
+            const Mdl44Blend::PoseParameter *p=studio.pPoseParameter(i); const char *name=NULL; float start=0,end=0,loop=0;
+            if (!p || !s_Mdl44ModelInfo.PoseParameter(&identity,i,name,start,end,loop) || name!=p->name ||
+                start!=p->start || end!=p->end || loop!=p->loop) ++errors;
+        }
         const char *targetActivity="ACT_IDLE"; int expectedCount=0,expectedBest=-1,bestWeight=-1;
         std::vector<Studio44ActivitySequence> listed(vm.Sequences().size());
         const int listedCount=s_Mdl44ModelInfo.ActivitySequences(&identity,targetActivity,listed.empty()?NULL:listed.data(),static_cast<unsigned int>(listed.size()));
@@ -2064,6 +2074,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        if ((!retainedPoseName.empty() && (!retainedHeader->pPoseParameter(0) || retainedHeader->pPoseParameter(0)->name!=retainedPoseName)) ||
+            retainedHeader->pPoseParameter(-1) || retainedHeader->pPoseParameter(retainedHeader->GetNumPoseParameters())) ++errors;
         if (retainedHeader->HasIK()!=retainedIKValid || retainedHeader->IKChains().size()!=retainedIKCount ||
             (retainedIKCount && retainedHeader->IKChains()[0].name!=retainedIKName)) ++errors;
         if (retainedAttachment>=0)

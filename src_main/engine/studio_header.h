@@ -160,6 +160,11 @@ public:
         groupIndex=entry.group; localSequence=entry.index; group=&found; desc=&found.sequences.sequences[entry.index];
         return true;
     }
+    int GetNumPoseParameters() const { return static_cast<int>(m_model.PoseParameters().size()); }
+    const Mdl44Blend::PoseParameter *pPoseParameter(int index) const
+    {
+        return index>=0 && static_cast<size_t>(index)<m_model.PoseParameters().size() ? &m_model.PoseParameters()[index] : NULL;
+    }
     int GetSharedPoseParameter(int sequence, int local) const
     {
         size_t groupIndex,localSequence; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *desc;
