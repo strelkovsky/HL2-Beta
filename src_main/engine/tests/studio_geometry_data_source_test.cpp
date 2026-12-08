@@ -3,6 +3,7 @@
 #include "../mdl44_flex.h"
 #include "../../studiorender/studio_native_mesh_source.h"
 #include "../../studiorender/studio_geometry_data_source.h"
+#include "../../public/studio_decal_triangles.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -23,6 +24,7 @@ int main(int argc,char **argv)
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
     StudioGeometryDataView data; assert(model.GeometryData(hasFlex,data));
     StudioGeometryDataSource direct(data);
+    size_t decalTriangles=0;
     unsigned int bodies=0,skins=0,lods=0;
     assert(direct.Counts(bodies,skins,lods) && bodies && skins && lods);
     assert(bodies==static_cast<unsigned int>(model.Header()->numbodyparts) && skins==static_cast<unsigned int>(model.Header()->numskinfamilies) && lods==model.LodCount());
@@ -78,6 +80,17 @@ int main(int argc,char **argv)
                         for(unsigned int i=0;i<native.StripCount();++i)
                         {
                             StudioMeshStrip x={},y={}; assert(expected.GetStrip(i,x) && native.Strip(i,y) && !std::memcmp(&x,&y,sizeof(x)));
+                            size_t countTriangles=0;
+                            const bool strip=(x.flags & 2)!=0;
+                            assert(StudioDecalTriangles::Count(x.indexCount,strip,countTriangles));
+                            for(size_t t=0;t<countTriangles;++t)
+                            {
+                                size_t positions[3];
+                                assert(StudioDecalTriangles::Positions(x.indexOffset,x.indexCount,strip,t,positions));
+                                for(int j=0;j<3;++j) { uint16_t vertex=0; assert(positions[j]<native.IndexCount() &&
+                                    native.Index(static_cast<unsigned int>(positions[j]),vertex) && vertex<native.VertexCount()); }
+                                ++decalTriangles;
+                            }
                             for(unsigned int j=0;j<x.boneStateCount;++j)
                             { int32_t ah=0,ab=0,bh=0,bb=0; assert(expected.BoneState(i,j,ah,ab) && native.BoneState(i,j,bh,bb) && ah==bh && ab==bb); }
                         }
@@ -93,7 +106,7 @@ int main(int argc,char **argv)
             }
         }
     }
-    assert(checked);
+    assert(checked && decalTriangles);
     assert(!direct.PrepareMesh(bodies,0,0) && !direct.NativeGroup(0,0,view,hardware,flexible) && !direct.MaterialIndex(0,dummy));
     unsigned char bytes[sizeof(Vtx7::Strip)+sizeof(Vtx7::BoneStateChange)]={};
     Vtx7::Strip strip={}; strip.numBones=1; strip.numBoneStateChanges=1; strip.boneStateChangeOffset=sizeof(strip);

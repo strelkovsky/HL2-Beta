@@ -100,6 +100,7 @@
     <ClInclude Include="..\Public\ImageLoader.h" />
     <ClInclude Include="..\Public\interface.h" />
     <ClInclude Include="..\Public\IStudioRender.h" />
+    <ClInclude Include="..\Public\studio_decal_triangles.h" />
     <ClInclude Include="..\Public\studio_mesh_source.h" />
     <ClInclude Include="..\Public\studio_mesh_collection.h" />
     <ClInclude Include="..\Public\studio_mesh_selection.h" />

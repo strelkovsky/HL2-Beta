@@ -12,6 +12,8 @@
 //=============================================================================
 
 #include "cstudiorender.h"
+#include "studio_decal_triangles.h"
+#include <climits>
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imesh.h"
 #include "materialsystem/imaterial.h"
@@ -630,32 +632,19 @@ void CStudioRender::AddDecalToMesh( DecalBuildInfo_t& build )
 		for (int k = 0; k < pGroup->m_NumStrips; ++k)
 		{
 			OptimizedModel::StripHeader_t* pStrip = &pGroup->m_pStripData[k];
-			if (pStrip->flags & OptimizedModel::STRIP_IS_TRISTRIP)
+			const bool triangleStrip = (pStrip->flags & OptimizedModel::STRIP_IS_TRISTRIP) != 0;
+			if (pStrip->numIndices < 0 || pStrip->indexOffset < 0) continue;
+			const size_t indexCount = static_cast<size_t>(pStrip->numIndices);
+			const size_t first = static_cast<size_t>(pStrip->indexOffset);
+			size_t triangles = 0;
+			if (!StudioDecalTriangles::Count(indexCount,triangleStrip,triangles) ||
+			    first > static_cast<size_t>(INT_MAX) || indexCount > static_cast<size_t>(INT_MAX)-first) continue;
+			for (size_t i=0;i<triangles;++i)
 			{
-				for (int i = 0; i < pStrip->numIndices - 2; ++i)
-				{
-					int idx = pStrip->indexOffset + i;
-
-					bool ccw = (i & 0x1) == 0;
-					int i1 = pGroup->MeshIndex(idx);
-					int i2 = pGroup->MeshIndex(idx+1+ccw);
-					int i3 = pGroup->MeshIndex(idx+2-ccw);
-
-					AddTriangleToDecal( build, i1, i2, i3 );
-				}
-			}
-			else
-			{
-				for (int i = 0; i < pStrip->numIndices; i += 3)
-				{
-					int idx = pStrip->indexOffset + i;
-
-					int i1 = pGroup->MeshIndex(idx);
-					int i2 = pGroup->MeshIndex(idx+1);
-					int i3 = pGroup->MeshIndex(idx+2);
-
-					AddTriangleToDecal( build, i1, i2, i3 );
-				}
+				size_t pos[3];
+				if (!StudioDecalTriangles::Positions(first,indexCount,triangleStrip,i,pos)) break;
+				AddTriangleToDecal( build, pGroup->MeshIndex(static_cast<int>(pos[0])),
+					pGroup->MeshIndex(static_cast<int>(pos[1])), pGroup->MeshIndex(static_cast<int>(pos[2])) );
 			}
 		}
 	}
