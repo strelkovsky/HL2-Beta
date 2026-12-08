@@ -22,7 +22,6 @@ namespace Mdl44IK
     // Store bounded offsets, not pointers into borrowed MDL/ANI storage.
     inline bool ParseRules(const unsigned char *mdl, size_t mdlSize,
                            const unsigned char *ani, size_t aniSize,
-                           const Mdl44Animation::Animations &animations,
                            const Mdl44Animation::Descriptor &clip, std::vector<Rule> &out)
     {
         using namespace Mdl44Animation;
@@ -47,9 +46,9 @@ namespace Mdl44IK
         }
         else if (clip.blockIkRuleOffset > 0 && clip.block > 0)
         {
+            Block block;
             if (!ani || aniSize < 8 || std::memcmp(ani,"IDAG",4) || Mdl44Skeleton::ReadU32(ani,4) != 44 ||
-                static_cast<size_t>(clip.block) >= animations.blocks.size()) return false;
-            const Block &block = animations.blocks[clip.block];
+                !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
             if (block.begin > block.end || block.end > aniSize ||
                 static_cast<size_t>(clip.blockIkRuleOffset) > block.end - block.begin) return false;
             data = ani; begin = block.begin; end = block.end;

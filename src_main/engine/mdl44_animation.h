@@ -16,7 +16,7 @@ namespace Mdl44Animation
         int32_t flags, frames, block, index, ikRuleCount, ikRuleOffset, blockIkRuleOffset, sectionOffset, sectionFrames;
     };
     struct Block { uint32_t begin, end; };
-    struct Animations { std::vector<Descriptor> clips; std::vector<Block> blocks; };
+    struct Animations { std::vector<Descriptor> clips; };
     struct Data { const unsigned char *bytes; size_t size, start; };
     struct Track { size_t offset; unsigned char bone, flags; };
     enum ChannelResult { ChannelInvalid, ChannelAbsent, ChannelValue };
@@ -25,6 +25,20 @@ namespace Mdl44Animation
     { int16_t v; std::memcpy(&v, p + at, sizeof(v)); return v; }
     inline bool Span(size_t start, size_t length, size_t total)
     { return start <= total && length <= total - start; }
+    // Animation block records live in the source studio header; their byte
+    // ranges refer to the matching ANI buffer, not to the MDL itself.
+    inline bool ReadBlock(const unsigned char *mdl, size_t size, int index, Block &out)
+    {
+        Studio44::studiohdr_t header;
+        if (!Studio44::ReadHeader(mdl,size,360,header) || header.numanimblocks<0 || header.animblockindex<0 ||
+            index<=0 || index>=header.numanimblocks) return false;
+        const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.animblockindex);
+        if (start>length || static_cast<size_t>(header.numanimblocks)>(length-start)/8) return false;
+        const size_t at=start+static_cast<size_t>(index)*8;
+        Block block={Mdl44Skeleton::ReadU32(mdl,at),Mdl44Skeleton::ReadU32(mdl,at+4)};
+        if (block.begin>block.end) return false;
+        out=block; return true;
+    }
     inline bool Parse(const unsigned char *p, size_t size, Animations &out)
     {
         using namespace Mdl44Skeleton;
@@ -42,7 +56,6 @@ namespace Mdl44Animation
             Block b = { ReadU32(p, blockStart + size_t(i) * 8), ReadU32(p, blockStart + size_t(i) * 8 + 4) };
             // Block zero is reserved and may contain uninitialized values.
             if (i && (b.begin > b.end)) return false;
-            result.blocks.push_back(b);
         }
         for (uint32_t i = 0; i < count; ++i)
         {
@@ -60,7 +73,7 @@ namespace Mdl44Animation
             d.blockIkRuleOffset = ReadI32(p, at + 68);
             d.sectionOffset = ReadI32(p, at + 80); d.sectionFrames = ReadI32(p, at + 84);
             if (!std::isfinite(d.fps) || d.fps < 0 || d.frames <= 0 || d.block < -1 ||
-                (d.block > 0 && static_cast<size_t>(d.block) >= result.blocks.size()) || d.index < 0 ||
+                (d.block > 0 && static_cast<uint32_t>(d.block) >= blockCount) || d.index < 0 ||
                 d.sectionOffset < 0 || d.sectionFrames < 0) return false;
             result.clips.push_back(d);
         }
@@ -70,7 +83,7 @@ namespace Mdl44Animation
     // MDL block 0 uses descriptor-relative offsets; external blocks use
     // offsets from the beginning of the selected block in the matching ANI.
     inline bool Resolve(const unsigned char *mdl, size_t mdlSize, const unsigned char *ani, size_t aniSize,
-                        const Animations &anims, const Descriptor &clip, Data &out)
+                        const Descriptor &clip, Data &out)
     {
         if (!mdl || clip.block < 0 || clip.index < 0 || clip.sectionFrames != 0) return false;
         if (clip.block == 0)
@@ -81,9 +94,9 @@ namespace Mdl44Animation
             out = { mdl, length, clip.offset + static_cast<size_t>(clip.index) };
             return Span(out.start, 4, out.size);
         }
+        Block block;
         if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || Mdl44Skeleton::ReadU32(ani, 4) != 44 ||
-            static_cast<size_t>(clip.block) >= anims.blocks.size()) return false;
-        const Block &block = anims.blocks[clip.block];
+            !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
         if (block.begin > block.end || block.end > aniSize || static_cast<size_t>(clip.index) > block.end - block.begin) return false;
         out = { ani, block.end, block.begin + static_cast<size_t>(clip.index) };
         return Span(out.start, 4, out.size);

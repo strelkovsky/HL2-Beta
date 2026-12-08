@@ -57,7 +57,8 @@ int main(int argc, char **argv)
         {
             Mdl44::GroupView group; if(!geometry.Group(b,m,0,k,g,group)) break;
             if(!(group.Flags() & 2)) { ++softwareGroups; continue; }
-            ++hardwareGroups; int palette[16]; for(int i=0;i<16;++i) palette[i]=-1;
+            const int paletteSize=53;
+            ++hardwareGroups; int palette[paletteSize]; for(int i=0;i<paletteSize;++i) palette[i]=-1;
             for(size_t s=0;s<group.StripCount();++s)
             {
                 StudioMeshStrip strip; assert(group.GetStrip(s,strip));
@@ -65,7 +66,7 @@ int main(int argc, char **argv)
                 {
                     int32_t hardware,bone; assert(group.BoneState(s,j,hardware,bone));
                     if(bone<0) break;
-                    assert(hardware>=0 && hardware<16 && bone<70); palette[hardware]=bone;
+                    assert(hardware>=0 && hardware<paletteSize && bone<70); palette[hardware]=bone;
                 }
                 for(size_t j=0;j<strip.indexCount;++j)
                 {
@@ -77,8 +78,8 @@ int main(int argc, char **argv)
                         assert(optimized.weightIndex[w]<vertex.boneCount);
                         const int slot=optimized.boneId[w];
                         if(slot<0) continue;
-                        if(slot>=16 || palette[slot]!=vertex.bones[optimized.weightIndex[w]])
-                        { std::fprintf(stderr,"VTX palette mismatch group=%u strip=%u slot=%d mapped=%d expected=%d\n",static_cast<unsigned>(g),static_cast<unsigned>(s),slot,slot<16?palette[slot]:-1,vertex.bones[optimized.weightIndex[w]]); return 13; }
+                        if(slot>=paletteSize || palette[slot]!=vertex.bones[optimized.weightIndex[w]])
+                        { std::fprintf(stderr,"VTX palette mismatch group=%u strip=%u slot=%d mapped=%d expected=%d\n",static_cast<unsigned>(g),static_cast<unsigned>(s),slot,slot<paletteSize?palette[slot]:-1,vertex.bones[optimized.weightIndex[w]]); return 13; }
                         ++checkedInfluences;
                     }
                 }
@@ -90,7 +91,7 @@ int main(int argc, char **argv)
     Mdl44Animation::Animations clips; assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),clips));
     assert(clips.clips.size()==14 && clips.clips[0].name=="@idle_subtle" && clips.clips[0].frames==151);
     Mdl44Animation::Data data; Mdl44Animation::Track track;
-    assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips,clips.clips[0],data));
+    assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
     assert(Mdl44Animation::FindTrack(data,0,70,track) && track.flags==12);
     int16_t value=0;
     assert(Mdl44Animation::SampleChannel(data,track,true,0,0,value)==Mdl44Animation::ChannelValue && value==0);
@@ -107,10 +108,10 @@ int main(int argc, char **argv)
 
     Mdl44Animation::Animations extra; assert(Mdl44Animation::Parse(group.data(),group.size(),extra));
     assert(extra.clips.size()==68 && extra.clips[1].name=="@P_leanbackapexDelta");
-    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra,extra.clips[1],data));
+    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[1],data));
     assert(Mdl44Animation::FindTrack(data,0,56,track) && track.flags==28);
     assert(Mdl44Animation::SampleChannel(data,track,false,0,0,value)==Mdl44Animation::ChannelValue && value==0);
-    assert(!Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),32,extra,extra.clips[1],data));
+    assert(!Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),32,extra.clips[1],data));
     // Exercise every available run at both ends of local and external clips.
     for (int pass=0; pass<2; ++pass)
     {
@@ -120,7 +121,7 @@ int main(int argc, char **argv)
         for (size_t i=0; i<set.clips.size(); ++i)
         {
             const Mdl44Animation::Descriptor &clip=set.clips[i];
-            if (!Mdl44Animation::Resolve(owner.data(),owner.size(),pass?ani.data():NULL,pass?ani.size():0,set,clip,data)) continue;
+            if (!Mdl44Animation::Resolve(owner.data(),owner.size(),pass?ani.data():NULL,pass?ani.size():0,clip,data)) continue;
             if (data.bytes[data.start]==255) continue; // A clip with no bone records.
             for (size_t bone=0;bone<bones;++bone)
             {
@@ -141,13 +142,13 @@ int main(int argc, char **argv)
     {
         const Mdl44Animation::Descriptor &clip=clips.clips[i];
         if (clip.flags & 4) continue;
-        assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips,clip,data));
+        assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clip,data));
         if (!Mdl44Animation::SamplePose(data,clip,skeleton,0,pose) ||
             !Mdl44Animation::SamplePose(data,clip,skeleton,clip.frames-1,last))
         { std::fprintf(stderr,"bad pose clip=%s frames=%d\n",clip.name.c_str(),clip.frames); return 11; }
         assert(pose.size()==70 && last.size()==70);
     }
-    assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips,clips.clips[0],data));
+    assert(Mdl44Animation::Resolve(mdl.data(),mdl.size(),NULL,0,clips.clips[0],data));
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,0,pose));
     assert(Mdl44Animation::SamplePose(data,clips.clips[0],skeleton,25,last));
     assert(std::fabs(pose[0].position[0] - (skeleton.bones[0].position[0] + 369*skeleton.bones[0].positionScale[0])) < 0.0001f);
@@ -164,10 +165,10 @@ int main(int argc, char **argv)
     assert(maxMovement > 0.01f);
     std::printf("bind pose max error %.6f; animated vertex max displacement %.3f\n", maxError, maxMovement);
     Mdl44Skeleton::Skeleton groupSkeleton; assert(Mdl44Skeleton::Parse(group.data(),group.size(),groupSkeleton));
-    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra,extra.clips[0],data));
+    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[0],data));
     assert(Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,0,pose) && pose.size()==56);
     assert(!Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,1,pose));
-    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra,extra.clips[1],data));
+    assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[1],data));
     assert(!Mdl44Animation::SamplePose(data,extra.clips[1],groupSkeleton,0,pose));
     assert(Mdl44Animation::SampleDeltaPose(data,extra.clips[1],groupSkeleton,0,pose));
     assert(pose.size()==groupSkeleton.bones.size());
@@ -182,7 +183,7 @@ int main(int argc, char **argv)
     for(size_t i=0;i<extra.clips.size();++i)
     {
         const Mdl44Animation::Descriptor &clip=extra.clips[i];
-        if(!(clip.flags & 4) || !Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra,clip,data)) continue;
+        if(!(clip.flags & 4) || !Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),clip,data)) continue;
         if(!Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,0,pose) ||
            !Mdl44Animation::SampleDeltaPose(data,clip,groupSkeleton,clip.frames-1,last))
         { std::fprintf(stderr,"bad delta pose %s\n",clip.name.c_str()); return 13; }

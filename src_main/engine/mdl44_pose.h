@@ -241,7 +241,7 @@ namespace Mdl44Pose
             if (found!=src.staticPoseCache->end()) { out=found->second; return true; }
         }
         Mdl44Animation::Data data;
-        if(!Mdl44Animation::Resolve(src.mdl,src.mdlSize,src.ani,src.aniSize,*src.animations,clip,data)) return false;
+        if(!Mdl44Animation::Resolve(src.mdl,src.mdlSize,src.ani,src.aniSize,clip,data)) return false;
         const float frame=cycle*(clip.frames-1); const unsigned int a=static_cast<unsigned int>(frame);
         const unsigned int b=a+1<static_cast<unsigned int>(clip.frames)?a+1:a;
         std::vector<Mdl44Animation::LocalPose> first,second;

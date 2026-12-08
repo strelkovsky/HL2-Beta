@@ -411,7 +411,7 @@ CON_COMMAND( mdl44_ik_check, "Inspect IK rules for a cached model's animation gr
             Mdl44GroupSource *source=Mdl44GetGroupSource(cached,static_cast<size_t>(groupIndex));
             std::vector<Mdl44IK::Rule> rules;
             if (!source || !Mdl44IK::ParseRules(source->Data(),source->Size(),source->AnimationData(),
-                    source->AnimationSize(),group.animations,clip,rules))
+                    source->AnimationSize(),clip,rules))
             { Msg("Cannot read IK rules for %s in %s\n",clip.name.c_str(),group.name.c_str()); return; }
             Msg("IK rules for %s in %s: %u\n",clip.name.c_str(),group.name.c_str(),static_cast<unsigned>(rules.size()));
             for (size_t k=0;k<rules.size();++k)
@@ -2629,7 +2629,7 @@ CON_COMMAND( mdl44_animation_check, "Inspect MDL 44 animation descriptors and bl
         const Mdl44Animation::Descriptor &clip = animations.clips[i]; Mdl44Animation::Data data;
         if ( clip.block > 0 ) ++external;
         if ( clip.sectionFrames ) ++sectioned;
-        if ( Mdl44Animation::Resolve(mdl.data(), mdl.size(), ani.empty() ? NULL : ani.data(), ani.size(), animations, clip, data) ) ++resolved;
+        if ( Mdl44Animation::Resolve(mdl.data(), mdl.size(), ani.empty() ? NULL : ani.data(), ani.size(), clip, data) ) ++resolved;
     }
     Msg( "mdl44_animation_check: %s: %u local clips, %u external-block clips, %u sectioned, %u data blocks resolved\n",
          name.c_str(), static_cast<unsigned>(animations.clips.size()), static_cast<unsigned>(external),
@@ -2654,7 +2654,7 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
-    if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),anims,clip,data) ||
+    if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
         !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
     { Warning("mdl44_pose_check: cannot sample clip '%s' frame %d (delta, sectioned or invalid data)\n",clip.name.c_str(),frame); return; }
     float maxDisplacement=0;
@@ -2689,7 +2689,7 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
     const Mdl44Animation::Descriptor &clip=anims.clips[clipIndex]; Mdl44Animation::Data data;
     std::vector<Mdl44Animation::LocalPose> pose; std::vector<Mdl44Binding::Matrix> matrices;
-    if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),anims,clip,data) ||
+    if (!Mdl44Animation::Resolve(mdl.data(),mdl.size(),ani.empty()?NULL:ani.data(),ani.size(),clip,data) ||
         !Mdl44Animation::SamplePose(data,clip,skeleton,frame,pose) || !Mdl44Binding::BuildSkinMatrices(skeleton,pose,matrices))
     { Warning("mdl44_skin_draw_test: cannot sample clip '%s' frame %d\n",clip.name.c_str(),frame); return; }
     IStudioRender *renderer = g_pStudioRender;

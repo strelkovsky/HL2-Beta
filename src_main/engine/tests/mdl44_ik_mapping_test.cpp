@@ -40,7 +40,7 @@ static void Check(const char *rootPath,const char *groupPath)
     Mdl44Animation::Animations animations;
     assert(Mdl44Animation::Parse(local.data(),local.size(),animations));
     std::vector<Mdl44IK::Rule> rules;
-    assert(Mdl44IK::ParseRules(local.data(),local.size(),NULL,0,animations,animations.clips[0],rules));
+    assert(Mdl44IK::ParseRules(local.data(),local.size(),NULL,0,animations.clips[0],rules));
     Mdl44IK::Rule result={};
     assert(Mdl44IK::MapRule(group,rules[0],result));
     assert(result.chain==rules[0].chain && result.slot==rules[0].slot);

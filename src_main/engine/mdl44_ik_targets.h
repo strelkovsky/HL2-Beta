@@ -38,7 +38,7 @@ namespace Mdl44IK
             const size_t clipIndex=sequence.animations[weights.animation[i]];
             if (clipIndex>=group.animations.clips.size()) return false;
             clips[i]=&group.animations.clips[clipIndex];
-            if (!ParseRules(mdl,mdlSize,ani,aniSize,group.animations,*clips[i],clipRules[i]) ||
+            if (!ParseRules(mdl,mdlSize,ani,aniSize,*clips[i],clipRules[i]) ||
                 clipRules[i].size()<static_cast<size_t>(sequence.ikRuleCount)) return false;
             totalWeight+=weights.weight[i];
         }
