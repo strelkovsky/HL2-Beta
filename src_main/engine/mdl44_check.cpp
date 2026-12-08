@@ -1886,7 +1886,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
     int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
     bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName,retainedNodeName;
-    std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0;
+    std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0; int retainedTransition=-1; bool hasRetainedTransition=false;
     if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
     else
     {
@@ -1909,7 +1909,11 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         retainedAutoplay=studio.AutoplaySequences(); retainedDynamic=studio.AutoplayDynamic(); retainedLockCount=studio.AutoplayLocks().size();
         if (retainedIKCount) retainedIKName=studio.IKChains()[0].name;
         if (studio.GetNumPoseParameters()) retainedPoseName=studio.pPoseParameter(0)->name;
-        if (studio.GetNumNodes()) retainedNodeName=studio.NodeName(1);
+        if (studio.GetNumNodes())
+        {
+            retainedNodeName=studio.NodeName(1);
+            hasRetainedTransition=studio.GetTransition(1,1,retainedTransition);
+        }
         virtualLifetime=cached->studioVirtual;
         for (size_t i=0;i<vm.Sequences().size();++i)
             if (vm.Sequences()[i].group && studio.pSeqdesc(static_cast<int>(i)))
@@ -1949,6 +1953,10 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             }
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
+            const size_t nodeCount=entry.sequences.nodes.size();
+            if (entry.sequences.transitions.size!=nodeCount*nodeCount ||
+                (nodeCount && entry.sequences.transitions.data!=group.bytes+group.header->localnodeindex) ||
+                (!nodeCount && entry.sequences.transitions.data)) ++errors;
             if (entry.masterNode.size()!=entry.sequences.nodes.size()) ++errors;
             else for (size_t j=0;j<entry.masterNode.size();++j)
             {
@@ -2096,6 +2104,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        int afterTransition=-1;
+        if (hasRetainedTransition && (!retainedHeader->GetTransition(1,1,afterTransition) || afterTransition!=retainedTransition)) ++errors;
         if ((!retainedNodeName.empty() && (!retainedHeader->NodeName(1) || retainedHeader->NodeName(1)!=retainedNodeName)) ||
             retainedHeader->NodeName(0) || retainedHeader->NodeName(retainedHeader->GetNumNodes()+1)) ++errors;
         if ((!retainedPoseName.empty() && (!retainedHeader->pPoseParameter(0) || retainedHeader->pPoseParameter(0)->name!=retainedPoseName)) ||

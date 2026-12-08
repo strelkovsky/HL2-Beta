@@ -256,7 +256,7 @@ int main(int argc,char **argv)
     Mdl44Sequence::Data graph;
     graph.nodes.push_back("standing"); graph.nodes.push_back("walking"); graph.nodes.push_back("crouching");
     const unsigned char matrix[]={0,2,2, 1,0,3, 2,2,0};
-    graph.transitions.assign(matrix,matrix+sizeof(matrix));
+    graph.transitions=Mdl44Sequence::TransitionTable(matrix,sizeof(matrix));
     const char *names[]={"idle_stand","idle_crouch","start_walk","walk_to_crouch","no_node"};
     const int entries[]={1,3,1,2,0}, exits[]={1,3,2,3,0};
     for(int i=0;i<5;++i)
@@ -274,6 +274,10 @@ int main(int argc,char **argv)
     direction=-1; assert(standalone.FindTransitionSequence(0,4,direction)==4 && direction==1);
     direction=1; assert(standalone.FindTransitionSequence(-1,1,direction)==1 && direction==1);
     int entry,exit,flags; float phase;
+    int nextNode=-1;
+    assert(standalone.GetTransition(1,3,nextNode) && nextNode==2);
+    assert(!standalone.GetTransition(0,3,nextNode) && nextNode==2);
+    assert(!standalone.GetTransition(1,4,nextNode) && nextNode==2);
     assert(standalone.SequenceNodes(3,entry,exit,flags,phase));
     assert(entry==2 && exit==3 && flags==1 && phase==0.75f);
     assert(!standalone.SequenceNodes(5,entry,exit,flags,phase));
@@ -285,13 +289,15 @@ int main(int argc,char **argv)
     assert(combined.Append("root",model.Groups()[0].skeleton,model.Groups()[0].animations,rootGraph));
     Mdl44Sequence::Data childGraph;
     childGraph.nodes.push_back("WALKING"); childGraph.nodes.push_back("swimming");
-    childGraph.transitions.assign(4,0);
+    const unsigned char childTransitions[4]={0,0,0,0};
+    childGraph.transitions=Mdl44Sequence::TransitionTable(childTransitions,sizeof(childTransitions));
     Mdl44Sequence::Sequence child={}; child.label="child_transition"; child.entryNode=1; child.exitNode=2;
     childGraph.sequences.push_back(child);
     assert(combined.Append("child",model.Groups()[0].skeleton,model.Groups()[0].animations,childGraph));
     assert(combined.SequenceNodes(5,entry,exit,flags,phase));
     assert(entry==2 && exit==4);
     assert(combined.NodeCount()==4 && !std::strcmp(combined.NodeName(2),"walking") && !std::strcmp(combined.NodeName(4),"swimming"));
+    assert(combined.GetTransition(1,4,nextNode) && nextNode==4);
     assert(!combined.NodeName(0) && !combined.NodeName(5));
     // SE2007 deliberately returns the goal node instead of a merged matrix.
     direction=1; assert(combined.FindTransitionSequence(0,1,direction)==1 && direction==1);

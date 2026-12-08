@@ -22,6 +22,9 @@ int main(int argc,char **argv)
     assert(!Mdl44Sequence::Parse(a.data(),a.size(),owned,pinned) && owned.sequences.size()==7);
     Mdl44Sequence::Data copy=owned; pinned.reset(); owned=Mdl44Sequence::Data();
     assert(!lifetime.expired() && Mdl44Sequence::Find(copy,"idle_subtle"));
+    const Studio44::studiohdr_t *ownedHeader=copy.owner->Header();
+    assert(ownedHeader && ownedHeader->numlocalnodes>0 && copy.transitions.data==copy.owner->Data()+ownedHeader->localnodeindex);
+    assert(copy.transitions.size==static_cast<size_t>(ownedHeader->numlocalnodes)*ownedHeader->numlocalnodes);
     const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data());
     const uintptr_t label=reinterpret_cast<uintptr_t>(copy.sequences[0].label);
     assert(label>=base && label-base<copy.owner->Size());

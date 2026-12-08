@@ -26,9 +26,17 @@ namespace StudioVirtual
                     const std::shared_ptr<const StudioModelBuffer> &sourceOwner = std::shared_ptr<const StudioModelBuffer>())
         {
             if (!name || !*name || skeleton.bones.empty() || sequences.nodes.size()>255 ||
-                sequences.transitions.size()!=sequences.nodes.size()*sequences.nodes.size()) return false;
-            for(size_t i=0;i<sequences.transitions.size();++i)
-                if(sequences.transitions[i]>sequences.nodes.size()) return false;
+                sequences.transitions.size!=sequences.nodes.size()*sequences.nodes.size() ||
+                (sequences.transitions.size && !sequences.transitions.data)) return false;
+            if (sourceOwner && sequences.transitions.size)
+            {
+                const uintptr_t base=reinterpret_cast<uintptr_t>(sourceOwner->Data());
+                const uintptr_t table=reinterpret_cast<uintptr_t>(sequences.transitions.data);
+                if (table<base || table-base>sourceOwner->Size() ||
+                    sequences.transitions.size>sourceOwner->Size()-static_cast<size_t>(table-base)) return false;
+            }
+            for(size_t i=0;i<sequences.transitions.size;++i)
+                if(sequences.transitions.data[i]>sequences.nodes.size()) return false;
             for(size_t i=0;i<sequences.sequences.size();++i)
             {
                 const Mdl44Sequence::Sequence &seq=sequences.sequences[i];
@@ -218,6 +226,18 @@ namespace StudioVirtual
             exitPhase=std::isfinite(seq->exitPhase) ? seq->exitPhase : 0.0f;
             return true;
         }
+        // A virtual model uses its goal node, as in SE2007 GetTransition.
+        bool GetTransition(int from,int to,int &out) const
+        {
+            if (from<=0 || to<=0 || m_groups.empty()) return false;
+            const Mdl44Sequence::Data &root=m_groups[0].sequences;
+            if (!root.includes.empty()) { out=to; return true; }
+            const size_t count=root.nodes.size();
+            if (static_cast<size_t>(from)>count || static_cast<size_t>(to)>count ||
+                root.transitions.size!=count*count || (root.transitions.size && !root.transitions.data)) return false;
+            out=root.transitions.data[(static_cast<size_t>(from)-1)*count+static_cast<size_t>(to)-1];
+            return true;
+        }
         // SE2007 uses the local transition table for standalone models. Its
         // virtual-model transition graph is not connected and returns the goal node.
         int FindTransitionSequence(int current, int goal, int &direction) const
@@ -232,13 +252,7 @@ namespace StudioVirtual
             if(end==goalEntry) { direction=1; return goal; }
             if(end<=0 || m_groups.empty()) return goal;
             int intermediate=goalEntry;
-            const Mdl44Sequence::Data &root=m_groups[0].sequences;
-            if(root.includes.empty())
-            {
-                const size_t count=root.nodes.size();
-                if(static_cast<size_t>(end)>count || static_cast<size_t>(goalEntry)>count) return goal;
-                intermediate=root.transitions[(static_cast<size_t>(end)-1)*count+static_cast<size_t>(goalEntry)-1];
-            }
+            if (!GetTransition(end,goalEntry,intermediate)) return goal;
             if(!intermediate) return goal;
             for(size_t i=0;i<m_sequences.size();++i)
             {

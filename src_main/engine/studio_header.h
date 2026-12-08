@@ -48,6 +48,7 @@ public:
     }
     int GetNumNodes() const { return m_model.NodeCount(); }
     const char *NodeName(int node) const { return m_model.NodeName(node); }
+    bool GetTransition(int from,int to,int &out) const { return m_model.GetTransition(from,to,out); }
     int GetNumSeq() const { return static_cast<int>(m_model.Sequences().size()); }
     const Mdl44Sequence::Sequence *pSeqdesc(int sequence) const
     { return sequence>=0 ? m_model.GetSequence(static_cast<size_t>(sequence)) : NULL; }

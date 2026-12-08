@@ -49,13 +49,19 @@ namespace Mdl44Sequence
         seconds=fadeOut<fadeIn ? fadeOut : fadeIn; return true;
     }
     struct Include { std::string label, name; };
+    struct TransitionTable
+    {
+        TransitionTable() : data(NULL), size(0) {}
+        TransitionTable(const unsigned char *bytes,size_t count) : data(bytes), size(count) {}
+        const unsigned char *data; size_t size;
+    };
     struct Data
     {
         std::shared_ptr<const StudioModelBuffer> owner;
         std::vector<Sequence> sequences;
         std::vector<Include> includes;
         std::vector<const char *> nodes; // Names borrow the pinned MDL.
-        std::vector<unsigned char> transitions;
+        TransitionTable transitions; // Bytes borrow the pinned MDL.
     };
 
     inline bool RelativeString(const unsigned char *p, size_t size, size_t base, int32_t offset, std::string &out)
@@ -117,11 +123,8 @@ namespace Mdl44Sequence
             parsed.nodes.push_back(name);
         }
         for(size_t i=0;i<nodeCount*nodeCount;++i)
-        {
-            const unsigned char node=p[nodeStart+i];
-            if(node>nodeCount) return false;
-            parsed.transitions.push_back(node);
-        }
+            if(p[nodeStart+i]>nodeCount) return false;
+        parsed.transitions=TransitionTable(nodeCount ? p+nodeStart : NULL,nodeCount*nodeCount);
         for(size_t i=0;i<seqCount;++i)
         {
             const size_t at=seqStart+i*seqSize;

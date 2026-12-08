@@ -27,6 +27,14 @@ int main(int argc, char **argv)
         std::vector<Mdl44Blend::PoseParameter> poses;
         assert(Mdl44Blend::ParseParameters(pinned->Data(),pinned->Size(),poses));
         std::vector<Mdl44IK::Chain> chains; assert(Mdl44IK::Parse(pinned->Data(),pinned->Size(),chains));
+        if (sequences.transitions.size>1)
+        {
+            Mdl44Sequence::Data wrong=sequences;
+            wrong.transitions.data=pinned->Data()+pinned->Size()-1;
+            const size_t groups=model.Groups().size();
+            assert(!model.Append(argv[i],skeleton,animations,wrong,&poses,&attachments,&chains,NULL,pinned));
+            assert(model.Groups().size()==groups);
+        }
         if (!sequences.nodes.empty())
         {
             Mdl44Sequence::Data wrong=sequences; wrong.nodes[0]="outside";
