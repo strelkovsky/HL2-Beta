@@ -16,8 +16,9 @@ int main(int argc,char **argv)
  const size_t index=static_cast<size_t>(walk-&sequences.sequences[0]); Mdl44Blend::Grid grid;
  assert(Mdl44Blend::ParseGrid(bytes.data(),bytes.size(),index,grid));
  assert(grid.width==9 && grid.height==1 && grid.axis[0].parameter>=0);
- assert(grid.parameters[grid.axis[0].parameter].name=="move_yaw");
- std::vector<float> values(grid.parameters.size(),0.5f); Mdl44Blend::Weights weights;
+ std::vector<Mdl44Blend::PoseParameter> groupParameters; assert(Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),groupParameters));
+ assert(groupParameters[grid.axis[0].parameter].name=="move_yaw");
+ std::vector<float> values(grid.parameterCount,0.5f); Mdl44Blend::Weights weights;
  values[grid.axis[0].parameter]=0.0f; assert(Mdl44Blend::Calculate(grid,values.data(),values.size(),weights));
  assert(weights.animation[0]==0 && weights.weight[0]>0.999f);
  values[grid.axis[0].parameter]=0.5f; assert(Mdl44Blend::Calculate(grid,values.data(),values.size(),weights));
@@ -40,9 +41,9 @@ int main(int argc,char **argv)
  assert(Mdl44Blend::ParseParameters(masterBytes.data(),masterBytes.size(),masterParameters));
  StudioVirtual::Model virtualModel;
  assert(virtualModel.Append("master",masterSkeleton,masterAnim,masterSeq,&masterParameters));
- assert(virtualModel.Append("citizen_shared",skeleton,animations,sequences,&grid.parameters));
+ assert(virtualModel.Append("citizen_shared",skeleton,animations,sequences,&groupParameters));
  const std::vector<int> &poseMap=virtualModel.Groups()[1].masterPose;
- assert(poseMap.size()==grid.parameters.size());
+ assert(poseMap.size()==grid.parameterCount);
  const int mapped=poseMap[grid.axis[0].parameter];
  assert(mapped>=0 && virtualModel.PoseParameters()[mapped].name=="move_yaw");
  Mdl44Pose::Source source={bytes.data(),ani.data(),bytes.size(),ani.size(),&skeleton,&animations,&sequences,&bones};
@@ -79,8 +80,8 @@ int main(int argc,char **argv)
  assert(Mdl44Blend::ParseGrid(bytes.data(),bytes.size(),static_cast<size_t>(body-&sequences.sequences[0]),descending));
  assert(descending.axis[0].keys.size()==3 && descending.axis[0].keys[0]>descending.axis[0].keys[1] && descending.axis[0].keys[1]>descending.axis[0].keys[2]);
  const int param=descending.axis[0].parameter; assert(param>=0);
- std::vector<float> poseValues(descending.parameters.size(),0.0f);
- const Mdl44Blend::PoseParameter &desc=descending.parameters[param];
+ std::vector<float> poseValues(descending.parameterCount,0.0f);
+ const Mdl44Blend::PoseParameter &desc=groupParameters[param];
  for(int k=0;k<3;++k)
  {
   poseValues[param]=(descending.axis[0].keys[k]-desc.start)/(desc.end-desc.start);
@@ -108,7 +109,8 @@ int main(int argc,char **argv)
  // Exercise the two-dimensional case independently of the 9x1 retail walk grid.
  Mdl44Blend::Grid two; two.width=2; two.height=2;
  Mdl44Blend::PoseParameter px={"x",0.0f,1.0f,0.0f}, py={"y",0.0f,1.0f,0.0f};
- two.parameters.push_back(px); two.parameters.push_back(py);
+ two.parameterCount=2; two.axis[0].poseStart=px.start; two.axis[0].poseEnd=px.end; two.axis[0].poseLoop=px.loop;
+ two.axis[1].poseStart=py.start; two.axis[1].poseEnd=py.end; two.axis[1].poseLoop=py.loop;
  for(int axis=0;axis<2;++axis) { two.axis[axis].parameter=axis; two.axis[axis].start=0.0f; two.axis[axis].end=1.0f; }
  float xy[2]={0.25f,0.75f}; Mdl44Blend::Weights bilinear;
  assert(Mdl44Blend::Calculate(two,xy,2,bilinear));
@@ -119,5 +121,5 @@ int main(int argc,char **argv)
  const size_t start=static_cast<size_t>(Mdl44Skeleton::ReadI32(broken.data(),192))+index*212;
  int32_t invalid=0x7fffffff; std::memcpy(broken.data()+start+160,&invalid,4);
  assert(!Mdl44Blend::ParseGrid(broken.data(),broken.size(),index,grid)); assert(grid.width==unchanged.width);
- std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,grid.parameters[grid.axis[0].parameter].name.c_str());
+ std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,groupParameters[grid.axis[0].parameter].name.c_str());
 }

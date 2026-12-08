@@ -8,8 +8,16 @@
 namespace Mdl44Blend
 {
     struct PoseParameter { std::string name; float start, end, loop; };
-    struct Axis { int parameter; float start, end; std::vector<float> keys; };
-    struct Grid { int width, height; Axis axis[2]; std::vector<PoseParameter> parameters; };
+    struct Axis
+    {
+        Axis() : parameter(-1), start(0), end(0), poseStart(0), poseEnd(0), poseLoop(0) {}
+        int parameter; float start, end, poseStart, poseEnd, poseLoop; std::vector<float> keys;
+    };
+    struct Grid
+    {
+        Grid() : width(0), height(0), parameterCount(0) {}
+        int width, height; size_t parameterCount; Axis axis[2];
+    };
     struct Weights { unsigned int animation[4]; float weight[4]; };
 
     inline bool ReadFloat(const unsigned char *data, size_t size, size_t offset, float &out)
@@ -52,7 +60,9 @@ namespace Mdl44Blend
         grid.width=Mdl44Skeleton::ReadI32(data,at+68); grid.height=Mdl44Skeleton::ReadI32(data,at+72);
         if (grid.width<=0 || grid.height<=0 || static_cast<int64_t>(grid.width)*grid.height>INT32_MAX ||
             Mdl44Skeleton::ReadI32(data,at+56)!=grid.width*grid.height) return false;
-        if (!ParseParameters(data,size,grid.parameters)) return false;
+        std::vector<PoseParameter> parameters;
+        if (!ParseParameters(data,size,parameters)) return false;
+        grid.parameterCount=parameters.size();
         const int32_t keyOffset=Mdl44Skeleton::ReadI32(data,at+160);
         if (keyOffset<0 || static_cast<size_t>(keyOffset)>length-at) return false;
         for (int axis=0;axis<2;++axis)
@@ -62,6 +72,11 @@ namespace Mdl44Blend
             if (dim<=1) a.parameter=-1;
             if (a.parameter < -1 || (a.parameter>=0 && static_cast<size_t>(a.parameter)>=poseCount) ||
                 !ReadFloat(data,length,at+84+axis*4,a.start) || !ReadFloat(data,length,at+92+axis*4,a.end)) return false;
+            if (a.parameter>=0)
+            {
+                const PoseParameter &pose=parameters[static_cast<size_t>(a.parameter)];
+                a.poseStart=pose.start; a.poseEnd=pose.end; a.poseLoop=pose.loop;
+            }
             if (keyOffset && dim>1)
             {
                 size_t start=at+static_cast<size_t>(keyOffset);
@@ -85,9 +100,8 @@ namespace Mdl44Blend
         index=0; fraction=0; const Axis &a=grid.axis[axis]; const int count=axis ? grid.height : grid.width;
         if (count<=1 || a.parameter<0) return true;
         if (!values || static_cast<size_t>(a.parameter)>=valueCount || !std::isfinite(values[a.parameter])) return false;
-        if (static_cast<size_t>(a.parameter)>=grid.parameters.size() || (!a.keys.empty() && a.keys.size()!=static_cast<size_t>(count))) return false;
-        const PoseParameter &p=grid.parameters[a.parameter];
-        return StudioBoneSequence::PoseAxis(count,p.start,p.end,p.loop,a.start,a.end,values[a.parameter],
+        if (static_cast<size_t>(a.parameter)>=grid.parameterCount || (!a.keys.empty() && a.keys.size()!=static_cast<size_t>(count))) return false;
+        return StudioBoneSequence::PoseAxis(count,a.poseStart,a.poseEnd,a.poseLoop,a.start,a.end,values[a.parameter],
             !a.keys.empty(),[&](int i) { return a.keys[static_cast<size_t>(i)]; },index,fraction);
     }
 

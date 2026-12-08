@@ -29,9 +29,9 @@ namespace Mdl44Sequence
     struct Sequence
     {
         std::string label;
-        int32_t flags, width, height;
+        int32_t flags;
         int32_t entryNode, exitNode, nodeFlags, ikRuleCount;
-        float entryPhase, exitPhase;
+        float exitPhase;
         std::vector<unsigned int> animations;
         std::vector<float> boneWeights;
         std::vector<Layer> layers;
@@ -116,19 +116,19 @@ namespace Mdl44Sequence
         for(size_t i=0;i<seqCount;++i)
         {
             const size_t at=seqStart+i*seqSize;
-            Sequence seq; seq.flags=ReadI32(p,at+12); seq.width=ReadI32(p,at+68); seq.height=ReadI32(p,at+72);
+            Sequence seq; seq.flags=ReadI32(p,at+12);
+            const int32_t width=ReadI32(p,at+68), height=ReadI32(p,at+72);
             seq.ikRuleCount=ReadI32(p,at+144);
             if (seq.ikRuleCount<0 || seq.ikRuleCount>256) return false;
             seq.entryNode=ReadI32(p,at+112); seq.exitNode=ReadI32(p,at+116); seq.nodeFlags=ReadI32(p,at+120);
-            std::memcpy(&seq.entryPhase,p+at+124,sizeof(seq.entryPhase));
             std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
             if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>nodeCount || static_cast<size_t>(seq.exitNode)>nodeCount) return false;
             const char *activity=NULL;
             if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
             if (!RelativeString(p,length,at,ReadI32(p,at+4),seq.label) || seq.label.empty() ||
-                seq.width<=0 || seq.height<=0 || blendCount<=0 ||
-                static_cast<int64_t>(seq.width)*seq.height!=blendCount || blendOffset<0 ||
+                width<=0 || height<=0 || blendCount<=0 ||
+                static_cast<int64_t>(width)*height!=blendCount || blendOffset<0 ||
                 static_cast<size_t>(blendOffset)>length-at) return false;
             const size_t blendStart=at+static_cast<size_t>(blendOffset);
             if (static_cast<size_t>(blendCount)>(length-blendStart)/2) return false;

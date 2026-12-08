@@ -24,8 +24,8 @@ int main(int argc,char **argv)
  size_t index=static_cast<size_t>(seq-&sequences.sequences[0]); Mdl44Blend::Grid grid;
  assert(Mdl44Blend::ParseGrid(data.data(),data.size(),index,grid));
  StudioVirtual::Group group; group.animations=clips;
- for(size_t i=0;i<grid.parameters.size();++i) group.masterPose.push_back(static_cast<int>(i));
- std::vector<float> pose(grid.parameters.size(),0.5f); Mdl44Movement::Motion center,adjacent,blended;
+ for(size_t i=0;i<grid.parameterCount;++i) group.masterPose.push_back(static_cast<int>(i));
+ std::vector<float> pose(grid.parameterCount,0.5f); Mdl44Movement::Motion center,adjacent,blended;
  assert(Mdl44Movement::Sequence(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0,1,center));
  pose[grid.axis[0].parameter]=0.625f;
  assert(Mdl44Movement::Sequence(data.data(),data.size(),group,*seq,grid,pose.data(),pose.size(),0,1,adjacent));
