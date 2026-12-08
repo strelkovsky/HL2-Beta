@@ -47,13 +47,11 @@ namespace Mdl44Binding
     }
     // SE2007 Studio_CalcBoneToBoneTransform: output poseToBone times
     // inverse(input poseToBone). Matrices are rigid, as in MatrixInvert.
-    inline bool BoneToBone(const Mdl44Skeleton::Skeleton &skeleton, int inputBone, int outputBone, Matrix &out)
+    inline bool BoneToBoneMatrices(const float inputMatrix[3][4], const float outputMatrix[3][4], Matrix &out)
     {
-        if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=skeleton.bones.size() ||
-            static_cast<size_t>(outputBone)>=skeleton.bones.size()) return false;
         Matrix input, output, inverse={};
-        std::memcpy(input.m,skeleton.bones[inputBone].poseToBone,sizeof(input.m));
-        std::memcpy(output.m,skeleton.bones[outputBone].poseToBone,sizeof(output.m));
+        std::memcpy(input.m,inputMatrix,sizeof(input.m));
+        std::memcpy(output.m,outputMatrix,sizeof(output.m));
         for(int i=0;i<3;++i) for(int j=0;j<4;++j)
             if(!std::isfinite(input.m[i][j]) || !std::isfinite(output.m[i][j])) return false;
         StudioBoneMatrix::InverseRigid(input.m,inverse.m);
@@ -61,12 +59,15 @@ namespace Mdl44Binding
         for(int i=0;i<3;++i) for(int j=0;j<4;++j) if(!std::isfinite(result.m[i][j])) return false;
         out=result; return true;
     }
-    inline bool AttachmentPositionInBoneSpace(const Mdl44Skeleton::Skeleton &skeleton, int inputBone,
-                                               int outputBone, const Matrix &attachment, float *position)
+    inline bool BoneToBone(const Mdl44Skeleton::Skeleton &skeleton, int inputBone, int outputBone, Matrix &out)
+    {
+        if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=skeleton.bones.size() ||
+            static_cast<size_t>(outputBone)>=skeleton.bones.size()) return false;
+        return BoneToBoneMatrices(skeleton.bones[inputBone].poseToBone,skeleton.bones[outputBone].poseToBone,out);
+    }
+    inline bool TransformAttachmentPosition(const Matrix &transform,const Matrix &attachment,float *position)
     {
         if (!position) return false;
-        Matrix transform;
-        if (!BoneToBone(skeleton,inputBone,outputBone,transform)) return false;
         float result[3];
         for(int i=0;i<3;++i)
         {
@@ -75,6 +76,13 @@ namespace Mdl44Binding
             if(!std::isfinite(result[i])) return false;
         }
         std::memcpy(position,result,sizeof(result)); return true;
+    }
+    inline bool AttachmentPositionInBoneSpace(const Mdl44Skeleton::Skeleton &skeleton, int inputBone,
+                                               int outputBone, const Matrix &attachment, float *position)
+    {
+        Matrix transform;
+        return position && BoneToBone(skeleton,inputBone,outputBone,transform) &&
+            TransformAttachmentPosition(transform,attachment,position);
     }
     inline bool LocalMatrix(const Mdl44Animation::LocalPose &pose, Matrix &out)
     {

@@ -5,6 +5,7 @@
 
 #include "studio_model_data.h"
 #include "studio_virtual_model_data.h"
+#include "studio44_bone_queries.h"
 #include "../game_shared/studio_bone_mapping.h"
 #include <climits>
 
@@ -250,6 +251,8 @@ public:
         if (!data.header || !Studio44::LocalSequenceString(data.bytes,data.length,*data.header,static_cast<int>(where.index),activity,text)) return NULL;
         return text;
     }
+    bool BoneToBoneTransform(int inputBone,int outputBone,float *matrix) const
+    { return Studio44BoneQueries::BoneToBone(m_data,inputBone,outputBone,matrix); }
     bool pBone(int index, Studio44::bone_t &bone, const char *&name, const char *&surface) const
     { return m_data.header && Studio44::Bone(m_data.bytes,m_data.length,*m_data.header,index,bone,name,surface); }
     int FindBone(const char *name) const

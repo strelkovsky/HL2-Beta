@@ -329,8 +329,7 @@ public:
     virtual bool BoneToBoneTransform(const model_t *model, int inputBone, int outputBone, float *matrix3x4) const
     {
         Mdl44CachedModel *cached=FindOrLoadCached44(model);
-        if (!matrix3x4 || !cached || cached->studioVirtual->model.Groups().empty()) return false;
-        return Studio44BoneQueries::BoneToBone(cached->studioVirtual->model.Groups()[0].skeleton,inputBone,outputBone,matrix3x4);
+        return cached && cached->StudioHeader().BoneToBoneTransform(inputBone,outputBone,matrix3x4);
     }
     virtual bool AttachmentBone(const model_t *model, int attachment, int &bone) const;
     virtual bool ChainKneeDirection(const model_t *model, const int bones[3], float direction[3]) const;
@@ -976,9 +975,11 @@ bool Mdl44ModelInfo::AttachmentLocalTransform(const model_t *model, int attachme
 bool Mdl44ModelInfo::AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model); const StudioVirtual::Attachment *record; int masterBone;
-    if (!position || !cached || cached->studioVirtual->model.Groups().empty() || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
-    Mdl44Binding::Matrix local; if (!cached->StudioHeader().AttachmentLocalTransform(attachment,&local.m[0][0])) return false;
-    return Mdl44Binding::AttachmentPositionInBoneSpace(cached->studioVirtual->model.Groups()[0].skeleton,masterBone,bone,local,position);
+    if (!position || !cached || !Mdl44VirtualAttachment(cached,attachment,record,masterBone)) return false;
+    const CStudioHdr studio=cached->StudioHeader(); Mdl44Binding::Matrix local,transform;
+    return studio.AttachmentLocalTransform(attachment,&local.m[0][0]) &&
+        studio.BoneToBoneTransform(masterBone,bone,&transform.m[0][0]) &&
+        Mdl44Binding::TransformAttachmentPosition(transform,local,position);
 }
 int Mdl44ModelInfo::FindAttachment(const model_t *model, const char *name) const
 {
@@ -2043,6 +2044,10 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         for (size_t i=0;i<skeleton.bones.size();++i)
         {
             const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
+            Mdl44Binding::Matrix expectedTransform; float actualTransform[12];
+            if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
+                !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||
+                std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform))) ++errors;
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.name)!=static_cast<int>(i) ||
                 !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
@@ -2063,6 +2068,14 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 s_Mdl44ModelInfo.AttachmentFlags(&identity,static_cast<int>(i))!=flags ||
                 !s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),local) ||
                 std::memcmp(local,rawLocal,sizeof(local))) ++errors;
+            if (skeleton.bones.size())
+            {
+                Mdl44Binding::Matrix attachmentMatrix; float oldPosition[3],newPosition[3];
+                const bool direct=s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),&attachmentMatrix.m[0][0]) &&
+                    Mdl44Binding::AttachmentPositionInBoneSpace(skeleton,expected,0,attachmentMatrix,oldPosition);
+                const bool current=s_Mdl44ModelInfo.AttachmentPositionInBoneSpace(&identity,static_cast<int>(i),0,newPosition);
+                if (direct!=current || (direct && std::memcmp(oldPosition,newPosition,sizeof(oldPosition)))) ++errors;
+            }
             ++attachments;
         }
     }

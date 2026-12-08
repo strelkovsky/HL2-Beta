@@ -58,6 +58,15 @@ int main(int argc,char **argv)
     std::vector<unsigned char> data((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());
     Mdl44Skeleton::Skeleton actual; assert(Mdl44Skeleton::Parse(data.data(),data.size(),actual));
     assert(actual.bones.size()>6);
+    std::shared_ptr<StudioModelBuffer> buffer(new StudioModelBuffer); assert(buffer->Assign(data.data(),data.size()));
+    StudioModelData pinned(buffer); float direct[12]; Mdl44Binding::Matrix expectedBone;
+    for (size_t i=0;i<actual.bones.size();++i)
+    {
+        assert(Mdl44Binding::BoneToBone(actual,0,static_cast<int>(i),expectedBone));
+        assert(Studio44BoneQueries::BoneToBone(pinned,0,static_cast<int>(i),direct));
+        for (int j=0;j<12;++j) assert(Near(direct[j],expectedBone.m[j/4][j%4]));
+    }
+    direct[0]=123; assert(!Studio44BoneQueries::BoneToBone(pinned,-1,0,direct) && direct[0]==123);
     Mdl44Binding::Matrix forward,reverse;
     assert(Mdl44Binding::BoneToBone(actual,0,6,forward));
     assert(Mdl44Binding::BoneToBone(actual,6,0,reverse));
