@@ -127,6 +127,22 @@ namespace Studio44
         }
     };
 
+    // Indexed views over the bone array in a validated, pinned studio header.
+    struct BoneTable
+    {
+        const unsigned char *records;
+        size_t count, stride;
+        BoneTable() : records(NULL),count(0),stride(sizeof(bone_t)) {}
+        BoneTable(const unsigned char *data,size_t size,size_t recordStride=sizeof(bone_t))
+            : records(data),count(size),stride(recordStride) {}
+        size_t size() const { return count; }
+        bool empty() const { return count==0; }
+        BoneView operator[](size_t index) const
+        {
+            BoneView view={records && index<count ? records+index*stride : NULL}; return view;
+        }
+    };
+
     // Values are copied to avoid unaligned access. Returned strings borrow the
     // pinned model buffer and remain valid while its cache entry is retained.
     inline bool Bone(const unsigned char *bytes, size_t size, const studiohdr_t &header, int index,

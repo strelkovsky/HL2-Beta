@@ -40,9 +40,9 @@ int main(int argc, char **argv)
     }
     if(maxError>0.01f) { std::fprintf(stderr,"bind pose error %f\n",maxError); return 12; }
     Mdl44Skeleton::Skeleton invalidSkeleton=skeleton;
-    Studio44::bone_t invalidBones[2];
-    for (int i=0;i<2;++i) { std::memcpy(&invalidBones[i],skeleton.bones[i].record,sizeof(invalidBones[i]));
-        invalidSkeleton.bones[i].record=reinterpret_cast<const unsigned char *>(&invalidBones[i]); }
+    std::vector<Studio44::bone_t> invalidBones(skeleton.bones.size());
+    for (size_t i=0;i<invalidBones.size();++i) std::memcpy(&invalidBones[i],skeleton.bones[i].record,sizeof(invalidBones[i]));
+    invalidSkeleton.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(invalidBones.data()),invalidBones.size());
     invalidBones[0].parent=1; invalidBones[1].parent=0;
     assert(!Mdl44Binding::BuildSkinMatrices(invalidSkeleton,bindPose,skin));
     Mdl44::StudioModel geometry;

@@ -28,7 +28,7 @@ int main(int argc,char **argv)
         Mdl44Animation::Animations animations={}; Mdl44Sequence::Data sequences={};
         StudioVirtual::Model virtualModel;
         Mdl44Skeleton::Skeleton invalid=sk;
-        invalid.bones[0].record=owner->Data()+owner->Size()-1;
+        invalid.bones.records=owner->Data()+owner->Size()-1;
         assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
         assert(virtualModel.Groups().empty());
         std::vector<unsigned char> corrupt=first; Studio44::studiohdr_t corruptHeader={};
@@ -37,7 +37,7 @@ int main(int argc,char **argv)
         std::memcpy(corrupt.data()+corruptHeader.boneindex,&badName,sizeof(badName));
         std::shared_ptr<StudioModelBuffer> corruptOwner(new StudioModelBuffer);
         assert(corruptOwner->Assign(corrupt.data(),corrupt.size()));
-        invalid=sk; invalid.bones[0].record=corruptOwner->Data()+corruptHeader.boneindex;
+        invalid=sk; invalid.bones.records=corruptOwner->Data()+corruptHeader.boneindex;
         assert(!virtualModel.Append("invalid-name",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
         assert(virtualModel.Groups().empty());
         sk.owner.reset(); invalid=Mdl44Skeleton::Skeleton();
@@ -207,8 +207,8 @@ int main(int argc,char **argv)
         Mdl44Skeleton::Skeleton root,child;
         StudioTestBone records[]={StudioTestBone("root"),StudioTestBone("head"),
                                   StudioTestBone("HEAD"),StudioTestBone("missing"),StudioTestBone("root")};
-        Studio44::BoneView bone={};
-        for (int i=0;i<5;++i) { bone.record=records[i].Data(); (i<2 ? root : child).bones.push_back(bone); }
+        root.bones=Studio44::BoneTable(records[0].Data(),2,sizeof(StudioTestBone));
+        child.bones=Studio44::BoneTable(records[2].Data(),3,sizeof(StudioTestBone));
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;
         same.name="same";same.bone=0;same.valid=true;

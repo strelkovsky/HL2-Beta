@@ -11,7 +11,7 @@ static bool Near(float a,float b) { return std::fabs(a-b)<0.001f; }
 int main(int argc,char **argv)
 {
     if(argc!=2 && argc!=3) return 2;
-    Mdl44Skeleton::Skeleton synthetic; synthetic.bones.resize(2);
+    Mdl44Skeleton::Skeleton synthetic; synthetic.bones=Studio44::BoneTable(NULL,2);
     // A missing source record must not replace an already initialized pose.
     std::vector<Mdl44Animation::LocalPose> preserved(1); preserved[0].position[0]=42;
     assert(!StudioBoneBlend::InitPose(synthetic,preserved));
@@ -19,10 +19,10 @@ int main(int argc,char **argv)
     float a[3][4]={{0,-1,0,2},{1,0,0,3},{0,0,1,4}};
     const float b[3][4]={{1,0,0,-5},{0,1,0,6},{0,0,1,7}};
     Studio44::bone_t records[2]={}; records[0].parent=-1; records[1].parent=0;
-    for (int i=0;i<2;++i) synthetic.bones[i].record=reinterpret_cast<const unsigned char *>(&records[i]);
+    synthetic.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(records),2);
     int parent=99;
-    synthetic.bones[0].record=NULL; assert(!Studio44BoneQueries::Parent(synthetic,0,parent) && parent==99);
-    synthetic.bones[0].record=reinterpret_cast<const unsigned char *>(&records[0]);
+    synthetic.bones.records=NULL; assert(!Studio44BoneQueries::Parent(synthetic,0,parent) && parent==99);
+    synthetic.bones.records=reinterpret_cast<const unsigned char *>(records);
     assert(Studio44BoneQueries::Parent(synthetic,0,parent) && parent==-1);
     assert(Studio44BoneQueries::Parent(synthetic,1,parent) && parent==0);
     assert(!Studio44BoneQueries::Parent(synthetic,2,parent) && parent==0);

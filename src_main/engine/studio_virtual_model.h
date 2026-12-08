@@ -50,8 +50,16 @@ namespace StudioVirtual
                 sequences.transitions.size!=sequences.nodes.size()*sequences.nodes.size() ||
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
             if (sourceOwner)
+            {
+                const Studio44::studiohdr_t *header=sourceOwner->Header();
+                if (!header || header->boneindex<0 || header->numbones<0 ||
+                    static_cast<size_t>(header->numbones)!=skeleton.bones.size() ||
+                    skeleton.bones.stride!=sizeof(Studio44::bone_t) ||
+                    static_cast<size_t>(header->boneindex)>sourceOwner->Size() ||
+                    skeleton.bones.records!=sourceOwner->Data()+static_cast<size_t>(header->boneindex)) return false;
                 for (size_t i=0;i<skeleton.bones.size();++i)
                     if (!BoneNameInBuffer(sourceOwner,skeleton.bones[i].record)) return false;
+            }
             if (sourceOwner && sequences.transitions.size &&
                 !SpanInBuffer(sourceOwner,sequences.transitions.data,sequences.transitions.size)) return false;
             if (sourceOwner && sequences.includes.size() &&

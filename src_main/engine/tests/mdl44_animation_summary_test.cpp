@@ -15,8 +15,7 @@ int main()
     assert(!Header(empty).AnimationSummary(count,singleFrame));
     assert(count==123 && singleFrame);
     Mdl44Skeleton::Skeleton skeleton={};
-    StudioTestBone record("root"); Studio44::BoneView bone={}; bone.record=record.Data();
-    skeleton.bones.push_back(bone);
+    StudioTestBone record("root"); skeleton.bones=Studio44::BoneTable(record.Data(),1);
     Mdl44Sequence::Data sequences;
     Mdl44Animation::Animations none;
     assert(empty.Append("root",skeleton,none,sequences));

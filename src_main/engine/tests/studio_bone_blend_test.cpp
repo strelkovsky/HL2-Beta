@@ -13,10 +13,10 @@ static bool Sample(const Mdl44Pose::Source &, size_t, float, const float *, size
 int main()
 {
     unsigned char mdl=0;
-    Mdl44Skeleton::Skeleton local,root; local.bones.resize(1); root.bones.resize(2);
+    Mdl44Skeleton::Skeleton local,root;
     Studio44::bone_t localRecord={},rootRecords[2]={};
-    local.bones[0].record=reinterpret_cast<const unsigned char *>(&localRecord);
-    for (int i=0;i<2;++i) root.bones[i].record=reinterpret_cast<const unsigned char *>(&rootRecords[i]);
+    local.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(&localRecord),1);
+    root.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(rootRecords),2);
     Mdl44Animation::Animations animations; animations.clips.resize(1);
     Mdl44Sequence::Data sequences; sequences.sequences.resize(1);
     const unsigned char animationIndices[4]={0,0,0,0};

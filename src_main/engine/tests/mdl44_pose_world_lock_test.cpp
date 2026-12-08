@@ -6,12 +6,10 @@ static Mdl44Animation::LocalPose Pose(float x,float y,float a)
 { Mdl44Animation::LocalPose p={}; p.position[0]=x; p.position[1]=y; p.rotation[2]=std::sin(a/2); p.rotation[3]=std::cos(a/2); return p; }
 int main()
 {
-    Mdl44Skeleton::Skeleton sk; sk.bones.resize(3); Studio44::bone_t records[3]={};
+    Mdl44Skeleton::Skeleton sk; Studio44::bone_t records[3]={};
     records[0].parent=-1; records[1].parent=0; records[2].parent=1;
-    for (int i=0;i<3;++i) {
-        sk.bones[i].record=reinterpret_cast<const unsigned char *>(&records[i]);
-        for (int j=0;j<3;++j) records[i].poseToBone[j][j]=1;
-    }
+    sk.bones=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(records),3);
+    for (int i=0;i<3;++i) for (int j=0;j<3;++j) records[i].poseToBone[j][j]=1;
     std::vector<Mdl44Animation::LocalPose> pose; pose.push_back(Pose(0,0,0)); pose.push_back(Pose(1,1,0)); pose.push_back(Pose(1,-1,0));
     std::vector<Mdl44Animation::LocalPose> sampled=pose; sampled[0]=Pose(0,0,1.0f); sampled[2]=Pose(1,-1,1.0f);
     std::vector<int> map={0,1,2}; std::vector<float> weights={1,0,1};

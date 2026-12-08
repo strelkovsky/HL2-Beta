@@ -17,7 +17,7 @@ namespace Mdl44Skeleton
     {
         uint32_t checksum;
         std::shared_ptr<const StudioModelBuffer> owner;
-        std::vector<Studio44::BoneView> bones;
+        Studio44::BoneTable bones;
     };
 
     inline uint32_t ReadU32( const unsigned char *p, size_t at )
@@ -39,7 +39,7 @@ namespace Mdl44Skeleton
         const uint32_t count=static_cast<uint32_t>(header.numbones), offset=static_cast<uint32_t>(header.boneindex);
         if ( count > maxBones || offset > length || count > (length - offset) / boneSize ) return false;
         Skeleton parsed; parsed.checksum = static_cast<uint32_t>(header.checksum); parsed.owner=owner;
-        parsed.bones.reserve(count);
+        parsed.bones=Studio44::BoneTable(data+offset,count);
         for ( uint32_t i = 0; i < count; ++i )
         {
             const size_t base = offset + static_cast<size_t>(i) * boneSize;
@@ -60,7 +60,6 @@ namespace Mdl44Skeleton
             const char *surface=reinterpret_cast<const char *>(data+static_cast<size_t>(surfacePos));
             const char *surfaceEnd=static_cast<const char *>(std::memchr(surface,0,length-static_cast<size_t>(surfacePos)));
             if(!surfaceEnd) return false;
-            parsed.bones.push_back(bone);
         }
         for ( size_t i = 0; i < parsed.bones.size(); ++i )
         {
