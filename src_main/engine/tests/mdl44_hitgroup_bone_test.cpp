@@ -25,7 +25,7 @@ int main(int argc,char **argv)
             if(box.group==1) { head=box.bone; break; }
         }
         assert(head>=0 && static_cast<size_t>(head)<skeleton.bones.size());
-        assert(skeleton.bones[head].name=="ValveBiped.Bip01_Head1");
+        assert(!std::strcmp(skeleton.bones[head].name,"ValveBiped.Bip01_Head1"));
         assert(skeleton.bones[head].physicsBone==10);
         Studio44::hitbox_t box={}; assert(!Studio44::Hitbox(data.data(),data.size(),header,0,count,box,name));
         std::printf("%s: head bone %d, physics bone %d\n",argv[model],head,skeleton.bones[head].physicsBone);

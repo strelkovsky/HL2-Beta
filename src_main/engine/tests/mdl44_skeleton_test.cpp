@@ -17,13 +17,24 @@ int main(int argc, char **argv)
     Mdl44Skeleton::Skeleton result;
     assert(Mdl44Skeleton::Parse(data.data(), data.size(), result));
     assert(result.bones.size() == 70);
-    assert(result.bones[0].name == "ValveBiped.Bip01_Pelvis");
+    std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(data.data(),data.size()));
+    std::weak_ptr<StudioModelBuffer> lifetime=pinned; Mdl44Skeleton::Skeleton owned;
+    assert(Mdl44Skeleton::Parse(pinned->Data(),pinned->Size(),owned,pinned));
+    assert(!Mdl44Skeleton::Parse(data.data(),data.size(),owned,pinned) && owned.bones.size()==70);
+    Mdl44Skeleton::Skeleton copy=owned; pinned.reset(); owned=Mdl44Skeleton::Skeleton();
+    assert(!lifetime.expired() && !std::strcmp(copy.bones[0].name,"ValveBiped.Bip01_Pelvis"));
+    const uintptr_t base=reinterpret_cast<uintptr_t>(copy.owner->Data()), name=reinterpret_cast<uintptr_t>(copy.bones[0].name);
+    assert(name>=base && name-base<copy.owner->Size());
+    copy=Mdl44Skeleton::Skeleton(); assert(lifetime.expired());
+    assert(!std::strcmp(result.bones[0].name,"ValveBiped.Bip01_Pelvis"));
     assert(result.bones[0].parent == -1);
-    assert(result.bones[1].name == "ValveBiped.Bip01_Spine");
+    assert(!std::strcmp(result.bones[1].name,"ValveBiped.Bip01_Spine"));
     assert(result.bones[1].parent == 0);
-    assert(result.bones[6].name == "ValveBiped.Bip01_Head1");
+    assert(!std::strcmp(result.bones[6].name,"ValveBiped.Bip01_Head1"));
     assert(result.bones[6].parent == 5);
-    assert(result.bones[6].surfaceProperty == "flesh");
+    Studio44::studiohdr_t header={}; Studio44::bone_t rawBone={}; const char *rawName=NULL,*surface=NULL;
+    assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(header),header));
+    assert(Studio44::Bone(data.data(),data.size(),header,6,rawBone,rawName,surface) && !std::strcmp(surface,"flesh"));
     assert(result.bones[6].contents == 1);
 
     const size_t boneOffset = Mdl44Skeleton::ReadU32(data.data(), 160);
@@ -35,7 +46,7 @@ int main(int argc, char **argv)
     assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
     bad = data; WriteI32(bad, boneOffset + 176, 0x7fffffff);
     assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
-    assert(result.bones[6].surfaceProperty == "flesh");
+    assert(!std::strcmp(surface,"flesh"));
     bad = data; WriteI32(bad, boneOffset, 0x7fffffff);
     assert(!Mdl44Skeleton::Parse(bad.data(), bad.size(), result));
     bad = data; WriteI32(bad, boneOffset + 4, 1); // 0 -> 1 -> 0

@@ -1915,7 +1915,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (!group.header || group.header!=cached->studioVirtual->sources[g].buffer->Header()) { ++errors; continue; }
             if (g==1) { retainedGroup=group; retainedChecksum=group.header->checksum; }
             const StudioVirtual::Group &entry=vm.Groups()[g];
-            if (entry.sequences.owner!=cached->studioVirtual->sources[g].buffer ||
+            if (entry.skeleton.owner!=cached->studioVirtual->sources[g].buffer ||
+                entry.sequences.owner!=cached->studioVirtual->sources[g].buffer ||
                 entry.animations.owner!=cached->studioVirtual->sources[g].buffer ||
                 entry.sourceOwner!=cached->studioVirtual->sources[g].buffer) ++errors;
             std::vector<Mdl44Blend::PoseParameter> directPoses;
@@ -2017,12 +2018,12 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         for (size_t i=0;i<skeleton.bones.size();++i)
         {
             const Mdl44Skeleton::Bone &bone=skeleton.bones[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
-            if (s_Mdl44ModelInfo.FindBone(&identity,bone.name.c_str())!=static_cast<int>(i) ||
+            if (s_Mdl44ModelInfo.FindBone(&identity,bone.name)!=static_cast<int>(i) ||
                 !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.name!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.parent ||
                 !s_Mdl44ModelInfo.PhysicsBone(&identity,static_cast<int>(i),physics) || physics!=bone.physicsBone ||
                 !s_Mdl44ModelInfo.BoneCollisionInfo(&identity,static_cast<int>(i),contents,surface) ||
-                contents!=bone.contents || !surface || bone.surfaceProperty!=surface) ++errors;
+                contents!=bone.contents || !surface) ++errors;
             ++bones;
         }
         for (size_t i=0;i<vm.Attachments().size();++i)

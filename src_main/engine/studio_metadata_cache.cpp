@@ -53,7 +53,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     const unsigned char *data=buffer->Data();
     const size_t size=buffer->Size();
     const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
-    if(!Mdl44Skeleton::Parse(data,size,skeleton) ||
+    if(!Mdl44Skeleton::Parse(data,size,skeleton,buffer) ||
        !Mdl44Animation::Parse(data,size,anims,buffer) || !Mdl44Sequence::Parse(data,size,sequences,buffer) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||

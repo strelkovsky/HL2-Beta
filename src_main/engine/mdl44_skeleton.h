@@ -8,12 +8,14 @@
 #include <string>
 #include <vector>
 #include "../public/studio44.h"
+#include "studio_model_buffer.h"
+#include <memory>
 
 namespace Mdl44Skeleton
 {
     struct Bone
     {
-        std::string name, surfaceProperty;
+        const char *name; // Points into Skeleton::owner, or the caller-owned input.
         int32_t parent;
         int32_t controllers[6];
         float position[3], quaternion[4], rotation[3];
@@ -24,6 +26,7 @@ namespace Mdl44Skeleton
     struct Skeleton
     {
         uint32_t checksum;
+        std::shared_ptr<const StudioModelBuffer> owner;
         std::vector<Bone> bones;
     };
 
@@ -34,15 +37,18 @@ namespace Mdl44Skeleton
 
     // Offsets and 216-byte bone records match the retail layout and Valve's
     // mstudiobone_t. On failure, leave the caller's skeleton unchanged.
-    inline bool Parse( const unsigned char *data, size_t size, Skeleton &output )
+    // Names borrow the input, or remain valid through the supplied owner.
+    inline bool Parse( const unsigned char *data, size_t size, Skeleton &output,
+                       const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>() )
     {
+        if (owner && (owner->Data()!=data || owner->Size()!=size)) return false;
         const size_t headerSize = 164, boneSize = 216, maxBones = 128;
         Studio44::studiohdr_t header;
         if (!Studio44::ReadHeader(data,size,headerSize,header)) return false;
         const size_t length=static_cast<size_t>(header.length);
         const uint32_t count=static_cast<uint32_t>(header.numbones), offset=static_cast<uint32_t>(header.boneindex);
         if ( count > maxBones || offset > length || count > (length - offset) / boneSize ) return false;
-        Skeleton parsed; parsed.checksum = static_cast<uint32_t>(header.checksum);
+        Skeleton parsed; parsed.checksum = static_cast<uint32_t>(header.checksum); parsed.owner=owner;
         parsed.bones.reserve(count);
         for ( uint32_t i = 0; i < count; ++i )
         {
@@ -53,7 +59,7 @@ namespace Mdl44Skeleton
             const char *name = reinterpret_cast<const char *>(data + static_cast<size_t>(namePos));
             const char *end = static_cast<const char *>(std::memchr(name, 0, length - static_cast<size_t>(namePos)));
             if ( !end || end == name ) return false;
-            Bone bone; bone.name.assign(name, end); bone.parent = ReadI32(data, base + 4);
+            Bone bone; bone.name=name; bone.parent = ReadI32(data, base + 4);
             if ( bone.parent < -1 || bone.parent >= static_cast<int32_t>(count) || bone.parent == static_cast<int32_t>(i) ) return false;
             std::memcpy(bone.controllers, data + base + 8, sizeof(bone.controllers));
             std::memcpy(bone.position, data + base + 32, sizeof(bone.position));
@@ -73,7 +79,6 @@ namespace Mdl44Skeleton
             const char *surface=reinterpret_cast<const char *>(data+static_cast<size_t>(surfacePos));
             const char *surfaceEnd=static_cast<const char *>(std::memchr(surface,0,length-static_cast<size_t>(surfacePos)));
             if(!surfaceEnd) return false;
-            bone.surfaceProperty.assign(surface,surfaceEnd);
             bone.contents = ReadI32(data, base + 180);
             parsed.bones.push_back(bone);
         }

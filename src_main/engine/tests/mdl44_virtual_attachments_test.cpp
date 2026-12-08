@@ -60,7 +60,7 @@ int main(int argc, char **argv)
         assert(Mdl44Sequence::EqualName(model.Groups()[0].skeleton.bones[bone].name,
                                         included.skeleton.bones[attachment->bone].name));
         std::printf("baton: attachment %zu, included bone %d -> root bone %d (%s)\n",
-                    i,attachment->bone,bone,model.Groups()[0].skeleton.bones[bone].name.c_str());
+                    i,attachment->bone,bone,model.Groups()[0].skeleton.bones[bone].name);
         found=true;
     }
     assert(found);
