@@ -13,6 +13,7 @@
 
 #include "cstudiorender.h"
 #include "studio_decal_triangles.h"
+#include "studio_decal_clip.h"
 #include <climits>
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imesh.h"
@@ -29,10 +30,10 @@
 
 enum
 {
-	DECAL_CLIP_MINUSU	= 0x1,
-	DECAL_CLIP_MINUSV	= 0x2,
-	DECAL_CLIP_PLUSU	= 0x4,
-	DECAL_CLIP_PLUSV	= 0x8,
+	DECAL_CLIP_MINUSU	= StudioDecalClip::MinusU,
+	DECAL_CLIP_MINUSV	= StudioDecalClip::MinusV,
+	DECAL_CLIP_PLUSU	= StudioDecalClip::PlusU,
+	DECAL_CLIP_PLUSV	= StudioDecalClip::PlusV,
 };
 
 
@@ -237,20 +238,7 @@ void CStudioRender::ProjectDecalOntoMesh( DecalBuildInfo_t& build )
 //-----------------------------------------------------------------------------
 inline int ComputeClipFlags( Vector2D const& uv )
 {
-	// Otherwise we gotta do the test
-	int flags = 0;
-
-	if (uv.x < 0.0f)
-		flags |= DECAL_CLIP_MINUSU;
-	else if (uv.x > 1.0f)
-		flags |= DECAL_CLIP_PLUSU;
-
-	if (uv.y < 0.0f)
-		flags |= DECAL_CLIP_MINUSV;
-	else if (uv.y > 1.0f )
-		flags |= DECAL_CLIP_PLUSV;
-
-	return flags;
+	return StudioDecalClip::Flags( uv.x, uv.y );
 }
 
 inline int CStudioRender::ComputeClipFlags( DecalBuildVertexInfo_t* pVertexInfo, int i )
@@ -567,23 +555,11 @@ void CStudioRender::AddTriangleToDecal( DecalBuildInfo_t& build, int i1, int i2,
 	clipFlags[1] = ComputeClipFlags( pVertexInfo, i2 );
 	clipFlags[2] = ComputeClipFlags( pVertexInfo, i3 );
 
-	// Cull... The result is non-zero if they're all outside the same plane
-	if ( (clipFlags[0] & (clipFlags[1] & clipFlags[2]) ) != 0)
+	const StudioDecalClip::Decision decision = StudioDecalClip::Classify(
+		clipFlags[0], clipFlags[1], clipFlags[2], build.m_UseClipVert );
+	if ( decision == StudioDecalClip::Reject )
 		return;
-
-	bool doClip = true;
-	
-	// Trivial accept for skinned polys... if even one vert is inside
-	// the draw region, accept
-	if ((!build.m_UseClipVert) && ( !clipFlags[0] || !clipFlags[1] || !clipFlags[2] ))
-		doClip = false;
-
-	// Trivial accept... no clip flags set means all in
-	// Don't clip if we have more than one bone... we'll need to do skinning
-	// and we can't clip the bone indices
-	// We *do* want to clip in the one bone case though; useful for large
-	// static props.
-	if ( doClip && ( clipFlags[0] || clipFlags[1] || clipFlags[2] ))
+	if ( decision == StudioDecalClip::Clip )
 	{
 		bool validTri = ClipDecal( build, i1, i2, i3, clipFlags );
 

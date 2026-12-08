@@ -5,6 +5,7 @@
 #include "../../studiorender/studio_geometry_data_source.h"
 #include "../../public/studio_decal_triangles.h"
 #include "../../public/studio_decal_projection.h"
+#include "../../studiorender/studio_decal_clip.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -25,7 +26,7 @@ int main(int argc,char **argv)
     Mdl44Flex::Data flex; const bool hasFlex=Mdl44Flex::Parse(mdl.data(),mdl.size(),flex);
     StudioGeometryDataView data; assert(model.GeometryData(hasFlex,data));
     StudioGeometryDataSource direct(data);
-    size_t decalTriangles=0, projectedVertices=0;
+    size_t decalTriangles=0, projectedVertices=0, classifiedTriangles=0;
     float identity[128*12]={}; for (int i=0;i<128;++i) for (int axis=0;axis<3;++axis) identity[i*12+axis*4+axis]=1;
     unsigned int bodies=0,skins=0,lods=0;
     assert(direct.Counts(bodies,skins,lods) && bodies && skins && lods);
@@ -99,8 +100,21 @@ int main(int argc,char **argv)
                             {
                                 size_t positions[3];
                                 assert(StudioDecalTriangles::Positions(x.indexOffset,x.indexCount,strip,t,positions));
-                                for(int j=0;j<3;++j) { uint16_t vertex=0; assert(positions[j]<native.IndexCount() &&
-                                    native.Index(static_cast<unsigned int>(positions[j]),vertex) && vertex<native.VertexCount()); }
+                                int flags[3]={}; bool canProject=true;
+                                for(int j=0;j<3;++j) {
+                                    uint16_t vertex=0; StudioMeshVertex source={};
+                                    assert(positions[j]<native.IndexCount() &&
+                                        native.Index(static_cast<unsigned int>(positions[j]),vertex) && vertex<native.VertexCount() && native.Vertex(vertex,source));
+                                    if (!source.vertex.boneCount) { canProject=false; continue; }
+                                    StudioDecalProjection::Result projected;
+                                    assert(StudioDecalProjection::Project(source.vertex,identity,128,32.0f,false,projected));
+                                    flags[j]=StudioDecalClip::Flags(projected.uv[0],projected.uv[1]);
+                                }
+                                if (canProject) {
+                                    const StudioDecalClip::Decision decision=StudioDecalClip::Classify(flags[0],flags[1],flags[2],false);
+                                    assert((decision==StudioDecalClip::Reject)==((flags[0]&flags[1]&flags[2])!=0));
+                                    ++classifiedTriangles;
+                                }
                                 ++decalTriangles;
                             }
                             for(unsigned int j=0;j<x.boneStateCount;++j)
@@ -118,7 +132,7 @@ int main(int argc,char **argv)
             }
         }
     }
-    assert(checked && decalTriangles && projectedVertices);
+    assert(checked && decalTriangles && projectedVertices && classifiedTriangles);
     assert(!direct.PrepareMesh(bodies,0,0) && !direct.NativeGroup(0,0,view,hardware,flexible) && !direct.MaterialIndex(0,dummy));
     unsigned char bytes[sizeof(Vtx7::Strip)+sizeof(Vtx7::BoneStateChange)]={};
     Vtx7::Strip strip={}; strip.numBones=1; strip.numBoneStateChanges=1; strip.boneStateChangeOffset=sizeof(strip);
