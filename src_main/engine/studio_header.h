@@ -17,6 +17,8 @@ public:
     CStudioHdr(const CStudioHdr &) = default;
 
     const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
+    const Mdl44Skeleton::Skeleton *RootSkeleton() const
+    { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].skeleton; }
     bool HasIK() const { return !m_model.Groups().empty() && m_model.Groups()[0].ikValid; }
     const std::vector<Mdl44IK::Chain> &IKChains() const
     {
@@ -217,7 +219,7 @@ public:
         std::vector<float> local;
         if (!LocalPoseParameters(sequence,parameters,parameterCount,local)) return false;
         Mdl44Pose::Source setup=source.PoseSource(*group,local);
-        setup.masterSkeleton=&m_model.Groups()[0].skeleton;
+        setup.masterSkeleton=RootSkeleton();
         setup.masterIKChains=&IKChains(); setup.masterIKChainMap=&group->masterIKChain;
         setup.layerResolver=resolver;
         const float safeCycle=cycle>1.0f ? 1.0f : (cycle<0.0f ? 0.0f : cycle);

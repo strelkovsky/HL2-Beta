@@ -1175,7 +1175,7 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
 }
 static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose, bool *baseApplied = NULL)
 {
-    if (!cached || cached->studioVirtual->model.Groups().empty() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return false;
+    if (!cached || !cached->StudioHeader().RootSkeleton() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return false;
     // The same entity pose is queried repeatedly in a frame for collision,
     // attachments and drawing. Key all inputs, including autoplay time.
     const bool cacheable=poseCount<=64 && controllerCount<=64;
@@ -1200,7 +1200,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
             if (cached->poseCache[i-1].key==key)
             { pose=cached->poseCache[i-1].pose; if (baseApplied) *baseApplied=cached->poseCache[i-1].baseApplied; return true; }
     }
-    const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+    const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
     StudioBoneBlend::InitPose(skeleton,pose);
     const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
@@ -1263,7 +1263,7 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
         const float cycle=Cmd_Argc()==8 ? static_cast<float>(atof(Cmd_Argv(7))) : 0.0f;
         if (sequence<0 || !std::isfinite(cycle)) { Msg("Invalid sequence or cycle\n"); return; }
         std::vector<Mdl44Animation::LocalPose> pose;
-        const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+        const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
         std::vector<Mdl44Binding::Matrix> skin,bones;
         if (!Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
             !Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&bones)) { Msg("Cannot build model pose\n"); return; }
@@ -1291,7 +1291,7 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
         std::vector<Mdl44Binding::Matrix> skin,bones;
         if (sequence<0 || !cached->StudioHeader().HasIK() || !Mdl44CollectSequenceIKTargets(cached,sequence,cycle,NULL,0,targets) ||
             !Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
-            !Mdl44Binding::BuildSkinMatrices(cached->studioVirtual->model.Groups()[0].skeleton,pose,skin,&bones) || !g_pEngineTraceClient)
+            !Mdl44Binding::BuildSkinMatrices(*cached->StudioHeader().RootSkeleton(),pose,skin,&bones) || !g_pEngineTraceClient)
         { Msg("Cannot prepare ground IK\n"); return; }
         Mdl44Binding::Matrix root={}; root.m[0][0]=root.m[1][1]=root.m[2][2]=1;
         for(int j=0;j<3;++j) root.m[j][3]=static_cast<float>(atof(Cmd_Argv(4+j)));
@@ -1324,8 +1324,8 @@ CON_COMMAND( mdl44_ik_ground_check, "Trace and solve ground IK for a model pose 
 bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *positions, float *rotations, unsigned int capacity, unsigned int &count) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || !positions || !rotations || cached->studioVirtual->model.Groups().empty() ||
-        cached->studioVirtual->model.Groups()[0].skeleton.bones.size()>capacity) return false;
+    if (!cached || !positions || !rotations || !cached->StudioHeader().RootSkeleton() ||
+        cached->StudioHeader().RootSkeleton()->bones.size()>capacity) return false;
     std::vector<Mdl44Animation::LocalPose> local;
     return Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,local) &&
         Mdl44Binding::CopyLocalPoses(local,positions,rotations,capacity,count);
@@ -1334,8 +1334,8 @@ bool Mdl44ModelInfo::LocalBonePoses(const model_t *model, float time, int sequen
 bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *output) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || !output || cached->studioVirtual->model.Groups().empty()) return false;
-    const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+    if (!cached || !output || !cached->StudioHeader().RootSkeleton()) return false;
+    const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     if (bone<0 || static_cast<size_t>(bone)>=skeleton.bones.size()) return false;
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
@@ -1356,8 +1356,8 @@ bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, i
 bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, float *matrices, unsigned int capacity, unsigned int &count) const
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
-    if (!cached || !matrices || cached->studioVirtual->model.Groups().empty()) return false;
-    const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+    if (!cached || !matrices || !cached->StudioHeader().RootSkeleton()) return false;
+    const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     if (skeleton.bones.size()>capacity) return false;
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
@@ -1500,8 +1500,8 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
                                     const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
-    if(!cached || cached->studioVirtual->model.Groups().empty()) return false;
-    const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+    if(!cached || !cached->StudioHeader().RootSkeleton()) return false;
+    const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     if(skeleton.bones.empty()) return false;
     std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->studioVirtual->RootBuffer());
     if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
@@ -1886,7 +1886,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
     int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
     bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName;
-    if (!cached || cached->studioVirtual->model.Groups().empty()) ++errors;
+    if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
     else
     {
         const StudioVirtual::Model &vm=cached->studioVirtual->model;
@@ -2089,6 +2089,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
         if ((!retainedPoseName.empty() && (!retainedHeader->pPoseParameter(0) || retainedHeader->pPoseParameter(0)->name!=retainedPoseName)) ||
             retainedHeader->pPoseParameter(-1) || retainedHeader->pPoseParameter(retainedHeader->GetNumPoseParameters())) ++errors;
+        if (!retainedHeader->RootSkeleton() || retainedHeader->RootSkeleton()->bones.size()!=bones ||
+            !retainedHeader->GetRenderHdr() || retainedHeader->RootSkeleton()->checksum!=static_cast<uint32_t>(retainedHeader->GetRenderHdr()->checksum)) ++errors;
         if (retainedHeader->HasIK()!=retainedIKValid || retainedHeader->IKChains().size()!=retainedIKCount ||
             (retainedIKCount && retainedHeader->IKChains()[0].name!=retainedIKName)) ++errors;
         if (retainedAttachment>=0)
@@ -2162,12 +2164,12 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     if (!StudioReadModelFile(name,bytes)) { Warning("mdl44_autoplay_locks_test: cannot read %s\n",name); return; }
     model_t identity={}; identity.type=mod_studio; modelloader->AttachStudioMetadata(&identity,name,bytes.data(),bytes.size());
     Mdl44CachedModel *cached=FindCached44(&identity);
-    if (!cached || !cached->StudioHeader().HasIK() || cached->studioVirtual->model.Groups().empty())
+    if (!cached || !cached->StudioHeader().HasIK() || !cached->StudioHeader().RootSkeleton())
     { Warning("mdl44_autoplay_locks_test: invalid model\n"); modelloader->DetachStudioMetadata(&identity); return; }
     const int old=r_mdl44_autoplay.GetInt(); r_mdl44_autoplay.SetValue(0);
     float params[24]; for(int i=0;i<24;++i) params[i]=0.7f;
     std::vector<Mdl44Animation::LocalPose> pose;
-    std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=cached->studioVirtual->model.Groups()[0].skeleton;
+    std::vector<Mdl44Pose::SequenceLockTarget> locks; const Mdl44Skeleton::Skeleton &skeleton=*cached->StudioHeader().RootSkeleton();
     bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
         Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->studioVirtual->model.AutoplayLocks(),pose,locks) && !locks.empty();
     if (ok) for (size_t i=0;i<cached->autoplaySequences.size();++i)
