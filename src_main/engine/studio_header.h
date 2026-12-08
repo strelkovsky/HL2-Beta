@@ -260,7 +260,11 @@ public:
         return text;
     }
     bool BoneToBoneTransform(int inputBone,int outputBone,float *matrix) const
-    { return Studio44BoneQueries::BoneToBone(m_data,inputBone,outputBone,matrix); }
+    {
+        Studio44::BoneView input,output;
+        if (!matrix || !pBoneView(inputBone,input) || !pBoneView(outputBone,output)) return false;
+        return Studio44BoneQueries::BoneToBone(*RootBones(),inputBone,outputBone,matrix);
+    }
     bool pBone(int index, Studio44::bone_t &bone, const char *&name, const char *&surface) const
     { return m_data.header && Studio44::Bone(m_data.bytes,m_data.length,*m_data.header,index,bone,name,surface); }
     // The returned view borrows the allocation retained by this CStudioHdr.

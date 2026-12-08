@@ -2091,6 +2091,11 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         Studio44::BoneView invalidView={NULL};
         if (studio.pBoneView(-1,invalidView) || invalidView.record ||
             studio.pBoneView(static_cast<int>(skeleton.size()),invalidView) || invalidView.record) ++errors;
+        float invalidTransform[12]; for (int i=0;i<12;++i) invalidTransform[i]=123.0f;
+        if (studio.BoneToBoneTransform(-1,0,invalidTransform) ||
+            studio.BoneToBoneTransform(0,static_cast<int>(skeleton.size()),invalidTransform) ||
+            studio.BoneToBoneTransform(0,0,NULL)) ++errors;
+        for (int i=0;i<12;++i) if (invalidTransform[i]!=123.0f) ++errors;
         for (size_t i=0;i<skeleton.size();++i)
         {
             const Studio44::BoneView &bone=skeleton[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
@@ -2099,10 +2104,13 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             Studio44::BoneView direct;
             if (!studio.pBoneView(static_cast<int>(i),direct) || direct.record!=bone.record ||
                 direct.Name()!=rawName || direct.Parent()!=rawBone.parent) ++errors;
-            Mdl44Binding::Matrix expectedTransform; float actualTransform[12];
+            Mdl44Binding::Matrix expectedTransform; float actualTransform[12],rawTransform[12];
+            const StudioModelData rootData=studio.GroupStudioHeader(0);
             if (!Mdl44Binding::BoneToBone(skeleton,0,static_cast<int>(i),expectedTransform) ||
+                !Studio44BoneQueries::BoneToBone(rootData,0,static_cast<int>(i),rawTransform) ||
                 !s_Mdl44ModelInfo.BoneToBoneTransform(&identity,0,static_cast<int>(i),actualTransform) ||
-                std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform))) ++errors;
+                std::memcmp(expectedTransform.m,actualTransform,sizeof(actualTransform)) ||
+                std::memcmp(rawTransform,actualTransform,sizeof(actualTransform))) ++errors;
             if (s_Mdl44ModelInfo.FindBone(&identity,bone.Name())!=static_cast<int>(i) ||
                 !s_Mdl44ModelInfo.BoneName(&identity,static_cast<int>(i),boneName) || !boneName || bone.Name()!=boneName ||
                 !s_Mdl44ModelInfo.BoneParent(&identity,static_cast<int>(i),parent) || parent!=bone.Parent() ||
