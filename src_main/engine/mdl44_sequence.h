@@ -2,6 +2,7 @@
 // Sequence blending and event playback consume this shared metadata.
 #ifndef ENGINE_MDL44_SEQUENCE_H
 #define ENGINE_MDL44_SEQUENCE_H
+#include <string>
 #include "mdl44_animation.h"
 #include "studio_model_buffer.h"
 #include <memory>

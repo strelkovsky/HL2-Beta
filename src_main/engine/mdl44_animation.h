@@ -2,7 +2,8 @@
 // Sampling poses, sequence blending and rendering are separate steps.
 #ifndef ENGINE_MDL44_ANIMATION_H
 #define ENGINE_MDL44_ANIMATION_H
-#include "mdl44_skeleton.h"
+#include "../public/studio44.h"
+#include <vector>
 #include "studio_model_buffer.h"
 #include <memory>
 #include <cmath>

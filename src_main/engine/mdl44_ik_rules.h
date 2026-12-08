@@ -1,6 +1,7 @@
 // IK rule metadata in retail MDL 44 animation descriptors.
 #ifndef ENGINE_MDL44_IK_RULES_H
 #define ENGINE_MDL44_IK_RULES_H
+#include <string>
 #include "mdl44_animation.h"
 #include "mdl44_pose.h"
 #include <climits>

@@ -1,6 +1,7 @@
 // Runtime virtual-model mapping records shared by studio header queries.
 #ifndef ENGINE_STUDIO_VIRTUAL_TYPES_H
 #define ENGINE_STUDIO_VIRTUAL_TYPES_H
+#include <string>
 #include "mdl44_sequence.h"
 #include "mdl44_blend.h"
 #include "mdl44_ik.h"

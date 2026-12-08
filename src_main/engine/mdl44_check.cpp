@@ -33,7 +33,6 @@
 #include "mdl44_model.h"
 #include "studio.h"
 #include "mdl44_mapcache.h"
-#include "mdl44_skeleton.h"
 #include "mdl44_animation.h"
 #include "mdl44_sequence.h"
 #include "mdl44_virtual.h"

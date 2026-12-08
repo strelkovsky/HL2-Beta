@@ -1,4 +1,4 @@
-#include "../mdl44_skeleton.h"
+#include "../../public/studio44.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>

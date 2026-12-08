@@ -1,5 +1,5 @@
 // mdl44_hitgroup_bone_test <retail model.mdl> [additional models...]
-#include "../mdl44_skeleton.h"
+#include "../../public/studio44.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>

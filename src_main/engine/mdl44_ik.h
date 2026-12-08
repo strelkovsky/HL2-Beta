@@ -2,7 +2,8 @@
 #ifndef ENGINE_MDL44_IK_H
 #define ENGINE_MDL44_IK_H
 
-#include "mdl44_skeleton.h"
+#include "../public/studio44.h"
+#include <vector>
 #include <cmath>
 #include <cctype>
 

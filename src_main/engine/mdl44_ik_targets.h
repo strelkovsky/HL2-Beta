@@ -1,6 +1,7 @@
 // Collect the IK rules selected by a sequence's pose-parameter blend grid.
 #ifndef ENGINE_MDL44_IK_TARGETS_H
 #define ENGINE_MDL44_IK_TARGETS_H
+#include <string>
 #include "mdl44_ik_mapping.h"
 #include "mdl44_blend.h"
 #include <algorithm>

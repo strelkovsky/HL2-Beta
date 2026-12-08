@@ -484,7 +484,6 @@
     <ClInclude Include=".\mdl44_model.h" />
     <ClInclude Include=".\mdl44_native_validate.h" />
     <ClInclude Include=".\mdl44_mapcache.h" />
-    <ClInclude Include=".\mdl44_skeleton.h" />
     <ClInclude Include=".\mdl44_ik.h" />
     <ClInclude Include=".\mdl44_ik_rules.h" />
     <ClInclude Include=".\mdl44_ik_mapping.h" />
