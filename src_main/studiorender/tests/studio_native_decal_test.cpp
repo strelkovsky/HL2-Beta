@@ -7,7 +7,7 @@ public:
     StudioMeshVertex vertices[3];
     TestMesh()
     {
-        for(int i=0;i<3;++i) { vertices[i]=StudioMeshVertex(); vertices[i].vertex.boneCount=1; vertices[i].vertex.normal[2]=1; }
+        for(int i=0;i<3;++i) { vertices[i]=StudioMeshVertex(); vertices[i].vertex.boneCount=1; vertices[i].vertex.weights[0]=1; vertices[i].vertex.normal[2]=1; }
         vertices[0].vertex.position[0]=-2; vertices[0].vertex.position[1]=-0.5f;
         vertices[1].vertex.position[0]=0; vertices[1].vertex.position[1]=0.5f;
         vertices[2].vertex.position[0]=0; vertices[2].vertex.position[1]=-0.5f;
@@ -31,6 +31,17 @@ int main()
     { assert(out[t].vertex[i].uv[0]>=0 && out[t].vertex[i].uv[0]<=1); assert(out[t].vertex[i].source.normal[2]==1); }
     assert(StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,false,out) && out.size()==1);
     assert(!out[0].vertex[0].clipped && out[0].vertex[0].uv[0]<0);
+    StudioNativeDecal::RenderVertex transformed={}; StudioMeshVertexDelta delta={}; delta.position[1]=0.5f;
+    assert(StudioNativeDecal::TransformVertex(out[0].vertex[0],&delta,identity,1,transformed));
+    assert(transformed.position[0]==-2 && transformed.position[1]==0 && transformed.uv[0]==out[0].vertex[0].uv[0]);
+    const float twoBones[24]={1,0,0,0,0,1,0,0,0,0,1,0, 1,0,0,4,0,1,0,0,0,0,1,0};
+    StudioNativeDecal::Vertex blended=out[0].vertex[0]; blended.source.boneCount=2; blended.source.bones[1]=1;
+    blended.source.weights[0]=blended.source.weights[1]=0.5f;
+    assert(StudioNativeDecal::TransformVertex(blended,NULL,twoBones,2,transformed));
+    assert(std::fabs(transformed.position[0])<0.0001f && std::fabs(transformed.position[2]-0.1f)<0.0001f);
+    blended.clipped=true;
+    assert(StudioNativeDecal::TransformVertex(blended,&delta,twoBones,2,transformed));
+    assert(std::fabs(transformed.position[1]+0.5f)<0.0001f);
     mesh.vertices[0].vertex.bones[0]=1;
     assert(!StudioNativeDecal::BuildGroup(mesh,identity,1,1,false,true,out) && out.size()==1);
     mesh.vertices[0].vertex.bones[0]=0;

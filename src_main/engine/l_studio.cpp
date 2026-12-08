@@ -1066,6 +1066,7 @@ public:
 	virtual bool DrawStudioModel( const StudioModelRenderInfo &info );
 	virtual bool IsModelBoxOccluded( const Vector &mins, const Vector &maxs );
 	virtual bool GetModelFallbackBounds( const char *name, Vector &mins, Vector &maxs );
+	void *FindNativeDecals( ModelInstanceHandle_t handle, const void *renderable, const model_t *model );
 
 private:
 	enum
@@ -1158,6 +1159,17 @@ bool CModelRender::GetModelFallbackBounds( const char *name, Vector &mins, Vecto
 	return Mdl44RigidEntityBounds( name, &mins.x, &maxs.x );
 }
 IVModelRender* modelrender = &s_ModelRender;
+
+void *CModelRender::FindNativeDecals( ModelInstanceHandle_t handle, const void *renderable, const model_t *model )
+{
+	if (handle==MODEL_INSTANCE_INVALID || !m_ModelInstances.IsValidIndex(handle)) return NULL;
+	const ModelInstance_t &instance=m_ModelInstances[handle];
+	return instance.m_pRenderable==renderable && instance.m_pModel==model ? instance.m_pNativeDecals : NULL;
+}
+void *StudioFindNativeDecals( unsigned short handle, const void *renderable, const model_t *model )
+{
+	return s_ModelRender.FindNativeDecals(handle,renderable,model);
+}
 
 
 //-----------------------------------------------------------------------------

@@ -5,6 +5,8 @@ class IMaterial;
 class IStudioRender;
 #include "studio_mesh_source.h"
 #include "studio_mesh_collection.h"
+#include <vector>
+bool StudioMeshBuildFlexDeltas( const IStudioMeshFlexSource &source, std::vector<StudioMeshVertexDelta> &out );
 
 typedef IMaterial *(*StudioMeshMaterialResolver)( IStudioRender *renderer, IMaterial *original, bool prepare );
 IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver );

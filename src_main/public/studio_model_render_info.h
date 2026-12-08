@@ -46,5 +46,8 @@ struct StudioModelRenderInfo
     StudioModelDrawPass pass;
     const float *worldBones; unsigned int boneCount;
     void *proxyData;
+    // A model instance owns its decals; zero-initialized callers have none.
+    unsigned short modelInstance;
+    bool hasModelInstance;
 };
 #endif

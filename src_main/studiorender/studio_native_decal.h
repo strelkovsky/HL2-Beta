@@ -6,6 +6,7 @@
 #include "studio_decal_projection.h"
 #include "studio_decal_triangles.h"
 #include "studio_decal_clip.h"
+#include "studio44_transform.h"
 #include <vector>
 #include <cmath>
 
@@ -19,6 +20,19 @@ namespace StudioNativeDecal
         bool clipped;
     };
     struct Triangle { Vertex vertex[3]; };
+    struct RenderVertex { float position[3], normal[3], uv[2]; };
+
+    inline bool TransformVertex(const Vertex &stored,const StudioMeshVertexDelta *delta,
+                                const float *bones,unsigned int boneCount,RenderVertex &out)
+    {
+        StudioVertexView::Vertex source=stored.source;
+        if(delta && !stored.clipped) for(int axis=0;axis<3;++axis)
+        { source.position[axis]+=delta->position[axis]; source.normal[axis]+=delta->normal[axis]; }
+        const float tangent[4]={1,0,0,1}; float transformedTangent[4]; RenderVertex result;
+        if(!Studio44Transform::SkinVertex(source,tangent,bones,boneCount,result.position,result.normal,transformedTangent)) return false;
+        if(boneCount>1) for(int axis=0;axis<3;++axis) result.position[axis]+=0.1f*result.normal[axis];
+        result.uv[0]=stored.uv[0]; result.uv[1]=stored.uv[1]; out=result; return true;
+    }
     struct Group
     {
         unsigned int body, model, mesh, lod, group;

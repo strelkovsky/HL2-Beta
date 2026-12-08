@@ -247,6 +247,7 @@ public:
 	virtual void *CreateNativeDecalList();
 	virtual void DestroyNativeDecalList( void *list );
 	virtual unsigned int NativeDecalCount( const void *list ) const;
+	virtual bool DrawNativeDecals( const void *list, const float *modelToWorld, const float *bones, unsigned int boneCount, int body, unsigned int lod, class IStudioMeshFaceCallback *flex, void *proxyData, float alpha, const float *color );
 	virtual bool AddNativeDecal( void *list, const struct StudioGeometryDataView &geometry, const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod );
 private:
 	enum

@@ -74,7 +74,13 @@ int main(int argc,char **argv)
                         assert(StudioNativeDecal::BuildGroup(native,identity,128,32.0f,false,false,decal));
                         builtDecalTriangles+=decal.size();
                         for(size_t i=0;i<decal.size();++i) for(int j=0;j<3;++j)
-                            assert(!decal[i].vertex[j].clipped && decal[i].vertex[j].source.boneCount);
+                        {
+                            const StudioNativeDecal::Vertex &v=decal[i].vertex[j];
+                            StudioNativeDecal::RenderVertex transformed;
+                            assert(!v.clipped && v.source.boneCount && StudioNativeDecal::TransformVertex(v,NULL,identity,128,transformed));
+                            assert(std::fabs(transformed.position[0]-(v.source.position[0]+0.1f*v.source.normal[0]))<0.001f);
+                            assert(transformed.uv[0]==v.uv[0] && transformed.uv[1]==v.uv[1]);
+                        }
                         assert(native.VertexCount()==expected.VertexCount() && native.IndexCount()==expected.IndexCount() && native.StripCount()==expected.StripCount());
                         StudioVertexView::Mesh mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0); assert(model.Mesh(b,m,k,mesh));
                         for(unsigned int i=0;i<native.VertexCount();++i)

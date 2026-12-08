@@ -24,6 +24,9 @@
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
+bool StudioMeshBuildFlexDeltas( const IStudioMeshFlexSource &source, std::vector<StudioMeshVertexDelta> &out )
+{ return StudioMeshFlexBlend::Build(source,out); }
+
 namespace
 {
     struct BoneState { int32_t hardware, bone; };

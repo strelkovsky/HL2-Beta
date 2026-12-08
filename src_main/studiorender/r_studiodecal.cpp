@@ -11,12 +11,18 @@
 // All the code associated with adding decals to studio models
 //=============================================================================
 
+#include <vector>
+#include <algorithm>
 #include "cstudiorender.h"
 #include "studio_decal_triangles.h"
 #include "studio_decal_clip.h"
 #include "studio_native_decal.h"
 #include "studio_geometry_data_source.h"
 #include "studio_native_mesh_source.h"
+#include "studio44_transform.h"
+#include "studio_mesh_collection.h"
+#include "studio_mesh_backend.h"
+#include "studio_mesh_material_state.h"
 #include <climits>
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imesh.h"
@@ -33,6 +39,7 @@ namespace
 	struct NativeDecalRecord
 	{
 		IMaterial *material;
+		int body;
 		std::vector<StudioNativeDecal::Group> groups;
 	};
 	struct NativeDecalList
@@ -50,6 +57,65 @@ void CStudioRender::DestroyNativeDecalList( void *list ) { delete static_cast<Na
 unsigned int CStudioRender::NativeDecalCount( const void *list ) const
 {
 	return list ? static_cast<unsigned int>(static_cast<const NativeDecalList *>(list)->decals.size()) : 0;
+}
+
+bool CStudioRender::DrawNativeDecals( const void *handle, const float *modelToWorld,
+	const float *bones, unsigned int boneCount, int body, unsigned int lod,
+	IStudioMeshFaceCallback *flexCallback, void *proxyData, float alpha, const float *color )
+{
+	if (!handle) return true;
+	if (!modelToWorld || !bones || !boneCount || boneCount>MAXSTUDIOBONES) return false;
+	const NativeDecalList &list=*static_cast<const NativeDecalList *>(handle);
+	for(size_t d=0;d<list.decals.size();++d)
+	{
+		const NativeDecalRecord &decal=list.decals[d];
+		if (decal.body!=body) continue;
+		for(size_t g=0;g<decal.groups.size();++g)
+		{
+			const StudioNativeDecal::Group &group=decal.groups[g];
+			if(group.lod!=lod || group.triangles.empty()) continue;
+			std::vector<StudioMeshVertexDelta> deltas;
+			if(flexCallback)
+			{
+				StudioMeshGroupInfo info={}; info.body=group.body; info.model=group.model; info.mesh=group.mesh; info.lod=group.lod;
+				const IStudioMeshFlexSource *flex=NULL; StudioMeshFace face={};
+				if(!flexCallback->Prepare(info,flex,face) || (flex && !StudioMeshBuildFlexDeltas(*flex,deltas))) return false;
+			}
+			std::vector<StudioNativeDecal::RenderVertex> vertices; vertices.reserve(group.triangles.size()*3);
+			for(size_t t=0;t<group.triangles.size();++t) for(int v=0;v<3;++v)
+			{
+				const StudioNativeDecal::Vertex &stored=group.triangles[t].vertex[v];
+				const StudioMeshVertexDelta *delta=stored.meshVertex<deltas.size() ? &deltas[stored.meshVertex] : NULL;
+				StudioNativeDecal::RenderVertex vertex;
+				if(!StudioNativeDecal::TransformVertex(stored,delta,bones,boneCount,vertex)) return false;
+				vertices.push_back(vertex);
+			}
+			if(vertices.size()>65535) return false;
+			IMaterial *material=m_Config.bWireframeDecals ? m_pMaterialMRMWireframe : decal.material;
+			StudioMeshMaterialState<IMaterial> materialState(material,alpha,color);
+			m_pMaterialSystem->SetNumBoneWeights(0);
+			m_pMaterialSystem->Bind(material,proxyData);
+			IMesh *mesh=m_pMaterialSystem->GetDynamicMesh(false,0,0,material);
+			if(!mesh) return false;
+			float matrix[4][4]; Studio44Transform::ToMaterial(modelToWorld,NULL,matrix);
+			m_pMaterialSystem->MatrixMode(MATERIAL_MODEL); m_pMaterialSystem->PushMatrix(); m_pMaterialSystem->LoadMatrix(&matrix[0][0]);
+			for(size_t start=0;start<vertices.size();)
+			{
+				const size_t count=(std::min)(vertices.size()-start,static_cast<size_t>(24570));
+				CMeshBuilder builder; builder.Begin(mesh,MATERIAL_TRIANGLES,static_cast<int>(count),static_cast<int>(count));
+				for(size_t i=0;i<count;++i)
+				{
+					const StudioNativeDecal::RenderVertex &vertex=vertices[start+i];
+					builder.Position3fv(vertex.position); builder.Normal3fv(vertex.normal);
+					builder.TexCoord2fv(0,vertex.uv); builder.Color4ub(255,255,255,255); builder.AdvanceVertex();
+				}
+				for(size_t i=0;i<count;++i) { builder.Index(static_cast<unsigned short>(i)); builder.AdvanceIndex(); }
+				builder.End(); mesh->Draw(); start+=count;
+			}
+			m_pMaterialSystem->MatrixMode(MATERIAL_MODEL); m_pMaterialSystem->PopMatrix();
+		}
+	}
+	return true;
 }
 
 bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &geometry,
@@ -72,7 +138,7 @@ bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &
 		IMaterial *replacement=m_pMaterialSystem->FindMaterial(alternative->GetStringValue(),&found,false);
 		if (found && replacement) material=replacement;
 	}
-	NativeDecalRecord record; record.material=material; size_t totalTriangles=0;
+	NativeDecalRecord record; record.material=material; record.body=body; size_t totalTriangles=0;
 	for(unsigned int b=0;b<bodies;++b)
 	{
 		int base; unsigned int models,meshes;

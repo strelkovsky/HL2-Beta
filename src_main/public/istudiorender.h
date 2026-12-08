@@ -313,6 +313,7 @@ public:
 	virtual void *CreateNativeDecalList() = 0;
 	virtual void DestroyNativeDecalList( void *list ) = 0;
 	virtual unsigned int NativeDecalCount( const void *list ) const = 0;
+	virtual bool DrawNativeDecals( const void *list, const float *modelToWorld, const float *bones, unsigned int boneCount, int body, unsigned int lod, class IStudioMeshFaceCallback *flex, void *proxyData, float alpha, const float *color ) = 0;
 	virtual bool AddNativeDecal( void *list, const struct StudioGeometryDataView &geometry, const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod ) = 0;
 };
 

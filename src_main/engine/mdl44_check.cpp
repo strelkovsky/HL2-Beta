@@ -691,7 +691,7 @@ public:
             { Msg("MDL 44 LOD: %s: %u (pass %s, forced %d, pixels %.3f, metric %.3f, alpha %.3f, color %.3f %.3f %.3f)\n",name,lod,pass==STUDIO_MESH_OPAQUE ? "opaque" : pass==STUDIO_MESH_TRANSLUCENT ? "translucent" : "all",forced,pixels,metric,alpha,color ? color[0] : 1.0f,color ? color[1] : 1.0f,color ? color[2] : 1.0f); nextLog[pass]=now+1; }
         }
     }
-    bool Draw( const float *transform, unsigned int skin, float alpha, StudioModelDrawPass pass, int body = 0, const char *name = NULL, const float *color = NULL, bool hasShadowLod = false, void *proxyData = NULL ) const
+    bool Draw( const float *transform, unsigned int skin, float alpha, StudioModelDrawPass pass, int body = 0, const char *name = NULL, const float *color = NULL, bool hasShadowLod = false, void *proxyData = NULL, unsigned int *selectedLod = NULL ) const
     {
         if ( !m_handles ) return false;
         if ( pass == STUDIO_MODEL_DRAW_SHADOW )
@@ -705,11 +705,12 @@ public:
         const int forced=r_lod.GetInt(); const float pixels=LodPixels(transform,forced);
         unsigned int lod=0; float metric=0;
         const bool drawn=m_handles->DrawModelWithProxy(transform,skin,alpha,color,renderPass,body,pixels,forced,lod,metric,proxyData);
+        if (drawn && selectedLod) *selectedLod=lod;
         LogLod(name,lod,forced,pixels,metric,alpha,color,renderPass); return drawn;
     }
     bool DrawSkinned( const float *transform, unsigned int skin, const float *bones, unsigned int boneCount,
                       const Mdl44Flex::Data *flexData = NULL, const std::vector<float> *flexWeights = NULL,
-                      const float *delayedWeights = NULL, const std::vector<StudioEyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, StudioModelDrawPass pass = STUDIO_MODEL_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL ) const
+                      const float *delayedWeights = NULL, const std::vector<StudioEyeState> *eyes = NULL, const Studio44MouthState *mouth = NULL, int body = 0, const char *name = NULL, StudioModelDrawPass pass = STUDIO_MODEL_DRAW_ALL, bool hasShadowLod = false, void *proxyData = NULL, unsigned int *selectedLod = NULL ) const
     {
         if ( !m_handles ) return false;
         if ( pass == STUDIO_MODEL_DRAW_SHADOW )
@@ -724,6 +725,7 @@ public:
         if (pass==STUDIO_MODEL_DRAW_OPAQUE) renderPass=STUDIO_MESH_OPAQUE;
         else if (pass==STUDIO_MODEL_DRAW_TRANSLUCENT) renderPass=STUDIO_MESH_TRANSLUCENT;
         const bool drawn=m_handles->DrawSkinnedModelWithProxy(transform,skin,bones,boneCount,body,&callback,r_blend,r_colormod,renderPass,pixels,forced,lod,metric,proxyData);
+        if (drawn && selectedLod) *selectedLod=lod;
         LogLod(name,lod,forced,pixels,metric,r_blend,r_colormod,renderPass); return drawn;
     }
 private:
@@ -1424,10 +1426,10 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData);
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData, void *decals);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
-static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, StudioModelDrawPass pass, void *proxyData);
+static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, StudioModelDrawPass pass, void *proxyData, void *decals);
 
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
@@ -1437,12 +1439,13 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
     if (!info.model || !info.name || !info.modelToWorld || info.pass < STUDIO_MODEL_DRAW_ALL || info.pass > STUDIO_MODEL_DRAW_SHADOW ||
         (!info.worldBones && info.boneCount)) return false;
     const StudioModelDrawPass pass=info.pass;
+    void *decals=info.hasModelInstance ? StudioFindNativeDecals(info.modelInstance,info.proxyData,info.model) : NULL;
     return Mdl44AnimatedEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
         info.time,info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
         info.flexDelay,info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
-        pass,info.worldBones,info.boneCount,info.proxyData) ||
+        pass,info.worldBones,info.boneCount,info.proxyData,decals) ||
         (!info.worldBones && Mdl44RigidEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
-            info.lightingOffset,pass,info.proxyData));
+            info.lightingOffset,pass,info.proxyData,decals));
 }
 
 // Build the same bind-pose-to-decal matrices used by SE2007 StudioRender.
@@ -1513,11 +1516,13 @@ CON_COMMAND( studio_native_decal_storage_test, "Test native decal construction a
     const bool independent=other && g_pStudioRender->NativeDecalCount(other)==0 &&
         g_pStudioRender->AddNativeDecal(other,view,&matrices[0].m[0][0],count,material,32.0f,0,false,ADDDECAL_TO_ALL_LODS) &&
         g_pStudioRender->NativeDecalCount(other)==1;
+    const float identity[12]={1,0,0,0,0,1,0,0,0,0,1,0};
+    const bool drawn=g_pStudioRender->DrawNativeDecals(list,identity,&matrices[0].m[0][0],count,0,0,NULL,NULL,1.0f,NULL);
     g_pStudioRender->DestroyNativeDecalList(list);
     const bool survives=g_pStudioRender->NativeDecalCount(other)==1;
     g_pStudioRender->DestroyNativeDecalList(other);
-    if (added && before==1 && rejected && intact && enginePath && independent && survives) Msg("studio_native_decal_storage_test: %s OK (storage, projection, isolated instances, release)\n",Cmd_Argv(1));
-    else Warning("studio_native_decal_storage_test: %s failed (added %d, count %u, rejected %d, intact %d, engine %d, independent %d, survives %d)\n",Cmd_Argv(1),added,before,rejected,intact,enginePath,independent,survives);
+    if (added && before==1 && rejected && intact && enginePath && independent && survives && drawn) Msg("studio_native_decal_storage_test: %s OK (storage, projection, draw, isolated instances, release)\n",Cmd_Argv(1));
+    else Warning("studio_native_decal_storage_test: %s failed (added %d, count %u, rejected %d, intact %d, engine %d, independent %d, survives %d, drawn %d)\n",Cmd_Argv(1),added,before,rejected,intact,enginePath,independent,survives,drawn);
 }
 
 void StudioModelRenderReleaseGpu() { Mdl44AnimatedEntityReleaseGpu(); Mdl44RigidEntityReleaseGpu(); }
@@ -1571,7 +1576,7 @@ static void StudioSetupNativeModelLighting(const float *transform, const float *
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData)
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData, void *decals)
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
     if(!cached || !cached->StudioHeader().RootBones()) return false;
@@ -1626,8 +1631,14 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         static double nextEyeLog=0; double now=Plat_FloatTime();
         if(now>=nextEyeLog) { Msg("MDL 44 entity eyes: %s, %u eyes, first valid %d\n",name,static_cast<unsigned>(eyeStates.size()),eyeStates[0].valid?1:0); nextEyeLog=now+2; }
     }
+    unsigned int selectedLod=0;
     if(!gpu->DrawSkinned(transform,skin,&matrices[0].m[0][0],static_cast<unsigned>(matrices.size()),
-        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState,body,name,pass,(cached->studioVirtual->RootBuffer()->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData)) return false;
+        cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState,body,name,pass,(cached->studioVirtual->RootBuffer()->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD)!=0,proxyData,&selectedLod)) return false;
+    if(decals && pass!=STUDIO_MODEL_DRAW_SHADOW && pass!=STUDIO_MODEL_DRAW_TRANSLUCENT)
+    {
+        Studio44MeshDrawCallback callback(cached->flexValid ? &cached->flex : NULL,hasFlex ? &flex : NULL,delayedWeights,&eyeStates,&mouthState);
+        g_pStudioRender->DrawNativeDecals(decals,transform,&matrices[0].m[0][0],static_cast<unsigned int>(matrices.size()),body,selectedLod,&callback,proxyData,r_blend,r_colormod);
+    }
     if(!cached->animatedLogged) { Msg("MDL 44 animated entity: %s, sequence %d%s\n",name,sequence,animated?"":" (bind pose)");cached->animatedLogged=true; }
     return true;
 }
@@ -1748,9 +1759,15 @@ bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, 
     return true;
 }
 
-bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, StudioModelDrawPass pass, int body, const float *color, void *proxyData )
+bool Mdl44MapCacheDraw( Mdl44MapCache *cache, const float *transform, unsigned int skin, float alpha, StudioModelDrawPass pass, int body, const float *color, void *proxyData, void *decals )
 {
-    if ( !Mdl44MapCacheCanDraw( cache, skin ) || !cache->model || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str(),color, cache->model->Header() && (cache->model->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD), proxyData ) ) return false;
+    unsigned int selectedLod=0;
+    if ( !Mdl44MapCacheCanDraw( cache, skin ) || !cache->model || !transform || !cache->gpu->HasSkin( skin, body ) || !cache->gpu->Draw( transform, skin, alpha, pass, body,cache->name.c_str(),color, cache->model->Header() && (cache->model->Header()->flags & STUDIOHDR_FLAGS_HASSHADOWLOD), proxyData, &selectedLod ) ) return false;
+    if(decals && pass!=STUDIO_MODEL_DRAW_SHADOW && pass!=STUDIO_MODEL_DRAW_TRANSLUCENT)
+    {
+        const float identity[12]={1,0,0,0,0,1,0,0,0,0,1,0};
+        g_pStudioRender->DrawNativeDecals(decals,transform,identity,1,body,selectedLod,NULL,proxyData,alpha,color);
+    }
     if ( pass != STUDIO_MODEL_DRAW_TRANSLUCENT && cache->gpu->HasOpaque( skin ) && !cache->loggedOpaque )
     { Msg( "MDL 44 static prop opaque pass: %s\n", cache->name.c_str() ); cache->loggedOpaque = true; }
     if ( pass != STUDIO_MODEL_DRAW_OPAQUE && cache->gpu->HasTranslucent( skin ) && !cache->loggedTranslucent )
@@ -1887,7 +1904,7 @@ CON_COMMAND( studio_rigid_bounds_cache_test, "Verify rigid bounds follow the loa
     else Warning("studio_rigid_bounds_cache_test: %s failed (evicted %d, reload %d, owned %d, rejected %d)\n",
         name,evicted,reloaded,owned,rejected);
 }
-static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,StudioModelDrawPass pass,void *proxyData)
+static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,StudioModelDrawPass pass,void *proxyData,void *decals)
 {
     Mdl44RigidEntry *entry=GetRigidEntity44(identity);
     if(!entry || !entry->cache || !Mdl44MapCacheCreateGpu(entry->cache)) return false;
@@ -1901,7 +1918,7 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
     float mins[3],maxs[3],illumination[3];
     if (Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination))
         StudioSetupNativeModelLighting(transform,illumination,lightingOffset,pass);
-    if(!Mdl44MapCacheDraw(entry->cache,transform,skin,r_blend,pass,body,r_colormod,proxyData)) return false;
+    if(!Mdl44MapCacheDraw(entry->cache,transform,skin,r_blend,pass,body,r_colormod,proxyData,decals)) return false;
     if(!entry->logged) { Msg("MDL 44 rigid entity: %s\n",name); entry->logged=true; }
     return true;
 }

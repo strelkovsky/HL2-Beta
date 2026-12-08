@@ -841,7 +841,9 @@ int CStaticProp::DrawModel( int flags )
 			ITexture *cubemap = LightcacheGet( m_LightCacheHandle, light );
 			StudioApplyModelLighting( light, cubemap, NULL );
 		}
-		return Mdl44MapCacheDraw( m_pModel44, &m_ModelToWorld[0][0], m_Skin, m_Alpha / 255.0f, pass, 0, NULL, static_cast<IClientRenderable *>(this) ) ? 1 : 0;
+		IClientRenderable *renderable=static_cast<IClientRenderable *>(this);
+		void *decals=StudioFindNativeDecals(m_ModelInstance,renderable,m_pModel);
+		return Mdl44MapCacheDraw( m_pModel44, &m_ModelToWorld[0][0], m_Skin, m_Alpha / 255.0f, pass, 0, NULL, renderable, decals ) ? 1 : 0;
 	}
 
 	if( r_colorstaticprops.GetBool() )
