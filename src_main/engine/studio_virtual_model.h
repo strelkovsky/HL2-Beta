@@ -45,6 +45,9 @@ namespace StudioVirtual
                         if ((*attachments)[i].valid && !NameInBuffer(sourceOwner,(*attachments)[i].name)) return false;
                 group.attachments=*attachments;
             }
+            if (sourceOwner)
+                for (size_t i=0;i<sequences.nodes.size();++i)
+                    if (!NameInBuffer(sourceOwner,sequences.nodes[i])) return false;
             if (poses && sourceOwner)
                 for (size_t i=0;i<poses->size();++i)
                     if (!NameInBuffer(sourceOwner,(*poses)[i].name)) return false;
@@ -173,6 +176,9 @@ namespace StudioVirtual
         }
         const std::vector<int> &AutoplaySequences() const { return m_autoplaySequences; }
         const std::vector<unsigned char> &AutoplayDynamic() const { return m_autoplayDynamic; }
+        const char *NodeName(int node) const
+        { return node>0 && static_cast<size_t>(node)<=m_nodes.size() ? m_nodes[node-1] : NULL; }
+        int NodeCount() const { return static_cast<int>(m_nodes.size()); }
         const std::vector<Group> &Groups() const { return m_groups; }
         const std::vector<Mdl44Blend::PoseParameter> &PoseParameters() const { return m_poseParameters; }
         const std::vector<Entry> &Sequences() const { return m_sequences; }
@@ -275,7 +281,7 @@ namespace StudioVirtual
         std::vector<unsigned char> m_autoplayDynamic;
         std::vector<Mdl44Sequence::IKLock> m_autoplayLocks;
         std::vector<Mdl44Blend::PoseParameter> m_poseParameters;
-        std::vector<std::string> m_nodes;
+        std::vector<const char *> m_nodes;
         std::vector<Group> m_groups;
         std::vector<Entry> m_sequences, m_animations, m_attachments;
     };

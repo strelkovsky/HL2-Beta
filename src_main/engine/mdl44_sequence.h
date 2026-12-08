@@ -54,7 +54,7 @@ namespace Mdl44Sequence
         std::shared_ptr<const StudioModelBuffer> owner;
         std::vector<Sequence> sequences;
         std::vector<Include> includes;
-        std::vector<std::string> nodes;
+        std::vector<const char *> nodes; // Names borrow the pinned MDL.
         std::vector<unsigned char> transitions;
     };
 
@@ -110,8 +110,10 @@ namespace Mdl44Sequence
         if(nodeStart>length || nodeCount*nodeCount>length-nodeStart || nameStart>length || nodeCount>(length-nameStart)/4) return false;
         for(size_t i=0;i<nodeCount;++i)
         {
-            std::string name;
-            if(!RelativeString(p,length,0,ReadI32(p,nameStart+i*4),name) || name.empty()) return false;
+            const int32_t nameOffset=ReadI32(p,nameStart+i*4);
+            if (nameOffset<0 || static_cast<size_t>(nameOffset)>=length) return false;
+            const char *name=reinterpret_cast<const char *>(p+static_cast<size_t>(nameOffset));
+            if (!*name || !std::memchr(name,0,length-static_cast<size_t>(nameOffset))) return false;
             parsed.nodes.push_back(name);
         }
         for(size_t i=0;i<nodeCount*nodeCount;++i)

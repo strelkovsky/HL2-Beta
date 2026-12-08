@@ -1885,7 +1885,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
     std::unique_ptr<CStudioHdr> retainedHeader;
     std::weak_ptr<StudioVirtualModelData> virtualLifetime;
     int retainedSequence=-1,retainedAttachment=-1; std::string retainedLabel,retainedAttachmentName,retainedIKName;
-    bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName;
+    bool retainedIKValid=false; size_t retainedIKCount=0; std::string retainedPoseName,retainedNodeName;
     std::vector<int> retainedAutoplay; std::vector<unsigned char> retainedDynamic; size_t retainedLockCount=0;
     if (!cached || !cached->StudioHeader().RootSkeleton()) ++errors;
     else
@@ -1909,6 +1909,7 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         retainedAutoplay=studio.AutoplaySequences(); retainedDynamic=studio.AutoplayDynamic(); retainedLockCount=studio.AutoplayLocks().size();
         if (retainedIKCount) retainedIKName=studio.IKChains()[0].name;
         if (studio.GetNumPoseParameters()) retainedPoseName=studio.pPoseParameter(0)->name;
+        if (studio.GetNumNodes()) retainedNodeName=studio.NodeName(1);
         virtualLifetime=cached->studioVirtual;
         for (size_t i=0;i<vm.Sequences().size();++i)
             if (vm.Sequences()[i].group && studio.pSeqdesc(static_cast<int>(i)))
@@ -1948,6 +1949,12 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             }
             for (size_t j=0;j<entry.masterAttachment.size();++j)
                 if (studio.RemapGroupAttachment(g,static_cast<int>(j))!=entry.masterAttachment[j]) ++errors;
+            if (entry.masterNode.size()!=entry.sequences.nodes.size()) ++errors;
+            else for (size_t j=0;j<entry.masterNode.size();++j)
+            {
+                const int global=entry.masterNode[j]+1;
+                if (!studio.NodeName(global) || !Mdl44Sequence::EqualName(studio.NodeName(global),entry.sequences.nodes[j])) ++errors;
+            }
         }
         if (studio.GroupStudioHeader(vm.Groups().size()).header || studio.pSeqStudioHdr(-1).header || studio.pAnimStudioHdr(-1).header) ++errors;
         for (size_t i=0;i<vm.Animations().size();++i)
@@ -2089,6 +2096,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             (retainedSequence>=0 && (!retainedHeader->pSeqdesc(retainedSequence) ||
              retainedHeader->pSeqdesc(retainedSequence)->label!=retainedLabel ||
              !retainedHeader->pSeqStudioHdr(retainedSequence).header))) ++errors;
+        if ((!retainedNodeName.empty() && (!retainedHeader->NodeName(1) || retainedHeader->NodeName(1)!=retainedNodeName)) ||
+            retainedHeader->NodeName(0) || retainedHeader->NodeName(retainedHeader->GetNumNodes()+1)) ++errors;
         if ((!retainedPoseName.empty() && (!retainedHeader->pPoseParameter(0) || retainedHeader->pPoseParameter(0)->name!=retainedPoseName)) ||
             retainedHeader->pPoseParameter(-1) || retainedHeader->pPoseParameter(retainedHeader->GetNumPoseParameters())) ++errors;
         if (!retainedHeader->RootSkeleton() || retainedHeader->RootSkeleton()->bones.size()!=bones ||

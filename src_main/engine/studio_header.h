@@ -46,6 +46,8 @@ public:
         if (animation<0 || static_cast<size_t>(animation)>=m_model.Animations().size()) return StudioModelData();
         return GroupStudioHeader(m_model.Animations()[animation].group);
     }
+    int GetNumNodes() const { return m_model.NodeCount(); }
+    const char *NodeName(int node) const { return m_model.NodeName(node); }
     int GetNumSeq() const { return static_cast<int>(m_model.Sequences().size()); }
     const Mdl44Sequence::Sequence *pSeqdesc(int sequence) const
     { return sequence>=0 ? m_model.GetSequence(static_cast<size_t>(sequence)) : NULL; }

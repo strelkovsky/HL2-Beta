@@ -291,6 +291,8 @@ int main(int argc,char **argv)
     assert(combined.Append("child",model.Groups()[0].skeleton,model.Groups()[0].animations,childGraph));
     assert(combined.SequenceNodes(5,entry,exit,flags,phase));
     assert(entry==2 && exit==4);
+    assert(combined.NodeCount()==4 && !std::strcmp(combined.NodeName(2),"walking") && !std::strcmp(combined.NodeName(4),"swimming"));
+    assert(!combined.NodeName(0) && !combined.NodeName(5));
     // SE2007 deliberately returns the goal node instead of a merged matrix.
     direction=1; assert(combined.FindTransitionSequence(0,1,direction)==1 && direction==1);
 
