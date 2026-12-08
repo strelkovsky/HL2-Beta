@@ -1,4 +1,4 @@
-// Resolve a native model again after a legacy lookup, which may reload it.
+// Resolve release studio models through the model loader.
 #ifndef GAME_SHARED_STUDIO_MODEL_RESOLVER_H
 #define GAME_SHARED_STUDIO_MODEL_RESOLVER_H
 
@@ -13,14 +13,9 @@ bool ResolveStudioModelHeader(const model_t *model, ModelInfo *modelInfo,
 {
     legacyHeader=nullptr;
     if (!model || !modelInfo || modelInfo->GetModelType(model)!=mod_studio) return false;
-    if (nativeInfo && nativeInfo->HasModel(model)) return true;
-    legacyHeader=static_cast<studiohdr_t *>(modelInfo->GetModelExtraData(model));
-    if (nativeInfo && nativeInfo->HasModel(model))
-    {
-        legacyHeader=nullptr;
-        return true;
-    }
-    return false;
+    // HasModel resolves evicted metadata through the loader. Never request a
+    // v37 header as a fallback for a release studio model.
+    return nativeInfo && nativeInfo->HasModel(model);
 }
 // The old studio.h layout must never be exposed for a native model.
 template <typename ModelInfo, typename NativeInfo>
@@ -30,7 +25,7 @@ studiohdr_t *ResolveLegacyStudioModelHeader(const model_t *model, ModelInfo *mod
     if (ResolveStudioModelHeader(model,modelInfo,nativeInfo,legacyHeader)) return nullptr;
     return legacyHeader;
 }
-// Check model availability without materializing a v37 header for native MDL 44.
+// Check availability without materializing a legacy header.
 template <typename ModelInfo, typename NativeInfo>
 bool StudioModelIsAvailable(const model_t *model, ModelInfo *modelInfo, NativeInfo *nativeInfo)
 {
