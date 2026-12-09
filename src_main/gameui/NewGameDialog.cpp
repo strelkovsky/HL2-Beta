@@ -224,7 +224,8 @@ void CNewGameDialog::ScrollChapters( int direction )
  const ConVar *unlock = cvar->FindVar( "sv_unlockedchapters" );
  const int unlocked = unlock ? max( 1, unlock->GetInt() ) : m_nChapterCount;
  m_nChapterPage = page;
- m_nSelectedChapter = page * 3 < unlocked ? page * 3 : -1;
+ // PC Orange Box requires an explicit selection on the new page.
+ m_nSelectedChapter = -1;
  m_nChapterScrollDirection = direction;
  m_flChapterScrollStart = vgui::system()->GetCurrentTime();
  m_bChapterScrolling = true;
