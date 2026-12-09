@@ -1,0 +1,17 @@
+// DYNAMIC: "NUM_BONES" "0..3"
+// DYNAMIC: "DOWATERFOG" "0..1"
+#include "common_vs_fxc.h"
+const float4 cBaseTransform[2] : register(c201);
+const float4 cNoiseTransform[2] : register(c203);
+struct VS_INPUT { float4 position : POSITION; float4 weights : BLENDWEIGHT; float4 indices : BLENDINDICES; float4 uv : TEXCOORD0; };
+struct VS_OUTPUT { float4 position : POSITION; float fog : FOG; float2 uv : TEXCOORD0; float2 noiseuv : TEXCOORD1; float4 color : COLOR0; };
+VS_OUTPUT main(VS_INPUT v)
+{
+    VS_OUTPUT o = (VS_OUTPUT)0; float3 worldPos;
+    SkinPosition(NUM_BONES, v.position, v.weights, v.indices, worldPos);
+    o.position = mul(float4(worldPos,1), cViewProj);
+    o.fog = CalcFog(worldPos, o.position.xyz, DOWATERFOG);
+    o.uv = float2(dot(v.uv,cBaseTransform[0]),dot(v.uv,cBaseTransform[1]));
+    o.noiseuv = float2(dot(v.uv,cNoiseTransform[0]),dot(v.uv,cNoiseTransform[1]));
+    o.color = cModulationColor; return o;
+}

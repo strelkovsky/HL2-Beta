@@ -82,6 +82,9 @@
     <ClCompile Include=".\hsv.cpp" />
     <ClCompile Include=".\introscreenspaceeffect.cpp" />
     <ClCompile Include=".\windowimposter.cpp" />
+    <ClCompile Include=".\monitorscreen.cpp" />
+    <None Include=".\monitorscreen_vs20.fxc" />
+    <None Include=".\monitorscreen_ps20.fxc" />
     <None Include=".\introscreenspaceeffect_ps20.fxc" />
     <None Include=".\windowimposter_vs20.fxc" />
     <None Include=".\windowimposter_ps20.fxc" />
