@@ -60,6 +60,7 @@ public:
 
 	// Fill out a prop's with base data parsed from the propdata file
 	int ParsePropFromBase( CBaseProp *pProp, const char *pszPropData );
+	KeyValues *FindBreakableGroup( const char *groupName );
 
 private:
 	KeyValues	*m_pKVPropData;
@@ -109,6 +110,41 @@ void CPropData::ParsePropDataFile( void )
 	}
 
 	m_bPropDataLoaded = true;
+}
+
+// Shared by func_breakable, as in the later PropData breakable-model groups.
+KeyValues *CPropData::FindBreakableGroup( const char *groupName )
+{
+	if ( !m_bPropDataLoaded || !m_pKVPropData || !groupName )
+		return NULL;
+	KeyValues *groups = m_pKVPropData->FindKey( "BreakableModels" );
+	return groups ? groups->FindKey( groupName ) : NULL;
+}
+
+bool PropData_PrecacheBreakableGroup( const char *groupName )
+{
+	KeyValues *group = g_PropDataSystem.FindBreakableGroup( groupName );
+	if ( !group ) return false;
+	int count = 0;
+	for ( KeyValues *model = group->GetFirstSubKey(); model; model = model->GetNextKey() )
+	{
+		engine->PrecacheModel( model->GetName() );
+		++count;
+	}
+	return count > 0;
+}
+
+int PropData_RandomBreakableModelIndex( const char *groupName )
+{
+	KeyValues *group = g_PropDataSystem.FindBreakableGroup( groupName );
+	if ( !group ) return 0;
+	int count = 0;
+	for ( KeyValues *model = group->GetFirstSubKey(); model; model = model->GetNextKey() ) ++count;
+	if ( !count ) return 0;
+	int chosen = random->RandomInt( 0, count - 1 );
+	KeyValues *model = group->GetFirstSubKey();
+	while ( chosen-- > 0 ) model = model->GetNextKey();
+	return modelinfo->GetModelIndex( model->GetName() );
 }
 
 //-----------------------------------------------------------------------------
