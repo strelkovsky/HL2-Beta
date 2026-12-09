@@ -31,7 +31,7 @@ class CCvarSlider;
 class COptionsSubVideo : public vgui::PropertyPage
 {
 public:
-	COptionsSubVideo(vgui::Panel *parent);
+	COptionsSubVideo(vgui::Panel *parent, bool useHalfLife2Layout = false);
 	~COptionsSubVideo();
 
 	virtual void OnResetData();
@@ -68,12 +68,15 @@ private:
 	vgui::ComboBox *m_pColorDepth;
 	vgui::CheckButton *m_pWindowed;
 	vgui::ComboBox *m_pAspectRatio;
+	vgui::ComboBox *m_pDisplayMode;
+	bool m_useHalfLife2Layout;
+	int m_iAspectMode;
 
 	CCvarSlider		*m_pBrightnessSlider;
 	CCvarSlider		*m_pGammaSlider;
 
     char            m_pszRenderNames[3][32];
-	char            m_pszAspectName[2][32];
+	char            m_pszAspectName[3][64];
 
     int             m_iStartRenderer;
     int             m_iStartResolution;

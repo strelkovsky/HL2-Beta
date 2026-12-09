@@ -169,7 +169,7 @@ COptionsDialog::COptionsDialog( Panel *parent )
 	AddPage( new COptionsSubKeyboard( this ), hl2Options ? "#OptionsUI_Keyboard" : "#GameUI_Keyboard" );
 	AddPage( new COptionsSubMouse( this ), hl2Options ? "#OptionsUI_Mouse" : "#GameUI_Mouse" );
 	AddPage( new COptionsSubAudio( this ), hl2Options ? "#OptionsUI_Audio" : "#GameUI_Audio" );
-	AddPage( new COptionsSubVideo( this ), hl2Options ? "#OptionsUI_Video" : "#GameUI_Video" );
+	AddPage( new COptionsSubVideo( this, hl2Options ), hl2Options ? "#OptionsUI_Video" : "#GameUI_Video" );
 
 	if ( hl2Options )
 	{
