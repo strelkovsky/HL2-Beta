@@ -9,6 +9,7 @@
 #include "engine/ienginesound.h"
 #include "filesystem.h"
 #include "soundemittersystembase.h"
+#include "view.h"
 
 // Only allow recursive references to be 8 levels deep.
 // This test will flag any circular references and bail.
@@ -44,6 +45,7 @@ struct randomsound_t
 	float		masterVolume;
 	int			waveCount;
 	bool		isAmbient;
+	bool		isRandomPosition;
 	KeyValues	*pWaves;
 
 	void Init()
@@ -486,6 +488,7 @@ void C_SoundscapeSystem::ProcessPlayRandom( KeyValues *pPlayRandom, const subsou
 	sound.Init();
 	sound.masterVolume = params.masterVolume;
 	int positionIndex = -1;
+	bool randomPosition = false;
 	KeyValues *pKey = pPlayRandom->GetFirstSubKey();
 	while ( pKey )
 	{
@@ -532,7 +535,10 @@ void C_SoundscapeSystem::ProcessPlayRandom( KeyValues *pPlayRandom, const subsou
 		}
 		else if ( !Q_strcasecmp( pKey->GetName(), "position" ) )
 		{
-			positionIndex = params.startingPosition + pKey->GetInt();
+			if ( !Q_strcasecmp( pKey->GetString(), "random" ) )
+				randomPosition = true;
+			else
+				positionIndex = params.startingPosition + pKey->GetInt();
 		}
 		pKey = pKey->GetNextKey();
 	}
@@ -544,27 +550,30 @@ void C_SoundscapeSystem::ProcessPlayRandom( KeyValues *pPlayRandom, const subsou
 	else if ( params.positionOverride >= 0 )
 	{
 		positionIndex = params.positionOverride;
+		randomPosition = false;
 	}
 
 	if ( sound.waveCount != 0 )
 	{
-		if ( positionIndex < 0 )
+		if ( positionIndex < 0 && !randomPosition )
 		{
 			sound.isAmbient = true;
-			AddRandomSound( sound );
 		}
 		else
 		{
-			if ( positionIndex > 31 || !(m_params.localBits & (1<<positionIndex) ) )
-			{
-				// suppress sounds if the position isn't available
-				//DevMsg( 1, "Bad position %d\n", positionIndex );
-				return;
-			}
 			sound.isAmbient = false;
-			sound.position = m_params.localSound[positionIndex];
-			AddRandomSound( sound );
+			if ( randomPosition )
+			{
+				sound.isRandomPosition = true;
+			}
+			else
+			{
+				if ( positionIndex > 31 || !(m_params.localBits & (1<<positionIndex) ) )
+					return;
+				sound.position = m_params.localSound[positionIndex];
+			}
 		}
+		AddRandomSound( sound );
 	}
 }
 
@@ -744,9 +753,29 @@ void C_SoundscapeSystem::PlayRandomSound( const randomsound_t &sound )
 	else
 	{
 		CLocalPlayerFilter filter;
+		Vector position = sound.position;
+		if ( sound.isRandomPosition )
+		{
+			float sine, cosine;
+			SinCos( random->RandomFloat( -180.0f, 180.0f ), &sine, &cosine );
+			Vector origin, forward, right;
+			C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+			if ( player )
+			{
+				origin = player->EyePosition();
+				player->EyeVectors( &forward, &right );
+			}
+			else
+			{
+				origin = CurrentViewOrigin();
+				forward = CurrentViewForward();
+				right = CurrentViewRight();
+			}
+			position = origin + 36.0f * ( cosine * right + sine * forward );
+		}
 		C_BaseEntity::EmitSound( filter, SOUND_FROM_WORLD, CHAN_STATIC, pWaveName, 
 			sound.masterVolume * RandomInterval( sound.volume ), RandomInterval( sound.soundlevel ), 0, 
-			(int)RandomInterval( sound.pitch ), &sound.position );
+			(int)RandomInterval( sound.pitch ), &position );
 	}
 }
 
