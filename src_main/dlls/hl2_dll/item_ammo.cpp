@@ -10,6 +10,25 @@
 #include "items.h"
 
 
+// The release .357 pickup contains six rounds.
+class CItem_Box357Rounds : public CItem
+{
+public:
+	DECLARE_CLASS( CItem_Box357Rounds, CItem );
+	void Precache() { engine->PrecacheModel( "models/items/357ammo.mdl" ); }
+	void Spawn() { Precache(); SetModel( "models/items/357ammo.mdl" ); BaseClass::Spawn(); }
+	bool MyTouch( CBasePlayer *pPlayer )
+	{
+		if ( pPlayer->GiveAmmo( 6, "357" ) )
+		{
+			UTIL_Remove( this );
+			return true;
+		}
+		return false;
+	}
+};
+LINK_ENTITY_TO_CLASS( item_ammo_357, CItem_Box357Rounds );
+
 // ========================================================================
 //	>> BoxSRounds
 // ========================================================================

@@ -34,6 +34,10 @@ ConVar    sk_plr_dmg_medium_round	( "sk_plr_dmg_medium_round","0", FCVAR_REPLICA
 ConVar    sk_npc_dmg_medium_round	( "sk_npc_dmg_medium_round","0", FCVAR_REPLICATED);
 ConVar    sk_max_medium_round		( "sk_max_medium_round","0", FCVAR_REPLICATED);
 
+ConVar sk_plr_dmg_357( "sk_plr_dmg_357", "40", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_357( "sk_npc_dmg_357", "40", FCVAR_REPLICATED );
+ConVar sk_max_357( "sk_max_357", "12", FCVAR_REPLICATED );
+
 ConVar    sk_plr_dmg_large_round	( "sk_plr_dmg_large_round","0", FCVAR_REPLICATED);
 ConVar    sk_npc_dmg_large_round	( "sk_npc_dmg_large_round","0", FCVAR_REPLICATED);
 ConVar    sk_max_large_round		( "sk_max_large_round","0", FCVAR_REPLICATED);
@@ -1325,6 +1329,7 @@ CAmmoDef *GetAmmoDef()
 		def.AddAmmoType("GaussEnergy",		DMG_SHOCK,					TRACER_NONE, 0,	0, 150, 10 * 400 ); // hit like a 10kg weight at 400 in/s
 		def.AddAmmoType("Hopwire",			DMG_BLAST,					TRACER_NONE, 1,	1, 5, 0);
 		def.AddAmmoType("CombineCannon",	DMG_BULLET,					TRACER_LINE, 5, 5, 15, 1.5 * 750 * 12 ); // hit like a 1.5kg weight at 750 ft/s
+		def.AddAmmoType("357", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_357", "sk_npc_dmg_357", "sk_max_357", BULLET_IMPULSE(800, 5000) );
 	}
 
 	return &def;
