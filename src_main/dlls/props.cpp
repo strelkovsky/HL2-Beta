@@ -1205,13 +1205,33 @@ void CPhysicsProp::InputDisableMotion( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+// The map may attach a marker specifying where the prop should be when released.
+class CEnableMotionFixup : public CBaseEntity
+{
+	DECLARE_CLASS( CEnableMotionFixup, CBaseEntity );
+};
+LINK_ENTITY_TO_CLASS( point_enable_motion_fixup, CEnableMotionFixup );
+
 void CPhysicsProp::EnableMotion( void )
 {
 	IPhysicsObject *pPhysicsObject = VPhysicsGetObject();
 	if ( pPhysicsObject )
 	{
-		pPhysicsObject->Wake();
+		for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+		{
+			if ( FClassnameIs( child, "point_enable_motion_fixup" ) )
+			{
+				const Vector pos = child->GetAbsOrigin();
+				const QAngle angles = child->GetAbsAngles();
+				child->SetParent( static_cast<CBaseEntity *>( NULL ) );
+				UTIL_Remove( child );
+				Teleport( &pos, &angles, NULL );
+				DevMsg( "point_enable_motion_fixup applied to %s at %.1f %.1f %.1f\n", GetDebugName(), pos.x, pos.y, pos.z );
+				break;
+			}
+		}
 		pPhysicsObject->EnableMotion( true );
+		pPhysicsObject->Wake();
 
 		m_MotionEnabled.FireOutput( this, this, 0 );
 	}

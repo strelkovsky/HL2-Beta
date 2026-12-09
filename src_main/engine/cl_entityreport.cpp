@@ -27,7 +27,7 @@ static ConVar cl_entityreport( "cl_entityreport", "0", 0, "For debugging, draw e
 // How long to latch peak bit count for item
 #define PEAK_LATCH_TIME 2.0f;
 
-#define MAX_HISTORY_ENTITIES 1024
+#define MAX_HISTORY_ENTITIES MAX_EDICTS
 
 //-----------------------------------------------------------------------------
 // Purpose: Entity report event types
