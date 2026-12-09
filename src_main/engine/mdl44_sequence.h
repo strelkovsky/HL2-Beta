@@ -243,9 +243,12 @@ namespace Mdl44Sequence
             const char *activity=NULL;
             if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
+            // STUDIO_OVERRIDE marks an empty forward declaration in SE2007.
+            // Its actual animation may be supplied by another included model.
+            const bool forwardDeclaration=(seq.flags & 0x0800) && width==0 && height==0 && blendCount==0;
             if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),false,seq.label) ||
-                width<=0 || height<=0 || blendCount<=0 ||
-                static_cast<int64_t>(width)*height!=blendCount || blendOffset<0 ||
+                (!forwardDeclaration && (width<=0 || height<=0 || blendCount<=0 ||
+                 static_cast<int64_t>(width)*height!=blendCount)) || blendOffset<0 ||
                 static_cast<size_t>(blendOffset)>length-at) return false;
             const size_t blendStart=at+static_cast<size_t>(blendOffset);
             if (static_cast<size_t>(blendCount)>(length-blendStart)/2) return false;

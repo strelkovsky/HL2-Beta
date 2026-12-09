@@ -374,6 +374,7 @@
     <ClInclude Include=".\hl2_dll\weapon_molotov.h" />
     <ClCompile Include=".\hl2_dll\weapon_physcannon.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_357.cpp" />
+    <ClCompile Include=".\hl2_dll\weapon_annabelle.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_pistol.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_citizenpackage.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_rollerwand.cpp" />
