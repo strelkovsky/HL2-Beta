@@ -63,6 +63,7 @@ public:
 	Activity NPC_TranslateActivity( Activity eNewActivity );
 
 	void PrescheduleThink();
+	void CheckAmmo();
 
 	void StartTask( const Task_t *pTask );
 	void RunTask( const Task_t *pTask );
@@ -285,6 +286,20 @@ int CNPC_Monk::TranslateSchedule( int scheduleType )
 
 //-------------------------------------
 
+// NPCs reload their weapon after its clip is empty.  In this branch
+// HasPrimaryAmmo also checks reserve ammo, so inspect the clip explicitly.
+void CNPC_Monk::CheckAmmo()
+{
+	CBaseCombatWeapon *pWeapon = GetActiveWeapon();
+	if ( !pWeapon || !pWeapon->UsesPrimaryAmmo() )
+		return;
+	ClearCondition( COND_LOW_PRIMARY_AMMO );
+	if ( pWeapon->UsesClipsForAmmo1() && pWeapon->Clip1() <= 0 )
+		SetCondition( COND_NO_PRIMARY_AMMO );
+	else if ( m_NPCState != NPC_STATE_COMBAT && pWeapon->UsesClipsForAmmo1() && pWeapon->Clip1() < 2 )
+		SetCondition( COND_LOW_PRIMARY_AMMO );
+}
+
 void CNPC_Monk::PrescheduleThink()
 {
 	BaseClass::PrescheduleThink();
@@ -294,6 +309,9 @@ void CNPC_Monk::PrescheduleThink()
 
 int CNPC_Monk::SelectSchedule ()
 {
+	// Match SE2007: behaviours and scripted scenes retain priority.
+	if ( !BehaviorSelectSchedule() && HasCondition( COND_NO_PRIMARY_AMMO ) )
+		return SCHED_HIDE_AND_RELOAD;
 	return BaseClass::SelectSchedule();
 }
 

@@ -220,9 +220,12 @@ static char			s_MapName[ 64 ];
 static model_t		*s_pMap = NULL;
 static int			s_nMapLoadRecursion = 0;
 static const int BSP_VERSION_19 = 19;
+static const int BSP_VERSION_20 = 20;
 
 bool CMapLoadHelper::IsSupportedMapVersion( int version )
 {
+	// BSP 20 conversion is being prepared below; keep it disabled until the
+	// remaining map formats and episode game code are supported.
 	return version == BSPVERSION || version == BSP_VERSION_19;
 }
 
@@ -408,11 +411,11 @@ CMapLoadHelper::CMapLoadHelper( int lumpToLoad )
 		return;
 	}
 
-	if ( s_MapHeader.version != BSP_VERSION_19 )
+	if ( s_MapHeader.version != BSP_VERSION_19 && s_MapHeader.version != BSP_VERSION_20 )
 		return;
 
-	// Normalize the on-disk BSP 19 records to the engine's BSP 18 structures.
-	// Per-face average colors are already stored in the BSP 19 lighting lump.
+	// Normalize BSP 19/20 records to the engine's BSP 18 structures.
+	// SE2007 selects the leaf layout by lump version, not by BSP version.
 	const bool faces = lumpToLoad == LUMP_FACES || lumpToLoad == LUMP_ORIGINALFACES;
 	const bool leafs = lumpToLoad == LUMP_LEAFS;
 	if ( !faces && !leafs )
@@ -424,13 +427,13 @@ CMapLoadHelper::CMapLoadHelper( int lumpToLoad )
 	const int prefix = faces ? offsetof( dface_t, planenum ) : 0;
 	const int recordSize = faces ? sizeof( dface_t ) : sizeof( dleaf_t );
 	// BSP 19 leaf version 0 ends with six RGBExp32 ambient light samples.
-	const int diskSize = faces ? recordSize - prefix : recordSize + 6 * sizeof( colorRGBExp32 );
+	const int diskSize = faces ? recordSize - prefix : recordSize + ( m_nLumpVersion == 0 ? 6 * sizeof( colorRGBExp32 ) : 0 );
 	const int count = m_nLumpSize / diskSize;
 	if ( m_nLumpSize % diskSize || count > ( INT_MAX - 1 ) / recordSize ||
 		( lumpToLoad == LUMP_FACES && m_nLumpVersion != LUMP_FACES_VERSION ) ||
-		( leafs && m_nLumpVersion != 0 ) )
+		( leafs && m_nLumpVersion != 0 && m_nLumpVersion != 1 ) )
 	{
-		Sys_Error( "Invalid BSP 19 lump %i layout in %s", lumpToLoad, s_MapName );
+		Sys_Error( "Invalid BSP lump %i layout in %s", lumpToLoad, s_MapName );
 		return;
 	}
 
@@ -442,7 +445,7 @@ CMapLoadHelper::CMapLoadHelper( int lumpToLoad )
 		memcpy( dst + prefix, m_pData + i * diskSize, faces ? diskSize : recordSize );
 		if ( leafs )
 		{
-			// BSP 19 packs the leaf flags into the upper seven bits of area.
+			// BSP 19/20 pack the leaf flags into the upper seven bits of area.
 			dleaf_t *leaf = reinterpret_cast<dleaf_t *>( dst );
 			leaf->area = LittleShort( LittleShort( leaf->area ) & 0x1ff );
 		}

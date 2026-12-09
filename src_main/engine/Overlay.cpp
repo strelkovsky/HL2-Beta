@@ -738,8 +738,17 @@ bool COverlayMgr::LoadOverlays( )
 
 		VectorCopy( pOverlayIn->vecBasisNormal, pOverlayOut->m_vecBasis[2] );
 
-		pOverlayOut->m_aFaces.SetSize( pOverlayIn->nFaceCount );
-		for( int iFace = 0; iFace < pOverlayIn->nFaceCount; ++iFace )
+		// BSP 19/20 pack the overlay render order into the high two bits.
+		const int nFaceCount = CMapLoadHelper::MapVersion() >= 19
+			? ( (unsigned short)pOverlayIn->nFaceCount & 0x3fff )
+			: pOverlayIn->nFaceCount;
+		if ( nFaceCount < 0 || nFaceCount > OVERLAY_BSP_FACE_COUNT )
+		{
+			Warning( "Invalid overlay face count %i in %s\n", nFaceCount, lh.GetMapName() );
+			return false;
+		}
+		pOverlayOut->m_aFaces.SetSize( nFaceCount );
+		for( int iFace = 0; iFace < nFaceCount; ++iFace )
 		{
 			pOverlayOut->m_aFaces[iFace] = pOverlayIn->aFaces[iFace];
 		}

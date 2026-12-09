@@ -5170,6 +5170,19 @@ void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 			break;
 		}
 
+	// SE2007 handles the shared NPC reload event here. NPCs refill their
+	// weapon clip at the animation event rather than consuming player ammo.
+	case EVENT_WEAPON_RELOAD:
+		if ( GetActiveWeapon() )
+		{
+			GetActiveWeapon()->WeaponSound( RELOAD_NPC );
+			GetActiveWeapon()->m_iClip1 = GetActiveWeapon()->GetMaxClip1();
+			ClearCondition( COND_LOW_PRIMARY_AMMO );
+			ClearCondition( COND_NO_PRIMARY_AMMO );
+			ClearCondition( COND_NO_SECONDARY_AMMO );
+		}
+		break;
+
 	case NPC_EVENT_LEFTFOOT:
 	case NPC_EVENT_RIGHTFOOT:
 		// For right now, do nothing. All functionality for this lives in individual npcs.

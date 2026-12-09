@@ -747,9 +747,10 @@ void CPhysExplosion::Explode( CBaseEntity *pActivator )
 				adjustedDamage =  flDist * falloff;
 				adjustedDamage = m_damage - adjustedDamage;
 		
-				if ( adjustedDamage < 0 )
+				// SE2007 keeps a minimum impulse at the edge of a physics explosion.
+				if ( adjustedDamage < 1 )
 				{
-					adjustedDamage = 0;
+					adjustedDamage = 1;
 				}
 
 				CTakeDamageInfo info( this, this, adjustedDamage, DMG_BLAST );
