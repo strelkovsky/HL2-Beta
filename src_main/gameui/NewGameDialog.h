@@ -26,6 +26,7 @@ public:
 
 	virtual void OnCommand( const char *command );
 	virtual void OnClose();
+	virtual void OnThink();
 	void SelectChapter( int index, bool play );
 protected:
 	typedef vgui::Frame BaseClass;
@@ -33,10 +34,15 @@ protected:
 	bool m_bChapterMode;
 	int m_nChapterCount, m_nSelectedChapter, m_nChapterPage;
 	char m_chapters[32][32];
-	CChapterCard *m_cards[3];
+	CChapterCard *m_cards[6];
+	vgui::Panel *m_pChapterViewport;
+	bool m_bChapterScrolling;
+	int m_nChapterScrollDirection;
+	double m_flChapterScrollStart;
 	vgui::Button *m_pChapterPlay, *m_pChapterNext, *m_pChapterPrev;
 	void CreateChapterDialog();
 	void RefreshChapters();
+	void ScrollChapters( int direction );
 	int				m_nPlayMode;
 
 	vgui::RadioButton	*m_pTraining;
