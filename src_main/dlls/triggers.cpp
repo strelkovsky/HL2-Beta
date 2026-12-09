@@ -1312,13 +1312,10 @@ void CTriggerPush::Spawn( )
 {
 	// Convert pushdir from angles to a vector
 	QAngle angPushDir = QAngle(m_vecPushDir.x, m_vecPushDir.y, m_vecPushDir.z);
-	AngleVectors(angPushDir, &m_vecPushDir);
-
-	Assert( !GetMoveParent() );
-	if ( GetMoveParent() )
-	{
-		Warning("trigger_push cannot be hierarchically attached !!!\n");
-	}
+	Vector vecAbsDir;
+	AngleVectors( angPushDir, &vecAbsDir );
+	// Store the direction in trigger space so a moving parent can rotate it.
+	VectorIRotate( vecAbsDir, EntityToWorldTransform(), m_vecPushDir );
 	BaseClass::Spawn();
 
 	
@@ -1347,10 +1344,13 @@ void CTriggerPush::Touch( CBaseEntity *pOther )
 	if (pOther->GetMoveParent())
 		return;
 
+	Vector vecAbsDir;
+	VectorRotate( m_vecPushDir, EntityToWorldTransform(), vecAbsDir );
+
 	// Instant trigger, just transfer velocity and remove
 	if (HasSpawnFlags(SF_TRIG_PUSH_ONCE))
 	{
-		pOther->ApplyAbsVelocityImpulse( m_flSpeed * m_vecPushDir );
+		pOther->ApplyAbsVelocityImpulse( m_flSpeed * vecAbsDir );
 
 		if ( pOther->GetAbsVelocity().z > 0 )
 			pOther->RemoveFlag( FL_ONGROUND );
@@ -1371,7 +1371,7 @@ void CTriggerPush::Touch( CBaseEntity *pOther )
 			if ( pPhys )
 			{
 				// UNDONE: Assume the velocity is for a 100kg object, scale with mass
-				pPhys->ApplyForceCenter( m_flSpeed * m_vecPushDir * 100.0f * gpGlobals->frametime );
+				pPhys->ApplyForceCenter( m_flSpeed * vecAbsDir * 100.0f * gpGlobals->frametime );
 				return;
 			}
 		}
@@ -1379,7 +1379,7 @@ void CTriggerPush::Touch( CBaseEntity *pOther )
 
 	default:
 		{
-			Vector vecPush = (m_flSpeed * m_vecPushDir);
+			Vector vecPush = (m_flSpeed * vecAbsDir);
 			if ( pOther->GetFlags() & FL_BASEVELOCITY )
 			{
 				vecPush = vecPush + pOther->GetBaseVelocity();

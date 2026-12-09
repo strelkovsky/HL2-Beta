@@ -628,7 +628,7 @@ void R_BuildLightMap( int surfID, const Vector& entity_origin )
 		InitLMSamples( blocklights[0], size, hasLightmap ? 0.0f : 1.0f );
 	}
 
-	if( needsBumpmap && hasBumpmap )
+	if( needsBumpmap )
 	{
 		// set to full bright if no light data
 		for( bumpID = 1; bumpID < NUM_BUMP_VECTS + 1; bumpID++ )
