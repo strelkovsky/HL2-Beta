@@ -20,6 +20,7 @@
 
 #include "c_baseplayer.h"
 #include "c_hl2_playerlocaldata.h"
+#include "hl2_shareddefs.h"
 
 
 class C_BaseHLPlayer : public C_BasePlayer
@@ -38,7 +39,8 @@ public:
 	void				Zoom( float FOVOffset, float time );
 	float				GetZoom( void );
 
-	bool				IsSprinting( void ) { return false; }
+	bool				IsSprinting( void ) { return (m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_SPRINT) != 0; }
+	bool				IsFlashlightActive( void ) { return (m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_FLASHLIGHT) != 0; }
 
 	virtual int			DrawModel( int flags );
 public:

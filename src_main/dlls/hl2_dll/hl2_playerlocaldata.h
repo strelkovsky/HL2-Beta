@@ -27,6 +27,7 @@ public:
 	CHL2PlayerLocalData();
 
 	CNetworkVar( float, m_flSuitPower );
+	CNetworkVar( int, m_bitsActiveDevices );
 };
 
 EXTERN_SEND_TABLE(DT_HL2Local);

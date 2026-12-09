@@ -30,6 +30,7 @@ public:
 			C_HL2PlayerLocalData();
 
 	float	m_flSuitPower;
+	int		m_bitsActiveDevices;
 };
 
 

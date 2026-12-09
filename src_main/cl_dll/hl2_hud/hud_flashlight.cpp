@@ -89,26 +89,6 @@ void CHudFlashlight::SetFlashlightState( bool flashlightOn )
 //-----------------------------------------------------------------------------
 void CHudFlashlight::Paint()
 {
-	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( !pPlayer )
-		return;
-
-	SetFlashlightState( pPlayer->IsEffectActive( EF_DIMLIGHT ) );
-
-	// draw our name
-	wchar_t *text = L"FLASHLIGHT: ON";
-	if (!m_bFlashlightOn)
-	{
-		text = L"FLASHLIGHT: OFF";
-	}
-
-	surface()->DrawSetTextFont(m_hTextFont);
-	surface()->DrawSetTextColor(m_TextColor);
-	surface()->DrawSetTextPos(text_xpos, text_ypos);
-	for (wchar_t *wch = text; *wch != 0; wch++)
-	{
-		surface()->DrawUnicodeChar(*wch);
-	}
+	// In single-player HL2, flashlight status is drawn in the aux-power panel.
+	SetPaintBackgroundEnabled( false );
 }
-
-

@@ -83,21 +83,24 @@
 		"xpos"	"16"
 		"ypos"	"396"
 		"wide"	"102"
-		"tall"	"30"
+		"tall"	"26"
 		
 		"AuxPowerLowColor" "255 0 0 220"
 		"AuxPowerHighColor" "255 220 0 220"
 		"AuxPowerDisabledAlpha" "70"
 
 		"BarInsetX" "8"
-		"BarInsetY" "8"
+		"BarInsetY" "15"
 		"BarWidth" "92"
 		"BarHeight" "4"
 		"BarChunkWidth" "6"
 		"BarChunkGap" "3"
 
 		"text_xpos" "8"
-		"text_ypos" "15"
+		"text_ypos" "4"
+		"text2_xpos" "8"
+		"text2_ypos" "22"
+		"text2_gap" "10"
 
 		"PaintBackgroundType"	"2"
 	}

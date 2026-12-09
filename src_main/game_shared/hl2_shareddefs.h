@@ -14,6 +14,10 @@
 
 #include "const.h"
 
+// Suit device flags shared by server and client.
+#define bits_SUIT_DEVICE_SPRINT 0x01
+#define bits_SUIT_DEVICE_FLASHLIGHT 0x02
+
 
 //--------------------------------------------------------------------------
 // Collision groups

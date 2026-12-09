@@ -29,6 +29,7 @@ CHudNumericDisplay::CHudNumericDisplay(vgui::Panel *parent, const char *name) : 
 	m_iSecondaryValue = 0;
 	m_bDisplayValue = true;
 	m_bDisplaySecondaryValue = false;
+	m_bIndent = true;
 }
 
 //-----------------------------------------------------------------------------
@@ -75,18 +76,24 @@ void CHudNumericDisplay::SetLabelText(const wchar_t *text)
 //-----------------------------------------------------------------------------
 // Purpose: paints a number at the specified position
 //-----------------------------------------------------------------------------
+void CHudNumericDisplay::SetIndent(bool state)
+{
+	m_bIndent = state;
+}
+
 void CHudNumericDisplay::PaintNumbers(HFont font, int xpos, int ypos, int value)
 {
 	surface()->DrawSetTextFont(font);
-	wchar_t unicode[6];
-	swprintf(unicode, L"%d", value);
+	wchar_t unicode[16];
+	_snwprintf(unicode, ARRAYSIZE(unicode), L"%d", value);
+	unicode[ARRAYSIZE(unicode) - 1] = 0;
 	// adjust the position to take into account 3 characters
 	int charWidth = surface()->GetCharacterWidth(font, '0');
-	if (value < 100)
+	if (m_bIndent && value < 100)
 	{
 		xpos += charWidth;
 	}
-	if (value < 10)
+	if (m_bIndent && value < 10)
 	{
 		xpos += charWidth;
 	}

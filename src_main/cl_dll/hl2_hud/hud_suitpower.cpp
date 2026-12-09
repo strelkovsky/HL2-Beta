@@ -41,6 +41,7 @@ void CHudSuitPower::Init( void )
 {
 	m_flSuitPower = SUITPOWER_INIT;
 	m_bSuitPowerLow = false;
+	m_iActiveSuitDevices = -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -56,28 +57,24 @@ void CHudSuitPower::Reset( void )
 //-----------------------------------------------------------------------------
 void CHudSuitPower::OnThink( void )
 {
-	float flCurrentPower = 0;
 	C_BaseHLPlayer *local = (C_BaseHLPlayer *)C_BasePlayer::GetLocalPlayer();
-	if ( local )
+	if ( !local ) return;
+
+	const int devices = (int)local->IsSprinting() + (int)local->IsFlashlightActive();
+	if ( devices != m_iActiveSuitDevices )
 	{
-		flCurrentPower = local->m_HL2Local.m_flSuitPower;
+		m_iActiveSuitDevices = devices;
+		const char *animation = devices >= 2 ? "SuitAuxPowerTwoItemsActive" :
+			devices == 1 ? "SuitAuxPowerOneItemActive" : "SuitAuxPowerNoItemsActive";
+		g_pClientMode->GetViewportAnimationController()->StartAnimationSequence( animation );
 	}
 
-	// Only update if we've changed suit power
-	if ( flCurrentPower == m_flSuitPower )
-		return;
-
+	const float flCurrentPower = local->m_HL2Local.m_flSuitPower;
+	if ( flCurrentPower == m_flSuitPower ) return;
 	if ( flCurrentPower >= 100.0f && m_flSuitPower < 100.0f )
-	{
-		// we've reached max power
 		g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("SuitAuxPowerMax");
-	}
-	else if ( flCurrentPower < 100.0f && m_flSuitPower >= 100.0f )
-	{
-		// we've lost power
+	else if ( flCurrentPower < 100.0f && (m_flSuitPower >= 100.0f || m_flSuitPower == SUITPOWER_INIT) )
 		g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("SuitAuxPowerNotMax");
-	}
-
 	m_flSuitPower = flCurrentPower;
 }
 
@@ -87,8 +84,10 @@ void CHudSuitPower::OnThink( void )
 void CHudSuitPower::Paint()
 {
 	// get bar chunks
-	int chunkCount = m_flBarWidth / (m_flBarChunkWidth + m_flBarChunkGap);
-	int enabledChunks = (int)((float)chunkCount * (m_flSuitPower / 100.0f) + 0.5f );
+	const float chunkSpacing = m_flBarChunkWidth + m_flBarChunkGap;
+	if ( chunkSpacing <= 0 ) return;
+	const int chunkCount = max( 0, (int)(m_flBarWidth / chunkSpacing) );
+	const int enabledChunks = clamp( (int)(chunkCount * (m_flSuitPower / 100.0f) + 0.5f), 0, chunkCount );
 
 	// see if we've changed power state
 	bool lowPower = false;
@@ -133,6 +132,21 @@ void CHudSuitPower::Paint()
 	for (const wchar_t *wch = HudLocalize( "#Valve_Hud_AUX_POWER", L"AUX POWER" ); *wch != 0; wch++)
 	{
 		surface()->DrawUnicodeChar(*wch);
+	}
+
+	C_BaseHLPlayer *local = (C_BaseHLPlayer *)C_BasePlayer::GetLocalPlayer();
+	if ( !local ) return;
+	int deviceY = text2_ypos;
+	if ( local->IsFlashlightActive() )
+	{
+		surface()->DrawSetTextPos( text2_xpos, deviceY );
+		for ( const wchar_t *p = HudLocalize( "#Valve_Hud_FLASHLIGHT", L"FLASHLIGHT" ); *p; ++p ) surface()->DrawUnicodeChar( *p );
+		deviceY += text2_gap;
+	}
+	if ( local->IsSprinting() )
+	{
+		surface()->DrawSetTextPos( text2_xpos, deviceY );
+		for ( const wchar_t *p = HudLocalize( "#Valve_Hud_SPRINT", L"SPRINT" ); *p; ++p ) surface()->DrawUnicodeChar( *p );
 	}
 }
 

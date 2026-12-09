@@ -43,10 +43,14 @@ private:
 
 	CPanelAnimationVar( vgui::HFont, m_hTextFont, "TextFont", "Default" );
 	CPanelAnimationVarAliasType( float, text_xpos, "text_xpos", "8", "proportional_float" );
-	CPanelAnimationVarAliasType( float, text_ypos, "text_ypos", "20", "proportional_float" );
+	CPanelAnimationVarAliasType( float, text_ypos, "text_ypos", "4", "proportional_float" );
+	CPanelAnimationVarAliasType( float, text2_xpos, "text2_xpos", "8", "proportional_float" );
+	CPanelAnimationVarAliasType( float, text2_ypos, "text2_ypos", "22", "proportional_float" );
+	CPanelAnimationVarAliasType( float, text2_gap, "text2_gap", "10", "proportional_float" );
 
 	float m_flSuitPower;
 	bool m_bSuitPowerLow;
+	int m_iActiveSuitDevices;
 };	
 
 #endif // HUD_SUITPOWER_H

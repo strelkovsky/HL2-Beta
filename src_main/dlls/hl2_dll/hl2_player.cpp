@@ -87,8 +87,6 @@ CHL2_Player::CHL2_Player()
 //
 #define SUITPOWER_CHARGE_RATE	4.2
 
-#define bits_SUIT_DEVICE_SPRINT		0x00000001
-#define bits_SUIT_DEVICE_FLASHLIGHT	0x00000002
 
 CSuitPowerDevice SuitDeviceSprint( bits_SUIT_DEVICE_SPRINT, 6.25 );				// 100 units in 16 seconds
 CSuitPowerDevice SuitDeviceFlashlight( bits_SUIT_DEVICE_FLASHLIGHT, 0.555 );	// 100 units in 3 minutes
@@ -973,6 +971,8 @@ void CHL2_Player::SetupVisibility( unsigned char *pvs, unsigned char *pas )
 //-----------------------------------------------------------------------------
 void CHL2_Player::SuitPower_Update( void )
 {
+	// Mirror the saved server state into the local-player network table.
+	m_HL2Local.m_bitsActiveDevices = m_bitsActiveDevices;
 	if( SuitPower_ShouldRecharge() )
 	{
 		SuitPower_Charge( SUITPOWER_CHARGE_RATE * gpGlobals->frametime );
@@ -1002,6 +1002,7 @@ void CHL2_Player::SuitPower_Update( void )
 void CHL2_Player::SuitPower_Initialize( void )
 {
 	m_bitsActiveDevices = 0x00000000;
+	m_HL2Local.m_bitsActiveDevices = 0;
 	m_HL2Local.m_flSuitPower = 100.0;
 	m_flSuitPowerLoad = 0.0;
 }

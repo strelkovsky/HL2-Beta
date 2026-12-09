@@ -2856,10 +2856,17 @@
   <ItemGroup>
     <None Include="hl2_hud\ClientScheme.res" />
     <None Include="hl2_hud\HALFLIFE2_OB.ttf" />
+    <None Include="hl2_hud\HudLayout.res" />
+    <None Include="hl2_hud\HudAnimations.txt" />
+    <None Include="hl2_hud\HudUI_english.txt" />
+    <None Include="hl2_hud\HudUI_russian.txt" />
+    <ClInclude Include="hl2_hud\hud_localize.h" />
   </ItemGroup>
   <Target Name="PublishHL2HudResources" AfterTargets="Build">
     <MakeDir Directories="$(HL2OutputRoot)hl2\resource" />
-    <Copy SourceFiles="$(ProjectDir)hl2_hud\ClientScheme.res;$(ProjectDir)hl2_hud\HALFLIFE2_OB.ttf" DestinationFolder="$(HL2OutputRoot)hl2\resource" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(HL2OutputRoot)hl2\scripts" />
+    <Copy SourceFiles="$(ProjectDir)hl2_hud\HudLayout.res;$(ProjectDir)hl2_hud\HudAnimations.txt" DestinationFolder="$(HL2OutputRoot)hl2\scripts" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)hl2_hud\ClientScheme.res;$(ProjectDir)hl2_hud\HALFLIFE2_OB.ttf;$(ProjectDir)hl2_hud\HudUI_english.txt;$(ProjectDir)hl2_hud\HudUI_russian.txt" DestinationFolder="$(HL2OutputRoot)hl2\resource" SkipUnchangedFiles="true" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -28,6 +28,7 @@ public:
 	void SetShouldDisplayValue(bool state);
 	void SetShouldDisplaySecondaryValue(bool state);
 	void SetLabelText(const wchar_t *text);
+	void SetIndent(bool state);
 
 protected:
 	// vgui overrides
@@ -41,6 +42,7 @@ private:
 	int m_iSecondaryValue;
 	wchar_t m_LabelText[32];
 	bool m_bDisplayValue, m_bDisplaySecondaryValue;
+	bool m_bIndent;
 
 	CPanelAnimationVar( float, m_flBlur, "Blur", "0" );
 	CPanelAnimationVar( float, m_flAlphaOverride, "Alpha", "255" );
