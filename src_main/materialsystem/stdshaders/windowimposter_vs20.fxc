@@ -1,0 +1,20 @@
+// DYNAMIC: "DOWATERFOG" "0..1"
+// Adapted from the SE2007 WindowImposter vertex shader.
+#include "common_vs_fxc.h"
+struct VS_INPUT { float4 position : POSITION; };
+struct VS_OUTPUT {
+    float4 position : POSITION;
+    float fog : FOG;
+    float3 eyeToVertex : TEXCOORD0;
+    float4 color : COLOR0;
+};
+VS_OUTPUT main( VS_INPUT v )
+{
+    VS_OUTPUT o = ( VS_OUTPUT )0;
+    float3 worldPos = mul( v.position, cModel[0] );
+    o.position = mul( v.position, cModelViewProj );
+    o.eyeToVertex = worldPos - cEyePos;
+    o.fog = CalcFog( worldPos, o.position.xyz, DOWATERFOG );
+    o.color = cModulationColor;
+    return o;
+}

@@ -18,3 +18,6 @@ WaterCheap_ps20.fxc
 WorldVertexTransition_vs20.fxc
 WorldVertexTransition_ps20.fxc
 introscreenspaceeffect_ps20.fxc
+
+windowimposter_vs20.fxc
+windowimposter_ps20.fxc

@@ -81,7 +81,10 @@
     <ClCompile Include="..\..\public\bumpvects.cpp" />
     <ClCompile Include=".\hsv.cpp" />
     <ClCompile Include=".\introscreenspaceeffect.cpp" />
+    <ClCompile Include=".\windowimposter.cpp" />
     <None Include=".\introscreenspaceeffect_ps20.fxc" />
+    <None Include=".\windowimposter_vs20.fxc" />
+    <None Include=".\windowimposter_ps20.fxc" />
     <ClCompile Include=".\lightmappedgeneric.cpp" />
     <ClCompile Include="..\..\public\mathlib.cpp" />
     <ClCompile Include="..\..\public\tier0\memoverride.cpp" />

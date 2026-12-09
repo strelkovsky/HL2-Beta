@@ -1,0 +1,10 @@
+// Adapted from the SE2007 WindowImposter cubemap pixel shader.
+#include "common_ps_fxc.h"
+sampler EnvmapSampler : register( s0 );
+struct PS_INPUT { float3 eyeToVertex : TEXCOORD0; float4 color : COLOR0; };
+HALF4 main( PS_INPUT i ) : COLOR
+{
+    HALF4 result = texCUBE( EnvmapSampler, i.eyeToVertex );
+    result.a = 1.0f;
+    return result * i.color;
+}

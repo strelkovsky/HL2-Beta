@@ -21,6 +21,8 @@
 #include "fxctmp9\WorldTransitionBump_ps20.inc"
 #include "fxctmp9\hsv_ps20.inc"
 #include "fxctmp9\introscreenspaceeffect_ps20.inc"
+#include "fxctmp9\windowimposter_vs20.inc"
+#include "fxctmp9\windowimposter_ps20.inc"
 #include "fxctmp9\lightmappedgeneric_ps20.inc"
 #include "fxctmp9\lightmappedgeneric_vs20.inc"
 #include "fxctmp9\screenspaceeffect_vs20.inc"
