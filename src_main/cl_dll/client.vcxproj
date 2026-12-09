@@ -2853,5 +2853,13 @@
   </ItemGroup>
   <ItemGroup><ClCompile Include=".\hl2_hud\hud_credits_logo.cpp" /></ItemGroup>
   <Import Project="..\HL2_Output.props" />
+  <ItemGroup>
+    <None Include="hl2_hud\ClientScheme.res" />
+    <None Include="hl2_hud\HALFLIFE2_OB.ttf" />
+  </ItemGroup>
+  <Target Name="PublishHL2HudResources" AfterTargets="Build">
+    <MakeDir Directories="$(HL2OutputRoot)hl2\resource" />
+    <Copy SourceFiles="$(ProjectDir)hl2_hud\ClientScheme.res;$(ProjectDir)hl2_hud\HALFLIFE2_OB.ttf" DestinationFolder="$(HL2OutputRoot)hl2\resource" SkipUnchangedFiles="true" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
