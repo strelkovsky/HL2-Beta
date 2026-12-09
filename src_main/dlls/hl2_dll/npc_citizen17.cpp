@@ -542,6 +542,18 @@ int CNPC_Citizen::SelectHealSchedule()
 //---------------------------------------------------------
 int CNPC_Citizen::SelectSchedule ( void )
 {
+	// SE2007: passengers stay in their train pose until detached.
+	CBaseEntity *parent = GetMoveParent();
+	if ( parent && FClassnameIs( parent, "func_tracktrain" ) )
+	{
+		if ( GetMoveType() != MOVETYPE_NONE )
+		{
+			CapabilitiesRemove( bits_CAP_MOVE_GROUND );
+			SetMoveType( MOVETYPE_NONE );
+		}
+		return SCHED_CITIZEN_SIT_ON_TRAIN;
+	}
+
 	if( HasCondition( COND_HEAR_DANGER ) )
 	{
 		CSound *pSound;
@@ -862,6 +874,15 @@ void CNPC_Citizen::StartTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+	case TASK_CIT_SIT_ON_TRAIN:
+		SetSequenceByName( NameMatches("citizen_train_2") ? "d1_t01_TrainRide_Sit_Idle" : "d1_t01_TrainRide_Stand" );
+		SetIdealActivity( ACT_DO_NOT_DISTURB );
+		break;
+	case TASK_CIT_LEAVE_TRAIN:
+		SetSequenceByName( NameMatches("citizen_train_2") ? "d1_t01_TrainRide_Sit_Exit" : "d1_t01_TrainRide_Stand_Exit" );
+		SetIdealActivity( ACT_DO_NOT_DISTURB );
+		break;
+
 	case TASK_SOUND_WAKE:
 		LocateEnemySound();
 		m_flWaitFinished = gpGlobals->curtime + 0.5;
@@ -977,6 +998,22 @@ void CNPC_Citizen::RunTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+		case TASK_CIT_SIT_ON_TRAIN:
+			if ( !GetMoveParent() )
+			{
+				SetMoveType( MOVETYPE_STEP );
+				CapabilitiesAdd( bits_CAP_MOVE_GROUND );
+				TaskComplete();
+			}
+			break;
+		case TASK_CIT_LEAVE_TRAIN:
+			if ( IsSequenceFinished() )
+			{
+				SetupVPhysicsHull();
+				TaskComplete();
+			}
+			break;
+
 		case TASK_SOUND_WAKE:
 			if( gpGlobals->curtime > m_flWaitFinished )
 			{
@@ -1371,6 +1408,8 @@ AI_BEGIN_CUSTOM_NPC( npc_citizen, CNPC_Citizen )
 	DECLARE_TASK(		TASK_CIT_PLAY_INSPECT_ACT)
 	DECLARE_TASK(		TASK_CIT_DEFER_MANHACKFLINCH)
 	DECLARE_TASK(		TASK_CIT_HEAL)
+	DECLARE_TASK( TASK_CIT_SIT_ON_TRAIN )
+	DECLARE_TASK( TASK_CIT_LEAVE_TRAIN )
 
 	DECLARE_ACTIVITY(	ACT_CIT_HANDSUP)
 	DECLARE_ACTIVITY(	ACT_CIT_HANDSDOWN)
@@ -1569,6 +1608,16 @@ AI_BEGIN_CUSTOM_NPC( npc_citizen, CNPC_Citizen )
 		""
 		"	Interrupts"
 		"		COND_NEW_ENEMY"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_CITIZEN_SIT_ON_TRAIN,
+		" Tasks"
+		" TASK_CIT_SIT_ON_TRAIN 0"
+		" TASK_WAIT_RANDOM 1"
+		" TASK_CIT_LEAVE_TRAIN 0"
+		" Interrupts"
 	)
 
 AI_END_CUSTOM_NPC()
