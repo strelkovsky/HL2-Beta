@@ -36,6 +36,57 @@ using namespace vgui;
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+// SE2007 fades a black backdrop in over 0.5 s and out over 2 s.
+class CChapterBackdrop : public Panel
+{
+public:
+ CChapterBackdrop( VPANEL parent ) : Panel( NULL, "ChapterBackdrop" ), m_alpha( 0.0 ), m_startAlpha( 0.0 ), m_targetAlpha( 0.0 ), m_startTime( 0.0 ), m_duration( 0.0 )
+ {
+  SetParent( parent );
+  MakePopup( false );
+  SetMouseInputEnabled( false );
+  SetKeyBoardInputEnabled( false );
+  SetPaintBackgroundEnabled( true );
+  SetPaintEnabled( false );
+  SetPaintBorderEnabled( false );
+  SetVisible( true );
+ }
+ void FadeTo( double target, double duration )
+ {
+  UpdateAlpha();
+  m_startAlpha = m_alpha;
+  m_targetAlpha = target;
+  m_startTime = vgui::system()->GetCurrentTime();
+  m_duration = duration;
+  if ( target > 0.0 ) MoveToFront();
+ }
+ virtual void OnThink()
+ {
+  Panel::OnThink();
+  int wide, tall; surface()->GetScreenSize( wide, tall );
+  SetBounds( 0, 0, wide, tall );
+  UpdateAlpha();
+  Repaint();
+  if ( m_targetAlpha == 0.0 && m_alpha <= 0.0 ) MarkForDeletion();
+ }
+ virtual void PaintBackground()
+ {
+  int wide, tall; GetSize( wide, tall );
+  surface()->DrawSetColor( 0, 0, 0, static_cast<int>( m_alpha ) );
+  surface()->DrawFilledRect( 0, 0, wide, tall );
+ }
+private:
+ void UpdateAlpha()
+ {
+  if ( m_duration <= 0.0 ) return;
+  double t = (vgui::system()->GetCurrentTime() - m_startTime) / m_duration;
+  if ( t < 0.0 ) t = 0.0;
+  if ( t > 1.0 ) t = 1.0;
+  m_alpha = m_startAlpha + (m_targetAlpha - m_startAlpha) * t;
+ }
+ double m_alpha, m_startAlpha, m_targetAlpha, m_startTime, m_duration;
+};
+static vgui::DHANDLE<CChapterBackdrop> g_hChapterBackdrop;
 // PC chapter cards adapted from SE2007's NewGameDialog.
 class CChapterCard : public vgui::Panel
 {
@@ -99,6 +150,16 @@ static int __cdecl CompareChapterFiles( const void *left, const void *right )
 void CNewGameDialog::CreateChapterDialog()
 {
  m_nChapterCount = 0; m_nSelectedChapter = 0; m_nChapterPage = 0;
+ // The old base panel already darkens a running level; avoid darkening it twice.
+ const char *level = engine->GetLevelName();
+ const ConVar *background = cvar->FindVar( "map_background_active" );
+ if ( !level || !*level || (background && background->GetBool()) )
+ {
+  if ( !g_hChapterBackdrop.Get() )
+   g_hChapterBackdrop = new CChapterBackdrop( GetParent()->GetParent()->GetVPanel() );
+  m_hChapterBackdrop = g_hChapterBackdrop.Get();
+  m_hChapterBackdrop->FadeTo( 128.0, 0.5 );
+ }
  m_bChapterScrolling = false; m_nChapterScrollDirection = 0; m_flChapterScrollStart = 0.0;
  FileFindHandle_t handle = FILESYSTEM_INVALID_FIND_HANDLE;
  const char *file = filesystem()->FindFirst( "cfg/chapter*.cfg", &handle );
@@ -117,6 +178,9 @@ void CNewGameDialog::CreateChapterDialog()
  m_pChapterPlay = new Button( this, "Play", "#NewGameUI_Start" ); m_pChapterPlay->SetCommand( "Play" );
  Button *cancel = new Button( this, "Cancel", "#GameUI_Cancel" ); cancel->SetCommand( "Close" );
  LoadControlSettings( "Resource/NewGameChapters.res" );
+ // Match the plain title and close button in Orange Box.
+ SetMenuButtonVisible( false );
+ SetCloseButtonVisible( true );
  SetTitle( "#NewGameUI_Title", true );
  // Clip the outgoing and incoming cards to the same viewport.
  m_pChapterViewport = new Panel( this, "ChapterViewport" );
@@ -176,6 +240,18 @@ void CNewGameDialog::ScrollChapters( int direction )
  m_pChapterPlay->SetEnabled( false );
 }
 
+void CNewGameDialog::Paint()
+{
+ CTaskFrame::Paint();
+ if ( m_bChapterMode )
+ {
+  // The legacy Frame button remains responsible for input and closing.
+  int wide, tall; GetSize( wide, tall );
+  surface()->DrawSetColor( 200, 200, 200, 255 );
+  surface()->DrawLine( wide - 20, 13, wide - 13, 20 );
+  surface()->DrawLine( wide - 13, 13, wide - 20, 20 );
+ }
+}
 void CNewGameDialog::OnThink()
 {
  CTaskFrame::OnThink();
@@ -243,6 +319,7 @@ CNewGameDialog::CNewGameDialog(vgui::Panel *parent) : CTaskFrame(parent, "NewGam
 //-----------------------------------------------------------------------------
 CNewGameDialog::~CNewGameDialog()
 {
+ if ( m_hChapterBackdrop.Get() ) m_hChapterBackdrop->FadeTo( 0.0, 2.0 );
 }
 
 //-----------------------------------------------------------------------------
@@ -309,6 +386,7 @@ void CNewGameDialog::OnCommand( const char *command )
 //-----------------------------------------------------------------------------
 void CNewGameDialog::OnClose()
 {
+ if ( m_hChapterBackdrop.Get() ) { m_hChapterBackdrop->FadeTo( 0.0, 2.0 ); m_hChapterBackdrop = NULL; }
 	BaseClass::OnClose();
 	MarkForDeletion();
 }
