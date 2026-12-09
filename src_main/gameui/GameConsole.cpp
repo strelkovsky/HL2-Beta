@@ -8,6 +8,7 @@
 #include "GameConsole.h"
 #include "GameConsoleDialog.h"
 #include <vgui/ISurface.h>
+#include <vgui/IScheme.h>
 
 #include <KeyValues.h>
 #include <vgui/Cursor.h>
@@ -54,14 +55,19 @@ CGameConsole::~CGameConsole()
 void CGameConsole::Initialize()
 {
 	m_pConsole = vgui::SETUP_PANEL( new CGameConsoleDialog() ); // we add text before displaying this so set it up now!
-		int swide, stall;
 	m_pConsole->SetParent(g_pTaskbar->GetVPanel());
-
-	vgui::surface()->GetScreenSize(swide, stall);
-	int offset = 40;
-	m_pConsole->SetBounds(
-		offset, offset, 
-		min( swide - 2 * offset, 560 ), min( stall - 2 * offset, 400 ) );
+	// Match the SE2007 default on the right-hand side of the screen.
+	const vgui::HScheme gameUIScheme = vgui::scheme()->GetScheme( "GameUI" );
+	if ( gameUIScheme )
+	{
+		m_pConsole->SetScheme( gameUIScheme );
+		m_pConsole->InvalidateLayout( false, true );
+	}
+	int swide, stall;
+	vgui::surface()->GetScreenSize( swide, stall );
+	const int offset = vgui::scheme()->GetProportionalScaledValue( 16 );
+	m_pConsole->SetBounds( swide / 2 - offset * 4, offset,
+		(swide / 2) + offset * 3, stall - offset * 8 );
 	m_bInitialized = true;
 }
 

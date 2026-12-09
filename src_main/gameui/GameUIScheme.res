@@ -34,6 +34,8 @@
     {
         "FgColor"                    "Text.Primary"
         "BgColor"                    "Surface.Panel"
+        "Console.TextColor"          "216 216 216 255"
+        "Console.DevTextColor"       "255 255 255 255"
         "FrameCornerRadius"          "8"
         "TitleBarFgColor"            "Text.Primary"
         "TitleBarBgColor"            "0 0 0 0"
@@ -77,6 +79,11 @@
 
     "Fonts"
     {
+        "ConsoleText"
+        {
+            "1" { "name" "Lucida Console" "tall" "10" "weight" "500" }
+        }
+
         "UiBold"
         {
             "1"

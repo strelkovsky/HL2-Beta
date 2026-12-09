@@ -43,6 +43,12 @@ public:
 	{
 	}
 
+	virtual void ApplySchemeSettings( IScheme *pScheme )
+	{
+		TextEntry::ApplySchemeSettings( pScheme );
+		SetBgColor( Color( 0, 0, 0, 128 ) );
+	}
+
 	virtual void OnKeyCodeTyped(KeyCode code)
 	{
 		if (code == KEY_TAB)
@@ -58,6 +64,18 @@ public:
 	virtual void OnKillFocus()
 	{
 		PostMessage(GetParent(), new KeyValues("CloseCompletionList"));
+	}
+};
+
+// Use the translucent SourceScheme inset for console history.
+class CConsoleHistory : public RichText
+{
+public:
+	CConsoleHistory( Panel *parent, const char *name ) : RichText( parent, name ) {}
+	virtual void ApplySchemeSettings( IScheme *pScheme )
+	{
+		RichText::ApplySchemeSettings( pScheme );
+		SetBgColor( Color( 0, 0, 0, 128 ) );
 	}
 };
 
@@ -152,17 +170,19 @@ CGameConsoleDialog::CGameConsoleDialog() : CTaskFrame(NULL, "GameConsole")
 
 	g_pTaskbar->AddTask(GetVPanel());
 
-	SetTitle("#GameUI_Console", true);
+	SetTitle( localize()->Find( "#ConsoleUI_Title" ) ? "#ConsoleUI_Title" : "#GameUI_Console", true );
+	SetMenuButtonVisible( false );
+	SetPaintBorderEnabled( false );
 
 	// create controls
-	m_pHistory = new RichText(this, "ConsoleHistory");
+	m_pHistory = new CConsoleHistory(this, "ConsoleHistory");
 	m_pHistory->SetVerticalScrollbar(true);
 	
 	m_pEntry = new TabCatchingTextEntry(this, "ConsoleEntry");
 	m_pEntry->AddActionSignalTarget(this);
 	m_pEntry->SendNewLine(true);
 
-	m_pSubmit = new Button(this, "ConsoleSubmit", "#GameUI_Submit");
+	m_pSubmit = new Button(this, "ConsoleSubmit", "#ConsoleUI_Submit");
 	m_pSubmit->SetCommand("submit");
 	m_pCompletionList = new Menu(this, "CompletionList");
 	m_pCompletionList->MakePopup();
@@ -175,6 +195,7 @@ CGameConsoleDialog::CGameConsoleDialog() : CTaskFrame(NULL, "GameConsole")
 	m_pEntry->SetTabPosition(1);
 
 	m_bAutoCompleteMode = false;
+	m_iNextCompletion = 0;
 	m_szPartialText[0] = 0;
 	m_szPreviousPartialText[0]=0;
 }
@@ -191,6 +212,8 @@ CGameConsoleDialog::~CGameConsoleDialog()
 //-----------------------------------------------------------------------------
 void CGameConsoleDialog::Activate()
 {
+	SetTitle( localize()->Find( "#ConsoleUI_Title" ) ? "#ConsoleUI_Title" : "#GameUI_Console", true );
+	m_pSubmit->SetText( localize()->Find( "#ConsoleUI_Submit" ) ? "#ConsoleUI_Submit" : "#GameUI_Submit" );
 	BaseClass::Activate();
 	m_pEntry->RequestFocus();
 }
@@ -343,6 +366,7 @@ void CGameConsoleDialog::RebuildCompletionList(const char *text)
 		Q_strncpy( commandname, text, sizeof( commandname ) );
 		// Find first space
 		int spot = space - text;
+		if ( spot >= sizeof( commandname ) ) return;
 		commandname[ spot ] = 0;
 
 		ConCommand *command = FindNamedCommand( commandname );
@@ -696,7 +720,7 @@ void CGameConsoleDialog::PerformLayout()
 	const int entryHeight = 24;
 	const int topHeight = 28;
 	const int entryInset = 4;
-	const int submitWide = 64;
+	const int submitWide = 88;
 	const int submitInset = 7; // x inset to pull the submit button away from the frame grab
 
 	m_pHistory->SetPos(inset, inset + topHeight); 
@@ -717,13 +741,17 @@ void CGameConsoleDialog::PerformLayout()
 //-----------------------------------------------------------------------------
 void CGameConsoleDialog::UpdateCompletionListPosition()
 {
-	int ex, ey, x, y;
-	GetPos(x, y);
-	m_pEntry->GetPos(ex, ey);
-
-	m_pCompletionList->SetPos(x + ex, y + ey + 32);
-	m_pEntry->RequestFocus();
-	MoveToFront();
+	int x, y;
+	m_pEntry->GetPos( x, y );
+	y += m_pEntry->GetTall();
+	LocalToScreen( x, y );
+	m_pCompletionList->SetPos( x, y );
+	if ( m_pCompletionList->IsVisible() )
+	{
+		m_pEntry->RequestFocus();
+		MoveToFront();
+		m_pCompletionList->MoveToFront();
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -741,8 +769,9 @@ void CGameConsoleDialog::ApplySchemeSettings(IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 
-	m_PrintColor = GetFgColor();
-	m_DPrintColor = GetSchemeColor("BrightControlText", pScheme);
+	SetBgColor( Color( 80, 80, 80, 192 ) );
+	m_PrintColor = GetSchemeColor( "Console.TextColor", Color( 216, 216, 216, 255 ), pScheme );
+	m_DPrintColor = GetSchemeColor( "Console.DevTextColor", Color( 255, 255, 255, 255 ), pScheme );
 	m_pHistory->SetFont( pScheme->GetFont( "ConsoleText", IsProportional() ) );
 	InvalidateLayout();
 }
