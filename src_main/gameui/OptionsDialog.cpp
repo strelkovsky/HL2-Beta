@@ -23,6 +23,7 @@
 #include "MultiplayerAdvancedDialog.h"
 #include "ModInfo.h"
 #include "EngineInterface.h"
+#include "BasePanel.h"
 #include <string.h>
 
 using namespace vgui;
@@ -138,7 +139,8 @@ IMPLEMENT_PANELMAP( CDifficultyPage, BaseClass );
 //-----------------------------------------------------------------------------
 COptionsDialog::COptionsDialog( Panel *parent )
 	: PropertyDialog( parent, "OptionsDialog" ),
-	  m_useSinglePlayerLayout( UseHalfLife2Options() )
+	  m_useSinglePlayerLayout( UseHalfLife2Options() ),
+	  m_bHasMenuBackdrop( false )
 {
 	SetBounds(0, 0, 512, 406);
 	SetSizeable( false );
@@ -153,6 +155,7 @@ COptionsDialog::COptionsDialog( Panel *parent )
 
 	if ( hl2Options )
 	{
+		m_bHasMenuBackdrop = ShowMenuDialogBackdrop( this );
 		SetPaintBorderEnabled( false );
 		SetMenuButtonVisible( false );
 		GetPropertySheet()->SetTabWidth( 66 );
@@ -191,6 +194,7 @@ COptionsDialog::COptionsDialog( Panel *parent )
 //-----------------------------------------------------------------------------
 COptionsDialog::~COptionsDialog()
 {
+	if ( m_bHasMenuBackdrop ) HideMenuDialogBackdrop();
 }
 
 //-----------------------------------------------------------------------------
@@ -248,6 +252,7 @@ void COptionsDialog::GetClientArea( int &x, int &y, int &wide, int &tall )
 //-----------------------------------------------------------------------------
 void COptionsDialog::OnClose()
 {
+	if ( m_bHasMenuBackdrop ) { HideMenuDialogBackdrop(); m_bHasMenuBackdrop = false; }
 	BaseClass::OnClose();
 	MarkForDeletion();
 }

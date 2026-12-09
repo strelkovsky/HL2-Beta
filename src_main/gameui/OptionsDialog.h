@@ -43,6 +43,7 @@ protected:
 
 private:
 	const bool m_useSinglePlayerLayout;
+	bool m_bHasMenuBackdrop;
 };
 
 

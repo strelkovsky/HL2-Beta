@@ -12,13 +12,12 @@
 #endif
 
 #include "taskframe.h"
-#include <vgui_controls/PHandle.h>
+
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 class CChapterCard;
-class CChapterBackdrop;
 
 class CNewGameDialog : public CTaskFrame
 {
@@ -39,7 +38,7 @@ protected:
 	char m_chapters[32][32];
 	CChapterCard *m_cards[6];
 	vgui::Panel *m_pChapterViewport;
-	vgui::DHANDLE<CChapterBackdrop> m_hChapterBackdrop;
+	bool m_bHasMenuBackdrop;
 	bool m_bChapterScrolling;
 	int m_nChapterScrollDirection;
 	double m_flChapterScrollStart;

@@ -13,6 +13,10 @@
 
 #include <vgui_controls/Panel.h>
 
+// Returns false when the in-game background is already dimmed.
+bool ShowMenuDialogBackdrop( vgui::Panel *dialog );
+void HideMenuDialogBackdrop();
+
 //-----------------------------------------------------------------------------
 // Purpose: The panel at the top of the vgui panel hierarchy
 //-----------------------------------------------------------------------------

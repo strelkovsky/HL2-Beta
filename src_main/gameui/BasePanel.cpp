@@ -15,6 +15,7 @@
 #include <vgui/ISurface.h>
 #include <vgui/ISystem.h>
 #include <vgui/IVGui.h>
+#include <vgui_controls/PHandle.h>
 
 #include "GameConsole.h"
 
@@ -25,6 +26,78 @@
 #include "tier0/memdbgon.h"
 
 using namespace vgui;
+
+// SE2007 fades a black backdrop in over 0.5 s and out over 2 s.
+class CChapterBackdrop : public Panel
+{
+public:
+ CChapterBackdrop( VPANEL parent ) : Panel( NULL, "ChapterBackdrop" ), m_alpha( 0.0 ), m_startAlpha( 0.0 ), m_targetAlpha( 0.0 ), m_startTime( 0.0 ), m_duration( 0.0 )
+ {
+  SetParent( parent );
+  MakePopup( false );
+  SetMouseInputEnabled( false );
+  SetKeyBoardInputEnabled( false );
+  SetPaintBackgroundEnabled( true );
+  SetPaintEnabled( false );
+  SetPaintBorderEnabled( false );
+  SetVisible( true );
+ }
+ void FadeTo( double target, double duration, bool bringToFront = true )
+ {
+  UpdateAlpha();
+  m_startAlpha = m_alpha;
+  m_targetAlpha = target;
+  m_startTime = vgui::system()->GetCurrentTime();
+  m_duration = duration;
+  if ( target > 0.0 && bringToFront ) MoveToFront();
+ }
+ virtual void OnThink()
+ {
+  Panel::OnThink();
+  int wide, tall; surface()->GetScreenSize( wide, tall );
+  SetBounds( 0, 0, wide, tall );
+  UpdateAlpha();
+  Repaint();
+  if ( m_targetAlpha == 0.0 && m_alpha <= 0.0 ) MarkForDeletion();
+ }
+ virtual void PaintBackground()
+ {
+  int wide, tall; GetSize( wide, tall );
+  surface()->DrawSetColor( 0, 0, 0, static_cast<int>( m_alpha ) );
+  surface()->DrawFilledRect( 0, 0, wide, tall );
+ }
+private:
+ void UpdateAlpha()
+ {
+  if ( m_duration <= 0.0 ) return;
+  double t = (vgui::system()->GetCurrentTime() - m_startTime) / m_duration;
+  if ( t < 0.0 ) t = 0.0;
+  if ( t > 1.0 ) t = 1.0;
+  m_alpha = m_startAlpha + (m_targetAlpha - m_startAlpha) * t;
+ }
+ double m_alpha, m_startAlpha, m_targetAlpha, m_startTime, m_duration;
+};
+static vgui::DHANDLE<CChapterBackdrop> g_hChapterBackdrop;
+static int g_nMenuBackdropUsers = 0;
+
+bool ShowMenuDialogBackdrop( Panel *dialog )
+{
+ const char *level = engine->GetLevelName();
+ const ConVar *background = cvar->FindVar( "map_background_active" );
+ if ( level && *level && !( background && background->GetBool() ) ) return false;
+ if ( !g_hChapterBackdrop.Get() )
+  g_hChapterBackdrop = new CChapterBackdrop( dialog->GetParent()->GetParent()->GetVPanel() );
+ ++g_nMenuBackdropUsers;
+ g_hChapterBackdrop->FadeTo( 128.0, 0.5, g_nMenuBackdropUsers == 1 );
+ return true;
+}
+
+void HideMenuDialogBackdrop()
+{
+ if ( g_nMenuBackdropUsers <= 0 ) return;
+ if ( --g_nMenuBackdropUsers == 0 && g_hChapterBackdrop.Get() )
+  g_hChapterBackdrop->FadeTo( 0.0, 2.0 );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Constructor
