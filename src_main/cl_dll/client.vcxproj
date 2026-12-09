@@ -2861,10 +2861,13 @@
     <None Include="hl2_hud\HudUI_english.txt" />
     <None Include="hl2_hud\HudUI_russian.txt" />
     <ClInclude Include="hl2_hud\hud_localize.h" />
+    <HL2HudMaterial Include="hl2_hud\materials\vgui\hud\800corner*.vmt" />
   </ItemGroup>
   <Target Name="PublishHL2HudResources" AfterTargets="Build">
     <MakeDir Directories="$(HL2OutputRoot)hl2\resource" />
     <MakeDir Directories="$(HL2OutputRoot)hl2\scripts" />
+    <MakeDir Directories="$(HL2OutputRoot)hl2\materials\vgui\hud" />
+    <Copy SourceFiles="@(HL2HudMaterial)" DestinationFolder="$(HL2OutputRoot)hl2\materials\vgui\hud" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)hl2_hud\HudLayout.res;$(ProjectDir)hl2_hud\HudAnimations.txt" DestinationFolder="$(HL2OutputRoot)hl2\scripts" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)hl2_hud\ClientScheme.res;$(ProjectDir)hl2_hud\HALFLIFE2_OB.ttf;$(ProjectDir)hl2_hud\HudUI_english.txt;$(ProjectDir)hl2_hud\HudUI_russian.txt" DestinationFolder="$(HL2OutputRoot)hl2\resource" SkipUnchangedFiles="true" />
   </Target>
