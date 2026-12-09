@@ -257,6 +257,7 @@ private:
 
 	unsigned short m_MappingWidth;
 	unsigned short m_MappingHeight;
+	unsigned short m_SubrectWidth, m_SubrectHeight;
 	
 	IShader *m_pShader;
 	CUtlSymbol m_Name;
@@ -347,6 +348,7 @@ CMaterial::CMaterial( char const* materialName, bool bCreatedFromFile )
 	m_ProxyCount = 0;
 	m_VarCount = 0;
 	m_MappingWidth = m_MappingHeight = 0;
+	m_SubrectWidth = m_SubrectHeight = 0;
 	m_iEnumerationID = 0;
 	m_minLightmapPageID = m_maxLightmapPageID = 0;
 
@@ -1027,6 +1029,11 @@ void CMaterial::PrecacheMappingDimensions( )
 	{
 		m_MappingWidth = m_representativeTexture->GetMappingWidth();
 		m_MappingHeight = m_representativeTexture->GetMappingHeight();
+	}
+	if ( m_SubrectWidth && m_SubrectHeight )
+	{
+		m_MappingWidth = m_SubrectWidth;
+		m_MappingHeight = m_SubrectHeight;
 	}
 }
 
@@ -2251,7 +2258,61 @@ bool CMaterial::LoadVMTFile( KeyValues& vmtKeyValues )
 		Warning( "CMaterial::LoadVMTFile: can't open \"%s\"\n", pFileName );
 		return false;
 	}
-	return ExpandPatchFile( vmtKeyValues );
+	if ( !ExpandPatchFile( vmtKeyValues ) )
+		return false;
+
+	m_SubrectWidth = m_SubrectHeight = 0;
+	if ( Q_stricmp( vmtKeyValues.GetName(), "subrect" ) )
+		return true;
+
+	// The 2007 material system renders a Subrect using a page material and
+	// inset atlas coordinates. For unlit particles, the same coordinates can
+	// be applied by the page shader's base-texture transform.
+	const char *pageName = vmtKeyValues.GetString( "$material", "" );
+	float x, y, width, height;
+	if ( !pageName[0] || !Q_stricmp( pageName, GetName() ) ||
+		sscanf( vmtKeyValues.GetString( "$pos", "" ), "%f %f", &x, &y ) != 2 ||
+		sscanf( vmtKeyValues.GetString( "$size", "" ), "%f %f", &width, &height ) != 2 ||
+		!( width > 2.0f && height > 2.0f && width <= 65535 && height <= 65535 && x >= 0 && y >= 0 ) )
+	{
+		Warning( "Invalid Subrect material %s\n", GetName() );
+		return false;
+	}
+
+	char pageFile[256];
+	Q_snprintf( pageFile, sizeof(pageFile), "materials/%s.vmt", pageName );
+	KeyValues *page = new KeyValues( "vmt" );
+	if ( !page->LoadFromFile( g_pFileSystem, pageFile ) || !ExpandPatchFile( *page ) ||
+		Q_stricmp( page->GetName(), "UnlitGeneric" ) || page->FindKey( "$basetexturetransform" ) )
+	{
+		Warning( "Unsupported Subrect page %s for %s\n", pageName, GetName() );
+		page->deleteThis();
+		return false;
+	}
+
+	bool found = false;
+	IMaterial *pageMaterial = MaterialSystem()->FindMaterial( pageName, &found );
+	int pageWidth = found ? pageMaterial->GetMappingWidth() : 0;
+	int pageHeight = found ? pageMaterial->GetMappingHeight() : 0;
+	if ( pageWidth <= 0 || pageHeight <= 0 || x + width > pageWidth || y + height > pageHeight )
+	{
+		Warning( "Invalid Subrect page dimensions for %s\n", GetName() );
+		page->deleteThis();
+		return false;
+	}
+
+	// Match CMaterialSubRect::SetupMaterialVars in SE2007: inset by one
+	// texel on all sides to avoid filtering adjacent atlas tiles.
+	char transform[256];
+	Q_snprintf( transform, sizeof(transform), "center 0 0 scale %.9g %.9g rotate 0 translate %.9g %.9g",
+		(width - 2.0f) / pageWidth, (height - 2.0f) / pageHeight,
+		(x + 1.0f) / pageWidth, (y + 1.0f) / pageHeight );
+	vmtKeyValues = *page;
+	page->deleteThis();
+	vmtKeyValues.SetString( "$basetexturetransform", transform );
+	m_SubrectWidth = (unsigned short)width;
+	m_SubrectHeight = (unsigned short)height;
+	return true;
 }
 
 int CMaterial::GetNumPasses( void )
