@@ -26,4 +26,4 @@ public:
 	const char *CurrentBufferPosition( void );
 };
 
-#define MAPKEY_MAXLENGTH	256
+#define MAPKEY_MAXLENGTH	2048
