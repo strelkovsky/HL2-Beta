@@ -77,6 +77,16 @@
 
     "Fonts"
     {
+        "UiBold"
+        {
+            "1"
+            {
+                "name" "Tahoma"
+                "tall" "12"
+                "weight" "1000"
+            }
+        }
+
         "Default"
         {
             "1"

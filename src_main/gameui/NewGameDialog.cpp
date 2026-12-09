@@ -115,6 +115,8 @@ public:
  virtual void ApplySchemeSettings( IScheme *scheme )
  {
   Panel::ApplySchemeSettings( scheme );
+  HFont chapterFont = scheme->GetFont( "UiBold", IsProportional() );
+  m_number->SetFont( chapterFont ); m_name->SetFont( chapterFont );
   m_textColor = scheme->GetColor( "NewGame.TextColor", Color(255,255,255,255) );
   m_fillColor = scheme->GetColor( "NewGame.FillColor", Color(0,0,0,255) );
   m_selectedColor = scheme->GetColor( "NewGame.SelectionColor", Color(255,155,0,255) );
@@ -127,7 +129,7 @@ public:
   UpdateColors();
   Color background = !m_unlocked ? m_disabledColor : (m_selected ? m_selectedColor : m_fillColor);
   background[3] = background[3] * m_alpha / 255;
-  surface()->DrawSetColor( background ); surface()->DrawFilledRect( 0, 40, 172, 146 );
+  surface()->DrawSetColor( background ); surface()->DrawFilledRect( 0, 40, 168, 146 );
   surface()->DrawSetColor( 255,255,255,(m_unlocked ? 255 : 128) * m_alpha / 255 ); surface()->DrawSetTexture( m_texture ); surface()->DrawTexturedSubRect( 10, 50, 162, 136, 0.0f, 0.0f, 152.0f / 256.0f, 86.0f / 128.0f );
  }
  virtual void OnMousePressed( MouseCode code ) { if ( m_unlocked ) m_owner->SelectChapter( m_index, false ); }
