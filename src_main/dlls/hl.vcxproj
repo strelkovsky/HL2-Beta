@@ -334,6 +334,10 @@
     <ClCompile Include=".\hl2_dll\Scanner_Shield.cpp" />
     <ClInclude Include=".\hl2_dll\Scanner_Shield.h" />
     <ClCompile Include=".\hl2_dll\SpotlightEnd.cpp" />
+    <ClCompile Include=".\hl2_dll\point_spotlight.cpp" />
+    <ClCompile Include=".\hl2_dll\item_itemcrate.cpp" />
+    <ClCompile Include=".\hl2_dll\item_dynamic_resupply.cpp" />
+    <ClInclude Include=".\hl2_dll\item_dynamic_resupply.h" />
     <ClInclude Include=".\hl2_dll\SpotlightEnd.h" />
     <ClCompile Include=".\hl2_dll\vehicle_airboat.cpp" />
     <ClCompile Include=".\hl2_dll\vehicle_apc.cpp" />

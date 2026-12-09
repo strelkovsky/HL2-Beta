@@ -312,7 +312,7 @@ void CBaseProp::Spawn( void )
 		else if ( iResult == PARSE_SUCCEEDED )
 		{
 			// If we have data, and we're a static prop, fail
-			if ( !FClassnameIs( this, "prop_physics" ) && !FClassnameIs( this, "prop_physics_override" ) && !FClassnameIs( this, "prop_dynamic_override" ) )
+			if ( !FClassnameIs( this, "prop_physics" ) && !FClassnameIs( this, "prop_physics_override" ) && !FClassnameIs( this, "prop_dynamic_override" ) && !FClassnameIs( this, "item_item_crate" ) )
 			{
 				Warning( "%s at %.0f %.0f %0.f uses model %s, which requires that it be used on a prop_physics. DELETED.\n", GetClassname(), GetAbsOrigin().x, GetAbsOrigin().y, GetAbsOrigin().z, szModel );
 				UTIL_Remove( this );
@@ -777,6 +777,7 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo *pDamag
 	// no damage/damage force? set a burst of 100 for some movement
 	params.defBurstScale = pDamageInfo ? 0 : 100;
 	PropBreakableCreateAll( GetModelIndex(), pPhysics, params );
+	OnBreak( velocity, angVelocity, pBreaker );
 
 	UTIL_Remove(this);
 }

@@ -75,6 +75,7 @@ public:
 	void Event_Killed( const CTakeDamageInfo &info );
 
 	void Break( CBaseEntity *pBreaker, const CTakeDamageInfo *pDamageInfo );
+	virtual void OnBreak( const Vector &velocity, const AngularImpulse &angularVelocity, CBaseEntity *pBreaker ) {}
 	void FadeOut( void );
 	void BreakThink( void );
 	void StartFadeOut( float delay );
