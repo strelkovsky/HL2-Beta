@@ -35,6 +35,8 @@
 #include "tier0/vcrmode.h"
 #include "gl_matsysiface.h"
 #include "filesystem_engine.h"
+#include <KeyValues.h>
+#include <float.h>
 #include "keydefs.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -84,7 +86,7 @@ public:
 public:
 	void			SetMainWindow( HWND window );
 	void			SetActiveApp( bool active );
-	int				WindowProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam );
+	LRESULT				WindowProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam );
 
 
 // Message handlers.
@@ -122,12 +124,13 @@ private:
 private:
 	static const int MS_MK_BUTTON4;
 	static const int MS_MK_BUTTON5;
-	static const char CLASSNAME[];
+	static const wchar_t CLASSNAME[];
 
 	bool			m_bWindowsNT;
 
 	HANDLE			m_hEvent;
 	HWND			m_hWindow;
+	RECT			m_LastRestoredClientRect;
 	HINSTANCE		m_hInstance;
 
 	int				m_x;
@@ -156,7 +159,7 @@ const int CGame::MS_WM_XBUTTONDOWN	= 0x020B;
 const int CGame::MS_WM_XBUTTONUP	= 0x020C;
 const int CGame::MS_MK_BUTTON4		= 0x0020;
 const int CGame::MS_MK_BUTTON5		= 0x0040;
-const char CGame::CLASSNAME[] = "Valve001";
+const wchar_t CGame::CLASSNAME[] = L"Valve001";
 
 
 // These are all the windows messages that can change game state.
@@ -606,14 +609,14 @@ void CGame::DispatchAllStoredGameMessages()
 }
 
 
-int CGame::WindowProc (
+LRESULT CGame::WindowProc (
     HWND    hWnd,
     UINT    uMsg,
     WPARAM  wParam,
     LPARAM  lParam)
 
 {
-	LONG			lRet = 0;
+	LRESULT			lRet = 0;
 	HDC				hdc;
 	PAINTSTRUCT		ps;
 
@@ -632,7 +635,7 @@ int CGame::WindowProc (
 
 	if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
 	{
-		return DefWindowProc( hWnd, uMsg, wParam, lParam );
+		return DefWindowProcW( hWnd, uMsg, wParam, lParam );
 	}
 
 	// If we're playing back, then ignore the message because DispatchAllStoredGameMessages 
@@ -680,7 +683,7 @@ int CGame::WindowProc (
 			}
 #endif
 
-			lRet = DefWindowProc (hWnd, uMsg, wParam, lParam);
+			lRet = DefWindowProcW (hWnd, uMsg, wParam, lParam);
 
 #ifndef SWDS
 			if ( g_pVCR->GetMode() == VCR_Disabled )
@@ -695,9 +698,20 @@ int CGame::WindowProc (
 			return 0;
 
 		case WM_SIZE:
-			if (wParam == SIZE_MINIMIZED)
+			if ( wParam != SIZE_MINIMIZED )
 			{
-				MoveWindow( hWnd, 0, -20, 0, 20, FALSE );
+				GetClientRect( hWnd, &m_LastRestoredClientRect );
+			}
+			else if ( m_LastRestoredClientRect.right > 0 && m_LastRestoredClientRect.bottom > 0 )
+			{
+				// Match SE2007: retain the restored client size while minimized.
+				RECT windowRect;
+				::GetWindowRect( hWnd, &windowRect );
+				windowRect.right = windowRect.left + m_LastRestoredClientRect.right;
+				windowRect.bottom = windowRect.top + m_LastRestoredClientRect.bottom;
+				AdjustWindowRect( &windowRect, GetWindowLong( hWnd, GWL_STYLE ), FALSE );
+				MoveWindow( hWnd, windowRect.left, windowRect.top,
+					windowRect.right - windowRect.left, windowRect.bottom - windowRect.top, FALSE );
 			}
 			break;
 			
@@ -712,7 +726,7 @@ int CGame::WindowProc (
 
 		default:
             /* pass all unhandled messages to DefWindowProc */
-            lRet = DefWindowProc (hWnd, uMsg, wParam, lParam);
+            lRet = DefWindowProcW (hWnd, uMsg, wParam, lParam);
 	        break;
     }
 
@@ -734,7 +748,7 @@ void CGame::SleepUntilInput( int time )
 	MsgWaitForMultipleObjects(1, &m_hEvent, FALSE, time, QS_ALLEVENTS );
 }
 
-static LONG WINAPI HLEngineWindowProc (
+static LRESULT CALLBACK HLEngineWindowProc (
     HWND    hWnd,
     UINT    uMsg,
     WPARAM  wParam,
@@ -748,7 +762,7 @@ static LONG WINAPI HLEngineWindowProc (
 bool CGame::CreateGameWindow( void )
 {
 #ifndef SWDS
-	WNDCLASS		wc;
+	WNDCLASSW		wc;
 	
 	m_uiMouseWheel = RegisterWindowMessage( "MSWHEEL_ROLLMSG" );
 	Assert( g_GameMessageHandlers[0].uMsg == 0xFFFF && g_GameMessageHandlers[0].pFn == &CGame::HandleMsg_UIMouseWheel );
@@ -775,10 +789,10 @@ bool CGame::CreateGameWindow( void )
 
 	// Oops, we didn't clean up the class registration from last cycle which
 	//  might mean that the wndproc pointer is bogus
-	UnregisterClass( CLASSNAME, m_hInstance );
+	UnregisterClassW( CLASSNAME, m_hInstance );
 
 	// Register it again
-    RegisterClass( &wc );
+    RegisterClassW( &wc );
 
 	DWORD			style;
 	// Note, it's hidden
@@ -800,9 +814,31 @@ bool CGame::CreateGameWindow( void )
 	w = GetSystemMetrics( SM_CXSCREEN );
 	h = GetSystemMetrics( SM_CYSCREEN );
 
-	// Create the window
-	HWND hwnd = CreateWindow( CLASSNAME, "Half-Life 2", style,
+	// SE2007 takes the title from the current mod's gameinfo and creates a
+	// Unicode window. Older mods without gameinfo retain the familiar fallback.
+	char windowName[256] = "Half-Life 2";
+	KeyValues *modInfo = new KeyValues( "GameInfo" );
+	if ( modInfo->LoadFromFile( g_pFileSystem, "gameinfo.txt", "MOD" ) )
+	{
+		const char *name = modInfo->GetString( "game", "" );
+		if ( name && *name )
+		{
+			strncpy( windowName, name, sizeof(windowName) - 1 );
+			windowName[sizeof(windowName) - 1] = 0;
+		}
+	}
+	modInfo->deleteThis();
+	wchar_t title[512] = L"Half-Life 2";
+	if ( !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, windowName, -1, title, ARRAYSIZE(title) ) )
+		MultiByteToWideChar( CP_ACP, 0, windowName, -1, title, ARRAYSIZE(title) );
+
+	// Preserve the engine's floating point state across window creation.
+	unsigned int fpControl = 0;
+	_controlfp_s( &fpControl, 0, 0 );
+	HWND hwnd = CreateWindowExW( 0, CLASSNAME, title, style,
 		0, 0, w, h, NULL, NULL, m_hInstance, NULL );
+	unsigned int ignored = 0;
+	_controlfp_s( &ignored, fpControl, _MCW_DN | _MCW_EM | _MCW_IC | _MCW_RC | _MCW_PC );
 
 	g_Game.SetMainWindow( hwnd );
 
@@ -820,6 +856,7 @@ CGame::CGame( void )
 {
 	m_bWindowsNT = false;
 	m_hWindow = 0;
+	SetRectEmpty( &m_LastRestoredClientRect );
 	m_x = m_y = 0;
 	m_width = m_height = 0;
 	m_bActiveApp = true;
@@ -879,7 +916,7 @@ bool CGame::Shutdown( void )
 		m_hWindow = (HWND)0;
 	}
 
-	UnregisterClass( CLASSNAME, m_hInstance );
+	UnregisterClassW( CLASSNAME, m_hInstance );
 	m_hInstance = 0;
 	return true;
 }

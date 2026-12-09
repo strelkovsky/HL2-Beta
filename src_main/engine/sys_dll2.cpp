@@ -263,10 +263,10 @@ bool RunListenServer( void *instance, char *basedir, CreateInterfaceFn launcherF
 					MSG msg;
 
 					// Pump messages
-					while ( PeekMessage( &msg, NULL, 0, 0, PM_REMOVE ) )
+					while ( PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ) )
 					{
 						TranslateMessage( &msg );
-						DispatchMessage( &msg );
+						DispatchMessageW( &msg );
 					}
 
 					game->DispatchAllStoredGameMessages();

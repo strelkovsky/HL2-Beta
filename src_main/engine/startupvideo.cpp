@@ -38,7 +38,7 @@ VideoResult WaitForVideo( HWND gameWindow, HWND video )
     MSG message;
     while ( IsWindow( gameWindow ) && IsWindow( video ) )
     {
-        while ( PeekMessage( &message, nullptr, 0, 0, PM_REMOVE ) )
+        while ( PeekMessageW( &message, nullptr, 0, 0, PM_REMOVE ) )
         {
             if ( message.message == WM_QUIT ||
                  ( message.hwnd == gameWindow &&
@@ -51,7 +51,7 @@ VideoResult WaitForVideo( HWND gameWindow, HWND video )
                 return VideoResult::SkipPlaylist;
 
             TranslateMessage( &message );
-            DispatchMessage( &message );
+            DispatchMessageW( &message );
         }
 
         if ( !IsWindow( video ) || MCIWndGetMode( video, nullptr, 0 ) != MCI_MODE_PLAY )
