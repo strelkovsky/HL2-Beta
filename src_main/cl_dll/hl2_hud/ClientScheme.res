@@ -153,6 +153,18 @@ Scheme
 				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 		}
+		// HUD captions scale with the viewport independently of the general UI font.
+		HudLabel
+		{
+			"1"
+			{
+				"name" "Verdana"
+				"tall" "10"
+				"weight" "700"
+				"antialias" "1"
+				"range" "0x0000 0x04FF"
+			}
+		}
 		HudNumbers
 		{
 			"1"

@@ -5,16 +5,17 @@
 		"fieldName"		"HudHealth"
 		"xpos"	"16"
 		"ypos"	"432"
-		"wide"	"102"
+		"wide"	"112"
 		"tall"  "36"
 		"visible" "1"
 		"enabled" "1"
 
 		"PaintBackgroundType"	"2"
+		"TextFont" "HudLabel"
 		
 		"text_xpos" "8"
 		"text_ypos" "20"
-		"digit_xpos" "50"
+		"digit_xpos" "60"
 		"digit_ypos" "2"
 	}
 	
@@ -23,17 +24,18 @@
 		"fieldName"		"HudSuit"
 		"xpos"	"140"
 		"ypos"	"432"
-		"wide"	"108"
+		"wide"	"118"
 		"tall"  "36"
 		"visible" "1"
 		"enabled" "1"
 
 		"PaintBackgroundType"	"2"
+		"TextFont" "HudLabel"
 
 		
 		"text_xpos" "8"
 		"text_ypos" "20"
-		"digit_xpos" "50"
+		"digit_xpos" "60"
 		"digit_ypos" "2"
 	}
 
@@ -48,10 +50,11 @@
 		"enabled" "1"
 
 		"PaintBackgroundType"	"2"
+		"TextFont" "HudLabel"
 
 		"text_xpos" "8"
 		"text_ypos" "20"
-		"digit_xpos" "44"
+		"digit_xpos" "50"
 		"digit_ypos" "2"
 		"digit2_xpos" "98"
 		"digit2_ypos" "16"
@@ -68,10 +71,11 @@
 		"enabled" "1"
 
 		"PaintBackgroundType"	"2"
+		"TextFont" "HudLabel"
 
 		"text_xpos" "8"
 		"text_ypos" "22"
-		"digit_xpos" "36"
+		"digit_xpos" "40"
 		"digit_ypos" "2"
 	}
 	
@@ -103,6 +107,7 @@
 		"text2_gap" "10"
 
 		"PaintBackgroundType"	"2"
+		"TextFont" "HudLabel"
 	}
 	
 	HudFlashlight
