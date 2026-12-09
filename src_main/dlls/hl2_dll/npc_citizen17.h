@@ -97,6 +97,7 @@ public:
 	bool ValidateNavGoal();
 
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void InputGiveWeapon( inputdata_t &inputdata );
 
 	// -------------------
 	//	Sounds

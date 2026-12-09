@@ -93,6 +93,7 @@ BEGIN_DATADESC( CNPC_Citizen )
 
 	DEFINE_OUTPUT( CNPC_Citizen, m_OnPlayerUse, "OnPlayerUse" ),
 	DEFINE_USEFUNC( CNPC_Citizen, Use ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_STRING, "GiveWeapon", InputGiveWeapon ),
 
 END_DATADESC()
 
@@ -101,6 +102,23 @@ END_DATADESC()
 //
 //
 //-----------------------------------------------------------------------------
+// Adapted from CNPC_PlayerCompanion::InputGiveWeapon in SE2007.
+void CNPC_Citizen::InputGiveWeapon( inputdata_t &inputdata )
+{
+	const char *name = inputdata.value.String();
+	if ( !name || !*name ) return;
+	CBaseCombatWeapon *weapon = Weapon_Create( name );
+	if ( !weapon )
+	{
+		Warning( "Couldn't create weapon %s for citizen %s.\n", name, STRING(GetEntityName()) );
+		return;
+	}
+	if ( GetActiveWeapon() ) Weapon_Drop( GetActiveWeapon() );
+	if ( GetEntityName() != NULL_STRING )
+		weapon->SetName( AllocPooledString( UTIL_VarArgs("%s_weapon", STRING(GetEntityName())) ) );
+	Weapon_Equip( weapon );
+}
+
 void CNPC_Citizen::Precache( void )
 {
 	if( !GetModelName() )

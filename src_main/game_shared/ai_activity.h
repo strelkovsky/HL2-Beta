@@ -384,6 +384,11 @@ typedef enum
 	ACT_TRIPMINE_WORLD,
 
 	// this is the end of the global activities, private per-monster activities start here.
+	ACT_IDLE_PACKAGE,
+	ACT_WALK_PACKAGE,
+	ACT_IDLE_SUITCASE,
+	ACT_WALK_SUITCASE,
+
 	LAST_SHARED_ACTIVITY,
 } Activity;
 
