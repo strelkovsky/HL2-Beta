@@ -38,6 +38,7 @@ using namespace vgui;
 
 #include "hudelement.h"
 #include "hud_numericdisplay.h"
+#include "hud_localize.h"
 
 #include "ConVar.h"
 
@@ -76,6 +77,7 @@ DECLARE_HUD_MESSAGE( CHudHealth, Damage );
 //-----------------------------------------------------------------------------
 CHudHealth::CHudHealth( const char *pElementName ) : CHudElement( pElementName ), CHudNumericDisplay(NULL, "HudHealth")
 {
+	SetIndent( false );
 }
 
 //-----------------------------------------------------------------------------
@@ -97,7 +99,7 @@ void CHudHealth::Reset()
 	m_fFade			= 0;
 	m_bitsDamage	= 0;
 
-	SetLabelText(L"HEALTH");
+	SetLabelText( HudLocalize( "#Valve_Hud_HEALTH", L"HEALTH" ) );
 	SetDisplayValue(m_iHealth);
 }
 

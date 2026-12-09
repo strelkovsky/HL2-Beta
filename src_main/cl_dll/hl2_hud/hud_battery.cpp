@@ -23,6 +23,7 @@
 #include "hud_macros.h"
 #include "parsemsg.h"
 #include "hud_numericdisplay.h"
+#include "hud_localize.h"
 #include "iclientmode.h"
 
 #include <vgui_controls/AnimationController.h>
@@ -59,6 +60,7 @@ DECLARE_HUD_MESSAGE( CHudBattery, Battery );
 //-----------------------------------------------------------------------------
 CHudBattery::CHudBattery( const char *pElementName ) : BaseClass(NULL, "HudSuit"), CHudElement( pElementName )
 {
+	SetIndent( false );
 }
 
 //-----------------------------------------------------------------------------
@@ -80,7 +82,7 @@ void CHudBattery::Reset( void )
 	m_iGhostBat	= 0;
 	m_fFade		= 0;
 
-	SetLabelText(L"SUIT");
+	SetLabelText( HudLocalize( "#Valve_Hud_SUIT", L"SUIT" ) );
 	SetDisplayValue(m_iBat);
 }
 

@@ -9,6 +9,7 @@
 #include "hud.h"
 #include "parsemsg.h"
 #include "hud_suitpower.h"
+#include "hud_localize.h"
 #include "hud_macros.h"
 #include "c_basehlplayer.h"
 #include "iclientmode.h"
@@ -129,7 +130,7 @@ void CHudSuitPower::Paint()
 	surface()->DrawSetTextFont(m_hTextFont);
 	surface()->DrawSetTextColor(m_AuxPowerColor);
 	surface()->DrawSetTextPos(text_xpos, text_ypos);
-	for (wchar_t *wch = L"AUX POWER"; *wch != 0; wch++)
+	for (const wchar_t *wch = HudLocalize( "#Valve_Hud_AUX_POWER", L"AUX POWER" ); *wch != 0; wch++)
 	{
 		surface()->DrawUnicodeChar(*wch);
 	}

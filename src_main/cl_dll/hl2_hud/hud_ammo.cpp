@@ -10,6 +10,7 @@
 #include "hud_macros.h"
 #include "parsemsg.h"
 #include "hud_numericdisplay.h"
+#include "hud_localize.h"
 #include "iclientmode.h"
 
 #include <vgui_controls/AnimationController.h>
@@ -45,6 +46,7 @@ DECLARE_HUDELEMENT( CHudAmmo );
 //-----------------------------------------------------------------------------
 CHudAmmo::CHudAmmo( const char *pElementName ) : BaseClass(NULL, "HudAmmo"), CHudElement( pElementName )
 {
+	SetIndent( false );
 }
 
 //-----------------------------------------------------------------------------
@@ -55,7 +57,7 @@ void CHudAmmo::Init( void )
 	m_iAmmo		= -1;
 	m_iAmmo2	= -1;
 
-	SetLabelText(L"AMMO");
+	SetLabelText( HudLocalize( "#Valve_Hud_AMMO", L"AMMO" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -204,10 +206,12 @@ public:
 	CHudSecondaryAmmo( const char *pElementName ) : BaseClass( NULL, "HudAmmoSecondary" ), CHudElement( pElementName )
 	{
 		m_iAmmo = -1;
+		SetIndent( false );
 	}
 
 	void Init( void )
 	{
+		SetLabelText( HudLocalize( "#Valve_Hud_AMMO_ALT", L"ALT" ) );
 	}
 
 	void VidInit( void )

@@ -113,7 +113,7 @@ Scheme
 				"weight"	"700"
 				"antialias" "1"
 				"yres"	"1 599"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
+				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"2"
 			{
@@ -122,7 +122,7 @@ Scheme
 				"weight"	"700"
 				"antialias" "1"
 				"yres"	"600 767"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
+				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"3"
 			{
@@ -131,7 +131,7 @@ Scheme
 				"weight"	"900"
 				"antialias" "1"
 				"yres"	"768 1023"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
+				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"4"
 			{
@@ -140,7 +140,7 @@ Scheme
 				"weight"	"900"
 				"antialias" "1"
 				"yres"	"1024 1199"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
+				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"5"
 			{
@@ -150,7 +150,7 @@ Scheme
 				"antialias" "1"
 				"yres"	"1200 10000"
 				"additive"	"1"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
+				"range"		"0x0000 0x04FF" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 		}
 		HudNumbers

@@ -19,6 +19,9 @@
 #include "vgui_vprofpanel.h"
 #include <vgui/IInput.h>
 #include <vgui/IPanel.h>
+#include <vgui/ILocalize.h>
+#include <vgui_controls/Controls.h>
+#include <vstdlib/ICommandLine.h>
 #include <vgui_controls/AnimationController.h>
 #include "iinput.h"
 
@@ -67,6 +70,13 @@ private:
 CHudViewport::CHudViewport(vgui::Panel *parent, const char *name) : BaseClass( parent, "ClientModeHLNormal" )
 {
 	SetCursor( m_hCursorNone );
+	// Load HUD text before CHud::Init creates its elements.
+	const char *language = CommandLine()->ParmValue( "-language", "" );
+	if ( !_stricmp( language, "russian" ) )
+		vgui::localize()->AddFile( vgui::filesystem(), "resource/HudUI_russian.txt" );
+	else if ( _stricmp( language, "english" ) )
+		vgui::localize()->AddFile( vgui::filesystem(), "resource/HudUI_%language%.txt" );
+	vgui::localize()->AddFile( vgui::filesystem(), "resource/HudUI_english.txt" );
 
 	// use a custom scheme for the hud
 	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/ClientScheme.res", "ViewPort");
