@@ -39,6 +39,7 @@ BEGIN_SHADER( DecalModulate,
 		DYNAMIC_STATE
 		{
 			BindTexture( SHADER_TEXTURE_STAGE0, BASETEXTURE, FRAME );
+			SetFixedFunctionTextureTransform( MATERIAL_TEXTURE0, BASETEXTURETRANSFORM );
 			FogToGrey();
 		}
 		Draw( );

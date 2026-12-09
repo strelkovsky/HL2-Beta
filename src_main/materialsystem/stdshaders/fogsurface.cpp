@@ -6,6 +6,7 @@
 //=============================================================================
 
 #include "shaderlib/CShader.h"
+#include "materialsystem/imesh.h"
 
 
 SOFTWARE_VERTEX_SHADER( fogVert )

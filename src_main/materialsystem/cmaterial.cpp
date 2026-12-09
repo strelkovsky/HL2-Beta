@@ -2265,9 +2265,8 @@ bool CMaterial::LoadVMTFile( KeyValues& vmtKeyValues )
 	if ( Q_stricmp( vmtKeyValues.GetName(), "subrect" ) )
 		return true;
 
-	// The 2007 material system renders a Subrect using a page material and
-	// inset atlas coordinates. For unlit particles, the same coordinates can
-	// be applied by the page shader's base-texture transform.
+	// SE2007 renders subrects with inset atlas coordinates. For page shaders
+	// supporting base-texture transforms, apply those coordinates in the shader.
 	const char *pageName = vmtKeyValues.GetString( "$material", "" );
 	float x, y, width, height;
 	if ( !pageName[0] || !Q_stricmp( pageName, GetName() ) ||
@@ -2283,7 +2282,9 @@ bool CMaterial::LoadVMTFile( KeyValues& vmtKeyValues )
 	Q_snprintf( pageFile, sizeof(pageFile), "materials/%s.vmt", pageName );
 	KeyValues *page = new KeyValues( "vmt" );
 	if ( !page->LoadFromFile( g_pFileSystem, pageFile ) || !ExpandPatchFile( *page ) ||
-		Q_stricmp( page->GetName(), "UnlitGeneric" ) || page->FindKey( "$basetexturetransform" ) )
+		( Q_stricmp( page->GetName(), "UnlitGeneric" ) &&
+		  Q_stricmp( page->GetName(), "LightmappedGeneric" ) &&
+		  Q_stricmp( page->GetName(), "DecalModulate" ) ) || page->FindKey( "$basetexturetransform" ) )
 	{
 		Warning( "Unsupported Subrect page %s for %s\n", pageName, GetName() );
 		page->deleteThis();
@@ -2307,6 +2308,16 @@ bool CMaterial::LoadVMTFile( KeyValues& vmtKeyValues )
 	Q_snprintf( transform, sizeof(transform), "center 0 0 scale %.9g %.9g rotate 0 translate %.9g %.9g",
 		(width - 2.0f) / pageWidth, (height - 2.0f) / pageHeight,
 		(x + 1.0f) / pageWidth, (y + 1.0f) / pageHeight );
+	// Preserve child-specific decal metadata such as $decalScale and
+	// $modelmaterial; model decals can select their own non-atlas material.
+	for ( KeyValues *var = vmtKeyValues.GetFirstSubKey(); var; var = var->GetNextKey() )
+	{
+		if ( !Q_stricmp( var->GetName(), "$material" ) ||
+			 !Q_stricmp( var->GetName(), "$pos" ) || !Q_stricmp( var->GetName(), "$size" ) )
+			continue;
+		KeyValues *existing = page->FindKey( var->GetName(), true );
+		*existing = *var;
+	}
 	vmtKeyValues = *page;
 	page->deleteThis();
 	vmtKeyValues.SetString( "$basetexturetransform", transform );
