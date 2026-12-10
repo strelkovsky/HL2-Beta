@@ -1,0 +1,114 @@
+// Integration test for stored files in a BSP ZIP. Run with the test DLL and fixture paths.
+#include <windows.h>
+#include <atomic>
+#include <climits>
+#include <cstdio>
+#include <cstring>
+#include <thread>
+#include <vector>
+#include "filesystem.h"
+
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
+
+int main(int argc, char **argv)
+{
+    CHECK(argc == 3 || argc == 7);
+    HMODULE module = LoadLibraryA(argv[1]);
+    CHECK(module != NULL);
+    CreateInterfaceFn factory = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(module, "CreateInterface"));
+    CHECK(factory != NULL);
+    IFileSystem *fs = static_cast<IFileSystem *>(factory(FILESYSTEM_INTERFACE_VERSION, NULL));
+    CHECK(fs != NULL);
+    CHECK(fs->Connect(NULL));
+    CHECK(fs->Init() == INIT_OK);
+    char directory[MAX_PATH];
+    std::strncpy(directory, argv[2], sizeof(directory) - 1);
+    directory[sizeof(directory) - 1] = 0;
+    char *slash = std::strrchr(directory, '\\');
+    CHECK(slash != NULL);
+    *slash = 0;
+    fs->AddSearchPath(directory, "GAME");
+    fs->AddSearchPath(argv[2], NULL);
+    if (argc == 7) {
+        std::vector<char> expected[2];
+        FileHandle_t handles[2] = {};
+        for (int i = 0; i < 2; ++i) {
+            FILE *input = std::fopen(argv[5 + i], "rb"); CHECK(input != NULL);
+            std::fseek(input, 0, SEEK_END); long n = std::ftell(input); CHECK(n > 5);
+            std::rewind(input); expected[i].resize(n);
+            CHECK(std::fread(expected[i].data(), 1, n, input) == static_cast<size_t>(n));
+            std::fclose(input);
+            handles[i] = fs->Open(argv[3 + i], "rb"); CHECK(handles[i] != NULL);
+            CHECK(fs->Size(handles[i]) == expected[i].size());
+        }
+        char tmp[17]; size_t pos[2] = {};
+        while (pos[0] < expected[0].size() || pos[1] < expected[1].size()) {
+            for (int i = 0; i < 2; ++i) {
+                int count = fs->Read(tmp, sizeof(tmp), handles[i]);
+                CHECK(count >= 0 && pos[i] + count <= expected[i].size());
+                CHECK(!std::memcmp(tmp, expected[i].data() + pos[i], count)); pos[i] += count;
+            }
+        }
+        for (int i = 0; i < 2; ++i) {
+            CHECK(fs->EndOfFile(handles[i]));
+            fs->Seek(handles[i], -5, FILESYSTEM_SEEK_TAIL);
+            CHECK(fs->Read(tmp, sizeof(tmp), handles[i]) == 5);
+            CHECK(!std::memcmp(tmp, expected[i].data() + expected[i].size() - 5, 5));
+            fs->Close(handles[i]);
+        }
+        fs->Shutdown(); fs->Disconnect();
+        std::puts("Real BSP archive tests passed"); return 0;
+    }
+    FileHandle_t a = fs->Open("a.txt", "rb");
+    FileHandle_t b = fs->Open("b.txt", "rb");
+    FileHandle_t empty = fs->Open("empty.txt", "rb");
+    FileHandle_t same = fs->Open("a.txt", "rb");
+    FileHandle_t loose = fs->Open("loose.txt", "rb");
+    CHECK(a && b && empty && same && loose);
+    CHECK(fs->Size(a) == 10 && fs->Size(b) == 8 && fs->Size(empty) == 0);
+    char buf[64] = {};
+    CHECK(fs->Read(buf, 3, a) == 3 && !std::memcmp(buf, "abc", 3));
+    CHECK(fs->Read(buf, 2, b) == 2 && !std::memcmp(buf, "01", 2));
+    CHECK(fs->Tell(a) == 3 && fs->Tell(b) == 2 && fs->Tell(same) == 0);
+    CHECK(fs->Read(buf, 2, same) == 2 && !std::memcmp(buf, "ab", 2));
+    CHECK(fs->Tell(a) == 3);
+    CHECK(fs->Read(buf, 2, loose) == 2 && !std::memcmp(buf, "lo", 2));
+    fs->Seek(loose, -2, FILESYSTEM_SEEK_TAIL);
+    CHECK(fs->Tell(loose) == 3 && fs->Read(buf, 2, loose) == 2 && !std::memcmp(buf, "se", 2));
+    CHECK(fs->Read(buf, 3, a) == 3 && !std::memcmp(buf, "def", 3));
+    fs->Seek(a, -2, FILESYSTEM_SEEK_CURRENT);
+    CHECK(fs->Tell(a) == 4 && fs->Read(buf, 3, a) == 3 && !std::memcmp(buf, "efg", 3));
+    fs->Seek(a, -3, FILESYSTEM_SEEK_TAIL);
+    CHECK(fs->Tell(a) == 7 && fs->Read(buf, sizeof(buf), a) == 3 && !std::memcmp(buf, "hij", 3));
+    CHECK(fs->EndOfFile(a) && fs->Read(buf, 1, a) == 0);
+    CHECK(fs->Tell(b) == 2 && fs->Read(buf, 2, b) == 2 && !std::memcmp(buf, "23", 2));
+    fs->Seek(a, -100, FILESYSTEM_SEEK_HEAD); CHECK(fs->Tell(a) == 0);
+    fs->Seek(a, 100, FILESYSTEM_SEEK_HEAD); CHECK(fs->Tell(a) == 10);
+    fs->Seek(a, INT_MAX, FILESYSTEM_SEEK_CURRENT); CHECK(fs->Tell(a) == 10);
+    fs->Seek(a, INT_MIN, FILESYSTEM_SEEK_CURRENT); CHECK(fs->Tell(a) == 0);
+    fs->Seek(a, 1, FILESYSTEM_SEEK_TAIL); CHECK(fs->Tell(a) == 10);
+    CHECK(fs->Read(buf, -1, a) == 0 && fs->Tell(a) == 10);
+    CHECK(fs->EndOfFile(empty) && fs->Read(buf, 1, empty) == 0);
+    FileHandle_t lines = fs->Open("lines.txt", "rb");
+    CHECK(lines != NULL);
+    CHECK(fs->ReadLine(buf, 3, lines) && !std::strcmp(buf, "on"));
+    CHECK(fs->Tell(lines) == 2);
+    CHECK(fs->ReadLine(buf, sizeof(buf), lines) && !std::strcmp(buf, "e\n"));
+    CHECK(fs->Read(buf, 2, b) == 2 && !std::memcmp(buf, "45", 2));
+    CHECK(fs->ReadLine(buf, sizeof(buf), lines) && !std::strcmp(buf, "tail"));
+    CHECK(fs->EndOfFile(lines) && fs->ReadLine(buf, sizeof(buf), lines) == NULL);
+    std::atomic<bool> good(true);
+    auto worker = [&](FileHandle_t f, const char *expected, int length) {
+        char tmp[16];
+        for (int i = 0; i < 20000; ++i) {
+            fs->Seek(f, 0, FILESYSTEM_SEEK_HEAD);
+            if (fs->Read(tmp, length, f) != length || std::memcmp(tmp, expected, length)) { good = false; break; }
+        }
+    };
+    std::thread t1(worker, a, "abcdefghij", 10), t2(worker, b, "01234567", 8);
+    t1.join(); t2.join(); CHECK(good);
+    fs->Close(loose); fs->Close(same); fs->Close(lines); fs->Close(empty); fs->Close(b); fs->Close(a);
+    fs->Shutdown(); fs->Disconnect();
+    std::puts("BSP archive file tests passed");
+    return 0;
+}

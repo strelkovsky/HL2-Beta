@@ -166,6 +166,7 @@ protected:
 		{
 			m_pFile = NULL;
 			m_nStartOffset = 0;
+			m_nPosition = 0;
 			m_nLength = 0;
 			m_nFileTime = 0;
 			m_bPack = false;
@@ -174,6 +175,7 @@ protected:
 		FILE			*m_pFile;
 		bool			m_bPack;
 		int				m_nStartOffset;
+		int				m_nPosition; // Position within an archive entry, independent of other handles.
 		int				m_nLength;
 		long			m_nFileTime;
 	};

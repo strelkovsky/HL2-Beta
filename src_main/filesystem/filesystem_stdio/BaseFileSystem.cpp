@@ -808,8 +808,6 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 		{
 			CPackFileEntry result = path->m_PackFiles[ searchresult ];
 
-			Seek( (FileHandle_t)path->m_hPackFile, result.m_nPosition, FILESYSTEM_SEEK_HEAD );
-
 			fh = new CFileHandle;
 
 			fh->m_pFile = ((CFileHandle *)path->m_hPackFile)->m_pFile;
@@ -1089,24 +1087,17 @@ void CBaseFileSystem::Seek( FileHandle_t file, int pos, FileSystemSeek_t whence 
 	else
 		seekType = SEEK_END;
 
-	// Pack files get special handling
+	// Archive handles keep their own relative cursor, like SE2007's CPackFileHandle.
 	if ( fh->m_bPack )
 	{
+		long long position = pos;
 		if ( whence == FILESYSTEM_SEEK_CURRENT )
-		{
-			// Just offset from current position
-			FS_fseek( fh->m_pFile, pos, seekType );
-		}
-		else if ( whence == FILESYSTEM_SEEK_HEAD )
-		{
-			// Go to start and offset by pos
-			FS_fseek( fh->m_pFile, pos + fh->m_nStartOffset, seekType );
-		}
-		else
-		{
-			// Go to end and offset by pos
-			FS_fseek( fh->m_pFile, pos + fh->m_nStartOffset + fh->m_nLength, seekType );
-		}
+			position += fh->m_nPosition;
+		else if ( whence == FILESYSTEM_SEEK_TAIL )
+			position += fh->m_nLength;
+		if ( position < 0 ) position = 0;
+		if ( position > fh->m_nLength ) position = fh->m_nLength;
+		fh->m_nPosition = (int)position;
 	}
 	else
 	{
@@ -1135,8 +1126,7 @@ unsigned int CBaseFileSystem::Tell( FileHandle_t file )
 		return 0;
 	}
 
-	// Pack files are relative
-	return FS_ftell( fh->m_pFile ) - fh->m_nStartOffset;
+	return fh->m_bPack ? fh->m_nPosition : FS_ftell( fh->m_pFile );
 }
 
 //-----------------------------------------------------------------------------
@@ -1271,8 +1261,7 @@ bool CBaseFileSystem::EndOfFile( FileHandle_t file )
 
 	if ( fh->m_bPack )
 	{
-		if ( FS_ftell( fh->m_pFile ) >=
-			fh->m_nStartOffset + fh->m_nLength )
+		if ( fh->m_nPosition >= fh->m_nLength )
 		{
 			return true;
 		}
@@ -1300,7 +1289,33 @@ int CBaseFileSystem::Read( void *pOutput, int size, FileHandle_t file )
 		return 0;
 	}
 
-	size_t nBytesRead = FS_fread( pOutput, 1, size, fh->m_pFile  );
+	if ( size <= 0 )
+		return 0;
+
+	size_t nBytesRead;
+	if ( fh->m_bPack )
+	{
+		int remaining = fh->m_nLength - fh->m_nPosition;
+		if ( size > remaining ) size = remaining;
+		if ( size <= 0 ) return 0;
+#ifdef _WIN32
+		_lock_file( fh->m_pFile );
+#else
+		flockfile( fh->m_pFile );
+#endif
+		FS_fseek( fh->m_pFile, fh->m_nStartOffset + fh->m_nPosition, SEEK_SET );
+		nBytesRead = FS_fread( pOutput, 1, size, fh->m_pFile );
+#ifdef _WIN32
+		_unlock_file( fh->m_pFile );
+#else
+		funlockfile( fh->m_pFile );
+#endif
+		fh->m_nPosition += (int)nBytesRead;
+	}
+	else
+	{
+		nBytesRead = FS_fread( pOutput, 1, size, fh->m_pFile );
+	}
 	m_Stats.nBytesRead += nBytesRead;
 	m_Stats.nReads++;
 
@@ -1445,7 +1460,30 @@ char *CBaseFileSystem::ReadLine( char *pOutput, int maxChars, FileHandle_t file 
 
 	m_Stats.nReads++;
 
-	char* s = FS_fgets( pOutput, maxChars, fh->m_pFile  ); // STEAM ???
+	char *s;
+	if ( fh->m_bPack )
+	{
+		int remaining = fh->m_nLength - fh->m_nPosition;
+		if ( remaining <= 0 || maxChars <= 1 ) return NULL;
+		if ( maxChars - 1 > remaining ) maxChars = remaining + 1;
+#ifdef _WIN32
+		_lock_file( fh->m_pFile );
+#else
+		flockfile( fh->m_pFile );
+#endif
+		FS_fseek( fh->m_pFile, fh->m_nStartOffset + fh->m_nPosition, SEEK_SET );
+		s = FS_fgets( pOutput, maxChars, fh->m_pFile );
+		if ( s ) fh->m_nPosition = (int)FS_ftell( fh->m_pFile ) - fh->m_nStartOffset;
+#ifdef _WIN32
+		_unlock_file( fh->m_pFile );
+#else
+		funlockfile( fh->m_pFile );
+#endif
+	}
+	else
+	{
+		s = FS_fgets( pOutput, maxChars, fh->m_pFile );
+	}
 
 	if( s )
 	{
