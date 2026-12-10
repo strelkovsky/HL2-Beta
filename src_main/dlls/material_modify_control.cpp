@@ -18,6 +18,7 @@ public:
 	void InputSetMaterialVar( inputdata_t &input );
 	void InputSetMaterialVarToCurrentTime( inputdata_t &input );
 	void InputStartFloatLerp( inputdata_t &input );
+	void InputStartAnimSequence( inputdata_t &input );
 
 private:
 	CNetworkString( m_szMaterialName, 255 );
@@ -28,6 +29,10 @@ private:
 	CNetworkVar( float, m_flEndValue );
 	CNetworkVar( float, m_flDuration );
 	CNetworkVar( float, m_flStartTime );
+	CNetworkVar( int, m_iFrameStart );
+	CNetworkVar( int, m_iFrameEnd );
+	CNetworkVar( float, m_flFrameRate );
+	CNetworkVar( bool, m_bWrap );
 };
 
 LINK_ENTITY_TO_CLASS( material_modify_control, CMaterialModifyControl );
@@ -41,9 +46,14 @@ BEGIN_DATADESC( CMaterialModifyControl )
 	DEFINE_FIELD( CMaterialModifyControl, m_flEndValue, FIELD_FLOAT ),
 	DEFINE_FIELD( CMaterialModifyControl, m_flDuration, FIELD_FLOAT ),
 	DEFINE_FIELD( CMaterialModifyControl, m_flStartTime, FIELD_TIME ),
+	DEFINE_FIELD( CMaterialModifyControl, m_iFrameStart, FIELD_INTEGER ),
+	DEFINE_FIELD( CMaterialModifyControl, m_iFrameEnd, FIELD_INTEGER ),
+	DEFINE_FIELD( CMaterialModifyControl, m_flFrameRate, FIELD_FLOAT ),
+	DEFINE_FIELD( CMaterialModifyControl, m_bWrap, FIELD_BOOLEAN ),
 	DEFINE_INPUTFUNC( CMaterialModifyControl, FIELD_STRING, "SetMaterialVar", InputSetMaterialVar ),
 	DEFINE_INPUTFUNC( CMaterialModifyControl, FIELD_VOID, "SetMaterialVarToCurrentTime", InputSetMaterialVarToCurrentTime ),
 	DEFINE_INPUTFUNC( CMaterialModifyControl, FIELD_STRING, "StartFloatLerp", InputStartFloatLerp ),
+	DEFINE_INPUTFUNC( CMaterialModifyControl, FIELD_STRING, "StartAnimSequence", InputStartAnimSequence ),
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CMaterialModifyControl, DT_MaterialModifyControl )
@@ -55,6 +65,10 @@ IMPLEMENT_SERVERCLASS_ST( CMaterialModifyControl, DT_MaterialModifyControl )
 	SendPropFloat( SENDINFO( m_flEndValue ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flDuration ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_flStartTime ), 0, SPROP_NOSCALE ),
+	SendPropInt( SENDINFO( m_iFrameStart ), 32 ),
+	SendPropInt( SENDINFO( m_iFrameEnd ), 32 ),
+	SendPropFloat( SENDINFO( m_flFrameRate ), 0, SPROP_NOSCALE ),
+	SendPropInt( SENDINFO( m_bWrap ), 1, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 
 CMaterialModifyControl::CMaterialModifyControl()
@@ -64,6 +78,10 @@ CMaterialModifyControl::CMaterialModifyControl()
 	m_szMaterialVarValue.GetForModify()[0] = 0;
 	m_nModifyMode = MATERIAL_MODIFY_NONE;
 	m_flStartValue = m_flEndValue = m_flDuration = m_flStartTime = 0.0f;
+	m_iFrameStart = 0;
+	m_iFrameEnd = -1;
+	m_flFrameRate = 0.0f;
+	m_bWrap = false;
 }
 
 void CMaterialModifyControl::Spawn()
@@ -117,7 +135,8 @@ void CMaterialModifyControl::InputStartFloatLerp( inputdata_t &input )
 {
 	float start, end, duration;
 	int loop;
-	if ( sscanf( input.value.String(), "%f %f %f %d", &start, &end, &duration, &loop ) != 4 )
+	if ( sscanf( input.value.String(), "%f %f %f %d", &start, &end, &duration, &loop ) != 4 ||
+		 !IsFinite( start ) || !IsFinite( end ) || !IsFinite( duration ) )
 	{
 		Warning( "%s (%s): StartFloatLerp expects <start> <end> <duration> <loop>\n", GetClassname(), GetDebugName() );
 		return;
@@ -128,4 +147,22 @@ void CMaterialModifyControl::InputStartFloatLerp( inputdata_t &input )
 	m_flDuration = duration;
 	m_flStartTime = gpGlobals->curtime;
 	m_nModifyMode = MATERIAL_MODIFY_FLOAT_LERP;
+}
+
+void CMaterialModifyControl::InputStartAnimSequence( inputdata_t &input )
+{
+	int first, last, loop;
+	float rate;
+	if ( sscanf( input.value.String(), "%d %d %f %d", &first, &last, &rate, &loop ) != 4 ||
+		 first < 0 || last < -1 || ( last != -1 && last < first ) || !IsFinite( rate ) || rate < 0.0f )
+	{
+		Warning( "%s (%s): StartAnimSequence expects <first> <last or -1> <rate> <loop>\n", GetClassname(), GetDebugName() );
+		return;
+	}
+	m_iFrameStart = first;
+	m_iFrameEnd = last;
+	m_flFrameRate = rate;
+	m_bWrap = loop != 0;
+	m_flStartTime = gpGlobals->curtime;
+	m_nModifyMode = MATERIAL_MODIFY_ANIMATION;
 }

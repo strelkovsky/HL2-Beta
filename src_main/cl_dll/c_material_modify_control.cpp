@@ -1,9 +1,12 @@
 // Client-side material frame control, adapted from SE2007.
 #include "cbase.h"
 #include "ProxyEntity.h"
+#include "BaseAnimatedTextureProxy.h"
 #include "material_modify_modes.h"
 #include "materialsystem/IMaterial.h"
 #include "materialsystem/IMaterialVar.h"
+#include "materialsystem/ITexture.h"
+#include <KeyValues.h>
 #include <ctype.h>
 
 class C_MaterialModifyControl : public C_BaseEntity
@@ -11,6 +14,7 @@ class C_MaterialModifyControl : public C_BaseEntity
 public:
 	DECLARE_CLASS( C_MaterialModifyControl, C_BaseEntity );
 	DECLARE_CLIENTCLASS();
+	C_MaterialModifyControl() : m_iLastNotificationFrame( -1 ) {}
 	bool ShouldDraw() { return false; }
 
 	char m_szMaterialName[255];
@@ -21,6 +25,11 @@ public:
 	float m_flEndValue;
 	float m_flDuration;
 	float m_flStartTime;
+	int m_iFrameStart;
+	int m_iFrameEnd;
+	float m_flFrameRate;
+	bool m_bWrap;
+	int m_iLastNotificationFrame;
 };
 
 IMPLEMENT_CLIENTCLASS_DT( C_MaterialModifyControl, DT_MaterialModifyControl, CMaterialModifyControl )
@@ -32,7 +41,39 @@ IMPLEMENT_CLIENTCLASS_DT( C_MaterialModifyControl, DT_MaterialModifyControl, CMa
 	RecvPropFloat( RECVINFO( m_flEndValue ) ),
 	RecvPropFloat( RECVINFO( m_flDuration ) ),
 	RecvPropFloat( RECVINFO( m_flStartTime ) ),
+	RecvPropInt( RECVINFO( m_iFrameStart ) ),
+	RecvPropInt( RECVINFO( m_iFrameEnd ) ),
+	RecvPropFloat( RECVINFO( m_flFrameRate ) ),
+	RecvPropInt( RECVINFO( m_bWrap ) ),
 END_RECV_TABLE()
+
+static bool ApplyMaterialAnimation( C_MaterialModifyControl *control, IMaterialVar *textureVar,
+	IMaterialVar *frameVar, C_BaseEntity *entity )
+{
+	if ( !textureVar || textureVar->GetType() != MATERIAL_VAR_TYPE_TEXTURE || !frameVar ) return false;
+	ITexture *texture = textureVar->GetTextureValue();
+	const int frameCount = texture ? texture->GetNumAnimationFrames() : 0;
+	if ( frameCount <= 0 ) return false;
+	const int first = clamp( control->m_iFrameStart, 0, frameCount - 1 );
+	const int last = control->m_iFrameEnd < 0 ? frameCount - 1 : clamp( control->m_iFrameEnd, first, frameCount - 1 );
+	const int count = last - first + 1;
+	const float elapsed = max( 0.0f, gpGlobals->curtime - control->m_flStartTime );
+	const float previous = max( 0.0f, elapsed - gpGlobals->frametime );
+	const float rate = max( 0.0f, control->m_flFrameRate );
+	const double currentFrame = floor( (double)elapsed * rate );
+	const double previousFrame = floor( (double)previous * rate );
+	const int offset = control->m_bWrap ? (int)fmod( currentFrame, (double)count ) :
+		(int)min( currentFrame, (double)( count - 1 ) );
+	frameVar->SetIntValue( first + offset );
+	const bool wrapped = control->m_bWrap ? floor( previousFrame / count ) < floor( currentFrame / count ) :
+		previousFrame < count && currentFrame >= count;
+	if ( wrapped && entity && control->m_iLastNotificationFrame != gpGlobals->framecount )
+	{
+		entity->TextureAnimationWrapped();
+		control->m_iLastNotificationFrame = gpGlobals->framecount;
+	}
+	return true;
+}
 
 // Match the scalar and vector value forms accepted by SE2007 material vars.
 static void SetMaterialControlValue( IMaterialVar *var, const char *value )
@@ -49,7 +90,7 @@ static void SetMaterialControlValue( IMaterialVar *var, const char *value )
 			if ( !*value || *value == ']' || *value == '}' ) break;
 			char *end = NULL;
 			components[count] = (float)strtod( value, &end );
-			if ( end == value ) return;
+			if ( end == value || !IsFinite( components[count] ) ) return;
 			if ( color ) components[count] *= 1.0f / 255.0f;
 			++count;
 			value = end;
@@ -68,13 +109,17 @@ static void SetMaterialControlValue( IMaterialVar *var, const char *value )
 	}
 	double number = strtod( value, &end );
 	while ( end && isspace( (unsigned char)*end ) ) ++end;
-	if ( end && end != value && !*end ) var->SetFloatValue( (float)number );
+	if ( end && end != value && !*end )
+	{
+		if ( IsFinite( (float)number ) ) var->SetFloatValue( (float)number );
+	}
 	else var->SetStringValue( value );
 }
 
 class CMaterialModifyProxy : public CEntityMaterialProxy
 {
 public:
+	CMaterialModifyProxy() : m_pMaterial( NULL ) {}
 	bool Init( IMaterial *material, KeyValues *keys ) { m_pMaterial = material; return true; }
 
 protected:
@@ -98,6 +143,12 @@ protected:
 					clamp( ( gpGlobals->curtime - control->m_flStartTime ) / control->m_flDuration, 0.0f, 1.0f ) : 1.0f;
 				var->SetFloatValue( control->m_flStartValue + ( control->m_flEndValue - control->m_flStartValue ) * t );
 			}
+			else if ( control->m_nModifyMode == MATERIAL_MODIFY_ANIMATION )
+			{
+				bool textureFound = false;
+				IMaterialVar *texture = m_pMaterial->FindVar( "$basetexture", &textureFound, false );
+				if ( textureFound ) ApplyMaterialAnimation( control, texture, var, entity );
+			}
 		}
 	}
 
@@ -106,3 +157,49 @@ private:
 };
 
 EXPOSE_INTERFACE( CMaterialModifyProxy, IMaterialProxy, "MaterialModify" IMATERIAL_PROXY_INTERFACE_VERSION );
+
+class CMaterialModifyAnimatedProxy : public CBaseAnimatedTextureProxy
+{
+public:
+	CMaterialModifyAnimatedProxy() : m_pMaterial( NULL ), m_pTexture( NULL ), m_pFrame( NULL ) {}
+	bool Init( IMaterial *material, KeyValues *keys )
+	{
+		if ( !CBaseAnimatedTextureProxy::Init( material, keys ) ) return false;
+		bool textureFound = false, frameFound = false;
+		m_pMaterial = material;
+		m_pTexture = material->FindVar( keys->GetString( "animatedTextureVar" ), &textureFound, false );
+		m_pFrame = material->FindVar( keys->GetString( "animatedTextureFrameNumVar" ), &frameFound, false );
+		return textureFound && frameFound;
+	}
+	void OnBind( void *renderable )
+	{
+		IClientRenderable *rend = (IClientRenderable *)renderable;
+		C_BaseEntity *entity = rend ? rend->GetIClientUnknown()->GetBaseEntity() : NULL;
+		for ( C_BaseEntity *child = entity ? entity->FirstMoveChild() : NULL; child; child = child->NextMovePeer() )
+		{
+			C_MaterialModifyControl *control = dynamic_cast<C_MaterialModifyControl *>( child );
+			if ( control && control->m_nModifyMode == MATERIAL_MODIFY_ANIMATION &&
+				 !Q_stricmp( control->m_szMaterialName, m_pMaterial->GetName() ) &&
+				 ApplyMaterialAnimation( control, m_pTexture, m_pFrame, entity ) ) return;
+		}
+		CBaseAnimatedTextureProxy::OnBind( renderable );
+	}
+	float GetAnimationStartTime( void *renderable )
+	{
+		IClientRenderable *rend = (IClientRenderable *)renderable;
+		C_BaseEntity *entity = rend ? rend->GetIClientUnknown()->GetBaseEntity() : NULL;
+		return entity ? entity->GetTextureAnimationStartTime() : 0.0f;
+	}
+	void AnimationWrapped( void *renderable )
+	{
+		IClientRenderable *rend = (IClientRenderable *)renderable;
+		C_BaseEntity *entity = rend ? rend->GetIClientUnknown()->GetBaseEntity() : NULL;
+		if ( entity ) entity->TextureAnimationWrapped();
+	}
+private:
+	IMaterial *m_pMaterial;
+	IMaterialVar *m_pTexture;
+	IMaterialVar *m_pFrame;
+};
+
+EXPOSE_INTERFACE( CMaterialModifyAnimatedProxy, IMaterialProxy, "MaterialModifyAnimated" IMATERIAL_PROXY_INTERFACE_VERSION );
