@@ -164,6 +164,7 @@ void CHistoryItem::SetText( const char *text, const char *extra )
 CGameConsoleDialog::CGameConsoleDialog() : CTaskFrame(NULL, "GameConsole")
 {
 	// initialize dialog
+	SetScheme( scheme()->GetScheme( "GameUI" ) );
 	MakePopup();
 	SetVisible(false);
 	SetMinimumSize(100,100);
