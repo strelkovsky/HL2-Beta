@@ -21,6 +21,7 @@
 #include "ai_behavior_follow.h"
 #include "ai_behavior_standoff.h"
 #include "ai_behavior_assault.h"
+#include "ai_behavior_actbusy.h"
 #include "soundent.h"
 #include "game.h"
 #include "NPCEvent.h"
@@ -141,6 +142,7 @@ public:
 	CAI_FollowBehavior 	 m_FollowBehavior;
 	CAI_StandoffBehavior m_StandoffBehavior;
 	CAI_AssaultBehavior	 m_AssaultBehavior;
+	CAI_ActBusyBehavior m_ActBusyBehavior;
 
 	DEFINE_CUSTOM_AI;
 };
@@ -221,7 +223,7 @@ void CNPC_Barney::Spawn( void )
 	CapabilitiesAdd( bits_CAP_SQUAD | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB );
 	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE );
 	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
-	CapabilitiesAdd( bits_CAP_DUCK );
+	CapabilitiesAdd( bits_CAP_DUCK | bits_CAP_DOORS_GROUP );
 
 	m_flStandStillTime	= -1;
 #if 0
@@ -243,6 +245,7 @@ void CNPC_Barney::Spawn( void )
 
 bool CNPC_Barney::CreateBehaviors()
 {
+	AddBehavior( &m_ActBusyBehavior );
 	AddBehavior( &m_AssaultBehavior );
 	AddBehavior( &m_StandoffBehavior );
 	AddBehavior( &m_LeadBehavior );

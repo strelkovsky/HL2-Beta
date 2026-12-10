@@ -287,15 +287,17 @@ void CBreakable::Precache( void )
 	}
 
 #ifdef HL2_DLL
-	// Modern HL2 uses the WoodChunks group from propdata, not the old
-	// multi-body woodgibs.mdl. Preserve map-specified custom gib models.
-	if ( m_Material == matWood && m_iszGibModel == NULL_STRING )
+	// SE2007 selects individual debris models from propdata groups.
+	// Preserve map-specified custom gib models.
+	const char *pBreakGroup = m_Material == matWood ? "WoodChunks" :
+		m_Material == matMetal ? "MetalChunks" : NULL;
+	if ( pBreakGroup && m_iszGibModel == NULL_STRING )
 	{
-		if ( PropData_PrecacheBreakableGroup( "WoodChunks" ) )
+		if ( PropData_PrecacheBreakableGroup( pBreakGroup ) )
 			m_idShard = -1;
 		else
 		{
-			Warning( "func_breakable: missing WoodChunks in scripts/propdata.txt\n" );
+			Warning( "func_breakable: missing %s in scripts/propdata.txt\n", pBreakGroup );
 			m_idShard = 0;
 		}
 	}
@@ -781,7 +783,7 @@ void CBreakable::Die( void )
 	CPVSFilter filter2( vecSpot );
 
 #ifdef HL2_DLL
-	if ( m_Material == matWood && m_iszGibModel == NULL_STRING && m_idShard == -1 )
+	if ( ( m_Material == matWood || m_Material == matMetal ) && m_iszGibModel == NULL_STRING && m_idShard == -1 )
 	{
 		// Match SE2007's per-piece random selection from the propdata group.
 		const Vector size = EntitySpaceSize();
@@ -789,7 +791,7 @@ void CBreakable::Die( void )
 		count = clamp( count, 0, 100 );
 		for ( int i = 0; i < count; ++i )
 		{
-			const int modelIndex = PropData_RandomBreakableModelIndex( "WoodChunks" );
+			const int modelIndex = PropData_RandomBreakableModelIndex( m_Material == matWood ? "WoodChunks" : "MetalChunks" );
 			if ( modelIndex > 0 )
 				te->BreakModel( filter2, 0.0, &vecSpot, &size, &vecVelocity, modelIndex, 100, 1, 2.5, cFlag );
 		}

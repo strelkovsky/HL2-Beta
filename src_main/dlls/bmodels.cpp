@@ -410,12 +410,16 @@ protected:
 	void InputSetSpeed( inputdata_t &inputdata );
 	void InputStart( inputdata_t &inputdata );
 	void InputStop( inputdata_t &inputdata );
+	void InputStopAtStartPos( inputdata_t &inputdata );
+	float GetNextMoveInterval() const;
 	void InputStartForward( inputdata_t &inputdata );
 	void InputStartBackward( inputdata_t &inputdata );
 	void InputToggle( inputdata_t &inputdata );
 	void InputReverse( inputdata_t &inputdata );
 
 	QAngle	m_vecMoveAng;
+	QAngle m_angStart;
+	bool m_bStopAtStartPos;
 
 	float m_flFanFriction;
 	float m_flAttenuation;
@@ -433,6 +437,8 @@ LINK_ENTITY_TO_CLASS( func_rotating, CFuncRotating );
 BEGIN_DATADESC( CFuncRotating )
 
 	DEFINE_FIELD( CFuncRotating, m_vecMoveAng, FIELD_VECTOR ),
+	DEFINE_FIELD( CFuncRotating, m_angStart, FIELD_VECTOR ),
+	DEFINE_FIELD( CFuncRotating, m_bStopAtStartPos, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CFuncRotating, m_flFanFriction, FIELD_FLOAT ),
 	DEFINE_FIELD( CFuncRotating, m_flAttenuation, FIELD_FLOAT ),
 	DEFINE_FIELD( CFuncRotating, m_flVolume, FIELD_FLOAT ),
@@ -454,6 +460,7 @@ BEGIN_DATADESC( CFuncRotating )
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_FLOAT, "SetSpeed", InputSetSpeed ),
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "Start", InputStart ),
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "Stop", InputStop ),
+	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "StopAtStartPos", InputStopAtStartPos ),
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "Toggle", InputToggle ),
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "Reverse", InputReverse ),
 	DEFINE_INPUTFUNC( CFuncRotating, FIELD_VOID, "StartForward", InputStartForward ),
@@ -606,6 +613,8 @@ void CFuncRotating::Spawn( )
 	// Set speed to 0 in case there's an old "speed" key lying around.
 	//
 	m_flSpeed = 0;
+	m_angStart = GetLocalAngles();
+	m_bStopAtStartPos = false;
 	
 	Precache( );
 	CreateVPhysics();
@@ -713,10 +722,61 @@ void CFuncRotating::RampPitchVol( void )
 // Purpose: Sets the current speed to the given value and manages the sound effects.
 // Input  : flNewSpeed - New speed in degrees per second.
 //-----------------------------------------------------------------------------
+float CFuncRotating::GetNextMoveInterval() const
+{
+	return m_bStopAtStartPos ? 0.015f : 0.1f;
+}
+
 void CFuncRotating::UpdateSpeed( float flNewSpeed )
 {
 	float flOldSpeed = m_flSpeed;
 	m_flSpeed = clamp( flNewSpeed, -m_flMaxSpeed, m_flMaxSpeed );
+
+	if ( m_bStopAtStartPos )
+	{
+		int checkAxis = 2;
+		// See if we got close to the starting orientation
+		if ( m_vecMoveAng[0] != 0 )
+		{
+			checkAxis = 0;
+		}
+		else if ( m_vecMoveAng[1] != 0 )
+		{
+			checkAxis = 1;
+		}
+
+		float angDelta = anglemod( GetLocalAngles()[ checkAxis ] - m_angStart[ checkAxis ] );
+		if ( angDelta > 180.0f )
+		{
+			angDelta -= 360.0f;
+		}
+
+		if ( flNewSpeed < 100 )
+		{
+			if ( flNewSpeed <= 25 && fabs( angDelta ) < 1.0f )
+			{
+				m_flTargetSpeed = 0;
+				m_bStopAtStartPos = false;
+				m_flSpeed = 0.0f;
+
+				SetLocalAngles( m_angStart );
+			}
+			else if ( fabs( angDelta ) > 90.0f )
+			{
+				// Keep rotating at same speed for now
+				m_flSpeed = flOldSpeed;
+			}
+			else
+			{
+				float minSpeed =  fabs( angDelta );
+				if ( minSpeed < 20 )
+					minSpeed = 20;
+
+				m_flSpeed = flOldSpeed > 0.0f ? minSpeed : -minSpeed;
+			}
+		}
+	}
+
 
 	if ( ( flOldSpeed == 0 ) && ( m_flSpeed != 0 ) )
 	{
@@ -750,12 +810,12 @@ void CFuncRotating::SpinUpMove( void )
 	// Calculate our new speed.
 	//
 	bool bSpinUpDone = false;
-	float flNewSpeed = fabs( m_flSpeed ) + m_flMaxSpeed * m_flFanFriction;
+	float flNewSpeed = fabs( m_flSpeed ) + 0.2 * m_flMaxSpeed * m_flFanFriction;
 	if ( fabs( flNewSpeed ) >=  fabs( m_flTargetSpeed ) )
 	{
 		// Reached our target speed.
 		flNewSpeed = m_flTargetSpeed;
-		bSpinUpDone = true;
+		bSpinUpDone = !m_bStopAtStartPos;
 	}
 	else if ( m_flTargetSpeed < 0 )
 	{
@@ -777,7 +837,7 @@ void CFuncRotating::SpinUpMove( void )
 		RotateMove();
 	} 
 
-	SetMoveDoneTime( 0.1 );
+	SetMoveDoneTime( GetNextMoveInterval() );
 }
 
 
@@ -792,7 +852,7 @@ bool CFuncRotating::SpinDown( float flTargetSpeed )
 	// Bleed off a little speed due to friction.
 	//
 	bool bSpinDownDone = false;
-	float flNewSpeed = fabs( m_flSpeed ) - 0.5 * m_flMaxSpeed * m_flFanFriction;
+	float flNewSpeed = fabs( m_flSpeed ) - 0.1 * m_flMaxSpeed * m_flFanFriction;
 	if ( flNewSpeed < 0 )
 	{
 		flNewSpeed = 0;
@@ -802,7 +862,7 @@ bool CFuncRotating::SpinDown( float flTargetSpeed )
 	{
 		// Reached our target speed.
 		flNewSpeed = flTargetSpeed;
-		bSpinDownDone = true;
+		bSpinDownDone = !m_bStopAtStartPos;
 	}
 	else if ( m_flSpeed < 0 )
 	{
@@ -837,7 +897,7 @@ void CFuncRotating::SpinDownMove( void )
 	}
 	else
 	{
-		SetMoveDoneTime( 0.1 );
+		SetMoveDoneTime( GetNextMoveInterval() );
 	}
 }
 
@@ -855,7 +915,7 @@ void CFuncRotating::ReverseMove( void )
 	}
 	else
 	{
-		SetMoveDoneTime( 0.1 );
+		SetMoveDoneTime( GetNextMoveInterval() );
 	}
 }
 
@@ -866,6 +926,37 @@ void CFuncRotating::ReverseMove( void )
 void CFuncRotating::RotateMove( void )
 {
 	SetMoveDoneTime( 10 );
+
+	if ( m_bStopAtStartPos )
+	{
+		SetMoveDoneTime( GetNextMoveInterval() );
+		int checkAxis = 2;
+
+		// See if we got close to the starting orientation
+		if ( m_vecMoveAng[0] != 0 )
+		{
+			checkAxis = 0;
+		}
+		else if ( m_vecMoveAng[1] != 0 )
+		{
+			checkAxis = 1;
+		}
+
+		float angDelta = anglemod( GetLocalAngles()[ checkAxis ] - m_angStart[ checkAxis ] );
+		if ( angDelta > 180.0f )
+			angDelta -= 360.0f;
+
+		QAngle avel = GetLocalAngularVelocity();
+		// Delta per tick
+		QAngle avelpertick = avel * GetNextMoveInterval();
+
+		if ( fabs( angDelta ) < fabs( avelpertick[ checkAxis ] ) )
+		{
+			SetTargetSpeed( 0 );
+			SetLocalAngles( m_angStart );
+			m_bStopAtStartPos = false;
+		}
+	}
 }
 
 
@@ -988,6 +1079,7 @@ void CFuncRotating::RotatingUse( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 //-----------------------------------------------------------------------------
 void CFuncRotating::InputReverse( inputdata_t &inputdata )
 {
+	m_bStopAtStartPos = false;
 	m_bReversed = !m_bReversed;
 	SetTargetSpeed( m_flSpeed );
 }
@@ -999,6 +1091,7 @@ void CFuncRotating::InputReverse( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CFuncRotating::InputSetSpeed( inputdata_t &inputdata )
 {
+	m_bStopAtStartPos = false;
 	float flSpeed = inputdata.value.Float();
 	m_bReversed = flSpeed < 0 ? true : false;
 	flSpeed = fabs(flSpeed);
@@ -1011,6 +1104,7 @@ void CFuncRotating::InputSetSpeed( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CFuncRotating::InputStart( inputdata_t &inputdata )
 {
+	m_bStopAtStartPos = false;
 	SetTargetSpeed( m_flMaxSpeed );
 }
 
@@ -1030,6 +1124,7 @@ void CFuncRotating::InputStartForward( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CFuncRotating::InputStartBackward( inputdata_t &inputdata )
 {
+	m_bStopAtStartPos = false;
 	m_bReversed = true;
 	SetTargetSpeed( m_flMaxSpeed );
 }
@@ -1040,6 +1135,7 @@ void CFuncRotating::InputStartBackward( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CFuncRotating::InputStop( inputdata_t &inputdata )
 {
+	m_bStopAtStartPos = false;
 	SetTargetSpeed( 0 );
 }
 
@@ -1047,6 +1143,13 @@ void CFuncRotating::InputStop( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 // Purpose: Starts the rotator if it is still, stops it if it is spinning.
 //-----------------------------------------------------------------------------
+void CFuncRotating::InputStopAtStartPos( inputdata_t &inputdata )
+{
+	m_bStopAtStartPos = true;
+	SetTargetSpeed( 0 );
+	SetMoveDoneTime( GetNextMoveInterval() );
+}
+
 void CFuncRotating::InputToggle( inputdata_t &inputdata )
 {	
 	if (m_flSpeed > 0)
