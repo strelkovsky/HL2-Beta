@@ -258,6 +258,12 @@ bool RestorePhysicsSpring( const physrestoreparams_t &params, CPhysicsSpring **p
 	vphysics_save_cphysicsspring_t springTemplate;
 	memset( &springTemplate, 0, sizeof(springTemplate) );
 	params.pRestore->ReadAll( &springTemplate );
+	if ( !springTemplate.pObjStart || !springTemplate.pObjEnd )
+	{
+		*ppSpring = NULL;
+		Warning( "Unable to restore physics spring: an endpoint is missing.\n" );
+		return false;
+	}
 	CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
 	*ppSpring = (CPhysicsSpring *)pEnvironment->CreateSpring( springTemplate.pObjStart, springTemplate.pObjEnd, &springTemplate );
 
