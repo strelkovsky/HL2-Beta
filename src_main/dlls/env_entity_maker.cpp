@@ -112,7 +112,11 @@ void CEnvEntityMaker::SpawnEntity( void )
 	CUtlVector<CBaseEntity*> hNewEntities;
 	if ( !pTemplate->CreateInstance( GetAbsOrigin(), GetAbsAngles(), &hNewEntities ) )
 		return;
-	
+
+	// A template can succeed even when every created entity failed to spawn.
+	if ( hNewEntities.Count() == 0 )
+		return;
+
 	m_hCurrentInstance = hNewEntities[0];
 
 	// Assume it'll block us
@@ -122,8 +126,11 @@ void CEnvEntityMaker::SpawnEntity( void )
 	// Store off the mins & maxs the first time we spawn
 	if ( m_vecEntityMins == vec3_origin )
 	{
-		m_vecEntityMins = m_hCurrentInstance->WorldAlignMins();
-		m_vecEntityMaxs = m_hCurrentInstance->WorldAlignMaxs();
+		// Rotated entities can store bounds in entity space. Convert their
+		// world AABB to offsets from the spawn origin, as in SE2007.
+		m_hCurrentInstance->WorldSpaceAABB( &m_vecEntityMins, &m_vecEntityMaxs );
+		m_vecEntityMins -= m_hCurrentInstance->GetAbsOrigin();
+		m_vecEntityMaxs -= m_hCurrentInstance->GetAbsOrigin();
 	}
 
 	// Fire our output
