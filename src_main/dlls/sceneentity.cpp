@@ -276,11 +276,19 @@ public:
 	string_t				m_iszTarget2;
 	string_t				m_iszTarget3;
 	string_t				m_iszTarget4;
+	string_t				m_iszTarget5;
+	string_t				m_iszTarget6;
+	string_t				m_iszTarget7;
+	string_t				m_iszTarget8;
 
 	EHANDLE					m_hTarget1;
 	EHANDLE					m_hTarget2;
 	EHANDLE					m_hTarget3;
 	EHANDLE					m_hTarget4;
+	EHANDLE					m_hTarget5;
+	EHANDLE					m_hTarget6;
+	EHANDLE					m_hTarget7;
+	EHANDLE					m_hTarget8;
 
 	bool					m_bIsPlayingBack;
 	bool					m_bPaused;
@@ -321,6 +329,18 @@ private:
 	COutputEvent			m_OnTrigger2;
 	COutputEvent			m_OnTrigger3;
 	COutputEvent			m_OnTrigger4;
+	COutputEvent			m_OnTrigger5;
+	COutputEvent			m_OnTrigger6;
+	COutputEvent			m_OnTrigger7;
+	COutputEvent			m_OnTrigger8;
+	COutputEvent			m_OnTrigger9;
+	COutputEvent			m_OnTrigger10;
+	COutputEvent			m_OnTrigger11;
+	COutputEvent			m_OnTrigger12;
+	COutputEvent			m_OnTrigger13;
+	COutputEvent			m_OnTrigger14;
+	COutputEvent			m_OnTrigger15;
+	COutputEvent			m_OnTrigger16;
 
 	int						m_nInterruptCount;
 	bool					m_bInterrupted;
@@ -345,11 +365,19 @@ BEGIN_DATADESC( CSceneEntity )
 	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget2, FIELD_STRING, "target2" ),
 	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget3, FIELD_STRING, "target3" ),
 	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget4, FIELD_STRING, "target4" ),
+	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget5, FIELD_STRING, "target5" ),
+	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget6, FIELD_STRING, "target6" ),
+	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget7, FIELD_STRING, "target7" ),
+	DEFINE_KEYFIELD( CSceneEntity, m_iszTarget8, FIELD_STRING, "target8" ),
 
 	DEFINE_FIELD( CSceneEntity, m_hTarget1, FIELD_EHANDLE ),
 	DEFINE_FIELD( CSceneEntity, m_hTarget2, FIELD_EHANDLE ),
 	DEFINE_FIELD( CSceneEntity, m_hTarget3, FIELD_EHANDLE ),
 	DEFINE_FIELD( CSceneEntity, m_hTarget4, FIELD_EHANDLE ),
+	DEFINE_FIELD( CSceneEntity, m_hTarget5, FIELD_EHANDLE ),
+	DEFINE_FIELD( CSceneEntity, m_hTarget6, FIELD_EHANDLE ),
+	DEFINE_FIELD( CSceneEntity, m_hTarget7, FIELD_EHANDLE ),
+	DEFINE_FIELD( CSceneEntity, m_hTarget8, FIELD_EHANDLE ),
 
 	DEFINE_FIELD( CSceneEntity, m_bIsPlayingBack, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_bPaused, FIELD_BOOLEAN ),
@@ -390,6 +418,18 @@ BEGIN_DATADESC( CSceneEntity )
 	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger2, "OnTrigger2"),
 	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger3, "OnTrigger3"),
 	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger4, "OnTrigger4"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger5, "OnTrigger5"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger6, "OnTrigger6"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger7, "OnTrigger7"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger8, "OnTrigger8"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger9, "OnTrigger9"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger10, "OnTrigger10"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger11, "OnTrigger11"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger12, "OnTrigger12"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger13, "OnTrigger13"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger14, "OnTrigger14"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger15, "OnTrigger15"),
+	DEFINE_OUTPUT( CSceneEntity, m_OnTrigger16, "OnTrigger16"),
 
 END_DATADESC()
 
@@ -1392,20 +1432,60 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		break;
 	case CChoreoEvent::FIRETRIGGER:
 		{
-			// FIXME:  how do I decide who fired it??
+			// Restored entities already contain the effects of earlier triggers.
+			if ( m_bRestoring )
+				break;
+
+			CBaseEntity *pActivator = pActor ? static_cast<CBaseEntity *>( pActor ) : this;
 			switch( atoi( event->GetParameters() ) )
 			{
 			case 1:
-				m_OnTrigger1.FireOutput( pActor, this, 0 );
+				m_OnTrigger1.FireOutput( pActivator, this, 0 );
 				break;
 			case 2:
-				m_OnTrigger2.FireOutput( pActor, this, 0 );
+				m_OnTrigger2.FireOutput( pActivator, this, 0 );
 				break;
 			case 3:
-				m_OnTrigger3.FireOutput( pActor, this, 0 );
+				m_OnTrigger3.FireOutput( pActivator, this, 0 );
 				break;
 			case 4:
-				m_OnTrigger4.FireOutput( pActor, this, 0 );
+				m_OnTrigger4.FireOutput( pActivator, this, 0 );
+				break;
+			case 5:
+				m_OnTrigger5.FireOutput( pActivator, this, 0 );
+				break;
+			case 6:
+				m_OnTrigger6.FireOutput( pActivator, this, 0 );
+				break;
+			case 7:
+				m_OnTrigger7.FireOutput( pActivator, this, 0 );
+				break;
+			case 8:
+				m_OnTrigger8.FireOutput( pActivator, this, 0 );
+				break;
+			case 9:
+				m_OnTrigger9.FireOutput( pActivator, this, 0 );
+				break;
+			case 10:
+				m_OnTrigger10.FireOutput( pActivator, this, 0 );
+				break;
+			case 11:
+				m_OnTrigger11.FireOutput( pActivator, this, 0 );
+				break;
+			case 12:
+				m_OnTrigger12.FireOutput( pActivator, this, 0 );
+				break;
+			case 13:
+				m_OnTrigger13.FireOutput( pActivator, this, 0 );
+				break;
+			case 14:
+				m_OnTrigger14.FireOutput( pActivator, this, 0 );
+				break;
+			case 15:
+				m_OnTrigger15.FireOutput( pActivator, this, 0 );
+				break;
+			case 16:
+				m_OnTrigger16.FireOutput( pActivator, this, 0 );
 				break;
 			}
 		}
@@ -1827,6 +1907,38 @@ CBaseEntity *CSceneEntity::FindNamedEntity( const char *name, CBaseEntity *pActo
 			m_hTarget4 = gEntList.FindEntityByName( NULL, m_iszTarget4, NULL );
 		}
 		return m_hTarget4;
+	}
+	else if ( !stricmp( name, "!target5" ) )
+	{
+		if (m_hTarget5 == NULL)
+		{
+			m_hTarget5 = gEntList.FindEntityByName( NULL, m_iszTarget5, NULL );
+		}
+		return m_hTarget5;
+	}
+	else if ( !stricmp( name, "!target6" ) )
+	{
+		if (m_hTarget6 == NULL)
+		{
+			m_hTarget6 = gEntList.FindEntityByName( NULL, m_iszTarget6, NULL );
+		}
+		return m_hTarget6;
+	}
+	else if ( !stricmp( name, "!target7" ) )
+	{
+		if (m_hTarget7 == NULL)
+		{
+			m_hTarget7 = gEntList.FindEntityByName( NULL, m_iszTarget7, NULL );
+		}
+		return m_hTarget7;
+	}
+	else if ( !stricmp( name, "!target8" ) )
+	{
+		if (m_hTarget8 == NULL)
+		{
+			m_hTarget8 = gEntList.FindEntityByName( NULL, m_iszTarget8, NULL );
+		}
+		return m_hTarget8;
 	}
 	else if (pActor && pActor->MyNPCPointer())
 	{
