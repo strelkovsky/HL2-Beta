@@ -1734,10 +1734,11 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
  	Assert(pWildCard);
  	Assert(pHandle);
 
-	FileFindHandle_t hTmpHandle = m_FindData.Count();
-	m_FindData.AddToTail();
+	// Indices remain stable when other active searches are closed.
+	FileFindHandle_t hTmpHandle = m_FindData.AddToTail();
 	FindData_t *pFindData = &m_FindData[hTmpHandle];
 	Assert(pFindData);
+	pFindData->findHandle = INVALID_HANDLE_VALUE;
 	
 	pFindData->wildCardString.AddMultipleToTail( strlen( pWildCard ) + 1 );
 	strcpy( pFindData->wildCardString.Base(), pWildCard );
@@ -1879,6 +1880,8 @@ bool CBaseFileSystem::FindNextFileHelper( FindData_t *pFindData )
 const char *CBaseFileSystem::FindNext( FileFindHandle_t handle )
 {
 	VPROF_BUDGET( "CBaseFileSystem::FindNext", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
+	if ( handle < 0 || !m_FindData.IsValidIndex( handle ) || !m_FindData.IsInList( handle ) )
+		return NULL;
 	FindData_t *pFindData = &m_FindData[handle];
 
 	while( 1 )
@@ -1905,6 +1908,8 @@ const char *CBaseFileSystem::FindNext( FileFindHandle_t handle )
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::FindIsDirectory( FileFindHandle_t handle )
 {
+	if ( handle < 0 || !m_FindData.IsValidIndex( handle ) || !m_FindData.IsInList( handle ) )
+		return false;
 	FindData_t *pFindData = &m_FindData[handle];
 	return !!( pFindData->findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY );
 }
@@ -1915,7 +1920,7 @@ bool CBaseFileSystem::FindIsDirectory( FileFindHandle_t handle )
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::FindClose( FileFindHandle_t handle )
 {
-	if ((handle < 0) || (m_FindData.Count() == 0) || (handle >= m_FindData.Count()))
+	if ( handle < 0 || !m_FindData.IsValidIndex( handle ) || !m_FindData.IsInList( handle ) )
 		return;
 
 	FindData_t *pFindData = &m_FindData[handle];
@@ -1928,7 +1933,7 @@ void CBaseFileSystem::FindClose( FileFindHandle_t handle )
 	pFindData->findHandle = INVALID_HANDLE_VALUE;
 
 	pFindData->wildCardString.Purge();
-	m_FindData.FastRemove( handle );
+	m_FindData.Remove( handle );
 }
 
 //-----------------------------------------------------------------------------

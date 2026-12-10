@@ -84,6 +84,35 @@ int main(int argc, char **argv)
     fs->Close(priority);
     CHECK(fs->RemoveSearchPath(packages.c_str(), "PACKTAIL"));
 
+    // Closing one search must not invalidate another search's handle.
+    FileFindHandle_t findA = FILESYSTEM_INVALID_FIND_HANDLE, findB = FILESYSTEM_INVALID_FIND_HANDLE;
+    CHECK(fs->FindFirst("find_a/*.txt", &findA) && findA != FILESYSTEM_INVALID_FIND_HANDLE);
+    CHECK(fs->FindFirst("find_b/*.txt", &findB) && findB != FILESYSTEM_INVALID_FIND_HANDLE && findA != findB);
+    CHECK(!fs->FindIsDirectory(findB));
+    fs->FindClose(findA);
+    CHECK(fs->FindNext(findB) != NULL);
+    CHECK(fs->FindNext(findB) != NULL);
+    CHECK(fs->FindNext(findB) == NULL);
+    fs->FindClose(findB);
+    CHECK(fs->FindNext(findB) == NULL && !fs->FindIsDirectory(findB));
+    fs->FindClose(findB);
+    CHECK(fs->FindNext(FILESYSTEM_INVALID_FIND_HANDLE) == NULL);
+    CHECK(!fs->FindIsDirectory(FILESYSTEM_INVALID_FIND_HANDLE));
+    fs->FindClose(FILESYSTEM_INVALID_FIND_HANDLE);
+    // Reusing a closed slot must not disturb another live search.
+    CHECK(fs->FindFirst("find_a/*.txt", &findA));
+    CHECK(fs->FindFirst("find_b/*.txt", &findB));
+    fs->FindClose(findA);
+    FileFindHandle_t reused = FILESYSTEM_INVALID_FIND_HANDLE;
+    CHECK(fs->FindFirst("find_a/*.txt", &reused) && reused != findB);
+    CHECK(fs->FindNext(findB) != NULL);
+    fs->FindClose(reused);
+    CHECK(fs->FindNext(findB) != NULL);
+    fs->FindClose(findB);
+    FileFindHandle_t missing = 42;
+    CHECK(fs->FindFirst("find_a/*.does-not-exist", &missing) == NULL);
+    CHECK(missing == FILESYSTEM_INVALID_FIND_HANDLE);
+
     FileHandle_t a = fs->Open("a.txt", "rb");
     FileHandle_t b = fs->Open("b.txt", "rb");
     FileHandle_t empty = fs->Open("empty.txt", "rb");
@@ -134,6 +163,6 @@ int main(int argc, char **argv)
     t1.join(); t2.join(); CHECK(good);
     fs->Close(loose); fs->Close(same); fs->Close(lines); fs->Close(empty); fs->Close(b); fs->Close(a);
     fs->Shutdown(); fs->Disconnect();
-    std::puts("BSP archive file tests passed");
+    std::puts("Filesystem archive and search tests passed");
     return 0;
 }

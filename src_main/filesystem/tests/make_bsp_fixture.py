@@ -25,3 +25,10 @@ for i in range(2):
         z.writestr("loose_priority.txt", b"archive override")
         z.writestr(f"only{i}.txt", f"entry{i}".encode())
 (packages / "loose_priority.txt").write_bytes(b"directory")
+
+for dirname, filenames in (("find_a", ("first.txt", "second.txt")),
+                           ("find_b", ("one.txt", "two.txt", "three.txt"))):
+    folder = Path(sys.argv[1]).with_name(dirname)
+    folder.mkdir(exist_ok=True)
+    for filename in filenames:
+        (folder / filename).write_bytes(b"fixture")

@@ -40,6 +40,7 @@
 
 #include "filesystem.h"
 #include "utlvector.h"
+#include "utllinkedlist.h"
 
 #include <stdarg.h>
 
@@ -222,7 +223,7 @@ protected:
 
 	// Global list of pack file handles
 	CUtlVector< FILE * > m_PackFileHandles;
-	CUtlVector<FindData_t> m_FindData;
+	CUtlLinkedList<FindData_t, int> m_FindData;
 	CUtlVector< CSearchPath > m_SearchPaths;
 	FILE *m_pLogFile;
 	bool m_bOutputDebugString;
