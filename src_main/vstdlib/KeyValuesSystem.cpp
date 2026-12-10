@@ -12,7 +12,7 @@
 
 #include <vstdlib/IKeyValuesSystem.h>
 #include <KeyValues.h>
-#include "MemPool.h"
+#include "tier0/memalloc.h"
 #include "UtlSymbol.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -41,10 +41,8 @@ public:
 	const char *GetStringForSymbol(HKeySymbol symbol);
 
 private:
-	CMemoryPool *m_pMemPool;
 	CUtlSymbolTable m_SymbolTable;
 
-	int m_iMaxKeyValuesSize;
 };
 
 //-----------------------------------------------------------------------------
@@ -62,8 +60,6 @@ IKeyValuesSystem *KeyValuesSystem()
 //-----------------------------------------------------------------------------
 CKeyValuesSystem::CKeyValuesSystem() : m_SymbolTable(0, 1024, true)
 {
-	m_pMemPool = NULL;
-	m_iMaxKeyValuesSize = sizeof(KeyValues);
 }
 
 //-----------------------------------------------------------------------------
@@ -71,20 +67,15 @@ CKeyValuesSystem::CKeyValuesSystem() : m_SymbolTable(0, 1024, true)
 //-----------------------------------------------------------------------------
 CKeyValuesSystem::~CKeyValuesSystem()
 {
-	delete m_pMemPool;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: registers the size of the KeyValues in the specified instance
-//			so it can build a properly sized memory pool for the KeyValues objects
-//			the sizes will usually never differ but this is for versioning safety
+// Purpose: retained for interface compatibility. Each allocation now uses
+//          its requested size, so there is no fixed pool size to register.
 //-----------------------------------------------------------------------------
 void CKeyValuesSystem::RegisterSizeofKeyValues(int size)
 {
-	if (size > m_iMaxKeyValuesSize)
-	{
-		m_iMaxKeyValuesSize = size;
-	}
+	(void)size;
 }
 
 //-----------------------------------------------------------------------------
@@ -92,13 +83,16 @@ void CKeyValuesSystem::RegisterSizeofKeyValues(int size)
 //-----------------------------------------------------------------------------
 void *CKeyValuesSystem::AllocKeyValuesMemory(int size)
 {
-	// allocate, if we don't have one yet
-	if (!m_pMemPool)
-	{
-		m_pMemPool = new CMemoryPool(m_iMaxKeyValuesSize, 1024);
-	}
-
-	return m_pMemPool->Alloc(size);
+	// SE2007 allocates each KeyValues object at its requested size instead of
+	// fixing a shared pool's block size on the first allocation. Use tier0's
+	// allocator directly to keep Debug and Release on the same engine heap.
+	if ( size < 0 )
+		return NULL;
+#ifdef _DEBUG
+	return g_pMemAlloc->Alloc( size, __FILE__, __LINE__ );
+#else
+	return g_pMemAlloc->Alloc( size );
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -106,7 +100,13 @@ void *CKeyValuesSystem::AllocKeyValuesMemory(int size)
 //-----------------------------------------------------------------------------
 void CKeyValuesSystem::FreeKeyValuesMemory(void *pMem)
 {
-	m_pMemPool->Free(pMem);
+	if ( !pMem )
+		return;
+#ifdef _DEBUG
+	g_pMemAlloc->Free( pMem, __FILE__, __LINE__ );
+#else
+	g_pMemAlloc->Free( pMem );
+#endif
 }
 
 //-----------------------------------------------------------------------------
