@@ -16,7 +16,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-static ConVar	crosshair( "crosshair", "1", FCVAR_ARCHIVE );
+ConVar	crosshair( "crosshair", "1", FCVAR_ARCHIVE );
 
 using namespace vgui;
 

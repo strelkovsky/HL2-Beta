@@ -155,6 +155,11 @@ Scheme
 			}
 		}
 		// HUD captions scale with the viewport independently of the general UI font.
+		QuickInfo
+		{
+			"1" { "name" "HL2cross" "tall" "28" "weight" "0" "antialias" "1" "additive" "1" "custom" "1" }
+		}
+
 		HudLabel
 		{
 			"1"
@@ -347,6 +352,7 @@ Scheme
 		"2"		"resource/DINRg.ttf"
 		"3"		"resource/HALFLIFE2.ttf"
 		"4"		"resource/HALFLIFE2_OB.ttf"
+		"5"		"resource/HL2crosshairs.ttf"
 	}
 
 }

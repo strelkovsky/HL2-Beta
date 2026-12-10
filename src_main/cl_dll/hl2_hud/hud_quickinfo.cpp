@@ -16,22 +16,18 @@
 #include "hud.h"
 #include "hudelement.h"
 #include "iclientmode.h"
+#include "c_basehlplayer.h"
 #include "engine/IEngineSound.h"
-#include <vgui_controls/controls.h>
+#include <vgui_controls/Controls.h>
 #include <vgui_controls/Panel.h>
 #include <vgui/ISurface.h>
 
-#define	QINFO_FADE_TIME				150
+#define HEALTH_WARNING_THRESHOLD 25
+#define QUICKINFO_EVENT_DURATION 1.0f
+#define QUICKINFO_DIM_ALPHA (64.0f / 255.0f)
 
-#define	HEALTH_WARNING_THRESHOLD	25
-
-static ConVar	hud_quickinfo( "hud_quickinfo", "0", FCVAR_ARCHIVE );
-
-/*
-==================================================
-CHUDQuickInfo 
-==================================================
-*/
+static ConVar hud_quickinfo( "hud_quickinfo", "1", FCVAR_ARCHIVE );
+extern ConVar crosshair;
 
 using namespace vgui;
 
@@ -40,287 +36,182 @@ class CHUDQuickInfo : public CHudElement, public vgui::Panel
 	DECLARE_CLASS_SIMPLE( CHUDQuickInfo, vgui::Panel );
 public:
 	CHUDQuickInfo( const char *pElementName );
-	void Init( void );
-	void VidInit( void );
-	bool ShouldDraw( void );
-	virtual void Paint();
-	
-	virtual void ApplySchemeSettings( IScheme *scheme );
+	void Init();
+	void VidInit();
+	bool ShouldDraw();
+	void Paint();
+	void ApplySchemeSettings( IScheme *scheme );
 private:
-	
-	void DrawWarning( int x, int y, CHudTexture *icon, float &time );
+	void DrawGlyphSegment( wchar_t glyph, int x, int y, float top, float bottom, Color color );
+	void DrawBracket( wchar_t full, wchar_t empty, int x, int y, float missing, Color color );
+	float WarningAlpha( float &time );
 
-	int		m_lastAmmo;
-	int		m_lastHealth;
-
-	float	m_ammoFade;
-	float	m_healthFade;
-	float	m_fFade;
-	float	m_fDamageFade;
-
-	bool	m_warnAmmo;
-	bool	m_warnHealth;
+	vgui::HFont m_hQuickInfoFont;
+	int m_lastAmmo, m_lastHealth;
+	float m_ammoFade, m_healthFade, m_lastEventTime, m_alpha;
+	bool m_warnAmmo, m_warnHealth;
 };
 
 DECLARE_HUDELEMENT( CHUDQuickInfo );
 
-//
-//-----------------------------------------------------
-//
 CHUDQuickInfo::CHUDQuickInfo( const char *pElementName ) :
 	CHudElement( pElementName ), BaseClass( NULL, "HUDQuickInfo" )
 {
-	vgui::Panel *pParent = g_pClientMode->GetViewport();
-	SetParent( pParent );
+	SetParent( g_pClientMode->GetViewport() );
+	m_hQuickInfoFont = 0;
 }
 
 void CHUDQuickInfo::ApplySchemeSettings( IScheme *scheme )
 {
 	BaseClass::ApplySchemeSettings( scheme );
-
 	SetPaintBackgroundEnabled( false );
+	int wide, tall;
+	surface()->GetScreenSize( wide, tall );
+	SetBounds( 0, 0, wide, tall );
+	m_hQuickInfoFont = scheme->GetFont( "QuickInfo", IsProportional() );
 }
 
-
-/*
-==================================================
-Init
-==================================================
-*/
-
-void CHUDQuickInfo::Init( void )
+void CHUDQuickInfo::Init()
 {
-	m_ammoFade		= 0.0f;
-	m_healthFade	= 0.0f;
-	m_fFade			= 0.0f;
-	m_fDamageFade	= 0.0f;
-
-	m_lastAmmo		= 0;
-	m_lastHealth	= 100;
-
-	m_warnAmmo		= false;
-	m_warnHealth	= false;
+	m_ammoFade = m_healthFade = 0.0f;
+	m_lastAmmo = 0;
+	m_lastHealth = 100;
+	m_warnAmmo = m_warnHealth = false;
+	m_lastEventTime = 0.0f;
+	m_alpha = 1.0f;
 }
 
-/*
-==================================================
-VidInit
-==================================================
-*/
-
-void CHUDQuickInfo::VidInit( void )
+void CHUDQuickInfo::VidInit()
 {
 	Init();
 }
 
-/*
-==================================================
-DrawWarning
-==================================================
-*/
-
-void CHUDQuickInfo::DrawWarning( int x, int y, CHudTexture *icon, float &time )
+bool CHUDQuickInfo::ShouldDraw()
 {
-	float scale	= (int)( fabs(sin(gpGlobals->curtime*8.0f)) * 128.0);
+	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+	return player && player->IsAlive() && crosshair.GetBool() &&
+		g_pClientMode->ShouldDrawCrosshair() && !engine->IsDrawingLoadingImage() &&
+		CHudElement::ShouldDraw();
+}
 
-	//Only fade out at the low point of our blink
-	if ( time <= (gpGlobals->frametime * 200.0f) )
+// Draw the requested part of a font glyph, using the same atlas and clipping
+// path as SE2007's font-backed CHudTexture::DrawSelfCropped.
+void CHUDQuickInfo::DrawGlyphSegment( wchar_t glyph, int x, int y, float top, float bottom, Color color )
+{
+	top = clamp( top, 0.0f, 1.0f );
+	bottom = clamp( bottom, 0.0f, 1.0f );
+	if ( bottom <= top || color[3] == 0 ) return;
+	surface()->DrawSetTextFont( m_hQuickInfoFont );
+	surface()->DrawSetTextColor( color );
+	surface()->DrawSetTextPos( x, y );
+	vgui::CharRenderInfo info = {};
+	info.drawType = vgui::FONT_DRAW_DEFAULT;
+	if ( !surface()->DrawGetUnicodeCharRenderInfo( glyph, info ) ) return;
+	const float y0 = info.verts[0].m_Position.y, y1 = info.verts[1].m_Position.y;
+	const float v0 = info.verts[0].m_TexCoord.y, v1 = info.verts[1].m_TexCoord.y;
+	info.verts[0].m_Position.y = y0 + ( y1 - y0 ) * top;
+	info.verts[1].m_Position.y = y0 + ( y1 - y0 ) * bottom;
+	info.verts[0].m_TexCoord.y = v0 + ( v1 - v0 ) * top;
+	info.verts[1].m_TexCoord.y = v0 + ( v1 - v0 ) * bottom;
+	surface()->DrawRenderCharFromInfo( info );
+}
+
+void CHUDQuickInfo::DrawBracket( wchar_t full, wchar_t empty, int x, int y, float missing, Color color )
+{
+	missing = clamp( missing, 0.0f, 1.0f );
+	// Use a pixel-aligned boundary, as CHud::DrawIconProgressBar does.
+	const int height = surface()->GetFontTall( m_hQuickInfoFont );
+	if ( height <= 0 ) return;
+	const float split = (float)(int)( height * missing ) / height;
+	DrawGlyphSegment( empty, x, y, 0.0f, split, color );
+	DrawGlyphSegment( full, x, y, split, 1.0f, color );
+}
+
+float CHUDQuickInfo::WarningAlpha( float &time )
+{
+	float pulse = fabs( sin( gpGlobals->curtime * 8.0f ) ) * 128.0f;
+	if ( time <= gpGlobals->frametime * 200.0f )
 	{
-		if ( scale < 40 )
-		{
-			time = 0.0f;
-			return;
-		}
-		else
-		{
-			//Counteract the offset below to survive another frame
-			time += (gpGlobals->frametime * 200.0f);
-		}
+		if ( pulse < 40.0f ) { time = 0.0f; return 0.0f; }
+		time += gpGlobals->frametime * 200.0f;
 	}
-	
-	//Update our time
-	time -= (gpGlobals->frametime * 200.0f);
-	Color caution = gHUD.m_clrCaution;
-	caution[3] = (int)scale;
-
-	icon->DrawSelf( x, y, caution );
+	time -= gpGlobals->frametime * 200.0f;
+	return pulse;
 }
-
-/*
-==================================================
-Draw
-==================================================
-*/
-
-bool CHUDQuickInfo::ShouldDraw( void )
-{
-	return ( CHudElement::ShouldDraw() && hud_quickinfo.GetInt() );
-}
-
-/*
-==================================================
-Draw
-==================================================
-*/
 
 void CHUDQuickInfo::Paint()
 {
-	CHudTexture	*icon_c		= gHUD.GetIcon( "crosshair" );
-	CHudTexture	*icon_rb	= gHUD.GetIcon( "crosshair_right" );
-	CHudTexture	*icon_lb	= gHUD.GetIcon( "crosshair_left" );
-
-	if ( !icon_c || !icon_rb || !icon_lb )
-		return;
-
-	int		xCenter	= ( ScreenWidth() / 2 ) - icon_c->Width() / 2;
-	int		yCenter = ( ScreenHeight() / 2 ) - icon_c->Height() / 2;
-	int		scalar;
-	
 	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+	C_BaseCombatWeapon *weapon = GetActiveWeapon();
+	CHudTexture *center = gHUD.GetIcon( "crosshair" );
+	if ( !player || !weapon || !center || !m_hQuickInfoFont ) return;
 
-	if ( player == NULL )
-		return;
-
-	C_BaseCombatWeapon *pWeapon = GetActiveWeapon();
-
-	if ( pWeapon == NULL )
-		return;
-
-	//Get our values
-	int	health	= player->GetHealth();
-	int	ammo	= pWeapon->Clip1();
-
-	if ( m_fDamageFade > 0.0f )
-	{
-		m_fDamageFade -= (gpGlobals->frametime * 200.0f);
-	}
-
-	//Check our health for a warning
+	const int health = player->GetHealth(), ammo = weapon->Clip1();
+	const int maxClip = weapon->GetMaxClip1();
 	if ( health != m_lastHealth )
 	{
-		if ( health < m_lastHealth )
+		m_lastEventTime = gpGlobals->curtime;
+		m_lastHealth = health;
+		const bool low = health <= HEALTH_WARNING_THRESHOLD;
+		if ( low && !m_warnHealth )
 		{
-			m_fDamageFade = QINFO_FADE_TIME;
+			m_healthFade = 255.0f;
+			CLocalPlayerFilter filter;
+			C_BaseEntity::EmitSound( filter, SOUND_FROM_LOCAL_PLAYER, "HUDQuickInfo.LowHealth" );
 		}
-
-		m_fFade			= QINFO_FADE_TIME;
-		m_lastHealth	= health;
-
-		if ( health <= HEALTH_WARNING_THRESHOLD )
-		{
-			if ( m_warnHealth == false )
-			{
-				m_healthFade = 255;
-				m_warnHealth = true;
-				
-				CLocalPlayerFilter filter;
-				C_BaseEntity::EmitSound( filter, SOUND_FROM_LOCAL_PLAYER, "HUDQuickInfo.LowHealth" );
-			}
-		}
-		else
-		{
-			m_warnHealth = false;
-		}
+		m_warnHealth = low;
 	}
-
-	// Check our ammo for a warning
 	if ( ammo != m_lastAmmo )
 	{
-		m_fFade		= QINFO_FADE_TIME;
-		m_lastAmmo	= ammo;
-
-		if ( pWeapon->GetMaxClip1() > 1 && ( (float) ammo / (float) pWeapon->GetMaxClip1() ) <= ( 1.0f - CLIP_PERC_THRESHOLD ) )
+		m_lastEventTime = gpGlobals->curtime;
+		m_lastAmmo = ammo;
+		const bool low = maxClip > 1 && (float)ammo / maxClip <= ( 1.0f - CLIP_PERC_THRESHOLD );
+		if ( low && !m_warnAmmo )
 		{
-			if ( m_warnAmmo == false )
-			{
-				m_ammoFade = 255;
-				m_warnAmmo = true;
-
-				CLocalPlayerFilter filter;
-				C_BaseEntity::EmitSound( filter, SOUND_FROM_LOCAL_PLAYER, "HUDQuickInfo.LowAmmo" );
-			}
+			m_ammoFade = 255.0f;
+			CLocalPlayerFilter filter;
+			C_BaseEntity::EmitSound( filter, SOUND_FROM_LOCAL_PLAYER, "HUDQuickInfo.LowAmmo" );
 		}
-		else
-		{
-			m_warnAmmo = false;
-		}
+		m_warnAmmo = low;
 	}
 
-	//Get our crosshair intensity
-	if ( m_fFade > 0.0f )
-	{
-		m_fFade  -= (gpGlobals->frametime * 50.0f);
+	C_BaseHLPlayer *hlPlayer = dynamic_cast<C_BaseHLPlayer *>( player );
+	const bool zoomed = hlPlayer && hlPlayer->GetZoom() < 0.0f;
+	const bool recentlyActive = gpGlobals->curtime - m_lastEventTime <= QUICKINFO_EVENT_DURATION;
+	const float target = zoomed ? 0.0f : ( recentlyActive ? 1.0f : QUICKINFO_DIM_ALPHA );
+	const float duration = zoomed ? 0.25f : ( recentlyActive ? 0.5f : 2.0f );
+	const float step = gpGlobals->frametime / duration;
+	if ( m_alpha < target ) m_alpha = min( target, m_alpha + step );
+	else m_alpha = max( target, m_alpha - step );
 
-		if ( m_fFade  < 128.0f )
-		{
-			scalar = (int) max( 16, (m_fFade) );
-		}
-		else
-		{
-			scalar = 128;
-		}
-	}
-	else
-	{
-		scalar = 16;
-	}
+	Color centerColor = gHUD.m_clrNormal;
+	centerColor[3] = (int)( 138.0f * m_alpha );
+	center->DrawSelf( ( ScreenWidth() - center->Width() ) / 2, ( ScreenHeight() - center->Height() ) / 2, centerColor );
+	if ( !hud_quickinfo.GetBool() ) return;
 
-	if ( player->IsInAVehicle() )
-	{
-		scalar = 48;
-	}
-
-	Color clrNormal = gHUD.m_clrNormal;
-	clrNormal[3] = scalar;
-	icon_c->DrawSelf( xCenter, yCenter, clrNormal );
-
-	int	sinScale = (int)( fabs(sin(gpGlobals->curtime*8.0f)) * 128.0f );
-
-	//Update our health
+	const int leftWidth = surface()->GetCharacterWidth( m_hQuickInfoFont, L'[' );
+	const int rightWidth = surface()->GetCharacterWidth( m_hQuickInfoFont, L']' );
+	const int xCenter = ScreenWidth() / 2;
+	const int y = ( ScreenHeight() - surface()->GetFontTall( m_hQuickInfoFont ) ) / 2;
+	Color healthColor = m_warnHealth ? gHUD.m_clrCaution : gHUD.m_clrNormal;
+	Color ammoColor = m_warnAmmo ? gHUD.m_clrCaution : gHUD.m_clrNormal;
+	const int pulse = (int)( fabs( sin( gpGlobals->curtime * 8.0f ) ) * 128.0f );
+	healthColor[3] = (int)( ( m_warnHealth ? pulse : 138 ) * m_alpha );
+	ammoColor[3] = (int)( ( m_warnAmmo ? pulse : 138 ) * m_alpha );
 	if ( m_healthFade > 0.0f )
 	{
-		DrawWarning( xCenter - 10, yCenter-5, icon_lb, m_healthFade );
+		healthColor = gHUD.m_clrCaution;
+		healthColor[3] = (int)( WarningAlpha( m_healthFade ) * m_alpha );
+		DrawGlyphSegment( L'[', xCenter - leftWidth * 2, y, 0.0f, 1.0f, healthColor );
 	}
 	else
-	{
-		float	healthPerc = clamp( (float) health / 100.0f, 0.0f, 1.0f );
-
-		Color healthColor = m_warnHealth ? gHUD.m_clrCaution : gHUD.m_clrNormal;
-		
-		if ( m_warnHealth )
-		{
-			healthColor[3] = sinScale;
-		}
-		else
-		{
-			healthColor[3] = scalar;
-		}
-		
-		gHUD.DrawIconProgressBar( xCenter - 10, yCenter-5, icon_lb, ( 1.0f - healthPerc ), healthColor, CHud::HUDPB_VERTICAL );
-	}
-
-	//Update our ammo
+		DrawBracket( L'[', L'{', xCenter - leftWidth * 2, y, 1.0f - clamp( health / 100.0f, 0.0f, 1.0f ), healthColor );
 	if ( m_ammoFade > 0.0f )
 	{
-		DrawWarning( xCenter + icon_rb->Width() - 6, yCenter-5, icon_rb, m_ammoFade );
+		ammoColor = gHUD.m_clrCaution;
+		ammoColor[3] = (int)( WarningAlpha( m_ammoFade ) * m_alpha );
+		DrawGlyphSegment( L']', xCenter + rightWidth, y, 0.0f, 1.0f, ammoColor );
 	}
 	else
-	{
-		float ammoPerc = pWeapon->GetMaxClip1() > 0
-			? clamp( 1.0f - (float) ammo / pWeapon->GetMaxClip1(), 0.0f, 1.0f )
-			: 0.0f;
-
-		Color ammoColor = m_warnAmmo ? gHUD.m_clrCaution : gHUD.m_clrNormal;
-		
-		if ( m_warnAmmo )
-		{
-			ammoColor[3] = sinScale;
-		}
-		else
-		{
-			ammoColor[3] = scalar;
-		}
-		
-		gHUD.DrawIconProgressBar( xCenter + icon_rb->Width() - 6, yCenter-5, icon_rb, ammoPerc, ammoColor, CHud::HUDPB_VERTICAL );
-	}
+		DrawBracket( L']', L'}', xCenter + rightWidth, y, maxClip > 0 ? 1.0f - clamp( (float)ammo / maxClip, 0.0f, 1.0f ) : 0.0f, ammoColor );
 }
