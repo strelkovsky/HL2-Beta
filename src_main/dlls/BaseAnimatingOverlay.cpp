@@ -344,7 +344,9 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 	studiohdr_t *pstudiohdr = NULL;
 	if ( ResolveStudioModelHeader( pOwner->GetModel(), modelinfo, g_pServerMdl44ModelInfo, pstudiohdr ) )
 	{
-		if ( m_flPlaybackRate == 0.0f ||
+		// Scene-controlled gestures set their cycle explicitly with a zero
+		// playback rate. Dispatch events when that cycle actually advances.
+		if ( ( m_flPlaybackRate == 0.0f && m_flCycle <= m_flLastEventCheck ) ||
 		     g_pServerMdl44ModelInfo->SequenceEventCount( pOwner->GetModel(), m_nSequence ) <= 0 ) return;
 		const float rate = pOwner->GetSequenceCycleRate( m_nSequence ) * m_flPlaybackRate;
 		const float start = m_flLastEventCheck;
@@ -372,7 +374,7 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 	}
 	
 	// don't fire events if the framerate is 0, and skip this altogether if there are no events
-	if (m_flPlaybackRate == 0.0 || pstudiohdr->pSeqdesc( m_nSequence )->numevents == 0)
+	if ( (m_flPlaybackRate == 0.0 && m_flCycle <= m_flLastEventCheck) || pstudiohdr->pSeqdesc( m_nSequence )->numevents == 0)
 	{
 		return;
 	}
@@ -407,7 +409,7 @@ void CAnimationLayer::DispatchAnimEvents( CBaseAnimating *eventHandler, CBaseAni
 	{
 		event.pSource = pOwner;
 		// calc when this event should happen
-		event.eventtime = pOwner->m_flAnimTime + (event.cycle - m_flCycle) / flCycleRate;
+		event.eventtime = flCycleRate > 0.0f ? pOwner->m_flAnimTime + (event.cycle - m_flCycle) / flCycleRate : gpGlobals->curtime;
 
 		// Msg( "dispatch %d (%d : %.2f)\n", index - 1, event.event, event.eventtime );
 		eventHandler->HandleAnimEvent( &event );

@@ -336,19 +336,14 @@ void CBaseFlex::AddSceneEvent( CChoreoScene *scene, CChoreoEvent *event )
 
 				SetLayerLooping( info.m_iLayer, false ); // force to not loop
 
-				// figure out the animtime when this was frame 0
-				float dt =  scene->GetTime() - event->GetStartTime();
-				info.m_flStartAnim = m_flAnimTime - dt; // ??
-				float flCycle = 0;
-
-				// assuming anim time is going to advance 0.1 seconds, what should our new cycle be?
-				float duration = event->GetDuration( );
-				float orig_duration = SequenceDuration( info.m_nSequence );
-				SetLayerCycle( info.m_iLayer, 0.0 );
-				float flNextCycle = event->GetShiftedTimeFromReferenceTime( (m_flAnimTime - info.m_flStartAnim + 0.1) / duration );
-
-				float rate = (flNextCycle - flCycle) * orig_duration / 0.1;
-				SetLayerPlaybackRate( info.m_iLayer, rate );
+				// Match SE2007: the scene clock owns gesture phase.  Deriving a
+				// playback rate from a fixed future timestep can produce extreme
+				// rates after a pause or restore.
+				const float duration = event->GetDuration();
+				const float phase = duration > 0.0f ?
+					clamp( ( scene->GetTime() - event->GetStartTime() ) / duration, 0.0f, 1.0f ) : 1.0f;
+				SetLayerCycle( info.m_iLayer, event->GetShiftedTimeFromReferenceTime( phase ) );
+				SetLayerPlaybackRate( info.m_iLayer, 0.0f );
 			}
 		}
 		break;
@@ -881,31 +876,13 @@ void CBaseFlex::AddFlexGesture( CExpressionInfo *info )
 	
 	if (info->m_iLayer >= 0)
 	{
-		// this happens after StudioFrameAdvance()
-		float duration = event->GetDuration( );
-		float orig_duration = SequenceDuration( info->m_nSequence );
-
-		// when we come by again after StudioFrameAdvance() has moved forward 0.1 seconds, what frame should we be on?
-		float flCycle = GetLayerCycle( info->m_iLayer );
-		float flNextCycle = event->GetShiftedTimeFromReferenceTime( (m_flAnimTime - info->m_flStartAnim + 0.1) / duration );
-
-		// FIXME: what time should this use?
+		const float duration = event->GetDuration();
+		const float phase = duration > 0.0f ?
+			clamp( ( scene->GetTime() - event->GetStartTime() ) / duration, 0.0f, 1.0f ) : 1.0f;
+		SetLayerCycle( info->m_iLayer, event->GetShiftedTimeFromReferenceTime( phase ) );
 		SetLayerWeight( info->m_iLayer, event->GetIntensity( scene->GetTime() ) );
-
-		float rate = (flNextCycle - flCycle) * orig_duration / 0.1;
-
-		/*
-		Msg( "%d : %.2f (%.2f) : %.3f %.3f : %.3f\n",
-			info->m_iLayer,
-			scene->GetTime(), 
-			(scene->GetTime() - event->GetStartTime()) / duration,
-			flCycle,
-			flNextCycle,
-			rate );
-		*/
-
-		SetLayerPlaybackRate( info->m_iLayer, rate );
 	}
+
 }
 
 
