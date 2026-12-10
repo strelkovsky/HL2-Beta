@@ -120,6 +120,7 @@ END_DATADESC()
 
 // Global Savedata for player
 BEGIN_DATADESC( CBasePlayer )
+	DEFINE_INPUTFUNC( CBasePlayer, FIELD_INTEGER, "SetHealth", InputSetHealth ),
 
 	DEFINE_EMBEDDED( CBasePlayer, m_Local ),
 	DEFINE_EMBEDDED( CBasePlayer, pl ),
@@ -5567,6 +5568,21 @@ void CStripWeapons::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 		pPlayer->RemoveAllItems( false );
 }
 
+
+void CBasePlayer::InputSetHealth( inputdata_t &inputdata )
+{
+	const int newHealth = inputdata.value.Int();
+	const int delta = abs( GetHealth() - newHealth );
+	if ( newHealth > GetHealth() )
+		TakeHealth( delta, DMG_GENERIC );
+	else if ( newHealth < GetHealth() )
+	{
+		const int armor = m_ArmorValue;
+		m_ArmorValue = 0;
+		TakeDamage( CTakeDamageInfo( this, this, delta, DMG_GENERIC ) );
+		m_ArmorValue = armor;
+	}
+}
 
 class CRevertSaved : public CPointEntity
 {

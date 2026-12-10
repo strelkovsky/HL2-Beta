@@ -121,6 +121,7 @@ BEGIN_DATADESC( CAI_DynamicLink )
 	DEFINE_KEYFIELD( CAI_DynamicLink, m_nSrcID,		FIELD_INTEGER, "startnode" ),
 	DEFINE_KEYFIELD( CAI_DynamicLink, m_nDestID,	FIELD_INTEGER, "endnode" ),
 	DEFINE_KEYFIELD( CAI_DynamicLink, m_strAllowUse, FIELD_STRING, "AllowUse" ),
+	DEFINE_KEYFIELD( CAI_DynamicLink, m_nLinkType, FIELD_INTEGER, "linktype" ),
 	DEFINE_FIELD(	 CAI_DynamicLink, m_bFixedUpIds, FIELD_BOOLEAN ),
 
 	DEFINE_INPUTFUNC( CAI_DynamicLink, FIELD_VOID, "TurnOn", InputTurnOn ),
@@ -161,6 +162,7 @@ void CAI_DynamicLink::InitDynamicLinks(void)
 	}
 	
 	GenerateControllerLinks();
+	bool bCreatedLinks = false;
 
 	CAI_DynamicLink* pDynamicLink = CAI_DynamicLink::m_pAllDynamicLinks;
 
@@ -171,30 +173,55 @@ void CAI_DynamicLink::InitDynamicLinks(void)
 		// -------------------------------------------------------------
 		if ( !pDynamicLink->m_bFixedUpIds )
 		{
-			int	nSrcID = g_pAINetworkManager->GetEditOps()->GetNodeIdFromWCId( pDynamicLink->m_nSrcID );
-			if (nSrcID == -1)
-			{
-				Msg( "ERROR: Dynamic link WC node %d not found\n", pDynamicLink->m_nSrcID );
-				nSrcID = NO_NODE;
-			}
+			int nSrcID = g_pAINetworkManager->GetEditOps()->GetNodeIdFromWCId( pDynamicLink->m_nSrcID );
+			int nDestID = g_pAINetworkManager->GetEditOps()->GetNodeIdFromWCId( pDynamicLink->m_nDestID );
 
-			int	nDestID = g_pAINetworkManager->GetEditOps()->GetNodeIdFromWCId( pDynamicLink->m_nDestID );
-			if (nDestID == -1)
+			// Older saves can contain converted IDs without the fixed-up flag.
+			// Recover only when neither is an editor ID and both nodes are near the link entity.
+			if ( nSrcID == NO_NODE && nDestID == NO_NODE && g_pBigAINet &&
+				 pDynamicLink->m_nSrcID >= 0 && pDynamicLink->m_nSrcID < g_pBigAINet->NumNodes() &&
+				 pDynamicLink->m_nDestID >= 0 && pDynamicLink->m_nDestID < g_pBigAINet->NumNodes() &&
+				 ( g_pBigAINet->GetNode( pDynamicLink->m_nSrcID )->GetOrigin() - pDynamicLink->GetAbsOrigin() ).LengthSqr() < 128.0f * 128.0f &&
+				 ( g_pBigAINet->GetNode( pDynamicLink->m_nDestID )->GetOrigin() - pDynamicLink->GetAbsOrigin() ).LengthSqr() < 128.0f * 128.0f )
 			{
-				Msg( "ERROR: Dynamic link WC node %d not found\n", pDynamicLink->m_nDestID );
-				nDestID = NO_NODE;
+				nSrcID = pDynamicLink->m_nSrcID;
+				nDestID = pDynamicLink->m_nDestID;
+				// This key did not exist in saves made by the beta code.
+				if ( pDynamicLink->m_nLinkType == 0 ) pDynamicLink->m_nLinkType = bits_CAP_MOVE_GROUND;
 			}
-			
-			pDynamicLink->m_nSrcID  = nSrcID;
-			pDynamicLink->m_nDestID  = nDestID;
+			if ( nSrcID == NO_NODE || nDestID == NO_NODE )
+				DevWarning( 1, "Dynamic link nodes %d and %d not found\n", pDynamicLink->m_nSrcID, pDynamicLink->m_nDestID );
+			pDynamicLink->m_nSrcID = nSrcID;
+			pDynamicLink->m_nDestID = nDestID;
+			pDynamicLink->m_bFixedUpIds = true;
 		}
 
-		// Now set the link's state
+		// SE2007 maps can define a link that is absent from the baked graph.
+		const int hullBits = pDynamicLink->GetSpawnFlags() & 0x1ff;
+		if ( hullBits && pDynamicLink->m_nSrcID != NO_NODE && pDynamicLink->m_nDestID != NO_NODE )
+		{
+			CAI_Node *source = g_pBigAINet->GetNode( pDynamicLink->m_nSrcID );
+			CAI_Node *dest = g_pBigAINet->GetNode( pDynamicLink->m_nDestID );
+			CAI_Link *link = source->GetLink( pDynamicLink->m_nDestID );
+			if ( !link && source != dest && source->NumLinks() < AI_MAX_NODE_LINKS && dest->NumLinks() < AI_MAX_NODE_LINKS )
+			{
+				link = new CAI_Link;
+				link->m_iSrcID = pDynamicLink->m_nSrcID;
+				link->m_iDestID = pDynamicLink->m_nDestID;
+				source->AddLink( link );
+				dest->AddLink( link );
+				bCreatedLinks = true;
+			}
+			if ( link )
+				for ( int hull = 0; hull < NUM_HULLS; ++hull )
+					if ( hullBits & ( 1 << hull ) ) link->m_iAcceptedMoveTypes[hull] = pDynamicLink->m_nLinkType;
+		}
 		pDynamicLink->SetLinkState();
 
 		// Go on to the next dynamic link
 		pDynamicLink = pDynamicLink->m_pNextDynamicLink;
 	}
+	if ( bCreatedLinks ) g_AINetworkBuilder.InitZones( g_pBigAINet );
 }
 
 
@@ -374,6 +401,7 @@ CAI_DynamicLink* CAI_DynamicLink::GetDynamicLink(int nSrcID, int nDstID)
 CAI_DynamicLink::CAI_DynamicLink(void)
 {
 	m_bFixedUpIds		= false;
+	m_nLinkType = bits_CAP_MOVE_GROUND;
 	m_nSrcID			= NO_NODE;
 	m_nDestID			= NO_NODE;
 	m_nLinkState		= LINK_OFF;

@@ -53,6 +53,7 @@ public:
 	string_t					m_strAllowUse;
 
 	bool						m_bFixedUpIds;
+	int						m_nLinkType;
 
 	void						SetLinkState( void );
 	bool						IsLinkValid( void );

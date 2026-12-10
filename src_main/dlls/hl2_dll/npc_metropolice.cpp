@@ -136,6 +136,7 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_VOID, "BeginRappel", InputBeginRappel ),
 	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_STRING, "SetPoliceGoal", InputSetPoliceGoal ),
 	DEFINE_OUTPUT( CNPC_MetroPolice, m_OnRappelTouchdown, "OnRappelTouchdown" ),
+	DEFINE_OUTPUT( CNPC_MetroPolice, m_OnStunnedPlayer, "OnStunnedPlayer" ),
 
 END_DATADESC()
 
@@ -158,6 +159,13 @@ CNPC_MetroPolice::CNPC_MetroPolice()
 {
 }
 
+
+void CNPC_MetroPolice::StunnedTarget( CBaseEntity *target )
+{
+	SetLastAttackTime( gpGlobals->curtime );
+	if ( target && target->IsPlayer() )
+		m_OnStunnedPlayer.FireOutput( this, this );
+}
 
 void CNPC_MetroPolice::PrescheduleThink( void )
 {
@@ -622,6 +630,26 @@ int CNPC_MetroPolice::SelectSchedule( void )
 		}
 	}
 
+	// A baton officer must close to melee range instead of using the pistol
+	// overwatch schedule, which stops several hundred units from the enemy.
+	if ( m_NPCState == NPC_STATE_COMBAT && GetEnemy() && GetActiveWeapon() &&
+		 FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) )
+	{
+		if ( HasCondition( COND_CAN_MELEE_ATTACK1 ) )
+			return SCHED_MELEE_ATTACK1;
+		// A nearby enemy may be behind the officer and outside his view cone.
+		// Face them before chasing, otherwise both can become trapped in a doorway.
+		if ( !HasCondition( COND_SEE_ENEMY ) &&
+			 ( GetEnemy()->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() < 64.0f * 64.0f &&
+			 FVisible( GetEnemy() ) )
+		{
+			UpdateEnemyMemory( GetEnemy(), GetEnemy()->GetAbsOrigin() );
+			return SCHED_COMBAT_FACE;
+		}
+		if ( !HasCondition( COND_ENEMY_UNREACHABLE ) )
+			return SCHED_CHASE_ENEMY;
+	}
+
 	if ( !BehaviorSelectSchedule() )
 	{
 		switch( m_NPCState )
@@ -738,7 +766,7 @@ int CNPC_MetroPolice::TranslateSchedule( int scheduleType )
 	switch( scheduleType )
 	{
 	case SCHED_CHASE_ENEMY:
-		if ( !IsRunningBehavior() )
+		if ( !IsRunningBehavior() && !( GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) ) )
 			return SCHED_METROPOLICE_CHASE_ENEMY;
 		break;
 

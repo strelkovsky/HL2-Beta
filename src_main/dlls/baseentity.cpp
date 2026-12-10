@@ -4088,7 +4088,7 @@ void CBaseEntity::CalcAbsolutePosition( void )
 	MatrixGetColumn( m_rgflCoordinateFrame, 3, m_vecAbsOrigin ); 
 
 	// if we have any angles, we have to extract our absolute angles from our matrix
-	if ( m_angRotation == vec3_angle )
+	if ( m_angRotation == vec3_angle && m_iParentAttachment == 0 )
 	{
 		// just copy our parent's absolute angles
 		VectorCopy( pMoveParent->GetAbsAngles(), m_angAbsRotation );

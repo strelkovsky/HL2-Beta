@@ -462,6 +462,40 @@ void CRagdollProp::VPhysicsUpdate( IPhysicsObject *pPhysics )
 		return;
 
 	m_lastUpdateTickCount = gpGlobals->tickcount;
+
+	// SE2007 repairs joints separated by a failing constraint group. The
+	// older VPhysics interface has no error-state query, so require both an
+	// extreme velocity and a large separation before attempting recovery.
+	const float maxJointSpeed = 1000.0f;
+	const float maxJointSeparation = 8.0f;
+	for ( int i = 0; i < m_ragdoll.listCount; ++i )
+	{
+		ragdollelement_t &part = m_ragdoll.list[i];
+		if ( !part.pObject || !part.pConstraint || part.parentIndex < 0 || part.parentIndex >= m_ragdoll.listCount )
+			continue;
+		Vector velocity, position, target;
+		AngularImpulse angular;
+		part.pObject->GetVelocity( &velocity, &angular );
+		if ( velocity.LengthSqr() < maxJointSpeed * maxJointSpeed )
+			continue;
+		part.pObject->GetPosition( &position, NULL );
+		IPhysicsObject *parent = m_ragdoll.list[part.parentIndex].pObject;
+		if ( !parent ) continue;
+		parent->LocalToWorld( target, part.originParentSpace );
+		if ( ( target - position ).LengthSqr() < maxJointSeparation * maxJointSeparation )
+			continue;
+		trace_t trace;
+		UTIL_TraceLine( target, position, MASK_SOLID, this, COLLISION_GROUP_NONE, &trace );
+		if ( trace.DidHit() ) continue;
+		parent->GetVelocityAtPoint( target, velocity );
+		matrix3x4_t transform;
+		part.pObject->GetPositionMatrix( transform );
+		MatrixSetColumn( target, 3, transform );
+		part.pObject->SetPositionMatrix( transform, true );
+		AngularImpulse zeroAngular;
+		zeroAngular.Init();
+		part.pObject->SetVelocity( &velocity, &zeroAngular );
+	}
 	NetworkStateChanged();
 
 	matrix3x4_t boneToWorld[MAXSTUDIOBONES];

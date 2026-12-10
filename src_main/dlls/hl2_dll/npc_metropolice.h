@@ -18,6 +18,8 @@
 #include "ai_behavior_police.h"
 #include "ai_behavior_actbusy.h"
 
+class CRopeKeyframe;
+
 #define METROPOLICE_SF_RAPPEL	0x00000040
 #define METROPOLICE_SF_NOCHATTER ( 1 << 15 )
 
@@ -71,6 +73,7 @@ public:
 	void		InputBeginRappel( inputdata_t &inputdata );
 	void		InputSetPoliceGoal( inputdata_t &inputdata );
 	void		SetBatonState( bool state );
+	void		StunnedTarget( CBaseEntity *target );
 	bool		BatonActive();
 	void		SpeakPoliceSentence( const char *sentence ) { PlaySentence( sentence, 0.0f, 1.0f, SNDLVL_TALKING ); }
 
@@ -94,6 +97,7 @@ private:
 
 	// Outputs
 	COutputEvent	m_OnRappelTouchdown;
+	COutputEvent	m_OnStunnedPlayer;
 
 	AIHANDLE		m_hManhack;
 

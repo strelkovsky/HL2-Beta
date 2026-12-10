@@ -963,6 +963,10 @@ void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, c
 
 	if (npc)
 	{
+		// Do not replace a scripted sequence schedule while it owns the NPC.
+		// ProcessEvent retries this move when the sequence releases the actor.
+		if ( npc->m_hCine || npc->m_NPCState == NPC_STATE_SCRIPT )
+			return;
 		CBaseEntity *pTarget = FindNamedEntity( parameters, actor );
 		if (pTarget)
 		{
@@ -1640,7 +1644,7 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 {
 	// Only these event types have per-frame work. Other missing actors are
 	// reported at event start instead of once per frame.
-	if ( event->GetType() != CChoreoEvent::LOOKAT && event->GetType() != CChoreoEvent::SUBSCENE )
+	if ( event->GetType() != CChoreoEvent::LOOKAT && event->GetType() != CChoreoEvent::SUBSCENE && event->GetType() != CChoreoEvent::MOVETO )
 		return;
 	CBaseFlex *pActor = NULL;
 	CChoreoActor *actor = event->GetActor();
@@ -1656,6 +1660,14 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 
 	switch ( event->GetType() )
 	{
+	case CChoreoEvent::MOVETO:
+		{
+			CAI_BaseNPC *npc = pActor ? pActor->MyNPCPointer() : NULL;
+			CBaseEntity *target = pActor ? FindNamedEntity( event->GetParameters(), pActor ) : NULL;
+			if ( npc && target && !npc->m_hCine && npc->m_NPCState != NPC_STATE_SCRIPT && npc->GetTarget() != target )
+				DispatchStartMoveTo( scene, pActor, event->GetParameters() );
+		}
+		break;
 	case CChoreoEvent::LOOKAT:
 		{
 			if ( pActor )

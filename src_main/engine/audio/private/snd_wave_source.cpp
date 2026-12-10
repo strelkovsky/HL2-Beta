@@ -404,7 +404,11 @@ void CAudioSourceWave::ParseSamplerChunk( IterateRIFF &walk )
 	// assume that the loop end is the sample end
 	// assume that only the first loop is relevant
 
-	walk.ChunkReadPartial( &samplerChunk, sizeof(samplerChunk) );
+	// Some WAV files have sampler metadata but no loop records.
+	if ( walk.ChunkSize() < sizeof(samplerChunk) ||
+		 walk.ChunkReadPartial( &samplerChunk, sizeof(samplerChunk) ) != sizeof(samplerChunk) ||
+		 samplerChunk.cSampleLoops == 0 )
+		return;
 
 	// only support normal forward loops
 	if ( samplerChunk.Loops[0].dwType == 0 )

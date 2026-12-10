@@ -520,6 +520,30 @@ private:
 				}
 			}
 		}
+		// A stationary platform can share its top plane with world geometry.
+		// The old ground trace may choose the world, so test the pusher itself
+		// before it moves away from an NPC standing on its surface.
+		if ( ( pCheck->GetFlags() & FL_ONGROUND ) && pCheck->MyNPCPointer() &&
+			 pCheck->GetGroundEntity() && pCheck->GetGroundEntity()->entindex() == 0 )
+		{
+			Vector foot = pCheck->GetAbsOrigin();
+			foot.z += pCheck->WorldAlignMins().z;
+			Ray_t ray;
+			ray.Init( foot + Vector( 0, 0, 2 ), foot - Vector( 0, 0, 4 ) );
+			for ( int i = 0; i < m_pPushedEntities->m_rgPusher.Count(); ++i )
+			{
+				CBaseEntity *pusher = m_pPushedEntities->m_rgPusher[i].m_pEntity;
+				if ( !pusher->IsSolid() || !pusher->GetCollideable() ) continue;
+				trace_t trace;
+				enginetrace->ClipRayToEntity( ray, pCheck->PhysicsSolidMaskForEntity(), pusher->GetCollideable()->GetEntityHandle(), &trace );
+				if ( !trace.startsolid && trace.fraction < 1.0f && trace.plane.normal.z > 0.7f )
+				{
+					pCheck->SetGroundEntity( pusher );
+					return true;
+				}
+			}
+		}
+
 		return false;
 	}
 

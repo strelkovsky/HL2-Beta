@@ -85,8 +85,9 @@ public:
 
 	void			InitNodePosition( CAI_Network *pNetwork, CAI_Node *pNode );
 
-private:
+
 	void			InitZones( CAI_Network *pNetwork );
+private:
 	void			InitVisibility( CAI_Network *pNetwork, CAI_Node *pNode );
 	void			InitNeighbors( CAI_Network *pNetwork, CAI_Node *pNode );
 	void			InitClimbNodePosition( CAI_Network *pNetwork, CAI_Node *pNode );

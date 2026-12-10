@@ -1746,6 +1746,8 @@ void CAI_NetworkBuilder::InitZones( CAI_Network *pNetwork )
 		return;
 		
 	int i;
+	for ( i = 0; i < nNodes; ++i )
+		ppNodes[i]->SetZone( AI_NODE_ZONE_UNKNOWN );
 	
 	// Mark solo nodes
 	for (i = 0; i < nNodes; i++)

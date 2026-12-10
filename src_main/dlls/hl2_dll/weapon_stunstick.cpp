@@ -17,6 +17,7 @@
 #include "decals.h"
 #include "AI_BaseNPC.h"
 #include "npcevent.h"
+#include "npc_metropolice.h"
 
 #define	STUNSTICK_RANGE		48
 #define	STUNSTICK_REFIRE	0.6f
@@ -171,6 +172,9 @@ void CWeaponStunStick::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseComba
 			// did I hit someone?
 			if ( pHurt )
 			{
+				CNPC_MetroPolice *cop = dynamic_cast<CNPC_MetroPolice *>( pOperator );
+				if ( cop && pHurt->IsPlayer() )
+					cop->StunnedTarget( pHurt );
 				// play sound
 				WeaponSound( MELEE_HIT );
 				// punch angles
