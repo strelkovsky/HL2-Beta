@@ -468,7 +468,9 @@ void CAI_ScriptedSequence::StartScript( void )
 				// Kicking another script out of the queue.
 				//
 				CAI_ScriptedSequence *pCine = ( CAI_ScriptedSequence * )pTarget->m_hCine->m_hNextCine.Get();
-				pCine->SetTarget( NULL );
+				// A looping sequence can be its own successor; keep its active target.
+				if ( pCine != pTarget->m_hCine )
+					pCine->SetTarget( NULL );
 				DevMsg( 2, "script \"%s\" kicking script \"%s\" out of the queue\n", GetDebugName(), pCine->GetDebugName() );
 			}
 
