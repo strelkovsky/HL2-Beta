@@ -38,7 +38,7 @@ int CBaseAutoCompleteFileList::AutoCompletionFunc( char const *partial, char com
 		Q_snprintf(searchpath,sizeof(searchpath),"*.%s", m_pszExtension );
 	}
 
-	char const *findfn = Sys_FindFirst( searchpath, NULL );
+	char const *findfn = Sys_FindFirst( searchpath, NULL, 0 );
 	while ( findfn )
 	{
 		char sz[ MAX_QPATH ];
@@ -66,7 +66,7 @@ int CBaseAutoCompleteFileList::AutoCompletionFunc( char const *partial, char com
 			current++;
 		}
 
-		findfn = Sys_FindNext( NULL );
+		findfn = Sys_FindNext( NULL, 0 );
 
 		// Too many
 		if ( current >= COMMAND_COMPLETION_MAXITEMS )

@@ -23,6 +23,7 @@
 #include "vengineserver_impl.h"
 #include "filesystem_engine.h"
 #include "sys.h"
+#include "tier1/strtools.h"
 #include "ivideomode.h"
 #include "host_cmd.h"
 #include "crtmemdebug.h"
@@ -183,7 +184,7 @@ void Sys_mkdir ( const char *path )
 //			*basename - 
 // Output : char *Sys_FindFirst
 //-----------------------------------------------------------------------------
-const char *Sys_FindFirst (const char *path, char *basename)
+const char *Sys_FindFirst (const char *path, char *basename, int basenameSize)
 {
 	if (g_hfind != FILESYSTEM_INVALID_FIND_HANDLE)
 	{
@@ -194,7 +195,7 @@ const char *Sys_FindFirst (const char *path, char *basename)
 	const char* psz = g_pFileSystem->FindFirst(path, &g_hfind);
 	if (basename && psz)
 	{
-		COM_FileBase(psz, basename);
+		V_FileBase( psz, basename, basenameSize );
 	}
 
 	return psz;
@@ -205,12 +206,12 @@ const char *Sys_FindFirst (const char *path, char *basename)
 // Input  : *basename - 
 // Output : char *Sys_FindNext
 //-----------------------------------------------------------------------------
-const char* Sys_FindNext (char *basename)
+const char* Sys_FindNext (char *basename, int basenameSize)
 {
 	const char *psz = g_pFileSystem->FindNext(g_hfind);
 	if ( basename && psz )
 	{
-		COM_FileBase(psz, basename);
+		V_FileBase( psz, basename, basenameSize );
 	}
 
 	return psz;

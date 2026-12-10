@@ -56,5 +56,27 @@ int main()
     assert(!strcmp(stem, "dir.name/file"));
     V_StripExtension(stem, stem, sizeof(stem));
     assert(!strcmp(stem, "dir.name/file"));
+
+    char base[64];
+    V_FileBase("maps/d1_trainstation_05.bsp", base, sizeof(base));
+    assert(!strcmp(base, "d1_trainstation_05"));
+    V_FileBase("C:\\path.name\\file", base, sizeof(base));
+    assert(!strcmp(base, "file"));
+    V_FileBase("dir.name/file.ext", base, sizeof(base));
+    assert(!strcmp(base, "file"));
+    V_FileBase(".hidden", base, sizeof(base)); assert(!strcmp(base, ""));
+    V_FileBase("folder/", base, sizeof(base)); assert(!strcmp(base, ""));
+    V_FileBase(NULL, base, sizeof(base)); assert(!strcmp(base, ""));
+    V_FileBase("", base, sizeof(base)); assert(!strcmp(base, ""));
+    V_FileBase("file.tar.gz", base, sizeof(base)); assert(!strcmp(base, "file.tar"));
+    char shortBase[] = {'X','X','X','Z'};
+    V_FileBase("abcdef.mdl", shortBase, 3);
+    assert(!strcmp(shortBase, "ab") && shortBase[3] == 'Z');
+    char untouched = 'X'; V_FileBase("abc", &untouched, 0); assert(untouched == 'X');
+    V_FileBase("abc", &untouched, -1); assert(untouched == 'X');
+    V_FileBase("abc", &untouched, 1); assert(untouched == 0);
+    char overlap[] = "folder/example.model.vmt";
+    V_FileBase(overlap, overlap, sizeof(overlap)); assert(!strcmp(overlap, "example.model"));
+    V_FileBase("abc.txt", NULL, 0);
     return 0;
 }

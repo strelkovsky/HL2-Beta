@@ -181,6 +181,8 @@ void V_FixSlashes( char *path, char separator = '/' );
 #endif
 const char *V_GetFileExtension( const char *path );
 void V_StripExtension( const char *input, char *output, int outputSize );
+// Copies a filename without its directory or extension, bounded by outputSize.
+void V_FileBase( const char *input, char *output, int outputSize );
 #endif
 
 

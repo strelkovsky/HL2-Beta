@@ -526,6 +526,21 @@ const char *V_GetFileExtension( const char *path )
 	return dot ? dot + 1 : NULL;
 }
 
+// SE2007-style filename stem extraction, including overlapping input/output.
+void V_FileBase( const char *input, char *output, int outputSize )
+{
+	if ( !output || outputSize <= 0 ) return;
+	if ( !input ) { output[0] = 0; return; }
+	const char *base = input;
+	for ( const char *p = input; *p; ++p )
+		if ( *p == '/' || *p == '\\' ) base = p + 1;
+	const char *extension = strrchr( base, '.' );
+	size_t length = extension ? (size_t)( extension - base ) : strlen( base );
+	if ( length >= (size_t)outputSize ) length = (size_t)outputSize - 1;
+	memmove( output, base, length );
+	output[length] = 0;
+}
+
 void V_StripExtension( const char *input, char *output, int outputSize )
 {
 	if ( !input || !output || outputSize <= 0 ) return;

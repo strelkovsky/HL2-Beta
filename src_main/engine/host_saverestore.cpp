@@ -292,7 +292,7 @@ const char *CSaveRestore::FindRecentSave( char *pNameBuf, int nameBufLen )
 	Q_snprintf( pNameBuf, nameBufLen, "%s*.sav", GetSaveDir() );
 	Q_snprintf( szPath, sizeof( szPath ), "%s", GetSaveDir() );
 
-	findfn = Sys_FindFirst(pNameBuf, basefilename);
+	findfn = Sys_FindFirst(pNameBuf, basefilename, sizeof(basefilename));
 	
 	found = 0;
 
@@ -318,7 +318,7 @@ const char *CSaveRestore::FindRecentSave( char *pNameBuf, int nameBufLen )
 		}
 
 		// Any more save files
-		findfn = Sys_FindNext( basefilename );
+		findfn = Sys_FindNext( basefilename, sizeof(basefilename) );
 	}
 
 	Sys_FindClose();
@@ -1675,7 +1675,7 @@ void CSaveRestore::DirectoryCopy( const char *pPath, FileHandle_t pFile )
 	FileHandle_t	pCopy;
 	char			szName[MAX_OSPATH];
 
-	findfn = Sys_FindFirst(pPath, basefindfn);
+	findfn = Sys_FindFirst(pPath, basefindfn, sizeof(basefindfn));
 	while ( findfn )
 	{
 		Q_snprintf( szName, sizeof( szName ), "%s%s", GetSaveDir(), findfn );
@@ -1688,7 +1688,7 @@ void CSaveRestore::DirectoryCopy( const char *pPath, FileHandle_t pFile )
 		g_pFileSystem->Close( pCopy );
 
 		// Any more save files?
-		findfn = Sys_FindNext( basefindfn );
+		findfn = Sys_FindNext( basefindfn, sizeof(basefindfn) );
 	}
 
 	Sys_FindClose();
@@ -1729,13 +1729,13 @@ int CSaveRestore::DirectoryCount( const char *pPath )
 
 
 	count = 0;
-	findfn = Sys_FindFirst( pPath, NULL );
+	findfn = Sys_FindFirst( pPath, NULL, 0 );
 
 	while ( findfn != NULL )
 	{
 		count++;
 		// Any more save files
-		findfn = Sys_FindNext(NULL);
+		findfn = Sys_FindNext(NULL, 0);
 	}
 	Sys_FindClose();
 
@@ -1751,7 +1751,7 @@ void CSaveRestore::DirectoryClear( const char *pPath )
 	char const	*findfn;
 	char			szPath[ MAX_OSPATH ];
 
-	findfn = Sys_FindFirst( pPath, NULL );
+	findfn = Sys_FindFirst( pPath, NULL, 0 );
 
 	while ( findfn != NULL )
 	{
@@ -1761,7 +1761,7 @@ void CSaveRestore::DirectoryClear( const char *pPath )
 		g_pFileSystem->RemoveFile( szPath, "GAME" );
 
 		// Any more save files
-		findfn = Sys_FindNext(NULL);
+		findfn = Sys_FindNext(NULL, 0);
 	}
 	Sys_FindClose();
 }
