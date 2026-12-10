@@ -32,3 +32,13 @@ for dirname, filenames in (("find_a", ("first.txt", "second.txt")),
     folder.mkdir(exist_ok=True)
     for filename in filenames:
         (folder / filename).write_bytes(b"fixture")
+
+for dirname, shared, unique in (("dup_primary", "shared.dem", "primary.dem"),
+                                 ("dup_secondary", "SHARED.dem", "secondary.dem")):
+    folder = Path(sys.argv[1]).with_name(dirname)
+    folder.mkdir(exist_ok=True)
+    (folder / shared).write_bytes(dirname.encode())
+    (folder / unique).write_bytes(dirname.encode())
+    (folder / "nested").mkdir(exist_ok=True)
+    (folder / "same.cfg").write_bytes(dirname.encode())
+    (folder / "nested" / "nested.cfg").write_bytes(dirname.encode())

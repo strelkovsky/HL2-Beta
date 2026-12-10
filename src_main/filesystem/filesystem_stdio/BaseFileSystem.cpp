@@ -1764,6 +1764,7 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 		
 		if( pFindData->findHandle != INVALID_HANDLE_VALUE )
 		{
+			pFindData->visitedFiles.Insert( pFindData->findData.cFileName, 0 );
 			*pHandle = hTmpHandle;
 			return pFindData->findData.cFileName;
 		}
@@ -1775,57 +1776,6 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 	*pHandle = -1;
 
 	return NULL;
-}
-
-// assumes that pSearchWildcard has the proper slash convention.
-bool CBaseFileSystem::FileInSearchPaths( const char *pSearchWildcard, 
-										   const char *pFileName, int minSearchPathID,
-										   int maxSearchPathID )
-{
-	if( minSearchPathID > maxSearchPathID )
-	{
-		return false;
-	}
-	
-	// FIGURE OUT THE FILENAME WITHOUT THE SEARCH PATH.
-	const char *tmp = &pSearchWildcard[strlen( pSearchWildcard ) - 1];
-	while( *tmp != CORRECT_PATH_SEPARATOR && tmp > pSearchWildcard )
-	{
-		tmp--;
-	}
-	tmp++;
-	if( tmp <= pSearchWildcard )
-	{
-		Assert( 0 );
-		return false;
-	}
-	int pathStrLen = tmp - pSearchWildcard;
-	int fileNameStrLen = strlen( pFileName );
-	char *pFileNameWithPath = ( char * )_alloca( pathStrLen + fileNameStrLen + 1 );
-	memcpy( pFileNameWithPath, pSearchWildcard, pathStrLen );
-	pFileNameWithPath[pathStrLen] = '\0';
-	strcat( pFileNameWithPath, pFileName );
-
-	// Check each of the search paths and see if the file exists.
-	int i;
-	for( i = minSearchPathID; i <= maxSearchPathID; i++ )
-	{
-		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile )
-			continue;
-
-		char *fullFilePath;
-		int len = strlen( m_SearchPaths[i].GetPathString() ) + strlen( pFileNameWithPath );
-		fullFilePath = ( char * )_alloca( len + 1 );
-		strcpy( fullFilePath, m_SearchPaths[i].GetPathString() );
-		strcat( fullFilePath, pFileNameWithPath );
-		struct	_stat buf;
-		if( FS_stat( fullFilePath, &buf ) != -1 )
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 // Get the next file, trucking through the path. . don't check for duplicates.
@@ -1888,9 +1838,9 @@ const char *CBaseFileSystem::FindNext( FileFindHandle_t handle )
 	{
 		if( FindNextFileHelper( pFindData ) )
 		{
-			if( !FileInSearchPaths( pFindData->wildCardString.Base(), 
-									pFindData->findData.cFileName, 0, pFindData->currentSearchPathID - 1 ) )
+			if ( pFindData->visitedFiles.Find( pFindData->findData.cFileName ) == pFindData->visitedFiles.InvalidIndex() )
 			{
+				pFindData->visitedFiles.Insert( pFindData->findData.cFileName, 0 );
 				return pFindData->findData.cFileName;
 			}
 		}

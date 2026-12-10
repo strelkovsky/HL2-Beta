@@ -113,6 +113,54 @@ int main(int argc, char **argv)
     CHECK(fs->FindFirst("find_a/*.does-not-exist", &missing) == NULL);
     CHECK(missing == FILESYSTEM_INVALID_FIND_HANDLE);
 
+    // Distinct search paths may contain the same filename. Return the first
+    // match only, including for wildcard patterns without a directory prefix.
+    std::string primary = std::string(directory) + "\\dup_primary";
+    std::string secondary = std::string(directory) + "\\dup_secondary";
+    fs->AddSearchPath(secondary.c_str(), "DUP", PATH_ADD_TO_HEAD);
+    fs->AddSearchPath(primary.c_str(), "DUP", PATH_ADD_TO_HEAD);
+    FileHandle_t shared = fs->Open("shared.dem", "rb", "DUP"); CHECK(shared != NULL);
+    CHECK(fs->Read(zipbuf, 11, shared) == 11 && !std::memcmp(zipbuf, "dup_primary", 11));
+    fs->Close(shared);
+    FileFindHandle_t dupA = FILESYSTEM_INVALID_FIND_HANDLE, dupB = FILESYSTEM_INVALID_FIND_HANDLE;
+    const char *entryA = fs->FindFirst("*.dem", &dupA); CHECK(entryA != NULL);
+    std::vector<std::string> namesA; namesA.push_back(entryA);
+    const char *entryB = fs->FindFirst("*.dem", &dupB); CHECK(entryB != NULL);
+    std::vector<std::string> namesB; namesB.push_back(entryB);
+    while ((entryA = fs->FindNext(dupA)) != NULL) namesA.push_back(entryA);
+    fs->FindClose(dupA);
+    while ((entryB = fs->FindNext(dupB)) != NULL) namesB.push_back(entryB);
+    fs->FindClose(dupB);
+    CHECK(namesA.size() == 3 && namesB.size() == 3);
+    std::vector<FileFindHandle_t> searches;
+    for (int i = 0; i < 64; ++i) {
+        FileFindHandle_t h = FILESYSTEM_INVALID_FIND_HANDLE;
+        CHECK(fs->FindFirst("*.dem", &h) != NULL); searches.push_back(h);
+    }
+    for (size_t i = 0; i < searches.size(); i += 2) fs->FindClose(searches[i]);
+    for (size_t i = 1; i < searches.size(); i += 2) {
+        int count = 1;
+        while (fs->FindNext(searches[i])) ++count;
+        CHECK(count == 3); fs->FindClose(searches[i]);
+    }
+    bool sawShared = false;
+    for (size_t i = 0; i < namesA.size(); ++i) {
+        if (_stricmp(namesA[i].c_str(), "shared.dem") == 0) {
+            CHECK(namesA[i] == "shared.dem"); sawShared = true; // Higher-priority spelling.
+        }
+        for (size_t j = i + 1; j < namesA.size(); ++j)
+            CHECK(_stricmp(namesA[i].c_str(), namesA[j].c_str()) != 0);
+    }
+    CHECK(sawShared);
+    for (size_t i = 0; i < namesB.size(); ++i)
+        for (size_t j = i + 1; j < namesB.size(); ++j)
+            CHECK(_stricmp(namesB[i].c_str(), namesB[j].c_str()) != 0);
+    FileFindHandle_t nested = FILESYSTEM_INVALID_FIND_HANDLE;
+    CHECK(fs->FindFirst("nested/*.cfg", &nested) != NULL);
+    CHECK(fs->FindNext(nested) == NULL); fs->FindClose(nested);
+    CHECK(fs->RemoveSearchPath(primary.c_str(), "DUP"));
+    CHECK(fs->RemoveSearchPath(secondary.c_str(), "DUP"));
+
     FileHandle_t a = fs->Open("a.txt", "rb");
     FileHandle_t b = fs->Open("b.txt", "rb");
     FileHandle_t empty = fs->Open("empty.txt", "rb");

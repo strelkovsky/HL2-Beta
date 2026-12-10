@@ -41,6 +41,7 @@
 #include "filesystem.h"
 #include "utlvector.h"
 #include "utllinkedlist.h"
+#include "utldict.h"
 
 #include <stdarg.h>
 
@@ -157,6 +158,7 @@ protected:
 		WIN32_FIND_DATA findData;
 		int currentSearchPathID;
 		CUtlVector<char> wildCardString;
+		CUtlDict<int, int> visitedFiles;
 		HANDLE findHandle;
 	};
 	
@@ -292,8 +294,6 @@ protected:
 
 	void						Warning( FileWarningLevel_t level, const char *fmt, ... );
 
-	bool						FileInSearchPaths( const char *pSearchWildcard, const char *pFileName, 
-								int minSearchPathID, int maxSearchPathID );
 	bool						FindNextFileHelper( FindData_t *pFindData );
 
 	void						RemoveAllMapSearchPaths( void );

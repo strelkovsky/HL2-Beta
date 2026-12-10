@@ -4,7 +4,8 @@
 `IFileSystem` interface. `make_bsp_fixture.py` generates a BSP 19 with a stored ZIP
 a loose file beside it, and two numbered ZIP files; the fixture contains no game assets.
 The test covers search-path IDs, archive and loose-file priority, removal,
-and simultaneous file searches closed in different orders.
+simultaneous file searches closed in different orders, and de-duplication
+of wildcard results across search paths.
 
 From the repository root in an x86 VS 2022 developer command prompt, build the
 Debug `filesystem_stdio` project into an isolated directory and copy the matching
