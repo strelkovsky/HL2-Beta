@@ -1631,6 +1631,12 @@ bool CBaseFileSystem::FileExists( const char *pFileName, const char *pPathID )
 	return false;
 }
 
+// Matches the PC path classification used by SE2007's V_IsAbsolutePath.
+static bool FS_IsAbsolutePath( const char *path )
+{
+    return ( path[0] && path[1] == ':' ) || path[0] == '/' || path[0] == '\\';
+}
+
 bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID /*=0*/ )
 {
 	// Allow for UNC-type syntax to specify the path ID.
@@ -1641,6 +1647,9 @@ bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID
 	CUtlSymbol id = g_PathIDTable.AddString( pPathID );
 
 	struct	_stat buf;
+    if ( FS_IsAbsolutePath( pFileName ) )
+        return FS_stat( pFileName, &buf ) != -1 && ( buf.st_mode & _S_IWRITE ) != 0;
+
 	int i;
 	for( i = 0; i < m_SearchPaths.Size(); i++ )
 	{
@@ -1688,6 +1697,17 @@ bool CBaseFileSystem::IsDirectory( const char *pFileName, const char *pathID )
 	CUtlSymbol id = g_PathIDTable.AddString( pathID );
 
 	struct	_stat buf;
+    // stat on Windows does not accept a trailing separator on ordinary directories.
+    size_t pathLen = strlen( pFileName );
+    char *trimmed = (char *)_alloca( pathLen + 1 );
+    memcpy( trimmed, pFileName, pathLen + 1 );
+    while ( pathLen > 1 && ( trimmed[pathLen - 1] == '/' || trimmed[pathLen - 1] == '\\' ) &&
+            !( pathLen == 3 && trimmed[1] == ':' ) )
+        trimmed[--pathLen] = 0;
+    pFileName = trimmed;
+    if ( FS_IsAbsolutePath( pFileName ) )
+        return FS_stat( pFileName, &buf ) != -1 && ( buf.st_mode & _S_IFDIR ) != 0;
+
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{

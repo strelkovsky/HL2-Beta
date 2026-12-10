@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cctype>
 #include <climits>
+#include <io.h>
+#include <sys/stat.h>
 #include <cstdio>
 #include <cstring>
 #include <thread>
@@ -81,6 +83,21 @@ int main(int argc, char **argv)
         fs->Shutdown(); fs->Disconnect();
         std::puts("Real BSP archive tests passed"); return 0;
     }
+    // Absolute disk paths are resolved directly, as in SE2007, independent of path ID.
+    std::string absoluteFile = std::string(directory) + "\\loose.txt";
+    std::string absoluteDir = std::string(directory) + "\\find_a";
+    CHECK(fs->IsFileWritable(absoluteFile.c_str(), "WRONG"));
+    CHECK(_chmod(absoluteFile.c_str(), _S_IREAD) == 0);
+    bool readonlyRejected = !fs->IsFileWritable(absoluteFile.c_str(), "GAME");
+    CHECK(_chmod(absoluteFile.c_str(), _S_IREAD | _S_IWRITE) == 0);
+    CHECK(readonlyRejected);
+    CHECK(!fs->IsFileWritable((absoluteFile + ".missing").c_str(), "GAME"));
+    CHECK(fs->IsDirectory(absoluteDir.c_str(), "WRONG"));
+    CHECK(fs->IsDirectory((absoluteDir + "\\").c_str(), "GAME"));
+    CHECK(!fs->IsDirectory(absoluteFile.c_str(), "GAME"));
+    CHECK(fs->IsDirectory("find_a/", "GAME"));
+    CHECK(fs->IsFileWritable("loose.txt", "GAME"));
+    CHECK(!fs->IsFileWritable("a.txt", "GAME"));
     // Search path ID and ZIP ordering match the directory that owns the archives.
     std::string packages = std::string(directory) + "\\packages";
     fs->AddSearchPath(packages.c_str(), "PACKTEST", PATH_ADD_TO_HEAD);
