@@ -5,7 +5,8 @@
 a loose file beside it, and two numbered ZIP files; the fixture contains no game assets.
 The test covers search-path IDs, archive and loose-file priority, removal,
 simultaneous file searches closed in different orders, and de-duplication
-of wildcard results across search paths.
+of wildcard results across search paths. It also checks writing, renaming,
+deleting and creating directories, including exact and overlong path boundaries.
 
 From the repository root in an x86 VS 2022 developer command prompt, build the
 Debug `filesystem_stdio` project into an isolated directory and copy the matching

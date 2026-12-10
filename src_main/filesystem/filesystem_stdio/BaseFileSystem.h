@@ -308,7 +308,7 @@ protected:
 	const char					*GetWritePath(const char *pathID);
 
 	// Computes a full write path
-	void						ComputeFullWritePath( char* pDest, const char *pWritePathID, char const *pRelativePath );
+	bool						ComputeFullWritePath( char *pDest, size_t destSize, const char *pRelativePath, const char *pWritePathID );
 
 	// Opens a file for read or write
 	FileHandle_t OpenForRead( const char *pFileName, const char *pOptions, const char *pathID );

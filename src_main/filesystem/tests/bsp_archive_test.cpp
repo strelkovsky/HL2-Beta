@@ -161,6 +161,39 @@ int main(int argc, char **argv)
     CHECK(fs->RemoveSearchPath(primary.c_str(), "DUP"));
     CHECK(fs->RemoveSearchPath(secondary.c_str(), "DUP"));
 
+    // File operations must reject overlong relative paths without changing files.
+    char processName[40]; std::sprintf(processName, "fs_write_%08lx", GetCurrentProcessId());
+    std::string ioDir = std::string(processName) + "\\nested";
+    fs->CreateDirHierarchy(ioDir.c_str(), "GAME");
+    std::string original = ioDir + "\\original.txt";
+    std::string renamed = ioDir + "\\renamed.txt";
+    FileHandle_t output = fs->Open(original.c_str(), "wb", "GAME"); CHECK(output != NULL);
+    CHECK(fs->Write("payload", 7, output) == 7); fs->Close(output);
+    std::string tooLong = std::string(processName) + "\\" + std::string(MAX_PATH + 50, 'x');
+    CHECK(fs->Open(tooLong.c_str(), "wb", "GAME") == NULL);
+    fs->CreateDirHierarchy(tooLong.c_str(), "GAME");
+    fs->RemoveFile(tooLong.c_str(), "GAME");
+    fs->RenameFile(original.c_str(), tooLong.c_str(), "GAME");
+    CHECK(fs->FileExists(original.c_str(), "GAME"));
+    fs->RenameFile(tooLong.c_str(), renamed.c_str(), "GAME");
+    CHECK(fs->FileExists(original.c_str(), "GAME") && !fs->FileExists(renamed.c_str(), "GAME"));
+    fs->RenameFile(original.c_str(), renamed.c_str(), "GAME");
+    CHECK(!fs->FileExists(original.c_str(), "GAME") && fs->FileExists(renamed.c_str(), "GAME"));
+    FileHandle_t input = fs->Open(renamed.c_str(), "rb", "GAME"); CHECK(input != NULL);
+    CHECK(fs->Read(zipbuf, 7, input) == 7 && !std::memcmp(zipbuf, "payload", 7)); fs->Close(input);
+    fs->RemoveFile(renamed.c_str(), "GAME"); CHECK(!fs->FileExists(renamed.c_str(), "GAME"));
+    CHECK(RemoveDirectoryA((std::string(directory) + "\\" + ioDir).c_str()));
+    CHECK(RemoveDirectoryA((std::string(directory) + "\\" + processName).c_str()));
+    // Exactly MAX_PATH-1 bytes including the write directory must fit.
+    size_t baseLength = std::strlen(directory) + 1;
+    CHECK(baseLength < MAX_PATH - 2 && MAX_PATH - 1 - baseLength <= 255);
+    std::string exact(MAX_PATH - 1 - baseLength, 'q');
+    output = fs->Open(exact.c_str(), "wb", "GAME"); CHECK(output != NULL); fs->Close(output);
+    CHECK(fs->FileExists(exact.c_str(), "GAME")); fs->RemoveFile(exact.c_str(), "GAME");
+    CHECK(!fs->FileExists(exact.c_str(), "GAME"));
+    std::string oneTooLong = exact + "q";
+    CHECK(fs->Open(oneTooLong.c_str(), "wb", "GAME") == NULL);
+
     FileHandle_t a = fs->Open("a.txt", "rb");
     FileHandle_t b = fs->Open("b.txt", "rb");
     FileHandle_t empty = fs->Open("empty.txt", "rb");

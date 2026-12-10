@@ -22,7 +22,6 @@ CBaseFileSystem* CBaseFileSystem::CSearchPath::m_fs = 0;
 static void FixSlashes( char *str );
 static void FixPath( char *str );
 static void StripFilename (char *path);
-static char s_pScratchFileName[ MAX_PATH ];
 
 
 // Case-insensitive symbol table for path IDs.
@@ -131,11 +130,20 @@ void CBaseFileSystem::Shutdown()
 //-----------------------------------------------------------------------------
 // Computes a full write path
 //-----------------------------------------------------------------------------
-inline void CBaseFileSystem::ComputeFullWritePath( char* pDest, const char *pRelativePath, const char *pWritePathID )
+inline bool CBaseFileSystem::ComputeFullWritePath( char *pDest, size_t destSize, const char *pRelativePath, const char *pWritePathID )
 {
-	strcpy( pDest, GetWritePath(pWritePathID) );
-	strcat( pDest, pRelativePath );
+	const char *base = GetWritePath( pWritePathID );
+	size_t baseLength = strlen( base );
+	size_t relativeLength = strlen( pRelativePath );
+	if ( baseLength >= destSize || relativeLength >= destSize - baseLength )
+	{
+		Warning( FILESYSTEM_WARNING, "FS: write path is too long\n" );
+		return false;
+	}
+	memcpy( pDest, base, baseLength );
+	memcpy( pDest + baseLength, pRelativePath, relativeLength + 1 );
 	FixSlashes( pDest );
+	return true;
 }
 
 
@@ -933,14 +941,16 @@ FileHandle_t CBaseFileSystem::OpenForWrite( const char *pFileName, const char *p
 	// Opening for write or append uses the write path
 	// Unless an absolute path is specified...
 	const char *pTmpFileName;
+	char fullPath[MAX_PATH];
 	if ( strstr( pFileName, ":" ) || pFileName[0] == '/' || pFileName[0] == '\\' )
 	{
 		pTmpFileName = pFileName;
 	}
 	else
 	{
-		ComputeFullWritePath( s_pScratchFileName, pFileName, pathID );
-		pTmpFileName = s_pScratchFileName; 
+		if ( !ComputeFullWritePath( fullPath, sizeof(fullPath), pFileName, pathID ) )
+			return (FileHandle_t)0;
+		pTmpFileName = fullPath;
 	}
 
 	FILE *fp = Trace_FOpen( pTmpFileName, pOptions );
@@ -1690,14 +1700,16 @@ void CBaseFileSystem::CreateDirHierarchy( const char *pRelativePath, const char 
 	ParsePathID( pRelativePath, pathID, tempPathID );
 
 
-	ComputeFullWritePath( s_pScratchFileName, pRelativePath, pathID );
-	int len = strlen( s_pScratchFileName ) + 1;
+	char fullPath[MAX_PATH];
+	if ( !ComputeFullWritePath( fullPath, sizeof(fullPath), pRelativePath, pathID ) )
+		return;
+	int len = strlen( fullPath ) + 1;
 
 	char *s;
 	char *end;
 	
-	end = s_pScratchFileName + len;
-	s = s_pScratchFileName;
+	end = fullPath + len;
+	s = fullPath;
 
 	while( s < end )
     {
@@ -1705,18 +1717,18 @@ void CBaseFileSystem::CreateDirHierarchy( const char *pRelativePath, const char 
         {
 			*s = '\0';
 #ifdef _WIN32
-			_mkdir( s_pScratchFileName );
+			_mkdir( fullPath );
 #elif _LINUX
-			mkdir( s_pScratchFileName, S_IRWXU |  S_IRGRP |  S_IROTH );// owner has rwx, rest have r
+			mkdir( fullPath, S_IRWXU |  S_IRGRP |  S_IROTH );// owner has rwx, rest have r
 #endif
 			*s = CORRECT_PATH_SEPARATOR;
         }
 		s++;
     }
 #ifdef _WIN32
-	_mkdir( s_pScratchFileName );
+	_mkdir( fullPath );
 #elif _LINUX
-	mkdir( s_pScratchFileName, S_IRWXU |  S_IRGRP |  S_IROTH );
+	mkdir( fullPath, S_IRWXU |  S_IRGRP |  S_IROTH );
 #endif
 
 }
@@ -2022,11 +2034,13 @@ void CBaseFileSystem::RemoveFile( char const* pRelativePath, const char *pathID 
 
 
 	// Opening for write or append uses Write Path
-	ComputeFullWritePath( s_pScratchFileName, pRelativePath, pathID );
-	int fail = unlink( s_pScratchFileName );
+	char fullPath[MAX_PATH];
+	if ( !ComputeFullWritePath( fullPath, sizeof(fullPath), pRelativePath, pathID ) )
+		return;
+	int fail = unlink( fullPath );
 	if (fail != 0)
 	{
-		Warning( FILESYSTEM_WARNING, "Unable to remove %s!\n", s_pScratchFileName );
+		Warning( FILESYSTEM_WARNING, "Unable to remove %s!\n", fullPath );
 	}
 }
 
@@ -2038,15 +2052,17 @@ void CBaseFileSystem::RenameFile( char const *pOldPath, char const *pNewPath, co
 {
 	Assert( pOldPath && pNewPath );
 
-	char pNewFileName[ MAX_PATH ];
+	char oldFileName[MAX_PATH];
+	char newFileName[MAX_PATH];
+	if ( !pOldPath || !pNewPath ||
+		!ComputeFullWritePath( oldFileName, sizeof(oldFileName), pOldPath, pathID ) ||
+		!ComputeFullWritePath( newFileName, sizeof(newFileName), pNewPath, pathID ) )
+		return;
 
-	ComputeFullWritePath( s_pScratchFileName, pOldPath, pathID );
-	ComputeFullWritePath( pNewFileName, pNewPath, pathID );
-
-	int fail = rename( s_pScratchFileName, pNewFileName );
+	int fail = rename( oldFileName, newFileName );
 	if (fail != 0)
 	{
-		Warning( FILESYSTEM_WARNING, "Unable to rename %s to %s!\n", s_pScratchFileName, pNewFileName );
+		Warning( FILESYSTEM_WARNING, "Unable to rename %s to %s!\n", oldFileName, newFileName );
 	}
 }
 
