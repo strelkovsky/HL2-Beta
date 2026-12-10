@@ -20,7 +20,8 @@ For Release use `/MD` without `/D_DEBUG` and a matching Release `tier0.dll`.
 
 `commandline_test.cpp` loads `vstdlib.dll` and checks exact argument matching,
 case handling, values in quotes, repeated arguments, response files, large inputs
-and argument limits through the exported `ICommandLine` interface. Compile and run it using the same Debug or
+argument limits, and exact removal and replacement through the exported
+`ICommandLine` interface. Compile and run it using the same Debug or
 Release runtime and matching `tier0.dll` as the allocator test above.
 
 ```bat

@@ -238,56 +238,64 @@ void CCommandLine::CreateCmdLine( const char *commandline )
 // Purpose: Remove specified string ( and any args attached to it ) from command line
 // Input  : *pszParm - 
 //-----------------------------------------------------------------------------
+// Advance over one argument using the same quote boundaries as ParseCommandLine.
+static char *CommandLineTokenEnd( char *token )
+{
+	if ( *token == '\"' )
+	{
+		++token;
+		while ( *token && *token != '\"' ) ++token;
+		if ( *token ) ++token;
+	}
+	else
+	{
+		while ( *token && !isspace( (unsigned char)*token ) ) ++token;
+	}
+	return token;
+}
+
 void CCommandLine::RemoveParm( const char *pszParm )
 {
-	if ( !m_pszCmdLine )
+	if ( !m_pszCmdLine || !pszParm || !pszParm[0] )
 		return;
 
-	// Search for first occurrence of pszParm
-	char *p, *found;
-	char *pnextparam;
-	int n;
-	int curlen;
-	int curpos;
+	// pszParm may itself point into the command line we are about to modify.
+	size_t parmLength = strlen( pszParm );
+	char *name = new char[parmLength + 1];
+	memcpy( name, pszParm, parmLength + 1 );
 
-	while ( 1 )
+	char *cursor = m_pszCmdLine;
+	while ( *cursor )
 	{
-		p = m_pszCmdLine;
-		curlen = strlen( p );
-
-		found = strstr( p, pszParm );
-		if ( !found )
-			break;
-
-		curpos = found - p;
-
-		pnextparam = found + 1;
-		while ( pnextparam && *pnextparam && (*pnextparam != '-') && (*pnextparam != '+') )
-			pnextparam++;
-
-		if ( pnextparam && *pnextparam )
+		while ( *cursor && isspace( (unsigned char)*cursor ) ) ++cursor;
+		if ( !*cursor ) break;
+		char *start = cursor;
+		char *end = CommandLineTokenEnd( start );
+		const char *value = *start == '\"' ? start + 1 : start;
+		const char *valueEnd = end;
+		if ( *start == '\"' && end > value && end[-1] == '\"' ) --valueEnd;
+		if ( (size_t)( valueEnd - value ) != parmLength || Q_strnicmp( value, name, (int)parmLength ) )
 		{
-			// We are either at the end of the string, or at the next param.  Just chop out the current param.
-			n = curlen - ( pnextparam - p ); // # of characters after this param.
-		
-			memcpy( found, pnextparam, n );
-
-			found[n] = '\0';
+			cursor = end;
+			continue;
 		}
-		else
+
+		// Remove the parameter and its values, stopping at the next unquoted switch.
+		char *next = end;
+		while ( *next )
 		{
-			// Clear out rest of string.
-			n = pnextparam - found;
-			memset( found, 0, n );
+			while ( *next && isspace( (unsigned char)*next ) ) ++next;
+			if ( !*next || *next == '-' || *next == '+' ) break;
+			next = CommandLineTokenEnd( next );
 		}
+		memmove( start, next, strlen( next ) + 1 );
+		cursor = start;
 	}
+	delete[] name;
 
-	// Strip and trailing ' ' characters left over.
-	while ( m_pszCmdLine[ strlen( m_pszCmdLine ) - 1 ] == ' ' )
-	{
-		m_pszCmdLine[ strlen( m_pszCmdLine ) - 1 ] = '\0';
-	}
-
+	size_t length = strlen( m_pszCmdLine );
+	while ( length && isspace( (unsigned char)m_pszCmdLine[length - 1] ) )
+		m_pszCmdLine[--length] = 0;
 	ParseCommandLine();
 }
 
@@ -299,51 +307,34 @@ void CCommandLine::RemoveParm( const char *pszParm )
 //-----------------------------------------------------------------------------
 void CCommandLine::AppendParm( const char *pszParm, const char *pszValues )
 {
-	int nNewLength = 0;
-	char *pCmdString;
-
-	nNewLength = strlen( pszParm );            // Parameter.
-	if ( pszValues )
-		nNewLength += strlen( pszValues ) + 1;  // Values + leading space character.
-	nNewLength++; // Terminal 0;
-
-	if ( !m_pszCmdLine )
-	{
-		m_pszCmdLine = new char[ nNewLength ];
-		strcpy( m_pszCmdLine, pszParm );
-		if ( pszValues )
-		{
-			strcat( m_pszCmdLine, " " );
-			strcat( m_pszCmdLine, pszValues );
-		}
-
-		ParseCommandLine();
+	if ( !pszParm || !pszParm[0] )
 		return;
-	}
 
-	// Remove any remnants from the current Cmd Line.
-	RemoveParm( pszParm );
-
-	nNewLength += strlen( m_pszCmdLine ) + 1 + 1;
-
-	pCmdString = new char[ nNewLength ];
-	memset( pCmdString, 0, nNewLength );
-
-	strcpy ( pCmdString, m_pszCmdLine ); // Copy old command line.
-	strcat ( pCmdString, " " ); // Put in a space
-	strcat ( pCmdString, pszParm );
+	// RemoveParm reparses and frees arguments, so preserve aliases supplied by callers.
+	size_t nameLength = strlen( pszParm );
+	char *name = new char[nameLength + 1];
+	memcpy( name, pszParm, nameLength + 1 );
+	size_t valueLength = pszValues ? strlen( pszValues ) : 0;
+	char *values = NULL;
 	if ( pszValues )
 	{
-		strcat( pCmdString, " " );
-		strcat( pCmdString, pszValues );
+		values = new char[valueLength + 1];
+		memcpy( values, pszValues, valueLength + 1 );
 	}
 
-	// Kill off the old one
+	RemoveParm( name );
+	size_t currentLength = m_pszCmdLine ? strlen( m_pszCmdLine ) : 0;
+	size_t capacity = currentLength + ( currentLength ? 1 : 0 ) + nameLength +
+		( values ? valueLength + 1 : 0 ) + 1;
+	char *line = new char[capacity];
+	line[0] = 0;
+	if ( currentLength ) { strcpy( line, m_pszCmdLine ); strcat( line, " " ); }
+	strcat( line, name );
+	if ( values ) { strcat( line, " " ); strcat( line, values ); }
+	delete[] name;
+	delete[] values;
 	delete[] m_pszCmdLine;
-
-	// Point at the new command line.
-	m_pszCmdLine = pCmdString;
-
+	m_pszCmdLine = line;
 	ParseCommandLine();
 }
 

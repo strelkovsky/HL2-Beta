@@ -99,6 +99,29 @@ int main(int argc, char **argv)
     cmd->CreateCmdLine(line.c_str()); CHECK(std::strlen(cmd->GetCmdLine()) <= 4095);
     CHECK(cmd->CheckParm("-bulk", &value) && value && std::strlen(value) > 1000);
     CHECK(DeleteFileA(responseFile.c_str())); cleanup.path.clear();
+    // Removal must match whole arguments and preserve quoted values and other switches.
+    cmd->CreateCmdLine("hl2.exe -windowed -full -fullscreen -window -w 1280");
+    cmd->RemoveParm("-window");
+    CHECK(cmd->CheckParm("-window") == NULL && cmd->CheckParm("-windowed") != NULL);
+    CHECK(cmd->CheckParm("-w", &value) && value && !std::strcmp(value, "1280"));
+    cmd->RemoveParm("-full"); CHECK(cmd->CheckParm("-fullscreen") != NULL);
+    cmd->CreateCmdLine("hl2.exe -GAME \"folder-with-hyphen\" -keep \"plus+minus-value\" +map test");
+    cmd->RemoveParm("-game");
+    CHECK(cmd->CheckParm("-game") == NULL);
+    CHECK(cmd->CheckParm("-keep", &value) && value && !std::strcmp(value, "plus+minus-value"));
+    CHECK(cmd->CheckParm("+map", &value) && value && !std::strcmp(value, "test"));
+    cmd->CreateCmdLine("hl2.exe -w 1 -keep yes -w 2");
+    cmd->RemoveParm("-W"); CHECK(cmd->CheckParm("-w") == NULL);
+    CHECK(cmd->CheckParm("-keep", &value) && value && !std::strcmp(value, "yes"));
+    cmd->CreateCmdLine("hl2.exe -game folder -w 1280");
+    const char *aliasName = cmd->CheckParm("-game", &value); CHECK(aliasName && value);
+    cmd->AppendParm(aliasName, value);
+    CHECK(cmd->CheckParm("-game", &value) && value && !std::strcmp(value, "folder"));
+    cmd->AppendParm("-game", "\"folder with spaces\"");
+    CHECK(cmd->CheckParm("-game", &value) && value && !std::strcmp(value, "folder with spaces"));
+    CHECK(cmd->CheckParm("-w", &value) && value && !std::strcmp(value, "1280"));
+    cmd->CreateCmdLine("-only"); cmd->RemoveParm("-only"); CHECK(!std::strcmp(cmd->GetCmdLine(), ""));
+    cmd->RemoveParm(""); cmd->RemoveParm(NULL); cmd->AppendParm(NULL, NULL);
     cmd->CreateCmdLine(static_cast<const char *>(NULL)); CHECK(cmd->ParmCount() == 0);
     std::puts("Command-line argument lookup and creation tests passed"); return 0;
 }
