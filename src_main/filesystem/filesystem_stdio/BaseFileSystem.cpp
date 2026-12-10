@@ -9,6 +9,7 @@
 #include "characterset.h"
 #include "tier0/dbg.h"
 #include "tier0/vprof.h"
+#include "tier1/strtools.h"
 #include "vstdlib/ICommandLine.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -510,7 +511,7 @@ void CBaseFileSystem::RemoveAllMapSearchPaths( void )
 // Purpose: 
 // Input  : *pPath - 
 //-----------------------------------------------------------------------------
-void CBaseFileSystem::AddMapPackFile( const char *pPath, SearchPathAdd_t addType )
+void CBaseFileSystem::AddMapPackFile( const char *pPath, const char *pathID, SearchPathAdd_t addType )
 {
 	// Remove previous
 	RemoveAllMapSearchPaths();
@@ -585,6 +586,7 @@ void CBaseFileSystem::AddMapPackFile( const char *pPath, SearchPathAdd_t addType
 	CSearchPath *sp = &m_SearchPaths[ nIndex ];
 	
 	sp->m_Path			= g_PathIDTable.AddString( newPath );
+	sp->m_PathID		= g_PathIDTable.AddString( pathID );
 	sp->m_bIsPackFile	= true;
 	sp->m_bIsMapPath	= true;
 	sp->m_lPackFileTime = GetFileTime( newPath );
@@ -624,9 +626,9 @@ void CBaseFileSystem::PrintSearchPaths( void )
 void CBaseFileSystem::AddSearchPath( const char *pPath, const char *pathID, SearchPathAdd_t addType )
 {
 	// Map pak files have their own handler
-	if ( strstr( pPath, ".bsp" ) )
+	if ( Q_stristr( pPath, ".bsp" ) )
 	{
-		AddMapPackFile( pPath, addType );
+		AddMapPackFile( pPath, pathID, addType );
 		return;
 	}
 
@@ -706,7 +708,11 @@ bool CBaseFileSystem::RemoveSearchPath( const char *pPath, const char *pathID )
 #ifdef _WIN32
 		strlwr( newPath );
 #endif
-		FixPath( newPath );
+		// BSP paths are files, not directories; empty paths have no trailing slash.
+		if ( !newPath[0] || Q_stristr( newPath, ".bsp" ) )
+			FixSlashes( newPath );
+		else
+			FixPath( newPath );
 	}
 
 	CUtlSymbol lookup = g_PathIDTable.AddString( newPath );

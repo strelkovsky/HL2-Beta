@@ -1,6 +1,8 @@
 // Integration test for stored files in a BSP ZIP. Run with the test DLL and fixture paths.
 #include <windows.h>
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <climits>
 #include <cstdio>
 #include <cstring>
@@ -13,7 +15,7 @@
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 3 || argc == 7);
+    CHECK(argc == 3 || argc == 4 || argc == 7);
     HMODULE module = LoadLibraryA(argv[1]);
     CHECK(module != NULL);
     CreateInterfaceFn factory = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(module, "CreateInterface"));
@@ -29,7 +31,14 @@ int main(int argc, char **argv)
     CHECK(slash != NULL);
     *slash = 0;
     fs->AddSearchPath(directory, "GAME");
-    fs->AddSearchPath(argv[2], NULL);
+    fs->AddSearchPath(argv[2], "GAME");
+    if (argc == 4) {
+        CHECK(!std::strcmp(argv[3], "mapid"));
+        bool found = fs->FileExists("a.txt", "GAME");
+        fs->Shutdown(); fs->Disconnect();
+        if (!found) { std::fputs("FAIL: map entry unavailable through GAME\n", stderr); return 1; }
+        std::puts("Map GAME path ID test passed"); return 0;
+    }
     if (argc == 7) {
         std::vector<char> expected[2];
         FileHandle_t handles[2] = {};
@@ -39,7 +48,7 @@ int main(int argc, char **argv)
             std::rewind(input); expected[i].resize(n);
             CHECK(std::fread(expected[i].data(), 1, n, input) == static_cast<size_t>(n));
             std::fclose(input);
-            handles[i] = fs->Open(argv[3 + i], "rb"); CHECK(handles[i] != NULL);
+            handles[i] = fs->Open(argv[3 + i], "rb", "GAME"); CHECK(handles[i] != NULL);
             CHECK(fs->Size(handles[i]) == expected[i].size());
         }
         char tmp[17]; size_t pos[2] = {};
@@ -194,8 +203,10 @@ int main(int argc, char **argv)
     std::string oneTooLong = exact + "q";
     CHECK(fs->Open(oneTooLong.c_str(), "wb", "GAME") == NULL);
 
-    FileHandle_t a = fs->Open("a.txt", "rb");
-    FileHandle_t b = fs->Open("b.txt", "rb");
+    CHECK(fs->FileExists("a.txt", "GAME"));
+    CHECK(!fs->FileExists("a.txt", "WRONG"));
+    FileHandle_t a = fs->Open("a.txt", "rb", "GAME");
+    FileHandle_t b = fs->Open("b.txt", "rb", "GAME");
     FileHandle_t empty = fs->Open("empty.txt", "rb");
     FileHandle_t same = fs->Open("a.txt", "rb");
     FileHandle_t loose = fs->Open("loose.txt", "rb");
@@ -243,6 +254,28 @@ int main(int argc, char **argv)
     std::thread t1(worker, a, "abcdefghij", 10), t2(worker, b, "01234567", 8);
     t1.join(); t2.join(); CHECK(good);
     fs->Close(loose); fs->Close(same); fs->Close(lines); fs->Close(empty); fs->Close(b); fs->Close(a);
+    // Map paths retain GAME, can be removed by name, and recognize .BSP case-insensitively.
+    CHECK(!fs->RemoveSearchPath(argv[2], "WRONG"));
+    CHECK(fs->FileExists("a.txt", "GAME"));
+    CHECK(fs->RemoveSearchPath(argv[2], "GAME"));
+    CHECK(!fs->FileExists("a.txt", "GAME"));
+    std::string uppercaseMap = argv[2];
+    std::transform(uppercaseMap.begin(), uppercaseMap.end(), uppercaseMap.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    fs->AddSearchPath(uppercaseMap.c_str(), "GAME");
+    CHECK(fs->FileExists("a.txt", "GAME"));
+    CHECK(fs->RemoveSearchPath(uppercaseMap.c_str(), "GAME"));
+    CHECK(!fs->FileExists("a.txt", "GAME"));
+    fs->AddSearchPath("fixture.BSP", "GAME");
+    CHECK(fs->FileExists("a.txt", "GAME"));
+    CHECK(fs->RemoveSearchPath("FIXTURE.bSp", "GAME"));
+    CHECK(!fs->FileExists("a.txt", "GAME"));
+    fs->AddSearchPath(directory, "SCOPE");
+    CHECK(fs->RemoveSearchPath(NULL, "SCOPE"));
+    CHECK(fs->FileExists("loose.txt", "GAME"));
+    // Empty search paths are valid and must be removable without indexing before the buffer.
+    fs->AddSearchPath("", "EMPTY");
+    CHECK(fs->RemoveSearchPath("", "EMPTY"));
     fs->Shutdown(); fs->Disconnect();
     std::puts("Filesystem archive and search tests passed");
     return 0;
