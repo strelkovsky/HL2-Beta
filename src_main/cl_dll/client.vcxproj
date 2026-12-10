@@ -87,6 +87,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include=".\c_material_modify_control.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="..\public\studio.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
