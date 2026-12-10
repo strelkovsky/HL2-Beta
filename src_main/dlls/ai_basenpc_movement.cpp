@@ -12,11 +12,15 @@
 #include "ndebugoverlay.h"
 
 #include "ai_basenpc.h"
+#include "imdl44modelinfo.h"
 #include "ai_hull.h"
 #include "ai_node.h"
 #include "ai_motor.h"
+#include "ai_moveprobe.h"
 #include "ai_navigator.h"
 #include "ai_hint.h"
+
+extern IMdl44ModelInfo *g_pServerMdl44ModelInfo;
 
 //=============================================================================
 // PATHING & HIGHER LEVEL MOVEMENT
@@ -344,6 +348,42 @@ bool CAI_BaseNPC::AutoMovement( )
 	{
 	// Msg( "%.2f : %.1f %.1f %.1f\n", gpGlobals->curtime, newPos.x, newPos.y, newAngles.y );
 	
+		// A ground step ignores vertical root motion. Scripted jumps can cross
+		// a ledge, so follow their animation in 3D while still tracing the NPC hull.
+		Vector midMovement;
+		float midYaw = 0.0f;
+		if ( m_hCine && m_scriptState == SCRIPT_PLAYING && !GetMoveParent() &&
+			GetMoveType() == MOVETYPE_STEP && !(GetFlags() & FL_FLY) && g_pServerMdl44ModelInfo &&
+			g_pServerMdl44ModelInfo->SequenceMovement( GetModel(), GetSequence(), GetPoseParameterArray(),
+				NUM_POSEPAREMETERS, 0.0f, 0.5f, &midMovement.x, midYaw ) &&
+			fabs( midMovement.z ) > StepHeight() )
+		{
+			trace_t trace;
+			GetMoveProbe()->TraceHull( GetAbsOrigin(), newPos, MASK_NPCSOLID, &trace );
+			if ( !trace.startsolid )
+			{
+				Vector end = trace.endpos;
+				if ( trace.fraction < 1.0f && trace.plane.normal.z > 0.7f && newPos.z < end.z )
+				{
+					// Slide across a floor before trying the rest of the downward move.
+					trace_t horizontal;
+					GetMoveProbe()->TraceHull( end, Vector( newPos.x, newPos.y, end.z ), MASK_NPCSOLID, &horizontal );
+					if ( !horizontal.startsolid )
+					{
+						end = horizontal.endpos;
+						trace_t down;
+						GetMoveProbe()->TraceHull( end, Vector( end.x, end.y, newPos.z ), MASK_NPCSOLID, &down );
+						if ( !down.startsolid )
+							end = down.endpos;
+					}
+				}
+				UTIL_SetOrigin( this, end, true );
+				QAngle angles = GetLocalAngles();
+				angles.y = newAngles.y;
+				SetLocalAngles( angles );
+				return ( end - newPos ).LengthSqr() < 0.01f;
+			}
+		}
 		if (GetMoveType() == MOVETYPE_STEP)
 		{
 			if (!(GetFlags() & FL_FLY))
