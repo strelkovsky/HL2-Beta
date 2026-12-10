@@ -66,15 +66,16 @@ Scheme
 		}
 		WeaponIcons
 		{
-			"1"
-			{
-				"name" "HalfLife2"
-				"tall" "64"
-				"weight" "0"
-				"antialias" "1"
-				"additive" "1"
-				"custom" "1"
-			}
+			"1" { "name" "HalfLife2OB" "tall" "64" "weight" "0" "antialias" "1" "additive" "1" "custom" "1" }
+		}
+		WeaponIconsSelected
+		{
+			"1" { "name" "HalfLife2OB" "tall" "64" "weight" "0" "antialias" "1" "blur" "5" "scanlines" "2" "additive" "1" "custom" "1" }
+		}
+
+		WeaponIconsSmall
+		{
+			"1" { "name" "HalfLife2OB" "tall" "32" "weight" "0" "antialias" "1" "additive" "1" "custom" "1" }
 		}
 
 		// fonts are used in order that they are listed
@@ -158,9 +159,9 @@ Scheme
 		{
 			"1"
 			{
-				"name" "Verdana"
-				"tall" "10"
-				"weight" "700"
+				"name" "Tahoma"
+				"tall" "11"
+				"weight" "600"
 				"antialias" "1"
 				"range" "0x0000 0x04FF"
 			}
@@ -224,7 +225,6 @@ Scheme
 				"weight"	"700"
 				"antialias" "1"
 				"yres"	"1 599"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"2"
 			{
@@ -233,7 +233,6 @@ Scheme
 				"weight"	"700"
 				"antialias" "1"
 				"yres"	"600 767"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"3"
 			{
@@ -242,7 +241,6 @@ Scheme
 				"weight"	"900"
 				"antialias" "1"
 				"yres"	"768 1023"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"4"
 			{
@@ -251,7 +249,6 @@ Scheme
 				"weight"	"900"
 				"antialias" "1"
 				"yres"	"1024 1199"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 			"5"
 			{
@@ -260,7 +257,6 @@ Scheme
 				"weight"	"1000"
 				"antialias" "1"
 				"yres"	"1200 10000"
-				"range"		"0x0000 0x017F" //	Basic Latin, Latin-1 Supplement, Latin Extended-A
 			}
 		}
 		BudgetLabel

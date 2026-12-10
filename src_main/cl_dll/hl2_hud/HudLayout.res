@@ -94,14 +94,14 @@
 		"AuxPowerDisabledAlpha" "70"
 
 		"BarInsetX" "8"
-		"BarInsetY" "15"
+		"BarInsetY" "17"
 		"BarWidth" "92"
 		"BarHeight" "4"
 		"BarChunkWidth" "6"
 		"BarChunkGap" "3"
 
 		"text_xpos" "8"
-		"text_ypos" "4"
+		"text_ypos" "3"
 		"text2_xpos" "8"
 		"text2_ypos" "22"
 		"text2_gap" "10"
@@ -161,15 +161,12 @@
 		"visible" "1"
 		"enabled" "1"
 		"SmallBoxSize" "32"
-		"LargeBoxWide" "108"
-		"LargeBoxTall" "64"
+		"LargeBoxWide" "112"
+		"LargeBoxTall" "80"
 		"BoxGap" "8"
 		"SelectionNumberXPos" "4"
 		"SelectionNumberYPos" "4"
-		"SelectionGrowTime"	"0.4"
-		"IconXPos" "8"
-		"IconYPos" "8"
-		"TextYPos" "48"
+		"TextYPos" "64"
 	}
 
 	HudCrosshair
@@ -278,8 +275,13 @@
 		"fieldName" "HudHistoryResource"
 		"visible" "1"
 		"enabled" "1"
-		"wide"	 "640"
-		"tall"	 "480"
+		"xpos" "r252"
+		"ypos" "40"
+		"wide" "248"
+		"tall" "320"
+		"history_gap" "56"
+		"icon_inset" "38"
+		"text_inset" "26"
 	}
 
 	HudGeiger

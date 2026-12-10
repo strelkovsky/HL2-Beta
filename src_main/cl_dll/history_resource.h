@@ -29,6 +29,7 @@ namespace vgui
 }
 
 class C_BaseCombatWeapon;
+class KeyValues;
 
 //-----------------------------------------------------------------------------
 // Purpose: Used to draw the history of ammo / weapon / item pickups by the player
@@ -53,6 +54,7 @@ private:
 public:
 
 	CHudHistoryResource( const char *pElementName );
+	virtual ~CHudHistoryResource();
 
 	// CHudElement overrides
 	virtual void Init( void );
@@ -75,6 +77,14 @@ public:
 	int		m_iCurrentHistorySlot;
 
 	vgui::HFont	m_hNumberFont;
+#ifdef HL2_CLIENT_DLL
+	vgui::HFont m_hWeaponFont;
+	vgui::HFont m_hSmallWeaponFont;
+	KeyValues *m_pWeaponIcons;
+	CPanelAnimationVarAliasType( float, m_flHistoryGap, "history_gap", "56", "proportional_float" );
+	CPanelAnimationVarAliasType( float, m_flIconInset, "icon_inset", "38", "proportional_float" );
+	CPanelAnimationVarAliasType( float, m_flTextInset, "text_inset", "26", "proportional_float" );
+#endif
 };
 
 #endif // HISTORY_RESOURCE_H

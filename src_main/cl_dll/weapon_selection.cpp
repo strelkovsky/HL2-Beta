@@ -19,6 +19,10 @@
 
 #define HISTORY_DRAW_TIME	"5"
 
+#ifdef HL2_CLIENT_DLL
+extern ConVar hud_fastswitch;
+#endif
+
 ConVar hud_drawhistory_time( "hud_drawhistory_time", HISTORY_DRAW_TIME, 0 );
 
 //-----------------------------------------------------------------------------
@@ -299,6 +303,10 @@ void CBaseHudWeaponSelection::UserCmd_NextWeapon(void)
 	}
 
 	CycleToNextWeapon();
+#ifdef HL2_CLIENT_DLL
+	if ( hud_fastswitch.GetInt() == 1 && IsInSelectionMode() )
+		SelectWeapon();
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -317,6 +325,10 @@ void CBaseHudWeaponSelection::UserCmd_PrevWeapon(void)
 	}
 
 	CycleToPrevWeapon();
+#ifdef HL2_CLIENT_DLL
+	if ( hud_fastswitch.GetInt() == 1 && IsInSelectionMode() )
+		SelectWeapon();
+#endif
 }
 
 //-----------------------------------------------------------------------------

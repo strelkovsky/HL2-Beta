@@ -68,29 +68,20 @@ event WeaponPickup
 	Animate HudWeaponSelection TextColor	"0 0 0 0" Deaccel 1.8 1.5
 	
 	// hide the whole thing
-	runevent CloseWeaponSelectionMenu	2.0
+	runevent CloseWeaponSelectionMenu
+{
+	Animate HudWeaponSelection FgColor "0 0 0 0" Linear 0.0 0.1
+	Animate HudWeaponSelection TextColor "0 0 0 0" Linear 0.0 0.1
+	Animate HudWeaponSelection Alpha "0" Linear 0.0 0.1
+	Animate HudWeaponSelection SelectionAlpha "0" Linear 0.0 0.1
 }
 
-event OpenWeaponSelectionMenu
+event FadeOutWeaponSelectionMenu
 {
-	StopEvent CloseWeaponSelectionMenu	0.0
-	StopEvent WeaponPickup				0.0
-
-	// make the display visible
-	Animate HudWeaponSelection Alpha 		"128"		Linear 0.0 0.1
-	Animate HudWeaponSelection SelectionAlpha 	"255"	Linear 0.0 0.1
-	Animate HudWeaponSelection FgColor		"FgColor"	Linear 0.0 0.1
-	Animate HudWeaponSelection TextColor	"BrightFg"	Linear 0.0 0.1
-	Animate HudWeaponSelection TextScan		"1" 		Linear 0.0 0.1
-}
-
-event CloseWeaponSelectionMenu
-{
-	// hide the whole thing
-	Animate HudWeaponSelection FgColor		"0 0 0 0"		Linear 0.4 0.8
-	Animate HudWeaponSelection TextColor		"0 0 0 0"	Linear 0.4 0.8
-	Animate HudWeaponSelection Alpha		"0" 			Linear 0.0 0.8
-	Animate HudWeaponSelection SelectionAlpha 	"0" 		Linear 0.8 0.8
+	Animate HudWeaponSelection FgColor "0 0 0 0" Linear 0.5 1.0
+	Animate HudWeaponSelection TextColor "0 0 0 0" Linear 0.5 1.0
+	Animate HudWeaponSelection Alpha "0" Linear 0.5 1.0
+	Animate HudWeaponSelection SelectionAlpha "0" Linear 0.5 1.0
 }
 
 event SuitAuxPowerMax

@@ -6,7 +6,11 @@
 
 #include "cbase.h"
 #include "weapon_selection.h"
+#include "filesystem.h"
+#include "iinput.h"
 #include "iclientmode.h"
+#include <vgui/ILocalize.h>
+#include <vgui_controls/Controls.h>
 
 #include <KeyValues.h>
 #include <vgui/IScheme.h>
@@ -17,6 +21,10 @@
 
 #include <string.h>
 
+ConVar hud_fastswitch( "hud_fastswitch", "0", FCVAR_ARCHIVE, "Switch weapons immediately when selecting a slot or scrolling." );
+
+ConVar hud_showemptyweaponslots( "hud_showemptyweaponslots", "1", FCVAR_ARCHIVE, "Show gaps in the selected weapon slot." );
+
 //-----------------------------------------------------------------------------
 // Purpose: hl2 weapon selection hud element
 //-----------------------------------------------------------------------------
@@ -26,6 +34,7 @@ class CHudWeaponSelection : public CBaseHudWeaponSelection, public vgui::Panel
 
 public:
 	CHudWeaponSelection(const char *pElementName );
+	virtual ~CHudWeaponSelection();
 
 	virtual bool ShouldDraw();
 	virtual void OnWeaponPickup( C_BaseCombatWeapon *pWeapon );
@@ -56,12 +65,21 @@ private:
 	virtual	void SetSelectedWeapon( C_BaseCombatWeapon *pWeapon ) 
 	{ 
 		m_hSelectedWeapon = pWeapon;
+		m_flSelectionTime = gpGlobals->curtime;
+		if ( m_bFadingOut )
+		{
+			g_pClientMode->GetViewportAnimationController()->StartAnimationSequence( "OpenWeaponSelectionMenu" );
+			m_bFadingOut = false;
+		}
 	}
 
 	void DrawBox(int x, int y, int wide, int tall, Color color, float normalizedAlpha, int number);
 
 	CPanelAnimationVar( vgui::HFont, m_hNumberFont, "NumberFont", "HudSelectionNumbers" );
 	CPanelAnimationVar( vgui::HFont, m_hTextFont, "TextFont", "HudSelectionText" );
+	CPanelAnimationVar( vgui::HFont, m_hWeaponFont, "WeaponFont", "WeaponIcons" );
+	CPanelAnimationVar( vgui::HFont, m_hSelectedWeaponFont, "SelectedWeaponFont", "WeaponIconsSelected" );
+	KeyValues *m_pWeaponIcons;
 
 	CPanelAnimationVarAliasType( float, m_flSmallBoxSize, "SmallBoxSize", "32", "proportional_float" );
 	CPanelAnimationVarAliasType( float, m_flLargeBoxWide, "LargeBoxWide", "108", "proportional_float" );
@@ -71,9 +89,6 @@ private:
 
 	CPanelAnimationVarAliasType( float, m_flSelectionNumberXPos, "SelectionNumberXPos", "4", "proportional_float" );
 	CPanelAnimationVarAliasType( float, m_flSelectionNumberYPos, "SelectionNumberYPos", "4", "proportional_float" );
-
-	CPanelAnimationVarAliasType( float, m_flIconXPos, "IconXPos", "16", "proportional_float" );
-	CPanelAnimationVarAliasType( float, m_flIconYPos, "IconYPos", "8", "proportional_float" );
 
 	CPanelAnimationVarAliasType( float, m_flTextYPos, "TextYPos", "54", "proportional_float" );
 
@@ -85,15 +100,12 @@ private:
 	CPanelAnimationVar( Color, m_NumberColor, "NumberColor", "SelectionNumberFg" );
 	CPanelAnimationVar( Color, m_EmptyBoxColor, "EmptyBoxColor", "SelectionEmptyBoxBg" );
 	CPanelAnimationVar( Color, m_BoxColor, "BoxColor", "SelectionBoxBg" );
-	CPanelAnimationVar( Color, m_SelectedBoxColor, "SelectedBoxClor", "SelectionSelectedBoxBg" );
-
-	CPanelAnimationVar( float, m_flWeaponPickupGrowTime, "SelectionGrowTime", "0.1" );
+	CPanelAnimationVar( Color, m_SelectedBoxColor, "SelectedBoxColor", "SelectionSelectedBoxBg" );
 
 	CPanelAnimationVar( float, m_flTextScan, "TextScan", "1.0" );
 
-	CHandle<C_BaseCombatWeapon> m_hLastPickedUpWeapon;
-	float m_flPickupStartTime;
-	float m_flWeaponPickupDisplayTime;
+	float m_flSelectionTime;
+	bool m_bFadingOut;
 };
 
 DECLARE_HUDELEMENT( CHudWeaponSelection );
@@ -108,8 +120,15 @@ CHudWeaponSelection::CHudWeaponSelection( const char *pElementName ) : CBaseHudW
 	vgui::Panel *pParent = g_pClientMode->GetViewport();
 	SetParent( pParent );
 
-	// get the sequence time from the animation file
-	m_flWeaponPickupDisplayTime = g_pClientMode->GetViewportAnimationController()->GetAnimationSequenceLength("WeaponPickup");;
+	m_flSelectionTime = 0.0f;
+	m_bFadingOut = false;
+	m_pWeaponIcons = new KeyValues( "HudWeaponIcons" );
+	m_pWeaponIcons->LoadFromFile( vgui::filesystem(), "resource/HudWeaponIcons.res", "GAME" );
+}
+
+CHudWeaponSelection::~CHudWeaponSelection()
+{
+	m_pWeaponIcons->deleteThis();
 }
 
 //-----------------------------------------------------------------------------
@@ -117,29 +136,19 @@ CHudWeaponSelection::CHudWeaponSelection( const char *pElementName ) : CBaseHudW
 //-----------------------------------------------------------------------------
 void CHudWeaponSelection::OnWeaponPickup( C_BaseCombatWeapon *pWeapon )
 {
-	if (!IsInSelectionMode())
-	{
-		// show the weapon pickup animation, but only if we're not in weapon selection mode
-		m_hLastPickedUpWeapon = pWeapon;
-		m_flPickupStartTime = gpGlobals->curtime;
-
-		g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("WeaponPickup");
-	}
+	CBaseHudWeaponSelection::OnWeaponPickup( pWeapon );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: updates animation status
-//-----------------------------------------------------------------------------
 void CHudWeaponSelection::OnThink()
 {
-	if (m_hLastPickedUpWeapon)
+	if ( !IsInSelectionMode() ) return;
+	const float elapsed = gpGlobals->curtime - m_flSelectionTime;
+	if ( elapsed > 0.5f && !m_bFadingOut )
 	{
-		// check to see if we should clear out the weapon display
-		if (m_flPickupStartTime + m_flWeaponPickupDisplayTime < gpGlobals->curtime)
-		{
-			m_hLastPickedUpWeapon = NULL;
-		}
+		g_pClientMode->GetViewportAnimationController()->StartAnimationSequence( "FadeOutWeaponSelectionMenu" );
+		m_bFadingOut = true;
 	}
+	else if ( elapsed > 1.25f && m_bFadingOut ) HideSelection();
 }
 
 //-----------------------------------------------------------------------------
@@ -157,15 +166,6 @@ bool CHudWeaponSelection::ShouldDraw()
 		return false;
 	}
 
-	if (m_hLastPickedUpWeapon)
-	{
-		// Always draw weapon pickups, except when we don't have a suit
-		if ( !pPlayer->IsSuitEquipped() )
-			return false;
-
-		return true;
-	}
-	
 	bool bret = CBaseHudWeaponSelection::ShouldDraw();
 	if ( !bret )
 		return false;
@@ -187,25 +187,15 @@ void CHudWeaponSelection::Paint()
 
 	// find and display our current selection
 	C_BaseCombatWeapon *pSelectedWeapon = GetSelectedWeapon();
-	// override with the weapon we just picked up
-	if (m_hLastPickedUpWeapon)
-	{
-		pSelectedWeapon = m_hLastPickedUpWeapon;
-	}
 	if ( !pSelectedWeapon )
 		return;
 
 	int iActiveSlot = (pSelectedWeapon ? pSelectedWeapon->GetSlot() : -1);
 
-	// interpolate the selected box size between the small box size and the large box size
-	float percentageDone = min(1.0f, ((float)gpGlobals->curtime - m_flPickupStartTime) / m_flWeaponPickupGrowTime);
-	int largeBoxWide = m_flSmallBoxSize + ((m_flLargeBoxWide - m_flSmallBoxSize) * percentageDone);
-	int largeBoxTall = m_flSmallBoxSize + ((m_flLargeBoxTall - m_flSmallBoxSize) * percentageDone);
-	Color selectedColor;
-	{for (int i = 0; i < 4; i++)
-	{
-		selectedColor[i] = m_BoxColor[i] + ((m_SelectedBoxColor[i] - m_BoxColor[i]) * percentageDone);
-	}}
+	// SE2007 no longer animates the selector when a weapon is picked up.
+	int largeBoxWide = (int)m_flLargeBoxWide;
+	int largeBoxTall = (int)m_flLargeBoxTall;
+	Color selectedColor = m_SelectedBoxColor;
 
 	// calculate where to start drawing
 	int width = (MAX_WEAPON_SLOTS - 1) * (m_flSmallBoxSize + m_flBoxGap) + largeBoxWide;
@@ -218,90 +208,86 @@ void CHudWeaponSelection::Paint()
 		if ( i == iActiveSlot )
 		{
 			bool bFirstItem = true;
-			for (int slotpos = 0; slotpos < MAX_WEAPON_POSITIONS; slotpos++)
+			int lastPos = -1;
+			for ( int pos = 0; pos < MAX_WEAPON_POSITIONS; ++pos )
+				if ( GetWeaponInSlot( i, pos ) ) lastPos = pos;
+			for (int slotpos = 0; slotpos <= lastPos; slotpos++)
 			{
 				C_BaseCombatWeapon *pWeapon = GetWeaponInSlot(i, slotpos);
 				if ( !pWeapon )
-					continue;
-
-				// draw selected weapon
-				DrawBox(xpos, ypos, largeBoxWide, largeBoxTall, selectedColor, m_flSelectionAlphaOverride, bFirstItem ? i + 1 : -1);
-
-				// draw icon
-				Color col = GetFgColor();
-				// icons use old system, drawing in screen space
-				if ( pWeapon->GetSpriteActive() )
 				{
-					if (pWeapon == pSelectedWeapon)
+					if ( hud_showemptyweaponslots.GetBool() )
 					{
-						col[3] = m_flSelectionAlphaOverride;
+						DrawBox( xpos, ypos, largeBoxWide, largeBoxTall, m_EmptyBoxColor, m_flAlphaOverride, bFirstItem ? i + 1 : -1 );
+						ypos += largeBoxTall + m_flBoxGap;
+						bFirstItem = false;
 					}
-					pWeapon->GetSpriteActive()->DrawSelf( xpos + m_flIconXPos, ypos + m_flIconYPos, col );
+					continue;
 				}
 
-				// draw text
-				col = m_TextColor;
-				const FileWeaponInfo_t &weaponInfo = pWeapon->GetWpnData();
+				// draw selected weapon
+				DrawBox(xpos, ypos, largeBoxWide, largeBoxTall, pWeapon == pSelectedWeapon ? selectedColor : m_BoxColor, pWeapon == pSelectedWeapon ? m_flSelectionAlphaOverride : m_flAlphaOverride, bFirstItem ? i + 1 : -1);
 
-				if (pWeapon == pSelectedWeapon)
+				const bool active = pWeapon == pSelectedWeapon;
+				KeyValues *iconInfo = m_pWeaponIcons->FindKey( pWeapon->GetWpnData().szClassName );
+				const char *glyph = iconInfo ? iconInfo->GetString( "icon", "" ) : "";
+				if ( glyph[0] )
 				{
-					char text[128];
-					if (m_hLastPickedUpWeapon)
-					{
-						Q_snprintf(text, sizeof(text), "ACQUIRED: %s", weaponInfo.szPrintName);
-					}
-					else
-					{
-						Q_snprintf(text, sizeof(text), "%s", weaponInfo.szPrintName);
-					}
-					strupr(text);
+					Color col = GetFgColor();
+					col[3] = active ? (int)m_flSelectionAlphaOverride : (int)( col[3] * m_flAlphaOverride / 255.0f );
+					if ( !pWeapon->CanBeSelected() ) col = Color( 255, 0, 0, col[3] );
+					const wchar_t symbol = (unsigned char)glyph[0];
+					const int iconX = xpos + ( largeBoxWide - surface()->GetCharacterWidth( m_hWeaponFont, symbol ) ) / 2;
+					const int iconY = ypos + ( largeBoxTall - surface()->GetFontTall( m_hWeaponFont ) ) / 2;
 					surface()->DrawSetTextColor( col );
-					surface()->DrawSetTextFont( m_hTextFont );
-
-					// count the position
-					int slen = 0, charCount = 0, maxslen = 0;
-					{for (char *pch = text; *pch != 0; pch++)
+					if ( active && pWeapon->CanBeSelected() )
 					{
-						if (*pch == '\\' && pch[1] == 'N')
-						{
-							pch++;
-							// newline character, drop to the next line
-							if (slen > maxslen)
-							{
-								maxslen = slen;
-							}
-							slen = 0;
-						}
-						else
-						{
-							slen += surface()->GetCharacterWidth( m_hTextFont, *pch );
-							charCount++;
-						}
-					}}
-					if (slen > maxslen)
-					{
-						maxslen = slen;
+						surface()->DrawSetTextFont( m_hSelectedWeaponFont );
+						surface()->DrawSetTextPos( iconX, iconY );
+						surface()->DrawUnicodeChar( symbol );
 					}
+					surface()->DrawSetTextFont( m_hWeaponFont );
+					surface()->DrawSetTextPos( iconX, iconY );
+					surface()->DrawUnicodeChar( symbol );
+				}
+				else if ( pWeapon->GetSpriteActive() )
+				{
+					// Preserve an icon for weapons outside the Orange Box manifest.
+					const CHudTexture *icon = active ? pWeapon->GetSpriteActive() : pWeapon->GetSpriteInactive();
+					if ( !icon ) icon = pWeapon->GetSpriteActive();
+					Color col = GetFgColor();
+					col[3] = active ? (int)m_flSelectionAlphaOverride : (int)( col[3] * m_flAlphaOverride / 255.0f );
+					icon->DrawSelf( xpos + ( largeBoxWide - icon->Width() ) / 2, ypos + ( largeBoxTall - icon->Height() ) / 2, col );
+				}
 
-
-					int tx = xpos + ((largeBoxWide - maxslen) / 2);
-					int ty = ypos + (int)m_flTextYPos;
-					surface()->DrawSetTextPos( tx, ty );
-					// adjust the charCount by the scan amount
-					charCount *= m_flTextScan;
-					for (char *pch = text; charCount > 0; pch++, charCount--)
+				if ( active )
+				{
+					const char *name = iconInfo ? iconInfo->GetString( "name", pWeapon->GetWpnData().szPrintName ) : pWeapon->GetWpnData().szPrintName;
+					const wchar_t *text = vgui::localize()->Find( name );
+					wchar_t fallback[128];
+					if ( !text )
 					{
-						if (*pch == '\\' && pch[1] == 'N')
+						vgui::localize()->ConvertANSIToUnicode( pWeapon->GetWpnData().szPrintName, fallback, sizeof( fallback ) );
+						text = fallback;
+					}
+					surface()->DrawSetTextColor( m_TextColor );
+					surface()->DrawSetTextFont( m_hTextFont );
+					int textY = ypos + (int)m_flTextYPos;
+					while ( *text )
+					{
+						const wchar_t *end = text;
+						int textWide = 0;
+						while ( *end && *end != L'\n' && !( end[0] == L'\\' && ( end[1] == L'n' || end[1] == L'N' ) ) )
 						{
-							pch++;
-							charCount++;
-							// newline character, move to the next line
-							surface()->DrawSetTextPos( xpos + ((largeBoxWide - slen) / 2), ty + (surface()->GetFontTall(m_hTextFont) * 1.1f));
+							if ( *end != L'\r' ) textWide += surface()->GetCharacterWidth( m_hTextFont, *end );
+							++end;
 						}
-						else
-						{
-							surface()->DrawUnicodeChar(*pch);
-						}
+						surface()->DrawSetTextPos( xpos + ( largeBoxWide - textWide ) / 2, textY );
+						for ( const wchar_t *ch = text; ch < end; ++ch )
+							if ( *ch != L'\r' ) surface()->DrawUnicodeChar( *ch );
+						if ( !*end ) break;
+						text = end + ( *end == L'\\' ? 2 : 1 );
+						textY += surface()->GetFontTall( m_hTextFont );
 					}
 				}
 
@@ -377,7 +363,8 @@ void CHudWeaponSelection::OpenSelection( void )
 {
 	Assert(!IsInSelectionMode());
 
-	m_hLastPickedUpWeapon = NULL;
+	m_flSelectionTime = gpGlobals->curtime;
+	m_bFadingOut = false;
 	CBaseHudWeaponSelection::OpenSelection();
 	g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("OpenWeaponSelectionMenu");
 }
@@ -387,6 +374,7 @@ void CHudWeaponSelection::OpenSelection( void )
 //-----------------------------------------------------------------------------
 void CHudWeaponSelection::HideSelection( void )
 {
+	m_bFadingOut = false;
 	CBaseHudWeaponSelection::HideSelection();
 	g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("CloseWeaponSelectionMenu");
 }
@@ -611,12 +599,26 @@ void CHudWeaponSelection::SelectWeaponSlot( int iSlot )
 		return;
 
 	// Don't try and read past our possible number of slots
-	if ( iSlot > MAX_WEAPON_SLOTS )
+	if ( iSlot < 0 || iSlot >= MAX_WEAPON_SLOTS )
 		return;
 	
 	// Make sure the player's allowed to switch weapons
 	if ( pPlayer->IsAllowedToSwitchWeapons() == false )
 		return;
+
+	if ( hud_fastswitch.GetInt() == 1 )
+	{
+		C_BaseCombatWeapon *current = pPlayer->GetActiveWeapon();
+		const int position = current && current->GetSlot() == iSlot ? current->GetPosition() : -1;
+		C_BaseCombatWeapon *next = FindNextWeaponInWeaponSelection( iSlot, position );
+		if ( !next || next->GetSlot() != iSlot )
+			next = FindNextWeaponInWeaponSelection( iSlot, -1 );
+		if ( next && next->GetSlot() == iSlot && next != current )
+			::input->MakeWeaponSelection( next );
+		else if ( next != current )
+			pPlayer->EmitSound( "Player.DenyWeaponSelection" );
+		return;
+	}
 
 	int slotPos = 0;
 	C_BaseCombatWeapon *pActiveWeapon = GetSelectedWeapon();
