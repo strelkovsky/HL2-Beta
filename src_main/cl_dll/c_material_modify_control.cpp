@@ -6,6 +6,7 @@
 #include "materialsystem/IMaterial.h"
 #include "materialsystem/IMaterialVar.h"
 #include "materialsystem/ITexture.h"
+#include "vmatrix.h"
 #include <KeyValues.h>
 #include <ctype.h>
 
@@ -75,10 +76,43 @@ static bool ApplyMaterialAnimation( C_MaterialModifyControl *control, IMaterialV
 	return true;
 }
 
-// Match the scalar and vector value forms accepted by SE2007 material vars.
+// Match the scalar, vector and matrix value forms accepted by SE2007.
 static void SetMaterialControlValue( IMaterialVar *var, const char *value )
 {
 	while ( isspace( (unsigned char)*value ) ) ++value;
+	VMatrix matrix;
+	int count = sscanf( value, " [ %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f ]",
+		&matrix.m[0][0], &matrix.m[0][1], &matrix.m[0][2], &matrix.m[0][3],
+		&matrix.m[1][0], &matrix.m[1][1], &matrix.m[1][2], &matrix.m[1][3],
+		&matrix.m[2][0], &matrix.m[2][1], &matrix.m[2][2], &matrix.m[2][3],
+		&matrix.m[3][0], &matrix.m[3][1], &matrix.m[3][2], &matrix.m[3][3] );
+	if ( count == 16 )
+	{
+		for ( int row = 0; row < 4; ++row )
+			for ( int column = 0; column < 4; ++column )
+				if ( !IsFinite( matrix.m[row][column] ) ) return;
+		var->SetMatrixValue( matrix );
+		return;
+	}
+
+	float centerX, centerY, scaleX, scaleY, angle, translateX, translateY;
+	count = sscanf( value, " center %f %f scale %f %f rotate %f translate %f %f",
+		&centerX, &centerY, &scaleX, &scaleY, &angle, &translateX, &translateY );
+	if ( count == 7 )
+	{
+		if ( !IsFinite( centerX ) || !IsFinite( centerY ) || !IsFinite( scaleX ) ||
+			 !IsFinite( scaleY ) || !IsFinite( angle ) || !IsFinite( translateX ) || !IsFinite( translateY ) ) return;
+		VMatrix temp;
+		MatrixBuildTranslation( matrix, -centerX, -centerY, 0.0f );
+		MatrixBuildScale( temp, scaleX, scaleY, 1.0f );
+		MatrixMultiply( temp, matrix, matrix );
+		MatrixBuildRotateZ( temp, angle );
+		MatrixMultiply( temp, matrix, matrix );
+		MatrixBuildTranslation( temp, centerX + translateX, centerY + translateY, 0.0f );
+		MatrixMultiply( temp, matrix, matrix );
+		var->SetMatrixValue( matrix );
+		return;
+	}
 	if ( *value == '[' || *value == '{' )
 	{
 		const bool color = *value++ == '{';
