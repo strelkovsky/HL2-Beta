@@ -135,6 +135,7 @@ BEGIN_VS_SHADER( Refract,
 		SHADOW_STATE
 		{
 			SetInitialShadowState( );
+			pShaderShadow->EnableSRGBWrite( true );
 			// renderable texture for refraction
 			pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE2, true );
 			// normal map
@@ -184,14 +185,17 @@ BEGIN_VS_SHADER( Refract,
 			}
 
 			pShaderAPI->BindFBTexture( SHADER_TEXTURE_STAGE2 );
+			pShaderAPI->EnableSRGBRead( SHADER_TEXTURE_STAGE2, true );
 			BindTexture( SHADER_TEXTURE_STAGE3, NORMALMAP, BUMPFRAME );
 			if( bHasEnvmap )
 			{
 				BindTexture( SHADER_TEXTURE_STAGE4, ENVMAP, ENVMAPFRAME );
+				pShaderAPI->EnableSRGBRead( SHADER_TEXTURE_STAGE4, true );
 			}
 			if( bRefractTintTexture )
 			{
 				BindTexture( SHADER_TEXTURE_STAGE5, REFRACTTINTTEXTURE, REFRACTTINTTEXTUREFRAME );
+				pShaderAPI->EnableSRGBRead( SHADER_TEXTURE_STAGE5, true );
 			}
 
 			int numBones	= pShaderAPI->GetCurrentNumBones();
