@@ -249,7 +249,7 @@ void CLog::Print( const char * text )
 	// Echo to server console
 	if ( m_bConsole ) 
 	{
-		Con_Printf( string );
+		Con_Printf( "%s", string );
 	}
 
 	// Echo to log file

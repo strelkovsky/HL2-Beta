@@ -143,13 +143,22 @@ void Sys_mkdir ( const char *path )
 {
 	char testpath[ MAX_OSPATH ];
 
-	// Remove any terminal backslash or /
-	strcpy( testpath, path );
-	if ( strlen( testpath ) > 0 &&
-		testpath[ strlen( testpath ) - 1 ] == '/' ||
-		testpath[ strlen( testpath ) - 1 ] == '\\' )
+	if ( !path || !path[0] )
+		return;
+
+	size_t length = strlen( path );
+	if ( length >= sizeof( testpath ) )
 	{
-		testpath[ strlen( testpath ) - 1 ] = 0;
+		Warning( "Sys_mkdir: path is too long\n" );
+		return;
+	}
+	Q_strncpy( testpath, path, sizeof( testpath ) );
+
+	// Keep root paths intact; trim a trailing slash from other paths.
+	if ( length > 1 && !( length == 3 && testpath[1] == ':' ) &&
+		( testpath[length - 1] == '/' || testpath[length - 1] == '\\' ) )
+	{
+		testpath[length - 1] = 0;
 	}
 
 	if( g_pFileSystem->FileExists( testpath, "GAME" ) )
@@ -367,7 +376,7 @@ void Sys_Printf (char *fmt, ...)
 
 	if ( isDedicated )
 	{
-		printf( text );
+		printf( "%s", text );
 	}
 }
 
@@ -584,19 +593,10 @@ void Sys_ShutdownAuthentication( void )
 
 SpewRetval_t Sys_SpewFunc( SpewType_t spewType, const char *pMsg )
 {
-	char temp[8192];
-	char *pFrom = (char *)pMsg;
-	char *pTo = temp;
-	char *pLimit = &temp[sizeof(temp) - 2]; // always space for 2 chars plus null (ie %%)
+	// pMsg is already formatted by tier0; never interpret it as a format string.
+	if ( !pMsg )
+		pMsg = "";
 
-	while ( *pFrom && pTo < pLimit )
-	{
-		*pTo = *pFrom++;
-		if ( *pTo++ == '%' )
-			*pTo++ = '%';
-	}
-	*pTo = 0;
-	
 	if ((spewType != SPEW_LOG) || (svs.maxclients == 1))
 	{
 #ifndef SWDS
@@ -605,24 +605,24 @@ SpewRetval_t Sys_SpewFunc( SpewType_t spewType, const char *pMsg )
 		case SPEW_WARNING:
 			{
 				static Color red( 255, 90, 90, 255 );
-				Con_ColorPrintf( red, temp );
+				Con_ColorPrintf( red, "%s", pMsg );
 			}
 			break;
 		case SPEW_ASSERT:
 			{
 				static Color brightred( 255, 20, 20, 255 );
-				Con_ColorPrintf( brightred, temp );
+				Con_ColorPrintf( brightred, "%s", pMsg );
 			}
 			break;
 		case SPEW_ERROR:
 			{
 				static Color brightblue( 20, 70, 255, 255 );
-				Con_ColorPrintf( brightblue, temp );
+				Con_ColorPrintf( brightblue, "%s", pMsg );
 			}
 		default:
 #endif
 			{
-				Con_Printf( temp );
+				Con_Printf( "%s", pMsg );
 			}
 #ifndef SWDS
 			break;
@@ -631,12 +631,12 @@ SpewRetval_t Sys_SpewFunc( SpewType_t spewType, const char *pMsg )
 	}
 	else
 	{
-		g_Log.Printf( temp );
+		g_Log.Printf( "%s", pMsg );
 	}
 
 	if (spewType == SPEW_ERROR)
 	{
-		Sys_Error( temp );
+		Sys_Error( "%s", pMsg );
 		return SPEW_ABORT;
 	}
 	if (spewType == SPEW_ASSERT) 
