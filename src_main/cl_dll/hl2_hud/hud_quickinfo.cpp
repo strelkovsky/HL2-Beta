@@ -93,6 +93,7 @@ void CHUDQuickInfo::Init( void )
 	m_ammoFade		= 0.0f;
 	m_healthFade	= 0.0f;
 	m_fFade			= 0.0f;
+	m_fDamageFade	= 0.0f;
 
 	m_lastAmmo		= 0;
 	m_lastHealth	= 100;
@@ -140,7 +141,7 @@ void CHUDQuickInfo::DrawWarning( int x, int y, CHudTexture *icon, float &time )
 	//Update our time
 	time -= (gpGlobals->frametime * 200.0f);
 	Color caution = gHUD.m_clrCaution;
-	caution[3] = scale * 255;
+	caution[3] = (int)scale;
 
 	icon->DrawSelf( x, y, caution );
 }
@@ -228,7 +229,7 @@ void CHUDQuickInfo::Paint()
 		m_fFade		= QINFO_FADE_TIME;
 		m_lastAmmo	= ammo;
 
-		if ( ( (float) ammo / (float) pWeapon->GetMaxClip1() ) <= ( 1.0f - CLIP_PERC_THRESHOLD ) )
+		if ( pWeapon->GetMaxClip1() > 1 && ( (float) ammo / (float) pWeapon->GetMaxClip1() ) <= ( 1.0f - CLIP_PERC_THRESHOLD ) )
 		{
 			if ( m_warnAmmo == false )
 			{
@@ -270,7 +271,7 @@ void CHUDQuickInfo::Paint()
 	}
 
 	Color clrNormal = gHUD.m_clrNormal;
-	clrNormal[3] = 255 * scalar;
+	clrNormal[3] = scalar;
 	icon_c->DrawSelf( xCenter, yCenter, clrNormal );
 
 	int	sinScale = (int)( fabs(sin(gpGlobals->curtime*8.0f)) * 128.0f );
@@ -282,17 +283,17 @@ void CHUDQuickInfo::Paint()
 	}
 	else
 	{
-		float	healthPerc = (float) health / 100.0f;
+		float	healthPerc = clamp( (float) health / 100.0f, 0.0f, 1.0f );
 
 		Color healthColor = m_warnHealth ? gHUD.m_clrCaution : gHUD.m_clrNormal;
 		
 		if ( m_warnHealth )
 		{
-			healthColor[3] = 255 * sinScale;
+			healthColor[3] = sinScale;
 		}
 		else
 		{
-			healthColor[3] = 255 * scalar;
+			healthColor[3] = scalar;
 		}
 		
 		gHUD.DrawIconProgressBar( xCenter - 10, yCenter-5, icon_lb, ( 1.0f - healthPerc ), healthColor, CHud::HUDPB_VERTICAL );
@@ -305,17 +306,19 @@ void CHUDQuickInfo::Paint()
 	}
 	else
 	{
-		float ammoPerc = 1.0f - ( (float) ammo / (float) pWeapon->GetMaxClip1() );
+		float ammoPerc = pWeapon->GetMaxClip1() > 0
+			? clamp( 1.0f - (float) ammo / pWeapon->GetMaxClip1(), 0.0f, 1.0f )
+			: 0.0f;
 
 		Color ammoColor = m_warnAmmo ? gHUD.m_clrCaution : gHUD.m_clrNormal;
 		
 		if ( m_warnAmmo )
 		{
-			ammoColor[3] = 255 * sinScale;
+			ammoColor[3] = sinScale;
 		}
 		else
 		{
-			ammoColor[3] = 255 * scalar;
+			ammoColor[3] = scalar;
 		}
 		
 		gHUD.DrawIconProgressBar( xCenter + icon_rb->Width() - 6, yCenter-5, icon_rb, ammoPerc, ammoColor, CHud::HUDPB_VERTICAL );
