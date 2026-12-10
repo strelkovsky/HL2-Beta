@@ -15,7 +15,7 @@
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 3 || argc == 4 || argc == 7);
+    CHECK(argc == 3 || argc == 4 || argc == 5 || argc == 7);
     HMODULE module = LoadLibraryA(argv[1]);
     CHECK(module != NULL);
     CreateInterfaceFn factory = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(module, "CreateInterface"));
@@ -32,6 +32,18 @@ int main(int argc, char **argv)
     *slash = 0;
     fs->AddSearchPath(directory, "GAME");
     fs->AddSearchPath(argv[2], "GAME");
+    if (argc == 5) {
+        CHECK(!std::strcmp(argv[3], "reject"));
+        CHECK(!fs->FileExists("a.txt", "GAME"));
+        fs->AddSearchPath(argv[4], "GAME");
+        FileHandle_t file = fs->Open("a.txt", "rb", "GAME");
+        CHECK(file != NULL);
+        char bytes[10];
+        CHECK(fs->Read(bytes, sizeof(bytes), file) == sizeof(bytes));
+        CHECK(!std::memcmp(bytes, "abcdefghij", sizeof(bytes)));
+        fs->Close(file); fs->Shutdown(); fs->Disconnect();
+        std::puts("Invalid archive rejected; valid archive mounted"); return 0;
+    }
     if (argc == 4) {
         CHECK(!std::strcmp(argv[3], "mapid"));
         bool found = fs->FileExists("a.txt", "GAME");

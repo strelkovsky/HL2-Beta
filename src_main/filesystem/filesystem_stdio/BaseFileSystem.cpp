@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2001, Valve LLC, All rights reserved. ============
+//========= Copyright ï¿½ 1996-2001, Valve LLC, All rights reserved. ============
 //
 // Purpose: 
 //
@@ -10,6 +10,7 @@
 #include "tier0/dbg.h"
 #include "tier0/vprof.h"
 #include "tier1/strtools.h"
+#include <limits.h>
 #include "vstdlib/ICommandLine.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -311,97 +312,110 @@ typedef struct
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::PreparePackFile( CSearchPath& packfile, int offsetofpackinmetafile, int fileLen )
 {
-	int						i;
-	TmpFileInfo_t              *newfiles;
-
 	Assert( packfile.m_bIsPackFile );
 	Assert( packfile.m_hPackFile );
+	if ( !packfile.m_hPackFile || !packfile.m_hPackFile->m_pFile ||
+		offsetofpackinmetafile < 0 || fileLen < (int)sizeof(ZIP_EndOfCentralDirRecord) ||
+		(long long)offsetofpackinmetafile + fileLen > INT_MAX )
+		return false;
 
-	Seek( (FileHandle_t)packfile.m_hPackFile, offsetofpackinmetafile, FILESYSTEM_SEEK_HEAD);
+	// A BSP lump must fit in the underlying file, not just in its declared header.
+	FILE *fp = packfile.m_hPackFile->m_pFile;
+	FS_fseek( fp, 0, SEEK_END );
+	long physicalLength = FS_ftell( fp );
+	if ( physicalLength < 0 || (long long)offsetofpackinmetafile + fileLen > physicalLength )
+		return false;
 
-	int offset;
-	ZIP_EndOfCentralDirRecord rec;
-	rec.startOfCentralDirOffset = 0;
-	rec.nCentralDirectoryEntries_Total = 0;
-
-	bool foundEndOfCentralDirRecord = false;
-	for( offset = fileLen - sizeof( ZIP_EndOfCentralDirRecord ); offset >= 0; offset-- )
+	FileHandle_t handle = (FileHandle_t)packfile.m_hPackFile;
+	ZIP_EndOfCentralDirRecord rec = {};
+	bool found = false;
+	int endOffset = fileLen - (int)sizeof(rec);
+	for ( ; endOffset >= 0; --endOffset )
 	{
-		Seek( (FileHandle_t)packfile.m_hPackFile, offsetofpackinmetafile + offset, FILESYSTEM_SEEK_HEAD);
-		Read( (void *)&rec, sizeof(rec), (FileHandle_t)packfile.m_hPackFile );
-		if( rec.signature == 0x06054b50 )
+		Seek( handle, offsetofpackinmetafile + endOffset, FILESYSTEM_SEEK_HEAD );
+		if ( Read( &rec, sizeof(rec), handle ) != sizeof(rec) ) return false;
+		if ( rec.signature != 0x06054b50 ) continue;
+		// Skip signatures in comments and reject directory offsets outside this ZIP.
+		if ( (unsigned long long)endOffset + sizeof(rec) + rec.commentLength > (unsigned)fileLen ||
+			(unsigned long long)rec.startOfCentralDirOffset + rec.centralDirectorySize > (unsigned)endOffset ||
+			rec.numberOfThisDisk || rec.numberOfTheDiskWithStartOfCentralDirectory ||
+			rec.nCentralDirectoryEntries_ThisDisk != rec.nCentralDirectoryEntries_Total ||
+			!rec.nCentralDirectoryEntries_Total )
+			continue;
+		found = true;
+		break;
+	}
+	if ( !found || rec.numberOfThisDisk || rec.numberOfTheDiskWithStartOfCentralDirectory ||
+		rec.nCentralDirectoryEntries_ThisDisk != rec.nCentralDirectoryEntries_Total ||
+		!rec.nCentralDirectoryEntries_Total )
+		return false;
+
+	int count = rec.nCentralDirectoryEntries_Total;
+	TmpFileInfo_t *files = new TmpFileInfo_t[count];
+	bool valid = true;
+	unsigned long long centralEnd = (unsigned long long)rec.startOfCentralDirOffset + rec.centralDirectorySize;
+	Seek( handle, offsetofpackinmetafile + (int)rec.startOfCentralDirOffset, FILESYSTEM_SEEK_HEAD );
+	for ( int i = 0; i < count; ++i )
+	{
+		unsigned int position = Tell( handle );
+		if ( position < (unsigned)offsetofpackinmetafile ||
+			(unsigned long long)(position - offsetofpackinmetafile) + sizeof(ZIP_FileHeader) > centralEnd )
+		{ valid = false; break; }
+		ZIP_FileHeader header;
+		if ( Read( &header, sizeof(header), handle ) != sizeof(header) ||
+			header.signature != 0x02014b50 || header.compressionMethod != 0 ||
+			(header.flags & 1) || header.compressedSize != header.uncompressedSize ||
+			!header.fileNameLength || header.fileNameLength >= 1024 ||
+			(unsigned long long)(position - offsetofpackinmetafile) + sizeof(header) +
+				header.fileNameLength + header.extraFieldLength + header.fileCommentLength > centralEnd )
+		{ valid = false; break; }
+		char name[1024];
+		if ( Read( name, header.fileNameLength, handle ) != header.fileNameLength )
+		{ valid = false; break; }
+		name[header.fileNameLength] = 0;
+		strlwr( name );
+		files[i].m_Name = g_PathIDTable.AddString( name );
+		files[i].filepos = (int)header.relativeOffsetOfLocalHeader;
+		files[i].filelen = (int)header.uncompressedSize;
+		if ( header.relativeOffsetOfLocalHeader > (unsigned)fileLen || header.uncompressedSize > (unsigned)fileLen )
+		{ valid = false; break; }
+		Seek( handle, header.extraFieldLength + header.fileCommentLength, FILESYSTEM_SEEK_CURRENT );
+	}
+
+	for ( int i = 0; valid && i < count; ++i )
+	{
+		if ( (unsigned long long)files[i].filepos + sizeof(ZIP_LocalFileHeader) > (unsigned)fileLen )
+		{ valid = false; break; }
+		Seek( handle, offsetofpackinmetafile + files[i].filepos, FILESYSTEM_SEEK_HEAD );
+		ZIP_LocalFileHeader local;
+		if ( Read( &local, sizeof(local), handle ) != sizeof(local) ||
+			local.signature != 0x04034b50 || local.compressionMethod != 0 || (local.flags & 1) )
+		{ valid = false; break; }
+		unsigned long long dataStart = (unsigned long long)files[i].filepos + sizeof(local) +
+			local.fileNameLength + local.extraFieldLength;
+		if ( dataStart + files[i].filelen > (unsigned)fileLen )
+		{ valid = false; break; }
+		files[i].filepos = offsetofpackinmetafile + (int)dataStart;
+	}
+
+	if ( valid )
+	{
+		for ( int i = 0; i < count; ++i )
 		{
-			foundEndOfCentralDirRecord = true;
-			break;
+			CPackFileEntry entry;
+			entry.m_Name = files[i].m_Name;
+			entry.m_nPosition = files[i].filepos;
+			entry.m_nLength = files[i].filelen;
+			packfile.m_PackFiles.Insert( entry );
 		}
+		packfile.m_nNumPackFiles = count;
 	}
-	Assert( foundEndOfCentralDirRecord );
-	if( !foundEndOfCentralDirRecord )
+	else
 	{
-		return false;
+		Warning( FILESYSTEM_WARNING, "FS: invalid or compressed ZIP archive %s\n", packfile.GetPathString() );
 	}
-	
-	Seek( (FileHandle_t)packfile.m_hPackFile, offsetofpackinmetafile + rec.startOfCentralDirOffset, FILESYSTEM_SEEK_HEAD );
-	
-	// Make sure there are some files to parse
-	int numpackfiles = rec.nCentralDirectoryEntries_Total;
-	if (  numpackfiles <= 0 )
-	{
-		// No files, sigh...
-		return false;
-	}
-	
-	newfiles = new TmpFileInfo_t[ numpackfiles ];
-	Assert( newfiles );
-	if ( !newfiles )
-	{
-		Warning( FILESYSTEM_WARNING, "%s out of memory allocating directoryf for %i files", packfile.GetPathString(), numpackfiles );
-		return false;
-	}
-
-	for( i = 0; i < rec.nCentralDirectoryEntries_Total; i++ )
-	{
-		ZIP_FileHeader fileHeader;
-		Read( (void *)&fileHeader, sizeof( ZIP_FileHeader ), (FileHandle_t)packfile.m_hPackFile );
-		Assert( fileHeader.signature == 0x02014b50 );
-		Assert( fileHeader.compressionMethod == 0 );
-		
-		char tmpString[1024];		
-		Read( (void *)tmpString, fileHeader.fileNameLength, (FileHandle_t)packfile.m_hPackFile );
-		tmpString[fileHeader.fileNameLength] = '\0';
-		strlwr( tmpString );
-		newfiles[i].m_Name = g_PathIDTable.AddString( tmpString );
-		newfiles[i].filepos = fileHeader.relativeOffsetOfLocalHeader;
-		newfiles[i].filelen = fileHeader.compressedSize;
-		Seek( (FileHandle_t)packfile.m_hPackFile, fileHeader.extraFieldLength + fileHeader.fileCommentLength, FILESYSTEM_SEEK_CURRENT);
-	}
-
-	for( i = 0; i < rec.nCentralDirectoryEntries_Total; i++ )
-	{
-		Seek( (FileHandle_t)packfile.m_hPackFile, offsetofpackinmetafile + newfiles[i].filepos, FILESYSTEM_SEEK_HEAD );
-		ZIP_LocalFileHeader localFileHeader;
-		Read( (void *)&localFileHeader, sizeof( ZIP_LocalFileHeader ), (FileHandle_t)packfile.m_hPackFile );
-		Assert( localFileHeader.signature == 0x04034b50 );
-		Seek( (FileHandle_t)packfile.m_hPackFile, localFileHeader.fileNameLength + localFileHeader.extraFieldLength, FILESYSTEM_SEEK_CURRENT);
-		newfiles[i].filepos = Tell( ( FileHandle_t )packfile.m_hPackFile );
-	}
-
-	// Insert into rb tree
-	for ( i=0 ; i<numpackfiles ; i++ )
-	{
-		CPackFileEntry	lookup;
-		lookup.m_Name		= newfiles[ i ].m_Name;
-		lookup.m_nPosition	= newfiles[i].filepos /* + offsetofpackinmetafile */;
-		lookup.m_nLength	= newfiles[i].filelen;
-
-		packfile.m_PackFiles.Insert( lookup );
-	}
-	
-	packfile.m_nNumPackFiles = numpackfiles;
-
-	delete[] newfiles;
-
-	return true;
+	delete[] files;
+	return valid;
 }
 
 //-----------------------------------------------------------------------------
@@ -550,8 +564,14 @@ void CBaseFileSystem::AddMapPackFile( const char *pPath, const char *pathID, Sea
 
 	// Get the .bsp file header
 	dheader_t header;
-	m_Stats.nBytesRead += FS_fread( &header, 1, sizeof( header ), fp );
+	size_t headerBytes = FS_fread( &header, 1, sizeof( header ), fp );
+	m_Stats.nBytesRead += headerBytes;
 	m_Stats.nReads++;
+	if ( headerBytes != sizeof(header) )
+	{
+		Trace_FClose( fp );
+		return;
+	}
 
 	// BSP 19 keeps the same embedded ZIP layout as BSP 18.
 	if ( header.ident != IDBSPHEADER || ( header.version != BSPVERSION && header.version != 19 ) )
