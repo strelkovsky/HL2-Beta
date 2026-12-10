@@ -64,7 +64,7 @@ private:
 	};
 
 	// When the commandline contains @name, it reads the parameters from that file
-	void LoadParametersFromFile( char *&pSrc, char *&pDst );
+	void LoadParametersFromFile( const char *&pSrc, char *&pDst, size_t capacity, bool quoted );
 
 	// Parse command line...
 	void ParseCommandLine();
@@ -116,55 +116,44 @@ CCommandLine::~CCommandLine( void )
 //-----------------------------------------------------------------------------
 // Read commandline from file instead...
 //-----------------------------------------------------------------------------
-void CCommandLine::LoadParametersFromFile( char *&pSrc, char *&pDst )
+void CCommandLine::LoadParametersFromFile( const char *&pSrc, char *&pDst, size_t capacity, bool quoted )
 {
-	// Suck out the file name
-	char szFileName[ _MAX_PATH ];
-	char *pOut;
-
-	// Skip the @ sign
-	pSrc++;
-
-	pOut = szFileName;
-
-	while ( *pSrc && *pSrc != ' ' )
+	// pSrc points at '@'. Consume the entire filename even if it is too long.
+	++pSrc;
+	char filename[_MAX_PATH];
+	size_t length = 0;
+	bool tooLong = false;
+	while ( *pSrc && ( quoted ? *pSrc != '\"' : !isspace( (unsigned char)*pSrc ) ) )
 	{
-		*pOut++ = *pSrc++;
+		if ( length + 1 < sizeof(filename) ) filename[length++] = *pSrc;
+		else tooLong = true;
+		++pSrc;
+	}
+	filename[length] = 0;
+	if ( quoted && *pSrc == '\"' ) ++pSrc;
+	if ( tooLong || !length )
+	{
+		Warning( "Invalid or too long parameter file name, skipping\n" );
+		return;
 	}
 
-	*pOut = '\0';
-
-	// Skip the space after the file name
-	if ( *pSrc )
-		pSrc++;
-
-	// Now read in parameters from file
-	FILE *fp = fopen( szFileName, "r" );
-	if ( fp )
+	FILE *fp = fopen( filename, "r" );
+	if ( !fp )
 	{
-		char c;
-		c = (char)fgetc( fp );
-		while ( c != EOF )
-		{
-			// Turn return characters into spaces
-			if ( c == '\n' )
-				c = ' ';
-
-			*pDst++ = c;
-
-			// Get the next character, if there are more
-			c = (char)fgetc( fp );
-		}
-	
-		// Add a terminating space character
-		*pDst++ = ' ';
-
-		fclose( fp );
+		Warning( "Parameter file '%s' not found, skipping\n", filename );
+		return;
 	}
-	else
+	// Reserve one byte for the final NUL and one for the separating space.
+	int c;
+	while ( capacity > 2 && ( c = fgetc( fp ) ) != EOF )
 	{
-		printf( "Parameter file '%s' not found, skipping...", szFileName );
+		*pDst++ = c == '\n' || c == '\r' ? ' ' : (char)c;
+		--capacity;
 	}
+	if ( capacity <= 2 && fgetc( fp ) != EOF )
+		Warning( "Parameter file '%s' exceeds command line capacity; truncating\n", filename );
+	if ( capacity > 1 ) *pDst++ = ' ';
+	fclose( fp );
 }
 
 
@@ -173,17 +162,28 @@ void CCommandLine::LoadParametersFromFile( char *&pSrc, char *&pDst )
 //-----------------------------------------------------------------------------
 void CCommandLine::CreateCmdLine( int argc, char **argv )
 {
-	char cmdline[2048];
-	cmdline[0] = 0;
+	char line[4096];
+	size_t used = 0;
+	bool truncated = false;
 	for ( int i = 0; i < argc; ++i )
 	{
-		strcat( cmdline, argv[i] );
-		strcat( cmdline, " " );
+		const char *arg = argv && argv[i] ? argv[i] : "";
+		bool quote = strpbrk( arg, " \t" ) != NULL;
+		if ( i && used < sizeof(line) - 1 ) line[used++] = ' ';
+		if ( quote && used < sizeof(line) - 1 ) line[used++] = '\"';
+		while ( *arg && used < sizeof(line) - 1 ) line[used++] = *arg++;
+		if ( *arg ) { truncated = true; break; }
+		if ( quote )
+		{
+			if ( used < sizeof(line) - 1 ) line[used++] = '\"';
+			else { truncated = true; break; }
+		}
+		if ( used == sizeof(line) - 1 && i + 1 < argc ) { truncated = true; break; }
 	}
-
-	CreateCmdLine( cmdline );
+	line[used] = 0;
+	if ( truncated ) Warning( "Command line exceeds %u bytes; truncating\n", (unsigned)(sizeof(line) - 1) );
+	CreateCmdLine( line );
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Create a command line from the passed in string
@@ -192,37 +192,44 @@ void CCommandLine::CreateCmdLine( int argc, char **argv )
 //-----------------------------------------------------------------------------
 void CCommandLine::CreateCmdLine( const char *commandline )
 {
-	if (m_pszCmdLine)
-		delete[] m_pszCmdLine;
+	// Copy first: callers may pass GetCmdLine(), which points into our storage.
+	if ( !commandline ) commandline = "";
+	size_t inputLength = strlen( commandline ) + 1;
+	char *input = new char[inputLength];
+	memcpy( input, commandline, inputLength );
+	delete[] m_pszCmdLine;
+	m_pszCmdLine = NULL;
 
-	char szFull[ 4096 ];
-
-	int len = strlen( commandline ) + 1;
-	char *pOrig = (char*)stackalloc( len );
-	memcpy( pOrig, commandline, len );
-
-	char *pSrc, *pDst;
-
-	pDst = szFull;
-	pSrc = pOrig;
-
-	while ( *pSrc )
+	char full[4096];
+	char *dst = full;
+	const char *src = input;
+	bool inQuotes = false;
+	const char *quoteStart = NULL;
+	while ( *src && (size_t)( dst - full ) < sizeof(full) - 1 )
 	{
-		if ( *pSrc == '@' )
+		if ( *src == '\"' && ( src == input || ( src[-1] != '/' && src[-1] != '\\' ) ) )
 		{
-			LoadParametersFromFile( pSrc, pDst );
+			inQuotes = !inQuotes;
+			quoteStart = src + 1;
+		}
+		if ( *src == '@' && ( src == input ||
+			( !inQuotes && isspace( (unsigned char)src[-1] ) ) ||
+			( inQuotes && src == quoteStart ) ) )
+		{
+			// A quoted @filename names the file, not a quoted argument in its contents.
+			if ( inQuotes && dst > full && dst[-1] == '\"' ) --dst;
+			LoadParametersFromFile( src, dst, sizeof(full) - ( dst - full ), inQuotes );
+			inQuotes = false;
 			continue;
 		}
-
-		*pDst++ = *pSrc++;
+		*dst++ = *src++;
 	}
-
-	*pDst = '\0';
-
-	len = strlen( szFull ) + 1;
-	m_pszCmdLine = new char[len];
-	memcpy( m_pszCmdLine, szFull, len );
-
+	if ( *src ) Warning( "Command line exceeds %u bytes; truncating\n", (unsigned)(sizeof(full) - 1) );
+	*dst = 0;
+	delete[] input;
+	size_t length = (size_t)( dst - full ) + 1;
+	m_pszCmdLine = new char[length];
+	memcpy( m_pszCmdLine, full, length );
 	ParseCommandLine();
 }
 
@@ -384,7 +391,8 @@ void CCommandLine::AddArgument( const char *pFirst, const char *pLast )
 	if ( pLast == pFirst )
 		return;
 
-	Assert( m_nParmCount < MAX_PARAMETERS );
+	if ( m_nParmCount >= MAX_PARAMETERS )
+		return;
 
 	int nLen = (int)pLast - (int)pFirst + 1;
 	m_ppParms[m_nParmCount] = new char[nLen];
@@ -405,7 +413,7 @@ void CCommandLine::ParseCommandLine()
 		return;
 
 	const char *pChar = m_pszCmdLine;
-	while ( *pChar && isspace(*pChar) )
+	while ( *pChar && isspace((unsigned char)*pChar) )
 	{
 		++pChar;
 	}
@@ -414,6 +422,11 @@ void CCommandLine::ParseCommandLine()
 	const char *pFirstLetter = NULL;
 	for ( ; *pChar; ++pChar )
 	{
+		if ( m_nParmCount >= MAX_PARAMETERS && !isspace( (unsigned char)*pChar ) )
+		{
+			Warning( "Command line exceeds %d arguments; ignoring the rest\n", MAX_PARAMETERS );
+			return;
+		}
 		if ( bInQuotes )
 		{
 			if ( *pChar != '\"' )
@@ -435,7 +448,7 @@ void CCommandLine::ParseCommandLine()
 				continue;
 			}
 
-			if ( isspace( *pChar ) )
+			if ( isspace( (unsigned char)*pChar ) )
 				continue;
 
 			pFirstLetter = pChar;
@@ -443,7 +456,7 @@ void CCommandLine::ParseCommandLine()
 		}
 
 		// Here, we're in the middle of a word. Look for the end of it.
-		if ( isspace( *pChar ) )
+		if ( isspace( (unsigned char)*pChar ) )
 		{
 			AddArgument( pFirstLetter, pChar );
 			pFirstLetter = NULL;
