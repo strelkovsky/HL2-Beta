@@ -914,6 +914,15 @@ soundlevel_t TextToSoundLevel( const char *key )
 			return entry->level;
 	}
 
+	// Orange Box scripts also use numeric levels such as SNDLVL_115dB.
+	static const char prefix[] = "SNDLVL_";
+	if ( !Q_strnicmp( key, prefix, sizeof( prefix ) - 1 ) )
+	{
+		int soundlevel = atoi( key + sizeof( prefix ) - 1 );
+		if ( soundlevel > 0 && soundlevel <= 180 )
+			return (soundlevel_t)soundlevel;
+	}
+
 	DevMsg( "CSoundEmitterSystem:  Unknown sound level %s\n", key );
 
 	return SNDLVL_NORM;

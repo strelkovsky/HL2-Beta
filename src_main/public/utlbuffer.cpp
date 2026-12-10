@@ -92,7 +92,7 @@ void CUtlBuffer::EatWhiteSpace()
 		int lastpos = Size();
 		while ( m_Get < lastpos )
 		{
-			if (!isspace( *(char*)&m_Memory[m_Get] ))
+			if (!isspace( (unsigned char)m_Memory[m_Get] ))
 				break;
 			m_Get += sizeof(char);
 		}
@@ -141,7 +141,7 @@ void CUtlBuffer::GetString( char* pString, int nMaxLen )
 		while ( m_Get < nLastPos )
 		{
 			char c = *(char*)&m_Memory[m_Get];
-			if (isspace( c ) || (!c) )
+			if (isspace( (unsigned char)c ) || (!c) )
 				break;
 
 			if ( nCount < nMaxLen - 1 )
