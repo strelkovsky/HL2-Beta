@@ -399,7 +399,7 @@ bool CBaseFileSystem::PreparePackFile( CSearchPath& packfile, int offsetofpackin
 // Purpose: Search pPath for pak?.pak files and add to search path if found
 // Input  : *pPath - 
 //-----------------------------------------------------------------------------
-void CBaseFileSystem::AddPackFiles( const char *pPath, SearchPathAdd_t addType )
+void CBaseFileSystem::AddPackFiles( const char *pPath, CUtlSymbol pathID, SearchPathAdd_t addType )
 {
 	int pakcount = 0;
 	int i;
@@ -454,15 +454,23 @@ void CBaseFileSystem::AddPackFiles( const char *pPath, SearchPathAdd_t addType )
 
 		CSearchPath *sp = &m_SearchPaths[ nIndex ];
 		
-		sp->m_Path			= pPath;
+		sp->m_Path			= g_PathIDTable.AddString( pPath );
+		sp->m_PathID		= pathID;
 		sp->m_bIsPackFile	= true;
-		sp->m_lPackFileTime = GetFileTime( pakfile );
+		sp->m_lPackFileTime = buf.st_mtime;
 		sp->m_hPackFile		= new CFileHandle;
 		sp->m_hPackFile->m_pFile = Trace_FOpen( fullpath, "rb" );
+		if ( !sp->m_hPackFile->m_pFile )
+		{
+			delete sp->m_hPackFile;
+			sp->m_hPackFile = NULL;
+			m_SearchPaths.Remove( nIndex );
+			continue;
+		}
 
-		Seek( ( FILE * )sp->m_hPackFile->m_pFile, 0, FILESYSTEM_SEEK_TAIL );
-		int len = FS_ftell( ( FILE * )sp->m_hPackFile->m_pFile );
-		Seek( ( FILE * )sp->m_hPackFile->m_pFile, 0, FILESYSTEM_SEEK_HEAD );
+		FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_END );
+		int len = FS_ftell( sp->m_hPackFile->m_pFile );
+		FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_SET );
 		
 		if ( PreparePackFile( *sp, 0, len ) )
 		{
@@ -470,9 +478,8 @@ void CBaseFileSystem::AddPackFiles( const char *pPath, SearchPathAdd_t addType )
 		}
 		else
 		{
-			// Failed for some reason, ignore it
+			// Removing the search path closes its archive handle.
 			m_SearchPaths.Remove( nIndex );
-			Trace_FClose( sp->m_hPackFile->m_pFile );
 		}
 	}
 }
@@ -653,12 +660,12 @@ void CBaseFileSystem::AddSearchPath( const char *pPath, const char *pathID, Sear
 		nIndex = m_SearchPaths.AddToTail();
 
 		// Add pack files for this path next
-		AddPackFiles( newPath, addType );
+		AddPackFiles( newPath, pathIDSym, addType );
 	}
 	else
 	{
 		// We'll end up here with path -> pak files in path
-		AddPackFiles( newPath, addType );
+		AddPackFiles( newPath, pathIDSym, addType );
 
 		nIndex = m_SearchPaths.AddToHead();
 	}
@@ -2269,6 +2276,7 @@ CBaseFileSystem::CSearchPath::CSearchPath( void )
 	m_Path				= g_PathIDTable.AddString( "" );
 	m_bIsPackFile		= false;
 	m_bIsMapPath		= false;
+	m_hPackFile		= NULL;
 	m_lPackFileTime		= 0L;
 	m_nNumPackFiles		= 0;
 }

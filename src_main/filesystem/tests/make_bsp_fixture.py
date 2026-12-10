@@ -16,3 +16,12 @@ struct.pack_into("<ii", header, 8 + 40 * 16, len(header), len(archive.getvalue()
 Path(sys.argv[1]).write_bytes(header + archive.getvalue())
 
 Path(sys.argv[1]).with_name("loose.txt").write_bytes(b"loose")
+
+packages = Path(sys.argv[1]).with_name("packages")
+packages.mkdir(exist_ok=True)
+for i in range(2):
+    with zipfile.ZipFile(packages / f"zip{i}.zip", "w", compression=zipfile.ZIP_STORED) as z:
+        z.writestr("priority.txt", f"archive{i}".encode())
+        z.writestr("loose_priority.txt", b"archive override")
+        z.writestr(f"only{i}.txt", f"entry{i}".encode())
+(packages / "loose_priority.txt").write_bytes(b"directory")

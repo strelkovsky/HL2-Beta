@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
+#include <string>
 #include <vector>
 #include "filesystem.h"
 
@@ -59,6 +60,30 @@ int main(int argc, char **argv)
         fs->Shutdown(); fs->Disconnect();
         std::puts("Real BSP archive tests passed"); return 0;
     }
+    // Search path ID and ZIP ordering match the directory that owns the archives.
+    std::string packages = std::string(directory) + "\\packages";
+    fs->AddSearchPath(packages.c_str(), "PACKTEST", PATH_ADD_TO_HEAD);
+    CHECK(fs->FileExists("priority.txt", "PACKTEST"));
+    CHECK(!fs->FileExists("priority.txt", "GAME"));
+    FileHandle_t priority = fs->Open("priority.txt", "rb", "PACKTEST");
+    FileHandle_t old = fs->Open("only0.txt", "rb", "PACKTEST");
+    FileHandle_t newer = fs->Open("only1.txt", "rb", "PACKTEST");
+    FileHandle_t inDirectory = fs->Open("loose_priority.txt", "rb", "PACKTEST");
+    CHECK(priority && old && newer && inDirectory);
+    char zipbuf[20] = {};
+    CHECK(fs->Read(zipbuf, 8, priority) == 8 && !std::memcmp(zipbuf, "archive1", 8));
+    CHECK(fs->Read(zipbuf, 6, old) == 6 && !std::memcmp(zipbuf, "entry0", 6));
+    CHECK(fs->Read(zipbuf, 6, newer) == 6 && !std::memcmp(zipbuf, "entry1", 6));
+    CHECK(fs->Read(zipbuf, 9, inDirectory) == 9 && !std::memcmp(zipbuf, "directory", 9));
+    fs->Close(inDirectory); fs->Close(newer); fs->Close(old); fs->Close(priority);
+    CHECK(fs->RemoveSearchPath(packages.c_str(), "PACKTEST"));
+    CHECK(!fs->FileExists("priority.txt", "PACKTEST"));
+    fs->AddSearchPath(packages.c_str(), "PACKTAIL", PATH_ADD_TO_TAIL);
+    priority = fs->Open("priority.txt", "rb", "PACKTAIL");
+    CHECK(priority && fs->Read(zipbuf, 8, priority) == 8 && !std::memcmp(zipbuf, "archive1", 8));
+    fs->Close(priority);
+    CHECK(fs->RemoveSearchPath(packages.c_str(), "PACKTAIL"));
+
     FileHandle_t a = fs->Open("a.txt", "rb");
     FileHandle_t b = fs->Open("b.txt", "rb");
     FileHandle_t empty = fs->Open("empty.txt", "rb");

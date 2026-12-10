@@ -297,7 +297,7 @@ protected:
 
 	void						RemoveAllMapSearchPaths( void );
 	void						AddMapPackFile( const char *pPath, SearchPathAdd_t addType );
-	void						AddPackFiles( const char *pPath, SearchPathAdd_t addType );
+	void						AddPackFiles( const char *pPath, CUtlSymbol pathID, SearchPathAdd_t addType );
 	bool						PreparePackFile( CSearchPath& packfile, int offsetofpackinmetafile, int filelen );
 	void						PrintSearchPaths( void );
 

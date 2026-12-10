@@ -2,7 +2,8 @@
 
 `bsp_archive_test.cpp` loads an actual `filesystem_stdio.dll` and exercises its public
 `IFileSystem` interface. `make_bsp_fixture.py` generates a BSP 19 with a stored ZIP
-and a loose file beside it; the fixture contains no game assets.
+a loose file beside it, and two numbered ZIP files; the fixture contains no game assets.
+The test covers search-path IDs, archive and loose-file priority, and removal.
 
 From the repository root in an x86 VS 2022 developer command prompt, build the
 Debug `filesystem_stdio` project into an isolated directory and copy the matching
