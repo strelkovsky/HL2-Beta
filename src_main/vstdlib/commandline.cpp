@@ -30,8 +30,6 @@
 #include "tier0/memdbgon.h"
 
 
-static const int MAX_PARAMETER_LEN = 128;
-
 //-----------------------------------------------------------------------------
 // Purpose: Implements ICommandLine
 //-----------------------------------------------------------------------------
@@ -62,7 +60,6 @@ public:
 private:
 	enum
 	{
-		MAX_PARAMETER_LEN = 128,
 		MAX_PARAMETERS = 256,
 	};
 
@@ -362,46 +359,20 @@ const char *CCommandLine::GetCmdLine( void ) const
 //-----------------------------------------------------------------------------
 const char *CCommandLine::CheckParm( const char *psz, const char **ppszValue ) const
 {
-	static char sz[ MAX_PARAMETER_LEN ];
-	char *pret;
-
-	if ( !m_pszCmdLine )
-	{
-		return NULL;
-	}
-
-	// Point to first occurrence
-	pret = strstr( m_pszCmdLine, psz );
-
-	// should we return a pointer to the value?
-	if ( pret && ppszValue )
-	{
-		char *p1 = pret;
+	if ( ppszValue )
 		*ppszValue = NULL;
 
-		while ( *p1 && ( *p1 != 32 ) )
-		{
-			p1++;
-		}
+	if ( !psz || !psz[0] )
+		return NULL;
 
-		if ( ( *p1 != 0 ) && ( *p1 != '+' ) && ( *p1 != '-' ) )
-		{
-			char *p2 = ++p1;
+	// SE2007 searches parsed arguments, not substrings in the raw command line.
+	int index = FindParm( psz );
+	if ( index == 0 )
+		return NULL;
 
-			int i;
-			for ( i = 0; i < MAX_PARAMETER_LEN ; i++ )
-			{
-				if ( !*p2 || ( *p2 == 32 ) )
-					break;
-				sz[i] = *p2++;
-			}
-
-			sz[i] = 0;
-			*ppszValue = &sz[0];		
-		}	
-	}
-
-	return pret;
+	if ( ppszValue && index + 1 < m_nParmCount )
+		*ppszValue = m_ppParms[index + 1];
+	return m_ppParms[index];
 }
 
 

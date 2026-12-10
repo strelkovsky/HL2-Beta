@@ -15,3 +15,15 @@ build\audit_keyvalues_alloc\debug\keyvalues_alloc_test.exe <absolute-path-to-vst
 ```
 
 For Release use `/MD` without `/D_DEBUG` and a matching Release `tier0.dll`.
+
+# Command-line integration test
+
+`commandline_test.cpp` loads `vstdlib.dll` and checks exact argument matching,
+case handling, values in quotes, repeated arguments and long values through the
+exported `ICommandLine` interface. Compile and run it using the same Debug or
+Release runtime and matching `tier0.dll` as the allocator test above.
+
+```bat
+cl /nologo /EHsc /MDd /D_DEBUG /DWIN32 /D_WINDOWS /I src_main\public /Fe:build\audit_commandline\debug\commandline_test.exe /Fo:build\audit_commandline\debug\commandline_test.obj src_main\vstdlib\tests\commandline_test.cpp
+build\audit_commandline\debug\commandline_test.exe <absolute-path-to-vstdlib.dll>
+```
