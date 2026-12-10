@@ -1427,7 +1427,8 @@ void CGameMovement::WalkMove( void )
 	VectorCopy (mv->m_vecOrigin, dest);
 	if ( player->m_Local.m_bAllowAutoMovement )
 	{
-		dest[2] -= player->m_Local.m_flStepSize;
+		// Match the ground probe tolerance so a small trace gap does not block a step.
+		dest[2] -= player->m_Local.m_flStepSize + 2.0f;
 	}
 
 	TracePlayerBBox( mv->m_vecOrigin, dest, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );

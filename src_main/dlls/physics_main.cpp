@@ -417,18 +417,12 @@ void CPhysicsPushedEntities::FinishPush( bool bIsRotPush, const RotatingPushMove
 		// Cause touch functions to be called
 		// FIXME: it'd be better for the engine to just have a touch method
 		engine->RelinkEntity( info.m_pEntity->edict(), true, &info.m_vecStartAbsOrigin );
-		info.m_pEntity->UpdatePhysicsShadowToCurrentPosition( 0 );
+		info.m_pEntity->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
 
 		// Register physics impacts...
 		if (info.m_Trace.m_pEnt)
 		{
 			pPushedEntity->PhysicsImpact( info.m_Trace.m_pEnt, info.m_Trace );
-		}
-
-		// remove the onground flag for non-players
-		if ( info.m_pEntity->GetMoveType() != MOVETYPE_WALK )
-		{
-			info.m_pEntity->RemoveFlag( FL_ONGROUND );
 		}
 
 		if (bIsRotPush)
@@ -1761,4 +1755,3 @@ void Physics_RunThinkFunctions( bool simulating )
 
 	gpGlobals->curtime = starttime;
 }
-
