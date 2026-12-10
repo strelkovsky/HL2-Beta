@@ -21,6 +21,7 @@
 #include "ai_speech.h"
 #include "engine/IEngineSound.h"
 #include "ai_navigator.h"
+#include "ai_motor.h"
 #include "saverestore_utlvector.h"
 #include "igamesystem.h"
 
@@ -28,6 +29,14 @@
 
 class CSceneEntity;
 class CBaseFlex;
+
+// Transient state for the duration of a FACE event, as in SE2007.
+struct SceneFacingState_t
+{
+	CChoreoEvent *event;
+	float initialYaw;
+	bool wasMoving;
+};
 
 static ConVar scene_print( "scene_print", "0", 0, "When playing back a scene, print timing and event info to console." );
 
@@ -255,6 +264,7 @@ public:
 	virtual void			DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, const char *parameters );
 	virtual	void			DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event, soundlevel_t iSoundlevel );
 	virtual void			DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions );
+	virtual bool			AllowsSceneFacing() const { return true; }
 	virtual void			DispatchStartSequence( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchEndSequence( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchStartSubScene( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
@@ -318,6 +328,7 @@ private:
 
 	// The underlying scene we are editing
 	CChoreoScene			*m_pScene;
+	CUtlVector< SceneFacingState_t > m_FacingEvents;
 	CChoreoEventCallback	m_SceneCallback;
 
 	const ConVar			*m_pcvSndMixahead;
@@ -1068,30 +1079,8 @@ void CSceneEntity::DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CC
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions )
 {
-	// TODO: make use of flIntensity?
-	CAI_BaseNPC *npc = actor->MyNPCPointer( );
-
-	if (npc)
-	{
-		if (actor2)
-		{
-			// Facing must not interrupt a scene move or a scripted sequence.
-			// SE2007 blends the facing event instead of replacing their schedule.
-			if ( npc->m_hCine || npc->m_NPCState == NPC_STATE_SCRIPT || npc->IsCurSchedule(SCHED_SCENE_WALK) || npc->GetNavigator()->IsGoalActive() )
-				return;
-			npc->SetTarget(actor2);
-			npc->SetSchedule( SCHED_SCENE_FACE_TARGET );
-		}
-	}
-
-    /*
-	CAI_BaseNPC *npc = actor->MyNPCPointer( );
-
-	if (npc && npc->GetMotor())
-	{
-		npc->GetMotor()->SetIdealYawToTarget( actor2->Center() );
-	}
-	*/
+	// FACE is applied while the event is active in ProcessEvent.  Do not
+	// replace a movement or scripted-sequence schedule at the start.
 }
 
 
@@ -1538,6 +1527,11 @@ void CSceneEntity::EndEvent( float currenttime, CChoreoScene *scene, CChoreoEven
 
 	switch ( event->GetType() )
 	{
+	case CChoreoEvent::FACE:
+		for ( int i = m_FacingEvents.Count() - 1; i >= 0; --i )
+			if ( m_FacingEvents[i].event == event )
+				m_FacingEvents.Remove( i );
+		break;
 	case CChoreoEvent::EXPRESSION:
 		{
 			if ( pActor )
@@ -1706,6 +1700,7 @@ void CSceneEntity::LoadSceneFromFile( const char *filename )
 //-----------------------------------------------------------------------------
 void CSceneEntity::UnloadScene( void )
 {
+	m_FacingEvents.RemoveAll();
 	if ( m_pScene )
 	{
 		ClearExpressions( m_pScene );
@@ -1724,7 +1719,7 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 {
 	// Only these event types have per-frame work. Other missing actors are
 	// reported at event start instead of once per frame.
-	if ( event->GetType() != CChoreoEvent::LOOKAT && event->GetType() != CChoreoEvent::SUBSCENE && event->GetType() != CChoreoEvent::MOVETO )
+	if ( event->GetType() != CChoreoEvent::LOOKAT && event->GetType() != CChoreoEvent::SUBSCENE && event->GetType() != CChoreoEvent::MOVETO && event->GetType() != CChoreoEvent::FACE )
 		return;
 	CBaseFlex *pActor = NULL;
 	CChoreoActor *actor = event->GetActor();
@@ -1746,6 +1741,46 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 			CBaseEntity *target = pActor ? FindNamedEntity( event->GetParameters(), pActor ) : NULL;
 			if ( npc && target && !npc->m_hCine && npc->m_NPCState != NPC_STATE_SCRIPT && npc->GetTarget() != target )
 				DispatchStartMoveTo( scene, pActor, event->GetParameters() );
+		}
+		break;
+	case CChoreoEvent::FACE:
+		{
+			CAI_BaseNPC *npc = pActor ? pActor->MyNPCPointer() : NULL;
+			CBaseEntity *target = pActor ? FindNamedEntity( event->GetParameters(), pActor ) : NULL;
+			if ( m_bRestoring || !AllowsSceneFacing() || !npc || !target || target == npc || npc->m_hCine || npc->m_NPCState == NPC_STATE_SCRIPT )
+				break;
+
+			int stateIndex = 0;
+			for ( ; stateIndex < m_FacingEvents.Count(); ++stateIndex )
+				if ( m_FacingEvents[stateIndex].event == event )
+					break;
+			const bool moving = npc->IsMoving() != 0;
+			if ( stateIndex == m_FacingEvents.Count() )
+			{
+				SceneFacingState_t state;
+				state.event = event;
+				state.initialYaw = npc->GetLocalAngles().y;
+				state.wasMoving = moving;
+				stateIndex = m_FacingEvents.AddToTail( state );
+			}
+			SceneFacingState_t &state = m_FacingEvents[stateIndex];
+			if ( state.wasMoving != moving )
+			{
+				state.initialYaw = npc->GetLocalAngles().y;
+				state.wasMoving = moving;
+			}
+
+			const float intensity = clamp( event->GetIntensity( currenttime ), 0.0f, 1.0f );
+			if ( moving )
+			{
+				npc->AddFacingTarget( target, intensity, 0.2f );
+			}
+			else
+			{
+				const float goalYaw = npc->CalcIdealYaw( target->EyePosition() );
+				const float delta = UTIL_AngleDiff( goalYaw, state.initialYaw );
+				npc->GetMotor()->SetIdealYawAndUpdate( UTIL_AngleMod( state.initialYaw + delta * intensity ) );
+			}
 		}
 		break;
 	case CChoreoEvent::LOOKAT:
@@ -2186,6 +2221,7 @@ void CSceneEntity::NotifyOfCompletion( CSceneEntity *interruptor )
 //-----------------------------------------------------------------------------
 void CSceneEntity::OnSceneFinished( bool canceled, bool fireoutput )
 {
+	m_FacingEvents.RemoveAll();
 	if ( !m_pScene )
 		return;
 
@@ -2238,6 +2274,7 @@ public:
 
 	virtual void			DispatchStartMoveTo( CBaseFlex *actor, const char *parameters ) { /* suppress */ };
 	virtual void			DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions ) { /* suppress */ };
+	virtual bool			AllowsSceneFacing() const { return false; }
 	virtual void			DispatchStartSequence( CBaseFlex *actor, const char *parameters ) { /* suppress */ };
 	virtual void			DispatchPauseScene( const char *parameters ) { /* suppress */ };
 };
