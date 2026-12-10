@@ -370,7 +370,13 @@ CAI_BaseNPC *CAI_ScriptedSequence::FindScriptEntity( )
 {
 	CAI_BaseNPC *pEnqueueNPC = NULL;
 
-	CBaseEntity *pEntity = gEntList.FindEntityGenericWithin( m_hLastFoundEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, NULL );
+	int interruptLevel = SS_INTERRUPT_BY_NAME;
+	CBaseEntity *pEntity = gEntList.FindEntityByNameWithin( m_hLastFoundEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, NULL );
+	if ( !pEntity )
+	{
+		interruptLevel = SS_INTERRUPT_BY_CLASS;
+		pEntity = gEntList.FindEntityByClassnameWithin( m_hLastFoundEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius );
+	}
 
 	while ( pEntity != NULL )
 	{
@@ -380,7 +386,7 @@ CAI_BaseNPC *CAI_ScriptedSequence::FindScriptEntity( )
 			//
 			// If they can play the sequence...
 			//
-			CanPlaySequence_t eCanPlay = pNPC->CanPlaySequence( FCanOverrideState(), SS_INTERRUPT_BY_CLASS );
+			CanPlaySequence_t eCanPlay = pNPC->CanPlaySequence( FCanOverrideState(), interruptLevel );
 			if ( eCanPlay == CAN_PLAY_NOW )
 			{
 				// If they can play it now, we're done!
@@ -398,7 +404,10 @@ CAI_BaseNPC *CAI_ScriptedSequence::FindScriptEntity( )
 			}
 		}
 
-		pEntity = gEntList.FindEntityGenericWithin( pEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, NULL );
+		if ( interruptLevel == SS_INTERRUPT_BY_NAME )
+			pEntity = gEntList.FindEntityByNameWithin( pEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, NULL );
+		else
+			pEntity = gEntList.FindEntityByClassnameWithin( pEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius );
 	}
 
 	//
