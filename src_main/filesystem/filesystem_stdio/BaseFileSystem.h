@@ -212,6 +212,7 @@ protected:
 
 		bool				m_bIsMapPath;
 		bool				m_bIsPackFile;
+		bool				m_bReadOnly;
 		long				m_lPackFileTime;
 		CFileHandle			*m_hPackFile;
 		int					m_nNumPackFiles;

@@ -122,6 +122,25 @@ int main(int argc, char **argv)
     fs->Close(priority);
     CHECK(fs->RemoveSearchPath(packages.c_str(), "PACKTAIL"));
 
+    // A read-only overlay wins reads but must never receive writes.
+    std::string writeRoot = std::string(directory) + "\\find_a";
+    std::string readRoot = std::string(directory) + "\\find_b";
+    std::string baseFile = writeRoot + "\\overlay_probe.txt";
+    std::string overlayFile = readRoot + "\\overlay_probe.txt";
+    FILE *disk = std::fopen(baseFile.c_str(), "wb"); CHECK(disk); CHECK(std::fwrite("base", 1, 4, disk) == 4); std::fclose(disk);
+    disk = std::fopen(overlayFile.c_str(), "wb"); CHECK(disk); CHECK(std::fwrite("local", 1, 5, disk) == 5); std::fclose(disk);
+    fs->AddSearchPath(writeRoot.c_str(), "ROTEST", PATH_ADD_TO_HEAD);
+    fs->AddSearchPath(readRoot.c_str(), "ROTEST", PATH_ADD_TO_HEAD_READONLY);
+    FileHandle_t overlayRead = fs->Open("overlay_probe.txt", "rb", "ROTEST"); CHECK(overlayRead);
+    char overlayBytes[6] = {}; CHECK(fs->Read(overlayBytes, 5, overlayRead) == 5 && !std::memcmp(overlayBytes, "local", 5)); fs->Close(overlayRead);
+    FileHandle_t overlayWrite = fs->Open("write_probe.txt", "wb", "ROTEST"); CHECK(overlayWrite);
+    CHECK(fs->Write("output", 6, overlayWrite) == 6); fs->Close(overlayWrite);
+    std::string expectedWrite = writeRoot + "\\write_probe.txt";
+    std::string forbiddenWrite = readRoot + "\\write_probe.txt";
+    CHECK(_access(expectedWrite.c_str(), 0) == 0 && _access(forbiddenWrite.c_str(), 0) != 0);
+    CHECK(fs->RemoveSearchPath(readRoot.c_str(), "ROTEST")); CHECK(fs->RemoveSearchPath(writeRoot.c_str(), "ROTEST"));
+    CHECK(std::remove(baseFile.c_str()) == 0); CHECK(std::remove(overlayFile.c_str()) == 0); CHECK(std::remove(expectedWrite.c_str()) == 0);
+
     // Closing one search must not invalidate another search's handle.
     FileFindHandle_t findA = FILESYSTEM_INVALID_FIND_HANDLE, findB = FILESYSTEM_INVALID_FIND_HANDLE;
     CHECK(fs->FindFirst("find_a/*.txt", &findA) && findA != FILESYSTEM_INVALID_FIND_HANDLE);

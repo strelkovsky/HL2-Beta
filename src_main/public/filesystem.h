@@ -69,6 +69,7 @@ enum SearchPathAdd_t
 {
 	PATH_ADD_TO_HEAD,	// First path searched
 	PATH_ADD_TO_TAIL,	// Last path searched
+	PATH_ADD_TO_HEAD_READONLY, // First for reads, never used as a write destination
 };
 
 

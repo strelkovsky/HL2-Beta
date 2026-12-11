@@ -705,6 +705,7 @@ void CBaseFileSystem::AddSearchPath( const char *pPath, const char *pathID, Sear
 	
 	sp->m_Path = pathSym;
 	sp->m_PathID = pathIDSym;
+	sp->m_bReadOnly = ( addType == PATH_ADD_TO_HEAD_READONLY );
 
 #ifdef _DEBUG
 	PrintSearchPaths();
@@ -767,7 +768,7 @@ CBaseFileSystem::CSearchPath *CBaseFileSystem::FindWritePath( const char *pathID
 	for (int i = 0; i < m_SearchPaths.Count(); i++)
 	{
 		// pak files are not allowed to be written to...
-		if (m_SearchPaths[i].m_bIsPackFile)
+		if (m_SearchPaths[i].m_bIsPackFile || m_SearchPaths[i].m_bReadOnly)
 			continue;
 
 		if ( !pathID || (m_SearchPaths[i].m_PathID == lookup) )
@@ -2293,6 +2294,7 @@ CBaseFileSystem::CSearchPath::CSearchPath( void )
 	m_Path				= g_PathIDTable.AddString( "" );
 	m_bIsPackFile		= false;
 	m_bIsMapPath		= false;
+	m_bReadOnly		= false;
 	m_hPackFile		= NULL;
 	m_lPackFileTime		= 0L;
 	m_nNumPackFiles		= 0;
