@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import model and material fallbacks from an existing Orange Box install.
+"""Import resource fallbacks from an existing Orange Box install.
 
 Requires the Python package sourcepp. Archives are read-only; existing output
 files are never replaced. Episode Two has priority over Episode One and HL2.
@@ -20,6 +20,7 @@ ARCHIVES = (
 EXTENSIONS = {
     'models': {'.mdl', '.vtx', '.vvd', '.phy', '.ani'},
     'materials': {'.vmt', '.vtf'}, 'sound': {'.wav', '.mp3'}, 'scripts': {'.txt'},
+    'particles': {'.pcf', '.txt'},
 }
 
 
@@ -47,6 +48,8 @@ def main():
             if len(path.parts) < 3:
                 continue
             if path.parts[0] not in ('hl2', 'episodic', 'ep2') or path.parts[1] not in EXTENSIONS or path.suffix not in EXTENSIONS[path.parts[1]]:
+                continue
+            if path.parts[1] == 'particles' and path.suffix == '.txt' and path.name != 'particles_manifest.txt':
                 continue
             if path.parts[1] == 'scripts' and not path.name.startswith(('game_sounds', 'npc_sounds', 'level_sounds', 'level_voices')):
                 continue
