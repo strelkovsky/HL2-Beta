@@ -8,6 +8,7 @@
 #include "player.h"
 #include "gamerules.h"
 #include "items.h"
+#include "weapon_parse.h"
 
 
 // The release .357 pickup contains six rounds.
@@ -409,3 +410,63 @@ public:
 	}
 };
 LINK_ENTITY_TO_CLASS(item_box_buckshot, CItem_BoxBuckshot);
+// Release-map ammo entities. Resolve the ammo name from the installed weapon
+// script, because the beta and release use different ammunition names.
+struct RetailAmmoPickup
+{
+    const char *entityName;
+    const char *model;
+    const char *weapon;
+    int count;
+};
+static const RetailAmmoPickup kRetailAmmoPickups[] =
+{
+    { "item_ammo_pistol",       "models/items/boxsrounds.mdl", "weapon_pistol", 20 },
+    { "item_ammo_pistol_large", "models/items/boxsrounds.mdl", "weapon_pistol", 100 },
+    { "item_ammo_smg1",         "models/items/boxmrounds.mdl", "weapon_smg1", 45 },
+    { "item_ammo_smg1_large",   "models/items/boxmrounds.mdl", "weapon_smg1", 225 },
+    { "item_ammo_ar2",          "models/items/combine_rifle_cartridge01.mdl", "weapon_ar2", 20 },
+    { "item_ammo_ar2_large",    "models/items/combine_rifle_cartridge01.mdl", "weapon_ar2", 100 },
+    { "item_ammo_357_large",    "models/items/357ammobox.mdl", "weapon_357", 20 },
+};
+class CItem_RetailAmmo : public CItem
+{
+    DECLARE_CLASS( CItem_RetailAmmo, CItem );
+    const RetailAmmoPickup *Pickup()
+    {
+        for ( int i=0; i<ARRAYSIZE(kRetailAmmoPickups); ++i )
+            if ( FClassnameIs( this, kRetailAmmoPickups[i].entityName ) ) return &kRetailAmmoPickups[i];
+        return NULL;
+    }
+public:
+    void Precache()
+    {
+        const RetailAmmoPickup *item = Pickup();
+        if ( item ) engine->PrecacheModel( item->model );
+    }
+    void Spawn()
+    {
+        const RetailAmmoPickup *item = Pickup();
+        if ( !item ) { UTIL_Remove(this); return; }
+        Precache(); SetModel( item->model ); BaseClass::Spawn();
+    }
+    bool MyTouch( CBasePlayer *player )
+    {
+        const RetailAmmoPickup *item = Pickup();
+        if ( !item || !player ) return false;
+        WEAPON_FILE_INFO_HANDLE handle = GetInvalidWeaponInfoHandle();
+        if ( !ReadWeaponDataFromFileForSlot( filesystem, item->weapon, &handle ) ) return false;
+        FileWeaponInfo_t *info = GetFileWeaponInfoFromHandle( handle );
+        if ( !info || !info->szAmmo1[0] || !Q_stricmp(info->szAmmo1, "none") ) return false;
+        if ( !player->GiveAmmo( item->count, info->szAmmo1 ) ) return false;
+        UTIL_Remove( this );
+        return true;
+    }
+};
+LINK_ENTITY_TO_CLASS( item_ammo_pistol, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_pistol_large, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_smg1, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_smg1_large, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_ar2, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_ar2_large, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_ammo_357_large, CItem_RetailAmmo );
