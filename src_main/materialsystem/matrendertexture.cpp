@@ -108,7 +108,7 @@ ITexture *CreateWaterReflectionTexture( )
 	int width, height;
 	GetWaterRenderTargetDimensions( width, height );
 	return MaterialSystem()->CreateNamedRenderTargetTexture( "_rt_WaterReflection",
-		width, height, MaterialSystem()->GetBackBufferFormat(), false );
+		width, height, MaterialSystem()->GetBackBufferFormat(), true );
 }
 
 ITexture *CreateWaterRefractionTexture( )
@@ -116,7 +116,7 @@ ITexture *CreateWaterRefractionTexture( )
 	int width, height;
 	GetWaterRenderTargetDimensions( width, height );
 	return MaterialSystem()->CreateNamedRenderTargetTexture( "_rt_WaterRefraction",
-		width, height, MaterialSystem()->GetBackBufferFormat(), false );
+		width, height, MaterialSystem()->GetBackBufferFormat(), true );
 }
 
 ITexture *CreateCameraTexture( )
