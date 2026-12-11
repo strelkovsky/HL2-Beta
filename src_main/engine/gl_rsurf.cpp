@@ -1163,6 +1163,25 @@ static void Shader_BuildDynamicLightmaps( void )
 //-----------------------------------------------------------------------------
 // Compute if we're in or out of a fog volume
 //-----------------------------------------------------------------------------
+static IMaterial *R_GetUnderwaterFogMaterial( IMaterial *pMaterial )
+{
+	if ( !pMaterial )
+		return NULL;
+	bool found = false;
+	IMaterialVar *pBottom = pMaterial->FindVar( "$bottommaterial", &found, false );
+	if ( found && pBottom && pBottom->IsDefined() )
+	{
+		const char *pName = pBottom->GetStringValue();
+		if ( pName && *pName )
+		{
+			IMaterial *pBottomMaterial = materialSystemInterface->FindMaterial( pName, &found, false );
+			if ( found && pBottomMaterial )
+				return pBottomMaterial;
+		}
+	}
+	return pMaterial;
+}
+
 static void ComputeFogVolumeInfo( )
 {
 	s_FogVolume.m_InFogVolume = false;
@@ -1186,7 +1205,7 @@ static void ComputeFogVolumeInfo( )
 	}
 	mtexinfo_t* pTexInfo = &host_state.worldmodel->brush.texinfo[pLeafWaterData->surfaceTexInfoID];
 
-	IMaterial* pMaterial = pTexInfo->material;
+	IMaterial* pMaterial = R_GetUnderwaterFogMaterial( pTexInfo->material );
 	if( pMaterial )
 	{
 		IMaterialVar* pFogColorVar	= pMaterial->FindVar( "$fogcolor", NULL );
@@ -1919,7 +1938,7 @@ void R_SetFogVolumeState( int fogVolume, bool useHeightFog )
 	mleafwaterdata_t* pLeafWaterData = &host_state.worldmodel->brush.leafwaterdata[fogVolume];
 	mtexinfo_t* pTexInfo = &host_state.worldmodel->brush.texinfo[pLeafWaterData->surfaceTexInfoID];
 
-	IMaterial* pMaterial = pTexInfo->material;
+	IMaterial* pMaterial = useHeightFog ? pTexInfo->material : R_GetUnderwaterFogMaterial( pTexInfo->material );
 	if( !pMaterial )
 	{
 		materialSystemInterface->FogMode( MATERIAL_FOG_NONE );
