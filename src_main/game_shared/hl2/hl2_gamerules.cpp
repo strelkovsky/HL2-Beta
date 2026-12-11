@@ -28,6 +28,12 @@ LINK_ENTITY_TO_CLASS( hl2_gamerules, CHalfLife2 );
 #ifndef CLIENT_DLL
 // Orange Box difficulty multipliers; preserve the base damage values for
 // breakables and other non-NPC targets.
+ConVar sk_plr_dmg_pistol( "sk_plr_dmg_pistol", "5", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_pistol( "sk_npc_dmg_pistol", "3", FCVAR_REPLICATED );
+ConVar sk_plr_dmg_smg1( "sk_plr_dmg_smg1", "4", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_smg1( "sk_npc_dmg_smg1", "3", FCVAR_REPLICATED );
+ConVar sk_plr_dmg_ar2( "sk_plr_dmg_ar2", "8", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_ar2( "sk_npc_dmg_ar2", "3", FCVAR_REPLICATED );
 ConVar sk_dmg_inflict_scale1( "sk_dmg_inflict_scale1", "1.50", FCVAR_REPLICATED );
 ConVar sk_dmg_inflict_scale2( "sk_dmg_inflict_scale2", "1.00", FCVAR_REPLICATED );
 ConVar sk_dmg_inflict_scale3( "sk_dmg_inflict_scale3", "0.75", FCVAR_REPLICATED );
@@ -44,6 +50,20 @@ float CHalfLife2::AdjustPlayerDamageInflicted( float damage )
     case SKILL_HARD: return damage * sk_dmg_inflict_scale3.GetFloat();
     default: return damage;
     }
+}
+
+// Legacy scripts share MediumRound between these weapons. Keep the ammo
+// inventory compatible while applying each release weapon's damage values.
+float CHalfLife2::GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float damage )
+{
+    CBaseCombatCharacter *combat = shooter ? shooter->MyCombatCharacterPointer() : NULL;
+    CBaseCombatWeapon *weapon = combat ? combat->GetActiveWeapon() : NULL;
+    if ( !weapon || weapon->GetPrimaryAmmoType() != ammoType ) return damage;
+    const bool player = shooter->IsPlayer();
+    if ( FClassnameIs( weapon, "weapon_pistol" ) ) return player ? sk_plr_dmg_pistol.GetFloat() : sk_npc_dmg_pistol.GetFloat();
+    if ( FClassnameIs( weapon, "weapon_smg1" ) ) return player ? sk_plr_dmg_smg1.GetFloat() : sk_npc_dmg_smg1.GetFloat();
+    if ( FClassnameIs( weapon, "weapon_ar2" ) ) return player ? sk_plr_dmg_ar2.GetFloat() : sk_npc_dmg_ar2.GetFloat();
+    return damage;
 }
 
 void CHalfLife2::AdjustPlayerDamageTaken( CTakeDamageInfo *info )
@@ -141,6 +161,15 @@ ConVar    sk_dmg_sniper_penetrate_npc( "sk_dmg_sniper_penetrate_npc","0", FCVAR_
 	//-----------------------------------------------------------------------------
 	CHalfLife2::CHalfLife2()
 	{
+		// The base constructor cannot dispatch to this class's override.
+		RefreshSkillData( true );
+	}
+
+	void CHalfLife2::RefreshSkillData( bool forceUpdate )
+	{
+		BaseClass::RefreshSkillData( forceUpdate );
+		engine->ServerCommand( "exec skill_orangebox.cfg\n" );
+		engine->ServerExecute();
 	}
 
 

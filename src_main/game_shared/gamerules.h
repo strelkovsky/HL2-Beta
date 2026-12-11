@@ -84,6 +84,7 @@ public:
 	virtual bool ShouldCollide( int collisionGroup0, int collisionGroup1 );
 #ifndef CLIENT_DLL
 	virtual float AdjustPlayerDamageInflicted( float damage ) { return damage; }
+	virtual float GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float damage ) { return damage; }
 	virtual void AdjustPlayerDamageTaken( CTakeDamageInfo *info ) {}
 #endif
 

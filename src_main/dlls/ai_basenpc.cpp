@@ -1131,6 +1131,11 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 					}
 				}
 
+				// Several legacy weapon scripts share one ammo type; choose the
+				// release damage for the actual weapon without changing inventory.
+				if ( pAttacker == this )
+					flDamage = g_pGameRules->GetWeaponAmmoDamage( this, iAmmoType, flDamage );
+
 				// As in Orange Box, difficulty scales player bullets against NPCs,
 				// but does not make breakable props easier or harder to destroy.
 				if ( pAttacker && pAttacker->IsPlayer() && pEntity->MyNPCPointer() )
