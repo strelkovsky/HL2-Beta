@@ -84,6 +84,8 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 
 		if( params[BUMPMAP]->IsDefined() )
 		{
+			// These permutations share texture coordinates and are skipped by the pixel shader.
+			params[DETAIL]->SetUndefined();
 			params[ENVMAPMASK]->SetUndefined();
 		}
 		
