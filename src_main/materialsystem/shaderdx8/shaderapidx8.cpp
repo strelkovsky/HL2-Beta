@@ -2670,6 +2670,17 @@ void CShaderAPIDX8::ComputeDXSupportLevel()
 //-----------------------------------------------------------------------------
 // Determine capabilities
 //-----------------------------------------------------------------------------
+// SE2007 requires sRGB sampling of DXT1 as well as read/write support
+// for the uncompressed texture format used by the renderer.
+static bool SupportsSRGBFormats( IDirect3D *d3d, unsigned int adapter, D3DDEVTYPE deviceType )
+{
+	return d3d->CheckDeviceFormat( adapter, deviceType, D3DFMT_X8R8G8B8,
+		D3DUSAGE_QUERY_SRGBREAD, D3DRTYPE_TEXTURE, D3DFMT_DXT1 ) == S_OK &&
+		d3d->CheckDeviceFormat( adapter, deviceType, D3DFMT_X8R8G8B8,
+		D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE,
+		D3DRTYPE_TEXTURE, D3DFMT_A8R8G8B8 ) == S_OK;
+}
+
 bool CShaderAPIDX8::DetermineHardwareCaps( )
 {
 	// NOTE: When getting the caps, we want to be limited by the hardware
@@ -2833,9 +2844,7 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	}
 
 	// GR - query for SRGB support as needed for our DX 9 stuff
-	m_Caps.m_SupportsSRGB = ( m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
-		D3DFMT_X8R8G8B8, D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE,
-		D3DRTYPE_TEXTURE, D3DFMT_A8R8G8B8 ) == S_OK);
+	m_Caps.m_SupportsSRGB = SupportsSRGBFormats( m_pD3D, m_DisplayAdapter, m_DeviceType );
 
 	// GR - check for support of 16-bit per channel textures
 	m_Caps.m_SupportsFatTextures = ( m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
