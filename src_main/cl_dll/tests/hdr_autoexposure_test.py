@@ -12,6 +12,7 @@ prefix=r'''
 #include <cstring>
 #include <map>
 #include "hdr_exposure.h"
+#include "c_hdr_autoexposure.h"
 #include "materialsystem/imaterialocclusionquery.h"
 using std::max;
 #define FCVAR_CHEAT 0
@@ -39,7 +40,15 @@ struct Mats { int draws=0; void *QueryInterface(const char*){return &manager;} I
 } mats,*materials=&mats;
 '''
 checks=r'''
-int main(){for(int i=0;i<80;i++)HDRExposure_Update();assert(manager.created==16 && mats.draws>=16);assert(tone.value<0.95f && tone.value>=0.5f); HDRExposure_Reset();assert(manager.destroyed==16);HDRExposure_Shutdown();}
+int main(){
+ for(int i=0;i<80;i++)HDRExposure_Update(); assert(manager.created==16 && mats.draws>=16); assert(tone.value<0.95f && tone.value>=0.5f);
+ HDRTonemapSettings settings; settings.useManual=true; settings.manualScale=0.25f; settings.useBloom=true; settings.bloom=2.0f;
+ HDRExposure_SetController(settings); HDRExposure_Update(); assert(tone.value==0.25f && HDRExposure_GetMapBloomScale()>1.0f);
+ settings.useManual=false; settings.useMin=true; settings.minimum=1.2f; settings.useMax=true; settings.maximum=1.3f; settings.rate=0;
+ HDRExposure_SetController(settings); for(int i=0;i<40;i++) HDRExposure_Update(); assert(tone.value>=1.2f && tone.value<=1.3f);
+ HDRExposure_ClearController(); assert(HDRExposure_GetMapBloomScale()<0);
+ HDRExposure_Reset(); assert(manager.destroyed==16 && tone.value==1.0f); HDRExposure_Shutdown();
+}
 '''
 with tempfile.TemporaryDirectory(prefix='hdr_exposure_') as t:
  tmp=Path(t); cpp=tmp/'test.cpp';exe=tmp/'test.exe';cpp.write_text(prefix+source+checks,encoding='ascii')

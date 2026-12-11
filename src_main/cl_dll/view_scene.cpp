@@ -1674,6 +1674,9 @@ static void DoScreenSpaceBloom( void )
 	pMatBloom = materials->FindMaterial( "dev/bloom", &bFound, true );
 	if( !bFound )
 		return;
+	bool foundMapBloom=false;
+	IMaterialVar *mapBloom=pMatBloom->FindVar( "$MAPBLOOMSCALE", &foundMapBloom, false );
+	if(foundMapBloom) mapBloom->SetFloatValue( HDRExposure_GetMapBloomScale() );
 
 	int oldX, oldY, oldW, oldH;
 	materials->GetViewport( oldX, oldY, oldW, oldH );

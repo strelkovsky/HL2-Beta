@@ -16,6 +16,7 @@ BEGIN_VS_SHADER( Bloom, "Help for Bloom" )
 	BEGIN_SHADER_PARAMS
 		SHADER_PARAM( FBTEXTURE, SHADER_PARAM_TYPE_TEXTURE, "", "" )
 		SHADER_PARAM( BLURTEXTURE, SHADER_PARAM_TYPE_TEXTURE, "", "" )
+		SHADER_PARAM( MAPBLOOMSCALE, SHADER_PARAM_TYPE_FLOAT, "-1", "Map-authored bloom scale" )
 	END_SHADER_PARAMS
 
 	SHADER_INIT
@@ -59,7 +60,8 @@ BEGIN_VS_SHADER( Bloom, "Help for Bloom" )
 		{
 			BindTexture( SHADER_TEXTURE_STAGE0, FBTEXTURE, -1 );
 			BindTexture( SHADER_TEXTURE_STAGE1, BLURTEXTURE, -1 );
-			const float bloomScale[4] = { max( 0.0f, mat_bloomscale.GetFloat() ), 0, 0, 0 };
+			const float authoredScale = params[MAPBLOOMSCALE]->GetFloatValue();
+			const float bloomScale[4] = { max( 0.0f, authoredScale >= 0.0f ? authoredScale : mat_bloomscale.GetFloat() ), 0, 0, 0 };
 			pShaderAPI->SetPixelShaderConstant( 0, bloomScale, 1 );
 
 		}
