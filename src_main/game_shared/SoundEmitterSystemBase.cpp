@@ -452,6 +452,22 @@ bool CSoundEmitterSystemBase::BaseInit()
 		Error( "Unable to load manifest file '%s'\n", MANIFEST_FILE );
 	}
 
+	// Add optional Orange Box sound definitions after the game manifest so
+	// existing game-specific definitions keep priority.
+	const char *extraManifestName = "scripts/orange_box_ep1_sounds_manifest.txt";
+	KeyValues *extraManifest = new KeyValues( extraManifestName );
+	if ( extraManifest->LoadFromFile( filesystem, extraManifestName, "GAME" ) )
+	{
+		for ( KeyValues *sub = extraManifest->GetFirstSubKey(); sub; sub = sub->GetNextKey() )
+		{
+			const bool precache = !Q_stricmp( sub->GetName(), "precache_file" );
+			if ( !precache && Q_stricmp( sub->GetName(), "declare_file" ) ) continue;
+			const char *filename = sub->GetString();
+			if ( FindSoundScript( filename ) == m_SoundKeyValues.InvalidIndex() && filesystem->FileExists( filename, "GAME" ) )
+				AddSoundsFromFile( filename, precache );
+		}
+	}
+	extraManifest->deleteThis();
 
 // Only print total once, on server
 #if !defined( CLIENT_DLL )

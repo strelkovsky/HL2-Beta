@@ -5,16 +5,22 @@ Requires the Python package sourcepp. Archives are read-only; existing output
 files are never replaced. Episode Two has priority over Episode One and HL2.
 """
 import argparse
+import re
 from pathlib import Path, PurePosixPath
 from sourcepp import vpkpp
 
 ARCHIVES = (
     'episode two materials.gcf', 'episode two content.gcf',
+    'half-life 2 episode two english.gcf',
     'episodic 2007 shared.gcf', 'episode 1 shared.gcf',
     'source 2007 shared materials.gcf', 'source 2007 shared models.gcf',
     'source materials.gcf', 'source models.gcf', 'half-life 2 content.gcf',
+    'source 2007 binaries.gcf', 'source 2007 shared sounds.gcf', 'source sounds.gcf',
 )
-EXTENSIONS = {'.mdl', '.vtx', '.vvd', '.phy', '.ani', '.vmt', '.vtf'}
+EXTENSIONS = {
+    'models': {'.mdl', '.vtx', '.vvd', '.phy', '.ani'},
+    'materials': {'.vmt', '.vtf'}, 'sound': {'.wav', '.mp3'}, 'scripts': {'.txt'},
+}
 
 
 def main():
@@ -40,7 +46,9 @@ def main():
                 raise ValueError(f'Unsafe archive path: {name}')
             if len(path.parts) < 3:
                 continue
-            if path.parts[0] not in ('hl2', 'episodic', 'ep2') or path.parts[1] not in ('models', 'materials') or path.suffix not in EXTENSIONS:
+            if path.parts[0] not in ('hl2', 'episodic', 'ep2') or path.parts[1] not in EXTENSIONS or path.suffix not in EXTENSIONS[path.parts[1]]:
+                continue
+            if path.parts[1] == 'scripts' and not path.name.startswith(('game_sounds', 'npc_sounds', 'level_sounds', 'level_voices')):
                 continue
             destination = root.joinpath(*path.parts[1:])
             if destination.exists():
@@ -62,6 +70,44 @@ def main():
         alias.parent.mkdir(parents=True, exist_ok=True)
         with alias.open('xb') as f:
             f.write(source.read_bytes())
+    # The beta ceiling-turret script refers to a renamed Orange Box wave.
+    sound = root / 'sound/npc/turret_wall/turret_loop1.wav'
+    sound_alias = root / 'sound/npc/turret_floor/move_loop1.wav'
+    if sound.is_file() and not sound_alias.exists():
+        sound_alias.parent.mkdir(parents=True, exist_ok=True)
+        with sound_alias.open('xb') as f:
+            f.write(sound.read_bytes())
+    # Import just the missing episode definitions from the original scripts;
+    # registering all retail scripts also pulls in thousands of unrelated waves.
+    definitions = root / 'scripts/orange_box_ep1_missing_sounds.txt'
+    extra = root / 'scripts/orange_box_ep1_sounds_manifest.txt'
+    sources = (
+        (root / 'scripts/level_sounds_streetwar.txt', 'streetwar.fire_tiny_loop'),
+        (root / 'scripts/level_sounds_streetwar.txt', 'streetwar.fire_small_loop'),
+        (root / 'scripts/npc_sounds_headcrab.txt', 'NPC_Headcrab.Footstep'),
+    )
+    if not definitions.exists():
+        blocks = []
+        for source_file, name in sources:
+            text = source_file.read_text(encoding='latin-1')
+            match = re.search(r'(?im)^\s*"' + re.escape(name) + r'"\s*\{', text)
+            if not match:
+                raise RuntimeError(f'Missing sound definition {name} in {source_file}')
+            start = match.start()
+            depth = 1
+            end = match.end()
+            while depth and end < len(text):
+                if text[end] == '{': depth += 1
+                elif text[end] == '}': depth -= 1
+                end += 1
+            if depth:
+                raise RuntimeError(f'Unterminated sound definition {name}')
+            blocks.append(text[start:end].strip())
+        with definitions.open('x', encoding='latin-1', newline='\n') as f:
+            f.write('\n\n'.join(blocks) + '\n')
+    if not extra.exists():
+        with extra.open('xb') as f:
+            f.write(b'game_sounds_manifest\n{\n  "precache_file" "scripts/orange_box_ep1_missing_sounds.txt"\n}\n')
     print(f'Imported {total} files into {root}', flush=True)
 
 
