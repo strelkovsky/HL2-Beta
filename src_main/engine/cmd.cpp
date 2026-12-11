@@ -855,19 +855,26 @@ void Cmd_ForwardToServer (bool bReliable)
 	if (isDedicated)
 		return;
 
-	pBuf->WriteByte (clc_stringcmd);
-	
-	str[0] = 0;
-	if (Q_strcasecmp(Cmd_Argv(0), "cmd") != 0)
+	// Reject an oversized command before writing anything to the network buffer.
+	// Sending a truncated command could change its meaning.
+	const char *name = Cmd_Argv(0);
+	const bool includeName = Q_strcasecmp( name, "cmd" ) != 0;
+	const char *arguments = Cmd_Argc() > 1 ? Cmd_Args() : "\n";
+	size_t nameLength = includeName ? strlen( name ) + 1 : 0;
+	if ( nameLength >= sizeof(str) || strlen( arguments ) >= sizeof(str) - nameLength )
 	{
-		strcat(str, Cmd_Argv(0));
-		strcat(str, " ");
+		Con_Printf ("Cmd_ForwardToServer: command too long\n");
+		return;
 	}
-	
-	if (Cmd_Argc() > 1)
-		strcat(str, Cmd_Args());
-	else
-		strcat(str, "\n");
+
+	str[0] = 0;
+	if ( includeName )
+	{
+		Q_strncat( str, name, sizeof(str) );
+		Q_strncat( str, " ", sizeof(str) );
+	}
+	Q_strncat( str, arguments, sizeof(str) );
+	pBuf->WriteByte (clc_stringcmd);
 
 	pBuf->WriteString(str);
 }

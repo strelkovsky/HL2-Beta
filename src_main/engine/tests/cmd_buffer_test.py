@@ -43,6 +43,15 @@ void SZ_Write(sizebuf_t *b, const void *p, int n) { assert(n>=0 && b->cursize+n<
 int Cmd_Argc() { return (int)args.size(); }
 char *Cmd_Argv(int i) { return const_cast<char*>(args[i].c_str()); }
 char *CopyString(const char *s) { char *p=new char[strlen(s)+1]; return strcpy(p,s); }
+static string argumentText;
+char *Cmd_Args() { return const_cast<char*>(argumentText.c_str()); }
+#define Q_strcasecmp _stricmp
+#define stricmp _stricmp
+void Q_strncat(char *dst, const char *src, size_t cap) { size_t n=strlen(dst); strncat_s(dst,cap,src,_TRUNCATE); assert(n<cap); }
+struct bf_write { int bytes=0; string sent; void WriteByte(int) { ++bytes; } void WriteString(const char *s) { sent=s; } };
+struct { int state=0; struct { bf_write message; } netchan; bf_write datagram; } cls;
+enum { ca_connected=1, ca_active=2, clc_stringcmd=3 };
+bool isDedicated=false;
 enum { src_command };
 void Cmd_ExecuteString(char *line,int) { if (!strcmp(line,"wait")) cmd_wait=true; else executed.push_back(line); }
 '''
@@ -77,11 +86,20 @@ int main() {
  assert(warnings==before+1 && string(cmd_alias->value)=="say hello \n");
  args={"alias","max",string(1021,'x')}; Cmd_Alias_f();
  assert(string(cmd_alias->value).size()==1023);
+ cls.state=ca_connected; args={"say","hello"}; argumentText="hello"; Cmd_ForwardToServer(true);
+ assert(cls.netchan.message.bytes==1 && cls.netchan.message.sent=="say hello");
+ args={"cmd","status"}; argumentText="status"; Cmd_ForwardToServer(false);
+ assert(cls.datagram.bytes==1 && cls.datagram.sent=="status");
+ args={"cmd",string(1024,'x')}; argumentText=string(1024,'x'); before=warnings;
+ Cmd_ForwardToServer(true); assert(warnings==before+1 && cls.netchan.message.bytes==1);
+ args={"cmd",string(1023,'x')}; argumentText=string(1023,'x'); Cmd_ForwardToServer(true);
+ assert(cls.netchan.message.bytes==2 && cls.netchan.message.sent.size()==1023);
  puts("Command buffer and alias tests passed");
 }
 '''
 names = ['void Cbuf_Init (', 'void Cbuf_AddText(', 'void Cbuf_InsertText(',
-         'void Cbuf_InsertTextLines (', 'void Cbuf_Execute (', 'void Cmd_Alias_f (']
+         'void Cbuf_InsertTextLines (', 'void Cbuf_Execute (', 'void Cmd_Alias_f (',
+         'void Cmd_ForwardToServer (']
 code = prefix + '\n'.join(function(name) for name in names) + checks
 with tempfile.TemporaryDirectory(prefix='hl2_cmd_test_') as tmp:
     cpp, exe = Path(tmp)/'test.cpp', Path(tmp)/'test.exe'
