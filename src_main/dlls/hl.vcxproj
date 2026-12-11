@@ -176,6 +176,7 @@
     <ClCompile Include=".\hl2_dll\func_recharge.cpp" />
     <ClCompile Include=".\hl2_dll\item_suitcharger.cpp" />
     <ClCompile Include=".\hl2_dll\item_healthcharger.cpp" />
+    <ClCompile Include=".\hl2_dll\item_ammo_crate.cpp" />
     <ClCompile Include=".\hl2_dll\func_tank.cpp" />
     <ClCompile Include=".\hl2_dll\grenade_ar2.cpp" />
     <ClInclude Include=".\hl2_dll\grenade_ar2.h" />
