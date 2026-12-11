@@ -59,6 +59,7 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 #include "materialsystem/MaterialSystem_Config.h"
 #include "worldsize.h"
 #include "TransitionTable.h"
+#include "fogcompat.h"
 #include "tier0/vcrmode.h"
 #include "tier0/vprof.h"
 #include "utlbuffer.h"
@@ -841,6 +842,7 @@ private:
 		int m_MaxUserClipPlanes;
 		// GR
 		bool m_SupportsSRGB;
+		FogColorCaps_t m_FogColorCaps;
 		bool m_SupportsFatTextures;
 		bool m_SupportsHDR;
 		bool m_bSupportsSpheremapping;
@@ -2845,6 +2847,12 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 
 	// GR - query for SRGB support as needed for our DX 9 stuff
 	m_Caps.m_SupportsSRGB = SupportsSRGBFormats( m_pD3D, m_DisplayAdapter, m_DeviceType );
+	const bool supportsFloat32Target = m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
+		D3DFMT_X8R8G8B8, D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING | D3DUSAGE_RENDERTARGET,
+		D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F ) == S_OK;
+	m_Caps.m_FogColorCaps = GetFogColorCaps( m_nVendorId, m_Caps.m_SupportsSRGB,
+		supportsFloat32Target, (caps.PixelShaderVersion & 0xffff) >= 0x0300,
+		caps.MaxVertexShader30InstructionSlots, caps.MaxPixelShader30InstructionSlots );
 
 	// GR - check for support of 16-bit per channel textures
 	m_Caps.m_SupportsFatTextures = ( m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
@@ -7526,6 +7534,11 @@ void CShaderAPIDX8::RenderPass( )
   
 	Assert (m_pRenderMesh);
 	m_TransitionTable.UseSnapshot( m_nCurrentSnapshot );
+	// HDR tone mapping needs its own fog scaling; preserve that path until it is ported.
+	const D3DCOLOR fogColor = SupportsHDR() ? m_DynamicState.m_FogColor :
+		FogColorForLDR( m_DynamicState.m_FogColor, m_Caps.m_FogColorCaps,
+			m_TransitionTable.CurrentShadowState().m_SRGBWriteEnable );
+	SetRenderState( D3DRS_FOGCOLOR, fogColor );
 	CommitPerPassStateChanges( m_nCurrentSnapshot );
 
 	// Make sure that we bound a texture for every stage that is enabled
