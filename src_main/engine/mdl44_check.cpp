@@ -1583,6 +1583,13 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
     const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     if(skeleton.empty()) return false;
     std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->studioVirtual->RootBuffer());
+    // Physics and other consumers can populate the shared geometry cache before
+    // the first animated draw. That geometry is just as valid for rendering.
+    if (geometry)
+    {
+        cached->animatedAttempted=true;
+        cached->animatedValid=true;
+    }
     if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
     {
         // A newly loaded geometry generation must not reuse old GPU meshes.
