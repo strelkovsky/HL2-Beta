@@ -4193,6 +4193,16 @@ void CBaseEntity::InvalidatePhysicsRecursive( int nDirtyFlag, int nAdditionalChi
 }
 
 
+// Attachment children must resample their parent's animated pose.
+void CBaseEntity::InvalidateAnimatedAttachments( void )
+{
+	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+	{
+		if ( child->m_iParentAttachment )
+			child->InvalidatePhysicsRecursive( EFL_DIRTY_ABSTRANSFORM );
+	}
+}
+
 matrix3x4_t& CBaseEntity::GetParentToWorldTransform( matrix3x4_t &tempMatrix )
 {
 	CBaseEntity *pMoveParent = GetMoveParent();

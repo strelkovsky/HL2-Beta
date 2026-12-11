@@ -260,6 +260,10 @@ void CBaseAnimating::StudioFrameAdvance()
 
 	m_flGroundSpeed = GetSequenceGroundSpeed( m_nSequence );
 
+	// Match the pose updates to attached entities, even if this entity is stationary.
+	InvalidateBoneCache();
+	InvalidateAnimatedAttachments();
+
 	// Msg("%s : %s : %5.1f\n", GetClassname(), GetSequenceName( m_nSequence ), m_flCycle );
 }
 

@@ -446,6 +446,7 @@ public:
 	CBaseEntity *GetMoveParent( void );
 	CBaseEntity *FirstMoveChild( void );
 	CBaseEntity *NextMovePeer( void );
+	void InvalidateAnimatedAttachments( void );
 
 	void		SetName( string_t newTarget );
 	void		SetParent( string_t newParent, CBaseEntity *pActivator );
