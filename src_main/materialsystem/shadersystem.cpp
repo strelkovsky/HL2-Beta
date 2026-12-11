@@ -287,7 +287,9 @@ void CShaderSystem::LoadAllShaderDLLs( )
 	if ( pHDRControl ) pHDRControl->SetHDRShaderAvailable( false );
 	if ( pShaderName )
 	{
-		const bool loaded = LoadShaderDLL( pShaderName );
+		// Standard shader DLLs may already have been loaded above. Loading the
+		// same module again disconnects its shared interface while replacing it.
+		const bool loaded = FindShaderDLL( pShaderName ) >= 0 || LoadShaderDLL( pShaderName );
 		if ( loaded && pRequestedShader && Q_stristr( pRequestedShader, "_hdr_" ) && pHDRControl )
 			pHDRControl->SetHDRShaderAvailable( true );
 		if ( !loaded && pRequestedShader )
