@@ -8,8 +8,18 @@
 #include "player.h"
 #include "gamerules.h"
 #include "items.h"
+#include "ammodef.h"
 #include "weapon_parse.h"
 
+
+// Orange Box scales ammunition picked up from the world, not weapon reloads.
+static int GiveSkillAdjustedAmmo( CBasePlayer *player, float count, const char *name )
+{
+    const int ammoType = GetAmmoDef()->Index( name );
+    if ( ammoType < 0 ) return 0;
+    count = max( 1.0f, count * g_pGameRules->GetAmmoQuantityScale( ammoType ) );
+    return player->GiveAmmo( count, ammoType );
+}
 
 // The release .357 pickup contains six rounds.
 class CItem_Box357Rounds : public CItem
@@ -20,7 +30,7 @@ public:
 	void Spawn() { Precache(); SetModel( "models/items/357ammo.mdl" ); BaseClass::Spawn(); }
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if ( pPlayer->GiveAmmo( 6, "357" ) )
+		if ( GiveSkillAdjustedAmmo( pPlayer, 6, "357" ) )
 		{
 			UTIL_Remove( this );
 			return true;
@@ -52,7 +62,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_SROUNDS, "SmallRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_SROUNDS, "SmallRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -84,7 +94,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_LARGE_BOX_SROUNDS, "SmallRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_LARGE_BOX_SROUNDS, "SmallRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -116,7 +126,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_MROUNDS, "MediumRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_MROUNDS, "MediumRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -148,7 +158,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_LARGE_BOX_MROUNDS, "MediumRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_LARGE_BOX_MROUNDS, "MediumRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -180,7 +190,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_LROUNDS, "LargeRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_LROUNDS, "LargeRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -212,7 +222,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_LARGE_BOX_LROUNDS, "LargeRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_LARGE_BOX_LROUNDS, "LargeRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -242,7 +252,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( 1, "FlareRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, 1, "FlareRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -274,7 +284,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_FLARE_ROUNDS, "FlareRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_FLARE_ROUNDS, "FlareRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -304,7 +314,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( 1, "ML_Grenade"))
+		if (GiveSkillAdjustedAmmo( pPlayer, 1, "ML_Grenade" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -334,7 +344,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( 1, "AR2_Grenade"))
+		if (GiveSkillAdjustedAmmo( pPlayer, 1, "AR2_Grenade" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -368,7 +378,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_SNIPER_ROUNDS, "SniperRound"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_SNIPER_ROUNDS, "SniperRound" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -401,7 +411,7 @@ public:
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
-		if (pPlayer->GiveAmmo( SIZE_BOX_BUCKSHOT, "Buckshot"))
+		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_BUCKSHOT, "Buckshot" ))
 		{
 			UTIL_Remove(this);	
 			return true;
@@ -458,7 +468,7 @@ public:
         if ( !ReadWeaponDataFromFileForSlot( filesystem, item->weapon, &handle ) ) return false;
         FileWeaponInfo_t *info = GetFileWeaponInfoFromHandle( handle );
         if ( !info || !info->szAmmo1[0] || !Q_stricmp(info->szAmmo1, "none") ) return false;
-        if ( !player->GiveAmmo( item->count, info->szAmmo1 ) ) return false;
+        if ( !GiveSkillAdjustedAmmo( player, item->count, info->szAmmo1 ) ) return false;
         UTIL_Remove( this );
         return true;
     }

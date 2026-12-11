@@ -55,6 +55,7 @@ public:
 	virtual void			PlayerThink( CBasePlayer *pPlayer );
 	virtual float AdjustPlayerDamageInflicted( float damage );
 	virtual float GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float damage );
+	virtual float GetAmmoQuantityScale( int ammoType );
 	virtual void RefreshSkillData( bool forceUpdate );
 	virtual void AdjustPlayerDamageTaken( CTakeDamageInfo *info );
 

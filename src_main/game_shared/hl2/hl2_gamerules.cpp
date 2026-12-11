@@ -40,6 +40,9 @@ ConVar sk_dmg_inflict_scale3( "sk_dmg_inflict_scale3", "0.75", FCVAR_REPLICATED 
 ConVar sk_dmg_take_scale1( "sk_dmg_take_scale1", "0.50", FCVAR_REPLICATED );
 ConVar sk_dmg_take_scale2( "sk_dmg_take_scale2", "1.00", FCVAR_REPLICATED );
 ConVar sk_dmg_take_scale3( "sk_dmg_take_scale3", "1.50", FCVAR_REPLICATED );
+ConVar sk_ammo_qty_scale1( "sk_ammo_qty_scale1", "1.20", FCVAR_REPLICATED );
+ConVar sk_ammo_qty_scale2( "sk_ammo_qty_scale2", "1.00", FCVAR_REPLICATED );
+ConVar sk_ammo_qty_scale3( "sk_ammo_qty_scale3", "0.60", FCVAR_REPLICATED );
 
 float CHalfLife2::AdjustPlayerDamageInflicted( float damage )
 {
@@ -64,6 +67,17 @@ float CHalfLife2::GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float
     if ( FClassnameIs( weapon, "weapon_smg1" ) ) return player ? sk_plr_dmg_smg1.GetFloat() : sk_npc_dmg_smg1.GetFloat();
     if ( FClassnameIs( weapon, "weapon_ar2" ) ) return player ? sk_plr_dmg_ar2.GetFloat() : sk_npc_dmg_ar2.GetFloat();
     return damage;
+}
+
+float CHalfLife2::GetAmmoQuantityScale( int ammoType )
+{
+    switch ( g_iSkillLevel )
+    {
+    case SKILL_EASY: return sk_ammo_qty_scale1.GetFloat();
+    case SKILL_MEDIUM: return sk_ammo_qty_scale2.GetFloat();
+    case SKILL_HARD: return sk_ammo_qty_scale3.GetFloat();
+    default: return 1.0f;
+    }
 }
 
 void CHalfLife2::AdjustPlayerDamageTaken( CTakeDamageInfo *info )

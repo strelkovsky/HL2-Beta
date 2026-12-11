@@ -85,6 +85,7 @@ public:
 #ifndef CLIENT_DLL
 	virtual float AdjustPlayerDamageInflicted( float damage ) { return damage; }
 	virtual float GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float damage ) { return damage; }
+	virtual float GetAmmoQuantityScale( int ammoType ) { return 1.0f; }
 	virtual void AdjustPlayerDamageTaken( CTakeDamageInfo *info ) {}
 #endif
 
