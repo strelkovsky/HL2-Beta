@@ -46,6 +46,8 @@
 #include "vstdlib/ICommandLine.h"
 
 // NOTE: This must be the last file included!!!
+#include "occlusionquerymanager.h"
+
 #include "tier0/memdbgon.h"
 
 
@@ -714,6 +716,8 @@ CMaterialSystem::~CMaterialSystem()
 //-----------------------------------------------------------------------------
 // Creates/destroys the shader implementation for the selected API
 //-----------------------------------------------------------------------------
+static COcclusionQueryManager g_OcclusionQueryManager;
+
 CreateInterfaceFn CMaterialSystem::CreateShaderAPI( char const* pShaderDLL )
 {
 	if ( !pShaderDLL )
@@ -737,6 +741,7 @@ void CMaterialSystem::DestroyShaderAPI()
 {
 	if (m_ShaderHInst)
 	{
+		g_OcclusionQueryManager.Shutdown();
 		// NOTE: By unloading the library, this will destroy m_pShaderAPI
 		g_pFileSystem->UnloadModule( m_ShaderHInst );
 		g_pShaderAPI = 0;
@@ -778,6 +783,8 @@ void CMaterialSystem::Disconnect()
 //-----------------------------------------------------------------------------
 void *CMaterialSystem::QueryInterface( const char *pInterfaceName )
 {
+	if ( !Q_stricmp( pInterfaceName, MATERIAL_OCCLUSION_QUERY_INTERFACE_VERSION ) )
+		return static_cast<IMaterialOcclusionQuery *>( &g_OcclusionQueryManager );
 	// Returns various interfaces supported by the shader API dll
 	if (m_ShaderAPIFactory)
 		return m_ShaderAPIFactory( pInterfaceName, NULL );
@@ -822,6 +829,7 @@ InitReturnVal_t CMaterialSystem::Init()
 	}
 
 	m_ShaderAPIFactory = clientFactory;
+	g_OcclusionQueryManager.SetBackend( (IShaderOcclusionQuery *)clientFactory( SHADER_OCCLUSION_QUERY_INTERFACE_VERSION, NULL ) );
 
 	// Get at the interfaces exported by the shader DLL
 	g_pShaderAPI = (IShaderAPI*)clientFactory( SHADERAPI_INTERFACE_VERSION, 0 );
@@ -927,6 +935,8 @@ void CMaterialSystem::Shutdown( )
 
 	if (g_pShaderAPI)
 	{
+		// D3D queries must be released before the shader destroys its device.
+		g_OcclusionQueryManager.Shutdown();
 		g_pShaderAPI->Shutdown();
 
 		// Unload the DLL
@@ -1071,6 +1081,7 @@ void CMaterialSystem::RemoveRestoreFunc( MaterialBufferRestoreFunc_t func )
 
 void CMaterialSystem::ReleaseShaderObjects()
 {
+	g_OcclusionQueryManager.Release();
 	TextureManager()->ReleaseTextures();
 	ReleaseStandardTextures();
 	ReleaseLightmapPages();
@@ -1082,6 +1093,7 @@ void CMaterialSystem::ReleaseShaderObjects()
 
 void CMaterialSystem::RestoreShaderObjects()
 {
+	g_OcclusionQueryManager.Restore();
 	TextureManager()->RestoreTextures();
 	AllocateStandardTextures();
 	RestoreLightmapPages();

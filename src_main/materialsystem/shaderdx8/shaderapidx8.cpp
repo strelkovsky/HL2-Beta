@@ -41,6 +41,7 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 #include "IShaderUtil.h"
 #include "ShaderAPIDX8_Global.h"
 #include "materialsystem/IMaterialSystem.h"
+#include "materialsystem/ishaderocclusionquery.h"
 #include "IMaterialInternal.h"
 #include "IMeshDX8.h"
 #include "ColorFormatDX8.h"
@@ -502,6 +503,8 @@ public:
 	void ClearSnapshots();
 
 	// returns the D3D interfaces....
+	bool CanCreateOcclusionQuery() const { return m_pD3DDevice && !IsDeactivated() && GetDXSupportLevel() >= 80; }
+
 	IDirect3DDevice* D3DDevice()	
 	{ 
 		return m_pD3DDevice; 
@@ -1270,6 +1273,44 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CHDRShaderControl, IHDRShaderControl,
 	HDR_SHADER_CONTROL_INTERFACE_VERSION, g_HDRShaderControl )
 
 static CShaderAPIDX8 g_ShaderAPIDX8;
+
+// The manager owns the query handles and releases them before a device reset.
+class CShaderOcclusionQuery : public IShaderOcclusionQuery
+{
+public:
+	virtual ShaderOcclusionQueryHandle_t Create()
+	{
+		if ( !g_ShaderAPIDX8.CanCreateOcclusionQuery() ) return NULL;
+		IDirect3DQuery9 *query = NULL;
+		return SUCCEEDED( g_ShaderAPIDX8.D3DDevice()->CreateQuery( D3DQUERYTYPE_OCCLUSION, &query ) ) ? query : NULL;
+	}
+	virtual void Destroy( ShaderOcclusionQueryHandle_t handle )
+	{
+		if ( handle ) static_cast<IDirect3DQuery9 *>( handle )->Release();
+	}
+	virtual bool Begin( ShaderOcclusionQueryHandle_t handle )
+	{
+		return handle && SUCCEEDED( static_cast<IDirect3DQuery9 *>( handle )->Issue( D3DISSUE_BEGIN ) );
+	}
+	virtual bool End( ShaderOcclusionQueryHandle_t handle )
+	{
+		return handle && SUCCEEDED( static_cast<IDirect3DQuery9 *>( handle )->Issue( D3DISSUE_END ) );
+	}
+	virtual int GetPixels( ShaderOcclusionQueryHandle_t handle, bool flush )
+	{
+		if ( !handle ) return SHADER_OCCLUSION_QUERY_ERROR;
+		DWORD pixels = 0;
+		HRESULT result = static_cast<IDirect3DQuery9 *>( handle )->GetData( &pixels, sizeof(pixels), flush ? D3DGETDATA_FLUSH : 0 );
+		if ( result == S_FALSE ) return SHADER_OCCLUSION_QUERY_PENDING;
+		if ( FAILED(result) ) return SHADER_OCCLUSION_QUERY_ERROR;
+		// Match SE2007's workaround for invalid counts with the high bit set.
+		return ( pixels & 0x80000000u ) ? 0 : (int)pixels;
+	}
+};
+static CShaderOcclusionQuery g_ShaderOcclusionQuery;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderOcclusionQuery, IShaderOcclusionQuery,
+	SHADER_OCCLUSION_QUERY_INTERFACE_VERSION, g_ShaderOcclusionQuery )
+
 IShaderAPIDX8 *g_pShaderAPIDX8 = &g_ShaderAPIDX8;
 IMaterialSystemHardwareConfig *g_pHardwareConfig = &g_ShaderAPIDX8;
 
