@@ -1110,6 +1110,7 @@ private:
 
 	bool HasStaticPropColorData( int modelInstanceID );
 	
+	friend void StudioApplyInterpolatedModelLighting( LightingState_t &, ITexture *, const float *, ModelInstanceHandle_t );
 	LightingState_t *TimeAverageLightingState( ModelInstanceHandle_t handle, LightingState_t *pLightingState );
 
 	// Cause the current lighting state to match the given one
@@ -1140,6 +1141,11 @@ private:
 };
 
 static CModelRender s_ModelRender;
+void StudioApplyInterpolatedModelLighting( LightingState_t &state, ITexture *cubemap,
+    const float *lightingOffset, ModelInstanceHandle_t instance )
+{
+    StudioApplyModelLighting( *s_ModelRender.TimeAverageLightingState( instance, &state ), cubemap, lightingOffset );
+}
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CModelRender, IVModelRender, VENGINE_HUDMODEL_INTERFACE_VERSION, s_ModelRender );
 static void *CreateLegacyModelRender() { return static_cast<IVModelRender *>( &s_ModelRender ); }
 static InterfaceReg s_V007ModelRender( CreateLegacyModelRender, VENGINE_HUDMODEL_V007_VERSION );
@@ -1232,8 +1238,6 @@ void CModelRender::TimeAverageAmbientLight( LightingState_t &actualLightingState
 //-----------------------------------------------------------------------------
 LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t handle, LightingState_t *pLightingState )
 {
-	// Currently disabled
-	return pLightingState;
 #ifndef SWDS
 
 	float flInterpFactor = r_lightinterp.GetFloat();
@@ -1251,10 +1255,10 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 	}
 
 	float dt = (cl.gettime() - inst.m_flLightingTime);
-	if ( dt == 0.0f )
-		return pLightingState;
-
-	inst.m_flLightingTime = cl.gettime();
+	if ( dt <= 0.0f )
+		dt = 0.0f;
+	else
+		inst.m_flLightingTime = cl.gettime();
 
 	static LightingState_t actualLightingState;
 	static dworldlight_t s_WorldLights[MAXLOCALLIGHTS];
@@ -1267,10 +1271,9 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 	TimeAverageAmbientLight( actualLightingState, inst, flAttenFactor, pLightingState );
 
 	// Max # of lights...
-	int nWorldLights = r_worldlights.GetInt();
+	int nWorldLights = clamp( r_worldlights.GetInt(), 0, MAXLOCALLIGHTS );
 	
 	// Create a mapping of identical lights
-	int nMatchCount = 0;
 	bool pMatch[MAXLOCALLIGHTS];
 	Vector pLight[MAXLOCALLIGHTS];
 	dworldlight_t *pSourceLight[MAXLOCALLIGHTS];
@@ -1284,7 +1287,6 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 		{
 			if ( pLightingState->locallight[i] == inst.m_CurrentLightingState.locallight[j] )
 			{
-				++nMatchCount;
 				pMatch[j] = true;
 				pLight[i] = inst.m_flLightIntensity[j];
 				break;
@@ -1292,44 +1294,30 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 		}
 	}
 	
-	// Find out if we can simply ramp...
-	int nTotalLights = pLightingState->numlights + inst.m_CurrentLightingState.numlights - nMatchCount;
-	bool bCanRamp = nTotalLights <= nWorldLights;
-	
-	actualLightingState.numlights = bCanRamp ? nTotalLights : pLightingState->numlights;
 	for ( i = 0; i < pLightingState->numlights; ++i )
 	{
 		actualLightingState.locallight[i] = &s_WorldLights[i];
 		memcpy( &s_WorldLights[i], pLightingState->locallight[i], sizeof(dworldlight_t) );
-
-		// Light already exists? Attenuate to it...
 		VectorSubtract( pLightingState->locallight[i]->intensity, pLight[i], vecDelta );
 		vecDelta *= flAttenFactor;
-
 		s_WorldLights[i].intensity = pLightingState->locallight[i]->intensity - vecDelta;
 		pSourceLight[i] = pLightingState->locallight[i];
 	}
 
+	// Keep fading lights which disappeared from the new sample, within the
+	// light cache's capacity, using their last interpolated intensity.
 	int nCurrLight = pLightingState->numlights;
-	if (bCanRamp)
+	for ( i = 0; i < inst.m_CurrentLightingState.numlights && nCurrLight < MAXLOCALLIGHTS; ++i )
 	{
-		for ( i = 0; i < inst.m_CurrentLightingState.numlights; ++i )
-		{
-			if (pMatch[i])
-				continue;
-
-			actualLightingState.locallight[nCurrLight] = &s_WorldLights[nCurrLight];
-			memcpy( &s_WorldLights[nCurrLight], inst.m_CurrentLightingState.locallight[i], sizeof(dworldlight_t) );
-
-			// Attenuate to black (fade out)
-			VectorMultiply( inst.m_CurrentLightingState.locallight[i]->intensity, flAttenFactor, vecDelta );
-
-			s_WorldLights[nCurrLight].intensity = vecDelta;
-			pSourceLight[nCurrLight] = inst.m_CurrentLightingState.locallight[i];
-			++nCurrLight;
-		}
+		if ( pMatch[i] || inst.m_flLightIntensity[i].LengthSqr() < 1.0f )
+			continue;
+		actualLightingState.locallight[nCurrLight] = &s_WorldLights[nCurrLight];
+		memcpy( &s_WorldLights[nCurrLight], inst.m_CurrentLightingState.locallight[i], sizeof(dworldlight_t) );
+		VectorMultiply( inst.m_flLightIntensity[i], flAttenFactor, s_WorldLights[nCurrLight].intensity );
+		pSourceLight[nCurrLight] = inst.m_CurrentLightingState.locallight[i];
+		++nCurrLight;
 	}
-
+	actualLightingState.numlights = min( nCurrLight, nWorldLights );
 	inst.m_CurrentLightingState.numlights = nCurrLight;
 	for ( i = 0; i < nCurrLight; ++i )
 	{
@@ -1338,6 +1326,8 @@ LightingState_t *CModelRender::TimeAverageLightingState( ModelInstanceHandle_t h
 	}
 
 	return &actualLightingState;
+#else
+	return pLightingState;
 #endif
 
 }
@@ -1370,7 +1360,8 @@ void CModelRender::StudioSetupLighting( const Vector& absEntCenter, LightCacheHa
 	}
 	
 	// Do time averaging of the lighting state to avoid popping...
-	LightingState_t *pState = TimeAverageLightingState( handle, &lightingState );
+	// Preserve the legacy renderer's existing lighting behavior.
+	LightingState_t *pState = &lightingState;
 
 	if( bNeedsEnvCubemap && pEnvCubemapTexture )
 	{

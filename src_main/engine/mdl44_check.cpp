@@ -10,6 +10,7 @@
 #include "studio_shadow_lod.h"
 #include "studio_mesh_collection.h"
 #include "studio_model_render_info.h"
+#include "engine/ivmodelrender.h"
 #include "studio_flex_delay.h"
 #include "imdl44modelinfo.h"
 #include "studio_metadata_internal.h"
@@ -1426,10 +1427,10 @@ static void Studio44PrepareFace(Mdl44CachedModel *cached, const float *transform
 
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData, void *decals);
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, ModelInstanceHandle_t instance, void *proxyData, void *decals);
 static void Mdl44AnimatedEntityShutdown();
 static void Mdl44AnimatedEntityReleaseGpu();
-static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, StudioModelDrawPass pass, void *proxyData, void *decals);
+static bool Mdl44RigidEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body, const float *lightingOffset, StudioModelDrawPass pass, ModelInstanceHandle_t instance, void *proxyData, void *decals);
 
 static void Mdl44RigidEntityReleaseGpu();
 static void Mdl44RigidEntityShutdown();
@@ -1443,9 +1444,9 @@ bool Mdl44DrawStudioModel( const StudioModelRenderInfo &info )
     return Mdl44AnimatedEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
         info.time,info.sequence,info.cycle,info.layers,info.layerCount,info.flexWeights,info.flexCount,
         info.flexDelay,info.viewTarget,info.lightingOffset,info.poseParameters,info.poseCount,info.controllers,info.controllerCount,
-        pass,info.worldBones,info.boneCount,info.proxyData,decals) ||
+        pass,info.worldBones,info.boneCount,info.hasModelInstance ? info.modelInstance : MODEL_INSTANCE_INVALID,info.proxyData,decals) ||
         (!info.worldBones && Mdl44RigidEntityDraw(info.model,info.name,info.modelToWorld,info.skin,info.body,
-            info.lightingOffset,pass,info.proxyData,decals));
+            info.lightingOffset,pass,info.hasModelInstance ? info.modelInstance : MODEL_INSTANCE_INVALID,info.proxyData,decals));
 }
 
 // Build the same bind-pose-to-decal matrices used by SE2007 StudioRender.
@@ -1557,7 +1558,7 @@ static bool Mdl44ApplySequence(Mdl44CachedModel *cached, int sequence, float cyc
 // Both rigid and animated models use the same lighting origin and render
 // state, just as they share StudioSetupLighting in SE2007.
 static void StudioSetupNativeModelLighting(const float *transform, const float *illumination,
-                                           const float *lightingOffset, StudioModelDrawPass pass)
+                                           const float *lightingOffset, StudioModelDrawPass pass, ModelInstanceHandle_t instance)
 {
     if (pass==STUDIO_MODEL_DRAW_SHADOW || !g_pStudioRender || !materialSystemInterface) return;
     Vector position;
@@ -1572,11 +1573,11 @@ static void StudioSetupNativeModelLighting(const float *transform, const float *
     }
     LightingState_t state;
     ITexture *cubemap=LightcacheGet(position,state);
-    StudioApplyModelLighting(state,cubemap,lightingOffset);
+    StudioApplyInterpolatedModelLighting(state,cubemap,lightingOffset,instance);
 }
 static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, const float *transform, unsigned int skin, int body,
                                     float time, int sequence, float cycle, const Studio44Layer *layers, unsigned int layerCount,
-                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, void *proxyData, void *decals)
+                                    const float *flexWeights, unsigned int flexCount, StudioFlexDelayState *flexDelay, const float *viewTarget, const float *lightingOffset, const float *poseParameters, unsigned int poseCount, const float *controllers, unsigned int controllerCount, StudioModelDrawPass pass, const float *worldBones, unsigned int boneCount, ModelInstanceHandle_t instance, void *proxyData, void *decals)
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
     if(!cached || !cached->StudioHeader().RootBones()) return false;
@@ -1626,7 +1627,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
         if(!animated && !cached->animatedPoseWarning) { Warning("MDL 44 animated entity: unsupported sequence %d for %s; using bind pose\n",sequence,name); cached->animatedPoseWarning=true; }
     }
     if (matrices.empty()) return false;
-    StudioSetupNativeModelLighting(transform,cached->studioVirtual->RootBuffer()->Header()->illumposition,lightingOffset,pass);
+    StudioSetupNativeModelLighting(transform,cached->studioVirtual->RootBuffer()->Header()->illumposition,lightingOffset,pass,instance);
     std::vector<float> flex;
     bool hasFlex=pass!=STUDIO_MODEL_DRAW_SHADOW && cached->flexValid && flexWeights && Mdl44Flex::Evaluate(cached->flex,flexWeights,flexCount,flex);
     std::vector<StudioEyeState> eyeStates; Studio44MouthState mouthState;
@@ -1911,7 +1912,7 @@ CON_COMMAND( studio_rigid_bounds_cache_test, "Verify rigid bounds follow the loa
     else Warning("studio_rigid_bounds_cache_test: %s failed (evicted %d, reload %d, owned %d, rejected %d)\n",
         name,evicted,reloaded,owned,rejected);
 }
-static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,StudioModelDrawPass pass,void *proxyData,void *decals)
+static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const float *transform,unsigned int skin,int body,const float *lightingOffset,StudioModelDrawPass pass,ModelInstanceHandle_t instance,void *proxyData,void *decals)
 {
     Mdl44RigidEntry *entry=GetRigidEntity44(identity);
     if(!entry || !entry->cache || !Mdl44MapCacheCreateGpu(entry->cache)) return false;
@@ -1924,7 +1925,7 @@ static bool Mdl44RigidEntityDraw(const model_t *identity,const char *name,const 
     }
     float mins[3],maxs[3],illumination[3];
     if (Mdl44MapCacheBounds(entry->cache,mins,maxs,illumination))
-        StudioSetupNativeModelLighting(transform,illumination,lightingOffset,pass);
+        StudioSetupNativeModelLighting(transform,illumination,lightingOffset,pass,instance);
     if(!Mdl44MapCacheDraw(entry->cache,transform,skin,r_blend,pass,body,r_colormod,proxyData,decals)) return false;
     if(!entry->logged) { Msg("MDL 44 rigid entity: %s\n",name); entry->logged=true; }
     return true;

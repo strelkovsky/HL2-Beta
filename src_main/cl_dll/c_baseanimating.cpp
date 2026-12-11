@@ -1646,6 +1646,7 @@ int C_BaseAnimating::InternalDrawModel( int flags )
 			draw.poseParameters=m_flPoseParameter; draw.poseCount=ARRAYSIZE(m_flPoseParameter);
 			draw.controllers=controllers; draw.controllerCount=ARRAYSIZE(controllers);
 			draw.pass=StudioModelPassForFlags( flags );
+			CreateModelInstance();
 			draw.modelInstance=GetModelInstance();
 			draw.hasModelInstance=draw.modelInstance!=MODEL_INSTANCE_INVALID;
 			if ( g_pClientMdl44ModelInfo && g_pClientMdl44ModelInfo->HasModel( GetModel() ) )

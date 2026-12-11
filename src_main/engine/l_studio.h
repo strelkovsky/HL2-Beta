@@ -29,6 +29,7 @@ bool WorldLightToMaterialLight( dworldlight_t* worldlight, LightDesc_t& light );
 
 // Apply a sampled light cache consistently to animated and static models.
 void StudioApplyModelLighting( const LightingState_t &state, ITexture *cubemap, const float *lightingOffset );
+void StudioApplyInterpolatedModelLighting( LightingState_t &state, ITexture *cubemap, const float *lightingOffset, ModelInstanceHandle_t instance );
 
 //-----------------------------------------------------------------------------
 // Computes the center of the studio model for illumination purposes
