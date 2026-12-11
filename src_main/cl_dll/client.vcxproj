@@ -2221,6 +2221,7 @@
     <ClInclude Include="..\game_shared\gamevars_shared.h" />
     <ClCompile Include=".\geiger.cpp" />
     <ClCompile Include=".\glow_overlay.cpp" />
+    <ClCompile Include=".\c_pixel_visibility.cpp" />
     <ClInclude Include=".\glow_overlay.h" />
     <ClCompile Include=".\history_resource.cpp" />
     <ClCompile Include=".\hud.cpp" />

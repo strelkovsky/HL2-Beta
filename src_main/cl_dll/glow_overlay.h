@@ -12,6 +12,7 @@
 #endif
 
 #include "vector.h"
+#include "c_pixel_visibility.h"
 #include "utllinkedlist.h"
 #include "materialsystem/imaterial.h"
 
@@ -93,7 +94,8 @@ protected:
 
 	virtual void	Draw();
 	
-	float			m_flGlowObstructionScale;	
+	float			m_flGlowObstructionScale;
+	CPixelVisibility m_PixelVisibility;
 
 private:
 	static CUtlLinkedList<CGlowOverlay*, unsigned short>	s_GlowOverlays;

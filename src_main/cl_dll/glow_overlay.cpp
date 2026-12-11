@@ -100,6 +100,13 @@ void CGlowOverlay::UpdateGlowObstruction( const Vector &vToGlow )
 		flScale = (float)bVisible;
 	}
 
+	// Retain the sky trace; local lights use partial GPU coverage when ready.
+	if ( !m_bInSky && !m_bDirectional )
+	{
+		float pixelFraction = m_PixelVisibility.Update( m_vPos, 2.0f );
+		if ( pixelFraction >= 0.0f ) flScale = pixelFraction;
+	}
+
 	if( m_flGlowObstructionScale == -1 )
 	{
 		m_flGlowObstructionScale = flScale;
@@ -324,7 +331,6 @@ void CGlowOverlay::Deactivate()
 void CGlowOverlay::DrawOverlays()
 {
 	VPROF("CGlowOverlay::DrawOverlays()");
-
 	unsigned short iNext;
 	for( unsigned short i=s_GlowOverlays.Head(); i != s_GlowOverlays.InvalidIndex(); i = iNext )
 	{
