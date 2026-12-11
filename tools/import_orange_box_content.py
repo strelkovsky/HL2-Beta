@@ -53,6 +53,18 @@ def main():
                 continue
             if path.parts[1] == 'scripts' and not path.name.startswith(('game_sounds', 'npc_sounds', 'level_sounds', 'level_voices')):
                 continue
+            # Keep each game's original manifest as well as the priority copy,
+            # so a future particle runtime can load the correct game hierarchy.
+            if path.parts[1] == 'particles' and path.name == 'particles_manifest.txt':
+                game_manifest = root / 'particles' / f'orange_box_{path.parts[0]}_manifest.txt'
+                if not game_manifest.exists():
+                    data = archive.read_entry(name)
+                    if data is None:
+                        raise RuntimeError(f'Cannot read {name} from {archive_name}')
+                    game_manifest.parent.mkdir(parents=True, exist_ok=True)
+                    with game_manifest.open('xb') as f:
+                        f.write(data)
+                    written += 1
             destination = root.joinpath(*path.parts[1:])
             if destination.exists():
                 continue
