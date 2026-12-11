@@ -2290,7 +2290,15 @@ void R_GetVisibleFogVolume( int *visibleFogVolume, int *visibleFogVolumeLeaf, bo
 	R_SetupAreaBits( -1 );
 
 	int leafID = ComputeLeaf( eyePoint );
-	if ( host_state.worldmodel->brush.leafs[leafID].contents & CONTENTS_TESTFOGVOLUME)
+	mleaf_t *pEyeLeaf = &host_state.worldmodel->brush.leafs[leafID];
+	// Water leaves need not carry CONTENTS_TESTFOGVOLUME. As in Orange Box,
+	// the volume containing the eye takes precedence over the visibility search.
+	if ( pEyeLeaf->leafWaterDataID != -1 )
+	{
+		s_VisibleFogVolume = pEyeLeaf->leafWaterDataID;
+		s_VisibleFogVolumeLeaf = leafID;
+	}
+	else if ( pEyeLeaf->contents & CONTENTS_TESTFOGVOLUME )
 	{
 		RecursiveGetVisibleFogVolume( host_state.worldmodel->brush.nodes );
 	}
