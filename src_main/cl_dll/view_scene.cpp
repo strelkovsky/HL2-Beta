@@ -5,6 +5,7 @@
 // $NoKeywords: $
 //=============================================================================
 #include "cbase.h"
+#include "c_hdr_autoexposure.h"
 #include "view.h"
 #include "iviewrender.h"
 #include "view_shared.h"
@@ -1867,6 +1868,7 @@ void CViewRender::RenderView( const CViewSetup &view, bool drawViewModel )
 	engine->Sound_ExtraUpdate();	
 
 	// GR - HDR
+	if ( engine->SupportsHDR() ) HDRExposure_Update();
 	if( mat_bloom.GetBool() && engine->SupportsHDR() )
 	{
 		DoScreenSpaceBloom();

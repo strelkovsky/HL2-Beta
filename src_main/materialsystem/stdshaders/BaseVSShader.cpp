@@ -1874,6 +1874,9 @@ void CBaseVSShader::DrawVertexLitAndUnlitGenericPass_HDR( bool bVertexLitGeneric
 
 #if 1
 		extern ConVar building_cubemaps;
+		extern ConVar mat_hdr_tonemapscale;
+		const float toneScale[4] = { max( 0.0f, mat_hdr_tonemapscale.GetFloat() ), 16.0f, 16.0f, 1.0f };
+		s_pShaderAPI->SetPixelShaderConstant( 30, toneScale, 1 );
 		bool bBlendableOutput = !building_cubemaps.GetBool();
 		vertexlit_and_unlit_generic_hdr_ps20_Index pshIndex;
 		pshIndex.SetBLENDOUTPUT( bBlendableOutput );

@@ -6,6 +6,7 @@
 //=============================================================================
 #include "cbase.h"
 #include "c_pixel_visibility.h"
+#include "c_hdr_autoexposure.h"
 #include <crtmemdebug.h>
 #include "vgui_int.h"
 #include "clientmode.h"
@@ -428,6 +429,7 @@ void CHLClient::Shutdown( void )
 
 	IGameSystem::ShutdownAllSystems();
 	PixelVisibility_Shutdown();
+	HDRExposure_Shutdown();
 
 	gHUD.Shutdown();
 	VGui_Shutdown();
@@ -740,6 +742,7 @@ void CHLClient::LevelShutdown( void )
 	if (!g_bLevelInitialized)
 		return;
 	g_bLevelInitialized = false;
+	HDRExposure_Reset();
 
 	// Disable abs recomputations when everything is shutting down
 	CBaseEntity::EnableAbsRecomputations( false );

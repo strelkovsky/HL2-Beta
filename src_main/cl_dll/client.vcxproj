@@ -2222,6 +2222,7 @@
     <ClCompile Include=".\geiger.cpp" />
     <ClCompile Include=".\glow_overlay.cpp" />
     <ClCompile Include=".\c_pixel_visibility.cpp" />
+    <ClCompile Include=".\c_hdr_autoexposure.cpp" />
     <ClInclude Include=".\glow_overlay.h" />
     <ClCompile Include=".\history_resource.cpp" />
     <ClCompile Include=".\hud.cpp" />

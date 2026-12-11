@@ -1,5 +1,8 @@
 #include "common_ps_fxc.h"
 
+// SE2007 reserves pixel shader constant 30 for tone mapping.
+float4 g_ToneMappingScale : register(c30);
+
 // We use this from textures unless the texture is a render target.
 float3 DecompressHDRFromTexture( float4 input )
 {
@@ -49,8 +52,8 @@ float3 DecompressHDRFromRenderTarget( float4 input )
 // This is used for almost all rendering so that alpha blending will work properly.
 float4 CompressHDRToRenderTarget( float3 input )
 {
-	float lum = Luminance( input ) * ( 1.0f / MAX_HDR_OVERBRIGHT );
-	// go ahead and let the hardware clamp the value here!!!!
-	return float4( input, lum );
+	float3 mapped = input * g_ToneMappingScale.x;
+	float lum = Luminance( mapped ) * ( 1.0f / MAX_HDR_OVERBRIGHT );
+	return float4( mapped, lum );
 }
 

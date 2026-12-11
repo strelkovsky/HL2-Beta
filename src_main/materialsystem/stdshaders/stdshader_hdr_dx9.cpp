@@ -8,6 +8,7 @@
 #include "materialsystem/ishader.h"
 #include "shaderlib/shaderDLL.h"
 #include "fxctmp9\Bloom_ps20.inc"
+#include "fxctmp9\HDRLuminance_ps20.inc"
 #include "fxctmp9\BlurFilter_ps20.inc"
 #include "fxctmp9\BlurFilter_vs20.inc"
 #include "fxctmp9\Downsample_ps20.inc"

@@ -2,6 +2,7 @@
 
 sampler FBSampler	: register( s0 );
 sampler BlurSampler	: register( s1 );
+float g_BloomScale : register( c0 );
 
 struct PS_INPUT
 {
@@ -13,6 +14,6 @@ float4 main( PS_INPUT i ) : COLOR
 	float4 fbSample = tex2D( FBSampler, i.texCoord );
 	float4 blurSample = tex2D( BlurSampler, i.texCoord );
 
-	return float4( fbSample + blurSample.rgb * blurSample.a * MAX_HDR_OVERBRIGHT, 1.0f );
-//	return float4( fbSample + 0.5f * ( blurSample.rgb * blurSample.a * MAX_HDR_OVERBRIGHT ), 1.0f );
+	// SE2007 composites the blurred RGB signal, scaled by the bloom amount.
+	return float4( fbSample.rgb + blurSample.rgb * g_BloomScale, 1.0f );
 }

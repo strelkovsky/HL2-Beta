@@ -6,6 +6,9 @@
 //=============================================================================
 
 #include "BaseVSShader.h"
+#include "ConVar.h"
+
+ConVar mat_bloomscale( "mat_bloomscale", "1.0" );
 
 #include "bloom_ps20.inc"
 
@@ -56,6 +59,8 @@ BEGIN_VS_SHADER( Bloom, "Help for Bloom" )
 		{
 			BindTexture( SHADER_TEXTURE_STAGE0, FBTEXTURE, -1 );
 			BindTexture( SHADER_TEXTURE_STAGE1, BLURTEXTURE, -1 );
+			const float bloomScale[4] = { max( 0.0f, mat_bloomscale.GetFloat() ), 0, 0, 0 };
+			pShaderAPI->SetPixelShaderConstant( 0, bloomScale, 1 );
 
 		}
 		Draw();

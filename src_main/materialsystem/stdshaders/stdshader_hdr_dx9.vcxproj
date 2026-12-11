@@ -83,6 +83,7 @@
     <ClCompile Include=".\Downsample.cpp" />
     <ClCompile Include=".\hsv.cpp" />
     <ClCompile Include=".\lightmappedgeneric_HDR.cpp" />
+    <ClCompile Include=".\HDRLuminance.cpp" />
     <ClCompile Include="..\..\public\mathlib.cpp" />
     <ClCompile Include="..\..\public\tier0\memoverride.cpp" />
     <ClCompile Include=".\refract.cpp" />
@@ -107,6 +108,7 @@
     <None Include=".\vertexlit_and_unlit_generic_hdr_ps20.fxc" />
     <None Include=".\lightmappedgeneric_hdr_vs20.fxc" />
     <None Include=".\lightmappedgeneric_hdr_ps20.fxc" />
+    <None Include=".\HDRLuminance_ps20.fxc" />
     <None Include=".\shadow_vs20.fxc" />
     <None Include=".\shadow_ps20.fxc" />
     <None Include=".\ShatteredGlass_ps20.fxc" />
@@ -142,7 +144,7 @@
   <ItemGroup>
     <ShaderFxc Include="@(None->WithMetadataValue('Extension', '.fxc'))" />
   </ItemGroup>
-  <Target Name="GenerateFxcShaders" BeforeTargets="ClCompile" Inputs="@(ShaderFxc);$(ProjectDir)..\..\devtools\bin\fxc_prep.pl;$(ProjectDir)common_fxc.h;$(ProjectDir)common_ps_fxc.h;$(ProjectDir)common_vs_fxc.h;$(ProjectDir)common_hlsl_cpp_consts.h;$(ProjectDir)common_hdr.h" Outputs="@(ShaderFxc->'$(ProjectDir)fxctmp9\%(Filename).inc')">
+  <Target Name="GenerateFxcShaders" BeforeTargets="ClCompile" Inputs="%(ShaderFxc.FullPath);$(ProjectDir)..\..\devtools\bin\fxc_prep.pl;$(ProjectDir)common_fxc.h;$(ProjectDir)common_ps_fxc.h;$(ProjectDir)common_vs_fxc.h;$(ProjectDir)common_hlsl_cpp_consts.h;$(ProjectDir)common_hdr.h" Outputs="$(ProjectDir)fxctmp9\%(ShaderFxc.Filename).inc">
     <Exec WorkingDirectory="$(ProjectDir)" Command="&quot;$(ProjectDir)..\..\devtools\bin\perl.exe&quot; &quot;$(ProjectDir)..\..\devtools\bin\fxc_prep.pl&quot; -dx9 &quot;%(ShaderFxc.Filename)%(ShaderFxc.Extension)&quot;" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

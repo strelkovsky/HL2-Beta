@@ -13,6 +13,7 @@
 #include "lightmappedgeneric_hdr_ps20.inc"
 
 ConVar building_cubemaps( "building_cubemaps", "0" );
+ConVar mat_hdr_tonemapscale( "mat_hdr_tonemapscale", "1.0", FCVAR_CHEAT );
 
 BEGIN_VS_SHADER( LightmappedGeneric,
 			  "Help for LightmappedGeneric" )
@@ -346,6 +347,8 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 		}
 		DYNAMIC_STATE
 		{
+			const float toneScale[4] = { max( 0.0f, mat_hdr_tonemapscale.GetFloat() ), 16.0f, 16.0f, 1.0f };
+			pShaderAPI->SetPixelShaderConstant( 30, toneScale, 1 );
 			bool hasBaseTexture = params[BASETEXTURE]->IsDefined();
 			bool hasDetailTexture = params[DETAIL]->IsDefined();
 			bool hasBump = params[BUMPMAP]->IsDefined();
