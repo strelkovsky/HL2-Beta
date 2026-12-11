@@ -1,0 +1,27 @@
+// Orange Box VolumeClouds pixel math: the PS 2.0 path uses two depth samples.
+sampler innerTexture : register(s0);
+sampler middleTexture : register(s1);
+sampler outerTexture : register(s2);
+struct PS_INPUT
+{
+    float4 view01 : TEXCOORD0;
+    float4 uv01 : TEXCOORD1;
+    float4 view2uv2 : TEXCOORD2;
+};
+float4 SampleLayers(PS_INPUT input, float depth)
+{
+    float4 inner = tex2D(innerTexture,saturate(input.uv01.xy + input.view01.xy * depth));
+    float4 middle = tex2D(middleTexture,saturate(input.uv01.wz + input.view01.wz * depth));
+    float4 outer = tex2D(outerTexture,saturate(input.view2uv2.wz + input.view2uv2.xy * depth));
+    return float4(inner.rgb*inner.a + middle.rgb*middle.a + outer.rgb*outer.a,
+                  1 - (1-outer.a)*(1-middle.a)*(1-inner.a));
+}
+float4 main(PS_INPUT input) : COLOR
+{
+    float4 farLayer = SampleLayers(input,0.005f);
+    float4 nearLayer = SampleLayers(input,0.0f);
+    float farAlpha = saturate(pow(farLayer.a,0.8625f));
+    float nearAlpha = saturate(pow(nearLayer.a,5.0f));
+    return float4(nearLayer.rgb + farLayer.rgb*(1-nearAlpha),
+                  1-(1-farAlpha)*(1-nearAlpha));
+}

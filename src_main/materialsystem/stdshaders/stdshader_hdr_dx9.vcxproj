@@ -76,7 +76,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include=".\BaseVSShader.cpp" />
-    <ClCompile Include=".\volume_clouds_fallback.cpp" />
+    <ClCompile Include=".\volume_clouds.cpp" />
     <ClCompile Include=".\Bloom.cpp" />
     <ClCompile Include=".\BlurFilterX.cpp" />
     <ClCompile Include=".\BlurFilterY.cpp" />

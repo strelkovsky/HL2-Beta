@@ -77,7 +77,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include=".\BaseVSShader.cpp" />
-    <ClCompile Include=".\volume_clouds_fallback.cpp" />
+    <ClCompile Include=".\volume_clouds.cpp" />
     <ClCompile Include=".\occlusionproxy.cpp" />
     <ClInclude Include=".\BaseVSShader.h" />
     <ClCompile Include="..\..\public\bumpvects.cpp" />

@@ -1,0 +1,42 @@
+// STATIC: "NUM_BONES" "0..3"
+// Orange Box VolumeClouds vertex math adapted to the legacy Source skinning API.
+#include "common_vs_fxc.h"
+const float4 cCloudRotation[3] : register(c201);
+struct VS_INPUT
+{
+    float4 position : POSITION;
+    float4 weights : BLENDWEIGHT;
+    float4 indices : BLENDINDICES;
+    float3 normal : NORMAL;
+    float4 uv : TEXCOORD0;
+    float4 tangent : TANGENT;
+};
+struct VS_OUTPUT
+{
+    float4 position : POSITION;
+    float4 view01 : TEXCOORD0;
+    float4 uv01 : TEXCOORD1;
+    float4 view2uv2 : TEXCOORD2;
+};
+float2 Rotate(float2 value, float4 rotation)
+{
+    return float2(dot(value,rotation.xy),dot(value,rotation.zw));
+}
+VS_OUTPUT main(VS_INPUT input)
+{
+    VS_OUTPUT output = (VS_OUTPUT)0;
+    float3 position, normal, tangent, binormal;
+    SkinPositionNormalAndTangentSpace(NUM_BONES,input.position,input.normal,input.tangent,
+                                     input.weights,input.indices,position,normal,tangent,binormal);
+    output.position = mul(float4(position,1),cViewProj);
+    float3 worldView = normalize(position - cEyePos);
+    float2 tangentView = float2(dot(worldView,normalize(tangent)),dot(worldView,normalize(binormal)));
+    float2 uv = input.uv.xy - 0.5f;
+    output.uv01.xy = Rotate(uv,cCloudRotation[2]) + 0.5f;
+    output.uv01.wz = Rotate(uv,cCloudRotation[1]) + 0.5f;
+    output.view2uv2.wz = Rotate(uv,cCloudRotation[0]) + 0.5f;
+    output.view01.xy = Rotate(tangentView,cCloudRotation[2]);
+    output.view01.wz = Rotate(tangentView,cCloudRotation[1]);
+    output.view2uv2.xy = Rotate(tangentView,cCloudRotation[0]);
+    return output;
+}

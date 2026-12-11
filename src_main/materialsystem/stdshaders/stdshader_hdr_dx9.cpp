@@ -7,6 +7,8 @@
 #include "tier0/dbg.h"
 #include "materialsystem/ishader.h"
 #include "shaderlib/shaderDLL.h"
+#include "fxctmp9\volume_clouds_vs20.inc"
+#include "fxctmp9\volume_clouds_ps20.inc"
 #include "fxctmp9\Bloom_ps20.inc"
 #include "fxctmp9\HDRLuminance_ps20.inc"
 #include "fxctmp9\BlurFilter_ps20.inc"
