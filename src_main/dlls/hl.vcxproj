@@ -2587,6 +2587,7 @@
     </ClCompile>
     <ClCompile Include=".\dynamiclight.cpp" />
     <ClCompile Include=".\env_tonemap_controller.cpp" />
+    <ClCompile Include=".\prop_scalable.cpp" />
     <ClInclude Include="..\Public\edict.h" />
     <ClCompile Include="..\Public\Editor_SendCommand.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>

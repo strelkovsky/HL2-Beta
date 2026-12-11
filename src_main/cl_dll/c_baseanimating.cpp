@@ -1225,6 +1225,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 			bool simulated[MAXSTUDIOBONES]={}, ready[MAXSTUDIOBONES]={};
 			if ( !GetStudio44PhysicsBones( m_CachedBones.Base(), simulated, header.numbones ) ) return false;
 			AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
+			ApplyBoneMatrixTransform( parentTransform );
 			for ( unsigned int i=0; i<boneCount; ++i )
 			{
 				int chain[MAXSTUDIOBONES], length=0, bone=static_cast<int>(i);
@@ -1258,6 +1259,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 			&localBones[0][0][0], MAXSTUDIOBONES, boneCount ) || boneCount!=static_cast<unsigned int>(header.numbones) ) return false;
 		if ( m_CachedBones.Count()!=header.numbones ) m_CachedBones.SetSize( header.numbones );
 		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
+		ApplyBoneMatrixTransform( parentTransform );
 		for ( unsigned int i=0; i<boneCount; ++i ) ConcatTransforms( parentTransform, localBones[i], m_CachedBones[i] );
 		// Do not apply ground IK to historical poses used for ragdoll velocity.
 		if ( r_mdl44_ground_ik.GetBool() && dynamic_cast<C_AI_BaseNPC *>(this) && fabs(currentTime-gpGlobals->curtime)<0.0001f )
@@ -1300,6 +1302,7 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 		// Setup our transform based on render angles and origin.
 		matrix3x4_t parentTransform;
 		AngleMatrix( GetRenderAngles(), GetRenderOrigin(), parentTransform );
+		ApplyBoneMatrixTransform( parentTransform );
 
 		
 		if (hdr->flags & STUDIOHDR_FLAGS_STATIC_PROP)

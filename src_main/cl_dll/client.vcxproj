@@ -2224,6 +2224,7 @@
     <ClCompile Include=".\c_pixel_visibility.cpp" />
     <ClCompile Include=".\c_hdr_autoexposure.cpp" />
     <ClCompile Include=".\c_env_tonemap_controller.cpp" />
+    <ClCompile Include=".\c_prop_scalable.cpp" />
     <ClInclude Include=".\glow_overlay.h" />
     <ClCompile Include=".\history_resource.cpp" />
     <ClCompile Include=".\hud.cpp" />

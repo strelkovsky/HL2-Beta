@@ -100,6 +100,7 @@ public:
 	float		  ClampCycle( float cycle, bool isLooping );
 	virtual void GetPoseParameters( float poseParameter[MAXSTUDIOPOSEPARAM] );
 	virtual void BuildTransformations( Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform );
+	virtual void ApplyBoneMatrixTransform( matrix3x4_t &transform ) {}
 
 	mstudioposeparamdesc_t *GetPoseParameterPtr( const char *pName );
 
