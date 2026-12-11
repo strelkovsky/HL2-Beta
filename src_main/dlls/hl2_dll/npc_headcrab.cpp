@@ -1071,6 +1071,13 @@ void CFastHeadcrab::Spawn( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+Activity CFastHeadcrab::NPC_TranslateActivity( Activity activity )
+{
+	if ( activity == ACT_WALK && SelectWeightedSequence( ACT_WALK ) == ACTIVITY_NOT_AVAILABLE )
+		activity = ACT_RUN;
+	return BaseClass::NPC_TranslateActivity( activity );
+}
+
 void CFastHeadcrab::IdleSound( void )
 {
 	EmitSound( "NPC_FastHeadcrab.Idle" );

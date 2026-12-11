@@ -10,19 +10,6 @@
 // memdbgon must be the last include file.
 #include "tier0/memdbgon.h"
 
-bool StudioReadModelFile( const std::string &name, std::vector<unsigned char> &out )
-{
-    FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
-    if ( !file ) return false;
-    const unsigned int size = g_pFileSystem->Size( file );
-    if ( !size || size > INT_MAX ) { g_pFileSystem->Close( file ); return false; }
-    std::vector<unsigned char> contents( size );
-    const bool ok = g_pFileSystem->Read( contents.data(), static_cast<int>( size ), file ) == static_cast<int>( size );
-    g_pFileSystem->Close( file );
-    if ( ok ) out.swap( contents );
-    return ok;
-}
-
 // Build a virtual model in the same depth-first include order as SE2007.
 // Used for native metadata caching and the standalone diagnostic.
 bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, StudioVirtual::Model &model, std::vector<std::string> &stack,

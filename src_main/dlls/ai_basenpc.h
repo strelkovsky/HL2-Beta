@@ -565,7 +565,7 @@ public:
 	//-----------------------------------------------------
 	
 	Activity			TranslateActivity( Activity idealActivity, Activity *pIdealWeaponActivity = NULL );
-	Activity			NPC_TranslateActivity( Activity eNewActivity );
+	virtual Activity	NPC_TranslateActivity( Activity eNewActivity );
 	Activity			GetActivity( void ) { return m_Activity; }
 	virtual void		SetActivity( Activity NewActivity );
 	// Scene-selected movement sequence, used when no scripted_sequence owns the NPC.

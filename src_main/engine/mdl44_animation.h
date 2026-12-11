@@ -80,9 +80,9 @@ namespace Mdl44Animation
             d.ikRuleCount = ReadI32(p, at + 60); d.ikRuleOffset = ReadI32(p, at + 64);
             d.blockIkRuleOffset = ReadI32(p, at + 68);
             d.sectionOffset = ReadI32(p, at + 80); d.sectionFrames = ReadI32(p, at + 84);
-            if (!std::isfinite(d.fps) || d.fps < 0 || d.frames <= 0 || d.block < -1 ||
-                (d.block > 0 && static_cast<uint32_t>(d.block) >= blockCount) || d.index < 0 ||
-                d.sectionOffset < 0 || d.sectionFrames < 0) return false;
+            if (!std::isfinite(d.fps) || d.fps < 0 || d.frames <= 0 || d.sectionOffset < 0 || d.sectionFrames < 0 ||
+                (!d.sectionFrames && (d.block < -1 ||
+                 (d.block > 0 && static_cast<uint32_t>(d.block) >= blockCount) || d.index < 0))) return false;
             result.clips.push_back(d);
         }
         out = result;
@@ -90,24 +90,48 @@ namespace Mdl44Animation
     }
     // MDL block 0 uses descriptor-relative offsets; external blocks use
     // offsets from the beginning of the selected block in the matching ANI.
-    inline bool Resolve(const unsigned char *mdl, size_t mdlSize, const unsigned char *ani, size_t aniSize,
-                        const Descriptor &clip, Data &out)
+    inline bool ResolveFrame(const unsigned char *mdl, size_t mdlSize, const unsigned char *ani, size_t aniSize,
+                             const Descriptor &clip, unsigned int &frame, Data &out)
     {
-        if (!mdl || clip.block < 0 || clip.index < 0 || clip.sectionFrames != 0) return false;
-        if (clip.block == 0)
+        if (!mdl || mdlSize < 80 || frame >= static_cast<unsigned int>(clip.frames)) return false;
+        int blockIndex=clip.block, animIndex=clip.index;
+        if (clip.sectionFrames)
+        {
+            // Orange Box cannot read the older sectioned v45 ANI encoding.
+            if (Studio44::ReadU32(mdl,4) < 46 || clip.sectionOffset <= 0) return false;
+            const unsigned int sectionFrames=static_cast<unsigned int>(clip.sectionFrames);
+            unsigned int section=frame/sectionFrames;
+            if (static_cast<unsigned int>(clip.frames)>sectionFrames && frame==static_cast<unsigned int>(clip.frames-1))
+            { section=static_cast<unsigned int>(clip.frames)/sectionFrames+1; frame=0; }
+            else frame %= sectionFrames;
+            const size_t length=Studio44::ReadU32(mdl,76);
+            if (length>mdlSize || clip.offset>length || static_cast<size_t>(clip.sectionOffset)>length-clip.offset) return false;
+            const size_t table=clip.offset+static_cast<size_t>(clip.sectionOffset);
+            if (section>(length-table)/8 || !Span(table+static_cast<size_t>(section)*8,8,length)) return false;
+            blockIndex=Studio44::ReadI32(mdl,table+static_cast<size_t>(section)*8);
+            animIndex=Studio44::ReadI32(mdl,table+static_cast<size_t>(section)*8+4);
+        }
+        if (blockIndex < 0 || animIndex < 0) return false;
+        if (blockIndex == 0)
         {
             if (mdlSize < 80) return false;
             const size_t length = Studio44::ReadU32(mdl, 76);
-            if (length > mdlSize || clip.offset > length || static_cast<size_t>(clip.index) > length - clip.offset) return false;
-            out = { mdl, length, clip.offset + static_cast<size_t>(clip.index) };
+            if (length > mdlSize || clip.offset > length || static_cast<size_t>(animIndex) > length - clip.offset) return false;
+            out = { mdl, length, clip.offset + static_cast<size_t>(animIndex) };
             return Span(out.start, 4, out.size);
         }
         Block block;
-        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || Studio44::ReadU32(ani, 4) != 44 ||
-            !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
-        if (block.begin > block.end || block.end > aniSize || static_cast<size_t>(clip.index) > block.end - block.begin) return false;
-        out = { ani, block.end, block.begin + static_cast<size_t>(clip.index) };
+        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || (Studio44::ReadU32(ani, 4) < 44 || Studio44::ReadU32(ani, 4) > 48) ||
+            !ReadBlock(mdl,mdlSize,blockIndex,block)) return false;
+        if (block.begin > block.end || block.end > aniSize || static_cast<size_t>(animIndex) > block.end - block.begin) return false;
+        out = { ani, block.end, block.begin + static_cast<size_t>(animIndex) };
         return Span(out.start, 4, out.size);
+    }
+    inline bool Resolve(const unsigned char *mdl, size_t mdlSize, const unsigned char *ani, size_t aniSize,
+                        const Descriptor &clip, Data &out)
+    {
+        unsigned int frame=0;
+        return ResolveFrame(mdl,mdlSize,ani,aniSize,clip,frame,out);
     }
     inline bool FindTrack(const Data &data, unsigned int bone, size_t boneCount, Track &out)
     {

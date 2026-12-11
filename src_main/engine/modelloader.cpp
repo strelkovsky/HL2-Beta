@@ -38,6 +38,7 @@
 #include "studio_geometry_cache.h"
 #include "studio_gpu_cache.h"
 #include "studio_model_buffer_cache.h"
+#include "studio_model_file.h"
 #include "studio_animation_buffer_cache.h"
 #include "optimize.h"
 #include "studio44.h"
@@ -2092,16 +2093,24 @@ std::shared_ptr<const StudioModelBuffer> CModelLoader::AcquireStudioModelBuffer(
     return m_StudioModelBuffers.Acquire(name,bytes,size);
 }
 
+bool StudioReadModelFile( const std::string &name, std::vector<unsigned char> &out )
+{
+    FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
+    if ( !file ) return false;
+    const unsigned int size = g_pFileSystem->Size( file );
+    if ( !size || size > INT_MAX ) { g_pFileSystem->Close( file ); return false; }
+    std::vector<unsigned char> contents( size );
+    const bool ok = g_pFileSystem->Read( contents.data(), static_cast<int>( size ), file ) == static_cast<int>( size );
+    g_pFileSystem->Close( file );
+    if ( ok ) out.swap( contents );
+    return ok;
+}
+
 std::shared_ptr<const std::vector<unsigned char> > CModelLoader::LoadStudioAnimationBuffer( const std::string &name )
 {
-    FileHandle_t file=g_pFileSystem->Open(name.c_str(),"rb","GAME");
-    if (!file) return std::shared_ptr<const std::vector<unsigned char> >();
-    const unsigned int size=g_pFileSystem->Size(file);
-    if (!size || size>INT_MAX) { g_pFileSystem->Close(file); return std::shared_ptr<const std::vector<unsigned char> >(); }
-    std::vector<unsigned char> bytes(size);
-    const bool ok=g_pFileSystem->Read(bytes.data(),static_cast<int>(size),file)==static_cast<int>(size);
-    g_pFileSystem->Close(file);
-    return ok ? m_StudioAnimationBuffers.Acquire(name,std::move(bytes)) : std::shared_ptr<const std::vector<unsigned char> >();
+    std::vector<unsigned char> bytes;
+    if (!StudioReadModelFile(name,bytes)) return std::shared_ptr<const std::vector<unsigned char> >();
+    return m_StudioAnimationBuffers.Acquire(name,std::move(bytes));
 }
 
 //-----------------------------------------------------------------------------
@@ -3520,19 +3529,6 @@ bool CModelLoader::GetOrLoadStudioModelData( model_t *model, StudioModelData &da
 }
 
 // Read MDL companion files through the same GAME search path as the model cache.
-static bool ReadStudioGeometryFile( const std::string &name, std::vector<unsigned char> &out )
-{
-    FileHandle_t file = g_pFileSystem->Open( name.c_str(), "rb", "GAME" );
-    if ( !file ) return false;
-    const unsigned int size = g_pFileSystem->Size( file );
-    if ( !size || size > INT_MAX ) { g_pFileSystem->Close( file ); return false; }
-    std::vector<unsigned char> bytes( size );
-    const bool ok = g_pFileSystem->Read( bytes.data(), static_cast<int>( size ), file ) == static_cast<int>( size );
-    g_pFileSystem->Close( file );
-    if ( ok ) out.swap( bytes );
-    return ok;
-}
-
 bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::shared_ptr<const StudioModelBuffer> &cached, bool staticOnly, Mdl44::StudioModel &model )
 {
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) ) return false;
@@ -3543,7 +3539,7 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
     {
         // Standalone diagnostics use the same owned header as cached models.
         std::vector<unsigned char> diskMdl;
-        if ( !ReadStudioGeometryFile( name, diskMdl ) ) return false;
+        if ( !StudioReadModelFile( name, diskMdl ) ) return false;
         std::shared_ptr<StudioModelBuffer> owned( new StudioModelBuffer );
         if ( !owned->Assign( diskMdl.data(), diskMdl.size() ) ) return false;
         source = owned;
@@ -3552,17 +3548,17 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
     if ( staticOnly && !( header->flags & STUDIOHDR_FLAGS_STATIC_PROP ) ) return false;
     const unsigned char *mdl = source->Data();
     const size_t mdlSize = source->Size();
-    if (!ReadStudioGeometryFile(base + ".vvd",vvd)) return false;
+    if (!StudioReadModelFile(base + ".vvd",vvd)) return false;
     // SE2007 selects DX9 VTX at DX level 90. Our material system has fewer
     // matrix slots, so use it only when every palette fits the current limit.
     const int deviceSlots = g_pMaterialSystemHardwareConfig ? g_pMaterialSystemHardwareConfig->MaxVertexShaderBlendMatrices() : 0;
     const int paletteSlots = deviceSlots < NUM_MODEL_TRANSFORMS ? deviceSlots : NUM_MODEL_TRANSFORMS;
     if (g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->GetDXSupportLevel()>=90 && paletteSlots>0 &&
-        ReadStudioGeometryFile(base + ".dx90.vtx",vtx) &&
+        StudioReadModelFile(base + ".dx90.vtx",vtx) &&
         Vtx7Converter::FitsHardwarePalette(vtx.data(),vtx.size(),static_cast<unsigned int>(paletteSlots)) &&
         model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,source)) return true;
     vtx.clear();
-    return ReadStudioGeometryFile(base + ".dx80.vtx",vtx) &&
+    return StudioReadModelFile(base + ".dx80.vtx",vtx) &&
         model.Load(mdl,mdlSize,vvd.data(),vvd.size(),vtx.data(),vtx.size(),staticOnly,source);
 }
 

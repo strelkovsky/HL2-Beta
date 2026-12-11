@@ -2,6 +2,7 @@
 #ifndef ENGINE_STUDIO_METADATA_INTERNAL_H
 #define ENGINE_STUDIO_METADATA_INTERNAL_H
 #include "mdl44_modelcache.h"
+#include "studio_model_file.h"
 #include "studio_virtual_model.h"
 #include "mdl44_group_source.h"
 #include "mdl44_flex.h"
@@ -45,7 +46,6 @@ struct Mdl44CachedModel
     Mdl44GroupSource *GetGroupSource(IModelLoader &loader, size_t index);
 };
 
-bool StudioReadModelFile(const std::string &name, std::vector<unsigned char> &out);
 bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, StudioVirtual::Model &model,
     std::vector<std::string> &stack, std::vector<Mdl44GroupSource> &sources,
     const std::shared_ptr<const StudioModelBuffer> &rootBuffer = std::shared_ptr<const StudioModelBuffer>());

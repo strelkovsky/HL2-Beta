@@ -48,7 +48,7 @@ namespace Mdl44IK
         else if (clip.blockIkRuleOffset > 0 && clip.block > 0)
         {
             Block block;
-            if (!ani || aniSize < 8 || std::memcmp(ani,"IDAG",4) || Studio44::ReadU32(ani,4) != 44 ||
+            if (!ani || aniSize < 8 || std::memcmp(ani,"IDAG",4) || (Studio44::ReadU32(ani,4) < 44 || Studio44::ReadU32(ani,4) > 48) ||
                 !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
             if (block.begin > block.end || block.end > aniSize ||
                 static_cast<size_t>(clip.blockIkRuleOffset) > block.end - block.begin) return false;

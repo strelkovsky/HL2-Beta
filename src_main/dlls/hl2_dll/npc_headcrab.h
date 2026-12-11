@@ -101,6 +101,7 @@ public:
 
 	void Precache( void );
 	void Spawn( void );
+	virtual Activity NPC_TranslateActivity( Activity eNewActivity );
 	bool QuerySeeEntity(CBaseEntity *pSightEnt);
 
 	float	MaxYawSpeed( void );

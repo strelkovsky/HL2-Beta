@@ -251,18 +251,21 @@ namespace Mdl44Pose
             if (found!=src.staticPoseCache->end()) { out=found->second; return true; }
         }
         Mdl44Animation::Data data;
-        if(!Mdl44Animation::Resolve(src.mdl,src.mdlSize,src.ani,src.aniSize,clip,data)) return false;
         const float frame=cycle*(clip.frames-1); const unsigned int a=static_cast<unsigned int>(frame);
         const unsigned int b=a+1<static_cast<unsigned int>(clip.frames)?a+1:a;
         std::vector<Mdl44Animation::LocalPose> first,second;
         const bool delta=(clip.flags & 4)!=0;
-        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,a,first) :
-                     Mdl44Animation::SamplePose(data,clip,*src.skeleton,a,first))) return false;
+        unsigned int localFrame=a;
+        if(!Mdl44Animation::ResolveFrame(src.mdl,src.mdlSize,src.ani,src.aniSize,clip,localFrame,data)) return false;
+        if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,localFrame,first) :
+                     Mdl44Animation::SamplePose(data,clip,*src.skeleton,localFrame,first))) return false;
         const float fraction=frame-a;
         if(b!=a && fraction>0.00001f)
         {
-            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,b,second) :
-                         Mdl44Animation::SamplePose(data,clip,*src.skeleton,b,second))) return false;
+            localFrame=b;
+            if(!Mdl44Animation::ResolveFrame(src.mdl,src.mdlSize,src.ani,src.aniSize,clip,localFrame,data)) return false;
+            if(!(delta ? Mdl44Animation::SampleDeltaPose(data,clip,*src.skeleton,localFrame,second) :
+                         Mdl44Animation::SamplePose(data,clip,*src.skeleton,localFrame,second))) return false;
             for(size_t i=0;i<first.size();++i)
             {
                 for(int k=0;k<3;++k) first[i].position[k]=first[i].position[k]*(1-fraction)+second[i].position[k]*fraction;

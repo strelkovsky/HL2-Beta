@@ -647,7 +647,6 @@ void CNPC_CeilingTurret::ActiveThink( void )
 		//Fire the gun
 		if ( DotProduct( vecDirToEnemy, vecMuzzleDir ) >= 0.9848 ) // 10 degree slop
 		{
-			SetActivity( ACT_RESET );
 			SetActivity( (Activity) ACT_CEILING_TURRET_FIRE );
 			
 			//Fire the weapon

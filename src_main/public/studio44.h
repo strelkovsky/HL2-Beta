@@ -622,7 +622,7 @@ namespace Studio44
         studiohdr_t header={};
         // Read the fixed prefix first; never copy bytes outside the declared MDL.
         std::memcpy(&header,bytes,80);
-        if(header.version!=44 || header.length<0 || static_cast<size_t>(header.length)<required ||
+        if((header.version<44 || header.version>48) || header.length<0 || static_cast<size_t>(header.length)<required ||
            static_cast<size_t>(header.length)>size) return false;
         const size_t length=static_cast<size_t>(header.length);
         std::memcpy(&header,bytes,length<sizeof(header)?length:sizeof(header));
