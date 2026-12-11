@@ -8,6 +8,7 @@
 #include "cbase.h"
 #include "script_intro.h"
 #include "hl2_player.h"
+#include "items.h"
 #include "gamerules.h"
 #include "trains.h"
 #include "basehlcombatweapon_shared.h"
@@ -27,6 +28,7 @@
 #include "weapon_physcannon.h"
 #include "globals.h"
 
+extern ConVar sk_battery;
 extern ConVar weapon_showproficiency;
 extern proficiencyinfo_t g_WeaponProficiencyTable[];
 
@@ -1193,6 +1195,29 @@ void CHL2_Player::Weapon_Equip( CBaseCombatWeapon *pWeapon )
 // Input  : pWeapon - the weapon that the player bumped into.
 // Output : Returns true if player picked up the weapon
 //-----------------------------------------------------------------------------
+// The single-player retail game converts police stunsticks to suit power.
+// They are never added to the player's weapon inventory.
+bool CHL2_Player::Weapon_CanUse( CBaseCombatWeapon *pWeapon )
+{
+	if ( pWeapon && FClassnameIs( pWeapon, "weapon_stunstick" ) )
+	{
+		if ( IsSuitEquipped() && ArmorValue() < MAX_NORMAL_BATTERY )
+		{
+			IncrementArmorValue( sk_battery.GetFloat() * 0.5f, MAX_NORMAL_BATTERY );
+			CPASAttenuationFilter filter( this, "ItemBattery.Touch" );
+			EmitSound( filter, entindex(), "ItemBattery.Touch" );
+			CSingleUserRecipientFilter user( this );
+			user.MakeReliable();
+			UserMessageBegin( user, "ItemPickup" );
+				WRITE_STRING( "item_battery" );
+			MessageEnd();
+			UTIL_Remove( pWeapon );
+		}
+		return false;
+	}
+	return BaseClass::Weapon_CanUse( pWeapon );
+}
+
 bool CHL2_Player::BumpWeapon( CBaseCombatWeapon *pWeapon )
 {
 

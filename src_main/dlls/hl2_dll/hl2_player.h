@@ -140,6 +140,7 @@ public:
 
 
 	virtual int			GiveAmmo( int nCount, int nAmmoIndex, bool bSuppressSound);
+	virtual bool		Weapon_CanUse( CBaseCombatWeapon *pWeapon );
 	virtual bool		BumpWeapon( CBaseCombatWeapon *pWeapon );
 	
 	virtual void		Weapon_Equip( CBaseCombatWeapon *pWeapon );
