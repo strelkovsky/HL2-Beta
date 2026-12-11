@@ -72,6 +72,8 @@ public:
 	void			TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
 	void			SpeakSentence( int sentType );
 
+	void OnRestore();
+	void PrescheduleThink();
 	void			VortigauntThink(void);
 	bool			CreateBehaviors();
 
@@ -116,6 +118,17 @@ protected:
 	int				m_nLastArmorAmt;		// Player armor at end of last heal
 	int				m_iSuitSound;			// 0 = off, 1 = startup, 2 = going
 	float			m_flSuitSoundTime;
+	// Orange Box map I/O for scripted suit charging.
+	void InputEnableArmorRecharge( inputdata_t &data );
+	void InputDisableArmorRecharge( inputdata_t &data );
+	void InputChargeTarget( inputdata_t &data );
+	void FinishForcedCharge();
+	bool m_bArmorRechargeEnabled;
+	bool m_bForceArmorRecharge;
+	bool m_bRepairLegacyBoxcar;
+	EHANDLE m_hChargeTarget;
+	COutputEvent m_OnFinishedChargingTarget;
+
 	void			HealBeam( int side );
 	bool			IsHealPositionValid(void);
 

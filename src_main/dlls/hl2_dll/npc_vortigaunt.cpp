@@ -107,6 +107,7 @@ enum
 	SCHED_VORTIGAUNT_MELEE_ATTACK,
 	SCHED_VORTIGAUNT_STOMP_ATTACK,
 	SCHED_VORTIGAUNT_HEAL,
+	SCHED_VORTIGAUNT_HEAL_NEAR,
 	SCHED_VORTIGAUNT_BARNACLE_HIT,
 	SCHED_VORTIGAUNT_BARNACLE_PULL,
 	SCHED_VORTIGAUNT_BARNACLE_CHOMP,
@@ -154,6 +155,14 @@ BEGIN_DATADESC( CNPC_Vortigaunt )
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_nCurGlowIndex,		FIELD_INTEGER),
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_pLeftHandGlow,		FIELD_CLASSPTR),
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_pRightHandGlow,		FIELD_CLASSPTR),
+	DEFINE_KEYFIELD( CNPC_Vortigaunt, m_bArmorRechargeEnabled, FIELD_BOOLEAN, "ArmorRechargeEnabled" ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_bForceArmorRecharge, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_bRepairLegacyBoxcar, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_hChargeTarget, FIELD_EHANDLE ),
+	DEFINE_OUTPUT( CNPC_Vortigaunt, m_OnFinishedChargingTarget, "OnFinishedChargingTarget" ),
+	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_VOID, "EnableArmorRecharge", InputEnableArmorRecharge ),
+	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_VOID, "DisableArmorRecharge", InputDisableArmorRecharge ),
+	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_STRING, "ChargeTarget", InputChargeTarget ),
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_flNextHealTime,		FIELD_TIME),
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_flNextHealStepTime,	FIELD_FLOAT),
 	DEFINE_FIELD( CNPC_Vortigaunt,	m_nCurrentHealAmt,		FIELD_INTEGER),
@@ -172,6 +181,102 @@ BEGIN_DATADESC( CNPC_Vortigaunt )
 
 END_DATADESC()
 LINK_ENTITY_TO_CLASS( npc_vortigaunt, CNPC_Vortigaunt );
+
+// Older saves could not serialize these outputs because the inputs/outputs
+// were absent. Restore the original d1_canals_01 map wiring once.
+void CNPC_Vortigaunt::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( !Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_01" ) &&
+		NameMatches( "boxcar_vort" ) && m_OnFinishedChargingTarget.NumberOfElements() == 0 )
+	{
+		m_OnFinishedChargingTarget.ParseEventAction( "LCS_becareful,Start,,2.5,-1" );
+		m_OnFinishedChargingTarget.ParseEventAction( "logic_jolt,Disable,,0,-1" );
+		m_bRepairLegacyBoxcar = true;
+	}
+}
+
+void CNPC_Vortigaunt::PrescheduleThink()
+{
+	BaseClass::PrescheduleThink();
+	if ( !m_bRepairLegacyBoxcar )
+		return;
+	CBasePlayer *pPlayer = UTIL_PlayerByIndex( 1 );
+	CBaseEntity *pScene = gEntList.FindEntityByName( NULL, "LCS_boxcar_sirens", NULL );
+	CBaseEntity *pClip = gEntList.FindEntityByName( NULL, "brush_boxcar_door_PClip", NULL );
+	if ( !pPlayer || !pScene || !pClip )
+		return;
+
+	// This entity was missing from older saves, so reconstruct the map entity
+	// with its original model and placement before restarting the scene.
+	if ( !gEntList.FindEntityByName( NULL, "boxcar_door", NULL ) )
+	{
+		CBaseEntity *pDoor = CreateEntityByName( "npc_furniture" );
+		if ( pDoor )
+		{
+			pDoor->KeyValue( "targetname", "boxcar_door" );
+			pDoor->KeyValue( "model", "models/props_canal/boxcar_door.mdl" );
+			pDoor->KeyValue( "disableshadows", "1" );
+			pDoor->SetAbsOrigin( Vector( 701.299f, 2686.33f, -58.222f ) );
+			pDoor->SetAbsAngles( QAngle( 0, 90, 0 ) );
+			DispatchSpawn( pDoor );
+			pDoor->Activate();
+		}
+	}
+
+	// A consumed trigger and a still-blocked exit identify a scene already
+	// broken by the old VCD; never restart an untouched or completed encounter.
+	if ( !gEntList.FindEntityByName( NULL, "boxcar_scene_trigger", NULL ) &&
+		pClip->IsSolid() && ( pPlayer->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() < 40000.0f )
+	{
+		variant_t value;
+		pScene->AcceptInput( "Cancel", this, this, value, 0 );
+		pScene->AcceptInput( "Start", this, this, value, 0 );
+	}
+	m_bRepairLegacyBoxcar = false;
+}
+
+void CNPC_Vortigaunt::InputEnableArmorRecharge( inputdata_t &data )
+{
+	m_bArmorRechargeEnabled = true;
+}
+
+void CNPC_Vortigaunt::InputDisableArmorRecharge( inputdata_t &data )
+{
+	m_bArmorRechargeEnabled = false;
+}
+
+void CNPC_Vortigaunt::FinishForcedCharge()
+{
+	if ( !m_bForceArmorRecharge )
+		return;
+	m_bForceArmorRecharge = false;
+	m_hChargeTarget = NULL;
+	m_OnFinishedChargingTarget.FireOutput( this, this );
+}
+
+void CNPC_Vortigaunt::InputChargeTarget( inputdata_t &data )
+{
+	CBaseEntity *pTarget = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( !pTarget )
+		return;
+	CBasePlayer *pPlayer = pTarget->IsPlayer() ? static_cast<CBasePlayer *>( pTarget ) : NULL;
+	if ( ( pPlayer && pPlayer->ArmorValue() >= 100 ) || ( pTarget->GetFlags() & FL_NOTARGET ) )
+	{
+		m_OnFinishedChargingTarget.FireOutput( this, this );
+		return;
+	}
+	if ( !pPlayer )
+		return;
+	m_hChargeTarget = pTarget;
+	m_bForceArmorRecharge = true;
+	m_nCurrentHealAmt = 0;
+	if ( GetState() == NPC_STATE_SCRIPT )
+		ExitScriptedSequence();
+	SetTarget( pTarget );
+	SetCondition( COND_PROVOKED );
+	SetSchedule( ( GetAbsOrigin() - pTarget->GetAbsOrigin() ).LengthSqr() <= 40000.0f ? SCHED_VORTIGAUNT_HEAL_NEAR : SCHED_VORTIGAUNT_HEAL );
+}
 
 // for special behavior with rollermines
 static bool IsRoller( CBaseEntity *pRoller )
@@ -515,14 +620,16 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 						return;
 					}
 
-					pPlayer->IncrementArmorValue( 1, 100 );
+					if ( !m_bForceArmorRecharge || pPlayer->ArmorValue() < 30 )
+						pPlayer->IncrementArmorValue( 1, m_bForceArmorRecharge ? 30 : 100 );
 					m_nCurrentHealAmt	  += 1;
 					// ---------------------------------------
 					// Only allowed to heal to a maximum
 					// amount before I have to rest and can
 					// heal again
 					// ---------------------------------------
-					if (m_nCurrentHealAmt > VORTIGAUNT_MAX_HEAL_AMOUNT)
+					if ( ( m_bForceArmorRecharge && pPlayer->ArmorValue() >= 30 ) ||
+						 ( !m_bForceArmorRecharge && m_nCurrentHealAmt > VORTIGAUNT_MAX_HEAL_AMOUNT ) )
 					{
 						m_flNextHealTime	= gpGlobals->curtime + VORTIGAUNT_HEAL_RECHARGE;
 						m_nCurrentHealAmt	= 0;
@@ -531,6 +638,7 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 						// if this goes down.  This forces player to have
 						// another combat before they can get another healing session
 						m_nLastArmorAmt		= pPlayer->ArmorValue();
+						FinishForcedCharge();
 						ClearBeams();
 						EndHandGlow();
 						TaskComplete();
@@ -542,6 +650,7 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 					// ---------------------------------------
 					if (pPlayer->ArmorValue() >= 100)
 					{
+						FinishForcedCharge();
 						ClearBeams();
 						EndHandGlow();
 						TaskComplete();
@@ -1394,6 +1503,13 @@ int CNPC_Vortigaunt::SelectSchedule( void )
 	ClearBeams();
 	EndHandGlow();
 
+	// Resume a forced charge if movement or a scripted scene interrupted it.
+	if ( m_bForceArmorRecharge && m_hChargeTarget.Get() )
+	{
+		SetTarget( m_hChargeTarget );
+		return ( GetAbsOrigin() - m_hChargeTarget->GetAbsOrigin() ).LengthSqr() <= 40000.0f ? SCHED_VORTIGAUNT_HEAL_NEAR : SCHED_VORTIGAUNT_HEAL;
+	}
+
 	if ( BehaviorSelectSchedule() )
 		return BaseClass::SelectSchedule();
 
@@ -2140,6 +2256,22 @@ AI_BEGIN_CUSTOM_NPC( npc_vortigaunt, CNPC_Vortigaunt )
 		"	Interrupts"
 		"		COND_LIGHT_DAMAGE"
 	);
+	// A scripted target already in reach needs no navigation graph path.
+	DEFINE_SCHEDULE
+	(
+		SCHED_VORTIGAUNT_HEAL_NEAR,
+		" Tasks"
+		" TASK_STOP_MOVING 0"
+		" TASK_FACE_PLAYER 0"
+		" TASK_SET_ACTIVITY ACTIVITY:ACT_IDLE"
+		" TASK_VORTIGAUNT_HEAL_WARMUP 0"
+		" TASK_VORTIGAUNT_HEAL 0"
+		" TASK_SET_ACTIVITY ACTIVITY:ACT_IDLE"
+		" Interrupts"
+		" COND_NEW_ENEMY"
+		" COND_HEAVY_DAMAGE"
+	);
+
 	//=========================================================
 	// > SCHED_VORTIGAUNT_HEAL
 	//=========================================================
