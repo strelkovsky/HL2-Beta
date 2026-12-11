@@ -6,6 +6,7 @@
 //=============================================================================
 #include "cbase.h"
 #include "c_baseplayer.h"
+#include "c_baseviewmodel.h"
 #include "weapon_selection.h"
 #include "history_resource.h"
 #include "iinput.h"
@@ -743,6 +744,23 @@ void C_BasePlayer::TeamChange( int iNewTeam )
 //-----------------------------------------------------------------------------
 // Purpose: Do the flashlight
 //-----------------------------------------------------------------------------
+// Match Orange Box's flashlight trace: ignore players, viewmodels and debris,
+// while allowing the light to land on solid props.
+class CFlashlightTraceFilter : public CTraceFilter
+{
+public:
+	virtual bool ShouldHitEntity( IHandleEntity *handle, int contentsMask )
+	{
+		C_BaseEntity *entity = EntityFromEntityHandle( handle );
+		if ( !entity )
+			return true;
+		return !dynamic_cast<C_BaseViewModel *>( entity ) &&
+			!dynamic_cast<C_BasePlayer *>( entity ) &&
+			entity->GetCollisionGroup() != COLLISION_GROUP_DEBRIS &&
+			entity->GetCollisionGroup() != COLLISION_GROUP_INTERACTIVE_DEBRIS;
+	}
+};
+
 void C_BasePlayer::UpdateFlashlight()
 {
 	// JAY: Flashlight effect.  Currently just a light that floats in from of 
@@ -777,7 +795,7 @@ void C_BasePlayer::UpdateFlashlight()
 		{
 			// Set up the environment light
 			m_pEnvironmentLight = effects->CL_AllocDlight (-index);
-			m_pEnvironmentLight->flags = DLIGHT_NO_MODEL_ILLUMINATION;
+			m_pEnvironmentLight->flags = 0;
 			m_pEnvironmentLight->radius = 80;
 		}
 
@@ -795,8 +813,11 @@ void C_BasePlayer::UpdateFlashlight()
 		
 		// Trace a line outward, don't use hitboxes (too slow)
 		trace_t		pm;
-		UTIL_TraceLine( m_pModelLight->origin, end, MASK_NPCWORLDSTATIC, NULL, COLLISION_GROUP_NONE, &pm );
-		VectorCopy( pm.endpos, m_pEnvironmentLight->origin );
+		CFlashlightTraceFilter traceFilter;
+		UTIL_TraceLine( m_pModelLight->origin, end, MASK_ALL, &traceFilter, &pm );
+		// Pull the light in front of the hit surface so its diffuse lighting
+		// also reaches the vertices of large, flat model faces.
+		VectorMA( pm.endpos, -min( 16.0f, pm.fraction * FLASHLIGHT_DISTANCE ), vecForward, m_pEnvironmentLight->origin );
 
 		float falloff = pm.fraction* FLASHLIGHT_DISTANCE;
 
