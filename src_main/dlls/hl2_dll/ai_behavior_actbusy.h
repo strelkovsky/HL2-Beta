@@ -47,6 +47,7 @@ private:
  Activity m_ForcedActivity;
  string_t m_iszForcedMoveSequence;
  bool m_bVisibleOnly;
+ bool m_bTriedImmediateRepath;
  DEFINE_CUSTOM_SCHEDULE_PROVIDER;
 };
 

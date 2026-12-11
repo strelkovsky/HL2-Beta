@@ -31,9 +31,10 @@ BEGIN_DATADESC( CAI_ActBusyBehavior )
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bBusy, FIELD_BOOLEAN ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_flRange, FIELD_FLOAT ),
  DEFINE_FIELD( CAI_ActBusyBehavior, m_bVisibleOnly, FIELD_BOOLEAN ),
+ DEFINE_FIELD( CAI_ActBusyBehavior, m_bTriedImmediateRepath, FIELD_BOOLEAN ),
 END_DATADESC()
 
-CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_bEntering(false), m_bExiting(false), m_bAddedFly(false), m_bTeleportToBusy(false), m_flRange(0), m_flNextExitCheck(0), m_flRetryAt(0), m_flForcedMaxTime(-1), m_flEndBusyAt(0), m_ForcedActivity(ACT_INVALID), m_iszForcedMoveSequence(NULL_STRING), m_bVisibleOnly(false) {}
+CAI_ActBusyBehavior::CAI_ActBusyBehavior() : m_bEnabled(false), m_bMoving(false), m_bBusy(false), m_bEntering(false), m_bExiting(false), m_bAddedFly(false), m_bTeleportToBusy(false), m_flRange(0), m_flNextExitCheck(0), m_flRetryAt(0), m_flForcedMaxTime(-1), m_flEndBusyAt(0), m_ForcedActivity(ACT_INVALID), m_iszForcedMoveSequence(NULL_STRING), m_bVisibleOnly(false), m_bTriedImmediateRepath(false) {}
 
 bool CAI_ActBusyBehavior::CanSelectSchedule() { return (m_bEnabled || m_bEntering || m_bExiting) && m_hGoal && m_hHint; }
 
@@ -133,7 +134,7 @@ void CAI_ActBusyBehavior::ConfigureForcedAction( Activity movement, string_t mov
 
 void CAI_ActBusyBehavior::TrackForcedHint( CAI_Hint *hint )
 {
- m_hRetryHint=hint; m_flRetryAt=gpGlobals->curtime+2.0f;
+ m_hRetryHint=hint; m_flRetryAt=gpGlobals->curtime+2.0f; m_bTriedImmediateRepath=false;
 }
 bool CAI_ActBusyBehavior::RetryForcedHint( CAI_ActBusyGoal *goal )
 {
@@ -336,6 +337,14 @@ void CAI_ActBusyBehavior::RunTask( const Task_t *task )
 }
 int CAI_ActBusyBehavior::SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t code )
 {
+ // A door can invalidate the first route just after opening. Retry once from
+ // the NPC's new position before abandoning the forced act-busy goal. A real
+ // obstruction still follows the normal delayed recovery path.
+ if (code==FAIL_NO_ROUTE && m_hRetryHint && m_hHint && !m_bTriedImmediateRepath)
+ {
+  m_bTriedImmediateRepath=true;
+  return SCHED_ACTBUSY_MOVE;
+ }
  CAI_ActBusyGoal *goal = m_hGoal;
  if ( m_hRetryHint ) m_flRetryAt=gpGlobals->curtime+2.0f;
  if ( m_hPendingHint && m_hPendingHint->IsLockedBy(GetOuter()) ) m_hPendingHint->Unlock();
