@@ -1,7 +1,7 @@
 #ifndef STUDIO44_ATTACHMENT_H
 #define STUDIO44_ATTACHMENT_H
 
-namespace Studio44
+namespace StudioFormat
 {
     // SE2007 mstudioattachment_t::flags: preserve position, align to world axes.
     const int ATTACHMENT_WORLD_ALIGN = 0x10000;

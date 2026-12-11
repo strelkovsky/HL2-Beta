@@ -15,8 +15,8 @@ public:
     std::shared_ptr<const StudioModelBuffer> Acquire(const std::string &name,
         const unsigned char *bytes, size_t size)
     {
-        Studio44::studiohdr_t header;
-        if (name.empty() || !Studio44::ReadHeader(bytes,size,sizeof(header),header))
+        StudioFormat::Header header;
+        if (name.empty() || !StudioFormat::ReadHeader(bytes,size,sizeof(header),header))
             return std::shared_ptr<const StudioModelBuffer>();
         // Ignore padding outside the validated MDL when comparing and storing.
         size=static_cast<size_t>(header.length);

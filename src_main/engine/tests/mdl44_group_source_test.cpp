@@ -14,7 +14,7 @@ int main(int argc,char **argv)
     if(argc!=4) return 2;
     const std::vector<unsigned char> bytes=Read(argv[1]), ani=Read(argv[2]);
     StudioVirtual::Group group;
-    assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),group.bones));
+    assert(StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),group.bones));
     assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),group.animations));
     assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),group.sequences));
     assert(Mdl44IK::Parse(bytes.data(),bytes.size(),group.ikChains));

@@ -82,7 +82,7 @@ bool C_PhysicsProp::ComputeFade( void )
 	// Generally this should never happen:
 	if( min > max )
 	{
-		swap( min, max );
+		V_swap( min, max );
 	}
 
 	// If a negative value is provided for the min fade distance, then base it off the max.

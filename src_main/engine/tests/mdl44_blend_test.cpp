@@ -27,15 +27,15 @@ int main(int argc,char **argv)
  values[grid.axis[0].parameter]=0.5625f; assert(Mdl44Blend::Calculate(grid,values.data(),values.size(),weights));
  float left=0,right=0; for(int i=0;i<4;++i) { if(weights.animation[i]==4) left+=weights.weight[i]; if(weights.animation[i]==5) right+=weights.weight[i]; }
  assert(left>0.49f && left<0.51f && right>0.49f && right<0.51f);
- Studio44::BoneTable skeleton; Mdl44Animation::Animations animations;
+ StudioFormat::BoneTable skeleton; Mdl44Animation::Animations animations;
  std::vector<unsigned char> ani=Read(argv[2]);
- assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),skeleton));
+ assert(StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),skeleton));
  assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),animations));
  std::vector<int> bones(skeleton.size()); for(size_t i=0;i<bones.size();++i) bones[i]=static_cast<int>(i);
  std::vector<unsigned char> masterBytes=Read(argv[3]);
- Studio44::BoneTable masterSkeleton; Mdl44Sequence::Data masterSeq; Mdl44Animation::Animations masterAnim;
+ StudioFormat::BoneTable masterSkeleton; Mdl44Sequence::Data masterSeq; Mdl44Animation::Animations masterAnim;
  std::vector<Mdl44Blend::PoseParameter> masterParameters;
- assert(Studio44::ReadBoneTable(masterBytes.data(),masterBytes.size(),masterSkeleton));
+ assert(StudioFormat::ReadBoneTable(masterBytes.data(),masterBytes.size(),masterSkeleton));
  assert(Mdl44Sequence::Parse(masterBytes.data(),masterBytes.size(),masterSeq));
  assert(Mdl44Animation::Parse(masterBytes.data(),masterBytes.size(),masterAnim));
  assert(Mdl44Blend::ParseParameters(masterBytes.data(),masterBytes.size(),masterParameters));
@@ -118,7 +118,7 @@ int main(int argc,char **argv)
  for(int i=0;i<4;++i) { assert(bilinear.animation[i]==static_cast<unsigned int>(i)); assert(std::fabs(bilinear.weight[i]-expected[i])<0.0001f); }
  assert(!Mdl44Blend::Calculate(two,xy,1,bilinear));
  Mdl44Blend::Grid unchanged=grid; std::vector<unsigned char> broken=bytes;
- const size_t start=static_cast<size_t>(Studio44::ReadI32(broken.data(),192))+index*212;
+ const size_t start=static_cast<size_t>(StudioFormat::ReadI32(broken.data(),192))+index*212;
  int32_t invalid=0x7fffffff; std::memcpy(broken.data()+start+160,&invalid,4);
  assert(!Mdl44Blend::ParseGrid(broken.data(),broken.size(),index,grid)); assert(grid.width==unchanged.width);
  std::printf("%s: %dx%d, pose %s; midpoint and interpolation verified\n",argv[1],grid.width,grid.height,groupParameters[grid.axis[0].parameter].name);

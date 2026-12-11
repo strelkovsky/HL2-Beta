@@ -122,8 +122,8 @@ bool CStudioRender::AddNativeDecal( void *handle, const StudioGeometryDataView &
 {
 	if (!handle || !poseToDecal || !boneCount || !material || body<0 || !std::isfinite(radius) || radius<0 ||
 		maxLod < ADDDECAL_TO_ALL_LODS || m_Config.maxDecalsPerModel<=0) return false;
-	Studio44::studiohdr_t header;
-	if (!Studio44::ReadHeader(geometry.mdl,geometry.mdlSize,sizeof(header),header) ||
+	StudioFormat::Header header;
+	if (!StudioFormat::ReadHeader(geometry.mdl,geometry.mdlSize,sizeof(header),header) ||
 		header.numbones<=0 || static_cast<unsigned int>(header.numbones)!=boneCount) return false;
 	StudioGeometryDataSource source(geometry);
 	unsigned int bodies,skins,lods;

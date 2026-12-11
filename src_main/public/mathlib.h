@@ -422,7 +422,7 @@ template<> FORCEINLINE QAngle Lerp<QAngle>( float flPercent, const QAngle& q1, c
 
 // Swap two of anything.
 template <class T> 
-FORCEINLINE void swap( T& x, T& y )
+FORCEINLINE void V_swap( T& x, T& y )
 {
 	T temp = x;
 	x = y;

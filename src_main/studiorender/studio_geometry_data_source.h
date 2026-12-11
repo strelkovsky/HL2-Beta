@@ -5,7 +5,7 @@
 #include "studio_mesh_model_source.h"
 #include "studio_vtx7_format.h"
 #include "studio_vtx7_view.h"
-#include "studio44.h"
+#include "studio.h"
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -17,7 +17,7 @@ public:
         : m_data(data), m_header(), m_valid(false), m_prepared(false), m_body(0), m_model(0), m_meshIndex(0),
           m_mesh(StudioVertexView::Mesh::Vvd4,NULL,NULL,0), m_meshHasFlex(false)
     {
-        m_valid=Studio44::ReadHeader(data.mdl,data.mdlSize,sizeof(m_header),m_header) &&
+        m_valid=StudioFormat::ReadHeader(data.mdl,data.mdlSize,sizeof(m_header),m_header) &&
             data.vtx && data.vtxSize>=sizeof(Vtx7::FileHeader) && Read32(0)==7 &&
             Read32(offsetof(Vtx7::FileHeader,checksum))==static_cast<uint32_t>(m_header.checksum) &&
             Read32(offsetof(Vtx7::FileHeader,numLODs))>0 && Read32(offsetof(Vtx7::FileHeader,numLODs))<=8 &&
@@ -31,24 +31,24 @@ public:
     }
     virtual bool BodyPart(unsigned int body, int &base, unsigned int &models) const
     {
-        Studio44::bodypart_t part;
-        if (!m_valid || body>INT_MAX || !Studio44::GeometryBodyPart(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),part)) return false;
+        StudioFormat::bodypart_t part;
+        if (!m_valid || body>INT_MAX || !StudioFormat::GeometryBodyPart(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),part)) return false;
         base=part.base; models=static_cast<unsigned int>(part.modelCount); return true;
     }
     virtual bool MeshCount(unsigned int body, unsigned int model, unsigned int &meshes) const
     {
-        Studio44::model_t submodel;
+        StudioFormat::model_t submodel;
         if (!m_valid || body>INT_MAX || model>INT_MAX ||
-            !Studio44::GeometryModel(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),submodel) || submodel.meshCount<0) return false;
+            !StudioFormat::GeometryModel(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),submodel) || submodel.meshCount<0) return false;
         meshes=static_cast<unsigned int>(submodel.meshCount); return true;
     }
     virtual bool PrepareMesh(unsigned int body, unsigned int model, unsigned int mesh)
     {
         m_prepared=false;
-        Studio44::model_t submodel; Studio44::mesh_t entry;
+        StudioFormat::model_t submodel; StudioFormat::mesh_t entry;
         if (!m_valid || body>INT_MAX || model>INT_MAX || mesh>INT_MAX ||
-            !Studio44::GeometryModel(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),submodel) ||
-            !Studio44::GeometryMesh(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),static_cast<int>(mesh),entry) ||
+            !StudioFormat::GeometryModel(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),submodel) ||
+            !StudioFormat::GeometryMesh(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(body),static_cast<int>(model),static_cast<int>(mesh),entry) ||
             submodel.vertexOffset<0 || submodel.vertexOffset%48 || entry.vertexOffset<0 || entry.vertexCount<0 ||
             (m_data.flexAvailable && entry.flexCount<0)) return false;
         const size_t start=static_cast<size_t>(submodel.vertexOffset/48)+static_cast<size_t>(entry.vertexOffset);
@@ -65,10 +65,10 @@ public:
         m_valid && m_header.numcdtextures>0 ? m_header.numcdtextures : 0,MaterialName,MaterialPath); }
     virtual bool MaterialIndex(unsigned int skin, unsigned int &material) const
     {
-        Studio44::mesh_t entry; uint16_t index;
-        if (!m_prepared || skin>INT_MAX || !Studio44::GeometryMesh(m_data.mdl,m_data.mdlSize,m_header,
+        StudioFormat::mesh_t entry; uint16_t index;
+        if (!m_prepared || skin>INT_MAX || !StudioFormat::GeometryMesh(m_data.mdl,m_data.mdlSize,m_header,
             static_cast<int>(m_body),static_cast<int>(m_model),static_cast<int>(m_meshIndex),entry) ||
-            !Studio44::SkinMaterial(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(skin),entry.material,index)) return false;
+            !StudioFormat::SkinMaterial(m_data.mdl,m_data.mdlSize,m_header,static_cast<int>(skin),entry.material,index)) return false;
         material=index; return true;
     }
     virtual bool ReplacementCount(unsigned int lod, unsigned int &count) const
@@ -115,14 +115,14 @@ private:
     static const char *MaterialName(const void *context,size_t index)
     {
         const StudioGeometryDataSource &source=*static_cast<const StudioGeometryDataSource *>(context); const char *name=NULL;
-        return index<=INT_MAX && Studio44::TextureName(source.m_data.mdl,source.m_data.mdlSize,source.m_header,static_cast<int>(index),name) ? name : NULL;
+        return index<=INT_MAX && StudioFormat::TextureName(source.m_data.mdl,source.m_data.mdlSize,source.m_header,static_cast<int>(index),name) ? name : NULL;
     }
     static const char *MaterialPath(const void *context,size_t index)
     {
         const StudioGeometryDataSource &source=*static_cast<const StudioGeometryDataSource *>(context); const char *path=NULL;
-        return index<=INT_MAX && Studio44::TexturePath(source.m_data.mdl,source.m_data.mdlSize,source.m_header,static_cast<int>(index),path) ? path : NULL;
+        return index<=INT_MAX && StudioFormat::TexturePath(source.m_data.mdl,source.m_data.mdlSize,source.m_header,static_cast<int>(index),path) ? path : NULL;
     }
-    StudioGeometryDataView m_data; Studio44::studiohdr_t m_header;
+    StudioGeometryDataView m_data; StudioFormat::Header m_header;
     bool m_valid,m_prepared; unsigned int m_body,m_model,m_meshIndex;
     StudioVertexView::Mesh m_mesh; bool m_meshHasFlex;
 };

@@ -2,7 +2,7 @@
 // Sampling poses, sequence blending and rendering are separate steps.
 #ifndef ENGINE_MDL44_ANIMATION_H
 #define ENGINE_MDL44_ANIMATION_H
-#include "../public/studio44.h"
+#include "../public/studio.h"
 #include <vector>
 #include "studio_model_buffer.h"
 #include <memory>
@@ -32,13 +32,13 @@ namespace Mdl44Animation
     // ranges refer to the matching ANI buffer, not to the MDL itself.
     inline bool ReadBlock(const unsigned char *mdl, size_t size, int index, Block &out)
     {
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(mdl,size,360,header) || header.numanimblocks<0 || header.animblockindex<0 ||
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(mdl,size,360,header) || header.numanimblocks<0 || header.animblockindex<0 ||
             index<=0 || index>=header.numanimblocks) return false;
         const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.animblockindex);
         if (start>length || static_cast<size_t>(header.numanimblocks)>(length-start)/8) return false;
         const size_t at=start+static_cast<size_t>(index)*8;
-        Block block={Studio44::ReadU32(mdl,at),Studio44::ReadU32(mdl,at+4)};
+        Block block={StudioFormat::ReadU32(mdl,at),StudioFormat::ReadU32(mdl,at+4)};
         if (block.begin>block.end) return false;
         out=block; return true;
     }
@@ -48,11 +48,11 @@ namespace Mdl44Animation
                       const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
         if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
-        using Studio44::ReadI32;
-        using Studio44::ReadU32;
+        using StudioFormat::ReadI32;
+        using StudioFormat::ReadU32;
         const size_t headerSize = 360, descSize = 100;
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(p,size,headerSize,header)) return false;
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(p,size,headerSize,header)) return false;
         const size_t length=static_cast<size_t>(header.length);
         const uint32_t count=static_cast<uint32_t>(header.numlocalanim), start=static_cast<uint32_t>(header.localanimindex);
         const uint32_t blockCount=static_cast<uint32_t>(header.numanimblocks), blockStart=static_cast<uint32_t>(header.animblockindex);
@@ -98,30 +98,30 @@ namespace Mdl44Animation
         if (clip.sectionFrames)
         {
             // Orange Box cannot read the older sectioned v45 ANI encoding.
-            if (Studio44::ReadU32(mdl,4) < 46 || clip.sectionOffset <= 0) return false;
+            if (StudioFormat::ReadU32(mdl,4) < 46 || clip.sectionOffset <= 0) return false;
             const unsigned int sectionFrames=static_cast<unsigned int>(clip.sectionFrames);
             unsigned int section=frame/sectionFrames;
             if (static_cast<unsigned int>(clip.frames)>sectionFrames && frame==static_cast<unsigned int>(clip.frames-1))
             { section=static_cast<unsigned int>(clip.frames)/sectionFrames+1; frame=0; }
             else frame %= sectionFrames;
-            const size_t length=Studio44::ReadU32(mdl,76);
+            const size_t length=StudioFormat::ReadU32(mdl,76);
             if (length>mdlSize || clip.offset>length || static_cast<size_t>(clip.sectionOffset)>length-clip.offset) return false;
             const size_t table=clip.offset+static_cast<size_t>(clip.sectionOffset);
             if (section>(length-table)/8 || !Span(table+static_cast<size_t>(section)*8,8,length)) return false;
-            blockIndex=Studio44::ReadI32(mdl,table+static_cast<size_t>(section)*8);
-            animIndex=Studio44::ReadI32(mdl,table+static_cast<size_t>(section)*8+4);
+            blockIndex=StudioFormat::ReadI32(mdl,table+static_cast<size_t>(section)*8);
+            animIndex=StudioFormat::ReadI32(mdl,table+static_cast<size_t>(section)*8+4);
         }
         if (blockIndex < 0 || animIndex < 0) return false;
         if (blockIndex == 0)
         {
             if (mdlSize < 80) return false;
-            const size_t length = Studio44::ReadU32(mdl, 76);
+            const size_t length = StudioFormat::ReadU32(mdl, 76);
             if (length > mdlSize || clip.offset > length || static_cast<size_t>(animIndex) > length - clip.offset) return false;
             out = { mdl, length, clip.offset + static_cast<size_t>(animIndex) };
             return Span(out.start, 4, out.size);
         }
         Block block;
-        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || (Studio44::ReadU32(ani, 4) < 44 || Studio44::ReadU32(ani, 4) > 48) ||
+        if (!ani || aniSize < 8 || std::memcmp(ani, "IDAG", 4) || !StudioFormat::IsSupportedVersion(StudioFormat::ReadU32(ani, 4)) ||
             !ReadBlock(mdl,mdlSize,blockIndex,block)) return false;
         if (block.begin > block.end || block.end > aniSize || static_cast<size_t>(animIndex) > block.end - block.begin) return false;
         out = { ani, block.end, block.begin + static_cast<size_t>(animIndex) };
@@ -229,7 +229,7 @@ namespace Mdl44Animation
     }
     // Sample local transforms at an integer frame. Delta clips default to an
     // identity transform; blending and fractional frames are separate steps.
-    inline bool SamplePoseImpl(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
+    inline bool SamplePoseImpl(const Data &data, const Descriptor &clip, const StudioFormat::BoneTable &bones,
                                unsigned int frame, bool deltaClip, std::vector<LocalPose> &out)
     {
         if (!data.bytes || frame >= static_cast<unsigned int>(clip.frames) || bool(clip.flags & 4) != deltaClip ||
@@ -259,7 +259,7 @@ namespace Mdl44Animation
                 ((flags & (RawRotation|RawRotation64)) && (flags & AnimatedRotation)) ||
                 ((flags & RawPosition) && (flags & AnimatedPosition))) return false;
             seen[bone]=true;
-            const Studio44::BoneView &base=bones[bone]; LocalPose &pose=result[bone];
+            const StudioFormat::BoneView &base=bones[bone]; LocalPose &pose=result[bone];
             // Track flags, not descriptor flags, decide whether channels are offsets.
             const bool deltaTrack=(flags & Delta)!=0;
             if (deltaTrack)
@@ -320,10 +320,10 @@ namespace Mdl44Animation
         }
         return false;
     }
-    inline bool SamplePose(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
+    inline bool SamplePose(const Data &data, const Descriptor &clip, const StudioFormat::BoneTable &bones,
                            unsigned int frame, std::vector<LocalPose> &out)
     { return SamplePoseImpl(data,clip,bones,frame,false,out); }
-    inline bool SampleDeltaPose(const Data &data, const Descriptor &clip, const Studio44::BoneTable &bones,
+    inline bool SampleDeltaPose(const Data &data, const Descriptor &clip, const StudioFormat::BoneTable &bones,
                                 unsigned int frame, std::vector<LocalPose> &out)
     { return SamplePoseImpl(data,clip,bones,frame,true,out); }
 }

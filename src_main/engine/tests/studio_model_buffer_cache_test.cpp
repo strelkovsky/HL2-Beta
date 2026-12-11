@@ -5,7 +5,7 @@
 
 static std::vector<unsigned char> Model(unsigned char marker)
 {
-    Studio44::studiohdr_t header={};
+    StudioFormat::Header header={};
     std::memcpy(&header.id,"IDST",4);
     header.version=44;
     header.length=sizeof(header)+1;

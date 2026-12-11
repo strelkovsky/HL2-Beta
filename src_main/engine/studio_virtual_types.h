@@ -14,7 +14,7 @@ namespace StudioVirtual
     struct Group
     {
         std::string name;
-        Studio44::BoneTable bones;
+        StudioFormat::BoneTable bones;
         Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences;
         std::vector<int> boneMap, masterBone;

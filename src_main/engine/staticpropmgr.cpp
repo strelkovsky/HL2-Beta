@@ -392,8 +392,8 @@ CON_COMMAND( studio_static_prop_header_test, "Verify static prop bounds and ligh
 	float mins[3], maxs[3];
 	if ( !model || !modelloader->GetStudioModelData( model, data ) ||
 		 !( data.header->flags & STUDIOHDR_FLAGS_STATIC_PROP ) ||
-		 !Studio44::Bounds( *data.header, true, mins, maxs ) ||
-		 !Studio44::ValidVector( data.header->illumposition ) )
+		 !StudioFormat::Bounds( *data.header, true, mins, maxs ) ||
+		 !StudioFormat::ValidVector( data.header->illumposition ) )
 	{ Warning( "studio_static_prop_header_test: invalid static model\n" ); return; }
 	StaticPropLump_t lump = {};
 	lump.m_Origin.Init( 43, -26, 91 );
@@ -1165,7 +1165,7 @@ void CStaticPropMgr::OutputLevelStats( void )
 		if ( !modelloader->GetOrLoadStudioModelData( pModel, nativeData ) )
 			continue;
 		int64_t vertices;
-		if ( Studio44::VertexCount( nativeData.bytes, nativeData.length, *nativeData.header, vertices ) )
+		if ( StudioFormat::VertexCount( nativeData.bytes, nativeData.length, *nativeData.header, vertices ) )
 			totalVerts += vertices;
 		else
 			Warning( "Invalid bodyparts in model %s; static prop vertices omitted\n", pModel->name );

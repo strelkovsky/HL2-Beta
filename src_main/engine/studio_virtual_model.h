@@ -23,7 +23,7 @@ namespace StudioVirtual
     class Model
     {
     public:
-        bool Append(const char *name, const Studio44::BoneTable &skeleton,
+        bool Append(const char *name, const StudioFormat::BoneTable &skeleton,
                     const Mdl44Animation::Animations &animations, const Mdl44Sequence::Data &sequences,
                     const std::vector<Mdl44Blend::PoseParameter> *poses = NULL,
                     const std::vector<Attachment> *attachments = NULL,
@@ -36,8 +36,8 @@ namespace StudioVirtual
                 (sequences.transitions.size && !sequences.transitions.data)) return false;
             if (sourceOwner)
             {
-                Studio44::BoneTable checked;
-                if (!Studio44::ReadBoneTable(sourceOwner->Data(),sourceOwner->Size(),checked) ||
+                StudioFormat::BoneTable checked;
+                if (!StudioFormat::ReadBoneTable(sourceOwner->Data(),sourceOwner->Size(),checked) ||
                     skeleton.size()!=checked.size() || skeleton.stride!=checked.stride ||
                     skeleton.records!=checked.records) return false;
             }
@@ -89,7 +89,7 @@ namespace StudioVirtual
             group.sourceOwner=sourceOwner;
             group.ikValid=ikChains!=NULL;
             if (ikChains) group.ikChains=*ikChains;
-            const Studio44::BoneTable &master=m_groups.empty()?skeleton:m_groups[0].bones;
+            const StudioFormat::BoneTable &master=m_groups.empty()?skeleton:m_groups[0].bones;
             if(!Mdl44Sequence::MapBones(master,skeleton,group.masterBone)) return false;
             group.boneMap.assign(master.size(),-1);
             for(size_t i=0;i<group.masterBone.size();++i)

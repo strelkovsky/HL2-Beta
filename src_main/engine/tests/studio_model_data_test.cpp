@@ -6,7 +6,7 @@
 
 static std::shared_ptr<StudioModelBuffer> MakeModel(int checksum)
 {
-    Studio44::studiohdr_t disk = {};
+    StudioFormat::Header disk = {};
     std::memcpy(&disk.id, "IDST", 4);
     disk.version = 44;
     disk.checksum = checksum;
@@ -29,7 +29,7 @@ int main()
     assert(view.header && view.header->checksum == 17);
     assert(view.header && view.header->checksum == 17);
     assert(reinterpret_cast<const unsigned char *>(view.header) == view.bytes);
-    assert(view.length == sizeof(Studio44::studiohdr_t));
+    assert(view.length == sizeof(StudioFormat::Header));
 
     // Replacing/detaching a cache entry must not invalidate an existing view.
     original = MakeModel(42);

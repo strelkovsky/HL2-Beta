@@ -19,7 +19,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     if (stack.size() >= 32) { Warning("MDL 44 virtual model: include depth exceeded at %s\n",name.c_str()); return false; }
     for(size_t i=0;i<stack.size();++i)
         if(Mdl44Sequence::EqualName(stack[i],name)) { Warning("MDL 44 virtual model: include cycle at %s\n",name.c_str()); return false; }
-    std::vector<unsigned char> bytes; Studio44::BoneTable bones;
+    std::vector<unsigned char> bytes; StudioFormat::BoneTable bones;
     Mdl44Animation::Animations anims; Mdl44Sequence::Data sequences;
     std::vector<Mdl44Blend::PoseParameter> poseParameters;
     std::vector<StudioVirtual::Attachment> attachments;
@@ -40,7 +40,7 @@ bool StudioLoadVirtualGroup(IModelLoader &loader, const std::string &name, Studi
     const unsigned char *data=buffer->Data();
     const size_t size=buffer->Size();
     const bool ikValid=Mdl44IK::Parse(data,size,ikChains);
-    if(!Studio44::ReadBoneTable(data,size,bones) ||
+    if(!StudioFormat::ReadBoneTable(data,size,bones) ||
        !Mdl44Animation::Parse(data,size,anims,buffer) || !Mdl44Sequence::Parse(data,size,sequences,buffer) ||
        !Mdl44Blend::ParseParameters(data,size,poseParameters) || !Mdl44Virtual::ReadAttachments(data,size,attachments) ||
        !Mdl44Virtual::ReadAutoplayLocks(data,size,autoplayLocks) ||
@@ -67,9 +67,9 @@ Mdl44GroupSource *Mdl44CachedModel::GetGroupSource(IModelLoader &loader, size_t 
     {
         source.attempted=true;
         const StudioVirtual::Group &group=studioVirtual->model.Groups()[index];
-        Studio44::studiohdr_t header;
+        StudioFormat::Header header;
         if(source.Data() && source.buffer==group.sourceOwner &&
-           Studio44::ReadHeader(source.Data(),source.Size(),sizeof(header),header))
+           StudioFormat::ReadHeader(source.Data(),source.Size(),sizeof(header),header))
         {
             source.valid=true;
             if(header.szanimblocknameindex>0)
@@ -110,8 +110,8 @@ bool StudioMetadataCache::Create(model_t *model, const char *name, const unsigne
     std::unique_ptr<Mdl44CachedModel> cached(new Mdl44CachedModel);
     cached->identity=model; cached->originalName=name; cached->flexValid=false;
     cached->animatedAttempted=false; cached->animatedValid=false; cached->animatedLogged=false; cached->animatedPoseWarning=false;
-    Studio44::studiohdr_t header;
-    if (!Studio44::ReadHeader(bytes,size,sizeof(header),header)) return false;
+    StudioFormat::Header header;
+    if (!StudioFormat::ReadHeader(bytes,size,sizeof(header),header)) return false;
     // Root and included models share immutable storage when name and content match.
     // Ignore trailing file padding, just as StudioModelBuffer::Assign does.
     const std::shared_ptr<const StudioModelBuffer> rootBuffer=loader.AcquireStudioModelBuffer(name,bytes,static_cast<size_t>(header.length));

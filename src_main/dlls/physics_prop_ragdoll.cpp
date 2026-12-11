@@ -333,7 +333,7 @@ void CRagdollProp::SetupBones( matrix3x4_t *pBoneToWorld, int boneMask )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudioModelHeader( GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy ) )
 	{
-		Studio44::studiohdr_t header;
+		StudioFormat::Header header;
 		if ( !modelinfo->GetStudioHeader( GetModel(), header ) || header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return;
 		matrix3x4_t animated[MAXSTUDIOBONES]; bool simulated[MAXSTUDIOBONES]={}, ready[MAXSTUDIOBONES]={};
 		BaseClass::SetupBones( animated, boneMask );
@@ -873,14 +873,14 @@ public:
                 !g_pServerMdl44ModelInfo->AttachmentLocalTransform(model,i,&local[0][0]) ||
                 !rag->GetAttachment(i+1,actual)) { Finish(false,"attachment unavailable"); return; }
             ConcatTransforms(bones[bone],local,expected);
-            Studio44::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&expected[0][0]);
+            StudioFormat::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&expected[0][0]);
             if (!SameMatrix(actual,expected)) { Finish(false,"attachment mismatch"); return; }
             matrix3x4_t oldExpected; ConcatTransforms(animated[bone],local,oldExpected);
-            Studio44::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&oldExpected[0][0]);
+            StudioFormat::AlignAttachmentToWorld(g_pServerMdl44ModelInfo->AttachmentFlags(model,i),&oldExpected[0][0]);
             if (!SameMatrix(actual,oldExpected)) ++m_attachmentDifferences;
             ++m_attachments;
         }
-        const char *setName=NULL, *boxName=NULL; int boxCount=0; Studio44::hitbox_t box;
+        const char *setName=NULL, *boxName=NULL; int boxCount=0; StudioFormat::hitbox_t box;
         const int set=rag->GetHitboxSet();
         if (!g_pServerMdl44ModelInfo->HitboxSet(model,set,setName,boxCount) || boxCount<=0 ||
             !g_pServerMdl44ModelInfo->Hitbox(model,set,0,box,boxName) || box.bone<0 || box.bone>=count)

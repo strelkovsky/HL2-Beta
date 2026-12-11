@@ -16,8 +16,8 @@ int main(int argc,char **argv)
 {
     if(argc!=4) return 2;
     const std::vector<unsigned char> master=Read(argv[1]),group=Read(argv[2]),ani=Read(argv[3]);
-    Studio44::BoneTable a,b; Mdl44Sequence::Data seqs; Mdl44Animation::Animations anims;
-    assert(Studio44::ReadBoneTable(master.data(),master.size(),a) && Studio44::ReadBoneTable(group.data(),group.size(),b));
+    StudioFormat::BoneTable a,b; Mdl44Sequence::Data seqs; Mdl44Animation::Animations anims;
+    assert(StudioFormat::ReadBoneTable(master.data(),master.size(),a) && StudioFormat::ReadBoneTable(group.data(),group.size(),b));
     assert(Mdl44Sequence::Parse(group.data(),group.size(),seqs) && Mdl44Animation::Parse(group.data(),group.size(),anims));
     std::vector<int> mapping; assert(Mdl44Sequence::MapBones(a,b,mapping));
     Mdl44Pose::Source src={group.data(),ani.data(),group.size(),ani.size(),&b,&anims,&seqs,&mapping};

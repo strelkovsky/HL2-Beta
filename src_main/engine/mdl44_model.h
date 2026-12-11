@@ -111,8 +111,8 @@ namespace Mdl44
                    std::shared_ptr<const StudioModelBuffer> sharedStudio = std::shared_ptr<const StudioModelBuffer>() )
         {
             if ( !vtx || vtxSize < sizeof(Vtx7::FileHeader) ) return false;
-            Studio44::studiohdr_t header;
-            if ( !Studio44::ReadHeader( mdl, mdlSize, sizeof(header), header ) ) return false;
+            StudioFormat::Header header;
+            if ( !StudioFormat::ReadHeader( mdl, mdlSize, sizeof(header), header ) ) return false;
             Vvd4Native::Vertices vertices;
             if ( !Vvd4Native::Load( vvd, vvdSize, static_cast<uint32_t>(header.checksum), 0, vertices ) ||
                  Vtx7Converter::Read32(vtx,offsetof(Vtx7::FileHeader,numLODs)) > Vvd4Native::Read32(vvd,12) ||
@@ -139,7 +139,7 @@ namespace Mdl44
         }
 
         // The returned header belongs to this model and expires on Clear or Load.
-        const Studio44::studiohdr_t *Header() const { return m_studio.header; }
+        const StudioFormat::Header *Header() const { return m_studio.header; }
         // A copy pins the same header generation used to prepare geometry.
         StudioModelData HeaderData() const { return m_studio; }
         bool GeometryData(bool flexAvailable, StudioGeometryDataView &out) const
@@ -153,13 +153,13 @@ namespace Mdl44
             data.tangents=m_vertices.tangents.empty() ? NULL : m_vertices.tangents[0].data;
             data.flexAvailable=flexAvailable; out=data; return true;
         }
-        bool BodyPart( int index, Studio44::bodypart_t &out ) const
+        bool BodyPart( int index, StudioFormat::bodypart_t &out ) const
         {
-            return Header() && Studio44::GeometryBodyPart( m_studio.bytes, m_studio.length, *Header(), index, out );
+            return Header() && StudioFormat::GeometryBodyPart( m_studio.bytes, m_studio.length, *Header(), index, out );
         }
-        bool SubModel( int body, int index, Studio44::model_t &out ) const
+        bool SubModel( int body, int index, StudioFormat::model_t &out ) const
         {
-            return Header() && Studio44::GeometryModel( m_studio.bytes, m_studio.length, *Header(), body, index, out );
+            return Header() && StudioFormat::GeometryModel( m_studio.bytes, m_studio.length, *Header(), body, index, out );
         }
         size_t LodCount() const { return m_vtx.size()>=sizeof(Vtx7::FileHeader) ? Vtx7Converter::Read32(m_vtx.data(),offsetof(Vtx7::FileHeader,numLODs)) : 0; }
         // SE2007 obtains the switch points from bodypart 0, model 0.
@@ -178,13 +178,13 @@ namespace Mdl44
         }
         StudioMaterialView Materials() const
         {
-            const Studio44::studiohdr_t *header = Header();
+            const StudioFormat::Header *header = Header();
             return StudioMaterialView( this, header ? header->numtextures : 0,
                 header ? header->numcdtextures : 0, LookupMaterialName, LookupMaterialPath );
         }
         const char *MaterialName( size_t lod, size_t material ) const
         {
-            const Studio44::studiohdr_t *header = Header();
+            const StudioFormat::Header *header = Header();
             if ( !header || lod >= LodCount() || material >= static_cast<size_t>(header->numtextures) ) return NULL;
             size_t count;
             if (!ReplacementCount(lod,count)) return NULL;
@@ -198,12 +198,12 @@ namespace Mdl44
         }
         bool Mesh( size_t body, size_t model, size_t mesh, StudioVertexView::Mesh &out ) const
         {
-            const Studio44::studiohdr_t *header = Header();
+            const StudioFormat::Header *header = Header();
             if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX ) return false;
-            Studio44::model_t sourceModel;
-            Studio44::mesh_t sourceMesh;
-            if ( !Studio44::GeometryModel( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), sourceModel ) ||
-                 !Studio44::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) ||
+            StudioFormat::model_t sourceModel;
+            StudioFormat::mesh_t sourceMesh;
+            if ( !StudioFormat::GeometryModel( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), sourceModel ) ||
+                 !StudioFormat::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body), static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) ||
                  sourceModel.vertexOffset < 0 || sourceModel.vertexOffset % 48 || sourceMesh.vertexOffset < 0 || sourceMesh.vertexCount < 0 ) return false;
             const size_t start = static_cast<size_t>(sourceModel.vertexOffset / 48) + static_cast<size_t>(sourceMesh.vertexOffset);
             const size_t count = static_cast<size_t>(sourceMesh.vertexCount);
@@ -215,22 +215,22 @@ namespace Mdl44
         }
         bool MeshMaterial( size_t body, size_t model, size_t mesh, size_t skin, uint16_t &out ) const
         {
-            const Studio44::studiohdr_t *header = Header();
+            const StudioFormat::Header *header = Header();
             if ( !header || body > INT_MAX || model > INT_MAX || mesh > INT_MAX || skin > INT_MAX ) return false;
-            Studio44::mesh_t sourceMesh;
-            return Studio44::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body),
+            StudioFormat::mesh_t sourceMesh;
+            return StudioFormat::GeometryMesh( m_studio.bytes, m_studio.length, *header, static_cast<int>(body),
                 static_cast<int>(model), static_cast<int>(mesh), sourceMesh ) &&
-                Studio44::SkinMaterial( m_studio.bytes, m_studio.length, *header, static_cast<int>(skin), sourceMesh.material, out );
+                StudioFormat::SkinMaterial( m_studio.bytes, m_studio.length, *header, static_cast<int>(skin), sourceMesh.material, out );
         }
 
         // SE2007 stores flex presence on the mesh itself. Animation data is
         // parsed separately; the geometry uploader only needs this flag.
         bool MeshHasFlex( size_t body, size_t model, size_t mesh, bool &out ) const
         {
-            const Studio44::studiohdr_t *header=Header();
-            Studio44::mesh_t sourceMesh;
+            const StudioFormat::Header *header=Header();
+            StudioFormat::mesh_t sourceMesh;
             if (!header || body>INT_MAX || model>INT_MAX || mesh>INT_MAX ||
-                !Studio44::GeometryMesh(m_studio.bytes,m_studio.length,*header,
+                !StudioFormat::GeometryMesh(m_studio.bytes,m_studio.length,*header,
                     static_cast<int>(body),static_cast<int>(model),static_cast<int>(mesh),sourceMesh) ||
                 sourceMesh.flexCount<0) return false;
             out=sourceMesh.flexCount!=0;
@@ -283,13 +283,13 @@ namespace Mdl44
         {
             const StudioModel &model = *static_cast<const StudioModel *>( p );
             const char *name = NULL;
-            return i <= INT_MAX && model.Header() && Studio44::TextureName( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), name ) ? name : NULL;
+            return i <= INT_MAX && model.Header() && StudioFormat::TextureName( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), name ) ? name : NULL;
         }
         static const char *LookupMaterialPath( const void *p, size_t i )
         {
             const StudioModel &model = *static_cast<const StudioModel *>( p );
             const char *path = NULL;
-            return i <= INT_MAX && model.Header() && Studio44::TexturePath( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), path ) ? path : NULL;
+            return i <= INT_MAX && model.Header() && StudioFormat::TexturePath( model.m_studio.bytes, model.m_studio.length, *model.Header(), static_cast<int>(i), path ) ? path : NULL;
         }
         StudioModelData m_studio;
         Vvd4Native::Vertices m_vertices;

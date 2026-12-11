@@ -28,7 +28,7 @@ public:
     // Keep the exact cache generation when another cache uses it as a key.
     std::shared_ptr<const StudioModelBuffer> Buffer() const { return owner; }
 
-    const Studio44::studiohdr_t *header;
+    const StudioFormat::Header *header;
     const unsigned char *bytes;
     size_t length;
 };

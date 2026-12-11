@@ -27,7 +27,7 @@ namespace Mdl44Flex
         const Eye &eye=data.eyes[index];
         bone=eye.bone; std::memcpy(origin,eye.origin,sizeof(eye.origin)); return true;
     }
-    inline int I32(const unsigned char *p,size_t at) { return Studio44::ReadI32(p,at); }
+    inline int I32(const unsigned char *p,size_t at) { return StudioFormat::ReadI32(p,at); }
     inline float F32(const unsigned char *p,size_t at) { float v; std::memcpy(&v,p+at,4); return v; }
     inline bool Span(size_t at,size_t count,size_t stride,size_t len) { return at<=len && (!stride || count<=(len-at)/stride); }
     inline bool Relative(size_t base,int offset,size_t len,size_t &out) {
@@ -41,7 +41,7 @@ namespace Mdl44Flex
         out.assign(a,z); return true;
     }
     inline bool Parse(const unsigned char *p,size_t size,Data &out) {
-        Studio44::studiohdr_t h; if(!Studio44::ReadHeader(p,size,304,h)) return false;
+        StudioFormat::Header h; if(!StudioFormat::ReadHeader(p,size,304,h)) return false;
         const size_t len=static_cast<size_t>(h.length);
         if(h.numflexdesc<0 || h.numflexdesc>1024 || h.numflexcontrollers<0 || h.numflexcontrollers>256 ||
            h.numflexrules<0 || h.numflexrules>1024 || h.numbodyparts<0 || h.numbodyparts>256 ||

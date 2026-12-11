@@ -29,8 +29,8 @@ namespace Mdl44Blend
     // Parameter names borrow data; a virtual group retains its source buffer.
     inline bool ParseParameters(const unsigned char *data,size_t size,std::vector<PoseParameter> &out)
     {
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(data,size,344,header) || header.numlocalposeparameters<0 || header.localposeparamindex<0) return false;
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(data,size,344,header) || header.numlocalposeparameters<0 || header.localposeparamindex<0) return false;
         const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.localposeparamindex);
         const size_t count=static_cast<size_t>(header.numlocalposeparameters), stride=20;
         if (start>length || count>(length-start)/stride) return false;
@@ -38,7 +38,7 @@ namespace Mdl44Blend
         for (size_t i=0;i<count;++i)
         {
             const size_t pos=start+i*stride; PoseParameter parameter;
-            const int64_t nameAt=static_cast<int64_t>(pos)+Studio44::ReadI32(data,pos);
+            const int64_t nameAt=static_cast<int64_t>(pos)+StudioFormat::ReadI32(data,pos);
             if (nameAt<0 || static_cast<uint64_t>(nameAt)>=length) return false;
             parameter.name=reinterpret_cast<const char *>(data+static_cast<size_t>(nameAt));
             if (!*parameter.name || !std::memchr(parameter.name,0,length-static_cast<size_t>(nameAt)) ||
@@ -52,8 +52,8 @@ namespace Mdl44Blend
     // Sequence and pose descriptors are relative to this model group, not its master.
     inline bool ParseGrid(const unsigned char *data, size_t size, size_t sequence, Grid &out)
     {
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(data,size,344,header) || header.numlocalseq<0 || header.localseqindex<0 ||
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(data,size,344,header) || header.numlocalseq<0 || header.localseqindex<0 ||
             header.numlocalposeparameters<0 || header.localposeparamindex<0) return false;
         const size_t length=static_cast<size_t>(header.length), seqStart=static_cast<size_t>(header.localseqindex);
         const size_t count=static_cast<size_t>(header.numlocalseq), poseStart=static_cast<size_t>(header.localposeparamindex);
@@ -61,17 +61,17 @@ namespace Mdl44Blend
         if (seqStart>length || count>(length-seqStart)/seqSize || sequence>=count ||
             poseStart>length || poseCount>(length-poseStart)/poseSize) return false;
         Grid grid; const size_t at=seqStart+sequence*seqSize;
-        grid.width=Studio44::ReadI32(data,at+68); grid.height=Studio44::ReadI32(data,at+72);
+        grid.width=StudioFormat::ReadI32(data,at+68); grid.height=StudioFormat::ReadI32(data,at+72);
         if (grid.width<=0 || grid.height<=0 || static_cast<int64_t>(grid.width)*grid.height>INT32_MAX ||
-            Studio44::ReadI32(data,at+56)!=grid.width*grid.height) return false;
+            StudioFormat::ReadI32(data,at+56)!=grid.width*grid.height) return false;
         std::vector<PoseParameter> parameters;
         if (!ParseParameters(data,size,parameters)) return false;
         grid.parameterCount=parameters.size();
-        const int32_t keyOffset=Studio44::ReadI32(data,at+160);
+        const int32_t keyOffset=StudioFormat::ReadI32(data,at+160);
         if (keyOffset<0 || static_cast<size_t>(keyOffset)>length-at) return false;
         for (int axis=0;axis<2;++axis)
         {
-            Axis &a=grid.axis[axis]; a.parameter=Studio44::ReadI32(data,at+76+axis*4);
+            Axis &a=grid.axis[axis]; a.parameter=StudioFormat::ReadI32(data,at+76+axis*4);
             const int dim=axis ? grid.height : grid.width;
             if (dim<=1) a.parameter=-1;
             if (a.parameter < -1 || (a.parameter>=0 && static_cast<size_t>(a.parameter)>=poseCount) ||

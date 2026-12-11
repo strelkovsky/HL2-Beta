@@ -26,13 +26,13 @@ namespace Mdl44BodyGroups
     {
         const char *name; int count,base;
         if (body<0 || !info->BodyGroup(model,group,name,count,base)) return 0;
-        return Studio44::BodyGroupValue(body,count,base);
+        return StudioFormat::BodyGroupValue(body,count,base);
     }
     inline int Set(const IMdl44ModelInfo *info, const model_t *model, int body, int group, int value)
     {
         const char *name; int count,base;
         if (body<0 || value<0 || !info->BodyGroup(model,group,name,count,base) || value>=count) return body;
-        return Studio44::SetBodyGroupValue(body,count,base,value);
+        return StudioFormat::SetBodyGroupValue(body,count,base,value);
     }
 }
 #endif

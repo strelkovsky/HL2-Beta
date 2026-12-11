@@ -114,7 +114,7 @@ public:
     // before callers can request a compatibility header.
     virtual bool HasModel(const model_t *model) const
     { StudioModelData data; return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data); }
-    virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const
+    virtual bool GetStudioHeader(const model_t *model, StudioFormat::Header &out) const
     {
         return modelinfo && modelinfo->GetStudioHeader(model,out);
     }
@@ -227,7 +227,7 @@ public:
     }
     virtual bool FlexDescription(const model_t *model, int index, const char *&name) const {
         StudioModelData data;
-        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::FlexDescription(data.bytes,data.length,*data.header,index,name);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && StudioFormat::FlexDescription(data.bytes,data.length,*data.header,index,name);
     }
     virtual int FlexControllerCount(const model_t *model) const {
         Mdl44CachedModel *c=FindOrLoadCached44(model); return c && c->flexValid ? static_cast<int>(c->flex.controllers.size()) : 0;
@@ -239,34 +239,34 @@ public:
     virtual int BodyGroupCount(const model_t *model) const
     {
         StudioModelData data; if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data)) return 0;
-        const Studio44::studiohdr_t &h=*data.header;
+        const StudioFormat::Header &h=*data.header;
         if(h.length<0 || static_cast<size_t>(h.length)>data.length || h.numbodyparts<0 || h.bodypartindex<0 ||
            static_cast<size_t>(h.bodypartindex)>static_cast<size_t>(h.length) ||
-           static_cast<size_t>(h.numbodyparts)>(static_cast<size_t>(h.length)-static_cast<size_t>(h.bodypartindex))/sizeof(Studio44::bodypart_t)) return 0;
+           static_cast<size_t>(h.numbodyparts)>(static_cast<size_t>(h.length)-static_cast<size_t>(h.bodypartindex))/sizeof(StudioFormat::bodypart_t)) return 0;
         return h.numbodyparts;
     }
     virtual bool BodyGroup(const model_t *model,int index,const char *&name,int &modelCount,int &base) const
     {
         StudioModelData data;
-        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::BodyPart(data.bytes,data.length,*data.header,index,name,modelCount,base);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && StudioFormat::BodyPart(data.bytes,data.length,*data.header,index,name,modelCount,base);
     }
     virtual int HitboxSetCount(const model_t *model) const
     {
         StudioModelData data;
         if(!modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) || data.header->numhitboxsets<0) return 0;
         for(int i=0;i<data.header->numhitboxsets;++i)
-        { const char *name; int boxes; if(!Studio44::HitboxSet(data.bytes,data.length,*data.header,i,name,boxes)) return 0; }
+        { const char *name; int boxes; if(!StudioFormat::HitboxSet(data.bytes,data.length,*data.header,i,name,boxes)) return 0; }
         return data.header->numhitboxsets;
     }
     virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const
     {
         StudioModelData data;
-        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && StudioFormat::HitboxSet(data.bytes,data.length,*data.header,index,name,boxCount);
     }
-    virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const
+    virtual bool Hitbox(const model_t *model, int set, int index, StudioFormat::hitbox_t &box, const char *&name) const
     {
         StudioModelData data;
-        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && Studio44::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
+        return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) && StudioFormat::Hitbox(data.bytes,data.length,*data.header,set,index,box,name);
     }
     virtual int FindBone(const model_t *model, const char *name) const
     {
@@ -275,13 +275,13 @@ public:
     }
     virtual bool PhysicsBone(const model_t *model, int index, int &physicsBone) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); StudioFormat::bone_t bone; const char *name, *surface;
         if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
         physicsBone=bone.physicsBone; return true;
     }
     virtual bool BoneCollisionInfo(const model_t *model, int index, int &contents, const char *&surfaceProperty) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::bone_t bone; const char *name, *surface;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); StudioFormat::bone_t bone; const char *name, *surface;
         if (!cached || !cached->StudioHeader().pBone(index,bone,name,surface)) return false;
         contents=bone.contents; surfaceProperty=surface; return true;
     }
@@ -295,13 +295,13 @@ public:
     {
         StudioModelData data;
         return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) &&
-            Studio44::SurfaceProperty(data.bytes,data.length,*data.header,name);
+            StudioFormat::SurfaceProperty(data.bytes,data.length,*data.header,name);
     }
-    virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const
+    virtual bool BoneController(const model_t *model, int index, StudioFormat::bonecontroller_t &out) const
     {
         StudioModelData data;
         return modelloader->GetOrLoadStudioModelData(const_cast<model_t *>(model),data) &&
-            Studio44::BoneController(data.bytes,data.length,*data.header,index,out);
+            StudioFormat::BoneController(data.bytes,data.length,*data.header,index,out);
     }
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const
     {
@@ -315,13 +315,13 @@ public:
     virtual int AttachmentFlags(const model_t *model, int attachment) const;
     virtual bool BoneName(const model_t *model, int index, const char *&name) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::BoneView bone;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); StudioFormat::BoneView bone;
         if (!cached || !cached->StudioHeader().pBoneView(index,bone)) return false;
         name=bone.Name(); return true;
     }
     virtual bool BoneParent(const model_t *model, int index, int &parent) const
     {
-        Mdl44CachedModel *cached=FindOrLoadCached44(model); Studio44::BoneView bone;
+        Mdl44CachedModel *cached=FindOrLoadCached44(model); StudioFormat::BoneView bone;
         if (!cached || !cached->StudioHeader().pBoneView(index,bone)) return false;
         parent=bone.Parent(); return true;
     }
@@ -370,7 +370,7 @@ CON_COMMAND( mdl44_cache_check, "Inspect a loaded model's experimental MDL 44 me
     {
         Mdl44CachedModel *c = entry->second.get();
         if(!Mdl44Sequence::EqualName(c->originalName,Cmd_Argv(1))) continue;
-        Studio44::studiohdr_t header;
+        StudioFormat::Header header;
         if (!s_Mdl44ModelInfo.GetStudioHeader(c->identity,header)) return;
         Msg("MDL 44 cache: %s: header version %d, %d sequences\n",c->originalName.c_str(),header.version,s_Mdl44ModelInfo.SequenceCount(c->identity));
         if (c->StudioHeader().HasIK())
@@ -529,7 +529,7 @@ CON_COMMAND( mdl44_geometry_cache_test, "Verify shared geometry for a loaded MDL
         const std::shared_ptr<const Mdl44::StudioModel> first=modelloader->GetStudioGeometry(cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> second=modelloader->GetStudioGeometry(cached->identity,false);
         const std::shared_ptr<const Mdl44::StudioModel> asStatic=modelloader->GetStudioGeometry(cached->identity,true);
-        const Studio44::studiohdr_t *header=cached->studioVirtual->RootBuffer()->Header();
+        const StudioFormat::Header *header=cached->studioVirtual->RootBuffer()->Header();
         const bool staticEligible=header && (header->flags & STUDIOHDR_FLAGS_STATIC_PROP) && header->numbones==1;
         if (first && first==second && first==modelloader->GetCachedStudioGeometry(cached->identity,cached->studioVirtual->RootBuffer()) &&
             (staticEligible ? asStatic==first : !asStatic))
@@ -1201,7 +1201,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
             if (cached->poseCache[i-1].key==key)
             { pose=cached->poseCache[i-1].pose; if (baseApplied) *baseApplied=cached->poseCache[i-1].baseApplied; return true; }
     }
-    const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+    const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
     if (!StudioBoneBlend::InitPose(skeleton,pose)) return false;
     const bool animated=Mdl44ApplySequence(cached,sequence,cycle,1.0f,poseParameters,poseCount,pose);
@@ -1264,7 +1264,7 @@ CON_COMMAND( mdl44_ik_solve_check, "Test a model's IK chain against an offset ta
         const float cycle=Cmd_Argc()==8 ? static_cast<float>(atof(Cmd_Argv(7))) : 0.0f;
         if (sequence<0 || !std::isfinite(cycle)) { Msg("Invalid sequence or cycle\n"); return; }
         std::vector<Mdl44Animation::LocalPose> pose;
-        const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+        const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
         std::vector<Mdl44Binding::Matrix> skin,bones;
         if (!Mdl44SampleBonePose(cached,0.0f,sequence,cycle,NULL,0,NULL,0,NULL,0,pose) ||
             !Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&bones)) { Msg("Cannot build model pose\n"); return; }
@@ -1336,7 +1336,7 @@ bool Mdl44ModelInfo::BoneTransform(const model_t *model, int bone, float time, i
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !output || !cached->StudioHeader().RootBones()) return false;
-    const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+    const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     if (bone<0 || static_cast<size_t>(bone)>=skeleton.size()) return false;
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
@@ -1358,7 +1358,7 @@ bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequen
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!cached || !matrices || !cached->StudioHeader().RootBones()) return false;
-    const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+    const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     if (skeleton.size()>capacity) return false;
     std::vector<Mdl44Animation::LocalPose> pose;
     if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
@@ -1454,7 +1454,7 @@ bool Mdl44AddNativeDecal( void *list, const model_t *model, const matrix3x4_t *w
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(model);
     if (!list || !cached || !worldBones || !g_pStudioRender || !cached->StudioHeader().RootBones()) return false;
-    const Studio44::BoneTable &bones=*cached->StudioHeader().RootBones();
+    const StudioFormat::BoneTable &bones=*cached->StudioHeader().RootBones();
     if (bones.empty() || bones.size()>MAXSTUDIOBONES) return false;
     const std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetStudioGeometry(model,false);
     StudioGeometryDataView view;
@@ -1580,7 +1580,7 @@ static bool Mdl44AnimatedEntityDraw(const model_t *identity, const char *name, c
 {
     Mdl44CachedModel *cached=FindOrLoadCached44(identity);
     if(!cached || !cached->StudioHeader().RootBones()) return false;
-    const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+    const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     if(skeleton.empty()) return false;
     std::shared_ptr<const Mdl44::StudioModel> geometry=modelloader->GetCachedStudioGeometry(identity,cached->studioVirtual->RootBuffer());
     if (!geometry && (!cached->animatedAttempted || cached->animatedValid))
@@ -1753,8 +1753,8 @@ bool Mdl44MapCacheBounds( const Mdl44MapCache *cache, float *mins, float *maxs, 
         if ( !current || current!=cache->source ||
              modelloader->GetCachedStudioGeometry(cache->identity,current)!=cache->model ) return false;
     }
-    const Studio44::studiohdr_t *header = cache->model ? cache->model->Header() : NULL;
-    if ( !header || !Studio44::Bounds( *header, true, mins, maxs ) || !Studio44::ValidVector( header->illumposition ) ) return false;
+    const StudioFormat::Header *header = cache->model ? cache->model->Header() : NULL;
+    if ( !header || !StudioFormat::Bounds( *header, true, mins, maxs ) || !StudioFormat::ValidVector( header->illumposition ) ) return false;
     std::memcpy( illumination, header->illumposition, sizeof(header->illumposition) );
     return true;
 }
@@ -1789,14 +1789,14 @@ bool Mdl44MapCacheCanDraw( const Mdl44MapCache *cache, unsigned int skin )
 bool Mdl44MapCacheHasOpaque( const Mdl44MapCache *cache, unsigned int skin, void *proxyData )
 {
     if (!Mdl44MapCacheCanDraw(cache,skin)) return false;
-    const Studio44::studiohdr_t *header=cache->model ? cache->model->Header() : NULL;
+    const StudioFormat::Header *header=cache->model ? cache->model->Header() : NULL;
     return (header && (header->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)) || cache->gpu->HasOpaque(skin,proxyData);
 }
 
 bool Mdl44MapCacheHasTranslucent( const Mdl44MapCache *cache, unsigned int skin, void *proxyData )
 {
     if (!Mdl44MapCacheCanDraw(cache,skin)) return false;
-    const Studio44::studiohdr_t *header=cache->model ? cache->model->Header() : NULL;
+    const StudioFormat::Header *header=cache->model ? cache->model->Header() : NULL;
     return !(header && (header->flags & STUDIOHDR_FLAGS_FORCE_OPAQUE)) && cache->gpu->HasTranslucent(skin,proxyData);
 }
 
@@ -1866,8 +1866,8 @@ bool Mdl44RigidEntityBounds(const char *name,float *mins,float *maxs)
     if (!actual || !Mdl44Sequence::EqualName(actual,name) ||
         !modelloader->GetStudioModelData(model,data) ||
         !(data.header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || data.header->numbones!=1 ||
-        !Studio44::ValidVector(data.header->illumposition)) return false;
-    return Studio44::Bounds(*data.header,true,mins,maxs);
+        !StudioFormat::ValidVector(data.header->illumposition)) return false;
+    return StudioFormat::Bounds(*data.header,true,mins,maxs);
 }
 
 CON_COMMAND( mdl44_rigid_bounds_check, "Inspect rigid model bounds using the MDL header." )
@@ -1887,7 +1887,7 @@ CON_COMMAND( studio_rigid_bounds_cache_test, "Verify rigid bounds follow the loa
     StudioModelData initial;
     float mins[3],maxs[3],expectedMins[3],expectedMaxs[3];
     const bool loaded=model && modelloader->GetStudioModelData(model,initial) && initial.header &&
-        Studio44::Bounds(*initial.header,true,expectedMins,expectedMaxs) &&
+        StudioFormat::Bounds(*initial.header,true,expectedMins,expectedMaxs) &&
         Mdl44RigidEntityBounds(name,mins,maxs) && !std::memcmp(mins,expectedMins,sizeof(mins)) &&
         !std::memcmp(maxs,expectedMaxs,sizeof(maxs));
     if (!loaded) { Warning("studio_rigid_bounds_cache_test: invalid rigid model %s\n",name); return; }
@@ -1937,13 +1937,13 @@ CON_COMMAND( mdl44_missing_include_test, "Test a model with a missing included M
 {
     if (Cmd_Argc()!=2) { Msg("Usage: mdl44_missing_include_test models/path/model.mdl\n"); return; }
     const char *name=Cmd_Argv(1);
-    std::vector<unsigned char> bytes; Studio44::studiohdr_t header;
-    if (!StudioReadModelFile(name,bytes) || !Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) ||
+    std::vector<unsigned char> bytes; StudioFormat::Header header;
+    if (!StudioReadModelFile(name,bytes) || !StudioFormat::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header) ||
         header.numincludemodels<1 || header.includemodelindex<0 ||
         static_cast<size_t>(header.includemodelindex)>bytes.size() || bytes.size()-header.includemodelindex<8)
     { Warning("mdl44_missing_include_test: model has no valid includes\n"); return; }
     const size_t record=static_cast<size_t>(header.includemodelindex);
-    const int offset=Studio44::ReadI32(bytes.data(),record+4);
+    const int offset=StudioFormat::ReadI32(bytes.data(),record+4);
     std::string original;
     if (!Mdl44Sequence::RelativeString(bytes.data(),header.length,record,offset,original) || original.empty())
     { Warning("mdl44_missing_include_test: invalid include name\n"); return; }
@@ -2076,22 +2076,22 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (seqGroup.header && seqEntry.index<=INT_MAX)
             {
                 const size_t at=static_cast<size_t>(seqGroup.header->localseqindex)+seqEntry.index*212;
-                const int32_t count=Studio44::ReadI32(seqGroup.bytes,at+56), offset=Studio44::ReadI32(seqGroup.bytes,at+60);
+                const int32_t count=StudioFormat::ReadI32(seqGroup.bytes,at+56), offset=StudioFormat::ReadI32(seqGroup.bytes,at+60);
                 if (count<=0 || offset<0 || seq->animations.size()!=static_cast<size_t>(count) || seq->animations.data!=seqGroup.bytes+at+offset) ++errors;
-                const int32_t weightOffset=Studio44::ReadI32(seqGroup.bytes,at+156);
+                const int32_t weightOffset=StudioFormat::ReadI32(seqGroup.bytes,at+156);
                 if (weightOffset<0 || seq->boneWeights.size()!=static_cast<size_t>(seqGroup.header->numbones) ||
                     (seq->boneWeights.size() && seq->boneWeights.data!=seqGroup.bytes+at+weightOffset)) ++errors;
-                const int32_t layerCount=Studio44::ReadI32(seqGroup.bytes,at+148), layerOffset=Studio44::ReadI32(seqGroup.bytes,at+152);
+                const int32_t layerCount=StudioFormat::ReadI32(seqGroup.bytes,at+148), layerOffset=StudioFormat::ReadI32(seqGroup.bytes,at+152);
                 if (layerCount<0 || layerOffset<0 || seq->layers.size()!=static_cast<size_t>(layerCount) ||
                     (layerCount && seq->layers.data!=seqGroup.bytes+at+layerOffset)) ++errors;
                 if (retainedLayerSequence<0 && seqEntry.group && !seq->layers.empty())
                 { retainedLayerSequence=static_cast<int>(i); retainedLayer=seq->layers[0]; }
-                const int32_t lockCount=Studio44::ReadI32(seqGroup.bytes,at+164), lockOffset=Studio44::ReadI32(seqGroup.bytes,at+168);
+                const int32_t lockCount=StudioFormat::ReadI32(seqGroup.bytes,at+164), lockOffset=StudioFormat::ReadI32(seqGroup.bytes,at+168);
                 if (lockCount<0 || lockOffset<0 || seq->ikLocks.size()!=static_cast<size_t>(lockCount) ||
                     (lockCount && seq->ikLocks.data!=seqGroup.bytes+at+lockOffset)) ++errors;
                 if (retainedLockSequence<0 && seqEntry.group && !seq->ikLocks.empty())
                 { retainedLockSequence=static_cast<int>(i); retainedSequenceLock=seq->ikLocks[0]; }
-                const int32_t eventCount=Studio44::ReadI32(seqGroup.bytes,at+24), eventOffset=Studio44::ReadI32(seqGroup.bytes,at+28);
+                const int32_t eventCount=StudioFormat::ReadI32(seqGroup.bytes,at+24), eventOffset=StudioFormat::ReadI32(seqGroup.bytes,at+28);
                 if (eventCount<0 || eventOffset<0 || seq->events.rawCount!=static_cast<size_t>(eventCount) ||
                     (eventCount && seq->events.data!=seqGroup.bytes+at+eventOffset)) ++errors;
                 if (retainedEventSequence<0 && seqEntry.group && !seq->events.empty())
@@ -2103,19 +2103,19 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
                 }
             }
             if (studio.pSeqdesc(static_cast<int>(i))!=seq || !label || seq->label!=label || !seqGroup.header || seqEntry.index>INT_MAX ||
-                !Studio44::LocalSequenceString(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),true,rawActivity) ||
-                rawActivity!=activity || !Studio44::LocalSequenceActivityWeight(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),rawWeight) ||
+                !StudioFormat::LocalSequenceString(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),true,rawActivity) ||
+                rawActivity!=activity || !StudioFormat::LocalSequenceActivityWeight(seqGroup.bytes,seqGroup.length,*seqGroup.header,static_cast<int>(seqEntry.index),rawWeight) ||
                 !s_Mdl44ModelInfo.SequenceActivityWeight(&identity,static_cast<int>(i),actualWeight) || rawWeight!=actualWeight) ++errors;
             const StudioVirtual::Group &group=vm.Groups()[vm.Sequences()[i].group];
             const StudioVirtual::Entry &boundsEntry=vm.Sequences()[i];
             const StudioModelData boundsGroup=studio.GroupStudioHeader(boundsEntry.group);
             float directMin[3],directMax[3],queryMin[3],queryMax[3];
             const bool directBounds=boundsGroup.header && boundsEntry.index<=INT_MAX &&
-                Studio44::LocalSequenceBounds(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),directMin,directMax);
+                StudioFormat::LocalSequenceBounds(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),directMin,directMax);
             const bool queryBounds=s_Mdl44ModelInfo.SequenceBounds(&identity,static_cast<int>(i),queryMin,queryMax);
             float sourceIn=0,sourceOut=0,queryIn=0,queryOut=0;
             const bool sourceFade=boundsGroup.header && boundsEntry.index<=INT_MAX &&
-                Studio44::LocalSequenceFade(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),sourceIn,sourceOut);
+                StudioFormat::LocalSequenceFade(boundsGroup.bytes,boundsGroup.length,*boundsGroup.header,static_cast<int>(boundsEntry.index),sourceIn,sourceOut);
             const bool validIn=sourceFade && std::isfinite(sourceIn) && sourceIn>=0.0f;
             const bool validOut=sourceFade && std::isfinite(sourceOut) && sourceOut>=0.0f;
             const bool queryInOK=s_Mdl44ModelInfo.SequenceFadeInTime(&identity,static_cast<int>(i),queryIn);
@@ -2179,8 +2179,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             if (rank>bestWeight) { bestWeight=rank; expectedBest=static_cast<int>(i); }
         }
         if (listedCount!=expectedCount || s_Mdl44ModelInfo.FindActivity(&identity,targetActivity)!=expectedBest) ++errors;
-        const Studio44::BoneTable &skeleton=vm.Groups()[0].bones;
-        Studio44::BoneView invalidView={NULL};
+        const StudioFormat::BoneTable &skeleton=vm.Groups()[0].bones;
+        StudioFormat::BoneView invalidView={NULL};
         if (studio.pBoneView(-1,invalidView) || invalidView.record ||
             studio.pBoneView(static_cast<int>(skeleton.size()),invalidView) || invalidView.record) ++errors;
         float invalidTransform[12]; for (int i=0;i<12;++i) invalidTransform[i]=123.0f;
@@ -2190,10 +2190,10 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
         for (int i=0;i<12;++i) if (invalidTransform[i]!=123.0f) ++errors;
         for (size_t i=0;i<skeleton.size();++i)
         {
-            const Studio44::BoneView &bone=skeleton[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
-            Studio44::bone_t rawBone; const char *rawName=NULL, *rawSurface=NULL;
+            const StudioFormat::BoneView &bone=skeleton[i]; int parent=0,physics=0,contents=0; const char *surface=NULL, *boneName=NULL;
+            StudioFormat::bone_t rawBone; const char *rawName=NULL, *rawSurface=NULL;
             if (!studio.pBone(static_cast<int>(i),rawBone,rawName,rawSurface)) { ++errors; continue; }
-            Studio44::BoneView direct;
+            StudioFormat::BoneView direct;
             if (!studio.pBoneView(static_cast<int>(i),direct) || direct.record!=bone.record ||
                 direct.Name()!=rawName || direct.Parent()!=rawBone.parent) ++errors;
             Mdl44Binding::Matrix expectedTransform; float actualTransform[12],rawTransform[12];
@@ -2217,8 +2217,8 @@ CON_COMMAND( mdl44_native_queries_test, "Compare native sequence, bone and attac
             const StudioVirtual::Entry &where=vm.Attachments()[i];
             const StudioModelData group=studio.GroupStudioHeader(where.group);
             if (!vm.GetAttachment(i,record,expected) || !group.header || where.index>INT_MAX ||
-                !Studio44::AttachmentLocalTransform(group.bytes,group.length,*group.header,static_cast<int>(where.index),rawLocal) ||
-                !Studio44::AttachmentFlags(group.bytes,group.length,*group.header,static_cast<int>(where.index),flags) ||
+                !StudioFormat::AttachmentLocalTransform(group.bytes,group.length,*group.header,static_cast<int>(where.index),rawLocal) ||
+                !StudioFormat::AttachmentFlags(group.bytes,group.length,*group.header,static_cast<int>(where.index),flags) ||
                 !s_Mdl44ModelInfo.AttachmentBone(&identity,static_cast<int>(i),actual) || actual!=expected ||
                 s_Mdl44ModelInfo.AttachmentFlags(&identity,static_cast<int>(i))!=flags ||
                 !s_Mdl44ModelInfo.AttachmentLocalTransform(&identity,static_cast<int>(i),local) ||
@@ -2361,7 +2361,7 @@ CON_COMMAND( mdl44_autoplay_locks_test, "Check global autoplay foot locks on a l
     const int old=r_mdl44_autoplay.GetInt(); r_mdl44_autoplay.SetValue(0);
     float params[24]; for(int i=0;i<24;++i) params[i]=0.7f;
     std::vector<Mdl44Animation::LocalPose> pose;
-    std::vector<Mdl44Pose::SequenceLockTarget> locks; const Studio44::BoneTable &skeleton=*cached->StudioHeader().RootBones();
+    std::vector<Mdl44Pose::SequenceLockTarget> locks; const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     bool ok=Mdl44SampleBonePose(cached,1.0f,0,0.3f,params,24,NULL,0,NULL,0,pose) &&
         Mdl44Pose::CaptureAutoplayLocks(skeleton,cached->StudioHeader().IKChains(),cached->StudioHeader().AutoplayLocks(),pose,locks) && !locks.empty();
     if (ok) for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
@@ -2465,7 +2465,7 @@ CON_COMMAND( studio_header_interface_test, "Check studio header queries and inte
 {
     if (Cmd_Argc()!=2) { Msg("Usage: studio_header_interface_test models/path/model.mdl\n"); return; }
     const model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
-    Studio44::studiohdr_t shared={},compat={},unchanged={}; unchanged.checksum=0x1234;
+    StudioFormat::Header shared={},compat={},unchanged={}; unchanged.checksum=0x1234;
     const bool header=model && modelinfo->GetStudioHeader(model,shared) &&
         s_Mdl44ModelInfo.GetStudioHeader(model,compat) &&
         shared.checksum==compat.checksum && shared.flags==compat.flags && shared.numbones==compat.numbones;
@@ -2474,7 +2474,7 @@ CON_COMMAND( studio_header_interface_test, "Check studio header queries and inte
         CreateInterface(VMODELINFO_SERVER_V002_VERSION,NULL)==modelinfo &&
         CreateInterface(VMODELINFO_SERVER_LEGACY_VERSION,NULL)==modelinfo;
 #ifndef SWDS
-    Studio44::studiohdr_t clientHeader={};
+    StudioFormat::Header clientHeader={};
     const bool client=CreateInterface(VMODELINFO_CLIENT_INTERFACE_VERSION,NULL)==modelinfoclient &&
         CreateInterface(VMODELINFO_CLIENT_V002_VERSION,NULL)==modelinfoclient &&
         CreateInterface(VMODELINFO_CLIENT_LEGACY_VERSION,NULL)==modelinfoclient &&
@@ -2490,7 +2490,7 @@ CON_COMMAND( studio_model_query_interface_test, "Compare common and compatible s
 {
     if (Cmd_Argc()!=2) { Msg("Usage: studio_model_query_interface_test models/path/model.mdl\n"); return; }
     const model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
-    Studio44::studiohdr_t hdr={};
+    StudioFormat::Header hdr={};
     bool ok=model && modelinfo->GetStudioHeader(model,hdr);
     const int sequences=ok ? modelinfo->SequenceCount(model) : 0;
     ok=ok && sequences==s_Mdl44ModelInfo.SequenceCount(model) && sequences>0;
@@ -2522,7 +2522,7 @@ CON_COMMAND( studio_framebuffer_material_test, "Check framebuffer use in a studi
     if (Cmd_Argc()!=3) { Msg("Usage: studio_framebuffer_material_test models/path/model.mdl <expected 0|1>\n"); return; }
     const char *name=Cmd_Argv(1);
     model_t *model=modelloader->GetModelForName(name,IModelLoader::FMODELLOADER_CLIENT);
-    StudioModelData raw; StudioModelHeaderInfo info; Studio44::studiohdr_t header;
+    StudioModelData raw; StudioModelHeaderInfo info; StudioFormat::Header header;
     if (!model || !modelloader->GetStudioModelData(model,raw) ||
         !modelloader->GetStudioHeaderInfo(model,info) || !s_Mdl44ModelInfo.GetStudioHeader(model,header))
     { Warning("studio_framebuffer_material_test: cannot load %s\n",name); return; }
@@ -2578,7 +2578,7 @@ CON_COMMAND( mdl44_metadata_cache_test, "Test loader-owned metadata invalidation
     const bool detached=!modelloader->StudioMetadata().Find(&identity) &&
         !modelloader->GetCachedStudioGeometry(&identity,pinned);
     // Standalone geometry keeps its own header after the cache is detached.
-    const Studio44::studiohdr_t *standaloneHeader=standaloneModel ? standaloneModel->Header() : NULL;
+    const StudioFormat::Header *standaloneHeader=standaloneModel ? standaloneModel->Header() : NULL;
     const bool standalone=standaloneHeader && pinned && pinned->Header() &&
         standaloneHeader->version==pinned->Header()->version &&
         standaloneHeader->checksum==pinned->Header()->checksum &&
@@ -2728,7 +2728,7 @@ CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model 
     if (Cmd_Argc()!=2) { Msg("Usage: studio_legacy_rejection_test models/path/legacy.mdl\n"); return; }
     std::vector<unsigned char> bytes;
     if (!StudioReadModelFile(Cmd_Argv(1),bytes) || bytes.size()<8 || std::memcmp(bytes.data(),"IDST",4) ||
-        Studio44::ReadI32(bytes.data(),4)<32 || Studio44::ReadI32(bytes.data(),4)>37)
+        StudioFormat::ReadI32(bytes.data(),4)<32 || StudioFormat::ReadI32(bytes.data(),4)>37)
     { Warning("studio_legacy_rejection_test: expected an existing MDL version 32-37\n"); return; }
     model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
     StudioModelData data;
@@ -2766,7 +2766,7 @@ CON_COMMAND( studio_collision_info_test, "Compare collision properties with rele
     const char *surface=NULL;
     const bool loaded=model && modelloader->GetStudioModelData(model,data) &&
         modelloader->GetStudioCollisionInfo(model,info);
-    const bool hasSurface=loaded && Studio44::SurfaceProperty(data.bytes,data.length,*data.header,surface);
+    const bool hasSurface=loaded && StudioFormat::SurfaceProperty(data.bytes,data.length,*data.header,surface);
     const bool ok=loaded && rejectsNull && info.contents==data.header->contents &&
         info.surfaceProperty==(hasSurface ? surface : "default");
     if (ok) Msg("studio_collision_info_test: %s OK (contents %d, surface %s)\n",Cmd_Argv(1),info.contents,info.surfaceProperty.c_str());
@@ -2849,7 +2849,7 @@ CON_COMMAND( mdl44_rigid_cache_test, "Test rigid model cache ownership and reloa
     const std::shared_ptr<const StudioModelBuffer> source=modelloader->StudioMetadata().GetBuffer(&identity);
     const bool bounds=first && first->cache && source && source->Header() &&
         Mdl44MapCacheBounds(first->cache,expectedMins,expectedMaxs,illumination) &&
-        Studio44::Bounds(*source->Header(),true,actualMins,actualMaxs) &&
+        StudioFormat::Bounds(*source->Header(),true,actualMins,actualMaxs) &&
         !std::memcmp(expectedMins,actualMins,sizeof(expectedMins)) &&
         !std::memcmp(expectedMaxs,actualMaxs,sizeof(expectedMaxs));
     // A surviving static-prop cache must stop drawing the old GPU generation
@@ -2887,15 +2887,15 @@ CON_COMMAND( mdl44_skeleton_check, "Validate an MDL 44 skeleton." )
 {
     if ( Cmd_Argc() != 2 ) { Msg( "Usage: mdl44_skeleton_check models/path/model.mdl\n" ); return; }
     std::vector<unsigned char> data;
-    Studio44::BoneTable skeleton;
+    StudioFormat::BoneTable skeleton;
     if ( !StudioReadModelFile( Cmd_Argv( 1 ), data ) ||
-         !Studio44::ReadBoneTable( data.data(), data.size(), skeleton ) )
+         !StudioFormat::ReadBoneTable( data.data(), data.size(), skeleton ) )
     { Warning( "mdl44_skeleton_check: could not parse %s\n", Cmd_Argv( 1 ) ); return; }
     size_t roots = 0;
     for ( size_t i = 0; i < skeleton.size(); ++i )
         if ( skeleton[i].Parent() == -1 ) ++roots;
     Msg( "mdl44_skeleton_check: %s: %u bones, %u roots, checksum %08x\n", Cmd_Argv( 1 ),
-         static_cast<unsigned>( skeleton.size() ), static_cast<unsigned>( roots ), Studio44::ReadU32(data.data(),8) );
+         static_cast<unsigned>( skeleton.size() ), static_cast<unsigned>( roots ), StudioFormat::ReadU32(data.data(),8) );
 }
 
 CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influences." )
@@ -2905,11 +2905,11 @@ CON_COMMAND( mdl44_binding_check, "Validate MDL 44 skeleton and VVD vertex influ
     if ( name.size() < 5 || _stricmp( name.c_str() + name.size() - 4, ".mdl" ) )
     { Warning( "mdl44_binding_check: expected a .mdl file\n" ); return; }
     std::vector<unsigned char> mdl, vvd;
-    Studio44::BoneTable skeleton; Vvd4Native::Vertices vertices;
+    StudioFormat::BoneTable skeleton; Vvd4Native::Vertices vertices;
     std::vector<Mdl44Binding::Vertex> bound;
-    if ( !StudioReadModelFile(name, mdl) || !Studio44::ReadBoneTable(mdl.data(), mdl.size(), skeleton) ||
+    if ( !StudioReadModelFile(name, mdl) || !StudioFormat::ReadBoneTable(mdl.data(), mdl.size(), skeleton) ||
          !StudioReadModelFile(name.substr(0, name.size()-4) + ".vvd", vvd) ||
-         !Vvd4Native::Load(vvd.data(), vvd.size(), Studio44::ReadU32(mdl.data(),8), 0, vertices) ||
+         !Vvd4Native::Load(vvd.data(), vvd.size(), StudioFormat::ReadU32(mdl.data(),8), 0, vertices) ||
          !Mdl44Binding::Bind(skeleton, vertices, bound) )
     { Warning( "mdl44_binding_check: invalid model, vertex data or bone influences: %s\n", name.c_str() ); return; }
     Msg( "mdl44_binding_check: %s: %u vertices linked to %u bones\n", name.c_str(),
@@ -2946,12 +2946,12 @@ CON_COMMAND( mdl44_pose_check, "Sample a non-delta MDL 44 animation and deform v
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl"))
     { Warning("mdl44_pose_check: expected a .mdl file\n"); return; }
     const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
-    std::vector<unsigned char> mdl,vvd,ani; Studio44::BoneTable skeleton; Vvd4Native::Vertices vertices;
+    std::vector<unsigned char> mdl,vvd,ani; StudioFormat::BoneTable skeleton; Vvd4Native::Vertices vertices;
     Mdl44Animation::Animations anims; std::vector<Mdl44Binding::Vertex> binding;
-    if (!StudioReadModelFile(name,mdl) || !Studio44::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !StudioFormat::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) ||
         !StudioReadModelFile(name.substr(0,name.size()-4)+".vvd",vvd) ||
-        !Vvd4Native::Load(vvd.data(),vvd.size(),Studio44::ReadU32(mdl.data(),8),0,vertices) ||
+        !Vvd4Native::Load(vvd.data(),vvd.size(),StudioFormat::ReadU32(mdl.data(),8),0,vertices) ||
         !Mdl44Binding::Bind(skeleton,vertices,binding) || clipIndex<0 || static_cast<size_t>(clipIndex)>=anims.clips.size() || frame<0)
     { Warning("mdl44_pose_check: invalid model, vertex data or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
@@ -2984,9 +2984,9 @@ CON_COMMAND( mdl44_skin_draw_test, "Upload and draw one MDL 44 skinned pose for 
     const std::string name=Cmd_Argv(1); const int clipIndex=atoi(Cmd_Argv(2)), frame=atoi(Cmd_Argv(3));
     if (name.size()<5 || _stricmp(name.c_str()+name.size()-4,".mdl") || clipIndex<0 || frame<0)
     { Warning("mdl44_skin_draw_test: invalid arguments\n"); return; }
-    std::vector<unsigned char> mdl,ani; Studio44::BoneTable skeleton; Mdl44Animation::Animations anims;
+    std::vector<unsigned char> mdl,ani; StudioFormat::BoneTable skeleton; Mdl44Animation::Animations anims;
     const std::shared_ptr<const Mdl44::StudioModel> model=modelloader->LoadStandaloneStudioGeometry(name,false);
-    if (!StudioReadModelFile(name,mdl) || !Studio44::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
+    if (!StudioReadModelFile(name,mdl) || !StudioFormat::ReadBoneTable(mdl.data(),mdl.size(),skeleton) ||
         !Mdl44Animation::Parse(mdl.data(),mdl.size(),anims) || static_cast<size_t>(clipIndex)>=anims.clips.size() || !model)
     { Warning("mdl44_skin_draw_test: invalid model or clip index: %s\n",name.c_str()); return; }
     StudioReadModelFile(name.substr(0,name.size()-4)+".ani",ani);
@@ -3046,16 +3046,16 @@ CON_COMMAND( mdl44_check, "Validate and inspect a static MDL 44 model and its VV
         Warning( "mdl44_check: unsupported or inconsistent static model %s\n", name.c_str() );
         return;
     }
-    const Studio44::studiohdr_t *header = model->Header();
+    const StudioFormat::Header *header = model->Header();
     if ( !header ) return;
     size_t meshes = 0;
     for ( int b = 0; b < header->numbodyparts; ++b )
     {
-        Studio44::bodypart_t part;
+        StudioFormat::bodypart_t part;
         if ( !model->BodyPart( b, part ) ) return;
         for ( int m = 0; m < part.modelCount; ++m )
         {
-            Studio44::model_t submodel;
+            StudioFormat::model_t submodel;
             if ( !model->SubModel( b, m, submodel ) ) return;
             meshes += submodel.meshCount;
         }

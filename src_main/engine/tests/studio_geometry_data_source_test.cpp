@@ -49,11 +49,11 @@ int main(int argc,char **argv)
     unsigned int checked=0,deltaGroups=0;
     for(unsigned int b=0;b<bodies;++b)
     {
-        Studio44::bodypart_t part; int base=0; unsigned int models=0;
+        StudioFormat::bodypart_t part; int base=0; unsigned int models=0;
         assert(model.BodyPart(b,part) && direct.BodyPart(b,base,models) && base==part.base && models==static_cast<unsigned int>(part.modelCount));
         for(unsigned int m=0;m<models;++m)
         {
-            Studio44::model_t submodel; unsigned int meshes=0;
+            StudioFormat::model_t submodel; unsigned int meshes=0;
             assert(model.SubModel(b,m,submodel) && direct.MeshCount(b,m,meshes) && meshes==static_cast<unsigned int>(submodel.meshCount));
             for(unsigned int k=0;k<meshes;++k)
             {

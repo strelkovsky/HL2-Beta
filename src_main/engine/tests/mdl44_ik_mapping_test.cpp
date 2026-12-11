@@ -13,11 +13,11 @@ static std::vector<unsigned char> Read(const char *path)
 static void Check(const char *rootPath,const char *groupPath)
 {
     const std::vector<unsigned char> root=Read(rootPath), local=Read(groupPath);
-    Studio44::BoneTable rootSkeleton, localSkeleton;
+    StudioFormat::BoneTable rootSkeleton, localSkeleton;
     std::vector<Mdl44IK::Chain> rootChains;
     StudioVirtual::Group group={};
-    assert(Studio44::ReadBoneTable(root.data(),root.size(),rootSkeleton));
-    assert(Studio44::ReadBoneTable(local.data(),local.size(),localSkeleton));
+    assert(StudioFormat::ReadBoneTable(root.data(),root.size(),rootSkeleton));
+    assert(StudioFormat::ReadBoneTable(local.data(),local.size(),localSkeleton));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
     assert(Mdl44IK::Parse(local.data(),local.size(),group.ikChains));
     assert(Mdl44Sequence::MapBones(rootSkeleton,localSkeleton,group.masterBone));

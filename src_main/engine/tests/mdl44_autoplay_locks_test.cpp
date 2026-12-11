@@ -10,9 +10,9 @@
 static std::vector<unsigned char> Read(const char *p) { std::ifstream f(p,std::ios::binary); return std::vector<unsigned char>((std::istreambuf_iterator<char>(f)),{}); }
 static bool Load(const std::vector<unsigned char> &bytes,StudioVirtual::Model &model,const char *name)
 {
- Studio44::BoneTable sk; Mdl44Animation::Animations an; Mdl44Sequence::Data seq; std::vector<Mdl44IK::Chain> chains;
+ StudioFormat::BoneTable sk; Mdl44Animation::Animations an; Mdl44Sequence::Data seq; std::vector<Mdl44IK::Chain> chains;
  std::vector<Mdl44Sequence::IKLock> locks; std::vector<Mdl44Blend::PoseParameter> params; std::vector<StudioVirtual::Attachment> attachments;
- return Studio44::ReadBoneTable(bytes.data(),bytes.size(),sk) && Mdl44Animation::Parse(bytes.data(),bytes.size(),an) &&
+ return StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),sk) && Mdl44Animation::Parse(bytes.data(),bytes.size(),an) &&
   Mdl44Sequence::Parse(bytes.data(),bytes.size(),seq) && Mdl44IK::Parse(bytes.data(),bytes.size(),chains) &&
   Mdl44Blend::ParseParameters(bytes.data(),bytes.size(),params) && Mdl44Virtual::ReadAttachments(bytes.data(),bytes.size(),attachments) &&
   Mdl44Virtual::ReadAutoplayLocks(bytes.data(),bytes.size(),locks) && model.Append(name,sk,an,seq,&params,&attachments,&chains,&locks);
@@ -26,7 +26,7 @@ int main(int argc,char **argv)
  assert(Mdl44Virtual::ReadAutoplayLocks(included.data(),included.size(),shared) && shared.size()==4);
  assert(locks[0].chain==2 && locks[1].chain==3);
  // An included sequence can replace a forward declaration and change autoplay.
- Studio44::BoneTable sk; StudioTestBone record("root"); sk=Studio44::BoneTable(record.Data(),1);
+ StudioFormat::BoneTable sk; StudioTestBone record("root"); sk=StudioFormat::BoneTable(record.Data(),1);
  Mdl44Animation::Animations still,moving; Mdl44Animation::Descriptor clip={}; clip.name="idle"; clip.frames=1; clip.fps=1; still.clips.push_back(clip);
  clip.frames=5; moving.clips.push_back(clip);
  const unsigned char animationIndex[3]={255,0,0}; // Deliberately unaligned 16-bit index.
@@ -53,7 +53,7 @@ int main(int argc,char **argv)
  assert(targets[0].hasKneeDirection && targets[1].hasKneeDirection);
  std::vector<unsigned char> broken=root; int32_t invalid=0x7fffffff; std::memcpy(broken.data()+320,&invalid,4);
  assert(!Mdl44Virtual::ReadAutoplayLocks(broken.data(),broken.size(),locks) && locks.size()==2);
- broken=root; int32_t start=Studio44::ReadI32(broken.data(),324); const float nan=std::numeric_limits<float>::quiet_NaN();
+ broken=root; int32_t start=StudioFormat::ReadI32(broken.data(),324); const float nan=std::numeric_limits<float>::quiet_NaN();
  std::memcpy(broken.data()+start+4,&nan,4); assert(!Mdl44Virtual::ReadAutoplayLocks(broken.data(),broken.size(),locks) && locks.size()==2);
  std::puts("retail autoplay IK locks: root and included groups validated");
 }

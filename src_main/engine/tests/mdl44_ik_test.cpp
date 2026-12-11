@@ -27,14 +27,14 @@ int main(int argc, char **argv)
     assert(chains[2].links.size() == 3);
     assert(chains[2].links[0].bone == 18 && chains[2].links[2].bone == 20);
 
-    Studio44::studiohdr_t hdr;
-    assert(Studio44::ReadHeader(model.data(), model.size(), sizeof(hdr), hdr));
+    StudioFormat::Header hdr;
+    assert(StudioFormat::ReadHeader(model.data(), model.size(), sizeof(hdr), hdr));
     const size_t base = static_cast<size_t>(hdr.ikchainindex);
-    const size_t links = base + Studio44::ReadI32(model.data(), base + 12);
+    const size_t links = base + StudioFormat::ReadI32(model.data(), base + 12);
     std::vector<unsigned char> bad = model;
-    Put32(bad, offsetof(Studio44::studiohdr_t, numikchains), -1);
+    Put32(bad, offsetof(StudioFormat::Header, numikchains), -1);
     assert(!Mdl44IK::Parse(bad.data(), bad.size(), chains));
-    bad = model; Put32(bad, offsetof(Studio44::studiohdr_t, ikchainindex), 0x7fffffff);
+    bad = model; Put32(bad, offsetof(StudioFormat::Header, ikchainindex), 0x7fffffff);
     assert(!Mdl44IK::Parse(bad.data(), bad.size(), chains));
     bad = model; Put32(bad, base, 0x7fffffff);
     assert(!Mdl44IK::Parse(bad.data(), bad.size(), chains));

@@ -16,8 +16,8 @@ public:
         : m_data(virtualData->RootBuffer()), m_virtualData(virtualData), m_model(virtualData->model), m_sources(virtualData->sources) {}
     CStudioHdr(const CStudioHdr &) = default;
 
-    const Studio44::studiohdr_t *GetRenderHdr() const { return m_data.header; }
-    const Studio44::BoneTable *RootBones() const
+    const StudioFormat::Header *GetRenderHdr() const { return m_data.header; }
+    const StudioFormat::BoneTable *RootBones() const
     { return m_model.Groups().empty() ? NULL : &m_model.Groups()[0].bones; }
     const std::vector<int> &AutoplaySequences() const { return m_model.AutoplaySequences(); }
     const std::vector<unsigned char> &AutoplayDynamic() const { return m_model.AutoplayDynamic(); }
@@ -66,7 +66,7 @@ public:
         const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
         if (where.index>INT_MAX) return false;
         const StudioModelData group=GroupStudioHeader(where.group);
-        return group.header && Studio44::LocalSequenceActivityWeight(group.bytes,group.length,*group.header,static_cast<int>(where.index),weight);
+        return group.header && StudioFormat::LocalSequenceActivityWeight(group.bytes,group.length,*group.header,static_cast<int>(where.index),weight);
     }
     bool SequenceFade(int sequence,float &fadeIn,float &fadeOut) const
     {
@@ -74,7 +74,7 @@ public:
         const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
         if (where.index>INT_MAX) return false;
         const StudioModelData group=GroupStudioHeader(where.group);
-        return group.header && Studio44::LocalSequenceFade(group.bytes,group.length,*group.header,static_cast<int>(where.index),fadeIn,fadeOut);
+        return group.header && StudioFormat::LocalSequenceFade(group.bytes,group.length,*group.header,static_cast<int>(where.index),fadeIn,fadeOut);
     }
     bool SequenceBounds(int sequence,float *mins,float *maxs) const
     {
@@ -82,7 +82,7 @@ public:
         const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
         if (where.index>INT_MAX) return false;
         const StudioModelData group=GroupStudioHeader(where.group);
-        return group.header && Studio44::LocalSequenceBounds(group.bytes,group.length,*group.header,static_cast<int>(where.index),mins,maxs);
+        return group.header && StudioFormat::LocalSequenceBounds(group.bytes,group.length,*group.header,static_cast<int>(where.index),mins,maxs);
     }
     bool SequenceEvent(int sequence,int index,Mdl44Sequence::EventData &event) const
     {
@@ -145,7 +145,7 @@ public:
         const StudioVirtual::Entry &where=m_model.Attachments()[attachment];
         if (where.index>INT_MAX) return false;
         const StudioModelData data=GroupStudioHeader(where.group);
-        return data.header && Studio44::AttachmentFlags(data.bytes,data.length,*data.header,static_cast<int>(where.index),flags);
+        return data.header && StudioFormat::AttachmentFlags(data.bytes,data.length,*data.header,static_cast<int>(where.index),flags);
     }
     bool AttachmentLocalTransform(int attachment,float *matrix) const
     {
@@ -154,7 +154,7 @@ public:
         const StudioVirtual::Entry &where=m_model.Attachments()[attachment];
         if (where.index>INT_MAX) return false;
         const StudioModelData data=GroupStudioHeader(where.group);
-        return data.header && Studio44::AttachmentLocalTransform(data.bytes,data.length,*data.header,static_cast<int>(where.index),matrix);
+        return data.header && StudioFormat::AttachmentLocalTransform(data.bytes,data.length,*data.header,static_cast<int>(where.index),matrix);
     }
     int RemapGroupAttachment(size_t group,int local) const
     { return group<m_model.Groups().size() ? StudioBoneMapping::Remap(m_model.Groups()[group].masterAttachment,local) : -1; }
@@ -256,24 +256,24 @@ public:
         const StudioVirtual::Entry &where=m_model.Sequences()[sequence];
         if (where.group>=m_sources.size() || where.index>static_cast<size_t>(INT_MAX)) return NULL;
         const StudioModelData data=GroupStudioHeader(where.group); const char *text=NULL;
-        if (!data.header || !Studio44::LocalSequenceString(data.bytes,data.length,*data.header,static_cast<int>(where.index),activity,text)) return NULL;
+        if (!data.header || !StudioFormat::LocalSequenceString(data.bytes,data.length,*data.header,static_cast<int>(where.index),activity,text)) return NULL;
         return text;
     }
     bool BoneToBoneTransform(int inputBone,int outputBone,float *matrix) const
     {
-        Studio44::BoneView input,output;
+        StudioFormat::BoneView input,output;
         if (!matrix || !pBoneView(inputBone,input) || !pBoneView(outputBone,output)) return false;
         return Studio44BoneQueries::BoneToBone(*RootBones(),inputBone,outputBone,matrix);
     }
-    bool pBone(int index, Studio44::bone_t &bone, const char *&name, const char *&surface) const
-    { return m_data.header && Studio44::Bone(m_data.bytes,m_data.length,*m_data.header,index,bone,name,surface); }
+    bool pBone(int index, StudioFormat::bone_t &bone, const char *&name, const char *&surface) const
+    { return m_data.header && StudioFormat::Bone(m_data.bytes,m_data.length,*m_data.header,index,bone,name,surface); }
     // The returned view borrows the allocation retained by this CStudioHdr.
-    bool pBoneView(int index,Studio44::BoneView &out) const
+    bool pBoneView(int index,StudioFormat::BoneView &out) const
     {
         if (!m_data.header || m_model.Groups().empty() || m_model.Groups()[0].sourceOwner!=m_data.Buffer()) return false;
-        const Studio44::BoneTable &bones=m_model.Groups()[0].bones;
+        const StudioFormat::BoneTable &bones=m_model.Groups()[0].bones;
         if (index<0 || static_cast<size_t>(index)>=bones.size()) return false;
-        const Studio44::BoneView view=bones[static_cast<size_t>(index)];
+        const StudioFormat::BoneView view=bones[static_cast<size_t>(index)];
         if (!view.record) return false;
         out=view; return true;
     }
@@ -282,7 +282,7 @@ public:
         if (!m_data.header || !name) return -1;
         for (int i=0;i<m_data.header->numbones;++i)
         {
-            Studio44::BoneView bone;
+            StudioFormat::BoneView bone;
             if (!pBoneView(i,bone)) return -1;
             if (Mdl44Sequence::EqualName(bone.Name(),name)) return i;
         }

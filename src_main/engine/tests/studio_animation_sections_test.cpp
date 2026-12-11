@@ -7,7 +7,7 @@
 int main()
 {
     std::vector<unsigned char> mdl(1024,0), ani(128,0);
-    Studio44::studiohdr_t h={}; std::memcpy(&h.id,"IDST",4); h.version=48; h.length=(int)mdl.size();
+    StudioFormat::Header h={}; std::memcpy(&h.id,"IDST",4); h.version=48; h.length=(int)mdl.size();
     h.numanimblocks=2; h.animblockindex=500;
     std::memcpy(mdl.data(),&h,sizeof(h));
     int32_t begin=8,end=128; std::memcpy(mdl.data()+508,&begin,4); std::memcpy(mdl.data()+512,&end,4);
@@ -22,7 +22,7 @@ int main()
     frame=30; assert(!Mdl44Animation::ResolveFrame(mdl.data(),mdl.size(),ani.data(),16,clip,frame,out));
     h.version=45; std::memcpy(mdl.data(),&h,sizeof(h)); frame=30;
     assert(!Mdl44Animation::ResolveFrame(mdl.data(),mdl.size(),ani.data(),ani.size(),clip,frame,out));
-    h.version=49; std::memcpy(mdl.data(),&h,sizeof(h)); Studio44::studiohdr_t parsed;
-    assert(!Studio44::ReadHeader(mdl.data(),mdl.size(),sizeof(parsed),parsed));
+    h.version=49; std::memcpy(mdl.data(),&h,sizeof(h)); StudioFormat::Header parsed;
+    assert(!StudioFormat::ReadHeader(mdl.data(),mdl.size(),sizeof(parsed),parsed));
     return 0;
 }

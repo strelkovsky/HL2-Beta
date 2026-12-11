@@ -24,15 +24,15 @@ int main(int argc,char **argv)
         std::shared_ptr<StudioModelBuffer> owner(new StudioModelBuffer);
         assert(owner->Assign(first.data(),first.size()));
         std::weak_ptr<StudioModelBuffer> lifetime=owner;
-        Studio44::BoneTable sk; assert(Studio44::ReadBoneTable(owner->Data(),owner->Size(),sk));
+        StudioFormat::BoneTable sk; assert(StudioFormat::ReadBoneTable(owner->Data(),owner->Size(),sk));
         Mdl44Animation::Animations animations={}; Mdl44Sequence::Data sequences={};
         StudioVirtual::Model virtualModel;
-        Studio44::BoneTable invalid=sk;
+        StudioFormat::BoneTable invalid=sk;
         invalid.records=owner->Data()+owner->Size()-1;
         assert(!virtualModel.Append("invalid",invalid,animations,sequences,NULL,NULL,NULL,NULL,owner));
         assert(virtualModel.Groups().empty());
-        std::vector<unsigned char> corrupt=first; Studio44::studiohdr_t corruptHeader={};
-        assert(Studio44::ReadHeader(corrupt.data(),corrupt.size(),sizeof(corruptHeader),corruptHeader));
+        std::vector<unsigned char> corrupt=first; StudioFormat::Header corruptHeader={};
+        assert(StudioFormat::ReadHeader(corrupt.data(),corrupt.size(),sizeof(corruptHeader),corruptHeader));
         const int32_t badName=INT32_MAX;
         std::memcpy(corrupt.data()+corruptHeader.boneindex,&badName,sizeof(badName));
         std::shared_ptr<StudioModelBuffer> corruptOwner(new StudioModelBuffer);
@@ -52,66 +52,66 @@ int main(int argc,char **argv)
             assert(!virtualModel.Append("invalid-bone",invalid,animations,sequences,NULL,NULL,NULL,NULL,corruptOwner));
             assert(virtualModel.Groups().empty());
         }
-        invalid=Studio44::BoneTable();
+        invalid=StudioFormat::BoneTable();
         assert(virtualModel.Append("pinned",sk,animations,sequences,NULL,NULL,NULL,NULL,owner));
-        sk=Studio44::BoneTable(); owner.reset(); assert(!lifetime.expired());
+        sk=StudioFormat::BoneTable(); owner.reset(); assert(!lifetime.expired());
         float matrix[3][4]; assert(virtualModel.Groups()[0].bones[0].ReadPoseToBone(matrix));
     }
-    Studio44::studiohdr_t header={};
-    assert(Studio44::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
+    StudioFormat::Header header={};
+    assert(StudioFormat::ReadHeader(unaligned.data()+1,first.size(),sizeof(header),header));
     assert(header.version==44 && header.numbones==70 && header.numlocalseq==7);
     assert(header.numlocalattachments>0);
     std::vector<unsigned char> flagged=first;
-    const int32_t attachmentFlags=Studio44::ATTACHMENT_WORLD_ALIGN;
+    const int32_t attachmentFlags=StudioFormat::ATTACHMENT_WORLD_ALIGN;
     std::memcpy(flagged.data()+header.localattachmentindex+4,&attachmentFlags,sizeof(attachmentFlags));
     std::vector<StudioVirtual::Attachment> decodedAttachments;
     assert(Mdl44Virtual::ReadAttachments(flagged.data(),flagged.size(),decodedAttachments));
     int decodedFlags=0;
-    assert(decodedAttachments[0].valid && Studio44::AttachmentFlags(flagged.data(),flagged.size(),header,0,decodedFlags) && decodedFlags==attachmentFlags);
-    assert(!Studio44::AttachmentFlags(flagged.data(),flagged.size(),header,-1,decodedFlags) && decodedFlags==attachmentFlags);
+    assert(decodedAttachments[0].valid && StudioFormat::AttachmentFlags(flagged.data(),flagged.size(),header,0,decodedFlags) && decodedFlags==attachmentFlags);
+    assert(!StudioFormat::AttachmentFlags(flagged.data(),flagged.size(),header,-1,decodedFlags) && decodedFlags==attachmentFlags);
     if (argc==6)
     {
         std::vector<unsigned char> apc=Read(argv[5]);
         std::vector<StudioVirtual::Attachment> apcAttachments;
         assert(Mdl44Virtual::ReadAttachments(apc.data(),apc.size(),apcAttachments));
-        Studio44::studiohdr_t apcHeader={};
-        assert(Studio44::ReadHeader(apc.data(),apc.size(),sizeof(apcHeader),apcHeader));
+        StudioFormat::Header apcHeader={};
+        assert(StudioFormat::ReadHeader(apc.data(),apc.size(),sizeof(apcHeader),apcHeader));
         int aligned=0;
         for (size_t i=0;i<apcAttachments.size();++i)
         {
             int flags=0;
             if (apcAttachments[i].valid && std::strncmp(apcAttachments[i].name,"damage",6)==0 &&
-                Studio44::AttachmentFlags(apc.data(),apc.size(),apcHeader,static_cast<int>(i),flags) &&
-                (flags & Studio44::ATTACHMENT_WORLD_ALIGN)) ++aligned;
+                StudioFormat::AttachmentFlags(apc.data(),apc.size(),apcHeader,static_cast<int>(i),flags) &&
+                (flags & StudioFormat::ATTACHMENT_WORLD_ALIGN)) ++aligned;
         }
         assert(aligned==4);
     }
     assert(header.boneindex == 408 && header.bonetablebynameindex > header.boneindex);
     const char *surfaceName=NULL;
-    assert(Studio44::SurfaceProperty(first.data(),first.size(),header,surfaceName));
+    assert(StudioFormat::SurfaceProperty(first.data(),first.size(),header,surfaceName));
     assert(std::strcmp(surfaceName,"flesh")==0 && header.contents==1);
-    Studio44::studiohdr_t invalidSurface=header;
+    StudioFormat::Header invalidSurface=header;
     invalidSurface.surfacepropindex=-1;
-    assert(!Studio44::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
+    assert(!StudioFormat::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
     assert(std::strcmp(surfaceName,"flesh")==0);
     invalidSurface=header; invalidSurface.surfacepropindex=header.length;
-    assert(!Studio44::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
+    assert(!StudioFormat::SurfaceProperty(first.data(),first.size(),invalidSurface,surfaceName));
     std::vector<unsigned char> unterminated=first;
     invalidSurface=header; invalidSurface.surfacepropindex=header.length-1;
     unterminated[invalidSurface.surfacepropindex]='x';
-    assert(!Studio44::SurfaceProperty(unterminated.data(),unterminated.size(),invalidSurface,surfaceName));
-    assert(!Studio44::SurfaceProperty(first.data(),100,header,surfaceName));
+    assert(!StudioFormat::SurfaceProperty(unterminated.data(),unterminated.size(),invalidSurface,surfaceName));
+    assert(!StudioFormat::SurfaceProperty(first.data(),100,header,surfaceName));
 
     // The native header and all header-relative data share one owned buffer.
     StudioModelBuffer owned;
     assert(!owned.Header() && !owned.Data() && owned.Size()==0);
     assert(owned.Assign(unaligned.data()+1,first.size()));
     assert(reinterpret_cast<const void *>(owned.Header())==reinterpret_cast<const void *>(owned.Data()));
-    assert(reinterpret_cast<uintptr_t>(owned.Header())%alignof(Studio44::studiohdr_t)==0);
+    assert(reinterpret_cast<uintptr_t>(owned.Header())%alignof(StudioFormat::Header)==0);
     assert(owned.Size()==static_cast<size_t>(header.length));
     assert(std::memcmp(owned.Data(),first.data(),owned.Size())==0);
     const char *partNameOwned=NULL; int modelCountOwned=0,baseOwned=0;
-    assert(Studio44::BodyPart(owned.Data(),owned.Size(),*owned.Header(),1,partNameOwned,modelCountOwned,baseOwned));
+    assert(StudioFormat::BodyPart(owned.Data(),owned.Size(),*owned.Header(),1,partNameOwned,modelCountOwned,baseOwned));
     assert(std::strcmp(partNameOwned,"briefcase")==0 && modelCountOwned==2);
     const unsigned char *oldOwned=owned.Data();
     assert(!owned.Assign(first.data(),100));
@@ -121,89 +121,89 @@ int main(int argc,char **argv)
 
     const char *hitboxName=NULL; int hitboxCount=-1;
     assert(header.numhitboxsets==1);
-    assert(Studio44::HitboxSet(first.data(),first.size(),header,0,hitboxName,hitboxCount));
+    assert(StudioFormat::HitboxSet(first.data(),first.size(),header,0,hitboxName,hitboxCount));
     assert(std::strcmp(hitboxName,"default")==0 && hitboxCount==17);
-    Studio44::hitbox_t box={}; const char *boxName=NULL;
-    assert(Studio44::Hitbox(first.data(),first.size(),header,0,0,box,boxName));
+    StudioFormat::hitbox_t box={}; const char *boxName=NULL;
+    assert(StudioFormat::Hitbox(first.data(),first.size(),header,0,0,box,boxName));
     assert(box.bone==6 && box.group==1 && std::strcmp(boxName,"")==0);
-    assert(!Studio44::Hitbox(first.data(),first.size(),header,0,17,box,boxName));
-    assert(!Studio44::Hitbox(first.data(),first.size(),header,0,-1,box,boxName));
+    assert(!StudioFormat::Hitbox(first.data(),first.size(),header,0,17,box,boxName));
+    assert(!StudioFormat::Hitbox(first.data(),first.size(),header,0,-1,box,boxName));
     std::vector<unsigned char> named=first;
     const size_t boxAt=static_cast<size_t>(header.hitboxsetindex)+12;
     const int32_t nameOffset=static_cast<int32_t>(named.size());
     named.insert(named.end(),{'h','e','a','d',0});
     std::memcpy(named.data()+boxAt+32,&nameOffset,sizeof(nameOffset));
-    Studio44::studiohdr_t namedHeader=header; namedHeader.length=static_cast<int32_t>(named.size());
-    assert(Studio44::Hitbox(named.data(),named.size(),namedHeader,0,0,box,boxName));
+    StudioFormat::Header namedHeader=header; namedHeader.length=static_cast<int32_t>(named.size());
+    assert(StudioFormat::Hitbox(named.data(),named.size(),namedHeader,0,0,box,boxName));
     assert(std::strcmp(boxName,"head")==0);
     int32_t badName=INT32_MAX; std::memcpy(named.data()+boxAt+32,&badName,sizeof(badName));
-    assert(!Studio44::Hitbox(named.data(),named.size(),namedHeader,0,0,box,boxName));
-    assert(!Studio44::HitboxSet(first.data(),first.size(),header,-1,hitboxName,hitboxCount));
-    assert(!Studio44::HitboxSet(first.data(),first.size(),header,1,hitboxName,hitboxCount));
-    Studio44::studiohdr_t invalidSets=header; invalidSets.hitboxsetindex=header.length-4;
-    assert(!Studio44::HitboxSet(first.data(),first.size(),invalidSets,0,hitboxName,hitboxCount));
+    assert(!StudioFormat::Hitbox(named.data(),named.size(),namedHeader,0,0,box,boxName));
+    assert(!StudioFormat::HitboxSet(first.data(),first.size(),header,-1,hitboxName,hitboxCount));
+    assert(!StudioFormat::HitboxSet(first.data(),first.size(),header,1,hitboxName,hitboxCount));
+    StudioFormat::Header invalidSets=header; invalidSets.hitboxsetindex=header.length-4;
+    assert(!StudioFormat::HitboxSet(first.data(),first.size(),invalidSets,0,hitboxName,hitboxCount));
     assert(std::strcmp(hitboxName,"default")==0 && hitboxCount==17);
     std::vector<unsigned char> corruptSet=first; int32_t hugeCount=INT32_MAX;
     std::memcpy(corruptSet.data()+header.hitboxsetindex+4,&hugeCount,sizeof(hugeCount));
-    assert(!Studio44::HitboxSet(corruptSet.data(),corruptSet.size(),header,0,hitboxName,hitboxCount));
+    assert(!StudioFormat::HitboxSet(corruptSet.data(),corruptSet.size(),header,0,hitboxName,hitboxCount));
     std::vector<unsigned char> partial(408, 0x7f);
     std::memcpy(partial.data(),first.data(),80);
     int32_t shortLength=80; std::memcpy(partial.data()+76,&shortLength,sizeof(shortLength));
-    Studio44::studiohdr_t partialHeader={};
-    assert(Studio44::ReadHeader(partial.data(),partial.size(),80,partialHeader));
+    StudioFormat::Header partialHeader={};
+    assert(StudioFormat::ReadHeader(partial.data(),partial.size(),80,partialHeader));
     assert(partialHeader.bonetablebynameindex==0 && partialHeader.reserved[6]==0);
-    assert(!Studio44::ReadHeader(partial.data(),partial.size(),sizeof(partialHeader),partialHeader));
-    assert(!Studio44::ReadHeader(unaligned.data()+1,100,sizeof(header),header));
+    assert(!StudioFormat::ReadHeader(partial.data(),partial.size(),sizeof(partialHeader),partialHeader));
+    assert(!StudioFormat::ReadHeader(unaligned.data()+1,100,sizeof(header),header));
     assert(header.version==44 && header.numbones==70);
     const char *partName=NULL; int partModels=0, partBase=0;
-    assert(Studio44::BodyPart(first.data(),first.size(),header,1,partName,partModels,partBase));
+    assert(StudioFormat::BodyPart(first.data(),first.size(),header,1,partName,partModels,partBase));
     assert(std::strcmp(partName,"briefcase")==0 && partModels==2 && partBase==1);
-    assert(Studio44::BodyGroupValue(1,partModels,partBase)==1);
-    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,0)==0);
-    assert(Studio44::SetBodyGroupValue(0,partModels,partBase,1)==1);
-    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,-1)==1);
-    assert(Studio44::SetBodyGroupValue(1,partModels,partBase,2)==1);
-    assert(Studio44::SetBodyGroupValue(INT32_MAX-1,2,INT32_MAX,1)==INT32_MAX-1);
-    assert(!Studio44::BodyPart(first.data(),first.size(),header,-1,partName,partModels,partBase));
-    assert(!Studio44::BodyPart(first.data(),first.size(),header,2,partName,partModels,partBase));
+    assert(StudioFormat::BodyGroupValue(1,partModels,partBase)==1);
+    assert(StudioFormat::SetBodyGroupValue(1,partModels,partBase,0)==0);
+    assert(StudioFormat::SetBodyGroupValue(0,partModels,partBase,1)==1);
+    assert(StudioFormat::SetBodyGroupValue(1,partModels,partBase,-1)==1);
+    assert(StudioFormat::SetBodyGroupValue(1,partModels,partBase,2)==1);
+    assert(StudioFormat::SetBodyGroupValue(INT32_MAX-1,2,INT32_MAX,1)==INT32_MAX-1);
+    assert(!StudioFormat::BodyPart(first.data(),first.size(),header,-1,partName,partModels,partBase));
+    assert(!StudioFormat::BodyPart(first.data(),first.size(),header,2,partName,partModels,partBase));
     std::vector<unsigned char> corruptBody=first; int32_t zeroBase=0;
     std::memcpy(corruptBody.data()+header.bodypartindex+16+8,&zeroBase,sizeof(zeroBase));
-    assert(!Studio44::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
+    assert(!StudioFormat::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
     int32_t badBodyName=INT32_MAX;
     std::memcpy(corruptBody.data()+header.bodypartindex+16,&badBodyName,sizeof(badBodyName));
     std::memcpy(corruptBody.data()+header.bodypartindex+16+8,&partBase,sizeof(partBase));
-    assert(!Studio44::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
+    assert(!StudioFormat::BodyPart(corruptBody.data(),corruptBody.size(),header,1,partName,partModels,partBase));
     int bodyVariations=0;
-    assert(Studio44::BodyVariations(unaligned.data()+1,first.size(),header,bodyVariations));
+    assert(StudioFormat::BodyVariations(unaligned.data()+1,first.size(),header,bodyVariations));
     assert(bodyVariations==2); // Retail G-Man has one bodygroup with two variants.
-    Studio44::studiohdr_t invalidBody=header;
+    StudioFormat::Header invalidBody=header;
     invalidBody.bodypartindex=header.length-8;
-    assert(!Studio44::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
+    assert(!StudioFormat::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
     assert(bodyVariations==2); // Failed validation leaves the output unchanged.
     invalidBody=header; invalidBody.numbodyparts=-1;
-    assert(!Studio44::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
+    assert(!StudioFormat::BodyVariations(unaligned.data()+1,first.size(),invalidBody,bodyVariations));
     std::vector<unsigned char> synthetic(32,0);
-    Studio44::studiohdr_t overflow={}; overflow.length=32; overflow.numbodyparts=2;
+    StudioFormat::Header overflow={}; overflow.length=32; overflow.numbodyparts=2;
     int32_t huge=INT32_MAX, two=2;
     std::memcpy(synthetic.data()+4,&huge,sizeof(huge));
     std::memcpy(synthetic.data()+20,&two,sizeof(two));
-    assert(!Studio44::BodyVariations(synthetic.data(),synthetic.size(),overflow,bodyVariations));
+    assert(!StudioFormat::BodyVariations(synthetic.data(),synthetic.size(),overflow,bodyVariations));
     float mins[3],maxs[3];
-    assert(Studio44::Bounds(header,true,mins,maxs));
-    Studio44::studiohdr_t view=header;
+    assert(StudioFormat::Bounds(header,true,mins,maxs));
+    StudioFormat::Header view=header;
     for(int i=0;i<3;++i) { view.view_bbmin[i]=-10.0f-i; view.view_bbmax[i]=20.0f+i; }
-    assert(Studio44::Bounds(view,true,mins,maxs));
+    assert(StudioFormat::Bounds(view,true,mins,maxs));
     for(int i=0;i<3;++i) { assert(mins[i]==view.view_bbmin[i]); assert(maxs[i]==view.view_bbmax[i]); }
-    Studio44::studiohdr_t invalid=view; invalid.view_bbmax[0]=invalid.view_bbmin[0]-1.0f;
-    assert(!Studio44::Bounds(invalid,true,mins,maxs));
+    StudioFormat::Header invalid=view; invalid.view_bbmax[0]=invalid.view_bbmin[0]-1.0f;
+    assert(!StudioFormat::Bounds(invalid,true,mins,maxs));
     invalid=header; invalid.illumposition[0]=std::numeric_limits<float>::quiet_NaN();
-    assert(!Studio44::ValidVector(invalid.illumposition));
+    assert(!StudioFormat::ValidVector(invalid.illumposition));
     std::vector<std::vector<unsigned char> > modelBytes(5);
     for(int i=1;i<5;++i)
     {
-        modelBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=modelBytes[i]; Studio44::BoneTable skeleton;
+        modelBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=modelBytes[i]; StudioFormat::BoneTable skeleton;
         Mdl44Animation::Animations anims; Mdl44Sequence::Data seqs;
-        const bool sk=Studio44::ReadBoneTable(bytes.data(),bytes.size(),skeleton);
+        const bool sk=StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),skeleton);
         const bool an=Mdl44Animation::Parse(bytes.data(),bytes.size(),anims);
         const bool se=Mdl44Sequence::Parse(bytes.data(),bytes.size(),seqs);
         if(!sk || !an || !se)
@@ -216,11 +216,11 @@ int main(int argc,char **argv)
     // SE2007: remap bones by name, skip unmapped bones, and deduplicate only
     // against prior groups (not attachments within the same group).
     {
-        Studio44::BoneTable root,child;
+        StudioFormat::BoneTable root,child;
         StudioTestBone records[]={StudioTestBone("root"),StudioTestBone("head"),
                                   StudioTestBone("HEAD"),StudioTestBone("missing"),StudioTestBone("root")};
-        root=Studio44::BoneTable(records[0].Data(),2,sizeof(StudioTestBone));
-        child=Studio44::BoneTable(records[2].Data(),3,sizeof(StudioTestBone));
+        root=StudioFormat::BoneTable(records[0].Data(),2,sizeof(StudioTestBone));
+        child=StudioFormat::BoneTable(records[2].Data(),3,sizeof(StudioTestBone));
         StudioVirtual::Attachment eyes={},same={},duplicate={},childEyes={},socket={},lost={},other={};
         eyes.name="eyes";eyes.bone=1;eyes.valid=true;
         same.name="same";same.bone=0;same.valid=true;
@@ -239,9 +239,9 @@ int main(int argc,char **argv)
         assert(combined.GetAttachment(0,attachment,mapped) && !std::strcmp(attachment->name,"eyes") && mapped==1);
         assert(combined.GetAttachment(3,attachment,mapped) && !std::strcmp(attachment->name,"child_socket") && mapped==1);
         float world[12]={0,-1,0,10, 1,0,0,20, 0,0,1,30};
-        Studio44::AlignAttachmentToWorld(0,world);
+        StudioFormat::AlignAttachmentToWorld(0,world);
         assert(world[1]==-1 && world[4]==1 && world[3]==10 && world[7]==20 && world[11]==30);
-        Studio44::AlignAttachmentToWorld(Studio44::ATTACHMENT_WORLD_ALIGN,world);
+        StudioFormat::AlignAttachmentToWorld(StudioFormat::ATTACHMENT_WORLD_ALIGN,world);
         assert(world[0]==1 && world[1]==0 && world[2]==0 && world[3]==10 &&
                world[4]==0 && world[5]==1 && world[6]==0 && world[7]==20 &&
                world[8]==0 && world[9]==0 && world[10]==1 && world[11]==30);
@@ -258,12 +258,12 @@ int main(int argc,char **argv)
     const Mdl44Sequence::Sequence *idleSequence=model.GetSequence(idleIndex);
     const Mdl44Sequence::Sequence *headSequence=model.GetSequence(headIndex);
     float seqMin[3],seqMax[3];
-    assert(idleSequence && headSequence && Studio44::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
+    assert(idleSequence && headSequence && StudioFormat::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
     assert(seqMin[0]<-8.3f && seqMin[0]>-8.4f && seqMax[2]>72.8f && seqMax[2]<72.9f);
     const std::vector<unsigned char> gestureBytes=Read(argv[4]);
-    Studio44::studiohdr_t gestureHeader;
-    assert(Studio44::ReadHeader(gestureBytes.data(),gestureBytes.size(),sizeof(gestureHeader),gestureHeader));
-    assert(Studio44::LocalSequenceBounds(gestureBytes.data(),gestureBytes.size(),gestureHeader,static_cast<int>(head->index),seqMin,seqMax));
+    StudioFormat::Header gestureHeader;
+    assert(StudioFormat::ReadHeader(gestureBytes.data(),gestureBytes.size(),sizeof(gestureHeader),gestureHeader));
+    assert(StudioFormat::LocalSequenceBounds(gestureBytes.data(),gestureBytes.size(),gestureHeader,static_cast<int>(head->index),seqMin,seqMax));
     const size_t at=static_cast<size_t>(gestureHeader.localseqindex)+head->index*212;
     float expectedMin[3],expectedMax[3];
     std::memcpy(expectedMin,gestureBytes.data()+at+32,sizeof(expectedMin));
@@ -274,12 +274,12 @@ int main(int argc,char **argv)
     float invalidValue=std::numeric_limits<float>::quiet_NaN();
     std::memcpy(invalidBounds.data()+idleAt+32,&invalidValue,sizeof(invalidValue));
     seqMin[0]=123.0f; seqMax[0]=456.0f;
-    assert(!Studio44::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
+    assert(!StudioFormat::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
     assert(seqMin[0]==123.0f && seqMax[0]==456.0f);
     invalidValue=100000.0f; std::memcpy(invalidBounds.data()+idleAt+36,&invalidValue,sizeof(invalidValue));
     invalidValue=0.0f; std::memcpy(invalidBounds.data()+idleAt+32,&invalidValue,sizeof(invalidValue));
-    assert(!Studio44::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
-    assert(!Studio44::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),NULL,seqMax));
+    assert(!StudioFormat::LocalSequenceBounds(invalidBounds.data(),invalidBounds.size(),header,static_cast<int>(idle->index),seqMin,seqMax));
+    assert(!StudioFormat::LocalSequenceBounds(first.data(),first.size(),header,static_cast<int>(idle->index),NULL,seqMax));
     assert(model.GetSequence(model.Sequences().size())==NULL);
 
     StudioVirtual::SequenceInfo info;
@@ -352,11 +352,11 @@ int main(int argc,char **argv)
     corruptNodes=first; corruptNodes[header.localnodeindex]=static_cast<unsigned char>(header.numlocalnodes+1);
     assert(!Mdl44Sequence::Parse(corruptNodes.data(),corruptNodes.size(),badGraph));
     std::vector<unsigned char> corruptBlend=first;
-    const size_t blendAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Studio44::ReadI32(first.data(),header.localseqindex+60));
+    const size_t blendAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(StudioFormat::ReadI32(first.data(),header.localseqindex+60));
     const int16_t negativeAnimation=-1; std::memcpy(corruptBlend.data()+blendAt,&negativeAnimation,sizeof(negativeAnimation));
     assert(!Mdl44Sequence::Parse(corruptBlend.data(),corruptBlend.size(),badGraph));
     std::vector<unsigned char> corruptWeight=first;
-    const size_t weightAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(Studio44::ReadI32(first.data(),header.localseqindex+156));
+    const size_t weightAt=static_cast<size_t>(header.localseqindex)+static_cast<size_t>(StudioFormat::ReadI32(first.data(),header.localseqindex+156));
     const float badWeight=std::numeric_limits<float>::quiet_NaN(); std::memcpy(corruptWeight.data()+weightAt,&badWeight,sizeof(badWeight));
     assert(!Mdl44Sequence::Parse(corruptWeight.data(),corruptWeight.size(),badGraph));
 
@@ -364,10 +364,10 @@ int main(int argc,char **argv)
     for(size_t i=0;i<model.Sequences().size();++i)
     {
         const StudioVirtual::Entry &entry=model.Sequences()[i];
-        const std::vector<unsigned char> data=Read(argv[entry.group+1]); Studio44::studiohdr_t groupHeader={};
+        const std::vector<unsigned char> data=Read(argv[entry.group+1]); StudioFormat::Header groupHeader={};
         const char *activity=NULL;
-        assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(groupHeader),groupHeader));
-        assert(Studio44::LocalSequenceString(data.data(),data.size(),groupHeader,static_cast<int>(entry.index),true,activity));
+        assert(StudioFormat::ReadHeader(data.data(),data.size(),sizeof(groupHeader),groupHeader));
+        assert(StudioFormat::LocalSequenceString(data.data(),data.size(),groupHeader,static_cast<int>(entry.index),true,activity));
         if(activity && *activity) foundActivity=true;
     }
     assert(foundActivity);
@@ -379,9 +379,9 @@ int main(int argc,char **argv)
         StudioVirtual::Model citizen; std::vector<std::vector<unsigned char> > citizenBytes(10);
         for(int i=5;i<10;++i)
         {
-            citizenBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=citizenBytes[i]; Studio44::BoneTable sk;
+            citizenBytes[i]=Read(argv[i]); const std::vector<unsigned char> &bytes=citizenBytes[i]; StudioFormat::BoneTable sk;
             Mdl44Animation::Animations an; Mdl44Sequence::Data se;
-            assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),sk));
+            assert(StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),sk));
             assert(Mdl44Animation::Parse(bytes.data(),bytes.size(),an));
             assert(Mdl44Sequence::Parse(bytes.data(),bytes.size(),se));
             assert(citizen.Append(argv[i],sk,an,se));

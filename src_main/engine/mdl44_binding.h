@@ -12,7 +12,7 @@ namespace Mdl44Binding
 {
     struct Influence { uint16_t bone; float weight; };
     struct Vertex { unsigned int count; Influence influences[3]; };
-    inline bool Bind(const Studio44::BoneTable &bones, const Vvd4Native::Vertices &vertices,
+    inline bool Bind(const StudioFormat::BoneTable &bones, const Vvd4Native::Vertices &vertices,
                      std::vector<Vertex> &out)
     {
         if (bones.empty()) return false;
@@ -59,7 +59,7 @@ namespace Mdl44Binding
         for(int i=0;i<3;++i) for(int j=0;j<4;++j) if(!std::isfinite(result.m[i][j])) return false;
         out=result; return true;
     }
-    inline bool BoneToBone(const Studio44::BoneTable &bones, int inputBone, int outputBone, Matrix &out)
+    inline bool BoneToBone(const StudioFormat::BoneTable &bones, int inputBone, int outputBone, Matrix &out)
     {
         if (inputBone<0 || outputBone<0 || static_cast<size_t>(inputBone)>=bones.size() ||
             static_cast<size_t>(outputBone)>=bones.size()) return false;
@@ -79,7 +79,7 @@ namespace Mdl44Binding
         }
         std::memcpy(position,result,sizeof(result)); return true;
     }
-    inline bool AttachmentPositionInBoneSpace(const Studio44::BoneTable &bones, int inputBone,
+    inline bool AttachmentPositionInBoneSpace(const StudioFormat::BoneTable &bones, int inputBone,
                                                int outputBone, const Matrix &attachment, float *position)
     {
         Matrix transform;
@@ -124,7 +124,7 @@ namespace Mdl44Binding
     }
 
     // Produces model-space skin matrices: global animated bone * inverse bind.
-    inline bool BuildSkinMatrices(const Studio44::BoneTable &bones,
+    inline bool BuildSkinMatrices(const StudioFormat::BoneTable &bones,
                                   const std::vector<Mdl44Animation::LocalPose> &pose,
                                   std::vector<Matrix> &out, std::vector<Matrix> *animatedBones = NULL)
     {
@@ -152,7 +152,7 @@ namespace Mdl44Binding
     }
     // Physical bones arrive in world space. Convert them to model space before
     // multiplying by poseToBone, matching the ordinary StudioRender skin path.
-    inline bool BuildSkinMatricesFromWorld(const Studio44::BoneTable &bones, const float *modelToWorld,
+    inline bool BuildSkinMatricesFromWorld(const StudioFormat::BoneTable &bones, const float *modelToWorld,
         const float *worldBones, unsigned int count, std::vector<Matrix> &skin, std::vector<Matrix> &modelBones)
     {
         if (!modelToWorld || !worldBones || count!=bones.size() || !count) return false;

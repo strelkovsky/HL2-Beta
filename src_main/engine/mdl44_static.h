@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 #include "vtx7_converter.h"
-#include "../public/studio44.h"
+#include "../public/studio.h"
 
 namespace Mdl44Static
 {
@@ -56,8 +56,8 @@ namespace Mdl44Static
     {
         const size_t headerSize = 240, textureSize = 64, bodySize = 16;
         const size_t vertexSize = 48;
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(p,size,headerSize,header) || (staticOnly && !(header.flags & 16))) return false;
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(p,size,headerSize,header) || (staticOnly && !(header.flags & 16))) return false;
         const uint32_t length=static_cast<uint32_t>(header.length);
         size = length;
         Description result;
@@ -83,31 +83,31 @@ namespace Mdl44Static
         for ( uint32_t i = 0; i < textures; ++i )
         {
             const char *name;
-            if ( !Studio44::TextureName( p, size, header, static_cast<int>(i), name ) ) return false;
+            if ( !StudioFormat::TextureName( p, size, header, static_cast<int>(i), name ) ) return false;
             result.materials.push_back( name );
         }
         for ( uint32_t i = 0; i < paths; ++i )
         {
             const char *path;
-            if ( !Studio44::TexturePath( p, size, header, static_cast<int>(i), path ) ) return false;
+            if ( !StudioFormat::TexturePath( p, size, header, static_cast<int>(i), path ) ) return false;
             result.materialPaths.push_back( path );
         }
         for ( uint32_t family = 0; family < result.skinFamilies; ++family )
             for ( uint32_t reference = 0; reference < result.skinRefs; ++reference )
             {
                 uint16_t skin;
-                if ( !Studio44::SkinMaterial( p, size, header, static_cast<int>(family), static_cast<int>(reference), skin ) ) return false;
+                if ( !StudioFormat::SkinMaterial( p, size, header, static_cast<int>(family), static_cast<int>(reference), skin ) ) return false;
                 result.skins.push_back( skin );
             }
         for ( uint32_t i = 0; i < bodies; ++i )
         {
-            Studio44::bodypart_t sourcePart;
-            if ( !Studio44::GeometryBodyPart( p, size, header, static_cast<int>(i), sourcePart ) ) return false;
+            StudioFormat::bodypart_t sourcePart;
+            if ( !StudioFormat::GeometryBodyPart( p, size, header, static_cast<int>(i), sourcePart ) ) return false;
             BodyPart part; part.base=sourcePart.base;
             for ( int j = 0; j < sourcePart.modelCount; ++j )
             {
-                Studio44::model_t sourceModel;
-                if ( !Studio44::GeometryModel( p, size, header, static_cast<int>(i), j, sourceModel ) ) return false;
+                StudioFormat::model_t sourceModel;
+                if ( !StudioFormat::GeometryModel( p, size, header, static_cast<int>(i), j, sourceModel ) ) return false;
                 Model item; item.vertexCount = static_cast<uint32_t>(sourceModel.vertexCount);
                 const uint32_t vertexBytes = static_cast<uint32_t>(sourceModel.vertexOffset);
                 if ( vertexBytes % vertexSize ) return false;
@@ -115,8 +115,8 @@ namespace Mdl44Static
                 if ( item.vertexOffset > vertexLimit || item.vertexCount > vertexLimit - item.vertexOffset ) return false;
                 for ( int k = 0; k < sourceModel.meshCount; ++k )
                 {
-                    Studio44::mesh_t sourceMesh;
-                    if ( !Studio44::GeometryMesh( p, size, header, static_cast<int>(i), j, k, sourceMesh ) ) return false;
+                    StudioFormat::mesh_t sourceMesh;
+                    if ( !StudioFormat::GeometryMesh( p, size, header, static_cast<int>(i), j, k, sourceMesh ) ) return false;
                     Mesh m = { static_cast<uint32_t>(sourceMesh.material), static_cast<uint32_t>(sourceMesh.vertexOffset), static_cast<uint32_t>(sourceMesh.vertexCount) };
                     if ( m.material >= result.skinRefs || m.vertexOffset > item.vertexCount ||
                          m.vertexCount > item.vertexCount - m.vertexOffset ) return false;

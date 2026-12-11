@@ -1169,7 +1169,7 @@ int CBaseAnimating::GetNumBones ( void )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		Studio44::studiohdr_t header;
+		StudioFormat::Header header;
 		return modelinfo->GetStudioHeader( GetModel(), header ) && header.numbones>=0 && header.numbones<=MAXSTUDIOBONES ? header.numbones : 0;
 	}
 	studiohdr_t *pStudioHdr = legacy;
@@ -1279,7 +1279,7 @@ bool CBaseAnimating::GetAttachment ( int iAttachment, matrix3x4_t &attachmentToW
 			!g_pServerMdl44ModelInfo->AttachmentLocalTransform( GetModel(), attachment, &local[0][0] ) ) return false;
 		GetBoneTransform( bone, boneToWorld );
 		ConcatTransforms( boneToWorld, local, attachmentToWorld );
-		Studio44::AlignAttachmentToWorld( g_pServerMdl44ModelInfo->AttachmentFlags( GetModel(), iAttachment - 1 ), &attachmentToWorld[0][0] );
+		StudioFormat::AlignAttachmentToWorld( g_pServerMdl44ModelInfo->AttachmentFlags( GetModel(), iAttachment - 1 ), &attachmentToWorld[0][0] );
 		return true;
 	}
 	studiohdr_t *pStudioHdr = legacy;
@@ -1940,7 +1940,7 @@ bool CBaseAnimating::GetModelSurfaceProperty( const char *&name )
 
 // Resolve the native model before inspecting legacy data; the old lookup can
 // reload the model and populate its native cache as a side effect.
-static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_t &nativeHeader,
+static bool GetAnimationModelHeaders( CBaseAnimating *anim, StudioFormat::Header &nativeHeader,
                                       studiohdr_t *&legacyHeader, bool &isNative )
 {
 	isNative = ResolveStudioModelHeader( anim->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacyHeader );
@@ -1950,11 +1950,11 @@ static bool GetAnimationModelHeaders( CBaseAnimating *anim, Studio44::studiohdr_
 
 bool CBaseAnimating::GetModelEyePosition( Vector &position )
 {
-	Studio44::studiohdr_t nativeHeader; studiohdr_t *legacy; bool native;
+	StudioFormat::Header nativeHeader; studiohdr_t *legacy; bool native;
 	if ( !GetAnimationModelHeaders( this, nativeHeader, legacy, native ) ) return false;
 	if ( native )
 	{
-		if ( !Studio44::ValidVector( nativeHeader.eyeposition ) ) return false;
+		if ( !StudioFormat::ValidVector( nativeHeader.eyeposition ) ) return false;
 		position.Init( nativeHeader.eyeposition[0], nativeHeader.eyeposition[1], nativeHeader.eyeposition[2] );
 	}
 	else position = legacy->eyeposition;
@@ -1963,7 +1963,7 @@ bool CBaseAnimating::GetModelEyePosition( Vector &position )
 
 float CBaseAnimating::GetModelMass()
 {
-	Studio44::studiohdr_t nativeHeader; studiohdr_t *legacy; bool native;
+	StudioFormat::Header nativeHeader; studiohdr_t *legacy; bool native;
 	if ( !GetAnimationModelHeaders( this, nativeHeader, legacy, native ) ) return 0.0f;
 	const float mass = native ? nativeHeader.mass : legacy->mass;
 	return IsFinite( mass ) ? mass : 0.0f;
@@ -2105,7 +2105,7 @@ float CBaseAnimating::SetBoneController ( int iController, float flValue )
 	const bool mdl44 = ResolveStudio44Model( this, pmodel );
 	if ( mdl44 )
 	{
-		Studio44::bonecontroller_t controller; float encoded=0, value=flValue;
+		StudioFormat::bonecontroller_t controller; float encoded=0, value=flValue;
 		if ( Studio44Controller::Find( g_pServerMdl44ModelInfo, GetModel(), iController, controller ) == Studio44Controller::Found )
 			Studio44Controller::Encode( controller, flValue, encoded, value );
 		m_flEncodedController.Set( iController, encoded );
@@ -2128,7 +2128,7 @@ float CBaseAnimating::GetBoneController ( int iController )
 	const bool mdl44 = ResolveStudio44Model( this, pmodel );
 	if ( mdl44 )
 	{
-		Studio44::bonecontroller_t controller; float value=0;
+		StudioFormat::bonecontroller_t controller; float value=0;
 		if ( Studio44Controller::Find( g_pServerMdl44ModelInfo, GetModel(), iController, controller ) == Studio44Controller::Found )
 			Studio44Controller::Decode( controller, m_flEncodedController[iController], value );
 		return value;
@@ -2180,7 +2180,7 @@ void CBaseAnimating::GetVelocity(Vector *vVelocity, QAngle *vAngVelocity)
 bool CBaseAnimating::GetStudio44Skeleton( Vector pos[], Quaternion q[], bool includeLayers )
 {
 	if ( !pos || !q || !g_pServerMdl44ModelInfo ) return false;
-	Studio44::studiohdr_t header;
+	StudioFormat::Header header;
 	if ( !modelinfo->GetStudioHeader( GetModel(), header ) ||
 		header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ) return false;
 	static_assert(sizeof(Vector)==3*sizeof(float), "Vector array layout");
@@ -2438,7 +2438,7 @@ void CBaseAnimating::DrawServerHitboxes( void )
 		SetupBones( worldBones, BONE_USED_BY_HITBOX );
 		for ( int b=0; b<boxCount; ++b )
 		{
-			Studio44::hitbox_t box; const char *name;
+			StudioFormat::hitbox_t box; const char *name;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
 				box.bone<0 || box.bone>=boneCount ) continue;
 			Vector position; QAngle angles; MatrixAngles( worldBones[box.bone], angles, position );
@@ -2484,7 +2484,7 @@ int CBaseAnimating::GetHitboxBone( int hitboxIndex )
 	studiohdr_t *legacy = NULL;
 	if ( ResolveStudio44Model( this, legacy ) )
 	{
-		Studio44::hitbox_t box; const char *name;
+		StudioFormat::hitbox_t box; const char *name;
 		return g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, hitboxIndex, box, name ) ? box.bone : 0;
 	}
 	studiohdr_t *pStudioHdr = legacy;
@@ -2527,7 +2527,7 @@ int CBaseAnimating::FindHitboxBoneByGroup( int hitgroup )
 		if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), m_nHitboxSet, name, count ) ) return -1;
 		for ( int i=0; i<count; ++i )
 		{
-			Studio44::hitbox_t box;
+			StudioFormat::hitbox_t box;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, i, box, name ) ) return -1;
 			if ( box.group == hitgroup ) return box.bone;
 		}
@@ -2561,7 +2561,7 @@ bool CBaseAnimating::LookupHitbox( const char *szName, int& outSet, int& outBox 
 			if ( !g_pServerMdl44ModelInfo->HitboxSet( GetModel(), set, setName, count ) ) continue;
 			for ( int i=0; i<count; ++i )
 			{
-				Studio44::hitbox_t box; const char *name;
+				StudioFormat::hitbox_t box; const char *name;
 				if ( g_pServerMdl44ModelInfo->Hitbox( GetModel(), set, i, box, name ) && !Q_stricmp( name, szName ) )
 				{ outSet=set; outBox=i; return true; }
 			}
@@ -2622,7 +2622,7 @@ int CBaseAnimating::GetHitboxesFrontside( int *boxList, int boxMax, const Vector
 		int count=0;
 		for ( int b=0; b<boxCount && count<boxMax; ++b )
 		{
-			Studio44::hitbox_t box; const char *name;
+			StudioFormat::hitbox_t box; const char *name;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( GetModel(), m_nHitboxSet, b, box, name ) ||
 				box.bone<0 || box.bone>=boneCount ) continue;
 			const Vector center( (box.mins[0]+box.maxs[0])*0.5f, (box.mins[1]+box.maxs[1])*0.5f, (box.mins[2]+box.maxs[2])*0.5f );

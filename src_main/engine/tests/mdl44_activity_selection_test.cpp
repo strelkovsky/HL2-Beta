@@ -32,13 +32,13 @@ int main(int argc,char **argv)
     std::ifstream file(argv[1],std::ios::binary);
     std::vector<unsigned char> data((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
     Mdl44Sequence::Data sequences; assert(Mdl44Sequence::Parse(data.data(),data.size(),sequences));
-    Studio44::studiohdr_t header={}; assert(Studio44::ReadHeader(data.data(),data.size(),sizeof(header),header));
+    StudioFormat::Header header={}; assert(StudioFormat::ReadHeader(data.data(),data.size(),sizeof(header),header));
     Studio44Activity::WeightedSelection retail; Studio44Activity::HeaviestSelection retailHeavy; int matches=0;
     for(size_t i=0;i<sequences.sequences.size();++i)
     {
         const char *activity=NULL; int weight=0;
-        assert(Studio44::LocalSequenceString(data.data(),data.size(),header,static_cast<int>(i),true,activity));
-        assert(Studio44::LocalSequenceActivityWeight(data.data(),data.size(),header,static_cast<int>(i),weight));
+        assert(StudioFormat::LocalSequenceString(data.data(),data.size(),header,static_cast<int>(i),true,activity));
+        assert(StudioFormat::LocalSequenceActivityWeight(data.data(),data.size(),header,static_cast<int>(i),weight));
         if(!activity || !Mdl44Sequence::EqualName(activity,"ACT_BUSY_QUEUE")) continue;
         ++matches; retail.Add(static_cast<int>(i),weight,-1,First()); retailHeavy.Add(static_cast<int>(i),weight);
     }

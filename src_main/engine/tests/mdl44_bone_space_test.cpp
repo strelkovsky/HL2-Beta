@@ -11,15 +11,15 @@ static bool Near(float a,float b) { return std::fabs(a-b)<0.001f; }
 int main(int argc,char **argv)
 {
     if(argc!=2 && argc!=3) return 2;
-    Studio44::BoneTable synthetic; synthetic=Studio44::BoneTable(NULL,2);
+    StudioFormat::BoneTable synthetic; synthetic=StudioFormat::BoneTable(NULL,2);
     // A missing source record must not replace an already initialized pose.
     std::vector<Mdl44Animation::LocalPose> preserved(1); preserved[0].position[0]=42;
     assert(!StudioBoneBlend::InitPose(synthetic,preserved));
     assert(preserved.size()==1 && preserved[0].position[0]==42);
     float a[3][4]={{0,-1,0,2},{1,0,0,3},{0,0,1,4}};
     const float b[3][4]={{1,0,0,-5},{0,1,0,6},{0,0,1,7}};
-    Studio44::bone_t records[2]={}; records[0].parent=-1; records[1].parent=0;
-    synthetic=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(records),2);
+    StudioFormat::bone_t records[2]={}; records[0].parent=-1; records[1].parent=0;
+    synthetic=StudioFormat::BoneTable(reinterpret_cast<const unsigned char *>(records),2);
     int parent=99;
     synthetic.records=NULL; assert(!Studio44BoneQueries::Parent(synthetic,0,parent) && parent==99);
     synthetic.records=reinterpret_cast<const unsigned char *>(records);
@@ -64,7 +64,7 @@ int main(int argc,char **argv)
     assert(!std::memcmp(&m,&unchanged,sizeof(m)));
     std::ifstream f(argv[1],std::ios::binary);
     std::vector<unsigned char> data((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());
-    Studio44::BoneTable actual; assert(Studio44::ReadBoneTable(data.data(),data.size(),actual));
+    StudioFormat::BoneTable actual; assert(StudioFormat::ReadBoneTable(data.data(),data.size(),actual));
     assert(actual.size()>6);
     std::shared_ptr<StudioModelBuffer> buffer(new StudioModelBuffer); assert(buffer->Assign(data.data(),data.size()));
     StudioModelData pinned(buffer); float direct[12]; Mdl44Binding::Matrix expectedBone;
@@ -84,9 +84,9 @@ int main(int argc,char **argv)
     {
         std::ifstream striderFile(argv[2],std::ios::binary);
         std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(striderFile)),std::istreambuf_iterator<char>());
-        Studio44::studiohdr_t header={}; Studio44::BoneTable strider;
-        assert(Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header));
-        assert(Studio44::ReadBoneTable(bytes.data(),bytes.size(),strider));
+        StudioFormat::Header header={}; StudioFormat::BoneTable strider;
+        assert(StudioFormat::ReadHeader(bytes.data(),bytes.size(),sizeof(header),header));
+        assert(StudioFormat::ReadBoneTable(bytes.data(),bytes.size(),strider));
         const char *names[]={"left skewer","right skewer"};
         const char *boneNames[]={"Combine_Strider.Leg_Left_Bone1","Combine_Strider.Leg_Right_Bone1"};
         for(int side=0;side<2;++side)
@@ -95,15 +95,15 @@ int main(int argc,char **argv)
             for(int i=0;i<header.numlocalattachments;++i)
             {
                 const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(i)*92;
-                const int32_t offset=Studio44::ReadI32(bytes.data(),at);
+                const int32_t offset=StudioFormat::ReadI32(bytes.data(),at);
                 if(offset>0 && at+static_cast<size_t>(offset)<bytes.size() &&
                    !std::strcmp(reinterpret_cast<const char *>(bytes.data()+at+offset),names[side])) { attachmentIndex=i; break; }
             }
             for(size_t i=0;i<strider.size();++i) if(!std::strcmp(strider[i].Name(),boneNames[side])) outputBone=static_cast<int>(i);
             assert(attachmentIndex>=0 && outputBone>=0);
             const size_t at=static_cast<size_t>(header.localattachmentindex)+static_cast<size_t>(attachmentIndex)*92;
-            const int inputBone=Studio44::ReadI32(bytes.data(),at+8);
-            Mdl44Binding::Matrix local; assert(Studio44::AttachmentLocalTransform(bytes.data(),bytes.size(),header,attachmentIndex,&local.m[0][0]));
+            const int inputBone=StudioFormat::ReadI32(bytes.data(),at+8);
+            Mdl44Binding::Matrix local; assert(StudioFormat::AttachmentLocalTransform(bytes.data(),bytes.size(),header,attachmentIndex,&local.m[0][0]));
             float result[3]; assert(Mdl44Binding::AttachmentPositionInBoneSpace(strider,inputBone,outputBone,local,result));
             assert(inputBone==outputBone);
             for(int i=0;i<3;++i) assert(Near(result[i],local.m[i][3]));

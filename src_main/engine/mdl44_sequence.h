@@ -183,10 +183,10 @@ namespace Mdl44Sequence
         if (!p || pos>length || length-pos<80) return false;
         EventData e; std::memcpy(&e.cycle,p+pos,4);
         if (!std::isfinite(e.cycle)) return false;
-        e.event=Studio44::ReadI32(p,pos+4); e.type=Studio44::ReadI32(p,pos+8);
+        e.event=StudioFormat::ReadI32(p,pos+4); e.type=StudioFormat::ReadI32(p,pos+8);
         e.options=reinterpret_cast<const char *>(p+pos+12);
         if (!std::memchr(e.options,0,64)) return false;
-        const int32_t offset=Studio44::ReadI32(p,pos+76);
+        const int32_t offset=StudioFormat::ReadI32(p,pos+76);
         e.name="";
         if (offset)
         {
@@ -204,10 +204,10 @@ namespace Mdl44Sequence
                       const std::shared_ptr<const StudioModelBuffer> &owner = std::shared_ptr<const StudioModelBuffer>())
     {
         if (owner && (owner->Data()!=p || owner->Size()!=size)) return false;
-        using Studio44::ReadI32;
-        using Studio44::ReadU32;
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(p,size,344,header)) return false;
+        using StudioFormat::ReadI32;
+        using StudioFormat::ReadU32;
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(p,size,344,header)) return false;
         const size_t length=static_cast<size_t>(header.length), seqCount=static_cast<uint32_t>(header.numlocalseq), seqStart=static_cast<uint32_t>(header.localseqindex);
         const size_t includeCount=static_cast<uint32_t>(header.numincludemodels), includeStart=static_cast<uint32_t>(header.includemodelindex), animCount=static_cast<uint32_t>(header.numlocalanim);
         const size_t seqSize=212;
@@ -241,12 +241,12 @@ namespace Mdl44Sequence
             std::memcpy(&seq.exitPhase,p+at+128,sizeof(seq.exitPhase));
             if(seq.entryNode<0 || seq.exitNode<0 || static_cast<size_t>(seq.entryNode)>nodeCount || static_cast<size_t>(seq.exitNode)>nodeCount) return false;
             const char *activity=NULL;
-            if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
+            if (!StudioFormat::LocalSequenceString(p,size,header,static_cast<int>(i),true,activity)) return false;
             const int32_t blendCount=ReadI32(p,at+56), blendOffset=ReadI32(p,at+60);
             // STUDIO_OVERRIDE marks an empty forward declaration in SE2007.
             // Its actual animation may be supplied by another included model.
             const bool forwardDeclaration=(seq.flags & 0x0800) && width==0 && height==0 && blendCount==0;
-            if (!Studio44::LocalSequenceString(p,size,header,static_cast<int>(i),false,seq.label) ||
+            if (!StudioFormat::LocalSequenceString(p,size,header,static_cast<int>(i),false,seq.label) ||
                 (!forwardDeclaration && (width<=0 || height<=0 || blendCount<=0 ||
                  static_cast<int64_t>(width)*height!=blendCount)) || blendOffset<0 ||
                 static_cast<size_t>(blendOffset)>length-at) return false;
@@ -342,7 +342,7 @@ namespace Mdl44Sequence
     }
     // SE2007 virtualgroup_t::masterBone: local included-model bone -> master bone.
     // A missing bone is represented by -1, as in the engine's virtual model.
-    inline bool MapBones(const Studio44::BoneTable &master, const Studio44::BoneTable &local,
+    inline bool MapBones(const StudioFormat::BoneTable &master, const StudioFormat::BoneTable &local,
                          std::vector<int> &out)
     {
         if(master.empty() || local.empty()) return false;

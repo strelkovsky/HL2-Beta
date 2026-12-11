@@ -356,7 +356,7 @@ void CShieldEffect::Spawn( const Vector& currentPosition, const QAngle& currentA
 	for ( i = 0; i < SHIELD_NUM_CONTROL_POINTS; ++i )
 	{
 		int j = rand() % SHIELD_NUM_CONTROL_POINTS;
-		swap( m_PointList[i], m_PointList[j] ); 
+		V_swap( m_PointList[i], m_PointList[j] );
 	}
 }
 

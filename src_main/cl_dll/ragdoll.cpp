@@ -485,7 +485,7 @@ public:
 		{
 			const int attachedBone = m_boneIndex[m_ragdollAttachedObjectIndex];
 			int followBoneCount = 0;
-			Studio44::studiohdr_t followHeader;
+			StudioFormat::Header followHeader;
 			studiohdr_t *legacyFollow = NULL;
 			if ( ResolveClientStudioHeader( follow->GetModel(), modelinfo, g_pClientMdl44ModelInfo, legacyFollow ) )
 			{

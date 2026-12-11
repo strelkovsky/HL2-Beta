@@ -52,80 +52,80 @@ int main( int argc, char **argv )
         std::vector<unsigned char> converted;
         assert(!Vtx7Converter::Convert(deltaVtx.data(),deltaVtx.size(),converted));
     }
-    Studio44::studiohdr_t header;
-    assert( Studio44::ReadHeader(mdl.data(),mdl.size(),sizeof(header),header) );
+    StudioFormat::Header header;
+    assert( StudioFormat::ReadHeader(mdl.data(),mdl.size(),sizeof(header),header) );
     for (int i=0;i<header.numtextures;++i)
     {
         const char *name;
-        assert(Studio44::TextureName(mdl.data(),mdl.size(),header,i,name));
+        assert(StudioFormat::TextureName(mdl.data(),mdl.size(),header,i,name));
         assert(description.materials[static_cast<size_t>(i)]==name);
     }
     for (int i=0;i<header.numcdtextures;++i)
     {
         const char *path;
-        assert(Studio44::TexturePath(mdl.data(),mdl.size(),header,i,path));
+        assert(StudioFormat::TexturePath(mdl.data(),mdl.size(),header,i,path));
         assert(description.materialPaths[static_cast<size_t>(i)]==path);
     }
     for (int family=0;family<header.numskinfamilies;++family)
         for (int ref=0;ref<header.numskinref;++ref)
         {
             uint16_t material;
-            assert(Studio44::SkinMaterial(mdl.data(),mdl.size(),header,family,ref,material));
+            assert(StudioFormat::SkinMaterial(mdl.data(),mdl.size(),header,family,ref,material));
             assert(material==description.skins[static_cast<size_t>(family)*header.numskinref+ref]);
         }
     const char *invalidName; uint16_t invalidSkin;
-    assert(!Studio44::TextureName(mdl.data(),mdl.size(),header,header.numtextures,invalidName));
-    assert(!Studio44::TexturePath(mdl.data(),mdl.size(),header,header.numcdtextures,invalidName));
-    assert(!Studio44::SkinMaterial(mdl.data(),mdl.size(),header,header.numskinfamilies,0,invalidSkin));
+    assert(!StudioFormat::TextureName(mdl.data(),mdl.size(),header,header.numtextures,invalidName));
+    assert(!StudioFormat::TexturePath(mdl.data(),mdl.size(),header,header.numcdtextures,invalidName));
+    assert(!StudioFormat::SkinMaterial(mdl.data(),mdl.size(),header,header.numskinfamilies,0,invalidSkin));
     if (header.numtextures>0)
     {
         std::vector<unsigned char> broken=mdl; const uint32_t invalidOffset=0xffffffffu;
         std::memcpy(broken.data()+header.textureindex,&invalidOffset,sizeof(invalidOffset));
-        assert(!Studio44::TextureName(broken.data(),broken.size(),header,0,invalidName));
+        assert(!StudioFormat::TextureName(broken.data(),broken.size(),header,0,invalidName));
     }
     if (header.numskinref>0 && header.numskinfamilies>0 && header.numtextures<65535)
     {
         std::vector<unsigned char> broken=mdl; const uint16_t invalidValue=0xffff;
         std::memcpy(broken.data()+header.skinindex,&invalidValue,sizeof(invalidValue));
-        assert(!Studio44::SkinMaterial(broken.data(),broken.size(),header,0,0,invalidSkin));
+        assert(!StudioFormat::SkinMaterial(broken.data(),broken.size(),header,0,0,invalidSkin));
     }
     for (size_t i=0;i<description.bodyParts.size();++i)
     {
         const char *name; int count, base;
-        assert(Studio44::BodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),name,count,base));
+        assert(StudioFormat::BodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),name,count,base));
         assert(base==description.bodyParts[i].base && static_cast<size_t>(count)==description.bodyParts[i].models.size());
-        Studio44::bodypart_t part;
-        assert(Studio44::GeometryBodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),part));
+        StudioFormat::bodypart_t part;
+        assert(StudioFormat::GeometryBodyPart(mdl.data(),mdl.size(),header,static_cast<int>(i),part));
         for (int j=0;j<part.modelCount;++j)
         {
-            Studio44::model_t sourceModel;
-            assert(Studio44::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel));
+            StudioFormat::model_t sourceModel;
+            assert(StudioFormat::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel));
             const Mdl44Static::Model &parsed=description.bodyParts[i].models[static_cast<size_t>(j)];
             assert(static_cast<size_t>(sourceModel.meshCount)==parsed.meshes.size());
             assert(static_cast<uint32_t>(sourceModel.vertexCount)==parsed.vertexCount &&
                    static_cast<uint32_t>(sourceModel.vertexOffset)/48==parsed.vertexOffset);
             for (int k=0;k<sourceModel.meshCount;++k)
             {
-                Studio44::mesh_t sourceMesh;
-                assert(Studio44::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,k,sourceMesh));
+                StudioFormat::mesh_t sourceMesh;
+                assert(StudioFormat::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,k,sourceMesh));
                 const Mdl44Static::Mesh &mesh=parsed.meshes[static_cast<size_t>(k)];
                 assert(static_cast<uint32_t>(sourceMesh.material)==mesh.material &&
                        static_cast<uint32_t>(sourceMesh.vertexCount)==mesh.vertexCount &&
                        static_cast<uint32_t>(sourceMesh.vertexOffset)==mesh.vertexOffset);
             }
-            Studio44::mesh_t invalidMesh;
-            assert(!Studio44::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel.meshCount,invalidMesh));
+            StudioFormat::mesh_t invalidMesh;
+            assert(!StudioFormat::GeometryMesh(mdl.data(),mdl.size(),header,static_cast<int>(i),j,sourceModel.meshCount,invalidMesh));
         }
-        Studio44::model_t invalidModel;
-        assert(!Studio44::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),part.modelCount,invalidModel));
+        StudioFormat::model_t invalidModel;
+        assert(!StudioFormat::GeometryModel(mdl.data(),mdl.size(),header,static_cast<int>(i),part.modelCount,invalidModel));
         for (int body=0;body<16;++body)
-            assert(Studio44::BodyGroupValue(body,count,base)==(body/base)%count);
+            assert(StudioFormat::BodyGroupValue(body,count,base)==(body/base)%count);
     }
     int64_t actualVertices = -1, expectedVertices = 0;
     for (size_t i=0; i<description.bodyParts.size(); ++i)
         for (size_t j=0; j<description.bodyParts[i].models.size(); ++j)
             expectedVertices += description.bodyParts[i].models[j].vertexCount;
-    assert(Studio44::VertexCount(mdl.data(),mdl.size(),header,actualVertices));
+    assert(StudioFormat::VertexCount(mdl.data(),mdl.size(),header,actualVertices));
     assert(actualVertices==expectedVertices);
     if (!description.bodyParts.empty())
     {
@@ -136,34 +136,34 @@ int main( int argc, char **argv )
         assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
         bad=mdl;
         const int32_t negative=-1;
-        std::memcpy(bad.data()+header.bodypartindex+offsetof(Studio44::bodypart_t,modelOffset),&negative,sizeof(negative));
-        Studio44::bodypart_t invalidPart;
-        assert(!Studio44::GeometryBodyPart(bad.data(),bad.size(),header,0,invalidPart));
+        std::memcpy(bad.data()+header.bodypartindex+offsetof(StudioFormat::bodypart_t,modelOffset),&negative,sizeof(negative));
+        StudioFormat::bodypart_t invalidPart;
+        assert(!StudioFormat::GeometryBodyPart(bad.data(),bad.size(),header,0,invalidPart));
         assert(!Mdl44Static::Parse(bad.data(),bad.size(),static_cast<uint32_t>(vertices.vertices.size()),rejected));
     }
     if ( !Mdl44Static::ValidateVtx( vtx.data(), vtx.size(), description ) ) return 6;
-    Studio44::studiohdr_t nativeHeader;
+    StudioFormat::Header nativeHeader;
     assert( Mdl44NativeValidate::Header(mdl.data(),mdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
     assert( Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),mdl.data(),mdl.size(),nativeHeader) );
     // Reject a VTX index which is inside the LOD 0 mesh but outside the
     // declared vertex prefix for this LOD.
     if (header.numbodyparts>0)
     {
-        Studio44::bodypart_t part; Studio44::model_t submodel;
-        if (Studio44::GeometryBodyPart(mdl.data(),mdl.size(),header,0,part) &&
-            Studio44::GeometryModel(mdl.data(),mdl.size(),header,0,0,submodel) && submodel.meshCount>0)
+        StudioFormat::bodypart_t part; StudioFormat::model_t submodel;
+        if (StudioFormat::GeometryBodyPart(mdl.data(),mdl.size(),header,0,part) &&
+            StudioFormat::GeometryModel(mdl.data(),mdl.size(),header,0,0,submodel) && submodel.meshCount>0)
         {
-            Studio44::mesh_t mesh;
-            assert(Studio44::GeometryMesh(mdl.data(),mdl.size(),header,0,0,0,mesh));
+            StudioFormat::mesh_t mesh;
+            assert(StudioFormat::GeometryMesh(mdl.data(),mdl.size(),header,0,0,0,mesh));
             if (mesh.vertexCount>0)
             {
                 std::vector<unsigned char> bad=mdl;
                 const size_t meshAt=static_cast<size_t>(header.bodypartindex)+part.modelOffset+submodel.meshOffset;
                 const int32_t negative=-1;
-                std::memcpy(bad.data()+meshAt+offsetof(Studio44::mesh_t,lodVertexCount),&negative,sizeof(negative));
+                std::memcpy(bad.data()+meshAt+offsetof(StudioFormat::mesh_t,lodVertexCount),&negative,sizeof(negative));
                 assert(!Mdl44NativeValidate::Optimized(vtx.data(),vtx.size(),bad.data(),bad.size(),nativeHeader));
                 const int32_t zero=0;
-                std::memcpy(bad.data()+meshAt+offsetof(Studio44::mesh_t,lodVertexCount),&zero,sizeof(zero));
+                std::memcpy(bad.data()+meshAt+offsetof(StudioFormat::mesh_t,lodVertexCount),&zero,sizeof(zero));
                 size_t bodies,models,lods,meshes,groups,verts; uint32_t nb,nm,nl,nk,ng,nv;
                 if (Vtx7Converter::Child(vtx.data(),vtx.size(),0,28,32,sizeof(Vtx7::BodyPart),bodies,nb) && nb &&
                     Vtx7Converter::Child(vtx.data(),vtx.size(),bodies,0,4,sizeof(Vtx7::Model),models,nm) && nm &&
@@ -179,11 +179,11 @@ int main( int argc, char **argv )
     {
         std::vector<unsigned char> invalidMdl=mdl;
         const int32_t negative=-1;
-        std::memcpy(invalidMdl.data()+offsetof(Studio44::studiohdr_t,textureindex),&negative,sizeof(negative));
+        std::memcpy(invalidMdl.data()+offsetof(StudioFormat::Header,textureindex),&negative,sizeof(negative));
         assert( !Mdl44NativeValidate::Header(invalidMdl.data(),invalidMdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
         invalidMdl=mdl;
         const int32_t excessive=0x7fffffff;
-        std::memcpy(invalidMdl.data()+offsetof(Studio44::studiohdr_t,numskinfamilies),&excessive,sizeof(excessive));
+        std::memcpy(invalidMdl.data()+offsetof(StudioFormat::Header,numskinfamilies),&excessive,sizeof(excessive));
         assert( !Mdl44NativeValidate::Header(invalidMdl.data(),invalidMdl.size(),static_cast<uint32_t>(vertices.vertices.size()),true,nativeHeader) );
     }
     Mdl44::StaticModel model;
@@ -239,19 +239,19 @@ int main( int argc, char **argv )
     assert( model.Header() && static_cast<size_t>(model.Header()->numbodyparts) == description.bodyParts.size() );
     for ( size_t b = 0; b < description.bodyParts.size(); ++b )
     {
-        Studio44::bodypart_t part;
+        StudioFormat::bodypart_t part;
         assert( model.BodyPart(static_cast<int>(b), part) );
         assert( part.base == description.bodyParts[b].base && static_cast<size_t>(part.modelCount) == description.bodyParts[b].models.size() );
         for ( int m = 0; m < part.modelCount; ++m )
         {
-            Studio44::model_t submodel;
+            StudioFormat::model_t submodel;
             assert( model.SubModel(static_cast<int>(b), m, submodel) );
             assert( static_cast<size_t>(submodel.meshCount) == description.bodyParts[b].models[m].meshes.size() );
         }
-        Studio44::model_t invalid;
+        StudioFormat::model_t invalid;
         assert( !model.SubModel(static_cast<int>(b), part.modelCount, invalid) );
     }
-    Studio44::bodypart_t invalidPart;
+    StudioFormat::bodypart_t invalidPart;
     assert( !model.BodyPart(model.Header()->numbodyparts, invalidPart) );
     assert( linkedMaterials.MaterialCount() == description.materials.size() );
     for ( size_t i = 0; i < linkedMaterials.MaterialCount(); ++i )

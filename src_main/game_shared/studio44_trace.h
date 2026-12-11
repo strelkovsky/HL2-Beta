@@ -22,7 +22,7 @@ static bool Studio44_TraceHitboxesWithBones( IMdl44ModelInfo *info, const model_
 	const char *hitSurface=NULL;
 	for ( int i=0; i<boxCount; ++i )
 	{
-		Studio44::hitbox_t nativeBox; const char *boxName, *surface; int contents, physicsBone;
+		StudioFormat::hitbox_t nativeBox; const char *boxName, *surface; int contents, physicsBone;
 		if ( !info->Hitbox( model, hitboxSet, i, nativeBox, boxName ) ||
 			nativeBox.bone<0 || static_cast<unsigned int>(nativeBox.bone)>=boneCount ||
 			!info->BoneCollisionInfo( model, nativeBox.bone, contents, surface ) ||

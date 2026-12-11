@@ -19,7 +19,7 @@ int main(int argc,char **argv)
     const uint32_t checksum=static_cast<uint32_t>(model.Header()->checksum);
     Vvd4Native::Vertices root;
     if (!Vvd4Native::Load(vvd.data(),vvd.size(),checksum,0,root)) return 5;
-    const Studio44::studiohdr_t *header=model.Header();
+    const StudioFormat::Header *header=model.Header();
     for (size_t lod=0;lod<model.LodCount();++lod)
     {
         Vvd4Native::Vertices reduced;
@@ -27,16 +27,16 @@ int main(int argc,char **argv)
         size_t target=0;
         for (int b=0;b<header->numbodyparts;++b)
         {
-            Studio44::bodypart_t part;
+            StudioFormat::bodypart_t part;
             if (!model.BodyPart(b,part)) return 7;
             for (int m=0;m<part.modelCount;++m)
             {
-                Studio44::model_t submodel;
+                StudioFormat::model_t submodel;
                 if (!model.SubModel(b,m,submodel)) return 8;
                 for (int k=0;k<submodel.meshCount;++k)
                 {
-                    Studio44::mesh_t mesh;
-                    if (!Studio44::GeometryMesh(mdl.data(),mdl.size(),*header,b,m,k,mesh) || lod>=8 ||
+                    StudioFormat::mesh_t mesh;
+                    if (!StudioFormat::GeometryMesh(mdl.data(),mdl.size(),*header,b,m,k,mesh) || lod>=8 ||
                         mesh.lodVertexCount[lod]<0 || mesh.lodVertexCount[lod]>mesh.vertexCount) return 9;
                     const size_t start=static_cast<size_t>(submodel.vertexOffset/48)+mesh.vertexOffset;
                     const size_t count=static_cast<size_t>(mesh.lodVertexCount[lod]);

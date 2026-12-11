@@ -32,7 +32,7 @@ namespace Mdl44Pose
     {
         const unsigned char *mdl, *ani;
         size_t mdlSize, aniSize;
-        const Studio44::BoneTable *skeleton;
+        const StudioFormat::BoneTable *skeleton;
         const Mdl44Animation::Animations *animations;
         const Mdl44Sequence::Data *sequences;
         const std::vector<int> *masterBone;
@@ -40,7 +40,7 @@ namespace Mdl44Pose
         size_t localPoseParameterCount;
         bool (*sampleBlend)(const Source &,size_t,float,const float *,size_t,std::vector<Mdl44Animation::LocalPose> &);
         const std::vector<Mdl44Blend::PoseParameter> *poseDescriptions;
-        const Studio44::BoneTable *masterSkeleton;
+        const StudioFormat::BoneTable *masterSkeleton;
         const std::vector<Mdl44IK::Chain> *masterIKChains;
         const std::vector<int> *masterIKChainMap;
         // Per-group caches are tied to the immutable MDL/ANI generation.
@@ -49,7 +49,7 @@ namespace Mdl44Pose
         const LayerResolver *layerResolver;
     };
     // Build model-space orientations in parent order, including unmapped bones.
-    inline bool WorldRotations(const Studio44::BoneTable &skeleton,
+    inline bool WorldRotations(const StudioFormat::BoneTable &skeleton,
         const std::vector<Mdl44Animation::LocalPose> &pose,std::vector<Mdl44Animation::LocalPose> &world)
     {
         if (pose.size()!=skeleton.size()) return false;
@@ -72,7 +72,7 @@ namespace Mdl44Pose
         return true;
     }
     template <typename Weights>
-    inline bool BlendWorld(const Studio44::BoneTable &skeleton,const std::vector<int> &map,
+    inline bool BlendWorld(const StudioFormat::BoneTable &skeleton,const std::vector<int> &map,
         const Weights &weights,const std::vector<Mdl44Animation::LocalPose> &sampled,
         float weight,std::vector<Mdl44Animation::LocalPose> &pose)
     {
@@ -134,7 +134,7 @@ namespace Mdl44Pose
     };
     // Build only the chains and ancestors required by IK locks, like
     // SE2007 BuildBoneChain. No inverse-bind/skin matrices are needed.
-    inline bool BuildLockWorld(const Studio44::BoneTable &skeleton,
+    inline bool BuildLockWorld(const StudioFormat::BoneTable &skeleton,
         const std::vector<Mdl44Animation::LocalPose> &pose,const std::vector<int> &targets,
         std::vector<Mdl44Binding::Matrix> &world)
     {
@@ -194,7 +194,7 @@ namespace Mdl44Pose
     { return CaptureLocks(src,seq.ikLocks,pose,locks); }
     // Global autoplay locks use root chain indices, unlike local sequence locks.
     template <typename Locks>
-    inline bool CaptureAutoplayLocks(const Studio44::BoneTable &skeleton, const std::vector<Mdl44IK::Chain> &chains,
+    inline bool CaptureAutoplayLocks(const StudioFormat::BoneTable &skeleton, const std::vector<Mdl44IK::Chain> &chains,
         const Locks &globalLocks, const std::vector<Mdl44Animation::LocalPose> &pose,
         std::vector<SequenceLockTarget> &locks)
     {
@@ -213,7 +213,7 @@ namespace Mdl44Pose
         std::vector<Mdl44Animation::LocalPose> &pose)
     {
         if (locks.empty()) return true;
-        const Studio44::BoneTable &skeleton=*src.masterSkeleton;
+        const StudioFormat::BoneTable &skeleton=*src.masterSkeleton;
         for(size_t i=0;i<locks.size();++i)
         {
             const SequenceLockTarget &lock=locks[i]; std::vector<Mdl44Binding::Matrix> world;
@@ -327,7 +327,7 @@ namespace Mdl44Pose
             }
             if (seq.flags & 0x4000)
             {
-                const Studio44::BoneTable *master=src.masterSkeleton ? src.masterSkeleton : src.skeleton;
+                const StudioFormat::BoneTable *master=src.masterSkeleton ? src.masterSkeleton : src.skeleton;
                 if (!BlendWorld(*master,*src.masterBone,seq.boneWeights,sampled,weight,pose)) return false;
             }
             else

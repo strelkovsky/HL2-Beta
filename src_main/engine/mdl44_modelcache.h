@@ -1,6 +1,6 @@
 #ifndef ENGINE_MDL44_MODELCACHE_H
 #define ENGINE_MDL44_MODELCACHE_H
-#include "studio44.h"
+#include "studio.h"
 #include <cstddef>
 #include <memory>
 #include <unordered_map>

@@ -12,16 +12,16 @@ namespace Studio44Controller
 
     // Input fields, not record positions, identify controller slots.
     template<class ModelInfo>
-    inline FindResult Find(ModelInfo *info, const model_t *model, int input, Studio44::bonecontroller_t &out)
+    inline FindResult Find(ModelInfo *info, const model_t *model, int input, StudioFormat::bonecontroller_t &out)
     {
-        Studio44::studiohdr_t header;
+        StudioFormat::Header header;
         if (!info || !model || input<0 || !info->GetStudioHeader(model,header) ||
             header.length<0 || header.numbonecontrollers<0 || header.bonecontrollerindex<0) return Invalid;
         const size_t length=static_cast<size_t>(header.length), start=static_cast<size_t>(header.bonecontrollerindex);
-        if (start>length || static_cast<size_t>(header.numbonecontrollers)>(length-start)/sizeof(Studio44::bonecontroller_t)) return Invalid;
+        if (start>length || static_cast<size_t>(header.numbonecontrollers)>(length-start)/sizeof(StudioFormat::bonecontroller_t)) return Invalid;
         for (int i=0;i<header.numbonecontrollers;++i)
         {
-            Studio44::bonecontroller_t controller;
+            StudioFormat::bonecontroller_t controller;
             if (!info->BoneController(model,i,controller)) return Invalid;
             if (controller.inputfield==input) { out=controller; return Found; }
         }
@@ -30,7 +30,7 @@ namespace Studio44Controller
 
     // On failure leave both outputs unchanged. Ranged and encoded values follow
     // Valve's reversed-rotation and 360-degree wrapping conventions.
-    inline bool Encode(const Studio44::bonecontroller_t &controller, float input, float &encoded, float &value)
+    inline bool Encode(const StudioFormat::bonecontroller_t &controller, float input, float &encoded, float &value)
     {
         const float start=controller.start, end=controller.end;
         if (!std::isfinite(input) || !std::isfinite(start) || !std::isfinite(end) || start==end) return false;
@@ -60,7 +60,7 @@ namespace Studio44Controller
         encoded=result; value=ranged; return true;
     }
 
-    inline bool Decode(const Studio44::bonecontroller_t &controller, float encoded, float &value)
+    inline bool Decode(const StudioFormat::bonecontroller_t &controller, float encoded, float &value)
     {
         if (!std::isfinite(encoded) || !std::isfinite(controller.start) || !std::isfinite(controller.end)) return false;
         const float result=encoded*(controller.end-controller.start)+controller.start;

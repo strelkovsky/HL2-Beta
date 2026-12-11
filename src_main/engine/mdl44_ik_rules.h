@@ -26,8 +26,8 @@ namespace Mdl44IK
                            const Mdl44Animation::Descriptor &clip, std::vector<Rule> &out)
     {
         using namespace Mdl44Animation;
-        Studio44::studiohdr_t header;
-        if (!Studio44::ReadHeader(mdl,mdlSize,80,header) || clip.ikRuleCount < 0 ||
+        StudioFormat::Header header;
+        if (!StudioFormat::ReadHeader(mdl,mdlSize,80,header) || clip.ikRuleCount < 0 ||
             clip.ikRuleOffset < 0 || clip.blockIkRuleOffset < 0) return false;
         const size_t mdlLength = static_cast<size_t>(header.length);
         if (!Span(clip.offset,100,mdlLength)) return false;
@@ -48,7 +48,7 @@ namespace Mdl44IK
         else if (clip.blockIkRuleOffset > 0 && clip.block > 0)
         {
             Block block;
-            if (!ani || aniSize < 8 || std::memcmp(ani,"IDAG",4) || (Studio44::ReadU32(ani,4) < 44 || Studio44::ReadU32(ani,4) > 48) ||
+            if (!ani || aniSize < 8 || std::memcmp(ani,"IDAG",4) || !StudioFormat::IsSupportedVersion(StudioFormat::ReadU32(ani,4)) ||
                 !ReadBlock(mdl,mdlSize,clip.block,block)) return false;
             if (block.begin > block.end || block.end > aniSize ||
                 static_cast<size_t>(clip.blockIkRuleOffset) > block.end - block.begin) return false;
@@ -65,21 +65,21 @@ namespace Mdl44IK
             const size_t at = offset + i * ruleSize;
             Rule rule = {};
             rule.sourceOffset=at; rule.sourceBegin=begin; rule.sourceEnd=end; rule.external=(data==ani);
-            rule.index = Studio44::ReadI32(data,at); rule.type = Studio44::ReadI32(data,at+4);
-            rule.chain = Studio44::ReadI32(data,at+8); rule.bone = Studio44::ReadI32(data,at+12);
-            rule.slot = Studio44::ReadI32(data,at+16);
+            rule.index = StudioFormat::ReadI32(data,at); rule.type = StudioFormat::ReadI32(data,at+4);
+            rule.chain = StudioFormat::ReadI32(data,at+8); rule.bone = StudioFormat::ReadI32(data,at+12);
+            rule.slot = StudioFormat::ReadI32(data,at+16);
             float values[10]; std::memcpy(values,data+at+20,sizeof(values));
             for (int j=0;j<10;++j) if (!std::isfinite(values[j])) return false;
             rule.height=values[0]; rule.radius=values[1]; rule.floor=values[2];
             std::memcpy(rule.position,values+3,sizeof(rule.position));
             std::memcpy(rule.rotation,values+6,sizeof(rule.rotation));
-            rule.compressedErrorOffset=Studio44::ReadI32(data,at+60);
-            rule.firstFrame=Studio44::ReadI32(data,at+68); rule.errorOffset=Studio44::ReadI32(data,at+72);
+            rule.compressedErrorOffset=StudioFormat::ReadI32(data,at+60);
+            rule.firstFrame=StudioFormat::ReadI32(data,at+68); rule.errorOffset=StudioFormat::ReadI32(data,at+72);
             float timing[8]; std::memcpy(timing,data+at+76,sizeof(timing));
             for (int j=0;j<8;++j) if (!std::isfinite(timing[j])) return false;
             rule.start=timing[0]; rule.peak=timing[1]; rule.tail=timing[2]; rule.end=timing[3];
             rule.contact=timing[5]; rule.drop=timing[6]; rule.top=timing[7];
-            const int32_t nameOffset=Studio44::ReadI32(data,at+120);
+            const int32_t nameOffset=StudioFormat::ReadI32(data,at+120);
             if (nameOffset)
             {
                 const int64_t namePos=static_cast<int64_t>(at)+nameOffset;

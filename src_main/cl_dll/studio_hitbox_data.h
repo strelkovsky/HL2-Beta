@@ -24,7 +24,7 @@ static bool CollectClientStudioHitboxes( C_BaseAnimating *animating, ClientStudi
 	studiohdr_t *header;
 	if ( ResolveClientStudioHeader( model, modelinfo, g_pClientMdl44ModelInfo, header ) )
 	{
-		Studio44::studiohdr_t header; const char *name; int boxCount;
+		StudioFormat::Header header; const char *name; int boxCount;
 		if ( !modelinfo->GetStudioHeader( model, header ) ||
 			header.numbones <= 0 || header.numbones > MAXSTUDIOBONES ||
 			!g_pClientMdl44ModelInfo->HitboxSet( model, animating->m_nHitboxSet, name, boxCount ) ||
@@ -36,7 +36,7 @@ static bool CollectClientStudioHitboxes( C_BaseAnimating *animating, ClientStudi
 		if ( !ready ) return false;
 		for ( int i=0; i<boxCount; ++i )
 		{
-			Studio44::hitbox_t box;
+			StudioFormat::hitbox_t box;
 			if ( !g_pClientMdl44ModelInfo->Hitbox( model, animating->m_nHitboxSet, i, box, name ) ||
 				box.bone < 0 || box.bone >= header.numbones ) return false;
 			boxes[i].mins.Init(box.mins[0],box.mins[1],box.mins[2]);

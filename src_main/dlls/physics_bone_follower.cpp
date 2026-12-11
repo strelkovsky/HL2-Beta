@@ -195,7 +195,7 @@ static void DrawFollowerHitboxes( const model_t *model, int solidIndex, const Ve
 		if ( !g_pServerMdl44ModelInfo->HitboxSet( model, 0, name, count ) ) return;
 		for ( int i=0; i<count; ++i )
 		{
-			Studio44::hitbox_t box; int physicsBone;
+			StudioFormat::hitbox_t box; int physicsBone;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( model, 0, i, box, name ) ||
 				!g_pServerMdl44ModelInfo->PhysicsBone( model, box.bone, physicsBone ) || physicsBone != solidIndex ) continue;
 			NDebugOverlay::BoxAngles( position, Vector(box.mins[0],box.mins[1],box.mins[2]),

@@ -16,12 +16,12 @@ int main(int argc, char **argv)
         std::ifstream file(argv[i],std::ios::binary);
         modelBytes[i]=std::vector<unsigned char>((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
         const std::vector<unsigned char> &data=modelBytes[i];
-        Studio44::BoneTable skeleton; Mdl44Animation::Animations animations;
+        StudioFormat::BoneTable skeleton; Mdl44Animation::Animations animations;
         Mdl44Sequence::Data sequences; std::vector<StudioVirtual::Attachment> attachments;
         assert(!data.empty());
         std::shared_ptr<StudioModelBuffer> pinned(new StudioModelBuffer); assert(pinned->Assign(data.data(),data.size()));
         std::weak_ptr<StudioModelBuffer> lifetime=pinned;
-        assert(Studio44::ReadBoneTable(pinned->Data(),pinned->Size(),skeleton));
+        assert(StudioFormat::ReadBoneTable(pinned->Data(),pinned->Size(),skeleton));
         assert(Mdl44Animation::Parse(pinned->Data(),pinned->Size(),animations,pinned));
         assert(Mdl44Sequence::Parse(pinned->Data(),pinned->Size(),sequences,pinned));
         assert(Mdl44Virtual::ReadAttachments(pinned->Data(),pinned->Size(),attachments));
@@ -146,7 +146,7 @@ int main(int argc, char **argv)
         }
     }
     // Duplicates reuse earlier groups; an unmapped bone has no global index.
-    Studio44::BoneTable skeleton; StudioTestBone record("root"); skeleton=Studio44::BoneTable(record.Data(),1);
+    StudioFormat::BoneTable skeleton; StudioTestBone record("root"); skeleton=StudioFormat::BoneTable(record.Data(),1);
     Mdl44Animation::Animations animations; Mdl44Sequence::Data sequences;
     StudioVirtual::Attachment a={}; a.name="barrel"; a.bone=0; a.valid=true;
     std::vector<StudioVirtual::Attachment> root(1,a), child(1,a);

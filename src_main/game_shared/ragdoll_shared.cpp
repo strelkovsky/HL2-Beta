@@ -41,7 +41,7 @@ static bool RagdollCreateObjects( IPhysicsCollision *pPhysCollision, IPhysicsEnv
 	int boneCount = params.pStudioHdr ? params.pStudioHdr->numbones : 0;
 	if ( params.pNativeModelInfo )
 	{
-		Studio44::studiohdr_t header;
+		StudioFormat::Header header;
 		if ( !params.pNativeModel || !params.pNativeModelInfo->GetStudioHeader( params.pNativeModel, header ) ) return false;
 		boneCount = header.numbones;
 	}

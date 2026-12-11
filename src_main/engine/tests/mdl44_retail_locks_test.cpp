@@ -9,7 +9,7 @@ int main(int argc,char **argv)
 {
  if(argc!=3) return 2;
  std::vector<unsigned char> mdl=Read(argv[1]),ani=Read(argv[2]); StudioVirtual::Group group;
- assert(Studio44::ReadBoneTable(mdl.data(),mdl.size(),group.bones));
+ assert(StudioFormat::ReadBoneTable(mdl.data(),mdl.size(),group.bones));
  assert(Mdl44Animation::Parse(mdl.data(),mdl.size(),group.animations));
  assert(Mdl44Sequence::Parse(mdl.data(),mdl.size(),group.sequences));
  assert(Mdl44IK::Parse(mdl.data(),mdl.size(),group.ikChains));
@@ -30,13 +30,13 @@ int main(int argc,char **argv)
  assert(Mdl44Pose::Accumulate(src,seq-&group.sequences.sequences[0],.35f,1,pose));
  std::vector<Mdl44Binding::Matrix> skin,bones; assert(Mdl44Binding::BuildSkinMatrices(group.bones,pose,skin,&bones));
  // Reject corrupt sequence-relative lock tables without replacing parsed data.
- std::vector<unsigned char> broken=mdl; const int32_t sequenceStart=Studio44::ReadI32(broken.data(),192);
+ std::vector<unsigned char> broken=mdl; const int32_t sequenceStart=StudioFormat::ReadI32(broken.data(),192);
  const size_t lockCountOffset=static_cast<size_t>(sequenceStart)+(seq-&group.sequences.sequences[0])*212+164;
  const int32_t invalid=0x7fffffff; std::memcpy(broken.data()+lockCountOffset,&invalid,sizeof(invalid));
  Mdl44Sequence::Data unchanged=group.sequences; assert(!Mdl44Sequence::Parse(broken.data(),broken.size(),unchanged));
  assert(unchanged.sequences.size()==group.sequences.sequences.size());
  broken=mdl; const size_t seqAt=static_cast<size_t>(sequenceStart)+(seq-&group.sequences.sequences[0])*212;
- const int32_t lockOffset=Studio44::ReadI32(mdl.data(),seqAt+168);
+ const int32_t lockOffset=StudioFormat::ReadI32(mdl.data(),seqAt+168);
  const float invalidWeight=std::numeric_limits<float>::quiet_NaN();
  std::memcpy(broken.data()+seqAt+static_cast<size_t>(lockOffset)+4,&invalidWeight,sizeof(invalidWeight));
  assert(!Mdl44Sequence::Parse(broken.data(),broken.size(),unchanged));

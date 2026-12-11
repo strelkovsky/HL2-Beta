@@ -14,8 +14,8 @@ int main(int argc, char **argv)
     assert(Mdl44Sequence::Parse(bytes.data(), bytes.size(), parsed));
     const Mdl44Sequence::Sequence *seq=Mdl44Sequence::Find(parsed,"layer_Aim_all");
     assert(seq && (seq->flags & 0x0800) && seq->animations.empty());
-    Studio44::studiohdr_t hdr={};
-    assert(Studio44::ReadHeader(bytes.data(),bytes.size(),sizeof(hdr),hdr));
+    StudioFormat::Header hdr={};
+    assert(StudioFormat::ReadHeader(bytes.data(),bytes.size(),sizeof(hdr),hdr));
     const size_t index=static_cast<size_t>(seq-&parsed.sequences[0]);
     const size_t flags=static_cast<size_t>(hdr.localseqindex)+index*212+12;
     const int32_t withoutOverride=seq->flags & ~0x0800;

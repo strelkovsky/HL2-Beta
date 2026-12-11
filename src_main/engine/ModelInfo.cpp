@@ -42,7 +42,7 @@ static int ModelFrameCount( model_t *model )
 	{
 		StudioModelData nativeData;
 		if ( modelloader->GetOrLoadStudioModelData( model, nativeData ) )
-			Studio44::BodyVariations( nativeData.bytes, nativeData.length, *nativeData.header, count );
+			StudioFormat::BodyVariations( nativeData.bytes, nativeData.length, *nativeData.header, count );
 		else
 		{
 			StudioModelHeaderInfo info;
@@ -85,7 +85,7 @@ public:
 	virtual const char *GetModelKeyValueText( const model_t *model );
 	virtual float GetModelRadius( const model_t *model );
 	virtual studiohdr_t *GetStudiomodel( const model_t *mod );
-	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const;
+	virtual bool GetStudioHeader( const model_t *model, StudioFormat::Header &out ) const;
 	virtual int SequenceCount( const model_t *model ) const { return GetNativeStudioModelInfo()->SequenceCount(model); }
 	virtual int FindSequence( const model_t *model, const char *name ) const { return GetNativeStudioModelInfo()->FindSequence(model,name); }
 	virtual int FindActivity( const model_t *model, const char *name ) const { return GetNativeStudioModelInfo()->FindActivity(model,name); }
@@ -123,7 +123,7 @@ void CModelInfo::GetModelRenderBounds( const model_t *model, int sequence, Vecto
 		if ( modelloader->GetOrLoadStudioModelData( (model_t *)model, nativeData ) )
 		{
 			float nativeMins[3], nativeMaxs[3];
-			if ( Studio44::Bounds( *nativeData.header, true, nativeMins, nativeMaxs ) )
+			if ( StudioFormat::Bounds( *nativeData.header, true, nativeMins, nativeMaxs ) )
 			{
 				mins.Init( nativeMins[0], nativeMins[1], nativeMins[2] );
 				maxs.Init( nativeMaxs[0], nativeMaxs[1], nativeMaxs[2] );
@@ -223,7 +223,7 @@ void CModelInfo::GetIlluminationPoint( const model_t *model, const Vector& origi
 	if ( modelloader->GetOrLoadStudioModelData( (model_t *)model, nativeData ) )
 	{
 		const float *position = nativeData.header->illumposition;
-		valid = Studio44::ValidVector( position );
+		valid = StudioFormat::ValidVector( position );
 		if ( valid ) local.Init( position[0], position[1], position[2] );
 	}
 	else
@@ -341,7 +341,7 @@ studiohdr_t *CModelInfo::GetStudiomodel( const model_t *model )
 
 
 
-bool CModelInfo::GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const
+bool CModelInfo::GetStudioHeader( const model_t *model, StudioFormat::Header &out ) const
 {
 	StudioModelData data;
 	if ( !modelloader->GetOrLoadStudioModelData( const_cast<model_t *>(model), data ) ) return false;

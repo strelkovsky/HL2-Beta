@@ -772,7 +772,7 @@ bool C_BaseFlex::OnNewModel()
 StudioFlexDelayState *C_BaseFlex::GetStudio44FlexDelay()
 {
     if (!flex_smooth.GetBool() || !g_pClientMdl44ModelInfo || !GetModel()) return NULL;
-    Studio44::studiohdr_t header;
+    StudioFormat::Header header;
     if (!modelinfo->GetStudioHeader(GetModel(),header) ||
         header.numflexdesc<=0 || header.numflexdesc>MAXSTUDIOFLEXDESC) return NULL;
     if (m_StudioFlexDelayedWeights.Count()!=header.numflexdesc)

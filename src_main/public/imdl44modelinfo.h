@@ -2,7 +2,7 @@
 // must not be passed to the legacy studiohdr_t APIs.
 #ifndef IMDL44MODELINFO_H
 #define IMDL44MODELINFO_H
-#include "studio44.h"
+#include "studio.h"
 #include "studio_model_render_info.h"
 struct model_t;
 struct Studio44ActivitySequence { int sequence, weight; };
@@ -29,7 +29,7 @@ class IMdl44ModelInfo
 public:
     virtual bool HasModel(const model_t *model) const = 0;
     // Copies the validated v44 on-disk header, not a legacy v37 header.
-    virtual bool GetStudioHeader(const model_t *model, Studio44::studiohdr_t &out) const = 0;
+    virtual bool GetStudioHeader(const model_t *model, StudioFormat::Header &out) const = 0;
     // The returned name remains valid only until the model is unloaded.
     virtual const char *OriginalName(const model_t *model) const = 0;
     virtual int SequenceCount(const model_t *model) const = 0;
@@ -69,7 +69,7 @@ public:
     virtual int HitboxSetCount(const model_t *model) const = 0;
     // The name is valid until the model is unloaded or reloaded.
     virtual bool HitboxSet(const model_t *model, int index, const char *&name, int &boxCount) const = 0;
-    virtual bool Hitbox(const model_t *model, int set, int index, Studio44::hitbox_t &box, const char *&name) const = 0;
+    virtual bool Hitbox(const model_t *model, int set, int index, StudioFormat::hitbox_t &box, const char *&name) const = 0;
     virtual int FindBone(const model_t *model, const char *name) const = 0;
     virtual bool PhysicsBone(const model_t *model, int bone, int &physicsBone) const = 0;
     // Surface name belongs to the model cache and expires on unload.
@@ -86,7 +86,7 @@ public:
     virtual bool AttachmentPositionInBoneSpace(const model_t *model, int attachment, int bone, float *position) const = 0;
     // Header surface name belongs to the model cache until unload/reload.
     virtual bool SurfaceProperty(const model_t *model, const char *&name) const = 0;
-    virtual bool BoneController(const model_t *model, int index, Studio44::bonecontroller_t &out) const = 0;
+    virtual bool BoneController(const model_t *model, int index, StudioFormat::bonecontroller_t &out) const = 0;
     // Counts virtual animations, including included models. A sole clip can be static.
     virtual bool AnimationSummary(const model_t *model, int &count, bool &singleFrame) const = 0;
     // Position/quaternion arrays contain root-model local poses, including layers.

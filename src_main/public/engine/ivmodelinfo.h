@@ -25,7 +25,7 @@ class QAngle;
 class CGameTrace;
 typedef CGameTrace trace_t;
 struct studiohdr_t;
-namespace Studio44 { struct studiohdr_t; }
+namespace StudioFormat { struct Header; }
 
 
 //-----------------------------------------------------------------------------
@@ -78,7 +78,7 @@ public:
 	virtual int						GetModelContents( int modelIndex ) const = 0;
 	virtual studiohdr_t				*GetStudiomodel( const model_t *mod ) = 0;
 	// Copies the native model header; relative offsets do not refer to this copy.
-	virtual bool GetStudioHeader( const model_t *model, Studio44::studiohdr_t &out ) const = 0;
+	virtual bool GetStudioHeader( const model_t *model, StudioFormat::Header &out ) const = 0;
 	// These queries currently support native models 44 only.
 	// Sequence indices refer to the merged virtual model. Names are cache-owned
 	// and remain valid until the model is unloaded or reloaded.

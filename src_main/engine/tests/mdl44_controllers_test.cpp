@@ -7,10 +7,10 @@
 static bool Near(float a, float b) { return std::fabs(a-b)<0.0001f; }
 int main()
 {
-    Studio44::studiohdr_t hdr={}; hdr.length=sizeof(hdr)+3*sizeof(Studio44::bonecontroller_t);
+    StudioFormat::Header hdr={}; hdr.length=sizeof(hdr)+3*sizeof(StudioFormat::bonecontroller_t);
     hdr.bonecontrollerindex=sizeof(hdr); hdr.numbonecontrollers=3;
     std::vector<unsigned char> data(hdr.length);
-    Studio44::bonecontroller_t c[3]={};
+    StudioFormat::bonecontroller_t c[3]={};
     c[0].bone=0; c[0].type=1; c[0].start=-10; c[0].end=10; c[0].inputfield=0;
     c[1].bone=0; c[1].type=16; c[1].start=0; c[1].end=90; c[1].inputfield=1;
     c[2].bone=0; c[2].type=32; c[2].start=0; c[2].end=90; c[2].inputfield=2;

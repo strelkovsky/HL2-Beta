@@ -14,10 +14,10 @@ int main(int argc,char **argv)
 {
     if (argc!=4) return 2;
     const std::vector<unsigned char> root=Read(argv[1]), mdl=Read(argv[2]), ani=Read(argv[3]);
-    Studio44::BoneTable master;
+    StudioFormat::BoneTable master;
     StudioVirtual::Group group={}; std::vector<Mdl44IK::Chain> rootChains;
-    assert(Studio44::ReadBoneTable(root.data(),root.size(),master));
-    assert(Studio44::ReadBoneTable(mdl.data(),mdl.size(),group.bones));
+    assert(StudioFormat::ReadBoneTable(root.data(),root.size(),master));
+    assert(StudioFormat::ReadBoneTable(mdl.data(),mdl.size(),group.bones));
     assert(Mdl44IK::Parse(root.data(),root.size(),rootChains));
     assert(Mdl44IK::Parse(mdl.data(),mdl.size(),group.ikChains));
     assert(Mdl44Sequence::MapBones(master,group.bones,group.masterBone));

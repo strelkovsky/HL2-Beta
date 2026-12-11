@@ -482,7 +482,7 @@ int CBaseServerVehicle::GetEntryAnimForPoint( const Vector &vecEyePoint )
 		int bone, group; Vector mins, maxs;
 		if ( native )
 		{
-			Studio44::hitbox_t box; const char *name;
+			StudioFormat::hitbox_t box; const char *name;
 			if ( !g_pServerMdl44ModelInfo->Hitbox( model, hitboxSet, i, box, name ) ) return ACTIVITY_NOT_AVAILABLE;
 			bone = box.bone; group = box.group;
 			mins.Init( box.mins[0], box.mins[1], box.mins[2] );

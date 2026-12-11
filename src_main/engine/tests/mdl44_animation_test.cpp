@@ -14,8 +14,8 @@ int main(int argc, char **argv)
 {
     if (argc != 6) return 2;
     const std::vector<unsigned char> mdl=Read(argv[1]), vvd=Read(argv[2]), group=Read(argv[3]), ani=Read(argv[4]), vtx=Read(argv[5]);
-    Studio44::BoneTable skeleton; assert(Studio44::ReadBoneTable(mdl.data(), mdl.size(), skeleton));
-    Vvd4Native::Vertices vertices; assert(Vvd4Native::Load(vvd.data(), vvd.size(), Studio44::ReadU32(mdl.data(),8), 0, vertices));
+    StudioFormat::BoneTable skeleton; assert(StudioFormat::ReadBoneTable(mdl.data(), mdl.size(), skeleton));
+    Vvd4Native::Vertices vertices; assert(Vvd4Native::Load(vvd.data(), vvd.size(), StudioFormat::ReadU32(mdl.data(),8), 0, vertices));
     std::vector<Mdl44Binding::Vertex> binding; assert(Mdl44Binding::Bind(skeleton, vertices, binding));
     assert(binding.size()==4843);
     for(size_t i=0;i<binding.size();++i) for(unsigned j=0;j<binding[i].count;++j) assert(binding[i].influences[j].bone<70);
@@ -39,10 +39,10 @@ int main(int argc, char **argv)
         for(int j=0;j<3;++j) if(std::fabs(original.position[j]-transformed[j])>maxError) maxError=std::fabs(original.position[j]-transformed[j]);
     }
     if(maxError>0.01f) { std::fprintf(stderr,"bind pose error %f\n",maxError); return 12; }
-    Studio44::BoneTable invalidSkeleton=skeleton;
-    std::vector<Studio44::bone_t> invalidBones(skeleton.size());
+    StudioFormat::BoneTable invalidSkeleton=skeleton;
+    std::vector<StudioFormat::bone_t> invalidBones(skeleton.size());
     for (size_t i=0;i<invalidBones.size();++i) std::memcpy(&invalidBones[i],skeleton[i].record,sizeof(invalidBones[i]));
-    invalidSkeleton=Studio44::BoneTable(reinterpret_cast<const unsigned char *>(invalidBones.data()),invalidBones.size());
+    invalidSkeleton=StudioFormat::BoneTable(reinterpret_cast<const unsigned char *>(invalidBones.data()),invalidBones.size());
     invalidBones[0].parent=1; invalidBones[1].parent=0;
     assert(!Mdl44Binding::BuildSkinMatrices(invalidSkeleton,bindPose,skin));
     Mdl44::StudioModel geometry;
@@ -178,7 +178,7 @@ int main(int argc, char **argv)
     }
     assert(maxMovement > 0.01f);
     std::printf("bind pose max error %.6f; animated vertex max displacement %.3f\n", maxError, maxMovement);
-    Studio44::BoneTable groupSkeleton; assert(Studio44::ReadBoneTable(group.data(),group.size(),groupSkeleton));
+    StudioFormat::BoneTable groupSkeleton; assert(StudioFormat::ReadBoneTable(group.data(),group.size(),groupSkeleton));
     assert(Mdl44Animation::Resolve(group.data(),group.size(),ani.data(),ani.size(),extra.clips[0],data));
     assert(Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,0,pose) && pose.size()==56);
     assert(!Mdl44Animation::SamplePose(data,extra.clips[0],groupSkeleton,1,pose));

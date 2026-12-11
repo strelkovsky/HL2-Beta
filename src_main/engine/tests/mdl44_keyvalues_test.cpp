@@ -14,14 +14,14 @@ int main(int argc, char **argv)
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     StudioModelBuffer model;
     assert(model.Assign(bytes.data(), bytes.size()));
-    const Studio44::studiohdr_t *header = model.Header();
+    const StudioFormat::Header *header = model.Header();
     const char *text = header->KeyValueText(model.Size());
     assert(text && std::strstr(text, "prop_data"));
     assert(reinterpret_cast<const unsigned char *>(text) == model.Data() + header->keyvalueindex);
     assert(!header->KeyValueText(model.Size()-1));
 
     // Work on a private copy of the validated model to test malformed offsets.
-    Studio44::studiohdr_t *mutableHeader = const_cast<Studio44::studiohdr_t *>(header);
+    StudioFormat::Header *mutableHeader = const_cast<StudioFormat::Header *>(header);
     const int32_t offset = mutableHeader->keyvalueindex, length = mutableHeader->keyvaluesize;
     mutableHeader->keyvalueindex = -1; assert(!header->KeyValueText(model.Size()));
     mutableHeader->keyvalueindex = mutableHeader->length; assert(!header->KeyValueText(model.Size()));

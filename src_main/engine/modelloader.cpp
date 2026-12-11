@@ -41,7 +41,7 @@
 #include "studio_model_file.h"
 #include "studio_animation_buffer_cache.h"
 #include "optimize.h"
-#include "studio44.h"
+#include "studio.h"
 #include "studio_material_view.h"
 #include "l_studio.h"
 
@@ -2233,8 +2233,8 @@ model_t *CModelLoader::ReferenceModel( const char *name, REFERENCETYPE reference
 static void *LoadReleaseErrorModel( const char *requested, void *stackBuffer, int stackSize )
 {
     void *bytes=COM_LoadStackFile( "models/error.mdl", stackBuffer, stackSize );
-    Studio44::studiohdr_t header;
-    if ( !bytes || com_filesize<=0 || !Studio44::ReadHeader( static_cast<const unsigned char *>(bytes),
+    StudioFormat::Header header;
+    if ( !bytes || com_filesize<=0 || !StudioFormat::ReadHeader( static_cast<const unsigned char *>(bytes),
              static_cast<size_t>(com_filesize), sizeof(header), header ) )
         Sys_Error( "Model %s could not be loaded and models/error.mdl is missing or invalid", requested );
     return bytes;
@@ -2538,14 +2538,14 @@ static const char *NativeStudioMaterialName( const void *context, size_t index )
 {
     const StudioModelData &data = *static_cast<const StudioModelData *>( context );
     const char *name = NULL;
-    return Studio44::TextureName( data.bytes, data.length, *data.header, static_cast<int>( index ), name ) ? name : NULL;
+    return StudioFormat::TextureName( data.bytes, data.length, *data.header, static_cast<int>( index ), name ) ? name : NULL;
 }
 
 static const char *NativeStudioMaterialPath( const void *context, size_t index )
 {
     const StudioModelData &data = *static_cast<const StudioModelData *>( context );
     const char *path = NULL;
-    return Studio44::TexturePath( data.bytes, data.length, *data.header, static_cast<int>( index ), path ) ? path : NULL;
+    return StudioFormat::TexturePath( data.bytes, data.length, *data.header, static_cast<int>( index ), path ) ? path : NULL;
 }
 
 template <typename Visitor>
@@ -2556,8 +2556,8 @@ static bool VisitNativeStudioMaterials( model_t *model, Visitor visitor )
     if ( !modelloader->GetOrLoadStudioModelData( model, data ) ) return false;
     if ( data.header->numtextures < 0 || data.header->numcdtextures < 0 ) return true;
     const char *unused;
-    if ( ( data.header->numtextures && !Studio44::TextureName( data.bytes, data.length, *data.header, data.header->numtextures - 1, unused ) ) ||
-         ( data.header->numcdtextures && !Studio44::TexturePath( data.bytes, data.length, *data.header, data.header->numcdtextures - 1, unused ) ) ) return true;
+    if ( ( data.header->numtextures && !StudioFormat::TextureName( data.bytes, data.length, *data.header, data.header->numtextures - 1, unused ) ) ||
+         ( data.header->numcdtextures && !StudioFormat::TexturePath( data.bytes, data.length, *data.header, data.header->numcdtextures - 1, unused ) ) ) return true;
     StudioMaterialView materials( &data, data.header->numtextures, data.header->numcdtextures,
         NativeStudioMaterialName, NativeStudioMaterialPath );
     if ( !g_pStudioRender || !materials.MaterialCount() ) return true;
@@ -3372,8 +3372,8 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 
 	// Parse the SE2007 header under the original model identity. Legacy
 	// consumers must not interpret a different model as this model's header.
-	Studio44::studiohdr_t nativeHeader;
-	const bool isNative44 = buffer && com_filesize > 0 && Studio44::ReadHeader( (const unsigned char *)buffer,
+	StudioFormat::Header nativeHeader;
+	const bool isNative44 = buffer && com_filesize > 0 && StudioFormat::ReadHeader( (const unsigned char *)buffer,
 		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
 	if ( isNative44 ) AttachStudioMetadata( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
 
@@ -3395,7 +3395,7 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 	// Native spatial data comes from the same model header as its geometry.
 	StudioModelData nativeData;
 	float mins[3], maxs[3];
-	if ( GetStudioModelData( mod, nativeData ) && Studio44::Bounds( *nativeData.header, false, mins, maxs ) )
+	if ( GetStudioModelData( mod, nativeData ) && StudioFormat::Bounds( *nativeData.header, false, mins, maxs ) )
 	{
 		mod->radius = 0;
 		for ( int i=0; i<3; ++i )
@@ -3544,7 +3544,7 @@ bool CModelLoader::LoadStudioGeometry( const std::string &name, const std::share
         if ( !owned->Assign( diskMdl.data(), diskMdl.size() ) ) return false;
         source = owned;
     }
-    const Studio44::studiohdr_t *header = source->Header();
+    const StudioFormat::Header *header = source->Header();
     if ( staticOnly && !( header->flags & STUDIOHDR_FLAGS_STATIC_PROP ) ) return false;
     const unsigned char *mdl = source->Data();
     const size_t mdlSize = source->Size();
@@ -3574,7 +3574,7 @@ std::shared_ptr<const Mdl44::StudioModel> CModelLoader::GetStudioGeometry(
     const std::shared_ptr<const StudioModelBuffer> source=data.Buffer();
     if (source)
     {
-        const Studio44::studiohdr_t *header=source->Header();
+        const StudioFormat::Header *header=source->Header();
         if (!header || (staticOnly && (!(header->flags & STUDIOHDR_FLAGS_STATIC_PROP) || header->numbones!=1)))
             return std::shared_ptr<const Mdl44::StudioModel>();
         std::shared_ptr<const Mdl44::StudioModel> geometry=m_StudioGeometry.Get(model,source);
@@ -3638,17 +3638,17 @@ bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &i
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
 	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
-	const Studio44::studiohdr_t &header = *nativeData.header;
+	const StudioFormat::Header &header = *nativeData.header;
 	StudioModelHeaderInfo result = {};
 	result.version = header.version;
 	result.checksum = header.checksum;
 	result.flags = header.flags;
 	result.bodyPartCount = header.numbodyparts;
 	result.bodyVariations = 1;
-	result.hasRenderBounds = Studio44::Bounds( header, true, result.renderMins, result.renderMaxs );
-	result.hasIllumination = Studio44::ValidVector( header.illumposition );
+	result.hasRenderBounds = StudioFormat::Bounds( header, true, result.renderMins, result.renderMaxs );
+	result.hasIllumination = StudioFormat::ValidVector( header.illumposition );
 	if ( result.hasIllumination ) std::memcpy( result.illumination, header.illumposition, sizeof(result.illumination) );
-	Studio44::BodyVariations( nativeData.bytes, nativeData.length, header, result.bodyVariations );
+	StudioFormat::BodyVariations( nativeData.bytes, nativeData.length, header, result.bodyVariations );
 	if ( model->flags & MODELFLAG_STUDIO_USES_FB_TEXTURE ) result.flags |= STUDIOHDR_FLAGS_USES_FB_TEXTURE;
 	info = result;
 	return true;
@@ -3664,7 +3664,7 @@ bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionI
 	result.contents = nativeData.header->contents;
 	result.surfaceProperty = "default";
 	const char *surface = NULL;
-	if ( Studio44::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, surface ) )
+	if ( StudioFormat::SurfaceProperty( nativeData.bytes, nativeData.length, *nativeData.header, surface ) )
 		result.surfaceProperty = surface;
 	info = result;
 	return true;
