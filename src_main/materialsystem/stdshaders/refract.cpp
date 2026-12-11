@@ -37,6 +37,9 @@ BEGIN_VS_SHADER( Refract,
 	{
 		SET_FLAGS2( MATERIAL_VAR2_NEEDS_TANGENT_SPACES );
 		SET_FLAGS( MATERIAL_VAR_TRANSLUCENT );
+		// Orange Box Aftershock materials specify only a normal map.
+		if ( !params[DUDVMAP]->IsDefined() && params[NORMALMAP]->IsDefined() )
+			params[DUDVMAP]->SetStringValue( params[NORMALMAP]->GetStringValue() );
 		if( !params[ENVMAPTINT]->IsDefined() )
 		{
 			params[ENVMAPTINT]->SetVecValue( 1.0f, 1.0f, 1.0f );
