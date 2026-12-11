@@ -2549,10 +2549,11 @@ bool CAI_Navigator::DoFindPath( void )
 			// NOTE: This is going to set the goal position, which was *not*
 			// set in SetGoal for this movement type
 			CBaseEntity *pTarget = GetPath()->GetTarget();
-			if (pTarget)
+			// The NPC's target can be cleared or replaced while a saved route
+			// still references the previous entity. Let navigation fail and
+			// the schedule choose a new goal instead of following a stale one.
+			if ( pTarget && pTarget == GetTarget() )
 			{
-				Assert( pTarget == GetTarget() );
-
 				// NOTE: Calling reset here because this can get called
 				// any time we have to update our goal position
 				GetPath()->ResetGoalPosition( pTarget->GetAbsOrigin() );
