@@ -816,6 +816,7 @@ private:
 		bool m_SupportsPixelShaders_2_0;
 		CompressedTextureState_t m_SupportsCompressedTextures;
 		bool m_bSupportsAnisotropicFiltering;
+		bool m_bSupportsMagAnisotropicFiltering;
 		int	 m_nMaxAnisotropy;
 		int  m_MaxTextureWidth;
 		int  m_MaxTextureHeight;
@@ -2740,8 +2741,8 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	else
 		m_Caps.m_SupportsCompressedTextures = COMPRESSED_TEXTURES_OFF;
 	m_Caps.m_bSupportsAnisotropicFiltering = (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) != 0;
-//		(caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC);
-	m_Caps.m_nMaxAnisotropy = m_Caps.m_bSupportsAnisotropicFiltering ? caps.MaxAnisotropy : 0; 
+	m_Caps.m_bSupportsMagAnisotropicFiltering = (caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC) != 0;
+	m_Caps.m_nMaxAnisotropy = m_Caps.m_bSupportsAnisotropicFiltering ? max( 1, (int)caps.MaxAnisotropy ) : 1;
 
 	m_Caps.m_SupportsCubeMaps = ( caps.TextureCaps & D3DPTEXTURECAPS_CUBEMAP ) ? true : false;
 	// POW2 clear means unrestricted NPOT support; CONDITIONAL is needed only
@@ -6321,6 +6322,9 @@ bool CShaderAPIDX8::IsTextureResident( unsigned int textureNum )
 //-----------------------------------------------------------------------------
 void CShaderAPIDX8::SetAnisotropicLevel( int nAnisotropyLevel )
 {
+	if ( nAnisotropyLevel < 1 )
+		nAnisotropyLevel = 1;
+
 	if ( nAnisotropyLevel > m_Caps.m_nMaxAnisotropy )
 	{
 		nAnisotropyLevel = m_Caps.m_nMaxAnisotropy;
@@ -6480,7 +6484,7 @@ void CShaderAPIDX8::TexMagFilter( ShaderTexFilterMode_t texFilterMode )
 		Warning( "CShaderAPIDX8::TexMagFilter: SHADER_TEXFILTERMODE_LINEAR_MIPMAP_LINEAR is invalid\n" );
 		break;
 	case SHADER_TEXFILTERMODE_ANISOTROPIC:
-		GetTexture( modifyTextureIndex ).m_MagFilter = D3DTEXF_ANISOTROPIC;
+		GetTexture( modifyTextureIndex ).m_MagFilter = m_Caps.m_bSupportsMagAnisotropicFiltering ? D3DTEXF_ANISOTROPIC : D3DTEXF_LINEAR;
 		break;
 	default:
 		Warning( "CShaderAPIDX8::TexMAGFilter: Unknown texFilterMode\n" );
