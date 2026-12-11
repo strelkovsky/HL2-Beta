@@ -1664,3 +1664,50 @@ void CLogicAutosave::InputSave( inputdata_t &inputdata )
 	engine->ServerCommand( "autosave\n" );
 }
 
+
+// Orange Box logic_collision_pair adapted to the legacy physics interface.
+extern IPhysicsObject *FindPhysicsObject( const char *pName );
+class CLogicCollisionPair : public CLogicalEntity
+{
+    DECLARE_CLASS( CLogicCollisionPair, CLogicalEntity );
+public:
+    DECLARE_DATADESC();
+    CLogicCollisionPair() : m_disabled(false), m_succeeded(false) {}
+    void Activate()
+    {
+        if ( m_disabled ) EnableCollisions( false );
+        BaseClass::Activate();
+    }
+    void InputDisableCollisions( inputdata_t &data )
+    {
+        if ( !m_succeeded || !m_disabled ) EnableCollisions( false );
+    }
+    void InputEnableCollisions( inputdata_t &data )
+    {
+        if ( !m_succeeded || m_disabled ) EnableCollisions( true );
+    }
+private:
+    void EnableCollisions( bool enabled )
+    {
+        IPhysicsObject *a = m_nameAttach1 == NULL_STRING ? g_PhysWorldObject : FindPhysicsObject( STRING(m_nameAttach1) );
+        IPhysicsObject *b = m_nameAttach2 == NULL_STRING ? g_PhysWorldObject : FindPhysicsObject( STRING(m_nameAttach2) );
+        m_succeeded = a && b && a != b;
+        if ( !m_succeeded ) return;
+        m_disabled = !enabled;
+        if ( enabled ) physenv->EnableCollisions( a, b );
+        else physenv->DisableCollisions( a, b );
+        if ( !a->IsStatic() ) a->RecheckCollisionFilter();
+        if ( !b->IsStatic() ) b->RecheckCollisionFilter();
+    }
+    string_t m_nameAttach1, m_nameAttach2;
+    bool m_disabled, m_succeeded;
+};
+LINK_ENTITY_TO_CLASS( logic_collision_pair, CLogicCollisionPair );
+BEGIN_DATADESC( CLogicCollisionPair )
+    DEFINE_KEYFIELD( CLogicCollisionPair, m_nameAttach1, FIELD_STRING, "attach1" ),
+    DEFINE_KEYFIELD( CLogicCollisionPair, m_nameAttach2, FIELD_STRING, "attach2" ),
+    DEFINE_KEYFIELD( CLogicCollisionPair, m_disabled, FIELD_BOOLEAN, "startdisabled" ),
+    DEFINE_FIELD( CLogicCollisionPair, m_succeeded, FIELD_BOOLEAN ),
+    DEFINE_INPUTFUNC( CLogicCollisionPair, FIELD_VOID, "DisableCollisions", InputDisableCollisions ),
+    DEFINE_INPUTFUNC( CLogicCollisionPair, FIELD_VOID, "EnableCollisions", InputEnableCollisions ),
+END_DATADESC()
