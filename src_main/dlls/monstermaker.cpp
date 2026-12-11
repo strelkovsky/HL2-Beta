@@ -339,6 +339,14 @@ void CNPCMaker::MakeNPC( void )
 //-----------------------------------------------------------------------------
 // Purpose: Creates a new NPC every so often.
 //-----------------------------------------------------------------------------
+// Older saves can contain a negative count after a duplicate death notice.
+void CBaseNPCMaker::OnRestore( void )
+{
+	BaseClass::OnRestore();
+	if ( m_nLiveChildren < 0 )
+		m_nLiveChildren = 0;
+}
+
 void CBaseNPCMaker::MakerThink ( void )
 {
 	SetNextThink( gpGlobals->curtime + m_flSpawnFrequency );

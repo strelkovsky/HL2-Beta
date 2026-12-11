@@ -3200,7 +3200,11 @@ void CBaseEntity::InputKill( inputdata_t &inputdata )
 	
 	if ( pOwner )
 	{
-		pOwner->DeathNotice( this );
+		// Older saves can retain an owner on an NPC that already reported
+		// its death. Avoid reporting that death a second time on removal.
+		if ( !MyNPCPointer() || IsAlive() )
+			pOwner->DeathNotice( this );
+		SetOwnerEntity( NULL );
 	}
 
 	UTIL_Remove( this );

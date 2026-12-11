@@ -28,6 +28,7 @@ public:
 	DECLARE_CLASS( CBaseNPCMaker, CBaseEntity );
 
 	void Spawn( void );
+	void OnRestore( void );
 	void MakerThink( void );
 	bool CanMakeNPC( void );
 

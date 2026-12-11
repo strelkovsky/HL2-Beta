@@ -889,6 +889,7 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 	if ( pOwner )
 	{
 		pOwner->DeathNotice( this );
+		SetOwnerEntity( NULL );
 	}
 
 	// Ragdoll unless we've gibbed
