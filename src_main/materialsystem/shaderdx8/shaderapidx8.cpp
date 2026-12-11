@@ -531,6 +531,7 @@ public:
 	bool SupportsVertexAndPixelShaders() const;
 	bool SupportsPixelShaders_1_4() const;
 	bool SupportsPixelShaders_2_0() const;
+	bool SupportsPixelShaders_2_b() const;
 	bool SupportsVertexShaders_2_0() const;
 	bool SupportsPartialTextureDownload() const;
 	bool SupportsStateSnapshotting() const;
@@ -817,6 +818,7 @@ private:
 		bool m_SupportsPixelShaders;
 		bool m_SupportsPixelShaders_1_4;
 		bool m_SupportsPixelShaders_2_0;
+		bool m_SupportsPixelShaders_2_b;
 		CompressedTextureState_t m_SupportsCompressedTextures;
 		bool m_bSupportsAnisotropicFiltering;
 		bool m_bSupportsMagAnisotropicFiltering;
@@ -2779,11 +2781,14 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 #ifdef DX8_COMPATABILITY_MODE
 	m_Caps.m_SupportsPixelShaders_1_4 = false;
 	m_Caps.m_SupportsPixelShaders_2_0 = false;
+	m_Caps.m_SupportsPixelShaders_2_b = false;
 	m_Caps.m_SupportsVertexShaders_2_0 = false;
 	m_Caps.m_SupportsMipmappedCubemaps = false;
 #else
 	m_Caps.m_SupportsPixelShaders_1_4 = (caps.PixelShaderVersion & 0xffff) >= 0x0104;
 	m_Caps.m_SupportsPixelShaders_2_0 = (caps.PixelShaderVersion & 0xffff) >= 0x0200;
+	// Orange Box uses the extended instruction-slot count as its PS 2.0b test.
+	m_Caps.m_SupportsPixelShaders_2_b = m_Caps.m_SupportsPixelShaders_2_0 && caps.PS20Caps.NumInstructionSlots >= 512;
 	m_Caps.m_SupportsVertexShaders_2_0 = ( caps.VertexShaderVersion & 0xffff ) >= 0x0200;
 	m_Caps.m_SupportsMipmappedCubemaps = ( caps.TextureCaps & D3DPTEXTURECAPS_MIPCUBEMAP ) ? true : false;
 #endif
@@ -3178,6 +3183,11 @@ bool CShaderAPIDX8::SupportsPixelShaders_2_0() const
 		return false;
 
 	return m_Caps.m_SupportsPixelShaders_2_0;
+}
+
+bool CShaderAPIDX8::SupportsPixelShaders_2_b() const
+{
+	return SupportsPixelShaders_2_0() && m_Caps.m_SupportsPixelShaders_2_b;
 }
 
 bool CShaderAPIDX8::SupportsVertexShaders_2_0() const 

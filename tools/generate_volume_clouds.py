@@ -1,24 +1,48 @@
 #!/usr/bin/env python3
 """Compile the checked-in VolumeClouds DX9 bytecode using the bundled fxc."""
 from pathlib import Path
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / 'src_main/materialsystem/stdshaders'
 FXC = ROOT / 'src_main/devtools/bin/fxc.exe'
+# The legacy compiler predates ps_2_b; use the installed Windows SDK compiler.
+def find_sdk_fxc():
+    found = shutil.which('fxc.exe')
+    if found:
+        return Path(found)
+    kit = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Windows Kits/10/bin'
+    candidates = sorted(kit.glob('*/x86/fxc.exe'), reverse=True)
+    if not candidates:
+        raise RuntimeError('Install Windows SDK fxc.exe or add it to PATH for PS 2.0b')
+    return candidates[0]
+
+
+SDK_FXC = find_sdk_fxc()
 
 
 def compile_shader(profile, source, defines, output):
-    command = [str(FXC), '/nologo', f'/T{profile}', '/Emain', *defines,
+    compiler = SDK_FXC if profile == 'ps_2_b' else FXC
+    command = [str(compiler), '/nologo', f'/T{profile}', '/Emain', *defines,
                f'/Fh{output}', source]
     subprocess.run(command, cwd=SHADERS, check=True)
     text = output.read_text(encoding='ascii')
     found = re.search(r'const DWORD\s+g_\w+\[\]\s*=\s*(\{.*?\});', text, re.S)
+    if found:
+        return '\n'.join(line.rstrip() for line in found.group(1).splitlines())
+    # Recent SDK fxc emits a BYTE array; the shader API consumes DWORDs.
+    found = re.search(r'const BYTE\s+g_\w+\[\]\s*=\s*(\{.*?\});', text, re.S)
     if not found:
         raise RuntimeError(f'No shader bytecode in {output}')
-    return '\n'.join(line.rstrip() for line in found.group(1).splitlines())
+    data = bytes(int(value) for value in re.findall(r'\d+', found.group(1)))
+    if len(data) % 4:
+        raise RuntimeError(f'Unaligned shader bytecode in {output}')
+    words = [f'0x{int.from_bytes(data[i:i+4], "little"):08x}' for i in range(0, len(data), 4)]
+    return '{\n    ' + ',\n    '.join(', '.join(words[i:i+8]) for i in range(0, len(words), 8)) + '\n}'
 
 
 def write_include(name, shader_type, codes):
@@ -44,8 +68,10 @@ def main():
         vertices = [compile_shader('vs_2_0', 'volume_clouds_vs20.fxc',
                                    [f'/DNUM_BONES={i}'], tmp / f'vs{i}.h') for i in range(4)]
         pixels = [compile_shader('ps_2_0', 'volume_clouds_ps20.fxc', [], tmp / 'ps.h')]
+        pixels20b = [compile_shader('ps_2_b', 'volume_clouds_ps20b.fxc', [], tmp / 'ps20b.h')]
         write_include('volume_clouds_vs20', 'PRECOMPILED_VERTEX_SHADER', vertices)
         write_include('volume_clouds_ps20', 'PRECOMPILED_PIXEL_SHADER', pixels)
+        write_include('volume_clouds_ps20b', 'PRECOMPILED_PIXEL_SHADER', pixels20b)
 
 
 if __name__ == '__main__':

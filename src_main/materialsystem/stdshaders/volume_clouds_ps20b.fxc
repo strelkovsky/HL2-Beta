@@ -1,0 +1,27 @@
+// Orange Box ten-depth PS 2.0b VolumeClouds path.
+sampler innerTexture : register(s0);
+sampler middleTexture : register(s1);
+sampler outerTexture : register(s2);
+struct PS_INPUT
+{
+    float4 view01 : TEXCOORD0;
+    float4 uv01 : TEXCOORD1;
+    float4 view2uv2 : TEXCOORD2;
+};
+float4 main(PS_INPUT input) : COLOR
+{
+    float4 color = float4(0, 0, 0, 1);
+    for (float j = 9.0; j >= 0.0; j -= 1.0)
+    {
+        float depth = 0.005 * j;
+        float4 inner = tex2D(innerTexture, saturate(input.uv01.xy + input.view01.xy * depth));
+        float4 middle = tex2D(middleTexture, saturate(input.uv01.wz + input.view01.wz * depth));
+        float4 outer = tex2D(outerTexture, saturate(input.view2uv2.wz + input.view2uv2.xy * depth));
+        float3 rgb = inner.rgb * inner.a + middle.rgb * middle.a + outer.rgb * outer.a;
+        float alpha = 1 - (1-outer.a) * (1-middle.a) * (1-inner.a);
+        float blend = saturate(pow(saturate(alpha), lerp(5.0, 0.8625, saturate(j / 9.0))));
+        color.rgb = rgb + color.rgb * (1-blend);
+        color.a *= 1-blend;
+    }
+    return float4(color.rgb, 1-color.a);
+}

@@ -24,6 +24,9 @@ class IHardwareConfigInternal : public IMaterialSystemHardwareConfig
 public:
 	// Gets at the HW specific shader DLL name
 	virtual const char *GetHWSpecificShaderDLLName() const = 0;
+
+	// Internal extension; append without changing the public hardware-config ABI.
+	virtual bool SupportsPixelShaders_2_b() const = 0;
 };
 
 

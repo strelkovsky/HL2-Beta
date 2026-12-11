@@ -1,9 +1,10 @@
-// VolumeClouds: Orange Box three-texture, two-depth PS 2.0 path adapted to
+// VolumeClouds: Orange Box three-texture PS 2.0 and PS 2.0b paths adapted to
 // the legacy shader API and uncompressed/skinned model vertex format.
 #include "BaseVSShader.h"
 #include <math.h>
 #include "convar.h"
 #include "materialsystem/itexture.h"
+#include "../IHardwareConfigInternal.h"
 
 static ConVar mat_volumeclouds_debug( "mat_volumeclouds_debug", "0", 0, "Log bound cloud textures and animation time." );
 
@@ -50,7 +51,8 @@ BEGIN_VS_SHADER( VolumeClouds, "Animated three-layer volume clouds" )
             const int format = VERTEX_POSITION | VERTEX_NORMAL | VERTEX_BONE_INDEX;
             pShaderShadow->VertexShaderVertexFormat( format, 1, 0, 3, 4 );
             pShaderShadow->SetVertexShader( "volume_clouds_vs20" );
-            pShaderShadow->SetPixelShader( "volume_clouds_ps20", 0 );
+            pShaderShadow->SetPixelShader( static_cast<IHardwareConfigInternal *>(g_pHardwareConfig)->SupportsPixelShaders_2_b() ?
+                "volume_clouds_ps20b" : "volume_clouds_ps20", 0 );
         }
         DYNAMIC_STATE
         {
@@ -85,8 +87,8 @@ BEGIN_VS_SHADER( VolumeClouds, "Animated three-layer volume clouds" )
                     ITexture *inner = params[BASETEXTURE]->GetTextureValue();
                     ITexture *middle = params[BASETEXTURE2]->GetTextureValue();
                     ITexture *outer = params[BASETEXTURE3]->GetTextureValue();
-                    Msg( "VolumeClouds: time %.2f, rotation %.3f, textures %s | %s | %s\n",
-                        time, rotations[0], inner ? inner->GetName() : "(missing)",
+                    Msg( "VolumeClouds: %s time %.2f, rotation %.3f, textures %s | %s | %s\n",
+                        static_cast<IHardwareConfigInternal *>(g_pHardwareConfig)->SupportsPixelShaders_2_b() ? "ps20b" : "ps20", time, rotations[0], inner ? inner->GetName() : "(missing)",
                         middle ? middle->GetName() : "(missing)", outer ? outer->GetName() : "(missing)" );
                     lastLogTime = time;
                 }

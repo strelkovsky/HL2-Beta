@@ -513,6 +513,7 @@ public:
 	bool SupportsVertexAndPixelShaders() const;
 	bool SupportsPixelShaders_1_4() const;
 	bool SupportsPixelShaders_2_0() const;
+	bool SupportsPixelShaders_2_b() const;
 	bool SupportsVertexShaders_2_0() const;
 	bool SupportsPartialTextureDownload() const;
 	bool SupportsStateSnapshotting() const;
@@ -1223,6 +1224,11 @@ bool CShaderAPIEmpty::SupportsPixelShaders_2_0() const
 		return false;
 
 	return true;
+}
+
+bool CShaderAPIEmpty::SupportsPixelShaders_2_b() const
+{
+	return false;
 }
 
 bool CShaderAPIEmpty::SupportsVertexShaders_2_0() const
