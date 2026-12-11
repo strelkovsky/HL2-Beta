@@ -117,7 +117,7 @@ void Cbuf_AddText( char *text )
 	
 	l = Q_strlen (text);
 
-	if (cmd_text.cursize + l >= cmd_text.maxsize)
+	if ( l >= cmd_text.maxsize - cmd_text.cursize )
 	{
 		Con_Printf ("Cbuf_AddText: overflow\n");
 		return;
@@ -141,6 +141,13 @@ void Cbuf_InsertText( char *text )
 {
 	char	*temp;
 	int		templen;
+
+// Preserve the existing queue if the entire insertion does not fit.
+	if ( strlen( text ) >= (size_t)( cmd_text.maxsize - cmd_text.cursize ) )
+	{
+		Con_Printf ("Cbuf_InsertText: overflow\n");
+		return;
+	}
 
 // copy off any commands still remaining in the exec buffer
 	templen = cmd_text.cursize;
@@ -171,6 +178,13 @@ void Cbuf_InsertTextLines (char *text)
 {
 	char	*temp;
 	int		templen;
+
+// Preserve the existing queue if the entire insertion does not fit.
+	if ( strlen( text ) + 2 >= (size_t)( cmd_text.maxsize - cmd_text.cursize ) )
+	{
+		Con_Printf ("Cbuf_InsertText: overflow\n");
+		return;
+	}
 
 // copy off any commands still remaining in the exec buffer
 	templen = cmd_text.cursize;
@@ -225,8 +239,13 @@ void Cbuf_Execute (void)
 		}
 			
 				
-		memcpy (line, text, i);
-		line[i] = 0;
+		// Discard an oversized command in full rather than execute a truncated one.
+		bool tooLong = i >= (int)sizeof( line );
+		if ( !tooLong )
+		{
+			memcpy (line, text, i);
+			line[i] = 0;
+		}
 		
 	// delete the text from the command buffer and move remaining commands down
 	// this is necessary because commands (exec, alias) can insert data at the
@@ -238,7 +257,13 @@ void Cbuf_Execute (void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			Q_memcpy (text, text+i, cmd_text.cursize);
+			memmove (text, text+i, cmd_text.cursize);
+		}
+
+		if ( tooLong )
+		{
+			Con_Printf ("Cbuf_Execute: command too long\n");
+			continue;
 		}
 
 	// execute the command line
@@ -500,9 +525,15 @@ void Cmd_Alias_f (void)
 	c = Cmd_Argc();
 	for (i=2 ; i< c ; i++)
 	{
-		strcat (cmd, Cmd_Argv(i));
-		if (i != c)
-			strcat (cmd, " ");
+		const char *arg = Cmd_Argv(i);
+		// Leave room for the space, newline, and terminating zero.
+		if ( strlen( arg ) >= sizeof(cmd) - strlen(cmd) - 2 )
+		{
+			Con_Printf ("Alias command is too long\n");
+			return;
+		}
+		strcat (cmd, arg);
+		strcat (cmd, " ");
 	}
 	strcat (cmd, "\n");
 
