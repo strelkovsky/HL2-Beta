@@ -1186,6 +1186,8 @@ void CNPC_Vortigaunt::Spawn()
 	CapabilitiesAdd	( bits_CAP_INNATE_RANGE_ATTACK1 );
 	CapabilitiesAdd	( bits_CAP_INNATE_MELEE_ATTACK1 );
 	
+	m_bForceArmorRecharge = false;
+	m_bRepairLegacyBoxcar = false;
 	m_flNextHealTime		= 0;		// Next time allowed to heal player
 	m_flNextHealStepTime	= 0;		// Healing increment
 	m_nCurrentHealAmt		= 0;		// How much healed this session
