@@ -18,7 +18,7 @@ def compile_shader(profile, source, defines, output):
     found = re.search(r'const DWORD\s+g_\w+\[\]\s*=\s*(\{.*?\});', text, re.S)
     if not found:
         raise RuntimeError(f'No shader bytecode in {output}')
-    return found.group(1)
+    return '\n'.join(line.rstrip() for line in found.group(1).splitlines())
 
 
 def write_include(name, shader_type, codes):
