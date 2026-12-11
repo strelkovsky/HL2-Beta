@@ -92,37 +92,46 @@ def main():
         sound_alias.parent.mkdir(parents=True, exist_ok=True)
         with sound_alias.open('xb') as f:
             f.write(sound.read_bytes())
-    # Import just the missing episode definitions from the original scripts;
-    # registering all retail scripts also pulls in thousands of unrelated waves.
-    definitions = root / 'scripts/orange_box_ep1_missing_sounds.txt'
-    extra = root / 'scripts/orange_box_ep1_sounds_manifest.txt'
-    sources = (
-        (root / 'scripts/level_sounds_streetwar.txt', 'streetwar.fire_tiny_loop'),
-        (root / 'scripts/level_sounds_streetwar.txt', 'streetwar.fire_small_loop'),
-        (root / 'scripts/npc_sounds_headcrab.txt', 'NPC_Headcrab.Footstep'),
+    # Register only definitions actually needed by the tested maps. This keeps
+    # the existing beta manifest authoritative for duplicate sound names.
+    sound_sets = (
+        ('ep1', (
+            ('level_sounds_streetwar.txt', 'streetwar.fire_tiny_loop'),
+            ('level_sounds_streetwar.txt', 'streetwar.fire_small_loop'),
+            ('npc_sounds_headcrab.txt', 'NPC_Headcrab.Footstep'),
+        )),
+        ('hl2_trainstation', (
+            ('level_sounds_trainyard.txt', 'combine.sheild_loop'),
+            ('level_sounds_trainyard.txt', 'd1_trainstation.sinkdrips'),
+            ('level_sounds_trainyard.txt', 'd1_trainstation.cryingloop'),
+        )),
     )
-    if not definitions.exists():
-        blocks = []
-        for source_file, name in sources:
-            text = source_file.read_text(encoding='latin-1')
-            match = re.search(r'(?im)^\s*"' + re.escape(name) + r'"\s*\{', text)
-            if not match:
-                raise RuntimeError(f'Missing sound definition {name} in {source_file}')
-            start = match.start()
-            depth = 1
-            end = match.end()
-            while depth and end < len(text):
-                if text[end] == '{': depth += 1
-                elif text[end] == '}': depth -= 1
-                end += 1
-            if depth:
-                raise RuntimeError(f'Unterminated sound definition {name}')
-            blocks.append(text[start:end].strip())
-        with definitions.open('x', encoding='latin-1', newline='\n') as f:
-            f.write('\n\n'.join(blocks) + '\n')
-    if not extra.exists():
-        with extra.open('xb') as f:
-            f.write(b'game_sounds_manifest\n{\n  "precache_file" "scripts/orange_box_ep1_missing_sounds.txt"\n}\n')
+    for tag, sources in sound_sets:
+        definitions = root / f'scripts/orange_box_{tag}_missing_sounds.txt'
+        extra = root / f'scripts/orange_box_{tag}_sounds_manifest.txt'
+        if not definitions.exists():
+            blocks = []
+            for filename, name in sources:
+                source_file = root / 'scripts' / filename
+                text = source_file.read_text(encoding='latin-1')
+                match = re.search(r'(?im)^\s*"' + re.escape(name) + r'"\s*\{', text)
+                if not match:
+                    raise RuntimeError(f'Missing sound definition {name} in {source_file}')
+                start = match.start()
+                depth = 1
+                end = match.end()
+                while depth and end < len(text):
+                    if text[end] == '{': depth += 1
+                    elif text[end] == '}': depth -= 1
+                    end += 1
+                if depth:
+                    raise RuntimeError(f'Unterminated sound definition {name}')
+                blocks.append(text[start:end].strip())
+            with definitions.open('x', encoding='latin-1', newline='\n') as f:
+                f.write('\n\n'.join(blocks) + '\n')
+        if not extra.exists():
+            with extra.open('x', encoding='ascii', newline='\n') as f:
+                f.write('game_sounds_manifest\n{\n  "precache_file" "scripts/' + definitions.name + '"\n}\n')
     print(f'Imported {total} files into {root}', flush=True)
 
 
