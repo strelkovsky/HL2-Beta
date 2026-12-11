@@ -302,6 +302,8 @@ private:
 	float			m_flStepSoundTime;
 	float			m_flSwimSoundTime;
 	Vector			m_vecLadderNormal;
+	Vector m_vecLadderDismount;
+	bool m_bLadderDismount;
 
 	QAngle			m_vecOldViewAngles;
 	int				m_flPhysics;

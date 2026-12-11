@@ -2074,6 +2074,27 @@ bool CGameMovement::LadderMove( void )
 	if ( player->GetMoveType() == MOVETYPE_NOCLIP )
 		return false;
 
+	// The retail ladder exit is a short forced move to a map-authored
+	// dismount. Like Orange Box, traverse the gap independently of world
+	// collisions after checking that the destination fits the player.
+	if (player->m_bLadderDismount && player->GetMoveType()==MOVETYPE_LADDER)
+	{
+		Vector delta=player->m_vecLadderDismount-mv->m_vecOrigin;
+		float remaining=VectorNormalize(delta);
+		float step=MAX_CLIMB_SPEED*gpGlobals->frametime;
+		if (remaining<=step)
+		{
+			mv->m_vecOrigin=player->m_vecLadderDismount;
+			player->m_bLadderDismount=false;
+			player->RemoveSolidFlags(FSOLID_NOT_SOLID);
+			player->SetMoveType(MOVETYPE_WALK); player->SetGravity(1);
+		}
+		else mv->m_vecOrigin += delta*step;
+		mv->m_vecVelocity.Init();
+		return true;
+	}
+	if (player->GetMoveType()!=MOVETYPE_LADDER && player->m_bLadderDismount) { player->RemoveSolidFlags(FSOLID_NOT_SOLID); player->m_bLadderDismount=false; }
+
 	// Release maps use invisible, endpoint-based ladders. Their endpoints
 	// are networked so prediction and the server choose the same ladder.
 	CCompatLadder *usable = NULL;
@@ -2131,6 +2152,33 @@ bool CGameMovement::LadderMove( void )
 			const bool up=mountSide>0 ? forward : back;
 			const bool down=mountSide>0 ? back : forward;
 			Vector mountNormal=player->m_vecLadderNormal; mountNormal.z=0;
+
+			// A roof can obstruct the hull before its origin reaches the upper
+			// endpoint. Use a nearby authored exit, with the same destination
+			// clearance and facing checks as the retail ladder.
+			if (up && mountSide>0 && usable->Top().z-mv->m_vecOrigin.z<=100.0f)
+			{
+				trace_t upward;
+				TracePlayerBBox(mv->m_vecOrigin,mv->m_vecOrigin+Vector(0,0,2),MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,upward);
+				if (upward.fraction<1.0f || upward.startsolid)
+				{
+					float bestDot=0.5f; Vector best; bool found=false;
+					for (int i=0;i<CCompatLadderDismount::s_dismounts.Count();++i)
+					{
+						CCompatLadderDismount *spot=CCompatLadderDismount::s_dismounts[i];
+						if (!spot) continue;
+						Vector dest=spot->Position()+Vector(0,0,1);
+						if (fabs(dest.z-usable->Top().z)>16.0f || (dest-usable->Top()).LengthSqr()>128.0f*128.0f || (dest-mv->m_vecOrigin).LengthSqr()>100.0f*100.0f) continue;
+						Vector direction=dest-mv->m_vecOrigin; direction.z=0; VectorNormalize(direction);
+						float dot=DotProduct(direction,m_vecForward); if (dot<bestDot) continue;
+						trace_t fit; TracePlayerBBox(dest,dest,MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,fit);
+						if (fit.startsolid || fit.allsolid) continue;
+						bestDot=dot; best=dest; found=true;
+					}
+					if (found) { player->m_vecLadderDismount=best; player->m_bLadderDismount=true; player->AddSolidFlags(FSOLID_NOT_SOLID); mv->m_vecVelocity.Init(); return true; }
+				}
+			}
+
 			if (up && mv->m_vecOrigin.z >= usable->Top().z-8.0f)
 			{
 				Vector landing=usable->Top()-mountNormal*(28.0f*mountSide);
@@ -3352,8 +3400,15 @@ void CGameMovement::PlayerMove( void )
 	}
 	*/
 
+	// A death or externally changed movement mode cancels an in-progress exit.
+	if (player->m_bLadderDismount && (player->pl.deadflag || player->GetMoveType()!=MOVETYPE_LADDER))
+	{
+		player->RemoveSolidFlags(FSOLID_NOT_SOLID);
+		player->m_bLadderDismount=false;
+	}
+
 	// Always try and unstick us unless we are a couple of the movement modes
-	if ( player->GetMoveType() != MOVETYPE_NOCLIP && 
+	if ( !player->m_bLadderDismount && player->GetMoveType() != MOVETYPE_NOCLIP &&
 		 player->GetMoveType() != MOVETYPE_NONE && 		 
 		 player->GetMoveType() != MOVETYPE_ISOMETRIC && 
 		 player->GetMoveType() != MOVETYPE_OBSERVER )

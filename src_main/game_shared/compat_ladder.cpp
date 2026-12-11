@@ -23,6 +23,18 @@ BEGIN_NETWORK_TABLE( CCompatLadder, DT_CompatLadder )
 #endif
 END_NETWORK_TABLE()
 
+CUtlVector<CCompatLadderDismount *> CCompatLadderDismount::s_dismounts;
+CCompatLadderDismount::CCompatLadderDismount() { s_dismounts.AddToTail(this); }
+CCompatLadderDismount::~CCompatLadderDismount() { s_dismounts.FindAndRemove(this); }
+IMPLEMENT_NETWORKCLASS_ALIASED( CompatLadderDismount, DT_CompatLadderDismount )
+BEGIN_NETWORK_TABLE( CCompatLadderDismount, DT_CompatLadderDismount )
+#if !defined(CLIENT_DLL)
+ SendPropVector( SENDINFO(m_location), -1, SPROP_COORD ),
+#else
+ RecvPropVector( RECVINFO(m_location) ),
+#endif
+END_NETWORK_TABLE()
+
 #if !defined(CLIENT_DLL)
 LINK_ENTITY_TO_CLASS( func_useableladder, CCompatLadder );
 BEGIN_DATADESC( CCompatLadder )
@@ -68,12 +80,12 @@ public:
 };
 LINK_ENTITY_TO_CLASS( func_ladderendpoint, CCompatLadderEndpoint );
 
-// Dismounts are points; the original map names them for use near the ladder.
-class CCompatLadderDismount : public CBaseEntity
-{
- DECLARE_CLASS(CCompatLadderDismount, CBaseEntity);
-};
 LINK_ENTITY_TO_CLASS( info_ladder_dismount, CCompatLadderDismount );
+BEGIN_DATADESC( CCompatLadderDismount )
+ DEFINE_FIELD( CCompatLadderDismount, m_location, FIELD_VECTOR ),
+END_DATADESC()
+void CCompatLadderDismount::Spawn() { BaseClass::Spawn(); m_location=GetAbsOrigin(); AddEFlags(EFL_FORCE_CHECK_TRANSMIT); }
+void CCompatLadderDismount::Activate() { BaseClass::Activate(); m_location=GetAbsOrigin(); AddEFlags(EFL_FORCE_CHECK_TRANSMIT); }
 
 // Old saves were made when ladder endpoints were unknown and contain no ladder.
 class CCompatLadderSaveRepair : public CAutoGameSystem

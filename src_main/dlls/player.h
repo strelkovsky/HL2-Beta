@@ -643,6 +643,8 @@ private:
 	float					m_flStepSoundTime;
 	float					m_flSwimSoundTime;
 	Vector					m_vecLadderNormal;
+	Vector m_vecLadderDismount;
+	bool m_bLadderDismount;
 
 	float					m_flFlashTime;
 	int						m_nDrownDmgRate;		// Drowning damage in points per second without air.

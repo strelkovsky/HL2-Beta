@@ -235,6 +235,8 @@ BEGIN_PREDICTION_DATA( C_BasePlayer )
 	DEFINE_FIELD( C_BasePlayer, m_flStepSoundTime, FIELD_FLOAT ),
 	DEFINE_FIELD( C_BasePlayer, m_flSwimSoundTime, FIELD_FLOAT ),
 	DEFINE_FIELD( C_BasePlayer, m_vecLadderNormal, FIELD_VECTOR ),
+	DEFINE_FIELD( C_BasePlayer, m_vecLadderDismount, FIELD_VECTOR ),
+	DEFINE_FIELD( C_BasePlayer, m_bLadderDismount, FIELD_BOOLEAN ),
 	DEFINE_FIELD( C_BasePlayer, m_flPhysics, FIELD_INTEGER ),
 	DEFINE_AUTO_ARRAY( C_BasePlayer, m_szAnimExtension, FIELD_CHARACTER ),
 	DEFINE_FIELD( C_BasePlayer, m_afButtonLast, FIELD_INTEGER ),
@@ -273,6 +275,8 @@ C_BasePlayer::C_BasePlayer()
 
 #ifdef _DEBUG																
 	m_vecLadderNormal.Init();
+	m_vecLadderDismount.Init();
+	m_bLadderDismount = false;
 	m_vecOldViewAngles.Init();
 #endif
 

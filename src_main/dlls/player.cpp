@@ -224,6 +224,8 @@ BEGIN_DATADESC( CBasePlayer )
 	DEFINE_FIELD( CBasePlayer, m_flStepSoundTime, FIELD_TIME ),
 	DEFINE_FIELD( CBasePlayer, m_flSwimSoundTime, FIELD_TIME ),
 	DEFINE_FIELD( CBasePlayer, m_vecLadderNormal, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_vecLadderDismount, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_bLadderDismount, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( CBasePlayer, m_flFlashTime, FIELD_TIME ),
 	DEFINE_FIELD( CBasePlayer, m_nDrownDmgRate, FIELD_INTEGER ),
@@ -341,6 +343,8 @@ BEGIN_PREDICTION_DATA( CBasePlayer )
 	DEFINE_FIELD( CBasePlayer, m_flStepSoundTime, FIELD_FLOAT ),
 	DEFINE_FIELD( CBasePlayer, m_flSwimSoundTime, FIELD_FLOAT ),
 	DEFINE_FIELD( CBasePlayer, m_vecLadderNormal, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_vecLadderDismount, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_bLadderDismount, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBasePlayer, m_flFlashTime, FIELD_FLOAT ),
 	DEFINE_FIELD( CBasePlayer, m_nDrownDmgRate, FIELD_INTEGER ),
 	DEFINE_FIELD( CBasePlayer, m_vForcedOrigin, FIELD_VECTOR ),
@@ -432,6 +436,8 @@ CBasePlayer::CBasePlayer( )
 	m_vecCameraPVSOrigin.Init();
 	m_DmgOrigin.Init();
 	m_vecLadderNormal.Init();
+	m_vecLadderDismount.Init();
+	m_bLadderDismount = false;
 
 	m_oldOrigin.Init();
 	m_vecSmoothedVelocity.Init();
