@@ -1172,6 +1172,14 @@ void CBaseVSShader::InitParamsVertexLitAndUnlitGeneric_DX9( bool bVertexLitGener
 		CLEAR_FLAGS( MATERIAL_VAR_BASEALPHAENVMAPMASK );
 	}
 
+	// These shader permutations cannot combine bump with detail or an explicit mask.
+	// Preserve the normal map until the newer combined shader is available.
+	if ( bumpmapVar != -1 && params[bumpmapVar]->IsDefined() )
+	{
+		params[detailVar]->SetUndefined();
+		params[envmapMaskVar]->SetUndefined();
+	}
+
 	// If in decal mode, no debug override...
 	if (IS_FLAG_SET(MATERIAL_VAR_DECAL))
 	{

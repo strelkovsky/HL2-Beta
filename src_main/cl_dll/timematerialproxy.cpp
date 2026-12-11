@@ -21,3 +21,6 @@ void CTimeMaterialProxy::OnBind( void *pC_BaseEntity )
 }
 
 EXPOSE_INTERFACE( CTimeMaterialProxy, IMaterialProxy, "Time" IMATERIAL_PROXY_INTERFACE_VERSION );
+// Orange Box materials use this name for the same game-time proxy.
+class CCurrentTimeMaterialProxy : public CTimeMaterialProxy {};
+EXPOSE_INTERFACE( CCurrentTimeMaterialProxy, IMaterialProxy, "CurrentTime" IMATERIAL_PROXY_INTERFACE_VERSION );
