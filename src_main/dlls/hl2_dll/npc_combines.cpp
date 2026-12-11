@@ -414,7 +414,7 @@ END_DATADESC()
 //---------------------------------------------------------
 void CNPC_BounceBomb::Precache()
 {
-	engine->PrecacheModel("models/props_c17/pipe03_connector01.mdl");
+	engine->PrecacheModel("models/props_pipes/pipe03_connector01.mdl");
 }
 
 //---------------------------------------------------------
@@ -425,7 +425,7 @@ void CNPC_BounceBomb::Spawn()
 
 	Wake( false );
 
-	SetModel("models/props_c17/pipe03_connector01.mdl");
+	SetModel("models/props_pipes/pipe03_connector01.mdl");
 
 	CreateVPhysics();
 

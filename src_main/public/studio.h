@@ -248,7 +248,7 @@ namespace StudioFormat
         const int64_t pos=static_cast<int64_t>(at)+offset;
         if (pos<0 || static_cast<uint64_t>(pos)>=length) return false;
         const char *text=reinterpret_cast<const char *>(bytes+static_cast<size_t>(pos));
-        if (!std::memchr(text,0,length-static_cast<size_t>(pos)) || (!activity && !*text)) return false;
+        if (!std::memchr(text,0,length-static_cast<size_t>(pos))) return false;
         result=activity && !*text ? NULL : text; return true;
     }
 

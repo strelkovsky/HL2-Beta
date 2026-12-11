@@ -1410,6 +1410,15 @@ void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir )
 
 	g_pFileSystem->AddSearchPath( dir, "GAME", PATH_ADD_TO_HEAD );
 
+	// Imported Orange Box assets provide a fallback below the active game and base.
+	if ( !stricmp( pszDir, com_defaultgamedir ) )
+	{
+		char fallbackDir[MAX_OSPATH];
+		Q_snprintf( fallbackDir, sizeof( fallbackDir ), "%s/ob_content", pszBaseDir );
+		if ( g_pFileSystem->IsDirectory( fallbackDir, NULL ) )
+			g_pFileSystem->AddSearchPath( fallbackDir, "GAME", PATH_ADD_TO_TAIL );
+	}
+
 	// It's OK for this to be NULL on the dedicated server.
 	if( g_pMaterialSystemHardwareConfig )
 	{
