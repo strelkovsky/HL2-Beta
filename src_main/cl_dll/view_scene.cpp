@@ -2032,7 +2032,15 @@ void CViewRender::WaterDrawWorldAndEntities( bool drawSkybox, const CViewSetup &
 	bool bReflectEntities = false;
 	if( visibleFogVolume != -1 )
 	{
-		if( distanceToWater > m_flCheapWaterEndDistance )
+		IMaterial *pWaterMaterial = render->GetFogVolumeMaterial( visibleFogVolume );
+		IMaterialVar *pForceCheap = pWaterMaterial ? pWaterMaterial->FindVar( "$forcecheap", NULL, false ) : NULL;
+		IMaterialVar *pForceExpensive = pWaterMaterial ? pWaterMaterial->FindVar( "$forceexpensive", NULL, false ) : NULL;
+		IMaterialVar *pReflection = pWaterMaterial ? pWaterMaterial->FindVar( "$reflecttexture", NULL, false ) : NULL;
+		bool bForceCheap = pForceCheap && pForceCheap->GetIntValue() != 0;
+		// Orange Box keeps required local reflections beyond the water LOD range.
+		bool bLocalReflection = !bForceCheap && pForceExpensive && pForceExpensive->GetIntValue() != 0 &&
+			pReflection && pReflection->GetType() == MATERIAL_VAR_TYPE_TEXTURE && r_WaterDrawReflection.GetBool();
+		if( bForceCheap || ( distanceToWater > m_flCheapWaterEndDistance && !bLocalReflection ) )
 		{
 			// pretend like we don't see water since it's far enough away that the LOD should take care of it.
 			visibleFogVolume = -1;
@@ -2042,7 +2050,6 @@ void CViewRender::WaterDrawWorldAndEntities( bool drawSkybox, const CViewSetup &
 		{
 			// Get the material that is for the water surface that is visible and check to see
 			// what render targets need to be rendered, if any.
-			IMaterial *pWaterMaterial = render->GetFogVolumeMaterial( visibleFogVolume );
 			if( pWaterMaterial )
 			{
 				IMaterialVar *pReflectTextureMatVar = pWaterMaterial->FindVar( "$reflecttexture", NULL, false );
