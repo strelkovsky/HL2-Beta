@@ -35,7 +35,9 @@ inline unsigned char FogGammaToLinear( unsigned char value )
 
 inline unsigned int FogColorForLDR( unsigned int color, FogColorCaps_t caps, bool srgbWrite )
 {
-    if ( !caps.alwaysLinearSpace && !( srgbWrite && caps.specifiedInLinearSpace ) )
+    // Legacy LDR shaders write directly to the display's gamma-encoded
+    // backbuffer. Converting their fog color to linear makes dark fog black.
+    if ( !srgbWrite || !( caps.alwaysLinearSpace || caps.specifiedInLinearSpace ) )
         return color;
     return ( color & 0xff000000u ) |
         ( (unsigned int)FogGammaToLinear( ( color >> 16 ) & 0xff ) << 16 ) |
