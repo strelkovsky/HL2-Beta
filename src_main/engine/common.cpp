@@ -1450,6 +1450,18 @@ void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir )
 	}
 }
 
+// Optional localized voice-only overlay; original game files stay untouched.
+static void COM_AddRussianVoiceDirectory()
+{
+	if ( !CommandLine()->FindParm( "-russian_voice" ) ) return;
+	char voiceDir[MAX_OSPATH];
+	Q_snprintf( voiceDir, sizeof( voiceDir ), "%s/hl2_russian", host_parms.basedir );
+	if ( g_pFileSystem->IsDirectory( voiceDir, NULL ) )
+		g_pFileSystem->AddSearchPath( voiceDir, "GAME", PATH_ADD_TO_HEAD_READONLY );
+	else
+		Warning( "Russian voice directory is missing: %s\n", voiceDir );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Actually re-inits the fs
 // Input  : *pszGameDir - 
@@ -1467,6 +1479,8 @@ void COM_ChangeGameDir( const char *pszGameDir )
 	{
 		COM_AddGameDirectory ( host_parms.basedir, pszGameDir );
 	}
+
+	COM_AddRussianVoiceDirectory();
 
 	g_pFileSystem->AddSearchPath( pszGameDir, "PLATFORM" );
 
@@ -1590,6 +1604,8 @@ void COM_InitFilesystem (void)
 	{
 		pModDir = com_defaultgamedir;
 	}
+
+	COM_AddRussianVoiceDirectory();
 
 	// Some things (like searching for cfg/config.cfg) only look in the mod directory.
 	char dir[ MAX_OSPATH ];
