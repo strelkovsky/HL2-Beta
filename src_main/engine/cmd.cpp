@@ -297,7 +297,7 @@ void Cbuf_Execute (void)
 // Input  : *param - 
 // Output : static char const
 //-----------------------------------------------------------------------------
-static char const *Cmd_TranslateFileAssociation( char const *fullcmd, char const *param )
+static char const *Cmd_TranslateFileAssociation( char const *param )
 {
 	static char sz[ 512 ];
 	Q_strncpy( sz, param, sizeof( sz ) );
@@ -308,18 +308,22 @@ static char const *Cmd_TranslateFileAssociation( char const *fullcmd, char const
 
 	Q_strlower( temp );
 
+	const char *extension = V_GetFileExtension( temp );
+	if ( !extension )
+		return sz;
+
 	int c = ARRAYSIZE( g_FileAssociations );
 	for ( int i = 0; i < c; i++ )
 	{
 		FileAssociationInfo& info = g_FileAssociations[ i ];
 
-		if ( !Q_stristr( temp, info.extension ) )
+		if ( Q_strcasecmp( extension, info.extension + 1 ) )
 		{
 			continue;
 		}
 
 		// User already specified this command, don't get in the way
-		if ( Q_stristr( fullcmd, va( "+%s", info.command_to_issue ) ) )
+		if ( CommandLine()->FindParm( va( "+%s", info.command_to_issue ) ) )
 		{
 			continue;
 		}
@@ -369,7 +373,7 @@ void Cmd_StuffCmds_f (void)
 		if ( !CommandLine()->GetParm( i ) )
 			continue;		
 
-		char const *translated = Cmd_TranslateFileAssociation( CommandLine()->GetCmdLine(), CommandLine()->GetParm( i ) );
+		char const *translated = Cmd_TranslateFileAssociation( CommandLine()->GetParm( i ) );
 		buf.PutString( translated );
 		if ( i != numparams - 1 )
 		{

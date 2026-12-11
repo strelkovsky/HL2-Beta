@@ -52,6 +52,18 @@ struct bf_write { int bytes=0; string sent; void WriteByte(int) { ++bytes; } voi
 struct { int state=0; struct { bf_write message; } netchan; bf_write datagram; } cls;
 enum { ca_connected=1, ca_active=2, clc_stringcmd=3 };
 bool isDedicated=false;
+struct FileAssociationInfo { const char *extension; const char *command_to_issue; };
+FileAssociationInfo g_FileAssociations[] = {{".dem","playdemo"},{".sav","load"},{".bsp","map"}};
+#define ARRAYSIZE(a) (sizeof(a)/sizeof((a)[0]))
+struct CommandLineStub { std::vector<string> parms; int FindParm(const char *p) const { for (size_t i=0;i<parms.size();++i) if (!_stricmp(parms[i].c_str(),p)) return (int)i+1; return 0; } } commandLine;
+CommandLineStub *CommandLine() { return &commandLine; }
+void Q_strncpy(char *d,const char *s,int n) { strncpy_s(d,n,s,_TRUNCATE); }
+void COM_FixSlashes(char *p) { for (;*p;++p) if (*p=='/') *p='\\'; }
+void Q_strlower(char *p) { _strlwr_s(p,strlen(p)+1); }
+const char *V_GetFileExtension(const char *s) { const char *dot=NULL; for (;*s;++s) { if (*s=='/' || *s=='\\') dot=NULL; else if (*s=='.') dot=s+1; } return dot; }
+const char *va(const char *fmt,const char *s) { static char buf[64]; sprintf_s(buf,fmt,s); return buf; }
+void COM_FileBase(const char *s,char *d) { const char *base=s; for (const char *p=s;*p;++p) if (*p=='/' || *p=='\\') base=p+1; strcpy_s(d,512,base); char *dot=strrchr(d,'.'); if (dot) *dot=0; }
+#define Q_snprintf sprintf_s
 enum { src_command };
 void Cmd_ExecuteString(char *line,int) { if (!strcmp(line,"wait")) cmd_wait=true; else executed.push_back(line); }
 '''
@@ -94,12 +106,18 @@ int main() {
  Cmd_ForwardToServer(true); assert(warnings==before+1 && cls.netchan.message.bytes==1);
  args={"cmd",string(1023,'x')}; argumentText=string(1023,'x'); Cmd_ForwardToServer(true);
  assert(cls.netchan.message.bytes==2 && cls.netchan.message.sent.size()==1023);
+ commandLine.parms.clear();
+ assert(string(Cmd_TranslateFileAssociation("Maps/Foo.BSP"))=="+map foo");
+ assert(string(Cmd_TranslateFileAssociation("maps/foo.bsp.bak"))=="maps/foo.bsp.bak");
+ assert(string(Cmd_TranslateFileAssociation("maps.bsp/file"))=="maps.bsp/file");
+ commandLine.parms={"+map_background"}; assert(string(Cmd_TranslateFileAssociation("foo.bsp"))=="+map foo");
+ commandLine.parms={"+map"}; assert(string(Cmd_TranslateFileAssociation("foo.bsp"))=="foo.bsp");
  puts("Command buffer and alias tests passed");
 }
 '''
 names = ['void Cbuf_Init (', 'void Cbuf_AddText(', 'void Cbuf_InsertText(',
          'void Cbuf_InsertTextLines (', 'void Cbuf_Execute (', 'void Cmd_Alias_f (',
-         'void Cmd_ForwardToServer (']
+         'void Cmd_ForwardToServer (', 'static char const *Cmd_TranslateFileAssociation(']
 code = prefix + '\n'.join(function(name) for name in names) + checks
 with tempfile.TemporaryDirectory(prefix='hl2_cmd_test_') as tmp:
     cpp, exe = Path(tmp)/'test.cpp', Path(tmp)/'test.exe'
