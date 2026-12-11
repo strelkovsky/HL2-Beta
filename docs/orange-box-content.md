@@ -19,4 +19,4 @@ python tools/import_orange_box_content.py 'E:\Projects\HalfLife\Half-Life 2 - Th
 python tools/import_russian_voices.py 'E:\Projects\HalfLife\Half-Life 2 - The Orange Box' 'build\hl2_russian'
 ```
 
-Параметр `-russian_voice` подключает этот каталог перед остальными игровыми ресурсами; `tools/run_hl2_russian.cmd` запускает обычную игру с ним, без HDR и с пропуском сцены G-Man. Импортируются только файлы `sound/vo`, остальные звуки и интерфейс не переводятся.
+Параметр `-russian_voice` подключает этот каталог перед остальными игровыми ресурсами; `tools/run_hl2_russian.cmd` запускает обычную игру с ним, без HDR и с пропуском сцены G-Man. Импортируются звуковые файлы из русского GCF, включая голоса граждан, полиции и отрядов Альянса; интерфейс не переводится.

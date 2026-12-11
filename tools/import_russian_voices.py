@@ -20,7 +20,7 @@ def main():
         path = PurePosixPath(name.replace('\\', '/').lower())
         if path.is_absolute() or '..' in path.parts:
             raise ValueError(f'Unsafe archive path: {name}')
-        if len(path.parts) < 4 or path.parts[:3] != ('hl2', 'sound', 'vo') or path.suffix not in ('.wav', '.mp3'):
+        if len(path.parts) < 4 or path.parts[:2] != ('hl2', 'sound') or path.suffix not in ('.wav', '.mp3'):
             continue
         destination = root.joinpath(*path.parts[1:])
         if destination.exists():
