@@ -1508,7 +1508,8 @@ void Overlay_OverlayPlaneToWorld( const Vector &vecBasisNormal, int iSurface,
 	VectorNormalize( surfacePlane.normal );
 	float flDistanceToSurface = surfacePlane.normal.Dot( vecPlanePoint ) - surfacePlane.dist;
 
-	float flDistance = ( 1.0f / surfacePlane.normal.Dot( vecBasisNormal ) ) * flDistanceToSurface;
+	float flDenom = surfacePlane.normal.Dot( vecBasisNormal );
+	float flDistance = flDenom != 0.0f ? ( 1.0f / flDenom ) * flDistanceToSurface : flDistanceToSurface;
 
 	vecWorldPoint = vecPlanePoint - ( vecBasisNormal * flDistance );
 }

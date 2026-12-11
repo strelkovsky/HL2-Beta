@@ -104,6 +104,9 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 		if( params[BUMPMAP]->IsDefined() )
 		{
 			params[ENVMAPMASK]->SetUndefined();
+			// This shader has no compiled detail + bump combination.
+			// Keep the normal map until the newer combined shader is ported.
+			params[DETAIL]->SetUndefined();
 		}
 		
 		// If in decal mode, no debug override...
