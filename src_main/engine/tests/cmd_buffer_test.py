@@ -54,6 +54,12 @@ int main() {
  Cbuf_Init(); add("first;echo \"a;b\";wait;last\n"); Cbuf_Execute();
  assert(executed.size()==2 && executed[0]=="first" && executed[1]=="echo \"a;b\"");
  Cbuf_Execute(); assert(executed.size()==3 && executed[2]=="last");
+ executed.clear(); add("echo one // ignore ; unwanted \" quote\nnext;echo \"http://x;y\"\n"); Cbuf_Execute();
+ assert(executed.size()==3 && executed[0]=="echo one " && executed[1]=="next" && executed[2]=="echo \"http://x;y\"");
+ executed.clear(); add("// " + string(2000,'x') + ";ignored\nafter\n"); int commentWarnings=warnings; Cbuf_Execute();
+ assert(warnings==commentWarnings && executed.size()==2 && executed[0].empty() && executed[1]=="after");
+ executed.clear(); add("last// comment without newline;ignored"); Cbuf_Execute();
+ assert(executed.size()==1 && executed[0]=="last");
  executed.clear(); add("later\n"); insert("now;"); Cbuf_Execute();
  assert(executed.size()==2 && executed[0]=="now" && executed[1]=="later");
  executed.clear(); add("later\n"); lines("inside"); Cbuf_Execute();

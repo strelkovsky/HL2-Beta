@@ -228,25 +228,34 @@ void Cbuf_Execute (void)
 		text = (char *)cmd_text.data;
 
 		quotes = 0;
+		int commandLength = -1;
 		for (i=0 ; i< cmd_text.cursize ; i++)
 		{
-			if (text[i] == '"')
-				quotes++;
-			if ( !(quotes&1) &&  text[i] == ';')
-				break;	// don't break if inside a quoted string
-			if (text[i] == '\n')
+			if ( text[i] == '\n' )
 				break;
+			if ( commandLength >= 0 )
+				continue; // Ignore everything in a comment through the newline.
+			if ( text[i] == '"' )
+				quotes++;
+			if ( !(quotes & 1) )
+			{
+				if ( text[i] == ';' )
+					break;
+				if ( text[i] == '/' && i + 1 < cmd_text.cursize && text[i+1] == '/' )
+					commandLength = i;
+			}
 		}
-			
-				
+		if ( commandLength < 0 )
+			commandLength = i;
+
 		// Discard an oversized command in full rather than execute a truncated one.
-		bool tooLong = i >= (int)sizeof( line );
+		bool tooLong = commandLength >= (int)sizeof( line );
 		if ( !tooLong )
 		{
-			memcpy (line, text, i);
-			line[i] = 0;
+			memcpy (line, text, commandLength);
+			line[commandLength] = 0;
 		}
-		
+
 	// delete the text from the command buffer and move remaining commands down
 	// this is necessary because commands (exec, alias) can insert data at the
 	// beginning of the text buffer
