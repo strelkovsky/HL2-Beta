@@ -45,6 +45,7 @@ public:
 
 	DECLARE_DATADESC();
 
+	CSkyCamera();
 	void Spawn( void );
 	void Precache( void );
 

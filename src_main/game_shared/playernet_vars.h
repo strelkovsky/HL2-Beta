@@ -31,6 +31,7 @@ struct fogparams_t
 	CNetworkColor32( colorSecondary );
 	CNetworkVar( float, start );
 	CNetworkVar( float, end );
+	CNetworkVar( float, maxdensity );
 	CNetworkVar( float, farz );
 };
 

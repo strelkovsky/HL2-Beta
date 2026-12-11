@@ -87,6 +87,7 @@ BEGIN_RECV_TABLE_NOBASE( CPlayerLocalData, DT_Local )
 	RecvPropInt( RECVINFO( m_skybox3d.fog.colorSecondary ) ),
 	RecvPropFloat( RECVINFO( m_skybox3d.fog.start ) ),
 	RecvPropFloat( RECVINFO( m_skybox3d.fog.end ) ),
+	RecvPropFloat( RECVINFO( m_skybox3d.fog.maxdensity ) ),
 
 	// fog data
 	RecvPropInt( RECVINFO( m_fog.enable ) ),
@@ -96,6 +97,7 @@ BEGIN_RECV_TABLE_NOBASE( CPlayerLocalData, DT_Local )
 	RecvPropInt( RECVINFO( m_fog.colorSecondary ) ),
 	RecvPropFloat( RECVINFO( m_fog.start ) ),
 	RecvPropFloat( RECVINFO( m_fog.end ) ),
+	RecvPropFloat( RECVINFO( m_fog.maxdensity ) ),
 	RecvPropFloat( RECVINFO( m_fog.farz ) ),
 
 	// audio data

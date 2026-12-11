@@ -73,6 +73,7 @@ BEGIN_DATADESC( CFogController )
 	DEFINE_KEYFIELD( CFogController, m_fog.blend,			FIELD_BOOLEAN,	"fogblend" ),
 	DEFINE_KEYFIELD( CFogController, m_fog.start,			FIELD_FLOAT,	"fogstart" ),
 	DEFINE_KEYFIELD( CFogController, m_fog.end,				FIELD_FLOAT,	"fogend" ),
+	DEFINE_KEYFIELD( CFogController, m_fog.maxdensity,		FIELD_FLOAT,	"fogmaxdensity" ),
 	DEFINE_KEYFIELD( CFogController, m_fog.farz,			FIELD_FLOAT,	"farz" ),
 
 END_DATADESC()
@@ -83,6 +84,7 @@ CFogController::CFogController()
 {
 	// Make sure that old maps without fog fields don't get wacked out fog values.
 	m_fog.enable = false;
+	m_fog.maxdensity = 1.0f;
 
 	if ( s_pFogController )
 	{

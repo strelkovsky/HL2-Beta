@@ -35,9 +35,15 @@ BEGIN_DATADESC( CSkyCamera )
 	DEFINE_KEYFIELD( CSkyCamera, m_skyboxData.fog.colorSecondary,	FIELD_COLOR32, "fogcolor2" ),
 	DEFINE_KEYFIELD( CSkyCamera, m_skyboxData.fog.start,			FIELD_FLOAT, "fogstart" ),
 	DEFINE_KEYFIELD( CSkyCamera, m_skyboxData.fog.end,				FIELD_FLOAT, "fogend" ),
+	DEFINE_KEYFIELD( CSkyCamera, m_skyboxData.fog.maxdensity,		FIELD_FLOAT, "fogmaxdensity" ),
 
 END_DATADESC()
 
+
+CSkyCamera::CSkyCamera()
+{
+	m_skyboxData.fog.maxdensity = 1.0f;
+}
 
 void CSkyCamera::Spawn( void ) 
 { 

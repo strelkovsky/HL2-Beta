@@ -1498,17 +1498,28 @@ static bool GetSkyboxFogEnable( void )
 	}
 }
 
+// Legacy linear fog has no maximum-density parameter. Preserve its slope
+// through the authored fog end by extending the range; distances beyond that
+// point remain an approximation until the renderer supports a true cap.
+static float FogEndForDensity( float start, float end, float density )
+{
+	if ( end <= start || density >= 1.0f ) return end;
+	return start + ( end - start ) / max( density, 0.001f );
+}
+
 void CViewRender::EnableWorldFog( void )
 {
 	VPROF("CViewRender::EnableWorldFog");
-	if( GetFogEnable() )
+	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+	const float density = fog_override.GetBool() || !player ? 1.0f : clamp( (float)player->m_Local.m_fog.maxdensity, 0.0f, 1.0f );
+	if( GetFogEnable() && density > 0.0f )
 	{
 		float fogColor[3];
 		GetFogColor( fogColor );
 		materials->FogMode( MATERIAL_FOG_LINEAR );
 		materials->FogColor3fv( fogColor );
 		materials->FogStart( GetFogStart() );
-		materials->FogEnd( GetFogEnd() );
+		materials->FogEnd( FogEndForDensity( GetFogStart(), GetFogEnd(), density ) );
 	}
 	else
 	{
@@ -1525,7 +1536,8 @@ void CViewRender::Enable3dSkyboxFog( void )
 	}
 	CPlayerLocalData	*local		= &pbp->m_Local;
 
-	if( GetSkyboxFogEnable() )
+	const float density = fog_override.GetBool() ? 1.0f : clamp( (float)local->m_skybox3d.fog.maxdensity, 0.0f, 1.0f );
+	if( GetSkyboxFogEnable() && density > 0.0f )
 	{
 		float fogColor[3];
 		GetSkyboxFogColor( fogColor );
@@ -1537,7 +1549,7 @@ void CViewRender::Enable3dSkyboxFog( void )
 		materials->FogMode( MATERIAL_FOG_LINEAR );
 		materials->FogColor3fv( fogColor );
 		materials->FogStart( GetSkyboxFogStart() * scale );
-		materials->FogEnd( GetSkyboxFogEnd() * scale );
+		materials->FogEnd( FogEndForDensity( GetSkyboxFogStart(), GetSkyboxFogEnd(), density ) * scale );
 	}
 	else
 	{
