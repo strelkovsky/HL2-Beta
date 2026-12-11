@@ -2725,6 +2725,16 @@ static bool SupportsSRGBFormats( IDirect3D *d3d, unsigned int adapter, D3DDEVTYP
 		D3DRTYPE_TEXTURE, D3DFMT_A8R8G8B8 ) == S_OK;
 }
 
+// Integer HDR uses filtered 16-bit textures and our bloom targets use the
+// same format as a render target. Check both device capabilities explicitly.
+static bool SupportsIntegerHDRFormats( IDirect3D *d3d, unsigned int adapter, D3DDEVTYPE deviceType )
+{
+	return d3d->CheckDeviceFormat( adapter, deviceType, D3DFMT_X8R8G8B8,
+		D3DUSAGE_QUERY_FILTER, D3DRTYPE_TEXTURE, D3DFMT_A16B16G16R16 ) == S_OK &&
+		d3d->CheckDeviceFormat( adapter, deviceType, D3DFMT_X8R8G8B8,
+		D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A16B16G16R16 ) == S_OK;
+}
+
 bool CShaderAPIDX8::DetermineHardwareCaps( )
 {
 	// NOTE: When getting the caps, we want to be limited by the hardware
@@ -2897,9 +2907,7 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 		caps.MaxVertexShader30InstructionSlots, caps.MaxPixelShader30InstructionSlots );
 
 	// GR - check for support of 16-bit per channel textures
-	m_Caps.m_SupportsFatTextures = ( m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
-		D3DFMT_X8R8G8B8, 0,
-		D3DRTYPE_TEXTURE, D3DFMT_A16B16G16R16 ) == S_OK);
+	m_Caps.m_SupportsFatTextures = SupportsIntegerHDRFormats( m_pD3D, m_DisplayAdapter, m_DeviceType );
 
 	// GR - check if HDR rendering is supported
 	m_Caps.m_SupportsHDR = m_Caps.m_SupportsPixelShaders_2_0 &&
