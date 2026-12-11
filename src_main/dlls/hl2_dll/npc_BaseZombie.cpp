@@ -291,6 +291,8 @@ bool CNPC_BaseZombie::FindNearestPhysicsObject( int iMaxMass )
 					}
 
 					vcollide_t *pCollide = modelinfo->GetVCollide( pList[i]->GetModelIndex() );
+					if ( !pCollide || pCollide->solidCount < 1 || !pCollide->solids || !pCollide->solids[0] )
+						continue;
 					
 					Vector objMins, objMaxs;
 					physcollision->CollideGetAABB( objMins, objMaxs, pCollide->solids[0], pList[i]->GetAbsOrigin(), pList[i]->GetAbsAngles() );

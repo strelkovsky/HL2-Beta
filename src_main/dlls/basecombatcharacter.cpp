@@ -1859,6 +1859,9 @@ void CBaseCombatCharacter::SetActiveWeapon( CBaseCombatWeapon *pNewWeapon )
 //-----------------------------------------------------------------------------
 Vector CBaseCombatCharacter::GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget )
 {
+	if ( !pWeapon )
+		return VECTOR_CONE_15DEGREES;
+
 	float flModifier = g_WeaponProficiencyTable[ GetCurrentWeaponProficiency() ].value;
 	return pWeapon->GetBulletSpread() * flModifier;
 }

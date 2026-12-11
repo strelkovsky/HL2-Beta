@@ -206,8 +206,9 @@ FORCEINLINE void CPixelWriter::WritePixelNoAdvance( int r, int g, int b, int a )
 	val |= (m_BShift > 0) ? ((b & m_BMask) << m_BShift) : ((b & m_BMask) >> -m_BShift);
 	val |=	(a & m_AMask) << m_AShift;
 
+	if (m_Size == 0)
+		return;
 	m_pBits[0] = (unsigned char)((val & 0xff));
-	m_pBits[1] = (unsigned char)((val >> 8) & 0xff);
 	if (m_Size > 1)
 	{
 		m_pBits[1] = (unsigned char)((val >> 8) & 0xff);

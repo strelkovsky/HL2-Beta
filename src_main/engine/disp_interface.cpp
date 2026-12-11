@@ -113,11 +113,23 @@ void CDispInfo::RenderWireframeInLightmapPage( void )
 void CDispInfo::UpdateLightmapAlpha( Vector4D *pLightmapPage, int maxLMPageLuxels )
 {
 #ifndef SWDS
-	// Make sure we won't go out of bounds.
-	if( m_iLightmapAlphaStart + (MSurf_LightmapExtents( m_ParentSurfID )[0]+1) * 
-		(MSurf_LightmapExtents( m_ParentSurfID )[1]+1) > g_DispLMAlpha.Size() ||
-		(MSurf_LightmapExtents( m_ParentSurfID )[0]+1) * 
-		(MSurf_LightmapExtents( m_ParentSurfID )[1]+1) > maxLMPageLuxels )
+	// Check the destination even when the map has no legacy alpha lump.
+	const int width = MSurf_LightmapExtents( m_ParentSurfID )[0] + 1;
+	const int height = MSurf_LightmapExtents( m_ParentSurfID )[1] + 1;
+	if ( width <= 0 || height <= 0 || maxLMPageLuxels < 0 || width > maxLMPageLuxels / height )
+	{
+		Sys_Error( "CDispInfo::UpdateLightmapAlpha - invalid lightmap dimensions" );
+		return;
+	}
+
+	// BSPs using vertex alpha, as in SE2007, have no lightmap-alpha lump.
+	// FillStaticBuffer supplies their displacement blend as vertex color.
+	if ( g_DispLMAlpha.Count() == 0 )
+		return;
+
+	const int count = width * height;
+	if ( m_iLightmapAlphaStart < 0 || m_iLightmapAlphaStart > g_DispLMAlpha.Count() ||
+		count > g_DispLMAlpha.Count() - m_iLightmapAlphaStart )
 	{
 		Sys_Error( "CDispInfo::UpdateLightmapAlpha - out-of-bounds lightmap alpha data" );
 		return;

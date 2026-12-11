@@ -2109,6 +2109,7 @@ int CMaterialSystem::AllocateLightmap( int width, int height,
 			// NOTE: We *must* use the order preserving one here so the remaining one
 			// is the last lightmap
 			m_ImagePackers.Remove( i );
+			--nPackCount;
 		}
 
 		// If it's not the first material, increment the sort id
