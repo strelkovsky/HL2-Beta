@@ -58,6 +58,8 @@ public:
 	void	Spawn( void );
 	void	Precache( void );
 #if !defined( CLIENT_DLL )
+	void OnSave( void );
+	void OnRestore( void );
 	int		ObjectCaps( void );
 	void	SetTransmit( CCheckTransmitInfo *pInfo );
 #endif
@@ -202,6 +204,9 @@ private:
 	CNetworkVector( m_vecEndPos );
 
 	EHANDLE		m_hEndEntity;
+#if !defined( CLIENT_DLL )
+	string_t m_iszHaloModelName;
+#endif
 };
 
 #if !defined( CLIENT_DLL )

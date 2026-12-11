@@ -134,7 +134,8 @@ CEngineSprite *Draw_SetSpriteTexture( const model_t *pSpriteModel, int frame, in
 	IMaterial		*material;
 
 	psprite = ( CEngineSprite * )modelinfo->GetModelExtraData( pSpriteModel );
-	Assert( psprite );
+	if ( !psprite )
+		return NULL;
 
 	material = psprite->GetMaterial();
 	if( !material )

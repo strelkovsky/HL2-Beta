@@ -178,6 +178,7 @@ END_NETWORK_TABLE()
 #if !defined( CLIENT_DLL )
 BEGIN_DATADESC( CBeam )
 	DEFINE_FIELD( CBeam, m_nHaloIndex, FIELD_INTEGER ),
+	DEFINE_FIELD( CBeam, m_iszHaloModelName, FIELD_MODELNAME ),
 	DEFINE_FIELD( CBeam, m_nBeamType, FIELD_INTEGER ),
 	DEFINE_FIELD( CBeam, m_nNumBeamEnts, FIELD_INTEGER ),
 	DEFINE_ARRAY( CBeam, m_hAttachEntity, FIELD_EHANDLE, MAX_BEAM_ENTS ),
@@ -277,6 +278,40 @@ void CBeam::Spawn( void )
 	Precache( );
 }
 
+
+#if !defined( CLIENT_DLL )
+// The legacy save format stores model indices as integers, but those indices
+// change when a level is loaded again. Save the halo's model name as well.
+void CBeam::OnSave( void )
+{
+	BaseClass::OnSave();
+	const model_t *halo = m_nHaloIndex > 0 ? modelinfo->GetModel( m_nHaloIndex ) : NULL;
+	m_iszHaloModelName = halo && modelinfo->GetModelType( halo ) == mod_sprite
+		? MAKE_STRING( modelinfo->GetModelName( halo ) ) : NULL_STRING;
+}
+
+void CBeam::OnRestore( void )
+{
+	BaseClass::OnRestore();
+	if ( m_iszHaloModelName != NULL_STRING )
+	{
+		SetHaloTexture( PrecacheModel( STRING( m_iszHaloModelName ) ) );
+	}
+	else if ( m_nHaloIndex > 0 )
+	{
+		// Older saves contain only the old index. Scanner spotlight beams
+		// use this halo; do not reinterpret a different model as a sprite.
+		if ( GetModelName() != NULL_STRING && !Q_stricmp( STRING( GetModelName() ), "sprites/spotlight.vmt" ) )
+			SetHaloTexture( PrecacheModel( "sprites/blueflare1.vmt" ) );
+		else
+		{
+			const model_t *halo = modelinfo->GetModel( m_nHaloIndex );
+			if ( !halo || modelinfo->GetModelType( halo ) != mod_sprite )
+				SetHaloTexture( 0 );
+		}
+	}
+}
+#endif
 
 void CBeam::Precache( void )
 {
