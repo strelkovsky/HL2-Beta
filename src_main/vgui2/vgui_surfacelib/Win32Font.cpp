@@ -182,7 +182,7 @@ bool CWin32Font::Create(const char *windowsFontName, int tall, int weight, int b
 		// fill b with the value from TEXTMETRIC
 		for (int i = 0; i < ABCWIDTHS_CACHE_SIZE; i++)
 		{
-			m_ABCWidthsCache[i].b = (char)tm.tmAveCharWidth;
+			m_ABCWidthsCache[i].b = tm.tmAveCharWidth;
 		}
 	}
 
@@ -519,7 +519,7 @@ void CWin32Font::GetBlurValueForPixel(unsigned char *src, int blur, float *gauss
 	float accum = 0.0f;
 
 	// scan the positive x direction
-	int maxX = min(srcX + blur, srcWide);
+	int maxX = min(srcX + blur, srcWide - 1);
 	int minX = max(srcX - blur, 0);
 	for (int x = minX; x <= maxX; x++)
 	{

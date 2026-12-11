@@ -14,6 +14,7 @@
 #include "vtf/vtf.h"
 #include "materialsystem/IMaterialVar.h"
 #include "materialsystem/ITexture.h"
+#include <vector>
 
 extern CMatSystemSurface g_MatSystemSurface;
 
@@ -107,15 +108,19 @@ bool CFontTextureCache::GetTextureForChar(vgui::HFont font, vgui::FontDrawType_t
 	winFont->GetCharABCWidths(wch, a, b, c);
 	int fontWide = b;
 
+	// The texture atlas is 256 pixels wide; unsupported dimensions must not
+	// index a page or overflow the temporary glyph buffer.
+	if (fontWide <= 0 || fontWide > 256 || fontTall <= 0 || ComputePageType(fontTall) < 0)
+		return false;
+
 	// get a texture to render into
 	int page, drawX, drawY, twide, ttall;
 	if (!AllocatePageForChar(fontWide, fontTall, page, drawX, drawY, twide, ttall))
 		return false;
 
 	// create a buffer and render the character into it
-	int nByteCount = s_pFontPageSize[FONT_PAGE_SIZE_COUNT-1] * s_pFontPageSize[FONT_PAGE_SIZE_COUNT-1] * 4;
-	unsigned char* rgba = (unsigned char*)_alloca( nByteCount );
-	memset(rgba, 0, nByteCount);
+	std::vector<unsigned char> glyphPixels(fontWide * fontTall * 4, 0);
+	unsigned char *rgba = &glyphPixels[0];
 	winFont->GetCharRGBA(wch, 0, 0, fontWide, fontTall, rgba);
 
 	// upload the new sub texture 

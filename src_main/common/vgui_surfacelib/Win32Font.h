@@ -83,10 +83,9 @@ private:
 	// abc widths
 	struct abc_t
 	{
-		char a;
-		char b;
-		char c;
-		char pad;
+		int a;
+		int b;
+		int c;
 	};
 	enum { ABCWIDTHS_CACHE_SIZE = 256 };
 	abc_t m_ABCWidthsCache[ABCWIDTHS_CACHE_SIZE];
