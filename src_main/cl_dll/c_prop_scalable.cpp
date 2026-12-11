@@ -100,6 +100,10 @@ END_DATADESC()
 
 C_PropScalable::C_PropScalable( void )
 {
+	m_flScaleX = m_flScaleY = m_flScaleZ = 1.0f;
+	m_flLerpTimeX = m_flLerpTimeY = m_flLerpTimeZ = 0.0f;
+	m_flGoalTimeX = m_flGoalTimeY = m_flGoalTimeZ = 0.0f;
+	m_flCurrentScale[0] = m_flCurrentScale[1] = m_flCurrentScale[2] = 1.0f;
 	m_flTargetScale[0] = 1.0f;
 	m_flTargetScale[1] = 1.0f;
 	m_flTargetScale[2] = 1.0f;
@@ -108,7 +112,7 @@ C_PropScalable::C_PropScalable( void )
 	m_bRunningScale[1] = false;
 	m_bRunningScale[2] = false;
 
-	m_nCalcFrame = 0;
+	m_nCalcFrame = -1;
 }
 
 //-----------------------------------------------------------------------------

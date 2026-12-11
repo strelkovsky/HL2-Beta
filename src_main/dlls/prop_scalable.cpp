@@ -78,6 +78,8 @@ CPropScalable::CPropScalable( void )
 	m_flScaleX = 1.0f;
 	m_flScaleY = 1.0f;
 	m_flScaleZ = 1.0f;
+	m_flLerpTimeX = m_flLerpTimeY = m_flLerpTimeZ = 0.0f;
+	m_flGoalTimeX = m_flGoalTimeY = m_flGoalTimeZ = 0.0f;
 
 	UseClientSideAnimation();
 }
