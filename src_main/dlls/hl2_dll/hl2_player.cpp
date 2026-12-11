@@ -1122,7 +1122,11 @@ int	CHL2_Player::OnTakeDamage( const CTakeDamageInfo &info )
 		m_flLastDamageTime = gpGlobals->curtime;
 	}
 
-	return BaseClass::OnTakeDamage( info );
+	CTakeDamageInfo adjusted( info );
+	// SetHealth inputs use generic self damage and must remain exact.
+	if ( !( info.GetDamageType() == DMG_GENERIC && info.GetAttacker() == this && info.GetInflictor() == this ) )
+		g_pGameRules->AdjustPlayerDamageTaken( &adjusted );
+	return BaseClass::OnTakeDamage( adjusted );
 }
 
 //-----------------------------------------------------------------------------

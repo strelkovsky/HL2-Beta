@@ -82,6 +82,10 @@ public:
 	virtual bool SwitchToNextBestWeapon( CBaseCombatCharacter *pPlayer, CBaseCombatWeapon *pCurrentWeapon ); // Switch to the next best weapon
 	virtual CBaseCombatWeapon *GetNextBestWeapon( CBaseCombatCharacter *pPlayer, CBaseCombatWeapon *pCurrentWeapon ); // I can't use this weapon anymore, get me the next best one.
 	virtual bool ShouldCollide( int collisionGroup0, int collisionGroup1 );
+#ifndef CLIENT_DLL
+	virtual float AdjustPlayerDamageInflicted( float damage ) { return damage; }
+	virtual void AdjustPlayerDamageTaken( CTakeDamageInfo *info ) {}
+#endif
 
 #ifdef CLIENT_DLL
 

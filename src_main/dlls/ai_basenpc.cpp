@@ -1131,6 +1131,11 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 					}
 				}
 
+				// As in Orange Box, difficulty scales player bullets against NPCs,
+				// but does not make breakable props easier or harder to destroy.
+				if ( pAttacker && pAttacker->IsPlayer() && pEntity->MyNPCPointer() )
+					flDamage = g_pGameRules->AdjustPlayerDamageInflicted( flDamage );
+
 				CTakeDamageInfo dmgInfo( pAttacker, pAttacker, flDamage, nDamageType );
 				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos );
 				pEntity->DispatchTraceAttack( dmgInfo, vecDir, &tr );

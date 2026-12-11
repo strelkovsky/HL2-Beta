@@ -136,6 +136,8 @@ void CBaseHLBludgeonWeapon::Hit( trace_t &traceHit, Activity nHitActivity )
 		VectorNormalize( hitDirection );
 
 		CTakeDamageInfo info( GetOwner(), GetOwner(), GetDamageForActivity( nHitActivity ), DMG_CLUB );
+		if ( pPlayer && pHitEntity->MyNPCPointer() )
+			info.SetDamage( g_pGameRules->AdjustPlayerDamageInflicted( info.GetDamage() ) );
 		CalculateMeleeDamageForce( &info, hitDirection, traceHit.endpos );
 
 		pHitEntity->DispatchTraceAttack( info, hitDirection, &traceHit ); 

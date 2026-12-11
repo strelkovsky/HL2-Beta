@@ -25,6 +25,40 @@
 
 LINK_ENTITY_TO_CLASS( hl2_gamerules, CHalfLife2 );
 
+#ifndef CLIENT_DLL
+// Orange Box difficulty multipliers; preserve the base damage values for
+// breakables and other non-NPC targets.
+ConVar sk_dmg_inflict_scale1( "sk_dmg_inflict_scale1", "1.50", FCVAR_REPLICATED );
+ConVar sk_dmg_inflict_scale2( "sk_dmg_inflict_scale2", "1.00", FCVAR_REPLICATED );
+ConVar sk_dmg_inflict_scale3( "sk_dmg_inflict_scale3", "0.75", FCVAR_REPLICATED );
+ConVar sk_dmg_take_scale1( "sk_dmg_take_scale1", "0.50", FCVAR_REPLICATED );
+ConVar sk_dmg_take_scale2( "sk_dmg_take_scale2", "1.00", FCVAR_REPLICATED );
+ConVar sk_dmg_take_scale3( "sk_dmg_take_scale3", "1.50", FCVAR_REPLICATED );
+
+float CHalfLife2::AdjustPlayerDamageInflicted( float damage )
+{
+    switch ( g_iSkillLevel )
+    {
+    case SKILL_EASY: return damage * sk_dmg_inflict_scale1.GetFloat();
+    case SKILL_MEDIUM: return damage * sk_dmg_inflict_scale2.GetFloat();
+    case SKILL_HARD: return damage * sk_dmg_inflict_scale3.GetFloat();
+    default: return damage;
+    }
+}
+
+void CHalfLife2::AdjustPlayerDamageTaken( CTakeDamageInfo *info )
+{
+    if ( !info || (info->GetDamageType() & (DMG_DROWN | DMG_CRUSH | DMG_FALL | DMG_POISON | DMG_SNIPER)) )
+        return;
+    switch ( g_iSkillLevel )
+    {
+    case SKILL_EASY: info->ScaleDamage( sk_dmg_take_scale1.GetFloat() ); break;
+    case SKILL_MEDIUM: info->ScaleDamage( sk_dmg_take_scale2.GetFloat() ); break;
+    case SKILL_HARD: info->ScaleDamage( sk_dmg_take_scale3.GetFloat() ); break;
+    }
+}
+#endif
+
 
 ConVar    sk_plr_dmg_small_round	( "sk_plr_dmg_small_round","0", FCVAR_REPLICATED );
 ConVar    sk_npc_dmg_small_round	( "sk_npc_dmg_small_round","0", FCVAR_REPLICATED);

@@ -249,6 +249,8 @@ END_NETWORK_TABLE()
 					{
 						CTakeDamageInfo adjustedInfo = info;
 						adjustedInfo.SetDamage( flAdjustedDamage );
+						if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && pEntity->MyNPCPointer() )
+							adjustedInfo.SetDamage( AdjustPlayerDamageInflicted( adjustedInfo.GetDamage() ) );
 
 						Vector dir = tr.endpos - vecSrc;
 						VectorNormalize( dir );

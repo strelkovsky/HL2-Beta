@@ -53,6 +53,8 @@ public:
 	virtual const char *GetGameDescription( void ) { return "Half-Life 2"; }
 	// Ammo
 	virtual void			PlayerThink( CBasePlayer *pPlayer );
+	virtual float AdjustPlayerDamageInflicted( float damage );
+	virtual void AdjustPlayerDamageTaken( CTakeDamageInfo *info );
 
 #endif
 };
