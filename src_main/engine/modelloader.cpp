@@ -416,7 +416,7 @@ CMapLoadHelper::CMapLoadHelper( int lumpToLoad )
 
 	// Normalize BSP 19/20 records to the engine's BSP 18 structures.
 	// SE2007 selects the leaf layout by lump version, not by BSP version.
-	const bool faces = lumpToLoad == LUMP_FACES || lumpToLoad == LUMP_ORIGINALFACES;
+	const bool faces = lumpToLoad == LUMP_FACES || lumpToLoad == LUMP_FACES_HDR || lumpToLoad == LUMP_ORIGINALFACES;
 	const bool leafs = lumpToLoad == LUMP_LEAFS;
 	if ( !faces && !leafs )
 		return;
@@ -430,7 +430,7 @@ CMapLoadHelper::CMapLoadHelper( int lumpToLoad )
 	const int diskSize = faces ? recordSize - prefix : recordSize + ( m_nLumpVersion == 0 ? 6 * sizeof( colorRGBExp32 ) : 0 );
 	const int count = m_nLumpSize / diskSize;
 	if ( m_nLumpSize % diskSize || count > ( INT_MAX - 1 ) / recordSize ||
-		( lumpToLoad == LUMP_FACES && m_nLumpVersion != LUMP_FACES_VERSION ) ||
+		( ( lumpToLoad == LUMP_FACES || lumpToLoad == LUMP_FACES_HDR ) && m_nLumpVersion != LUMP_FACES_VERSION ) ||
 		( leafs && m_nLumpVersion != 0 && m_nLumpVersion != 1 ) )
 	{
 		Sys_Error( "Invalid BSP lump %i layout in %s", lumpToLoad, s_MapName );
@@ -566,9 +566,17 @@ static int ComputeLightmapSize( dface_t *pFace, mtexinfo_t *pTexInfo )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+static bool Mod_UseHDRLighting()
+{
+	return g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->SupportsHDR() &&
+		CMapLoadHelper::LumpSize( LUMP_LIGHTING_HDR ) > 0 &&
+		CMapLoadHelper::LumpSize( LUMP_FACES_HDR ) > 0;
+}
+
 void Mod_LoadLighting()
 {
-	CMapLoadHelper lh( LUMP_LIGHTING );
+	CMapLoadHelper lh( Mod_UseHDRLighting() ? LUMP_LIGHTING_HDR : LUMP_LIGHTING );
+	Con_DPrintf( "BSP lighting data: %s\n", Mod_UseHDRLighting() ? "HDR" : "LDR" );
 
 	if ( !lh.LumpSize() )
 	{
@@ -584,7 +592,7 @@ void Mod_LoadLighting()
 		// Need to interleave average light colors + light data...
 		int nFaceCount;
 
-		CMapLoadHelper lhf( LUMP_FACES );
+		CMapLoadHelper lhf( Mod_UseHDRLighting() ? LUMP_FACES_HDR : LUMP_FACES );
 		nFaceCount = lhf.LumpSize() / sizeof(dface_t);
 
 		int nLightingDataSize = lh.LumpSize() + nFaceCount * MAXLIGHTMAPS * sizeof(colorRGBExp32);
@@ -625,7 +633,7 @@ void Mod_LoadLighting()
 //-----------------------------------------------------------------------------
 void Mod_LoadWorldlights( void )
 {
-	CMapLoadHelper lh( LUMP_WORLDLIGHTS );
+	CMapLoadHelper lh( Mod_UseHDRLighting() && CMapLoadHelper::LumpSize( LUMP_WORLDLIGHTS_HDR ) > 0 ? LUMP_WORLDLIGHTS_HDR : LUMP_WORLDLIGHTS );
 
 	if (!lh.LumpSize())
 	{
@@ -1394,7 +1402,7 @@ void Mod_LoadFaces( void )
 	int			ti, di;
 	msurfacelighting_t *pLighting;
 
-	CMapLoadHelper lh( LUMP_FACES );
+	CMapLoadHelper lh( Mod_UseHDRLighting() ? LUMP_FACES_HDR : LUMP_FACES );
 
 	// hack - this should cause material loads, and I shouldn't have to do UpdateConfig here.
 	UpdateMaterialSystemConfig();
