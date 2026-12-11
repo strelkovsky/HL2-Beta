@@ -195,3 +195,46 @@ void CGenericNPC :: Precache()
 //=========================================================
 // AI Schedules Specific to this NPC
 //=========================================================
+
+
+// Animated furniture participates in scripted sequences like an NPC. Its
+// physical blockers are separate map entities, as in the Orange Box maps.
+class CNPC_Furniture : public CAI_BaseNPC
+{
+public:
+	DECLARE_CLASS( CNPC_Furniture, CAI_BaseNPC );
+	DECLARE_DATADESC();
+	void Spawn();
+	void Precache() { engine->PrecacheModel( STRING( GetModelName() ) ); }
+	Class_T Classify() { return CLASS_NONE; }
+	float MaxYawSpeed() { return 0; }
+	int SelectSchedule() { return m_NPCState == NPC_STATE_SCRIPT ? BaseClass::SelectSchedule() : SCHED_WAIT_FOR_SCRIPT; }
+	int OnTakeDamage( const CTakeDamageInfo &info )
+	{
+		if ( m_iHealth <= info.GetDamage() )
+			m_iHealth = (int)info.GetDamage() + 1000;
+		return BaseClass::OnTakeDamage( info );
+	}
+};
+
+LINK_ENTITY_TO_CLASS( npc_furniture, CNPC_Furniture );
+BEGIN_DATADESC( CNPC_Furniture )
+END_DATADESC()
+
+void CNPC_Furniture::Spawn()
+{
+	Precache();
+	SetModel( STRING( GetModelName() ) );
+	SetMoveType( MOVETYPE_STEP );
+	SetSolid( SOLID_BBOX );
+	AddSolidFlags( FSOLID_NOT_SOLID );
+	m_iHealth = 1000;
+	m_takedamage = DAMAGE_AIM;
+	SetSequence( 0 );
+	m_flCycle = 0;
+	SetNavType( NAV_FLY );
+	AddFlag( FL_FLY );
+	CapabilitiesAdd( bits_CAP_MOVE_FLY | bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE );
+	ResetSequenceInfo();
+	NPCInit();
+}
