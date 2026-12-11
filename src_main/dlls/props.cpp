@@ -650,6 +650,10 @@ void CBreakableProp::InputBreak( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakableProp::InputAddHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == 0 )
+		return;
+
 	m_iHealth += inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 
@@ -665,6 +669,10 @@ void CBreakableProp::InputAddHealth( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakableProp::InputRemoveHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == 0 )
+		return;
+
 	m_iHealth -= inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 
@@ -680,6 +688,10 @@ void CBreakableProp::InputRemoveHealth( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakableProp::InputSetHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == m_iHealth )
+		return;
+
 	m_iHealth = inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 

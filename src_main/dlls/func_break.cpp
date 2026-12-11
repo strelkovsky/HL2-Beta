@@ -438,6 +438,10 @@ void CBreakable::BreakTouch( CBaseEntity *pOther )
 //-----------------------------------------------------------------------------
 void CBreakable::InputAddHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == 0 )
+		return;
+
 	m_iHealth += inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 
@@ -463,6 +467,10 @@ void CBreakable::InputBreak( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakable::InputRemoveHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == 0 )
+		return;
+
 	m_iHealth -= inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 
@@ -478,6 +486,10 @@ void CBreakable::InputRemoveHealth( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakable::InputSetHealth( inputdata_t &inputdata )
 {
+	// Orange Box only fires OnHealthChanged when the value changes.
+	if ( inputdata.value.Int() == m_iHealth )
+		return;
+
 	m_iHealth = inputdata.value.Int();
 	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
 
