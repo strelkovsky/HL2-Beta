@@ -6,7 +6,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "build" / "hammer"
-PROJECTS = ("hammer/hammer_dll.vcxproj", "hammer_launcher/hammer_launcher.vcxproj")
+PROJECTS = ("hammer/hammer_dll.vcxproj", "hammer_launcher/hammer_launcher.vcxproj",
+            "hammer_filesystem/hammer_filesystem.vcxproj")
 
 
 def sdk_files(root: Path) -> set[Path]:
@@ -26,7 +27,7 @@ def sdk_files(root: Path) -> set[Path]:
                 files.add(Path(name[len(prefix):]))
         for item in tree.iterfind(".//{*}Link/{*}AdditionalDependencies"):
             for name in item.text.split(";"):
-                if name.endswith(".lib"):
+                if name.endswith(".lib") and name != "shell32.lib":
                     folder = "common" if name == "jpeglib.lib" else "public"
                     files.add(Path("lib") / folder / name)
     return files
