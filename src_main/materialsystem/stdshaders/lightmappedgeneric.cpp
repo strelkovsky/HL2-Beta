@@ -19,6 +19,8 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 		SHADER_PARAM( DETAIL, SHADER_PARAM_TYPE_TEXTURE, "shadertest/detail", "detail texture" )
 		SHADER_PARAM( DETAILFRAME, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $detail" )
 		SHADER_PARAM( DETAILSCALE, SHADER_PARAM_TYPE_FLOAT, "4", "scale of the detail texture" )
+		SHADER_PARAM( DETAILBLENDFACTOR, SHADER_PARAM_TYPE_FLOAT, "1", "detail texture strength" )
+		SHADER_PARAM( DETAILBLENDMODE, SHADER_PARAM_TYPE_INTEGER, "0", "0 mod2x, 8 multiply" )
 		SHADER_PARAM( ENVMAP, SHADER_PARAM_TYPE_TEXTURE, "shadertest/shadertest_env", "envmap" )
 		SHADER_PARAM( ENVMAPFRAME, SHADER_PARAM_TYPE_INTEGER, "", "" )
 		SHADER_PARAM( ENVMAPMASK, SHADER_PARAM_TYPE_TEXTURE, "shadertest/shadertest_envmask", "envmap mask" )
@@ -36,6 +38,10 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 	// Set up anything that is necessary to make decisions in SHADER_FALLBACK.
 	SHADER_INIT_PARAMS()
 	{
+		if( !params[DETAILBLENDFACTOR]->IsDefined() )
+			params[DETAILBLENDFACTOR]->SetFloatValue( 1.0f );
+		if( !params[DETAILBLENDMODE]->IsDefined() )
+			params[DETAILBLENDMODE]->SetIntValue( 0 );
 		if( IsUsingGraphics() && params[ENVMAP]->IsDefined() )
 		{
 			if( stricmp( params[ENVMAP]->GetStringValue(), "env_cubemap" ) == 0 )
@@ -84,8 +90,7 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 
 		if( params[BUMPMAP]->IsDefined() )
 		{
-			// These permutations share texture coordinates and are skipped by the pixel shader.
-			params[DETAIL]->SetUndefined();
+			// The explicit reflection mask still conflicts with the bump permutation.
 			params[ENVMAPMASK]->SetUndefined();
 		}
 		
@@ -179,7 +184,7 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 			
 			bool hasBaseTexture = params[BASETEXTURE]->IsDefined();
 			bool hasDetailTexture = params[DETAIL]->IsDefined();
-			bool hasBump = params[BUMPMAP]->IsDefined();
+			bool hasBump = g_pConfig->bBumpmap && params[BUMPMAP]->GetType() == MATERIAL_VAR_TYPE_TEXTURE;
 			bool hasEnvmap = params[ENVMAP]->IsDefined();
 			bool hasEnvmapMask = params[ENVMAPMASK]->IsDefined();
 			bool hasVertexColor = IS_FLAG_SET( MATERIAL_VAR_VERTEXCOLOR ) != 0;
@@ -258,7 +263,7 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 		{
 			bool hasBaseTexture = params[BASETEXTURE]->IsDefined();
 			bool hasDetailTexture = params[DETAIL]->IsDefined();
-			bool hasBump = params[BUMPMAP]->IsDefined();
+			bool hasBump = g_pConfig->bBumpmap && params[BUMPMAP]->GetType() == MATERIAL_VAR_TYPE_TEXTURE;
 			bool hasEnvmap = params[ENVMAP]->IsDefined();
 			bool hasEnvmapMask = params[ENVMAPMASK]->IsDefined();
 
@@ -278,6 +283,7 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 			if( hasDetailTexture )
 			{
 				BindTexture( SHADER_TEXTURE_STAGE3, DETAIL, DETAILFRAME );
+				SetDetailConstants( DETAILSCALE, DETAILBLENDFACTOR, DETAILBLENDMODE );
 			}
 			if( hasBump )
 			{
@@ -310,15 +316,13 @@ BEGIN_VS_SHADER( LightmappedGeneric,
 			pShaderAPI->SetVertexShaderIndex( vshIndex.GetIndex() );
 
 			SetVertexShaderTextureTransform( 90, BASETEXTURETRANSFORM );
-			if( hasDetailTexture )
+			if( hasDetailTexture && !hasBump )
 			{
 				SetVertexShaderTextureScaledTransform( 92, BASETEXTURETRANSFORM, DETAILSCALE );
-				Assert( !hasBump );
 			}
 			if( hasBump )
 			{
 				SetVertexShaderTextureTransform( 92, BUMPTRANSFORM );
-				Assert( !hasDetailTexture );
 			}
 			if( hasEnvmapMask )
 			{

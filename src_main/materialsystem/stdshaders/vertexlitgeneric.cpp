@@ -17,6 +17,8 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 		SHADER_PARAM( DETAIL, SHADER_PARAM_TYPE_TEXTURE, "shadertest/detail", "detail texture" )
 		SHADER_PARAM( DETAILFRAME, SHADER_PARAM_TYPE_INTEGER, "0", "frame number for $detail" )
 		SHADER_PARAM( DETAILSCALE, SHADER_PARAM_TYPE_FLOAT, "4", "scale of the detail texture" )
+		SHADER_PARAM( DETAILBLENDFACTOR, SHADER_PARAM_TYPE_FLOAT, "1", "detail texture strength" )
+		SHADER_PARAM( DETAILBLENDMODE, SHADER_PARAM_TYPE_INTEGER, "0", "0 mod2x, 8 multiply" )
 		SHADER_PARAM( ENVMAP, SHADER_PARAM_TYPE_TEXTURE, "shadertest/shadertest_env", "envmap" )
 		SHADER_PARAM( ENVMAPFRAME, SHADER_PARAM_TYPE_INTEGER, "", "envmap frame number" )
 		SHADER_PARAM( ENVMAPMASK, SHADER_PARAM_TYPE_TEXTURE, "shadertest/BaseTimesLightmapPlusMaskedCubicEnvMap_glass", "envmap mask" )
@@ -32,6 +34,10 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 
 	SHADER_INIT_PARAMS()
 	{
+		if( !params[DETAILBLENDFACTOR]->IsDefined() )
+			params[DETAILBLENDFACTOR]->SetFloatValue( 1.0f );
+		if( !params[DETAILBLENDMODE]->IsDefined() )
+			params[DETAILBLENDMODE]->SetIntValue( 0 );
 		const bool bVertexLitGeneric = true;
 		InitParamsVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric,
 			BASETEXTURE,
@@ -120,6 +126,6 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 			BUMPFRAME,
 			BUMPTRANSFORM,
 			ENVMAPCONTRAST,
-			ENVMAPSATURATION );
+			ENVMAPSATURATION, DETAILBLENDFACTOR, DETAILBLENDMODE );
 	}
 END_SHADER

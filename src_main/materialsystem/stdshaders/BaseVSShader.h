@@ -205,6 +205,7 @@ protected:
 		int bumpmapVar,    	int bumpFrameVar,		int bumpTransformVar,
 		int envmapContrastVar, int envmapSaturationVar );
 
+	void SetDetailConstants( int scaleVar, int factorVar, int modeVar );
 	void DrawVertexLitAndUnlitGeneric_DX9( 
 		bool bVertexLitGeneric,
 		int baseTextureVar,	int frameVar,			int baseTextureTransformVar, 
@@ -214,7 +215,8 @@ protected:
 		int envmapMaskVar, 	int envmapMaskFrameVar, int envmapMaskTransformVar,
 		int envmapTintVar, 
 		int bumpmapVar, 	int bumpFrameVar,		int bumpTransformVar,
-		int envmapContrastVar, int envmapSaturationVar );
+		int envmapContrastVar, int envmapSaturationVar,
+		int detailFactorVar, int detailModeVar );
 
 	void InitParamsUnlitGeneric_DX9(
 		int baseTextureVar, int frameVar,			int baseTextureTransformVar, 
@@ -235,7 +237,8 @@ protected:
 		int detailVar,		int detailFrameVar,		int detailScaleVar, 
 		int envmapVar,		int envmapFrameVar, 
 		int envmapMaskVar,	int envmapMaskFrameVar, int envmapMaskTransformVar,
-		int envmapTintVar,	int envmapContrastVar,	int envmapSaturationVar );
+		int envmapTintVar,	int envmapContrastVar,	int envmapSaturationVar,
+		int detailFactorVar, int detailModeVar );
 
 	// HDR-related methods
 	void InitParamsVertexLitAndUnlitGeneric_HDR(

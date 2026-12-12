@@ -1172,11 +1172,9 @@ void CBaseVSShader::InitParamsVertexLitAndUnlitGeneric_DX9( bool bVertexLitGener
 		CLEAR_FLAGS( MATERIAL_VAR_BASEALPHAENVMAPMASK );
 	}
 
-	// These shader permutations cannot combine bump with detail or an explicit mask.
-	// Preserve the normal map until the newer combined shader is available.
+	// A separate reflection mask still conflicts with the normal map.
 	if ( bumpmapVar != -1 && params[bumpmapVar]->IsDefined() )
 	{
-		params[detailVar]->SetUndefined();
 		params[envmapMaskVar]->SetUndefined();
 	}
 
@@ -1344,6 +1342,15 @@ inline int ComplutePixelShaderIndex_VertexLitAndUnlitGeneric_DX9(
 	return pshIndex;
 }
 
+void CBaseVSShader::SetDetailConstants( int scaleVar, int factorVar, int modeVar )
+{
+	// lerp(1, gain * detail, factor), folded into one pixel shader MAD.
+	const float factor = s_ppParams[factorVar]->GetFloatValue();
+	const float gain = s_ppParams[modeVar]->GetIntValue() == 8 ? 1.0f : 2.0f;
+	const float control[4] = { s_ppParams[scaleVar]->GetFloatValue(), gain * factor, 1.0f - factor, 0.0f };
+	s_pShaderAPI->SetPixelShaderConstant( 8, control );
+}
+
 void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		int baseTextureVar, 
 		int frameVar, 
@@ -1362,12 +1369,13 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		int bumpFrameVar,
 		int bumpTransformVar,
 		int envmapContrastVar,
-		int envmapSaturationVar )
+		int envmapSaturationVar,
+		int detailFactorVar, int detailModeVar )
 {
 	IMaterialVar** params = s_ppParams;
 	bool hasBaseTexture = params[baseTextureVar]->IsDefined();
 	bool hasDetailTexture = params[detailVar]->IsDefined();
-	bool hasBump = (bumpmapVar != -1) && params[bumpmapVar]->IsDefined();
+	bool hasBump = (bumpmapVar != -1) && g_pConfig->bBumpmap && params[bumpmapVar]->GetType() == MATERIAL_VAR_TYPE_TEXTURE;
 	bool hasEnvmap = params[envmapVar]->IsDefined();
 	bool hasDiffuseLighting = bVertexLitGeneric;
 	bool hasEnvmapMask = params[envmapMaskVar]->IsDefined();
@@ -1377,8 +1385,7 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 	bool hasVertexColor = bVertexLitGeneric ? false : IS_FLAG_SET( MATERIAL_VAR_VERTEXCOLOR );
 	bool hasVertexAlpha = bVertexLitGeneric ? false : IS_FLAG_SET( MATERIAL_VAR_VERTEXALPHA );
 	bool bHasNormal = bVertexLitGeneric || hasEnvmap;
-	if( ( hasDetailTexture && hasBump ) ||
-		( hasEnvmapMask && hasBump ) ||
+	if( ( hasEnvmapMask && hasBump ) ||
 		( hasNormalMapAlphaEnvmapMask && hasBaseAlphaEnvmapMask ) ||
 		( hasNormalMapAlphaEnvmapMask && hasEnvmapMask ) ||
 		( hasBaseAlphaEnvmapMask && hasEnvmapMask ) ||
@@ -1478,6 +1485,7 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		if( hasDetailTexture )
 		{
 			BindTexture( SHADER_TEXTURE_STAGE2, detailVar, detailFrameVar );
+			SetDetailConstants( detailScaleVar, detailFactorVar, detailModeVar );
 		}
 		if( hasBump )
 		{
@@ -1501,15 +1509,13 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		const float halfLambert[4] = { bVertexLitGeneric && IS_FLAG_SET( MATERIAL_VAR_HALFLAMBERT ) ? 1.0f : 0.0f, 0, 0, 0 };
 		s_pShaderAPI->SetVertexShaderConstant( 207, halfLambert );
 		SetVertexShaderTextureTransform( 201, baseTextureTransformVar );
-		if( hasDetailTexture )
+		if( hasDetailTexture && !hasBump )
 		{
 			SetVertexShaderTextureScaledTransform( 203, baseTextureTransformVar, detailScaleVar );
-			Assert( !hasBump );
 		}
 		if( hasBump )
 		{
 			SetVertexShaderTextureTransform( 203, bumpTransformVar );
-			Assert( !hasDetailTexture );
 		}
 		if( hasEnvmapMask )
 		{
@@ -1533,7 +1539,8 @@ void CBaseVSShader::DrawUnlitGeneric_DX9(
 	int detailVar,		int detailFrameVar,		int detailScaleVar, 
 	int envmapVar,		int envmapFrameVar, 
 	int envmapMaskVar,	int envmapMaskFrameVar, int envmapMaskTransformVar,
-	int envmapTintVar,	int envmapContrastVar,	int envmapSaturationVar )
+	int envmapTintVar,	int envmapContrastVar,	int envmapSaturationVar,
+		int detailFactorVar, int detailModeVar )
 {
 	DrawVertexLitAndUnlitGeneric_DX9( false,
 		baseTextureVar,		frameVar,			baseTextureTransformVar,
@@ -1543,7 +1550,7 @@ void CBaseVSShader::DrawUnlitGeneric_DX9(
 		envmapMaskVar,		envmapMaskFrameVar,	envmapMaskTransformVar,
 		envmapTintVar,
 		-1, -1, -1,
-		envmapContrastVar,	envmapSaturationVar );
+		envmapContrastVar,	envmapSaturationVar, detailFactorVar, detailModeVar );
 }
 
 
@@ -1562,6 +1569,9 @@ void CBaseVSShader::InitParamsVertexLitAndUnlitGeneric_HDR(
 	int bumpmapVar,     int bumpFrameVar,		int bumpTransformVar,
 	int envmapContrastVar,	int envmapSaturationVar )
 {
+	// The separate HDR program still shares its bump and detail interpolator.
+	if( bumpmapVar != -1 && s_ppParams[bumpmapVar]->IsDefined() )
+		s_ppParams[detailVar]->SetUndefined();
 	InitParamsVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric, baseTextureVar, frameVar, baseTextureTransformVar,
 		selfIllumTintVar, detailVar, detailFrameVar, detailScaleVar, envmapVar, envmapFrameVar, 
 		envmapMaskVar,envmapMaskFrameVar, envmapMaskTransformVar, envmapTintVar,

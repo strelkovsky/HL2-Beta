@@ -10,7 +10,6 @@
 //  STATIC: "VERTEXCOLOR"			"0..1"
 //  STATIC: "VERTEXALPHA"			"0..1"
 
-// SKIP: $DETAILTEXTURE && $BUMPMAP
 // SKIP: $ENVMAPMASK && $BUMPMAP
 // SKIP: $NORMALMAPALPHAENVMAPMASK && $BASEALPHAENVMAPMASK
 // SKIP: $NORMALMAPALPHAENVMAPMASK && $ENVMAPMASK
@@ -27,6 +26,9 @@ const HALF4 g_OverbrightFactor		: register( c4 );
 const HALF4 g_SelfIllumTint		: register( c5 );
 
 
+// x = UV scale, y = detail gain, z = unmodulated weight.
+const float4 g_DetailControl : register( c8 );
+
 sampler BaseTextureSampler	: register( s0 );
 sampler EnvmapSampler		: register( s1 );
 sampler DetailSampler		: register( s2 );
@@ -36,7 +38,7 @@ sampler EnvmapMaskSampler	: register( s4 );
 struct PS_INPUT
 {
 	HALF2 baseTexCoord				: TEXCOORD0;
-	// detail textures and bumpmaps are mutually exclusive so that we have enough texcoords.
+	// When bumped, detail UVs are derived from TEXCOORD0 instead.
 	HALF2 detailOrBumpTexCoord		: TEXCOORD1;
 	// bump mapping and a separate envmap mask texture are mutually exclusive.
 	HALF2 envmapMaskTexCoord		: TEXCOORD2;
@@ -77,7 +79,8 @@ HALF4 main( PS_INPUT i ) : COLOR
 	HALF3 detailColor = HALF3( 1.0f, 1.0f, 1.0f );
 	if( bDetailTexture )
 	{
-		detailColor = 2.0 * tex2D( DetailSampler, i.detailOrBumpTexCoord );
+		float2 uv = bBumpmap ? i.baseTexCoord * g_DetailControl.x : i.detailOrBumpTexCoord;
+		detailColor = tex2D( DetailSampler, uv ).rgb * g_DetailControl.y + g_DetailControl.z;
 	}
 
 	HALF3 specularFactor = 1.0f;
