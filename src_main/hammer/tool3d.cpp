@@ -203,8 +203,8 @@ void Tool3D::ProjectOnTranslationPlane( const Vector &vWorld, Vector &vTransform
 			if ( nFlags & constrainIntSnap )
 			{
 				// just snap to next integer
-				vOut.x = rint(vOut.x);
-				vOut.y = rint(vOut.y);
+				vOut.x = HammerRound(vOut.x);
+				vOut.y = HammerRound(vOut.y);
 			}
 			else 
 			{
@@ -216,8 +216,8 @@ void Tool3D::ProjectOnTranslationPlane( const Vector &vWorld, Vector &vTransform
 					flGridSpacing *= 0.5f;
 				}
 				
-				vOut.y = rint(vOut.y / flGridSpacing) * flGridSpacing;
-				vOut.x = rint(vOut.x / flGridSpacing) * flGridSpacing;
+				vOut.y = HammerRound(vOut.y / flGridSpacing) * flGridSpacing;
+				vOut.x = HammerRound(vOut.x / flGridSpacing) * flGridSpacing;
 			}
 		}
 
@@ -274,8 +274,8 @@ void Tool3D::ProjectTranslation( CMapView *pView, const Vector2D &vPoint, Vector
 		if ( nFlags & constrainIntSnap )
 		{
 			// just snap to next integer
-			vOut.x = rint(vOut.x);
-			vOut.y = rint(vOut.y);
+			vOut.x = HammerRound(vOut.x);
+			vOut.y = HammerRound(vOut.y);
 		}
 		else 
 		{
@@ -287,8 +287,8 @@ void Tool3D::ProjectTranslation( CMapView *pView, const Vector2D &vPoint, Vector
 				flGridSpacing *= 0.5f;
 			}
 
-			vOut.y = rint(vOut.y / flGridSpacing) * flGridSpacing;
-			vOut.x = rint(vOut.x / flGridSpacing) * flGridSpacing;
+			vOut.y = HammerRound(vOut.y / flGridSpacing) * flGridSpacing;
+			vOut.x = HammerRound(vOut.x / flGridSpacing) * flGridSpacing;
 		}
 	}
 	

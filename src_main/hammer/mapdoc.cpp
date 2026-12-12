@@ -969,9 +969,9 @@ BOOL CMapDoc::FindEntityCallback(CMapClass *pObject, FindEntity_t *pFindInfo)
 		// HACK: Round to origin integers since entity origins are rounded when
 		//       saving to MAP file. This makes finding entities from the engine
 		//       in the editor work.
-		Pos[0] = rint(Pos[0]);
-		Pos[1] = rint(Pos[1]);
-		Pos[2] = rint(Pos[2]);
+		Pos[0] = HammerRound(Pos[0]);
+		Pos[1] = HammerRound(Pos[1]);
+		Pos[2] = HammerRound(Pos[2]);
 
 		if (VectorCompare(Pos, pFindInfo->Pos))
 		{
@@ -1007,9 +1007,9 @@ CMapEntity *CMapDoc::FindEntity(const char *pszClassName, float x, float y, floa
 
 		// dvs: HACK - only find by integer coordinates because the editor rounds
 		//		entity origins when saving the MAP file.
-		FindInfo.Pos[0] = rint(x);
-		FindInfo.Pos[1] = rint(y);
-		FindInfo.Pos[2] = rint(z);
+		FindInfo.Pos[0] = HammerRound(x);
+		FindInfo.Pos[1] = HammerRound(y);
+		FindInfo.Pos[2] = HammerRound(z);
 
 		m_pWorld->EnumChildren((ENUMMAPCHILDRENPROC)FindEntityCallback, (DWORD)&FindInfo, MAPCLASS_TYPE(CMapEntity));
 
@@ -7609,7 +7609,7 @@ void CMapDoc::Snap(Vector &pt, int nFlags)
 	{
 		for (int i = 0; i < 3; i++)
 		{
-			pt[i] = rint(pt[i]);
+			pt[i] = HammerRound(pt[i]);
 		}
 	}
 	else if (nFlags & constrainSnap )
@@ -7621,7 +7621,7 @@ void CMapDoc::Snap(Vector &pt, int nFlags)
 
 		for (int i = 0; i < 3; i++)
 		{
-			pt[i] = rint(pt[i] / flGridSpacing) * flGridSpacing;
+			pt[i] = HammerRound(pt[i] / flGridSpacing) * flGridSpacing;
 		}
 	}
 

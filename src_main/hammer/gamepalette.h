@@ -9,7 +9,8 @@
 #ifndef _GAMEPALETTE_H
 #define _GAMEPALETTE_H
 
-#include <d3drmdef.h>
+// Preserve the read-only flag of the old Direct3D retained-mode palette.
+constexpr BYTE HAMMER_PALETTE_READONLY = 1;
 
 class CGamePalette
 {
@@ -24,8 +25,6 @@ public:
 
 	operator LOGPALETTE*()
 	{ return pPalette; }
-	operator D3DRMPALETTEENTRY*()
-	{ return (D3DRMPALETTEENTRY*) pPalette->palPalEntry; }
 	operator CPalette*()
 	{ return &GDIPalette; }
 

@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32"><Configuration>Debug</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{2D468BFA-79E6-4E1D-842B-1E0AE60400F2}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <TargetName>hammer_dll</TargetName>
+  </PropertyGroup>
+  <Import Project="..\Hammer.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>_USRDLL;VALVE;PROTECTED_THINGS_DISABLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
+    </ClCompile>
+    <Link>
+      <!-- SE2007 bitmap.lib contains pre-SafeSEH S3_intrf.obj and S3_quant.obj. -->
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <IgnoreSpecificDefaultLibraries>libc.lib;libcd.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <AdditionalDependencies>bitmap.lib;choreoobjects.lib;datamodel.lib;dme_controls.lib;dmserializers.lib;jpeglib.lib;mathlib.lib;matsys_controls.lib;movieobjects.lib;raytrace.lib;sfmobjects.lib;tier0.lib;tier1.lib;tier2.lib;tier3.lib;vgui_controls.lib;vstdlib.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="AnchorMgr.cpp" />
+    <ClCompile Include="anglebox.cpp" />
+    <ClCompile Include="autoselcombo.cpp" />
+    <ClCompile Include="axes2.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\bone_setup.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="boundbox.cpp" />
+    <ClCompile Include="brushops.cpp" />
+    <ClCompile Include="bsplighting.cpp" />
+    <ClCompile Include="bsplightingthread.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\builddisp.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="buildnum.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="camera.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="childfrm.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\chunkfile.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="clipcode.cpp" />
+    <ClCompile Include="clock.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\collisionutils.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\common\ConfigManager.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="createarch.cpp" />
+    <ClCompile Include="culltreenode.cpp" />
+    <ClCompile Include="detailobjects.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\disp_common.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\public\disp_powerinfo.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="dispmanager.cpp" />
+    <ClCompile Include="dispmapimagefilter.cpp" />
+    <ClCompile Include="disppaint.cpp" />
+    <ClCompile Include="dispsew.cpp" />
+    <ClCompile Include="DispShore.cpp" />
+    <ClCompile Include="dispsubdiv.cpp" />
+    <ClCompile Include="dynamicdialogwnd.cpp" />
+    <ClCompile Include="editgameclass.cpp" />
+    <ClCompile Include="editgameconfigs.cpp" />
+    <ClCompile Include="entityconnection.cpp" />
+    <ClCompile Include="events.cpp" />
+    <ClCompile Include="FileChangeWatcher.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\filesystem_helpers.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\public\filesystem_init.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="FilteredComboBox.cpp" />
+    <ClCompile Include="gameconfig.cpp" />
+    <ClCompile Include="gamepalette.cpp" />
+    <ClCompile Include="gizmo.cpp" />
+    <ClCompile Include="grouplist.cpp" />
+    <ClCompile Include="hammer.cpp" />
+    <ClCompile Include="hammer_mathlib.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="HammerScene.cpp" />
+    <ClCompile Include="HammerVGui.cpp" />
+    <ClCompile Include="helperfactory.cpp" />
+    <ClCompile Include="history.cpp" />
+    <ClCompile Include="iconcombobox.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\interpolatortypes.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="keyboard.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\keyframe\keyframe.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="listboxex.cpp" />
+    <ClCompile Include="loadsave_map.cpp" />
+    <ClCompile Include="loadsave_rmf.cpp" />
+    <ClCompile Include="lpreview_thread.cpp" />
+    <ClCompile Include="lprvwindow.cpp" />
+    <ClCompile Include="mainfrm.cpp" />
+    <ClCompile Include="makeprefablibrary.cpp" />
+    <ClCompile Include="mapdoc.cpp" />
+    <ClCompile Include="mappath.cpp" />
+    <ClCompile Include="mapview.cpp" />
+    <ClCompile Include="mapview2d.cpp" />
+    <ClCompile Include="mapview2dbase.cpp" />
+    <ClCompile Include="mapview3d.cpp" />
+    <ClCompile Include="mapviewlogical.cpp" />
+    <ClCompile Include="materialproxyfactory_wc.cpp" />
+    <ClCompile Include="mdiclientwnd.cpp" />
+    <ClCompile Include="messagewnd.cpp" />
+    <ClCompile Include="misc.cpp" />
+    <ClCompile Include="ModelBrowser.cpp" />
+    <ClCompile Include="noise.cpp" />
+    <ClCompile Include="objectbar.cpp" />
+    <ClCompile Include="options.cpp" />
+    <ClCompile Include="osver.cpp" />
+    <ClCompile Include="prefab3d.cpp" />
+    <ClCompile Include="prefabs.cpp" />
+    <ClCompile Include="processwnd.cpp" />
+    <ClCompile Include="Render.cpp" />
+    <ClCompile Include="render2d.cpp" />
+    <ClCompile Include="render3dms.cpp" />
+    <ClCompile Include="RenderUtils.cpp" />
+    <ClCompile Include="richeditctrlex.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\rope_physics.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="runcommands.cpp" />
+    <ClCompile Include="runmap.cpp" />
+    <ClCompile Include="saveinfo.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="ScenePreviewDlg.cpp" />
+    <ClCompile Include="$(SE2007Root)\utils\common\scriplib.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="Selection.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\simple_physics.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="SoundBrowser.cpp" />
+    <ClCompile Include="soundsystem.cpp" />
+    <ClCompile Include="$(SE2007Root)\common\SourceAppInfo.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="splash.cpp" />
+    <ClCompile Include="sprite.cpp" />
+    <ClCompile Include="ssolid.cpp" />
+    <ClCompile Include="stdafx.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="stocksolids.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\studio.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="studiomodel.cpp" />
+    <ClCompile Include="targetnamecombo.cpp" />
+    <ClCompile Include="texturebox.cpp" />
+    <ClCompile Include="textureconverter.cpp" />
+    <ClCompile Include="texturewindow.cpp" />
+    <ClCompile Include="titlewnd.cpp" />
+    <ClCompile Include="$(SE2007Root)\public\vgui_controls\vgui_controls.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="VGuiWnd.cpp" />
+    <ClCompile Include="viewersettings.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="visgroup.cpp" />
+    <ClCompile Include="mapalignedbox.cpp" />
+    <ClCompile Include="mapanimator.cpp" />
+    <ClCompile Include="MapAxisHandle.cpp" />
+    <ClCompile Include="mapclass.cpp" />
+    <ClCompile Include="mapcylinder.cpp" />
+    <ClCompile Include="mapdecal.cpp" />
+    <ClCompile Include="mapdisp.cpp" />
+    <ClCompile Include="mapentity.cpp" />
+    <ClCompile Include="mapface.cpp" />
+    <ClCompile Include="mapfrustum.cpp" />
+    <ClCompile Include="mapgroup.cpp" />
+    <ClCompile Include="maphelper.cpp" />
+    <ClCompile Include="mapkeyframe.cpp" />
+    <ClCompile Include="maplight.cpp" />
+    <ClCompile Include="maplightcone.cpp" />
+    <ClCompile Include="mapline.cpp" />
+    <ClCompile Include="mapoverlay.cpp" />
+    <ClCompile Include="mapoverlaytrans.cpp" />
+    <ClCompile Include="mapplayerhullhandle.cpp" />
+    <ClCompile Include="mappoint.cpp" />
+    <ClCompile Include="mappointhandle.cpp" />
+    <ClCompile Include="mapquadbounds.cpp" />
+    <ClCompile Include="mapsidelist.cpp" />
+    <ClCompile Include="mapsolid.cpp" />
+    <ClCompile Include="mapsphere.cpp" />
+    <ClCompile Include="mapsprite.cpp" />
+    <ClCompile Include="mapstudiomodel.cpp" />
+    <ClCompile Include="mapsweptplayerhull.cpp" />
+    <ClCompile Include="mapworld.cpp" />
+    <ClCompile Include="box3d.cpp" />
+    <ClCompile Include="tool3d.cpp" />
+    <ClCompile Include="ToolAxisHandle.cpp" />
+    <ClCompile Include="ToolBase.cpp" />
+    <ClCompile Include="ToolBlock.cpp" />
+    <ClCompile Include="ToolCamera.cpp" />
+    <ClCompile Include="ToolClipper.cpp" />
+    <ClCompile Include="ToolCordon.cpp" />
+    <ClCompile Include="ToolDecal.cpp" />
+    <ClCompile Include="tooldisplace.cpp" />
+    <ClCompile Include="ToolEntity.cpp" />
+    <ClCompile Include="ToolMagnify.cpp" />
+    <ClCompile Include="ToolManager.cpp" />
+    <ClCompile Include="ToolMaterial.cpp" />
+    <ClCompile Include="ToolMorph.cpp" />
+    <ClCompile Include="ToolOverlay.cpp" />
+    <ClCompile Include="ToolPickAngles.cpp" />
+    <ClCompile Include="ToolPickEntity.cpp" />
+    <ClCompile Include="toolpickface.cpp" />
+    <ClCompile Include="ToolPointHandle.cpp" />
+    <ClCompile Include="ToolSelection.cpp" />
+    <ClCompile Include="ToolSphere.cpp" />
+    <ClCompile Include="toolswepthull.cpp" />
+    <ClCompile Include="dummytexture.cpp" />
+    <ClCompile Include="material.cpp" />
+    <ClCompile Include="texture.cpp" />
+    <ClCompile Include="texturesystem.cpp" />
+    <ClCompile Include="wadtexture.cpp" />
+    <ClCompile Include="shell.cpp" />
+    <ClCompile Include="shellmessagewnd.cpp" />
+    <ClCompile Include="archdlg.cpp" />
+    <ClCompile Include="dispdlg.cpp" />
+    <ClCompile Include="editgroups.cpp" />
+    <ClCompile Include="editpathdlg.cpp" />
+    <ClCompile Include="editpathnodedlg.cpp" />
+    <ClCompile Include="editprefabdlg.cpp" />
+    <ClCompile Include="entityhelpdlg.cpp" />
+    <ClCompile Include="entityreportdlg.cpp" />
+    <ClCompile Include="faceedit_disppage.cpp" />
+    <ClCompile Include="faceedit_materialpage.cpp" />
+    <ClCompile Include="faceeditsheet.cpp" />
+    <ClCompile Include="filtercontrol.cpp" />
+    <ClCompile Include="gotobrushdlg.cpp" />
+    <ClCompile Include="hammerbar.cpp" />
+    <ClCompile Include="mapanimationdlg.cpp" />
+    <ClCompile Include="mapcheckdlg.cpp" />
+    <ClCompile Include="MapDiffDlg.cpp" />
+    <ClCompile Include="maperrorsdlg.cpp" />
+    <ClCompile Include="mapinfodlg.cpp" />
+    <ClCompile Include="materialdlg.cpp" />
+    <ClCompile Include="newdoctype.cpp" />
+    <ClCompile Include="newkeyvalue.cpp" />
+    <ClCompile Include="NewVisGroupDlg.cpp" />
+    <ClCompile Include="ObjectPage.cpp" />
+    <ClCompile Include="objectproperties.cpp" />
+    <ClCompile Include="op_entity.cpp" />
+    <ClCompile Include="op_flags.cpp" />
+    <ClCompile Include="op_groups.cpp" />
+    <ClCompile Include="op_input.cpp" />
+    <ClCompile Include="OP_Model.cpp" />
+    <ClCompile Include="op_output.cpp" />
+    <ClCompile Include="optbuild.cpp" />
+    <ClCompile Include="optconfigs.cpp" />
+    <ClCompile Include="optgeneral.cpp" />
+    <ClCompile Include="optionproperties.cpp" />
+    <ClCompile Include="opttextures.cpp" />
+    <ClCompile Include="optview2d.cpp" />
+    <ClCompile Include="optview3d.cpp" />
+    <ClCompile Include="pastespecialdlg.cpp" />
+    <ClCompile Include="prefabsdlg.cpp" />
+    <ClCompile Include="progdlg.cpp" />
+    <ClCompile Include="replacetexdlg.cpp" />
+    <ClCompile Include="runmapcfgdlg.cpp" />
+    <ClCompile Include="runmapexpertdlg.cpp" />
+    <ClCompile Include="scaleverticesdlg.cpp" />
+    <ClCompile Include="SearchReplaceDlg.cpp" />
+    <ClCompile Include="selectentitydlg.cpp" />
+    <ClCompile Include="selectmodedlgbar.cpp" />
+    <ClCompile Include="strdlg.cpp" />
+    <ClCompile Include="texturebar.cpp" />
+    <ClCompile Include="texturebrowser.cpp" />
+    <ClCompile Include="TorusDlg.cpp" />
+    <ClCompile Include="transformdlg.cpp" />
+    <ClCompile Include="undowarningdlg.cpp" />
+    <!-- TokenReader derives from std::ifstream. Build its users with the same STL. -->
+    <ClCompile Include="$(SE2007Root)\tier1\tokenreader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\fgdlib\gamedata.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\fgdlib\gdclass.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\fgdlib\gdvar.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\fgdlib\inputoutput.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(SE2007Root)\fgdlib\wckeyvalues.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ResourceCompile Include="hammer.rc" />
+    <ClInclude Include="*.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

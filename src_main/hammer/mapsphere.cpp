@@ -175,7 +175,7 @@ CMapClass *CMapSphere::CopyFrom(CMapClass *pObject, bool bUpdateDependencies)
 //-----------------------------------------------------------------------------
 void CMapSphere::SetRadius(float flRadius)
 {
-	m_flRadius = rint(flRadius);
+	m_flRadius = HammerRound(flRadius);
 
 	CMapEntity *pEntity = dynamic_cast <CMapEntity *>(m_pParent);
 	if (pEntity != NULL)

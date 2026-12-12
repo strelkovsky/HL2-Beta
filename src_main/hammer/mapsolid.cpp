@@ -903,7 +903,7 @@ int CMapSolid::CreateFromPlanes( DWORD dwFlags )
 				for (k = 0; k < 3; k++)
 				{
 					float v = w->p[j][k];
-					float v1 = rint(v);
+					float v1 = HammerRound(v);
 					if ((v != v1) && (fabs(v - v1) < ROUND_VERTEX_EPSILON))
 					{
 					   w->p[j][k] = v1;

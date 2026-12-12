@@ -1265,7 +1265,7 @@ void Morph3D::UpdateScale()
 		{
 			float delta = pOrigPos[d] - m_ScaleOrg[d];
 			// YWB rounding
-			newpos[d] = /*rint*/(m_ScaleOrg[d] + (delta * fScale));
+			newpos[d] = /*HammerRound*/(m_ScaleOrg[d] + (delta * fScale));
 		}
 
 		hnd.pStrucSolid->SetVertexPosition(hi.iIndex, newpos[0], 
