@@ -1764,6 +1764,40 @@ void Mod_LoadLeafWaterData( void )
 	}
 }
 
+// A converted BSP may be renamed without rewriting the baked materials in
+// its ZIP. Prefer the actual map name, then a directory referenced by its
+// material table that also contains the default cube. Do not change the
+// map name used by saves, scripts, AI graphs or level transitions.
+static void Mod_FindCubemapDirectory( model_t *map, const char *name, char *out, int size )
+{
+	Q_strncpy( out, name, size );
+	char path[512];
+	Q_snprintf( path, sizeof( path ), "materials/maps/%s/cubemapdefault.vtf", name );
+	if( g_pFileSystem->FileExists( path ) )
+		return;
+
+	for( int i = 0; i < map->brush.numtexdata; ++i )
+	{
+		const char *material = map->brush.texdata[i].name;
+		if( !material || ( Q_strnicmp( material, "maps/", 5 ) && Q_strnicmp( material, "maps\\", 5 ) ) )
+			continue;
+		const char *dir = material + 5;
+		const int len = (int)strcspn( dir, "/\\" );
+		if( !len || len >= size || !dir[len] || memchr( dir, ':', len ) ||
+			( len == 1 && dir[0] == '.' ) || ( len == 2 && dir[0] == '.' && dir[1] == '.' ) )
+			continue;
+		if( len == (int)strlen( name ) && !Q_strnicmp( name, dir, len ) )
+			continue;
+		Q_snprintf( path, sizeof( path ), "materials/maps/%.*s/cubemapdefault.vtf", len, dir );
+		if( g_pFileSystem->FileExists( path ) )
+		{
+			Q_strncpy( out, dir, len + 1 );
+			DevMsg( "Using baked cubemaps from maps/%s for %s\n", out, name );
+			return;
+		}
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -1780,6 +1814,8 @@ void Mod_LoadCubemapSamples( void )
 	if (lh.LumpSize() % sizeof(*in))
 		Host_Error ("Mod_LoadCubemapSamples: funny lump size in %s",lh.GetMapName());
 	count = lh.LumpSize() / sizeof(*in);
+	char cubemapDir[MAX_PATH];
+	Mod_FindCubemapDirectory( lh.GetMap(), lh.GetLoadName(), cubemapDir, sizeof( cubemapDir ) );
 	out = (mcubemapsample_t *)Hunk_AllocName( count*sizeof(*out), lh.GetLoadName() );
 	lh.GetMap()->brush.m_pCubemapSamples = out;
 	lh.GetMap()->brush.m_nCubemapSamples = count;
@@ -1787,13 +1823,13 @@ void Mod_LoadCubemapSamples( void )
 	{
 		out->origin.Init( ( float )in->origin[0], ( float )in->origin[1], ( float )in->origin[2] );
 		out->size = in->size;
-		Q_snprintf( textureName, sizeof( textureName ), "maps/%s/c%d_%d_%d", lh.GetLoadName(), ( int )in->origin[0], 
+		Q_snprintf( textureName, sizeof( textureName ), "maps/%s/c%d_%d_%d", cubemapDir, ( int )in->origin[0],
 			( int )in->origin[1], ( int )in->origin[2] );
 		bool found;
 		out->pTexture = materialSystemInterface->FindTexture( textureName, &found, true );
 		if( !found )
 		{
-			Q_snprintf( textureName, sizeof( textureName ), "maps/%s/cubemapdefault", lh.GetLoadName() );
+			Q_snprintf( textureName, sizeof( textureName ), "maps/%s/cubemapdefault", cubemapDir );
 			out->pTexture = materialSystemInterface->FindTexture( textureName, &found, true );
 			if( !found )
 			{
@@ -1810,7 +1846,7 @@ void Mod_LoadCubemapSamples( void )
 	{
 		bool found;
 		ITexture *pTexture;
-		Q_snprintf( textureName, sizeof( textureName ), "maps/%s/cubemapdefault", lh.GetLoadName() );
+		Q_snprintf( textureName, sizeof( textureName ), "maps/%s/cubemapdefault", cubemapDir );
 		pTexture = materialSystemInterface->FindTexture( textureName, &found, true );
 		if( !found )
 		{
