@@ -2101,10 +2101,15 @@ void CMapEntity::RenderLogical( CRender2D *pRender )
 
 	// Get the entity render color
 	color32 rgbColor = GetRenderColor();
-	color32	rgbHighlight = {7*rgbColor.r/8, 7*rgbColor.g/8, 7*rgbColor.b/8, 255 };
-	color32 rgbLowlight = {5*rgbColor.r/8, 5*rgbColor.g/8, 5*rgbColor.b/8, 255 };
-	color32 rgbEdgeColor = {3*rgbColor.r/8, 3*rgbColor.g/8, 3*rgbColor.b/8, 255 };
-	color32 rgbInterior = {2*rgbColor.r/8, 2*rgbColor.g/8, 2*rgbColor.b/8, 255 };
+	const auto shade = [rgbColor]( int scale ) -> color32
+	{
+		return { byte( scale * rgbColor.r / 8 ), byte( scale * rgbColor.g / 8 ),
+			byte( scale * rgbColor.b / 8 ), 255 };
+	};
+	color32 rgbHighlight = shade( 7 );
+	color32 rgbLowlight = shade( 5 );
+	color32 rgbEdgeColor = shade( 3 );
+	color32 rgbInterior = shade( 2 );
 
 	// Draw an inside UpperLeft highlight rect (leading edge highlight)
 	pRender->SetDrawColor( rgbHighlight.r, rgbHighlight.g, rgbHighlight.b );

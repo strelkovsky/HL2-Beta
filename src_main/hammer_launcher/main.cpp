@@ -67,7 +67,32 @@ private:
 // Define the application object
 //-----------------------------------------------------------------------------
 CHammerApp	g_ApplicationObject;
-DEFINE_WINDOWED_APPLICATION_OBJECT_GLOBALVAR( g_ApplicationObject );
+
+// Exercise both binaries without loading Steam, creating a window or changing user settings.
+static int CheckHammerModule()
+{
+	SetErrorMode( SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX );
+	HMODULE module = LoadLibraryExA( "hammer_dll.dll", NULL,
+		LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32 );
+	if ( !module )
+		return GetLastError();
+
+	CreateInterfaceFn factory = reinterpret_cast<CreateInterfaceFn>(
+		GetProcAddress( module, CREATEINTERFACE_PROCNAME ) );
+	int status = IFACE_FAILED;
+	IHammer *editor = factory ? static_cast<IHammer *>( factory( INTERFACEVERSION_HAMMER, &status ) ) : NULL;
+	bool valid = editor && status == IFACE_OK && editor->QueryInterface( INTERFACEVERSION_HAMMER ) == editor;
+	FreeLibrary( module );
+	return valid ? 0 : ERROR_INVALID_DATA;
+}
+
+int WINAPI WinMain( HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, int show )
+{
+	if ( !lstrcmpiA( commandLine, "-checkmodule" ) )
+		return CheckHammerModule();
+
+	return AppMain( instance, previous, commandLine, show, &g_ApplicationObject );
+}
 
 
 //-----------------------------------------------------------------------------
@@ -94,7 +119,12 @@ bool CHammerApp::Create( )
 	FileSystem_SetupSteamInstallPath();
 
 	AppModule_t fileSystemModule = LoadModule( pFileSystemDLL );
+	if ( fileSystemModule == APP_MODULE_INVALID )
+		return false;
+
 	g_pFileSystem = (IFileSystem*)AddSystem( fileSystemModule, FILESYSTEM_INTERFACE_VERSION );
+	if ( !g_pFileSystem )
+		return false;
 
 	AppSystemInfo_t appSystems[] = 
 	{

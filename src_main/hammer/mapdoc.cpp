@@ -5044,7 +5044,7 @@ void CMapDoc::OnFileRunmap(void)
 		//else
 		{
 			strcpy(cmd.szRun, "$game_exe");
-			sprintf(cmd.szParms, "-game $gamedir %s +map $file", dlg.m_strQuakeParms);
+			Q_snprintf( cmd.szParms, sizeof( cmd.szParms ), "-game $gamedir %s +map $file", dlg.m_strQuakeParms.GetString() );
 		}
 
 		cmds.Add(cmd);

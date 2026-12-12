@@ -1549,6 +1549,8 @@ CDocument* CHammer::OpenDocumentFile(LPCTSTR lpszFileName)
 	}
 
 	CDocument *pDoc = m_pDocManager->OpenDocumentFile(lpszFileName);
+	if ( !pDoc )
+		return NULL;
 
 	if(Options.general.bLoadwinpos && Options.general.bIndependentwin)
 	{
@@ -1560,7 +1562,7 @@ CDocument* CHammer::OpenDocumentFile(LPCTSTR lpszFileName)
 		char szRenameMessage[MAX_PATH+MAX_PATH+256];
 		CString newMapPath = *((CMapDoc *)pDoc)->AutosavedFrom();
 
-		sprintf( szRenameMessage, "This map was loaded from an autosave file.\nWould you like to rename it from \"%s\" to \"%s\"?\nNOTE: This will not save the file with the new name; it will only rename it.", lpszFileName, newMapPath );
+		Q_snprintf( szRenameMessage, sizeof( szRenameMessage ), "This map was loaded from an autosave file.\nWould you like to rename it from \"%s\" to \"%s\"?\nNOTE: This will not save the file with the new name; it will only rename it.", lpszFileName, newMapPath.GetString() );
 
 		if ( AfxMessageBox( szRenameMessage, MB_YESNO ) == IDYES )
 		{			
@@ -2232,7 +2234,7 @@ void CHammer::LoadLastGoodSave( void )
 			CString newMapPath( szMapDir );
 			newMapPath.Append( "\\" );
 			newMapPath.Append( pszFileName );
-			sprintf( szRenameMessage, "The last saved map was found in the autosave directory.\nWould you like to rename it from \"%s\" to \"%s\"?\nNOTE: This will not save the file with the new name; it will only rename it.", szLastSaveCopy, newMapPath );
+			Q_snprintf( szRenameMessage, sizeof( szRenameMessage ), "The last saved map was found in the autosave directory.\nWould you like to rename it from \"%s\" to \"%s\"?\nNOTE: This will not save the file with the new name; it will only rename it.", szLastSaveCopy, newMapPath.GetString() );
 
 			if ( AfxMessageBox( szRenameMessage, MB_YESNO ) == IDYES )
 			{			
