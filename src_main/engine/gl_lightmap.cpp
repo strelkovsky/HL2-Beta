@@ -637,26 +637,24 @@ void R_BuildLightMap( int surfID, const Vector& entity_origin )
 		}
 	}
 
-	// add all the lightmaps
-	// Here, it's got the data it needs. So use it!
-	if( ( hasLightmap && needsLightmap ) || ( hasBumpmap && needsBumpmap ) )
+	// A material updated after VBSP may request directional samples that
+	// the BSP does not contain. Seed all three lobes from the baked light
+	// before adding dynamic lights. Only the base layer exists on disk.
+	if( needsBumpmap && !hasBumpmap && hasLightmap )
+	{
+		if( !needsLightmap )
+			InitLMSamples( blocklights[0], size, 0.0f );
+		ComputeLightmapFromLightstyle( pLighting, true, false, size, false );
+		for( bumpID = 1; bumpID <= NUM_BUMP_VECTS; ++bumpID )
+		{
+			for( int i = 0; i < size; ++i )
+				blocklights[bumpID][i].AsVector3D() = blocklights[0][i].AsVector3D();
+		}
+	}
+	else if( ( hasLightmap && needsLightmap ) || ( hasBumpmap && needsBumpmap ) )
 	{
 		ComputeLightmapFromLightstyle( pLighting, ( hasLightmap && needsLightmap ),
 			( hasBumpmap && needsBumpmap ), size, hasBumpmap );
-	}
-	else if( !hasBumpmap && needsBumpmap && hasLightmap )
-	{
-		// make something up for the bumped lights if you need them but don't have the data
-		// if you have a lightmap, use that, otherwise fullbright
-		ComputeLightmapFromLightstyle( pLighting, true, false, size, hasBumpmap );
-
-		for( bumpID = 0; bumpID < ( hasBumpmap ? ( NUM_BUMP_VECTS + 1 ) : 1 ); bumpID++ )
-		{
-			for (int i=0 ; i<size ; i++)
-			{
-				blocklights[bumpID][i].AsVector3D() = blocklights[0][i].AsVector3D();
-			}
-		}
 	}
 	else if( needsBumpmap && !hasLightmap )
 	{

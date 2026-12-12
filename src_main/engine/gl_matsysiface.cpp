@@ -231,7 +231,7 @@ static void TestBumpSanity( int surfID )
 	
 	if( needsBumpmap && !hasBumpmap )
 	{
-		Warning( "Need to rebuild map to get bumped lighting on material %s\n", 
+		DevMsg( "BSP has no directional lightmaps for material %s, using fallback lighting\n",
 			materialSortInfoArray[MSurf_MaterialSortID( surfID )].material->GetName() );
 	}
 }
