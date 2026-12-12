@@ -37,15 +37,15 @@ foreach ($config in 'Debug', 'Release') {
 ```powershell
 $env:PYTHONPATH = (Resolve-Path build\tools\sourcepp).Path
 $orange = 'E:\Projects\HalfLife\Half-Life 2 - The Orange Box'
-$maps = 'D:\Work\Eugenix\Valve\Half Life 2\Beta\Sources\hl2_src_remaster\build\hl2\maps'
-python tools\install_hammer.py $orange $source --maps $maps
+python tools\import_orange_box_content.py $orange build\ob_content
+python tools\install_hammer.py $orange $source
 $root = (Resolve-Path build\hammer\Release).Path
-& "$root\bin\hammer.exe" -nologo -game "$root\hl2" "$root\mapsrc\devtest.vmf"
+& "$root\bin\hammer.exe" -nologo -game "$root\hl2" "$root\mapsrc\ob_synth_check.vmf"
 ```
 
-Установщик добавляет библиотеки, шейдеры, ресурсы VGUI, определения объектов и служебные материалы в каталог выбранной конфигурации. По умолчанию используется Release. Для Debug добавьте `--config Debug`. Существующие `GameConfig.txt`, `gameinfo.txt` и рабочие копии VMF сохраняются. Редактор читает ресурсы из `build\hl2` и `build\ob_content`. С параметром `--maps` скрипт также копирует карты и ищет недостающие VMT и VTF в соседнем каталоге `materials`.
+Установщик добавляет библиотеки, шейдеры, ресурсы VGUI, определения объектов и служебные материалы в каталог выбранной конфигурации. По умолчанию используется Release. Для Debug добавьте `--config Debug`. Существующие `GameConfig.txt`, `gameinfo.txt` и карты сохраняются. Если остался старый `gameinfo.txt` с путями беты, перенесите его в резервную копию перед установкой.
 
-Для обычного запуска откройте `hammer.exe` и нажмите Ctrl+O. В окне камеры F5 включает текстурный режим. На `e3_lab.vmf` предупреждение Orphaned Objects Found означает, что Hammer поместил скрытые объекты без группы в `_orphaned hidden`. На `devtest.vmf` некоторые кисти исключаются из некорректных групп видимости. На обеих картах часть моделей беты отображается как ERROR. В исходниках беты встречаются MDL версий 35 и 37, которые установщик не переносит в Orange Box.
+Игровые ресурсы загружаются из `build\ob_content`, а служебные ресурсы Orange Box находятся в каталогах `hl2` и `platform` самого редактора. В проверочной карте `ob_synth_check.vmf` размещён Crab Synth на бетонной платформе. Откройте её через Ctrl+O и переключите камеру в текстурный режим клавишей F5. Проверьте модель, материал платформы и три ортографические проекции.
 
 ## Совместимость
 
