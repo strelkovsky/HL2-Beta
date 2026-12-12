@@ -1,6 +1,5 @@
 """Install a private Orange Box runtime for the Win32 Hammer build."""
 import argparse
-import re
 import shutil
 from pathlib import Path, PurePosixPath
 
@@ -41,6 +40,9 @@ def configure(base):
     game = base / "hl2"
     maps = base / "mapsrc"
     maps.mkdir(exist_ok=True)
+    sample = Path(__file__).with_name("ob_synth_check.vmf")
+    if not (maps / sample.name).exists():
+        shutil.copyfile(sample, maps / sample.name)
     config = base / "bin/GameConfig.txt"
     if not config.exists():
         # Keep model and UI materials out of the brush browser, as in the SDK.
@@ -79,6 +81,8 @@ def configure(base):
 }}
 ''', encoding="mbcs")
     info = game / "gameinfo.txt"
+    if info.exists() and b'"beta_materials"' in info.read_bytes():
+        raise RuntimeError(f"Move the previous {info} aside to generate Orange Box search paths")
     if not info.exists():
         info.write_text('''"GameInfo"
 {
@@ -89,37 +93,12 @@ def configure(base):
         "SearchPaths"
         {
             "Game" "|gameinfo_path|."
-            "Game" "../../hl2"
             "Game" "../../ob_content"
-            "Game" "beta_materials"
-            "Game" "../../platform"
+            "Game" "platform"
         }
     }
 }
 ''', encoding="ascii")
-
-
-def install_maps(base, source):
-    # Use copies. Only bring in missing brush textures, never the older MDL format.
-    roots = (base / "hl2", BUILD / "hl2", BUILD / "ob_content")
-    materials = source.parent / "materials"
-    fallback = base / "beta_materials/materials"
-    for src in source.glob("*.vmf"):
-        vmf = base / "mapsrc" / src.name
-        if not vmf.exists():
-            shutil.copyfile(src, vmf)
-        names = set(re.findall(r'"material"\s+"([^"]+)"', vmf.read_text("latin1"), re.I))
-        for name in names:
-            if not re.fullmatch(r"[\w /-]+", name):
-                continue
-            for suffix in (".vmt", ".vtf"):
-                path = Path(name + suffix)
-                if path.is_absolute() or path.root or any((root / "materials" / path).exists() for root in roots):
-                    continue
-                dest = fallback / path
-                if (materials / path).is_file() and not dest.exists():
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(materials / path, dest)
 
 
 def main():
@@ -127,10 +106,9 @@ def main():
     parser.add_argument("installation", type=Path, help="Orange Box installation")
     parser.add_argument("source", type=Path, help="SE2007 src_main directory")
     parser.add_argument("--config", choices=["Release", "Debug"], default="Release")
-    parser.add_argument("--maps", type=Path, help="Copy beta VMFs with missing brush materials")
     args = parser.parse_args()
-    if args.maps and not args.maps.is_dir():
-        parser.error(f"Cannot find {args.maps}")
+    if not (BUILD / "ob_content/models/error.mdl").is_file():
+        parser.error("Import Orange Box resources into build/ob_content first")
     base = BUILD / "hammer" / args.config
     out = base / "bin"
     out.mkdir(parents=True, exist_ok=True)
@@ -152,8 +130,6 @@ def main():
         "platform/materials/", "bin/dxsupport.cfg", "hl2/scripts/surfaceproperties",
     ))
     configure(base)
-    if args.maps:
-        install_maps(base, args.maps)
 
 
 if __name__ == "__main__":
