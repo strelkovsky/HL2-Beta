@@ -20,3 +20,14 @@ python tools/import_russian_voices.py 'E:\Projects\HalfLife\Half-Life 2 - The Or
 ```
 
 Параметр `-russian_voice` подключает этот каталог перед остальными игровыми ресурсами; `tools/run_hl2_russian.cmd` запускает обычную игру с ним, без HDR и с пропуском сцены G-Man. Импортируются звуковые файлы из русского GCF, включая голоса граждан, полиции и отрядов Альянса; интерфейс не переводится.
+
+## Crab Synth в Цитадели
+
+В основной игре файл `hl2/models/Synth.mdl` перекрывает резервную модель из `ob_content`. Для установки согласованного комплекта версии 48 с материалами закройте игру и выполните из корня репозитория
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path build\tools\sourcepp).Path
+python tools\install_orange_box_synth.py 'E:\Projects\HalfLife\Half-Life 2 - The Orange Box' build\hl2 build\synth_before_ob
+```
+
+Скрипт сверяет контрольные суммы VVD и VTX с заголовком MDL, сохраняет изменяемые файлы в указанном каталоге резервных копий и проверяет результат по содержимому GCF. На `d3_citadel_05` модель используют `crabSynth1` и `crabSynth2`.
