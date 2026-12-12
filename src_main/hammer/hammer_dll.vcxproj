@@ -256,6 +256,7 @@
     <ClCompile Include="$(SE2007Root)\fgdlib\inputoutput.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="$(SE2007Root)\fgdlib\wckeyvalues.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ResourceCompile Include="hammer.rc" />
+    <ClCompile Include="..\hammer\compat\memoverride.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClInclude Include="*.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

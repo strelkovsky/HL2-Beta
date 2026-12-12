@@ -19,6 +19,7 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ResourceCompile Include="hammer_launcher.rc" />
+    <ClCompile Include="..\hammer\compat\memoverride.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClInclude Include="*.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
