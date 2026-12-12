@@ -1,0 +1,72 @@
+// Orange Box local specular term for the LDR model vertex format.
+// Keep the original diffuse, environment, self-illumination and alpha paths.
+#define BASETEXTURE 1
+#define DIFFUSELIGHTING 1
+#define ENVMAPMASK 0
+#define BASEALPHAENVMAPMASK 0
+#define NORMALMAPALPHAENVMAPMASK BUMPMAP
+#define VERTEXCOLOR 0
+#define VERTEXALPHA 0
+#define main DiffuseAndReflection
+#include "vertexlit_and_unlit_generic_ps20.fxc"
+#undef main
+
+sampler ExponentSampler : register(s5);
+float4 g_EyeExponent : register(c9);
+float4 g_RangesBoost : register(c10);
+float4 g_PhongControls : register(c11); // albedo tint, base mask, rim power, rim boost
+
+struct LocalLight
+{
+    float4 position;    // position or incident direction, w = 0 for directional
+    float4 color;       // w = inverse range squared
+    float4 attenuation; // constant, linear, quadratic, spot exponent
+    float4 direction;   // w = cosine of outer cone
+};
+LocalLight g_Lights[2] : register(c12);
+float2 g_ConeScale : register(c20);
+
+float3 Highlight(LocalLight light, float scale, float3 position, float3 normal,
+                 float3 reflection, float exponent, float3 tint, float rim)
+{
+    float3 delta = light.position.xyz - position * light.position.w;
+    float d2 = max(dot(delta, delta), 1e-6);
+    float3 dir = delta * rsqrt(d2);
+    float falloff = saturate(1.0 - d2 * light.color.w);
+    falloff /= max(1e-4, dot(light.attenuation.xyz, float3(1, sqrt(d2), d2)));
+    float cone = saturate((dot(-dir, light.direction.xyz) - light.direction.w) * scale);
+    falloff *= pow(cone, light.attenuation.w);
+    float r = saturate(dot(dir, reflection));
+    float3 spec = tint * pow(r, exponent) + rim * pow(r, g_PhongControls.z);
+    return spec * light.color.rgb * saturate(dot(normal, dir)) * falloff;
+}
+
+float4 main(PS_INPUT i) : COLOR
+{
+    float4 surface = DiffuseAndReflection(i);
+    float4 base = tex2D(BaseTextureSampler, i.baseTexCoord);
+    float4 normalMap = float4(0.5, 0.5, 1, 1);
+#if BUMPMAP
+    normalMap = tex2D(BumpmapSampler, i.detailOrBumpTexCoord);
+#endif
+    float3 n = normalize(mul(i.tangentSpaceTranspose, normalMap.xyz * 2 - 1));
+    float3 eye = normalize(i.worldVertToEyeVector);
+    float3 position = g_EyeExponent.xyz - i.worldVertToEyeVector * PSHADER_VECT_SCALE;
+    float3 reflected = reflect(-eye, n);
+    float4 specMap = tex2D(ExponentSampler, i.baseTexCoord);
+    float exponent = g_EyeExponent.w > 0 ? g_EyeExponent.w : 1 + 149 * specMap.r;
+    float f = 1 - saturate(dot(n, eye));
+    f = 2 * f * f;
+    float fresnel = lerp(g_RangesBoost.x, g_RangesBoost.y, saturate(f))
+                  + (g_RangesBoost.z - g_RangesBoost.y) * saturate(f - 1);
+    float mask = lerp(normalMap.a, base.a, g_PhongControls.y);
+    float3 tint = lerp(1, pow(saturate(base.rgb), 2.2), g_PhongControls.x * specMap.g);
+    tint *= fresnel * mask * g_RangesBoost.w;
+    float rim = g_PhongControls.w * saturate(f - 1);
+    float3 spec = Highlight(g_Lights[0], g_ConeScale.x, position, n, reflected, exponent, tint, rim)
+                + Highlight(g_Lights[1], g_ConeScale.y, position, n, reflected, exponent, tint, rim);
+    // The host's LDR diffuse and lightmaps are already gamma encoded.
+    // Add highlights in linear space without decoding normal or exponent maps.
+    surface.rgb = pow(pow(max(surface.rgb, 0), 2.2) + max(spec, 0), 1.0 / 2.2);
+    return surface;
+}

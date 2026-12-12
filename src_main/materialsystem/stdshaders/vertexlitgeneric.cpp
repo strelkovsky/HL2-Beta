@@ -7,6 +7,7 @@
 //=============================================================================
 
 #include "BaseVSShader.h"
+#include "../IHardwareConfigInternal.h"
 
 DEFINE_FALLBACK_SHADER( VertexLitGeneric, VertexLitGeneric_DX9 )
 
@@ -30,6 +31,16 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 		SHADER_PARAM( BUMPTRANSFORM, SHADER_PARAM_TYPE_MATRIX, "center .5 .5 scale 1 1 rotate 0 translate 0 0", "$bumpmap texcoord transform" )
 		SHADER_PARAM( ENVMAPCONTRAST, SHADER_PARAM_TYPE_FLOAT, "0.0", "contrast 0 == normal 1 == color*color" )
 		SHADER_PARAM( ENVMAPSATURATION, SHADER_PARAM_TYPE_FLOAT, "1.0", "saturation 0 == greyscale 1 == normal" )
+		SHADER_PARAM( PHONG, SHADER_PARAM_TYPE_BOOL, "0", "local specular lighting" )
+		SHADER_PARAM( PHONGEXPONENT, SHADER_PARAM_TYPE_FLOAT, "5", "specular exponent" )
+		SHADER_PARAM( PHONGEXPONENTTEXTURE, SHADER_PARAM_TYPE_TEXTURE, "", "red exponent, green tint" )
+		SHADER_PARAM( PHONGBOOST, SHADER_PARAM_TYPE_FLOAT, "1", "specular intensity" )
+		SHADER_PARAM( PHONGFRESNELRANGES, SHADER_PARAM_TYPE_VEC3, "[0 0.5 1]", "low, mid and high Fresnel" )
+		SHADER_PARAM( PHONGALBEDOTINT, SHADER_PARAM_TYPE_BOOL, "0", "tint specular with albedo" )
+		SHADER_PARAM( BASEMAPALPHAPHONGMASK, SHADER_PARAM_TYPE_BOOL, "0", "use base alpha for specular" )
+		SHADER_PARAM( RIMLIGHT, SHADER_PARAM_TYPE_BOOL, "0", "local rim lighting" )
+		SHADER_PARAM( RIMLIGHTEXPONENT, SHADER_PARAM_TYPE_FLOAT, "4", "rim exponent" )
+		SHADER_PARAM( RIMLIGHTBOOST, SHADER_PARAM_TYPE_FLOAT, "1", "rim intensity" )
 	END_SHADER_PARAMS
 
 	SHADER_INIT_PARAMS()
@@ -38,6 +49,19 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 			params[DETAILBLENDFACTOR]->SetFloatValue( 1.0f );
 		if( !params[DETAILBLENDMODE]->IsDefined() )
 			params[DETAILBLENDMODE]->SetIntValue( 0 );
+		// The material system fills unset numeric parameters with zero
+		// after this callback. Preserve the difference between no exponent
+		// and a zero exponent selecting the texture's red channel.
+		if( !params[PHONGEXPONENT]->IsDefined() )
+			params[PHONGEXPONENT]->SetFloatValue( params[PHONGEXPONENTTEXTURE]->IsDefined() ? 0.0f : 5.0f );
+		if( !params[PHONGBOOST]->IsDefined() )
+			params[PHONGBOOST]->SetFloatValue( 1.0f );
+		if( !params[PHONGFRESNELRANGES]->IsDefined() )
+			params[PHONGFRESNELRANGES]->SetVecValue( 0.0f, 0.5f, 1.0f );
+		if( !params[RIMLIGHTEXPONENT]->IsDefined() )
+			params[RIMLIGHTEXPONENT]->SetFloatValue( 4.0f );
+		if( !params[RIMLIGHTBOOST]->IsDefined() )
+			params[RIMLIGHTBOOST]->SetFloatValue( 1.0f );
 		const bool bVertexLitGeneric = true;
 		InitParamsVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric,
 			BASETEXTURE,
@@ -77,6 +101,16 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 
 	SHADER_INIT
 	{
+		if( params[PHONG]->IsDefined() && params[PHONG]->GetIntValue() &&
+			static_cast<IHardwareConfigInternal *>(g_pHardwareConfig)->SupportsPixelShaders_2_b() )
+		{
+			if( params[PHONGEXPONENTTEXTURE]->IsDefined() )
+				LoadTexture( PHONGEXPONENTTEXTURE );
+		}
+		else
+		{
+			params[PHONG]->SetIntValue( 0 );
+		}
 		SET_FLAGS2( MATERIAL_VAR2_EXTENDED_STUDIO_PALETTE );
 		const bool bVertexLitGeneric = true;
 		InitVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric,
@@ -108,6 +142,9 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 	SHADER_DRAW
 	{
 		const bool bVertexLitGeneric = true;
+		const PhongVars phong = { PHONGEXPONENT, PHONGEXPONENTTEXTURE, PHONGBOOST,
+			PHONGFRESNELRANGES, PHONGALBEDOTINT, BASEMAPALPHAPHONGMASK,
+			RIMLIGHT, RIMLIGHTEXPONENT, RIMLIGHTBOOST };
 		DrawVertexLitAndUnlitGeneric_DX9( bVertexLitGeneric,
 			BASETEXTURE,
 			FRAME,
@@ -126,6 +163,7 @@ BEGIN_VS_SHADER( VertexLitGeneric_DX9,
 			BUMPFRAME,
 			BUMPTRANSFORM,
 			ENVMAPCONTRAST,
-			ENVMAPSATURATION, DETAILBLENDFACTOR, DETAILBLENDMODE );
+			ENVMAPSATURATION, DETAILBLENDFACTOR, DETAILBLENDMODE,
+			params[PHONG]->GetIntValue() ? &phong : NULL );
 	}
 END_SHADER

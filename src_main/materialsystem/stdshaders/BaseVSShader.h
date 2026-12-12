@@ -205,6 +205,12 @@ protected:
 		int bumpmapVar,    	int bumpFrameVar,		int bumpTransformVar,
 		int envmapContrastVar, int envmapSaturationVar );
 
+	struct PhongVars
+	{
+		int exponent, exponentTexture, boost, fresnel, albedoTint, baseMask;
+		int rim, rimExponent, rimBoost;
+	};
+	void SetPhongConstants( const PhongVars &vars );
 	void SetDetailConstants( int scaleVar, int factorVar, int modeVar );
 	void DrawVertexLitAndUnlitGeneric_DX9( 
 		bool bVertexLitGeneric,
@@ -216,7 +222,7 @@ protected:
 		int envmapTintVar, 
 		int bumpmapVar, 	int bumpFrameVar,		int bumpTransformVar,
 		int envmapContrastVar, int envmapSaturationVar,
-		int detailFactorVar, int detailModeVar );
+		int detailFactorVar, int detailModeVar, const PhongVars *phong = NULL );
 
 	void InitParamsUnlitGeneric_DX9(
 		int baseTextureVar, int frameVar,			int baseTextureTransformVar, 

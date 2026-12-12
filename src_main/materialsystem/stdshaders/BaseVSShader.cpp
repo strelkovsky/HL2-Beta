@@ -1342,6 +1342,84 @@ inline int ComplutePixelShaderIndex_VertexLitAndUnlitGeneric_DX9(
 	return pshIndex;
 }
 
+static ConVar mat_phong_debug( "mat_phong_debug", "0", 0, "Report DX9 Phong draws and local light counts." );
+
+void CBaseVSShader::SetPhongConstants( const PhongVars &vars )
+{
+	IMaterialVar **params = s_ppParams;
+	const bool hasMap = params[vars.exponentTexture]->GetType() == MATERIAL_VAR_TYPE_TEXTURE;
+	if( hasMap )
+		BindTexture( SHADER_TEXTURE_STAGE5, vars.exponentTexture, -1 );
+	else
+		s_pShaderAPI->BindBlack( SHADER_TEXTURE_STAGE5 );
+
+	float eye[4];
+	s_pShaderAPI->GetWorldSpaceCameraPosition( eye );
+	eye[3] = params[vars.exponent]->GetFloatValue();
+	float ranges[4];
+	params[vars.fresnel]->GetVecValue( ranges, 3 );
+	ranges[3] = params[vars.boost]->GetFloatValue();
+
+	const float control[4] = {
+		params[vars.albedoTint]->GetIntValue() ? 1.0f : 0.0f,
+		params[vars.baseMask]->GetIntValue() ? 1.0f : 0.0f,
+		max( 1.0f, params[vars.rimExponent]->GetFloatValue() ),
+		params[vars.rim]->GetIntValue() ? params[vars.rimBoost]->GetFloatValue() : 0.0f
+	};
+	s_pShaderAPI->SetPixelShaderConstant( 9, eye );
+	s_pShaderAPI->SetPixelShaderConstant( 10, ranges );
+	s_pShaderAPI->SetPixelShaderConstant( 11, control );
+
+	// Match the two local lights used by the legacy vertex program.
+	float lights[2][4][4] = {};
+	float coneScale[4] = { 1, 1, 0, 0 };
+	int used = 0;
+	for( int i = 0; i < s_pShaderAPI->GetMaxLights() && used < 2; ++i )
+	{
+		const LightDesc_t &src = s_pShaderAPI->GetLight( i );
+		if( src.m_Type == MATERIAL_LIGHT_DISABLE )
+			continue;
+		const bool directional = src.m_Type == MATERIAL_LIGHT_DIRECTIONAL;
+		float (*light)[4] = lights[used];
+		for( int j = 0; j < 3; ++j )
+		{
+			light[0][j] = directional ? -src.m_Direction[j] : src.m_Position[j];
+			light[1][j] = src.m_Color[j];
+		}
+		light[0][3] = directional ? 0.0f : 1.0f;
+		if( !directional && src.m_Range > 0.0f )
+			light[1][3] = 1.0f / ( src.m_Range * src.m_Range );
+		light[2][0] = directional ? 1.0f : src.m_Attenuation0;
+		light[2][1] = directional ? 0.0f : src.m_Attenuation1;
+		light[2][2] = directional ? 0.0f : src.m_Attenuation2;
+		light[2][3] = 1.0f;
+		light[3][3] = -1.0f;
+		if( src.m_Type == MATERIAL_LIGHT_SPOT )
+		{
+			for( int j = 0; j < 3; ++j )
+				light[3][j] = src.m_Direction[j];
+			light[2][3] = max( 0.001f, src.m_Falloff );
+			light[3][3] = cosf( 0.5f * src.m_Phi );
+			coneScale[used] = 1.0f / max( 0.0001f, cosf( 0.5f * src.m_Theta ) - light[3][3] );
+		}
+		++used;
+	}
+	// Avoid pow(0,0) in an unused slot.
+	for( int i = used; i < 2; ++i )
+		lights[i][2][3] = 1.0f;
+	s_pShaderAPI->SetPixelShaderConstant( 12, &lights[0][0][0], 8 );
+	s_pShaderAPI->SetPixelShaderConstant( 20, coneScale );
+	if( mat_phong_debug.GetBool() )
+	{
+		static int reports = 0;
+		if( reports < 10 )
+		{
+			++reports;
+			Msg( "Phong ps20b: %d lights, exponent map %d, power %.1f, boost %.2f\n", used, hasMap, eye[3], ranges[3] );
+		}
+	}
+}
+
 void CBaseVSShader::SetDetailConstants( int scaleVar, int factorVar, int modeVar )
 {
 	// lerp(1, gain * detail, factor), folded into one pixel shader MAD.
@@ -1370,7 +1448,7 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		int bumpTransformVar,
 		int envmapContrastVar,
 		int envmapSaturationVar,
-		int detailFactorVar, int detailModeVar )
+		int detailFactorVar, int detailModeVar, const PhongVars *phong )
 {
 	IMaterialVar** params = s_ppParams;
 	bool hasBaseTexture = params[baseTextureVar]->IsDefined();
@@ -1385,6 +1463,8 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 	bool hasVertexColor = bVertexLitGeneric ? false : IS_FLAG_SET( MATERIAL_VAR_VERTEXCOLOR );
 	bool hasVertexAlpha = bVertexLitGeneric ? false : IS_FLAG_SET( MATERIAL_VAR_VERTEXALPHA );
 	bool bHasNormal = bVertexLitGeneric || hasEnvmap;
+	if( !hasBaseTexture || hasEnvmapMask || hasBaseAlphaEnvmapMask )
+		phong = NULL;
 	if( ( hasEnvmapMask && hasBump ) ||
 		( hasNormalMapAlphaEnvmapMask && hasBaseAlphaEnvmapMask ) ||
 		( hasNormalMapAlphaEnvmapMask && hasEnvmapMask ) ||
@@ -1469,7 +1549,15 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 			hasVertexAlpha );
 		
 		s_pShaderShadow->SetVertexShader( "vertexlit_and_unlit_generic_vs20" );
-		s_pShaderShadow->SetPixelShader( "vertexlit_and_unlit_generic_ps20", pshIndex );
+		if( phong )
+		{
+			s_pShaderShadow->EnableTexture( SHADER_TEXTURE_STAGE5, true );
+			const int variant = (hasBump ? 1 : 0) | (hasEnvmap ? 2 : 0) |
+				(hasDetailTexture ? 4 : 0) | (hasSelfIllum ? 8 : 0);
+			s_pShaderShadow->SetPixelShader( "phong_ps20b", variant );
+		}
+		else
+			s_pShaderShadow->SetPixelShader( "vertexlit_and_unlit_generic_ps20", pshIndex );
 	}
 	else
 	{
@@ -1528,6 +1616,8 @@ void CBaseVSShader::DrawVertexLitAndUnlitGeneric_DX9( bool bVertexLitGeneric,
 		SetPixelShaderConstant( 3, envmapSaturationVar );
 		EnablePixelShaderOverbright( 4, true, false );
 		SetPixelShaderConstant( 5, selfIllumTintVar );
+		if( phong )
+			SetPhongConstants( *phong );
 		DefaultFog();
 		SetAmbientCubeDynamicStateVertexShader();
 	}
@@ -1540,7 +1630,7 @@ void CBaseVSShader::DrawUnlitGeneric_DX9(
 	int envmapVar,		int envmapFrameVar, 
 	int envmapMaskVar,	int envmapMaskFrameVar, int envmapMaskTransformVar,
 	int envmapTintVar,	int envmapContrastVar,	int envmapSaturationVar,
-		int detailFactorVar, int detailModeVar )
+	int detailFactorVar, int detailModeVar )
 {
 	DrawVertexLitAndUnlitGeneric_DX9( false,
 		baseTextureVar,		frameVar,			baseTextureTransformVar,
