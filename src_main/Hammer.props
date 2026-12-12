@@ -9,7 +9,6 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <IncludePath>$(IncludePath);$(SE2007Root)\dx9sdk\include;$(SE2007Root)\engine</IncludePath>
     <HammerRoot>$(MSBuildThisFileDirectory)..\build\hammer\</HammerRoot>
     <SE2007Root Condition="'$(SE2007Root)'==''">$(HammerRoot)sdk</SE2007Root>
     <OutDir>$(HammerRoot)$(Configuration)\bin\</OutDir>
@@ -18,7 +17,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(SE2007Root)\common;$(SE2007Root)\public;$(SE2007Root)\public\tier0;$(SE2007Root)\public\tier1;$(SE2007Root)\common\shaderdll;$(SE2007Root)\common\iostream;$(SE2007Root)\game\shared;$(SE2007Root)\utils\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)hammer\compat;$(SE2007Root)\common;$(SE2007Root)\public;$(SE2007Root)\public\tier0;$(SE2007Root)\public\tier1;$(SE2007Root)\common\shaderdll;$(SE2007Root)\common\iostream;$(SE2007Root)\game\shared;$(SE2007Root)\utils\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">DEBUG;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -36,8 +35,14 @@
     <Link>
       <AdditionalLibraryDirectories>$(SE2007Root)\lib\public;$(SE2007Root)\lib\common;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>winmm.lib;rpcrt4.lib;legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- The original Win32 libraries request the release CRT even in Debug. -->
+      <IgnoreSpecificDefaultLibraries Condition="'$(Configuration)'=='Debug'">libcmt.lib;libcpmt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
+  <Target Name="CheckHammerSDK" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(SE2007Root)\public\IHammer.h') Or !Exists('$(SE2007Root)\lib\public\tier1.lib')"
+           Text="Missing SE2007 SDK. Run tools\prepare_hammer.py or set SE2007Root to the SE2007 src_main directory." />
+  </Target>
 </Project>
