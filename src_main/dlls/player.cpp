@@ -5,6 +5,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "te_effect_dispatch.h"
 #include "const.h"
 #include "baseplayer_shared.h"
 #include "trains.h"
@@ -659,7 +660,26 @@ void CBasePlayer::TraceAttack( const CTakeDamageInfo &inputInfo, const Vector &v
 			break;
 		}
 
-		SpawnBlood(ptr->endpos, BloodColor(), info.GetDamage());// a little surface blood.
+		// Orange Box sends the current impact direction, not the last global
+		// attack direction. Keep the existing paths for other blood types.
+		const int color = BloodColor();
+		const int amount = (int)info.GetDamage();
+		if ( color == BLOOD_COLOR_RED && g_Language != LANGUAGE_GERMAN && !g_pGameRules->IsMultiplayer() )
+		{
+			if ( amount > 0 && UTIL_ShouldShowBlood( color ) )
+			{
+				CEffectData data;
+				data.m_vOrigin = ptr->endpos;
+				data.m_vNormal = vecDir;
+				data.m_flScale = min( amount, 255 );
+				data.m_nColor = color;
+				DispatchEffect( "bloodimpact", data );
+			}
+		}
+		else
+		{
+			UTIL_BloodDrips( ptr->endpos, vecDir, color, amount );
+		}
 		TraceBleed( info.GetDamage(), vecDir, ptr, info.GetDamageType() );
 		AddMultiDamage( info, this );
 	}

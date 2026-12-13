@@ -17,6 +17,8 @@
 #include "engine/IVDebugOverlay.h"
 #include "shareddefs.h"
 #include "fx_blood.h"
+#include "particle_util.h"
+#include "particle_sheet.h"
 
 CLIENTEFFECT_REGISTER_BEGIN( PrecacheEffectBloodSpray )
 CLIENTEFFECT_MATERIAL( "effects/blood_gore" )
@@ -306,3 +308,169 @@ void BloodSprayCallback( const CEffectData &data )
 }
 
 DECLARE_CLIENT_EFFECT( "bloodspray", BloodSprayCallback );
+
+namespace
+{
+// blood_impact.pcf, blood_impact_red_01 and its four instantaneous children.
+// The old particle manager has no DMX operator graph. Use the same emission
+// ranges here and read frame coordinates from the original texture sheets.
+enum BloodLayer { DUST, MIST, SPRAY, DROPLET, CHUNK };
+struct BloodEmitterDef
+{
+	const char *material;
+	int count;
+	float lifeMin, lifeMax, radiusMin, radiusMax, drag, gravity;
+	int red, green, blue, red2, green2, blue2, alphaMin, alphaMax;
+};
+const BloodEmitterDef bloodLayers[] =
+{
+	{ "particle/smoke1/smoke1_nearcull2", 7, .7f,1.2f, 2,3, .125f,5, 205,188,173, 124,106,86, 25,40 },
+	{ "effects/blood_core", 2, .25f,.35f, 9,19, .125f,-175, 107,16,16, 14,1,1, 80,255 },
+	{ "particle/antlion_goop3/antlion_goop3", 3, 0,0, 8,21, .025f,-400, 93,8,8, 48,9,5, 255,255 },
+	{ "particle/particle_glow_03", 40, .2f,.8f, .35f,.65f, .015f,-500, 134,1,1, 27,3,3, 128,200 },
+	{ "particle/antlion_goop3/antlion_goop3", 15, .1f,.7f, .3f,2, .1f,-400, 0,0,0, 17,53,81, 255,255 }
+};
+
+CParticleSheet smokeSheet, spraySheet;
+class CBloodImpactPrecache : public CClientEffect
+{
+public:
+	void Cache( bool precache )
+	{
+		for ( int i=0; i<ARRAYSIZE( bloodLayers ); ++i )
+			if ( i != CHUNK ) ReferenceMaterial( bloodLayers[i].material, precache );
+		if ( precache )
+		{
+			if ( !smokeSheet.Load( "materials/particle/smoke1/smoke1.vtf" ) )
+				Warning( "BloodImpact: smoke sprite sheet unavailable\n" );
+			if ( !spraySheet.Load( "materials/particle/antlion_goop3/antlion_goop3.vtf" ) )
+				Warning( "BloodImpact: spray sprite sheet unavailable\n" );
+		}
+	}
+} precacheBloodImpact;
+
+struct BloodParticle : public Particle
+{
+	Vector velocity, color;
+	float age, lifetime, radius, angle, alpha, fadeTime;
+	int layer;
+	const CParticleSheet::Sequence *sequence;
+	bool flip;
+};
+
+class CBloodImpact : public CParticleEffect
+{
+public:
+	CBloodImpact( const Vector &origin ) : CParticleEffect( "blood_impact_red_01" )
+	{
+		SetSortOrigin( origin );
+		SetDynamicallyAllocated();
+	}
+
+	void Emit( const Vector &origin, Vector forward )
+	{
+		if ( VectorNormalize( forward ) == 0 ) forward.Init( 0, 0, 1 );
+		Vector right, up;
+		VectorVectors( forward, right, up );
+		for ( int i=0; i<ARRAYSIZE( bloodLayers ); ++i )
+		{
+			const BloodEmitterDef &def = bloodLayers[i];
+			PMaterialHandle material = GetPMaterial( def.material );
+			if ( !material ) continue;
+			for ( int j=0; j<def.count; ++j )
+			{
+				const CParticleSheet::Sequence *seq = NULL;
+				if ( i == DUST ) seq = smokeSheet.Get( random->RandomInt( 0, 15 ) );
+				if ( i == SPRAY ) seq = spraySheet.Get( random->RandomInt( 0, 5 ) );
+				if ( i == CHUNK ) seq = spraySheet.Get( random->RandomInt( 8, 12 ) );
+				if ( !seq && (i == DUST || i == SPRAY || i == CHUNK) ) continue;
+
+				Vector dir = RandomVector( -1, 1 );
+				VectorNormalize( dir );
+				Vector pos = origin;
+				if ( i == SPRAY ) pos += dir * FRand( 0, 2 );
+				if ( i == DROPLET ) pos += dir * FRand( 4, 8 );
+				BloodParticle *p = (BloodParticle *)AddParticle( sizeof( BloodParticle ), material, pos );
+				if ( !p ) return;
+				p->layer = i;
+				p->sequence = seq;
+				p->age = 0;
+				p->lifetime = i == SPRAY ? seq->count / 35.0f : FRand( def.lifeMin, def.lifeMax );
+				p->angle = FRand( 0, 2*M_PI );
+				p->fadeTime = i == SPRAY ? FRand( .25f, .5f ) : 0;
+				p->flip = i == SPRAY && random->RandomInt( 0, 1 );
+				float scale = FRand( 0, 1 );
+				if ( i == DROPLET ) scale = powf( scale, .1f );
+				p->radius = FLerp( def.radiusMin, def.radiusMax, scale );
+				p->alpha = FRand( def.alphaMin, def.alphaMax ) / 255.0f;
+				p->color = VecLerp( Vector( def.red, def.green, def.blue ), Vector( def.red2, def.green2, def.blue2 ), FRand( 0, 1 ) ) / 255.0f;
+				if ( i == DUST || i == MIST )
+					p->velocity = dir*FRand( 3,15 ) + forward*FRand( 10, i == DUST ? 90 : 30 ) + right*FRand( -5,5 ) + up*FRand( -5,5 );
+				else if ( i == SPRAY )
+					p->velocity = dir*FRand( 0,32 ) + forward*FRand( 26,42 ) + up*FRand( 24,50 );
+				else if ( i == DROPLET )
+					p->velocity = dir*FRand( 75,150 ) + up*FRand( 30,90 );
+				else
+					p->velocity = dir*FRand( 50,150 ) + up*FRand( 20,100 );
+			}
+		}
+	}
+
+	bool SimulateAndRender( Particle *particle, ParticleDraw *draw, float &sortKey )
+	{
+		BloodParticle *p = (BloodParticle *)particle;
+		const BloodEmitterDef &def = bloodLayers[p->layer];
+		Vector pos;
+		TransformParticle( g_ParticleMgr.GetModelView(), p->m_Pos, pos );
+		sortKey = pos.z;
+		float t = p->age / p->lifetime;
+		float radius = p->radius;
+		// SpriteCard sizes use eye distance. Fade near the view plane as
+		// the legacy renderer lacks depth blending against the camera.
+		const float distance = pos.Length();
+		float alpha = p->alpha * GetAlphaDistanceFade( pos, 6, 26 );
+		switch ( p->layer )
+		{
+		case DUST:
+			radius *= 1 + 3*t;
+			alpha *= clamp( (1-t)/.75f, 0.f, 1.f ) * clamp( ( distance*.1f-radius ) / max( .001f, distance*.025f ), 0.f, 1.f );
+			break;
+		case MIST:
+			radius = min( radius * 2 * Bias( t, .75f ), distance*.25f );
+			alpha *= min( 1.f, (1-t)*2 );
+			break;
+		case SPRAY:
+			radius = min( radius, distance*.35f );
+			alpha *= min( 1.f, (1-t)/p->fadeTime );
+			break;
+		case DROPLET:
+			radius *= 1 - max( 0.f, t-.5f )*.5f;
+			alpha *= min( 1.f, (1-t)/.15f );
+			break;
+		case CHUNK:
+			alpha *= min( 1.f, (1-t)*2 ) * GetAlphaDistanceFade( pos, 16, 48 );
+			break;
+		}
+		ParticleUV uv = { 0,0,1,1 };
+		if ( p->sequence ) uv = p->sequence->frames[min( (int)(p->age*35), p->sequence->count-1 )];
+		RenderParticle_ColorSizeAngle( draw, pos, p->color, alpha, radius, p->angle,
+			p->flip ? uv.u1 : uv.u0, uv.v0, p->flip ? uv.u0 : uv.u1, uv.v1 );
+		const float dt = draw->GetTimeDelta();
+		if ( dt <= 0 ) return true;
+		if ( p->layer == SPRAY ) p->angle += DEG2RAD( 4.f ) * dt * (1-t);
+		p->velocity *= powf( 1-def.drag, 30*dt );
+		p->velocity.z += def.gravity*dt;
+		p->m_Pos += p->velocity*dt;
+		p->age += dt;
+		return p->age < p->lifetime;
+	}
+};
+}
+
+static void BloodImpactCallback( const CEffectData &data )
+{
+	if ( !cl_show_bloodspray.GetBool() || data.m_nColor != BLOOD_COLOR_RED ) return;
+	CSmartPtr<CBloodImpact> effect = new CBloodImpact( data.m_vOrigin );
+	effect->Emit( data.m_vOrigin, -data.m_vNormal );
+}
+DECLARE_CLIENT_EFFECT( "bloodimpact", BloodImpactCallback );
