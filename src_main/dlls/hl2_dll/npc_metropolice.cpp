@@ -75,6 +75,10 @@ static int ACT_RUN_PISTOL;
 static int ACT_WALK_PISTOL;
 static int ACT_RUN_AIM_PISTOL;
 static int ACT_WALK_AIM_PISTOL;
+static int ACT_GESTURE_FLINCH_HEAD;
+static int ACT_GESTURE_FLINCH_STOMACH;
+static int ACT_GESTURE_FLINCH_LEFTARM;
+static int ACT_GESTURE_FLINCH_RIGHTARM;
 
 
 //=========================================================
@@ -138,6 +142,7 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 	DEFINE_FIELD( CNPC_MetroPolice, m_LastShootSlot, FIELD_INTEGER ),
 	DEFINE_EMBEDDED( CNPC_MetroPolice, m_TimeYieldShootSlot ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_flNextBatonSwing, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_flNextFlinchTime, FIELD_TIME ),
 
 	DEFINE_FIELD( CNPC_MetroPolice, m_hRappelLine, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_hManhack, FIELD_EHANDLE ),
@@ -1045,17 +1050,28 @@ void CNPC_MetroPolice::RunTask( const Task_t *pTask )
 //-----------------------------------------------------------------------------
 int CNPC_MetroPolice::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 {
-	CTakeDamageInfo info = inputInfo;
+	int result = BaseClass::OnTakeDamage_Alive( inputInfo );
+	if ( !result || !IsAlive() || m_NPCState == NPC_STATE_SCRIPT || m_hCine ||
+		 gpGlobals->curtime < m_flNextFlinchTime )
+		return result;
 
-#if 0
-	// Die instantly from a hit in idle/alert states
-	if( m_NPCState == NPC_STATE_IDLE || m_NPCState == NPC_STATE_ALERT )
+	// Use a gesture so the response blends over the current movement.
+	Activity flinch = ACT_GESTURE_SMALL_FLINCH;
+	switch ( LastHitGroup() )
 	{
-		info.SetDamage( m_iHealth );
+	case HITGROUP_HEAD: flinch = (Activity)ACT_GESTURE_FLINCH_HEAD; break;
+	case HITGROUP_STOMACH: flinch = (Activity)ACT_GESTURE_FLINCH_STOMACH; break;
+	case HITGROUP_LEFTARM: flinch = (Activity)ACT_GESTURE_FLINCH_LEFTARM; break;
+	case HITGROUP_RIGHTARM: flinch = (Activity)ACT_GESTURE_FLINCH_RIGHTARM; break;
 	}
-#endif //0 
 
-	return BaseClass::OnTakeDamage_Alive( info ); 
+	int sequence = SelectWeightedSequence( flinch );
+	if ( sequence <= 0 && flinch != ACT_GESTURE_SMALL_FLINCH )
+		sequence = SelectWeightedSequence( ACT_GESTURE_SMALL_FLINCH );
+	if ( sequence > 0 && AddGestureSequence( sequence ) >= 0 )
+		m_flNextFlinchTime = gpGlobals->curtime + SequenceDuration( sequence ) + random->RandomFloat( 0.5f, 1.0f );
+
+	return result;
 }
 
 //-----------------------------------------------------------------------------
@@ -1213,6 +1229,10 @@ AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
 	DECLARE_ACTIVITY( ACT_WALK_PISTOL );
 	DECLARE_ACTIVITY( ACT_RUN_AIM_PISTOL );
 	DECLARE_ACTIVITY( ACT_WALK_AIM_PISTOL );
+	DECLARE_ACTIVITY( ACT_GESTURE_FLINCH_HEAD );
+	DECLARE_ACTIVITY( ACT_GESTURE_FLINCH_STOMACH );
+	DECLARE_ACTIVITY( ACT_GESTURE_FLINCH_LEFTARM );
+	DECLARE_ACTIVITY( ACT_GESTURE_FLINCH_RIGHTARM );
 
 	DECLARE_TASK( TASK_METROPOLICE_RELOAD_WEAPON );
 	DECLARE_TASK( TASK_METROPOLICE_HARASS );

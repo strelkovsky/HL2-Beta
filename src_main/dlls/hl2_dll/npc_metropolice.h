@@ -95,6 +95,7 @@ private:
 	int				m_LastShootSlot;
 	CRandSimTimer	m_TimeYieldShootSlot;
 	float			m_flNextBatonSwing;
+	float			m_flNextFlinchTime;
 
 	CHandle<CRopeKeyframe>	m_hRappelLine;
 
