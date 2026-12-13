@@ -119,7 +119,7 @@ private:
 	int				MapEngineKeyToVirtualKey(int keyCode); // and the other way round
 	int				MapScanCodeToEngineKey (LPARAM lParam); // map non-translated keyboard scan code to engine code
 	int				FieldsFromMouseWParam( WPARAM wParam );
-	int				FieldsFromMouseUpMsgAndWParam( UINT msg, WPARAM wParam );
+	int				ChangedMouseButton( UINT msg, WPARAM wParam );
 
 private:
 	static const int MS_MK_BUTTON4;
@@ -140,6 +140,7 @@ private:
 	bool			m_bActiveApp;
 	bool			m_bMultiplayer;
 	UINT			m_uiMouseWheel;
+	int				m_nGameMouseButtons;
 
 	CUtlLinkedList<CStoredGameMessage, int>	m_StoredGameMessages;
 
@@ -462,36 +463,22 @@ int CGame::FieldsFromMouseWParam( WPARAM wParam )
 	return temp;
 }
 
-int CGame::FieldsFromMouseUpMsgAndWParam( UINT msg, WPARAM wParam )
+int CGame::ChangedMouseButton( UINT msg, WPARAM wParam )
 {
-	int temp = 0;
-	// Fucking windows, if the LBUTTONUP message is received, 
-	//  MK_LBUTTON isn't actually set, etc. etc.
-	if ( msg == WM_LBUTTONUP )
-	{
-		temp |= 1;
-	}
-	if ( msg == WM_RBUTTONUP )
-	{
-		temp |= 2;
-	}
-	if ( msg == WM_MBUTTONUP )
-	{
-		temp |= 4;
-	}
-	if ( msg == MS_WM_XBUTTONUP )
+	if ( msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP )
+		return 1;
+	if ( msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP )
+		return 2;
+	if ( msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP )
+		return 4;
+	if ( msg == MS_WM_XBUTTONDOWN || msg == MS_WM_XBUTTONUP )
 	{
 		if ( HIWORD( wParam ) == 1 )
-		{
-			temp |= 8;
-		}
-		else if ( HIWORD( wParam ) == 2 )
-		{
-			temp |= 16;
-		}
+			return 8;
+		if ( HIWORD( wParam ) == 2 )
+			return 16;
 	}
-
-	return temp;
+	return 0;
 }
 
 
@@ -520,6 +507,7 @@ void CGame::HandleMsg_WMMove( UINT uMsg, WPARAM wParam, LPARAM lParam )
 
 void CGame::HandleMsg_ActivateApp( UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
+	m_nGameMouseButtons = 0;
 	AppActivate( wParam ? true : false );
 }
 
@@ -537,20 +525,26 @@ void CGame::HandleMsg_KeyUp( UINT uMsg, WPARAM wParam, LPARAM lParam )
 
 void CGame::HandleMsg_MouseMove( UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
-	eng->TrapMouse_Event ( FieldsFromMouseWParam( wParam ), true );
+	// Recentring the cursor on resume can report a still-held UI button.
+	// Motion may release a button, but only a real down can start a press.
+	m_nGameMouseButtons &= FieldsFromMouseWParam( wParam );
+	eng->TrapMouse_Event( m_nGameMouseButtons, true );
 }
 
 
 void CGame::HandleMsg_ButtonDown( UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
-	eng->TrapMouse_Event ( FieldsFromMouseWParam( wParam ), true );
+	eng->TrapMouse_Event( m_nGameMouseButtons, true );
 }
 
 
 void CGame::HandleMsg_ButtonUp( UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
-	int temp = FieldsFromMouseUpMsgAndWParam( uMsg, wParam ) | FieldsFromMouseWParam( wParam );
-	eng->TrapMouse_Event ( temp, false );
+	m_nGameMouseButtons &= FieldsFromMouseWParam( wParam );
+	// Key binding capture wants the released button. The client instead
+	// compares the remaining held buttons with the previous state.
+	int buttons = eng->IsTrapping() ? ChangedMouseButton( uMsg, wParam ) : m_nGameMouseButtons;
+	eng->TrapMouse_Event( buttons, false );
 }
 
 
@@ -566,6 +560,16 @@ void CGame::HandleMsg_Close( UINT uMsg, WPARAM wParam, LPARAM lParam )
 void CGame::DispatchGameMsg( UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
 #ifndef SWDS
+	// Determine ownership before VGUI can close the menu on mouse-down.
+	if ( uMsg == WM_LBUTTONDOWN || uMsg == WM_RBUTTONDOWN ||
+		 uMsg == WM_MBUTTONDOWN || uMsg == MS_WM_XBUTTONDOWN )
+	{
+		if ( VGui_IsGameUIVisible() || VGui_IsDebugSystemVisible() )
+			m_nGameMouseButtons = 0;
+		else
+			m_nGameMouseButtons |= ChangedMouseButton( uMsg, wParam );
+	}
+
 	// Let VGUI handle the message.
 	VGui_HandleWindowMessage( game->GetMainWindow(), uMsg, wParam, lParam );
 #endif
@@ -862,6 +866,7 @@ CGame::CGame( void )
 	m_bActiveApp = true;
 	m_bMultiplayer = false;
 	m_uiMouseWheel = 0;
+	m_nGameMouseButtons = 0;
 	m_hInstance = 0;
 }
 
