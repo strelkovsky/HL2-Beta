@@ -31,6 +31,7 @@
 #include "hl2_player.h"
 
 ConVar	sk_metropolice_health( "sk_metropolice_health","0");
+ConVar	sk_metropolice_simple_health( "sk_metropolice_simple_health", "26" );
 
 #define METROPOLICE_AE_DRAW_PISTOL		50
 #define METROPOLICE_AE_DEPLOY_MANHACK	51
@@ -123,7 +124,7 @@ LINK_ENTITY_TO_CLASS( npc_metropolice, CNPC_MetroPolice );
 BEGIN_DATADESC( CNPC_MetroPolice )
 
 	DEFINE_FIELD( CNPC_MetroPolice, m_iPistolClips, FIELD_INTEGER ),
-	DEFINE_FIELD( CNPC_MetroPolice, m_fWeaponDrawn, FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CNPC_MetroPolice, m_fWeaponDrawn, FIELD_BOOLEAN, "weapondrawn" ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_fCanPoint, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_LastShootSlot, FIELD_INTEGER ),
 	DEFINE_EMBEDDED( CNPC_MetroPolice, m_TimeYieldShootSlot ),
@@ -214,8 +215,8 @@ void CNPC_MetroPolice::Spawn( void )
 	AddSolidFlags( FSOLID_NOT_STANDABLE );
 	SetMoveType( MOVETYPE_STEP );
 	SetBloodColor( BLOOD_COLOR_RED );
-	m_iHealth			= sk_metropolice_health.GetFloat();
-	m_flFieldOfView		= 0.1;// indicates the width of this NPC's forward view cone ( as a dotproduct result )
+	m_iHealth = ( m_spawnflags & METROPOLICE_SF_SIMPLE ) ? sk_metropolice_simple_health.GetInt() : sk_metropolice_health.GetInt();
+	m_flFieldOfView = -0.2f; // indicates the width of this NPC's forward view cone ( as a dotproduct result )
 	m_NPCState			= NPC_STATE_NONE;
 	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB);
 	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN );
@@ -237,22 +238,9 @@ void CNPC_MetroPolice::Spawn( void )
 
 	m_hManhack = NULL;
 
-	if ( GetActiveWeapon() )
-	{
-		CBaseCombatWeapon *pWeapon;
-
-		pWeapon = GetActiveWeapon();
-
-		if( FClassnameIs( pWeapon, "weapon_pistol" ) )
-		{
-			// Pistol starts holstered.
-			m_fWeaponDrawn = false;
-		}
-		else
-		{
-			m_fWeaponDrawn = true;
-		}
-	}
+	// Keep the mapper's initial pistol state through the scripted scene.
+	if ( GetActiveWeapon() && !FClassnameIs( GetActiveWeapon(), "weapon_pistol" ) )
+		m_fWeaponDrawn = true;
 
 	m_TimeYieldShootSlot.Set( 2, 6 );
 
@@ -267,6 +255,7 @@ bool CNPC_MetroPolice::CreateBehaviors()
 {
 	AddBehavior( &m_ActBusyBehavior );
 	AddBehavior( &m_PolicingBehavior );
+	AddBehavior( &m_AssaultBehavior );
 	AddBehavior( &m_StandoffBehavior );
 	
 	return BaseClass::CreateBehaviors();
@@ -673,7 +662,7 @@ int CNPC_MetroPolice::SelectSchedule( void )
 				{
 					if( m_pSquad ) 
 					{
-						if( m_fCanPoint && OccupyStrategySlot( SQUAD_SLOT_POLICE_POINT ) )
+						if( !( m_spawnflags & METROPOLICE_SF_SIMPLE ) && m_fCanPoint && OccupyStrategySlot( SQUAD_SLOT_POLICE_POINT ) )
 						{
 							// Flip this to false so that this NPC won't point anymore until
 							// he leaves combat state and re-enters.

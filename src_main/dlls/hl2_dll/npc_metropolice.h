@@ -15,13 +15,15 @@
 #include "AI_BaseActor.h"
 #include "ai_behavior.h"
 #include "ai_behavior_standoff.h"
+#include "ai_behavior_assault.h"
 #include "ai_behavior_police.h"
 #include "ai_behavior_actbusy.h"
 
 class CRopeKeyframe;
 
 #define METROPOLICE_SF_RAPPEL	0x00000040
-#define METROPOLICE_SF_NOCHATTER ( 1 << 15 )
+#define METROPOLICE_SF_SIMPLE	0x00020000
+#define METROPOLICE_SF_NOCHATTER	0x00100000
 
 //=========================================================
 //	>> CNPC_MetroPolice
@@ -101,6 +103,7 @@ private:
 
 	AIHANDLE		m_hManhack;
 
+	CAI_AssaultBehavior m_AssaultBehavior;
 	CAI_StandoffBehavior m_StandoffBehavior;
 	CAI_PolicingBehavior m_PolicingBehavior;
 	CAI_ActBusyBehavior m_ActBusyBehavior;
