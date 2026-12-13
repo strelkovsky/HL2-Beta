@@ -66,6 +66,7 @@ public:
 
 	virtual void Spawn();
 	virtual void Precache();
+	virtual void OnRestore();
 
 public:
 

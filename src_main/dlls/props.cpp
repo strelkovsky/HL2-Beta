@@ -147,6 +147,13 @@ int PropData_RandomBreakableModelIndex( const char *groupName )
 	return modelinfo->GetModelIndex( model->GetName() );
 }
 
+static void ApplyBreakEffects( CBreakableProp *pBreakable, KeyValues *pSection )
+{
+	// Orange Box prop_data inherits missing values from the base or the map.
+	pBreakable->m_explodeDamage = pSection->GetFloat( "explosive_damage", pBreakable->m_explodeDamage );
+	pBreakable->m_explodeRadius = pSection->GetFloat( "explosive_radius", pBreakable->m_explodeRadius );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Parse a keyvalues section into the prop
 //-----------------------------------------------------------------------------
@@ -170,9 +177,7 @@ int CPropData::ParsePropFromKV( CBaseProp *pProp, KeyValues *pSection )
 		pBreakable->SetDmgModClub( pSection->GetFloat( "dmg.club", pBreakable->GetDmgModClub() ) );
 		pBreakable->SetDmgModExplosive( pSection->GetFloat( "dmg.explosive", pBreakable->GetDmgModExplosive() ) );
 
-		// Orange Box prop_data inherits missing values from the base or the map.
-		pBreakable->m_explodeDamage = pSection->GetFloat( "explosive_damage", pBreakable->m_explodeDamage );
-		pBreakable->m_explodeRadius = pSection->GetFloat( "explosive_radius", pBreakable->m_explodeRadius );
+		ApplyBreakEffects( pBreakable, pSection );
 
 		// Get the health (unless this is an override prop)
 		if ( !FClassnameIs( pProp, "prop_physics_override" ) && !FClassnameIs( pProp, "prop_dynamic_override" ) )
@@ -528,6 +533,29 @@ void CBreakableProp::Spawn()
 
 	m_hBreaker = NULL;
 	SetTouch( &CBreakableProp::BreakablePropTouch );
+}
+
+void CBreakableProp::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Older saves contain zeroes for model-defined effects. Do not replay
+	// Spawn or reload health, modifiers or other mutable prop state.
+	if ( m_explodeDamage != 0 || m_explodeRadius != 0 || !GetModel() )
+		return;
+
+	const char *text = modelinfo->GetModelKeyValueText( GetModel() );
+	if ( !text || !Q_stristr( text, "explosive_" ) )
+		return;
+
+	KeyValues *data = new KeyValues( "" );
+	if ( data->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), text ) )
+	{
+		KeyValues *section = data->FindKey( "prop_data" );
+		if ( section )
+			ApplyBreakEffects( this, section );
+	}
+	data->deleteThis();
 }
 
 //-----------------------------------------------------------------------------
