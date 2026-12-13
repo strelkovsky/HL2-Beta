@@ -301,6 +301,7 @@ public:
 	EHANDLE					m_hTarget8;
 
 	bool					m_bIsPlayingBack;
+	bool					m_bCompletedEarly;
 	bool					m_bPaused;
 	float					m_flCurrentTime;
 	float					m_flFrameTime;
@@ -391,6 +392,7 @@ BEGIN_DATADESC( CSceneEntity )
 	DEFINE_FIELD( CSceneEntity, m_hTarget8, FIELD_EHANDLE ),
 
 	DEFINE_FIELD( CSceneEntity, m_bIsPlayingBack, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CSceneEntity, m_bCompletedEarly, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_bPaused, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_flCurrentTime, FIELD_FLOAT ),  // relative, not absolute time
 	DEFINE_FIELD( CSceneEntity, m_flFrameTime, FIELD_FLOAT ),  // last frametime
@@ -522,6 +524,7 @@ bool CChoreoEventCallback::CheckEvent( float currenttime, CChoreoScene *scene, C
 CSceneEntity::CSceneEntity( void )
 {
 	m_bIsPlayingBack	= false;
+	m_bCompletedEarly	= false;
 	m_bPaused			= false;
 	m_iszSceneFile		= NULL_STRING;
 	m_flCurrentTime		= 0.0f;
@@ -870,7 +873,13 @@ void CSceneEntity::DispatchProcessLoop( CChoreoScene *scene, CChoreoEvent *event
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchStopPoint( CChoreoScene *scene, const char *parameters )
 {
-	// Stop points are symbolic, no action required
+	// Retail scenes can hand control back to the map before trailing gestures
+	// finish. Restore replays old events and must not emit the output again.
+	if ( m_bRestoring || m_bCompletedEarly || gpGlobals->maxClients > 1 )
+		return;
+
+	m_bCompletedEarly = true;
+	m_OnCompletion.FireOutput( this, this, 0 );
 }
 
 //-----------------------------------------------------------------------------
@@ -1206,6 +1215,7 @@ void CSceneEntity::StartPlayback( void )
 		return;
 
 	m_bIsPlayingBack	= true;
+	m_bCompletedEarly	= false;
 	m_bPaused			= false;
 	m_flCurrentTime		= 0.0f;
 	m_pScene->ResetSimulation();
@@ -1260,6 +1270,7 @@ void CSceneEntity::CancelPlayback( void )
 		return;
 
 	m_bIsPlayingBack	= false;
+	m_bCompletedEarly	= false;
 	m_bPaused			= false;
 
 	OnSceneFinished( true, false );
@@ -1485,6 +1496,9 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 			// FIXME:  Correct?
 			DispatchStartSequence( scene, pActor, event );
 		}
+		break;
+	case CChoreoEvent::STOPPOINT:
+		DispatchStopPoint( scene, event->GetParameters() );
 		break;
 	case CChoreoEvent::SECTION:
 		{
@@ -2246,7 +2260,7 @@ void CSceneEntity::OnSceneFinished( bool canceled, bool fireoutput )
 	// Clear interrupt state if we were interrupted for some reason
 	ClearInterrupt();
 
-	if ( fireoutput )
+	if ( fireoutput && !m_bCompletedEarly )
 	{
 		m_OnCompletion.FireOutput( this, this, 0 );
 	}
