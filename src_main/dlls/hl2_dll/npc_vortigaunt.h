@@ -127,6 +127,9 @@ protected:
 	bool m_bForceArmorRecharge;
 	bool m_bRepairLegacyBoxcar;
 	EHANDLE m_hChargeTarget;
+	int m_nChargeTokens;
+	float m_flNextTokenTime;
+	void RunForcedCharge();
 	COutputEvent m_OnFinishedChargingTarget;
 
 	void			HealBeam( int side );

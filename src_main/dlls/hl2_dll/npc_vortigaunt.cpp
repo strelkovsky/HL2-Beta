@@ -59,6 +59,9 @@
 #define VORT_LINE_FIRE "VORT_LINE_FIRE"
 #define VORT_POK "VORT_POK"
 
+ConVar sk_vortigaunt_armor_charge( "sk_vortigaunt_armor_charge", "30" );
+ConVar sk_vortigaunt_armor_charge_per_token( "sk_vortigaunt_armor_charge_per_token", "5" );
+
 ConVar	sk_vortigaunt_health( "sk_vortigaunt_health","0");
 ConVar	sk_vortigaunt_dmg_claw( "sk_vortigaunt_dmg_claw","0");
 ConVar	sk_vortigaunt_dmg_rake( "sk_vortigaunt_dmg_rake","0");
@@ -159,6 +162,8 @@ BEGIN_DATADESC( CNPC_Vortigaunt )
 	DEFINE_FIELD( CNPC_Vortigaunt, m_bForceArmorRecharge, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_bRepairLegacyBoxcar, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_hChargeTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_nChargeTokens, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_flNextTokenTime, FIELD_TIME ),
 	DEFINE_OUTPUT( CNPC_Vortigaunt, m_OnFinishedChargingTarget, "OnFinishedChargingTarget" ),
 	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_VOID, "EnableArmorRecharge", InputEnableArmorRecharge ),
 	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_VOID, "DisableArmorRecharge", InputDisableArmorRecharge ),
@@ -180,6 +185,98 @@ BEGIN_DATADESC( CNPC_Vortigaunt )
 	DEFINE_THINKFUNC( CNPC_Vortigaunt, VortigauntThink ),
 
 END_DATADESC()
+
+// The retail charge travels to the player. Use a networked sprite in this renderer.
+class CVortigauntChargeToken : public CSprite
+{
+	DECLARE_CLASS( CVortigauntChargeToken, CSprite );
+	DECLARE_DATADESC();
+public:
+	void Launch( const Vector &origin, CNPC_Vortigaunt *pOwner, CBaseEntity *pRecipient );
+private:
+	void SeekThink();
+	void SeekTouch( CBaseEntity *pOther );
+	EHANDLE m_hRecipient;
+	float m_flExpireTime;
+};
+
+LINK_ENTITY_TO_CLASS( vort_charge_token, CVortigauntChargeToken );
+
+BEGIN_DATADESC( CVortigauntChargeToken )
+	DEFINE_FIELD( CVortigauntChargeToken, m_hRecipient, FIELD_EHANDLE ),
+	DEFINE_FIELD( CVortigauntChargeToken, m_flExpireTime, FIELD_TIME ),
+	DEFINE_FUNCTION( CVortigauntChargeToken, SeekThink ),
+	DEFINE_FUNCTION( CVortigauntChargeToken, SeekTouch ),
+END_DATADESC()
+
+void CVortigauntChargeToken::Launch( const Vector &origin, CNPC_Vortigaunt *pOwner, CBaseEntity *pRecipient )
+{
+	SpriteInit( "sprites/greenglow1.vmt", origin );
+	SetTransparency( kRenderTransAdd, 160, 255, 160, 255, kRenderFxNone );
+	SetScale( 0.3f );
+	TurnOn();
+	SetOwnerEntity( pOwner );
+	m_hRecipient = pRecipient;
+	m_flExpireTime = gpGlobals->curtime + 8.0f;
+	SetMoveType( MOVETYPE_FLY );
+	SetAbsVelocity( pOwner->GetGroundSpeedVelocity() );
+	SetSolid( SOLID_BBOX );
+	SetSolidFlags( FSOLID_TRIGGER | FSOLID_NOT_SOLID );
+	UTIL_SetSize( this, Vector( -1, -1, -1 ), Vector( 1, 1, 1 ) );
+	SetTouch( &CVortigauntChargeToken::SeekTouch );
+	SetThink( &CVortigauntChargeToken::SeekThink );
+	SetNextThink( gpGlobals->curtime + 0.05f );
+}
+
+void CVortigauntChargeToken::SeekThink()
+{
+	if ( !m_hRecipient || gpGlobals->curtime >= m_flExpireTime )
+	{
+		SetTouch( NULL );
+		FadeAndDie( 0.2f );
+		return;
+	}
+
+	Vector dir = m_hRecipient->WorldSpaceCenter() - GetAbsOrigin();
+	VectorNormalize( dir );
+	Vector right, up;
+	VectorVectors( dir, right, up );
+	float speed = min( 320.0f, GetAbsVelocity().Length() + 320.0f * ( gpGlobals->curtime - GetLastThink() ) );
+	Vector offset = up * cosf( gpGlobals->curtime * 20.0f ) + right * sinf( gpGlobals->curtime * 15.0f );
+	// Probe both sides so a token launched near a wall can steer clear of it.
+	CTraceFilterSimpleList filter( COLLISION_GROUP_NONE );
+	filter.AddEntityToIgnore( this );
+	filter.AddEntityToIgnore( GetOwnerEntity() );
+	filter.AddEntityToIgnore( m_hRecipient.Get() );
+	trace_t leftProbe, rightProbe;
+	UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() + ( dir - right ) * speed, MASK_SHOT, &filter, &leftProbe );
+	UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() + ( dir + right ) * speed, MASK_SHOT, &filter, &rightProbe );
+	Vector steer = right * ( 100.0f * ( rightProbe.fraction - leftProbe.fraction ) );
+	SetAbsVelocity( dir * speed + offset * ( 200.0f * gpGlobals->frametime ) + steer );
+	SetNextThink( gpGlobals->curtime + 0.05f );
+}
+
+void CVortigauntChargeToken::SeekTouch( CBaseEntity *pOther )
+{
+	if ( pOther != m_hRecipient.Get() || !pOther->IsPlayer() )
+		return;
+
+	SetTouch( NULL );
+	EmitSound( "NPC_Vortigaunt.SuitOn" );
+	CBasePlayer *pPlayer = static_cast<CBasePlayer *>( pOther );
+	const int limit = min( 100, sk_vortigaunt_armor_charge.GetInt() );
+	if ( pPlayer->ArmorValue() < limit )
+	{
+		int amount = max( 1, sk_vortigaunt_armor_charge_per_token.GetInt() );
+		pPlayer->IncrementArmorValue( amount + random->RandomInt( -1, 1 ), limit );
+	}
+	SetSolidFlags( FSOLID_NOT_SOLID );
+	SetMoveType( MOVETYPE_NONE );
+	SetAbsVelocity( vec3_origin );
+	SetParent( pOther );
+	FadeAndDie( 0.2f );
+}
+
 LINK_ENTITY_TO_CLASS( npc_vortigaunt, CNPC_Vortigaunt );
 
 // Older saves could not serialize these outputs because the inputs/outputs
@@ -268,6 +365,11 @@ void CNPC_Vortigaunt::InputChargeTarget( inputdata_t &data )
 	}
 	if ( !pPlayer )
 		return;
+	// Scripted charges always send at least one token, even above the armor cap.
+	const int delta = min( 100, sk_vortigaunt_armor_charge.GetInt() ) - pPlayer->ArmorValue();
+	const int amount = max( 1, sk_vortigaunt_armor_charge_per_token.GetInt() );
+	m_nChargeTokens = max( 1, (int)ceilf( (float)delta / amount ) );
+	m_flNextTokenTime = gpGlobals->curtime;
 	m_hChargeTarget = pTarget;
 	m_bForceArmorRecharge = true;
 	m_nCurrentHealAmt = 0;
@@ -276,6 +378,35 @@ void CNPC_Vortigaunt::InputChargeTarget( inputdata_t &data )
 	SetTarget( pTarget );
 	SetCondition( COND_PROVOKED );
 	SetSchedule( ( GetAbsOrigin() - pTarget->GetAbsOrigin() ).LengthSqr() <= 40000.0f ? SCHED_VORTIGAUNT_HEAL_NEAR : SCHED_VORTIGAUNT_HEAL );
+}
+
+void CNPC_Vortigaunt::RunForcedCharge()
+{
+	if ( m_hChargeTarget && gpGlobals->curtime < m_flNextTokenTime )
+		return;
+
+	if ( m_hChargeTarget && m_nChargeTokens > 0 )
+	{
+		Vector origin;
+		if ( !GetAttachment( "rightclaw", origin ) )
+			origin = WorldSpaceCenter();
+
+		CVortigauntChargeToken *pToken = CREATE_ENTITY( CVortigauntChargeToken, "vort_charge_token" );
+		if ( pToken )
+			pToken->Launch( origin, this, m_hChargeTarget.Get() );
+
+		--m_nChargeTokens;
+		m_flNextTokenTime = gpGlobals->curtime + ( m_nChargeTokens ? random->RandomFloat( 0.5f, 1.0f ) : 1.0f );
+		return;
+	}
+
+	m_flNextHealTime = gpGlobals->curtime + VORTIGAUNT_HEAL_RECHARGE;
+	if ( m_hChargeTarget )
+		m_nLastArmorAmt = static_cast<CBasePlayer *>( m_hChargeTarget.Get() )->ArmorValue();
+	ClearBeams();
+	EndHandGlow();
+	TaskComplete();
+	FinishForcedCharge();
 }
 
 // for special behavior with rollermines
@@ -601,6 +732,11 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 		}
 	case TASK_VORTIGAUNT_HEAL:
 		{
+			if ( m_bForceArmorRecharge )
+			{
+				RunForcedCharge();
+				return;
+			}
 			if (gpGlobals->curtime > m_flNextHealStepTime)
 			{
 				CBasePlayer* pPlayer = UTIL_PlayerByIndex( 1 );
@@ -620,16 +756,14 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 						return;
 					}
 
-					if ( !m_bForceArmorRecharge || pPlayer->ArmorValue() < 30 )
-						pPlayer->IncrementArmorValue( 1, m_bForceArmorRecharge ? 30 : 100 );
+					pPlayer->IncrementArmorValue( 1, 100 );
 					m_nCurrentHealAmt	  += 1;
 					// ---------------------------------------
 					// Only allowed to heal to a maximum
 					// amount before I have to rest and can
 					// heal again
 					// ---------------------------------------
-					if ( ( m_bForceArmorRecharge && pPlayer->ArmorValue() >= 30 ) ||
-						 ( !m_bForceArmorRecharge && m_nCurrentHealAmt > VORTIGAUNT_MAX_HEAL_AMOUNT ) )
+					if ( m_nCurrentHealAmt > VORTIGAUNT_MAX_HEAL_AMOUNT )
 					{
 						m_flNextHealTime	= gpGlobals->curtime + VORTIGAUNT_HEAL_RECHARGE;
 						m_nCurrentHealAmt	= 0;
@@ -638,7 +772,6 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 						// if this goes down.  This forces player to have
 						// another combat before they can get another healing session
 						m_nLastArmorAmt		= pPlayer->ArmorValue();
-						FinishForcedCharge();
 						ClearBeams();
 						EndHandGlow();
 						TaskComplete();
@@ -650,7 +783,6 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 					// ---------------------------------------
 					if (pPlayer->ArmorValue() >= 100)
 					{
-						FinishForcedCharge();
 						ClearBeams();
 						EndHandGlow();
 						TaskComplete();
@@ -1217,6 +1349,7 @@ void CNPC_Vortigaunt::Precache()
 	enginesound->PrecacheSound("npc/vort/attack_shoot.wav");
 	enginesound->PrecacheSound("npc/vort/health_charge.wav");
 	enginesound->PrecacheSound("items/suitcharge1.wav");
+	enginesound->PrecacheSound("items/suitchargeok1.wav");
 
 	engine->PrecacheModel("sprites/blueglow1.vmt");
 	engine->PrecacheModel("sprites/greenglow1.vmt");
