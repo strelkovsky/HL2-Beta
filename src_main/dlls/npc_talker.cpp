@@ -35,6 +35,12 @@ BEGIN_DATADESC( CNPCSimpleTalker )
 END_DATADESC()
 
 BEGIN_DATADESC( CAI_PlayerAlly )
+	DEFINE_FIELD( CAI_PlayerAlly, m_bInAScript, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_PlayerAlly, m_bCanSpeakWhileScripting, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "StartScripting", InputStartScripting ),
+	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "StopScripting", InputStopScripting ),
+	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "EnableSpeakWhileScripting", InputEnableSpeakWhileScripting ),
+	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "DisableSpeakWhileScripting", InputDisableSpeakWhileScripting ),
 
 	// @TODO (toml 09-09-02): DEFINE_FIELD( CAI_PlayerAlly, m_bitsSaid, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_hSpeechFilter, FIELD_EHANDLE ),
@@ -630,10 +636,9 @@ void CAI_PlayerAlly::Touch( CBaseEntity *pOther )
 //=========================================================
 void CAI_PlayerAlly::IdleRespond( void )
 {
-	//int pitch = GetVoicePitch();
-	
-	// play response
-	Speak( TLK_ANSWER );
+	// A question may already have queued this answer when the scene started.
+	if ( CanSpeakDuringScript() )
+		Speak( TLK_ANSWER );
 }
 
 //------------------------------------------------------------------------------
@@ -673,8 +678,8 @@ bool CAI_PlayerAlly::IsOkToCombatSpeak( void )
 	if ( m_spawnflags & SF_NPC_GAG )
 		return false;
 
-	// Don't speak if playing a script.
-	if ( m_NPCState == NPC_STATE_SCRIPT )
+	// StartScripting stays active between choreographed events.
+	if ( !CanSpeakDuringScript() )
 		return false;
 
 	// if player is not in pvs, don't speak

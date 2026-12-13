@@ -98,6 +98,13 @@ class CAI_PlayerAlly : public CAI_BaseActor
 protected:
 	DECLARE_CLASS( CAI_PlayerAlly, CAI_BaseActor );
 public:
+	// Map-controlled dialogue can span multiple schedules and pauses.
+	void InputStartScripting( inputdata_t & ) { m_bInAScript = true; }
+	void InputStopScripting( inputdata_t & ) { m_bInAScript = false; }
+	void InputEnableSpeakWhileScripting( inputdata_t & ) { m_bCanSpeakWhileScripting = true; }
+	void InputDisableSpeakWhileScripting( inputdata_t & ) { m_bCanSpeakWhileScripting = false; }
+	bool CanSpeakDuringScript() const { return ( m_NPCState != NPC_STATE_SCRIPT && !m_bInAScript ) || m_bCanSpeakWhileScripting; }
+
 	// AI functions
 	Activity		NPC_TranslateActivity( Activity newActivity );
 	virtual int		TranslateSchedule( int scheduleType );
@@ -249,6 +256,8 @@ private:
 
 	//---------------------------------
 	
+	bool m_bInAScript;
+	bool m_bCanSpeakWhileScripting;
 	EHANDLE		m_hSpeechFilter;
 	EHANDLE		m_hTalkTarget;	// who to look at while talking
 	int			m_nSpeak;						// number of times initiated talking
