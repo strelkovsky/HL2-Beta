@@ -1372,8 +1372,13 @@ int CPhysicsProp::OnTakeDamage( const CTakeDamageInfo &info )
 		// only do this once
 		m_damageToEnableMotion = 0;
 
-		EnableMotion();
-		VPhysicsTakeDamage( info );
+		// The same hit can break the prop and destroy its physics object
+		// in BaseClass::OnTakeDamage before we reach the motion threshold.
+		if ( VPhysicsGetObject() )
+		{
+			EnableMotion();
+			VPhysicsTakeDamage( info );
+		}
 	}
 	
 	return ret;
