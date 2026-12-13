@@ -883,11 +883,12 @@ int CNPC_MetroPolice::TranslateSchedule( int scheduleType )
 		break;
 
 	case SCHED_RANGE_ATTACK1:
-		if( Weapon_OwnsThisType( "weapon_pistol" ) )
-		{
+		// Give the active behavior a chance to defer this task before
+		// replacing the shared schedule with the metropolice animation.
+		scheduleType = BaseClass::TranslateSchedule( scheduleType );
+		if ( scheduleType == SCHED_RANGE_ATTACK1 && Weapon_OwnsThisType( "weapon_pistol" ) )
 			return SCHED_METROPOLICE_RANGE_ATTACK_PISTOL;
-		}
-		break;
+		return scheduleType;
 	}
 	return BaseClass::TranslateSchedule( scheduleType );
 }
