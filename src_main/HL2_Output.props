@@ -15,6 +15,22 @@
       <ImportLibrary>$(HL2OutputRoot)lib\$(Configuration)\$(TargetName).lib</ImportLibrary>
     </Link>
   </ItemDefinitionGroup>
+  <!-- Keep Debug ABI, asserts and symbols while optimizing the hot game modules.
+       Set HL2OptimizeDebug=false for single-stepping unoptimized code. -->
+  <PropertyGroup Condition="'$(HL2OptimizeDebug)' == ''">
+    <HL2OptimizeDebug>true</HL2OptimizeDebug>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Debug' And '$(HL2OptimizeDebug)' == 'true' And
+      ('$(MSBuildProjectName)' == 'engine' Or '$(MSBuildProjectName)' == 'vphysics' Or
+       '$(MSBuildProjectName)' == 'studiorender' Or '$(MSBuildProjectName)' == 'materialsystem' Or
+       '$(MSBuildProjectName)' == 'shaderdx8' Or '$(MSBuildProjectName)' == 'stdshader_dx9' Or
+       '$(MSBuildProjectName)' == 'client' Or '$(MSBuildProjectName)' == 'hl')">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <!-- Build tier1 for every game module; tier0 and vstdlib bootstrap it separately. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'tier1' And '$(MSBuildProjectName)' != 'tier0' And '$(MSBuildProjectName)' != 'vstdlib'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)tier1\tier1.vcxproj"><LinkLibraryDependencies>false</LinkLibraryDependencies></ProjectReference>
