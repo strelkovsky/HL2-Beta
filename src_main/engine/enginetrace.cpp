@@ -74,7 +74,7 @@ private:
 	bool ClipRayToCustom( const Ray_t& ray, unsigned int fMask, ICollideable *pCollideable, trace_t* pTrace );
 
 	// Perform vphysics trace
-	bool ClipRayToVPhysics( const Ray_t &ray, unsigned int fMask, ICollideable *pCollideable, trace_t *pTrace );
+	bool ClipRayToVPhysics( const Ray_t &ray, unsigned int fMask, ICollideable *pCollideable, trace_t *pTrace, int studioContents );
 
 	// Perform hitbox trace
 	bool ClipRayToHitboxes( const Ray_t& ray, unsigned int fMask, ICollideable *pCollideable, trace_t* pTrace );
@@ -442,9 +442,38 @@ private:
 };
 
 //-----------------------------------------------------------------------------
-// Perform vphysics trace
+// A studio convex uses the model contents or a one-based bone index.
+// Without this callback VPhysics treats every convex as CONTENTS_SOLID.
+class CStudioConvexInfo : public IConvexInfo
+{
+public:
+	CStudioConvexInfo( const model_t *model, int contents )
+		: m_pModel( model ), m_Contents( contents ) {}
+
+	virtual unsigned int GetContents( int convexGameData )
+	{
+		if ( convexGameData <= 0 )
+			return m_Contents;
+
+		if ( !m_Data.header && !modelloader->GetOrLoadStudioModelData( (model_t *)m_pModel, m_Data ) )
+			return m_Contents;
+
+		StudioFormat::bone_t bone;
+		const char *name, *surface;
+		if ( StudioFormat::Bone( m_Data.bytes, m_Data.length, *m_Data.header, convexGameData - 1, bone, name, surface ) )
+			return bone.contents;
+		return m_Contents;
+	}
+
+private:
+	const model_t *m_pModel;
+	int m_Contents;
+	StudioModelData m_Data;
+};
+
 //-----------------------------------------------------------------------------
-bool CEngineTrace::ClipRayToVPhysics( const Ray_t &ray, unsigned int fMask, ICollideable *pEntity, trace_t *pTrace )
+// Perform vphysics trace
+bool CEngineTrace::ClipRayToVPhysics( const Ray_t &ray, unsigned int fMask, ICollideable *pEntity, trace_t *pTrace, int studioContents )
 {
 	bool bTraced = false;
 
@@ -464,7 +493,12 @@ bool CEngineTrace::ClipRayToVPhysics( const Ray_t &ray, unsigned int fMask, ICol
 			if ( pCollide && pCollide->solidCount )
 			{
 				CBrushConvexInfo brushConvex;
-				IConvexInfo *pConvexInfo = ( pModel->type == mod_brush ) ? &brushConvex : NULL;
+				CStudioConvexInfo studioConvex( pModel, studioContents );
+				IConvexInfo *pConvexInfo = NULL;
+				if ( pModel->type == mod_brush )
+					pConvexInfo = &brushConvex;
+				else if ( pModel->type == mod_studio )
+					pConvexInfo = &studioConvex;
 
 				physcollision->TraceBox( 
 					ray,
@@ -593,7 +627,7 @@ void CEngineTrace::ClipRayToCollideable( const Ray_t &ray, unsigned int fMask, I
 	}
 	else
 	{
-		bTraced = ClipRayToVPhysics( ray, fMask, pEntity, pTrace );	
+		bTraced = ClipRayToVPhysics( ray, fMask, pEntity, pTrace, hasStudioInfo ? studioContents : CONTENTS_SOLID );
 	}
 
 	if ( !bTraced )
