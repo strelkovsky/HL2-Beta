@@ -2701,7 +2701,6 @@ int CGameMovement::CheckStuck( void )
 	EntityHandle_t hitent;
 	int idx;
 	float fTime;
-	int i;
 	trace_t traceresult;
 
 	static float rgStuckCheckTime[32][2]; // Last time we did a full
@@ -2736,7 +2735,7 @@ int CGameMovement::CheckStuck( void )
 			ResetStuckOffsets(player->entindex(), player->IsServer());
 			do 
 			{
-				i = GetRandomStuckOffsets(player->entindex(), player->IsServer(), offset);
+				GetRandomStuckOffsets(player->entindex(), player->IsServer(), offset);
 
 				VectorAdd(base, offset, test);
 				
@@ -2764,7 +2763,7 @@ int CGameMovement::CheckStuck( void )
 
 	MoveHelper( )->AddToTouched( traceresult, mv->m_vecVelocity );
 
-	i = GetRandomStuckOffsets(player->entindex(), player->IsServer(), offset);
+	GetRandomStuckOffsets(player->entindex(), player->IsServer(), offset);
 
 	VectorAdd(base, offset, test);
 
@@ -2772,10 +2771,9 @@ int CGameMovement::CheckStuck( void )
 	{
 		ResetStuckOffsets(player->entindex(), player->IsServer());
 
-		if ( i >= 27 )
-		{
-			VectorCopy(test, mv->m_vecOrigin);
-		}
+		// Apply even the small precision offsets, as in Orange Box. Resetting
+		// the search without moving would retry the same free spot forever.
+		VectorCopy(test, mv->m_vecOrigin);
 		return 0;
 	}
 
