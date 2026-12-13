@@ -82,6 +82,12 @@ def choreography(archive, output):
     for cue in (b'startle01', b'goodgod'):
         files[intro] = files[intro].replace(b'npc_citizen.' + cue, b'canals.boxcar_' + cue)
 
+    # The Russian lookout_d take lasts 2.36 s. The map starts the next
+    # scene one second after this marker, on the same voice channel.
+    # Allow the citizen to finish before the line introducing the charge.
+    files[intro] = files[intro].replace(b'time 18.233334 -1.000000',
+                                        b'time 19.033334 -1.000000', 1)
+
     script = 'scripts/game_sounds_canals_retail_missing.txt'
     path = output / script
     sounds = path.read_bytes() if path.exists() else b''
