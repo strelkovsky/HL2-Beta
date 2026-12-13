@@ -923,6 +923,12 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 
 	// I'm not quite sure how this can happen, but we'll see... 
 	char const* pShaderName = pCurrentFallback->GetName();
+	// The client supplies animated UVs, per-vertex color and camera fade
+	// for these Orange Box cards. Other SpriteCard modes need their own shader.
+	if ( pShaderName && !Q_stricmp( pShaderName, "SpriteCard" ) &&
+		( !Q_stricmp( GetName(), "particle/smoke1/smoke1_nearcull2" ) ||
+		  !Q_stricmp( GetName(), "particle/antlion_goop3/antlion_goop3" ) ) )
+		pShaderName = "UnlitGeneric";
 	if (!pShaderName)
 	{
 		Warning("Shader not specified in material %s\nUsing wireframe instead...\n", GetName());

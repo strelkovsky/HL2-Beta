@@ -413,7 +413,8 @@ inline void RenderParticle_ColorSizeAngle(
 	const Vector &color,
 	const float alpha,
 	const float size,
-	const float angle)
+	const float angle,
+	float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1)
 {
 	// Don't render totally transparent particles.
 	if(alpha < 0.001f)
@@ -434,22 +435,22 @@ inline void RenderParticle_ColorSizeAngle(
 
 	pBuilder->Position3f( pos.x + (-ca + sa) * size, pos.y + (-sa - ca) * size, pos.z );
 	pBuilder->Color4ubv( ubColor );
-	pBuilder->TexCoord2f( 0, 0, 1.0f );
+	pBuilder->TexCoord2f( 0, u0, v1 );
  	pBuilder->AdvanceVertex();
 
 	pBuilder->Position3f( pos.x + (-ca - sa) * size, pos.y + (-sa + ca) * size, pos.z );
 	pBuilder->Color4ubv( ubColor );
-	pBuilder->TexCoord2f( 0, 0, 0 );
+	pBuilder->TexCoord2f( 0, u0, v0 );
  	pBuilder->AdvanceVertex();
 
 	pBuilder->Position3f( pos.x + (ca - sa)  * size, pos.y + (sa + ca)  * size, pos.z );
 	pBuilder->Color4ubv( ubColor );
-	pBuilder->TexCoord2f( 0, 1.0f, 0 );
+	pBuilder->TexCoord2f( 0, u1, v0 );
  	pBuilder->AdvanceVertex();
 
 	pBuilder->Position3f( pos.x + (ca + sa)  * size, pos.y + (sa - ca)  * size, pos.z );
 	pBuilder->Color4ubv( ubColor );
-	pBuilder->TexCoord2f( 0, 1.0f, 1.0f );
+	pBuilder->TexCoord2f( 0, u1, v1 );
  	pBuilder->AdvanceVertex();
 }
 
