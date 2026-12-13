@@ -1116,22 +1116,37 @@ static void Mdl44BuildAutoplayDeltas(const std::vector<Mdl44Animation::LocalPose
 // Cache only simple additive sequences: their local translation and rotation
 // deltas are independent of the current base pose. All other sequences keep
 // the normal SE2007-order accumulation path.
+// A delta with no nested layers or locks depends only on the two grid axes.
+// Translate local parameters through the virtual model before indexing them.
+static bool Mdl44AutoplayInputs(Mdl44CachedModel *cached, int sequence, uint64_t &inputs)
+{
+    const CStudioHdr header=cached->StudioHeader();
+    Mdl44Blend::Grid grid; const StudioVirtual::Group *group; const Mdl44Sequence::Sequence *seq;
+    if (!Mdl44GridForSequence(cached,sequence,grid,group,seq) || !(seq->flags & 4) ||
+        (seq->flags & (0x0200|0x4000)) || !seq->layers.empty() || !seq->ikLocks.empty()) return false;
+    inputs=0;
+    for (int axis=0;axis<2;++axis)
+    {
+        const int local=grid.axis[axis].parameter;
+        if (local<0) continue;
+        const int mapped=header.GetSharedPoseParameter(sequence,local);
+        if (mapped<0 || mapped>=64) return false;
+        inputs |= uint64_t(1)<<mapped;
+    }
+    return true;
+}
+
 static bool Mdl44ApplyCachedAutoplay(Mdl44CachedModel *cached, int sequence, float phase,
     const float *parameters, unsigned int parameterCount, std::vector<Mdl44Animation::LocalPose> &pose)
 {
     if (!cached || sequence<0 || static_cast<size_t>(sequence)>=cached->studioVirtual->model.Sequences().size() || parameterCount>64) return false;
-    const StudioVirtual::Entry &where=cached->studioVirtual->model.Sequences()[sequence];
-    if (where.group>=cached->studioVirtual->model.Groups().size()) return false;
-    const StudioVirtual::Group &group=cached->studioVirtual->model.Groups()[where.group];
+    uint64_t inputs;
+    if (!Mdl44AutoplayInputs(cached,sequence,inputs)) return false;
     const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(sequence);
-    if (!seq || !(seq->flags & 4) || (seq->flags & (0x0200|0x4000)) || !seq->layers.empty() || !seq->ikLocks.empty()) return false;
-    std::vector<uint32_t> key; key.reserve(2+group.masterPose.size());
+    std::vector<uint32_t> key; key.reserve(4);
     key.push_back(static_cast<uint32_t>(sequence)); Mdl44PoseKeyFloat(key,phase);
-    for (size_t i=0;i<group.masterPose.size();++i)
-    {
-        const int mapped=group.masterPose[i];
-        Mdl44PoseKeyFloat(key,parameters && mapped>=0 && static_cast<unsigned int>(mapped)<parameterCount ? parameters[mapped] : 0.0f);
-    }
+    for (unsigned int i=0;inputs;++i,inputs>>=1)
+        if (inputs & 1) Mdl44PoseKeyFloat(key,parameters && i<parameterCount ? parameters[i] : 0.0f);
     const StudioAutoplayCacheEntry *entry=NULL;
     for (size_t i=cached->autoplayCache.size();i>0;--i)
         if (cached->autoplayCache[i-1].key==key) { entry=&cached->autoplayCache[i-1]; break; }
@@ -1152,15 +1167,30 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
     std::vector<Mdl44Animation::LocalPose> &pose)
 {
     if (!cached || count>64 || cached->StudioHeader().AutoplaySequences().empty() || cached->StudioHeader().AutoplaySequences().size()!=cached->StudioHeader().AutoplayDynamic().size()) return false;
-    bool post=false;
-    for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)
+    // A static delta stack without layers or locks only reads its blend axes.
+    // Aim, movement and other unrelated pose changes must not evict it.
+    if (!cached->autoplayInputsReady)
     {
-        const Mdl44Sequence::Sequence *seq=cached->studioVirtual->model.GetSequence(cached->StudioHeader().AutoplaySequences()[i]);
-        if (!seq || cached->StudioHeader().AutoplayDynamic()[i] || !(seq->flags & 4) || (seq->flags & (0x0200|0x4000)) || !seq->layers.empty() || !seq->ikLocks.empty()) return false;
-        if (!i) post=(seq->flags & 16)!=0; else if (post!=((seq->flags & 16)!=0)) return false;
+        const CStudioHdr header=cached->StudioHeader();
+        uint64_t inputs=0;
+        bool post=false;
+        for (size_t i=0;i<header.AutoplaySequences().size();++i)
+        {
+            const int sequence=header.AutoplaySequences()[i];
+            uint64_t axes;
+            if (header.AutoplayDynamic()[i] || !Mdl44AutoplayInputs(cached,sequence,axes)) return false;
+            inputs |= axes;
+            const bool after=(cached->studioVirtual->model.GetSequence(sequence)->flags & 16)!=0;
+            if (!i) post=after; else if (post!=after) return false;
+        }
+        cached->autoplayInputs=inputs;
+        cached->autoplayPost=post;
+        cached->autoplayInputsReady=true;
     }
+    const bool post=cached->autoplayPost;
     std::vector<uint32_t> key; key.reserve(count+2); key.push_back(UINT_MAX); key.push_back(parameters ? count+1 : 0);
-    if (parameters) for(unsigned int i=0;i<count;++i) Mdl44PoseKeyFloat(key,parameters[i]);
+    if (parameters) for (unsigned int i=0;i<count;++i)
+        if (cached->autoplayInputs & (uint64_t(1)<<i)) Mdl44PoseKeyFloat(key,parameters[i]);
     const StudioAutoplayCacheEntry *entry=NULL;
     for (size_t i=cached->autoplayCache.size();i>0;--i)
         if (cached->autoplayCache[i-1].key==key) { entry=&cached->autoplayCache[i-1]; break; }
@@ -1175,7 +1205,7 @@ static bool Mdl44ApplyCachedAutoplayStack(Mdl44CachedModel *cached, const float 
     }
     return Mdl44ApplyAutoplayDelta(*entry,pose);
 }
-static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose, bool *baseApplied = NULL)
+static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequence, float cycle, const float *poseParameters, unsigned int poseCount, const Studio44Layer *layers, unsigned int layerCount, const float *controllers, unsigned int controllerCount, std::vector<Mdl44Animation::LocalPose> &pose, bool *baseApplied = NULL, StudioPoseCacheEntry **result = NULL)
 {
     if (!cached || !cached->StudioHeader().RootBones() || layerCount>STUDIO_MODEL_MAX_LAYERS || (layerCount && !layers)) return false;
     // The same entity pose is queried repeatedly in a frame for collision,
@@ -1200,7 +1230,13 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         if (controllers) for (unsigned int i=0;i<controllerCount;++i) Mdl44PoseKeyFloat(key,controllers[i]);
         for (size_t i=cached->poseCache.size();i>0;--i)
             if (cached->poseCache[i-1].key==key)
-            { pose=cached->poseCache[i-1].pose; if (baseApplied) *baseApplied=cached->poseCache[i-1].baseApplied; return true; }
+            {
+                StudioPoseCacheEntry &entry=cached->poseCache[i-1];
+                if (result) *result=&entry;
+                if (!result || entry.world.empty()) pose=entry.pose;
+                if (baseApplied) *baseApplied=entry.baseApplied;
+                return true;
+            }
     }
     const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     Mdl44GroupSource *src=Mdl44GetGroupSource(cached,0); if (!src) return false;
@@ -1245,6 +1281,7 @@ static bool Mdl44SampleBonePose(Mdl44CachedModel *cached, float time, int sequen
         if (cached->poseCache.size()>=16) cached->poseCache.erase(cached->poseCache.begin());
         StudioPoseCacheEntry entry; entry.key.swap(key); entry.pose=pose; entry.baseApplied=animated;
         cached->poseCache.push_back(std::move(entry));
+        if (result) *result=&cached->poseCache.back();
     }
     return true;
 }
@@ -1362,9 +1399,17 @@ bool Mdl44ModelInfo::BoneTransforms(const model_t *model, float time, int sequen
     const StudioFormat::BoneTable &skeleton=*cached->StudioHeader().RootBones();
     if (skeleton.size()>capacity) return false;
     std::vector<Mdl44Animation::LocalPose> pose;
-    if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose)) return false;
-    std::vector<Mdl44Binding::Matrix> skin, world;
-    if (!Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&world)) return false;
+    // Reuse model-space transforms for the same pose across attachments,
+    // collision and draw passes. Entity-to-world is still applied by the caller.
+    StudioPoseCacheEntry *entry=NULL;
+    if (!Mdl44SampleBonePose(cached,time,sequence,cycle,poseParameters,poseCount,layers,layerCount,controllers,controllerCount,pose,NULL,&entry)) return false;
+    std::vector<Mdl44Binding::Matrix> temporary;
+    std::vector<Mdl44Binding::Matrix> &world=entry ? entry->world : temporary;
+    if (world.empty())
+    {
+        std::vector<Mdl44Binding::Matrix> skin;
+        if (!Mdl44Binding::BuildSkinMatrices(skeleton,pose,skin,&world)) return false;
+    }
     for(size_t i=0;i<world.size();++i) std::memcpy(matrices+i*12,world[i].m,sizeof(world[i].m));
     count=static_cast<unsigned int>(world.size()); return true;
 }
@@ -2315,9 +2360,12 @@ CON_COMMAND( mdl44_autoplay_cache_test, "Compare cached autoplay deltas with ful
     Mdl44CachedModel *cached=FindCached44(&identity); if (!cached) { Warning("mdl44_autoplay_cache_test: invalid model\n"); return; }
     const int old=r_mdl44_autoplay.GetInt(); r_mdl44_autoplay.SetValue(0);
     unsigned int tested=0,errors=0;
-    for (int k=0;k<3;++k)
+    // Vary one axis at a time as well, so cache hits on unrelated changes
+    // are compared with the uncached result.
+    for (int k=0;k<27;++k)
     {
-        float params[24]; for(int i=0;i<24;++i) params[i]=0.1f+0.4f*k;
+        float params[24];
+        for(int i=0;i<24;++i) params[i]=k<3 ? 0.1f+0.4f*k : (i==k-3 ? 0.9f : 0.1f);
         std::vector<Mdl44Animation::LocalPose> base;
         if (!Mdl44SampleBonePose(cached,1.3f,0,0.43f,params,24,NULL,0,NULL,0,base)) { ++errors; break; }
         for (size_t i=0;i<cached->StudioHeader().AutoplaySequences().size();++i)

@@ -16,6 +16,7 @@ struct StudioPoseCacheEntry
 {
     std::vector<uint32_t> key;
     std::vector<Mdl44Animation::LocalPose> pose;
+    std::vector<Mdl44Binding::Matrix> world;
     bool baseApplied;
 };
 struct StudioAutoplayBoneDelta
@@ -38,6 +39,8 @@ struct Mdl44CachedModel
     std::shared_ptr<StudioVirtualModelData> studioVirtual;
     std::vector<StudioPoseCacheEntry> poseCache;
     std::vector<StudioAutoplayCacheEntry> autoplayCache;
+    uint64_t autoplayInputs = 0;
+    bool autoplayInputsReady = false, autoplayPost = false;
     Mdl44Flex::Data flex;
     bool flexValid;
     Mdl44CachedModel() : studioVirtual(new StudioVirtualModelData) {}
