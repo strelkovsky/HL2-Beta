@@ -2849,7 +2849,9 @@ NPC_STATE CAI_BaseNPC::SelectIdealState ( void )
 		{
 		case NPC_STATE_IDLE:
 		case NPC_STATE_ALERT:
-			if ( HasCondition ( COND_NEW_ENEMY ) )
+			// ChooseEnemy also signals a change when the old handle goes null.
+			// Only announce an actual replacement to the squad.
+			if ( HasCondition( COND_NEW_ENEMY ) && GetEnemy() )
 			{
 				m_pSquad->SquadNewEnemy ( GetEnemy() );
 			}
