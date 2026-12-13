@@ -59,6 +59,11 @@ void CAI_AssaultBehavior::GatherConditions( void )
 	BaseClass::GatherConditions();
 
 	m_ShotRegulator.Update();
+
+	// Stay on the rally schedule during a rest interval. Selecting an
+	// unavailable task here would fall back to a five-second idle instead.
+	if ( !m_ShotRegulator.ShouldShoot() )
+		ClearCondition( COND_CAN_RANGE_ATTACK1 );
 }
 
 //-----------------------------------------------------------------------------
@@ -142,6 +147,13 @@ void CAI_AssaultBehavior::StartTask( const Task_t *pTask )
 	switch( pTask->iTask )
 	{
 	case TASK_RANGE_ATTACK1:
+		// An older save can resume an already selected task without going
+		// through schedule selection. Let the behavior select again.
+		if ( !m_ShotRegulator.ShouldShoot() )
+		{
+			TaskComplete();
+			break;
+		}
 		m_ShotRegulator.OnFiredWeapon();
 		BaseClass::StartTask( pTask );
 		break;
