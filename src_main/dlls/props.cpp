@@ -170,6 +170,10 @@ int CPropData::ParsePropFromKV( CBaseProp *pProp, KeyValues *pSection )
 		pBreakable->SetDmgModClub( pSection->GetFloat( "dmg.club", pBreakable->GetDmgModClub() ) );
 		pBreakable->SetDmgModExplosive( pSection->GetFloat( "dmg.explosive", pBreakable->GetDmgModExplosive() ) );
 
+		// Orange Box prop_data inherits missing values from the base or the map.
+		pBreakable->m_explodeDamage = pSection->GetFloat( "explosive_damage", pBreakable->m_explodeDamage );
+		pBreakable->m_explodeRadius = pSection->GetFloat( "explosive_radius", pBreakable->m_explodeRadius );
+
 		// Get the health (unless this is an override prop)
 		if ( !FClassnameIs( pProp, "prop_physics_override" ) && !FClassnameIs( pProp, "prop_dynamic_override" ) )
 		{
@@ -773,7 +777,7 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo *pDamag
 
 	if ( m_explodeDamage > 0 || m_explodeRadius > 0 )
 	{
-		ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), NULL, m_explodeDamage, m_explodeRadius, true );
+		ExplosionCreate( WorldSpaceCenter(), angles, NULL, m_explodeDamage, m_explodeRadius, true );
 	}
 
 	breakablepropparams_t params( GetAbsOrigin(), GetAbsAngles(), velocity, angVelocity );
