@@ -94,6 +94,7 @@ private:
 	bool			m_fCanPoint;		// Can only point once per time spent in combat state.
 	int				m_LastShootSlot;
 	CRandSimTimer	m_TimeYieldShootSlot;
+	float			m_flNextBatonSwing;
 
 	CHandle<CRopeKeyframe>	m_hRappelLine;
 

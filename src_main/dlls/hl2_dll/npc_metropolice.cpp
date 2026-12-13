@@ -69,6 +69,12 @@ int ACT_METROPOLICE_DRAW_PISTOL;
 int ACT_METROPOLICE_OVERWATCH;
 int ACT_METROPOLICE_POINT;
 int ACT_METROPOLICE_DEPLOY_MANHACK;
+static int ACT_IDLE_ANGRY_MELEE;
+static int ACT_ACTIVATE_BATON;
+static int ACT_RUN_PISTOL;
+static int ACT_WALK_PISTOL;
+static int ACT_RUN_AIM_PISTOL;
+static int ACT_WALK_AIM_PISTOL;
 
 
 //=========================================================
@@ -94,6 +100,8 @@ enum
 	SCHED_METROPOLICE_ADVANCE,
 	SCHED_METROPOLICE_BURNING_RUN,
 	SCHED_METROPOLICE_BURNING_STAND,
+	SCHED_METROPOLICE_ACTIVATE_BATON,
+	SCHED_METROPOLICE_FACE_ENEMY,
 };
 
 //-----------------------------------------------------------------------------
@@ -117,6 +125,7 @@ enum MPolice_Conds
 	COND_METROPOLICE_ZAPPED	= LAST_SHARED_CONDITION,
 	COND_METROPOLICE_BEGIN_RAPPEL,
 	COND_METROPOLICE_ON_FIRE,
+	COND_METROPOLICE_FACE_ENEMY,
 };
 
 LINK_ENTITY_TO_CLASS( npc_metropolice, CNPC_MetroPolice );
@@ -128,6 +137,7 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 	DEFINE_FIELD( CNPC_MetroPolice, m_fCanPoint, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_LastShootSlot, FIELD_INTEGER ),
 	DEFINE_EMBEDDED( CNPC_MetroPolice, m_TimeYieldShootSlot ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_flNextBatonSwing, FIELD_TIME ),
 
 	DEFINE_FIELD( CNPC_MetroPolice, m_hRappelLine, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_hManhack, FIELD_EHANDLE ),
@@ -171,6 +181,29 @@ void CNPC_MetroPolice::StunnedTarget( CBaseEntity *target )
 void CNPC_MetroPolice::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
+
+	ClearCondition( COND_METROPOLICE_FACE_ENEMY );
+	if ( m_NPCState == NPC_STATE_COMBAT && GetEnemy() && GetEnemy()->IsAlive() &&
+		 GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) )
+	{
+		// An entity arrival target faces from the last waypoint to the player.
+		// When the player advances past that waypoint this reverses the turn.
+		Vector direction = GetEnemy()->GetAbsOrigin() - GetAbsOrigin();
+		float distance = VectorNormalize( direction );
+		if ( distance > 0 && IsCurSchedule( SCHED_CHASE_ENEMY ) && GetNavigator()->IsGoalActive() )
+			GetNavigator()->SetArrivalDirection( direction );
+
+		// The shared legacy melee condition starts the animation at 64 units.
+		// Police keep closing to the 48-unit distance used in Orange Box.
+		if ( distance > 48.0f )
+			ClearCondition( COND_CAN_MELEE_ATTACK1 );
+		else if ( FVisible( GetEnemy() ) )
+		{
+			UpdateEnemyMemory( GetEnemy(), GetEnemy()->GetAbsOrigin() );
+			SetCondition( COND_METROPOLICE_FACE_ENEMY );
+		}
+	}
+
 	
 	if( IsOnFire() )
 	{
@@ -541,24 +574,33 @@ void CNPC_MetroPolice::HandleAnimEvent( animevent_t *pEvent )
 //-----------------------------------------------------------------------------
 Activity CNPC_MetroPolice::NPC_TranslateActivity( Activity newActivity )
 {
-	bool bWeaponIsPistol = ( Weapon_OwnsThisType( "weapon_pistol" ) != NULL );
-
-	if( IsOnFire() && newActivity == ACT_RUN )
-	{
+	if ( IsOnFire() && newActivity == ACT_RUN )
 		return ACT_RUN_ON_FIRE;
-	}
 
 	newActivity = BaseClass::NPC_TranslateActivity( newActivity );
-	
-	// Do these after any behaviors have translated
-	if ( newActivity == ACT_IDLE && bWeaponIsPistol && GetState() == NPC_STATE_COMBAT )
-	{
-		return (Activity)ACT_IDLE_ANGRY_PISTOL;
-	}
+	CBaseCombatWeapon *weapon = GetActiveWeapon();
+	if ( !weapon )
+		return newActivity;
 
-	if ( newActivity == ACT_RELOAD || newActivity == ACT_RELOAD_PISTOL )
+	// These activities are local to the imported Police animation group.
+	if ( FClassnameIs( weapon, "weapon_stunstick" ) )
 	{
-		return (Activity)ACT_METROPOLICE_RELOAD_PISTOL;
+		if ( newActivity == ACT_IDLE_ANGRY ||
+			 ( newActivity == ACT_IDLE && ( GetState() == NPC_STATE_COMBAT || BatonActive() ) ) )
+			return (Activity)ACT_IDLE_ANGRY_MELEE;
+	}
+	else if ( m_fWeaponDrawn && FClassnameIs( weapon, "weapon_pistol" ) )
+	{
+		switch ( newActivity )
+		{
+		case ACT_IDLE: return GetState() == NPC_STATE_COMBAT ? ACT_IDLE_ANGRY_PISTOL : ACT_IDLE_PISTOL;
+		case ACT_IDLE_ANGRY: return ACT_IDLE_ANGRY_PISTOL;
+		case ACT_RELOAD: return ACT_RELOAD_PISTOL;
+		case ACT_RUN: return (Activity)ACT_RUN_PISTOL;
+		case ACT_WALK: return (Activity)ACT_WALK_PISTOL;
+		case ACT_RUN_AIM: return (Activity)ACT_RUN_AIM_PISTOL;
+		case ACT_WALK_AIM: return (Activity)ACT_WALK_AIM_PISTOL;
+		}
 	}
 
 	return newActivity;
@@ -619,26 +661,6 @@ int CNPC_MetroPolice::SelectSchedule( void )
 		}
 	}
 
-	// A baton officer must close to melee range instead of using the pistol
-	// overwatch schedule, which stops several hundred units from the enemy.
-	if ( m_NPCState == NPC_STATE_COMBAT && GetEnemy() && GetActiveWeapon() &&
-		 FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) )
-	{
-		if ( HasCondition( COND_CAN_MELEE_ATTACK1 ) )
-			return SCHED_MELEE_ATTACK1;
-		// A nearby enemy may be behind the officer and outside his view cone.
-		// Face them before chasing, otherwise both can become trapped in a doorway.
-		if ( !HasCondition( COND_SEE_ENEMY ) &&
-			 ( GetEnemy()->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() < 64.0f * 64.0f &&
-			 FVisible( GetEnemy() ) )
-		{
-			UpdateEnemyMemory( GetEnemy(), GetEnemy()->GetAbsOrigin() );
-			return SCHED_COMBAT_FACE;
-		}
-		if ( !HasCondition( COND_ENEMY_UNREACHABLE ) )
-			return SCHED_CHASE_ENEMY;
-	}
-
 	if ( !BehaviorSelectSchedule() )
 	{
 		switch( m_NPCState )
@@ -654,9 +676,30 @@ int CNPC_MetroPolice::SelectSchedule( void )
 					SetState( NPC_STATE_ALERT );
 					return BaseClass::SelectSchedule();
 				}
-				float flEnemyDist;
+				if ( GetEnemy()->IsAlive() && GetActiveWeapon() &&
+					 FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) )
+				{
+					if ( !BatonActive() && !IsCurSchedule( SCHED_METROPOLICE_ACTIVATE_BATON ) )
+					{
+						SetBatonState( true );
+						return SCHED_METROPOLICE_ACTIVATE_BATON;
+					}
 
-				flEnemyDist = ( GetEnemy()->GetLocalOrigin() - GetLocalOrigin() ).Length();
+					if ( HasCondition( COND_CAN_MELEE_ATTACK1 ) )
+					{
+						if ( gpGlobals->curtime < m_flNextBatonSwing )
+							return SCHED_METROPOLICE_FACE_ENEMY;
+
+						m_flNextBatonSwing = gpGlobals->curtime + random->RandomFloat( 1.0f, 1.75f );
+						return SCHED_MELEE_ATTACK1;
+					}
+					if ( HasCondition( COND_METROPOLICE_FACE_ENEMY ) )
+						return SCHED_METROPOLICE_FACE_ENEMY;
+					if ( !HasCondition( COND_ENEMY_UNREACHABLE ) )
+						return SCHED_CHASE_ENEMY;
+				}
+
+				float flEnemyDist = ( GetEnemy()->GetLocalOrigin() - GetLocalOrigin() ).Length();
 
 				if( HasCondition( COND_NEW_ENEMY ) )
 				{
@@ -1108,6 +1151,12 @@ bool CNPC_MetroPolice::CanDeployManhack( void )
 //-----------------------------------------------------------------------------
 void CNPC_MetroPolice::BuildScheduleTestBits( void )
 {
+	BaseClass::BuildScheduleTestBits();
+	if ( IsCurSchedule( SCHED_CHASE_ENEMY ) )
+		SetCustomInterruptCondition( COND_METROPOLICE_FACE_ENEMY );
+	if ( IsCurSchedule( SCHED_METROPOLICE_FACE_ENEMY ) && gpGlobals->curtime >= m_flNextBatonSwing )
+		SetCustomInterruptCondition( COND_CAN_MELEE_ATTACK1 );
+
 	//Always squirm if we're being squashed
 	if ( !IsCurSchedule( SCHED_METROPOLICE_BURNING_RUN ) && !IsCurSchedule( SCHED_METROPOLICE_BURNING_STAND ) )
 	{
@@ -1158,6 +1207,12 @@ AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
 	DECLARE_ACTIVITY( ACT_METROPOLICE_OVERWATCH );
 	DECLARE_ACTIVITY( ACT_METROPOLICE_POINT );
 	DECLARE_ACTIVITY( ACT_METROPOLICE_DEPLOY_MANHACK );
+	DECLARE_ACTIVITY( ACT_IDLE_ANGRY_MELEE );
+	DECLARE_ACTIVITY( ACT_ACTIVATE_BATON );
+	DECLARE_ACTIVITY( ACT_RUN_PISTOL );
+	DECLARE_ACTIVITY( ACT_WALK_PISTOL );
+	DECLARE_ACTIVITY( ACT_RUN_AIM_PISTOL );
+	DECLARE_ACTIVITY( ACT_WALK_AIM_PISTOL );
 
 	DECLARE_TASK( TASK_METROPOLICE_RELOAD_WEAPON );
 	DECLARE_TASK( TASK_METROPOLICE_HARASS );
@@ -1169,6 +1224,7 @@ AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
 	DECLARE_CONDITION( COND_METROPOLICE_ZAPPED );
 	DECLARE_CONDITION( COND_METROPOLICE_BEGIN_RAPPEL );
 	DECLARE_CONDITION( COND_METROPOLICE_ON_FIRE );
+	DECLARE_CONDITION( COND_METROPOLICE_FACE_ENEMY );
 
 
 //=========================================================
@@ -1275,6 +1331,33 @@ DEFINE_SCHEDULE
 
 //=========================================================
 //=========================================================
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_ACTIVATE_BATON,
+
+	"	Tasks"
+	"		TASK_STOP_MOVING				0"
+	"		TASK_FACE_ENEMY					0"
+	"		TASK_PLAY_SEQUENCE_FACE_ENEMY	ACTIVITY:ACT_ACTIVATE_BATON"
+	"	Interrupts"
+	"		COND_ENEMY_DEAD"
+);
+
+// Unlike the old SCHED_COMBAT_FACE, give the idle pose time to advance.
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_FACE_ENEMY,
+
+	"	Tasks"
+	"		TASK_STOP_MOVING				0"
+	"		TASK_SET_ACTIVITY				ACTIVITY:ACT_IDLE_ANGRY_MELEE"
+	"		TASK_WAIT_FACE_ENEMY			0.2"
+	"	Interrupts"
+	"		COND_ENEMY_DEAD"
+	"		COND_NEW_ENEMY"
+	"		COND_HEAVY_DAMAGE"
+);
+
 DEFINE_SCHEDULE
 (
 	SCHED_METROPOLICE_POINT,
