@@ -31,6 +31,7 @@
 #include "hl2_player.h"
 
 ConVar	sk_metropolice_health( "sk_metropolice_health","0");
+ConVar	metropolice_move_and_melee( "metropolice_move_and_melee", "1" );
 ConVar	sk_metropolice_simple_health( "sk_metropolice_simple_health", "26" );
 
 #define METROPOLICE_AE_DRAW_PISTOL		50
@@ -71,6 +72,7 @@ int ACT_METROPOLICE_POINT;
 int ACT_METROPOLICE_DEPLOY_MANHACK;
 static int ACT_IDLE_ANGRY_MELEE;
 static int ACT_ACTIVATE_BATON;
+static int ACT_MELEE_ATTACK_SWING_GESTURE;
 static int ACT_RUN_PISTOL;
 static int ACT_WALK_PISTOL;
 static int ACT_RUN_AIM_PISTOL;
@@ -195,7 +197,8 @@ void CNPC_MetroPolice::PrescheduleThink( void )
 		// When the player advances past that waypoint this reverses the turn.
 		Vector direction = GetEnemy()->GetAbsOrigin() - GetAbsOrigin();
 		float distance = VectorNormalize( direction );
-		if ( distance > 0 && IsCurSchedule( SCHED_CHASE_ENEMY ) && GetNavigator()->IsGoalActive() )
+		bool chasing = IsCurSchedule( SCHED_CHASE_ENEMY ) && GetNavigator()->IsGoalActive();
+		if ( distance > 0 && chasing )
 			GetNavigator()->SetArrivalDirection( direction );
 
 		// The shared legacy melee condition starts the animation at 64 units.
@@ -205,11 +208,23 @@ void CNPC_MetroPolice::PrescheduleThink( void )
 		else if ( FVisible( GetEnemy() ) )
 		{
 			UpdateEnemyMemory( GetEnemy(), GetEnemy()->GetAbsOrigin() );
-			SetCondition( COND_METROPOLICE_FACE_ENEMY );
+			// Start the Orange Box upper-body swing on the last running step.
+			// Share the timer with standing swings so the transition cannot
+			// dispatch a second attack when the chase stops.
+			if ( metropolice_move_and_melee.GetBool() && chasing && BatonActive() &&
+				 HasCondition( COND_CAN_MELEE_ATTACK1 ) && gpGlobals->curtime >= m_flNextBatonSwing &&
+				 AddGesture( (Activity)ACT_MELEE_ATTACK_SWING_GESTURE ) >= 0 )
+			{
+				m_flNextBatonSwing = gpGlobals->curtime + random->RandomFloat( 1.0f, 1.75f );
+				ClearCondition( COND_CAN_MELEE_ATTACK1 );
+			}
+			else
+			{
+				SetCondition( COND_METROPOLICE_FACE_ENEMY );
+			}
 		}
 	}
 
-	
 	if( IsOnFire() )
 	{
 		SetCondition( COND_METROPOLICE_ON_FIRE );
@@ -1225,6 +1240,7 @@ AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
 	DECLARE_ACTIVITY( ACT_METROPOLICE_DEPLOY_MANHACK );
 	DECLARE_ACTIVITY( ACT_IDLE_ANGRY_MELEE );
 	DECLARE_ACTIVITY( ACT_ACTIVATE_BATON );
+	DECLARE_ACTIVITY( ACT_MELEE_ATTACK_SWING_GESTURE );
 	DECLARE_ACTIVITY( ACT_RUN_PISTOL );
 	DECLARE_ACTIVITY( ACT_WALK_PISTOL );
 	DECLARE_ACTIVITY( ACT_RUN_AIM_PISTOL );
