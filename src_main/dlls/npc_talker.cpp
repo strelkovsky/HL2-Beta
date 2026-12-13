@@ -579,6 +579,11 @@ CBaseEntity *CAI_PlayerAlly::FindNearestFriend(bool fPlayer)
 			if ( pNPC && (pNPC->m_NPCState == NPC_STATE_SCRIPT || pNPC->m_NPCState == NPC_STATE_PRONE))
 				continue;
 
+			// A scripted ally may be idle while waiting for the next scene.
+			CAI_PlayerAlly *pAlly = dynamic_cast<CAI_PlayerAlly *>( pNPC );
+			if ( pAlly && !pAlly->CanSpeakDuringScript() )
+				continue;
+
 			if( pNPC && pNPC->IsSelected() )
 			{
 				// Don't bother people that are awaiting orders.
