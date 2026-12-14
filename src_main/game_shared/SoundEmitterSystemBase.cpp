@@ -552,13 +552,25 @@ int CSoundEmitterSystemBase::GetSoundCount( void )
 	return m_Sounds.Count();
 }
 
+// Leave the source wave unchanged for tools and for actors of the other gender.
+void CSoundEmitterSystemBase::ExpandVoicePath( const char *wave, bool female, char *out, int size )
+{
+	const char *token = Q_stristr( wave, "$gender" );
+	if ( !token )
+	{
+		Q_strncpy( out, wave, size );
+		return;
+	}
+	Q_snprintf( out, size, "%.*s%s%s", int(token - wave), wave, female ? "female" : "male", token + 7 );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *soundname - 
 //			params - 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
-bool CSoundEmitterSystemBase::GetParametersForSound( const char *soundname, CSoundParameters& params )
+bool CSoundEmitterSystemBase::GetParametersForSound( const char *soundname, CSoundParameters& params, bool female )
 {
 	int index = GetSoundIndex( soundname );
 	if ( index == -1 )
@@ -586,7 +598,7 @@ bool CSoundEmitterSystemBase::GetParametersForSound( const char *soundname, CSou
 	{
 		CUtlSymbol sym = internal->soundnames[ random->RandomInt( 0, params.count - 1 ) ];
 
-		Q_strncpy( params.soundname, m_Waves.String( sym ), sizeof( params.soundname ) );
+		ExpandVoicePath( m_Waves.String( sym ), female, params.soundname, sizeof( params.soundname ) );
 	}
 
 	params.soundlevel = (soundlevel_t)(int)RandomInterval( internal->soundlevel );
@@ -856,6 +868,14 @@ int CSoundEmitterSystemBase::CheckForMissingWavFiles( bool verbose )
 			if ( !name || !name[ 0 ] )
 			{
 				Assert( 0 );
+				continue;
+			}
+
+			// A scripted voice path is resolved for the actor at playback.
+			// Keep the runtime existence check for the chosen variant.
+			if ( Q_stristr( name, "$gender" ) )
+			{
+				internal->had_missing_wave_files = true;
 				continue;
 			}
 

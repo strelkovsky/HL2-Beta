@@ -224,7 +224,8 @@ public:
 	bool		GetShouldAlwaysPrecacheSound( int index );
 
 	const char *GetSoundName( int index );
-	bool	GetParametersForSound( const char *soundname, CSoundParameters& params );
+	bool	GetParametersForSound( const char *soundname, CSoundParameters& params, bool female = false );
+	static void ExpandVoicePath( const char *wave, bool female, char *out, int size );
 	const char *GetWaveName( CUtlSymbol& sym );
 	CUtlSymbol	AddWaveName( const char *name );
 

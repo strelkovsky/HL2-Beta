@@ -24,6 +24,28 @@ public:
 	{
 	}
 
+	static bool UsesFemaleVoice( int index )
+	{
+		CBaseEntity *actor = (index > 0 && index < MAX_EDICTS) ? CBaseEntity::Instance( index ) : NULL;
+		return actor && actor->GetModelName() != NULL_STRING && Q_stristr( STRING(actor->GetModelName()), "female" );
+	}
+
+	void PrecacheWave( const char *wave, bool preload = false )
+	{
+		if ( !Q_stristr( wave, "$gender" ) )
+		{
+			enginesound->PrecacheSound( wave, preload );
+			return;
+		}
+
+		char path[MAX_PATH];
+		for ( int i = 0; i < 2; ++i )
+		{
+			ExpandVoicePath( wave, i != 0, path, sizeof(path) );
+			enginesound->PrecacheSound( path, preload );
+		}
+	}
+
 	// IServerSystem stuff
 	virtual bool Init()
 	{
@@ -66,7 +88,7 @@ public:
 			{
 				for( int wave = 0; wave < waveCount; wave++ )
 				{
-					enginesound->PrecacheSound( GetWaveName( internal->soundnames[ wave ] ) );
+					PrecacheWave( GetWaveName( internal->soundnames[ wave ] ) );
 				}
 			}
 		}
@@ -105,7 +127,7 @@ public:
 			{
 				for( int wave = 0; wave < waveCount; wave++ )
 				{
-					enginesound->PrecacheSound( GetWaveName( internal->soundnames[ wave ] ) );
+					PrecacheWave( GetWaveName( internal->soundnames[ wave ] ) );
 				}
 			}
 		}
@@ -135,7 +157,7 @@ public:
 		{
 			for( int wave = 0; wave < waveCount; wave++ )
 			{
-				enginesound->PrecacheSound( GetWaveName( internal->soundnames[ wave ] ), preload );
+				PrecacheWave( GetWaveName( internal->soundnames[ wave ] ), preload );
 			}
 		}
 	}
@@ -147,7 +169,7 @@ public:
 		// Pull data from parameters
 		CSoundParameters params;
 
-		if ( !GetParametersForSound( soundname, params ) )
+		if ( !GetParametersForSound( soundname, params, UsesFemaleVoice( entindex ) ) )
 		{
 			return;
 		}
@@ -213,7 +235,7 @@ public:
 		// Pull data from parameters
 		CSoundParameters params;
 
-		if ( !GetParametersForSound( soundname, params ) )
+		if ( !GetParametersForSound( soundname, params, entity && UsesFemaleVoice( entity->entindex() ) ) )
 		{
 			return;
 		}
@@ -239,7 +261,7 @@ public:
 	{
 		// Pull data from parameters
 		CSoundParameters params;
-		if ( !GetParametersForSound( soundname, params ) )
+		if ( !GetParametersForSound( soundname, params, UsesFemaleVoice( entindex ) ) )
 		{
 			return;
 		}
