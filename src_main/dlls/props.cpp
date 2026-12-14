@@ -882,6 +882,8 @@ BEGIN_DATADESC( CDynamicProp )
 		
 	// Inputs
 	DEFINE_INPUTFUNC( CDynamicProp,	FIELD_STRING,	"SetAnimation",	InputSetAnimation ),
+	DEFINE_INPUTFUNC( CDynamicProp,	FIELD_VOID,		"Enable",		InputTurnOn ),
+	DEFINE_INPUTFUNC( CDynamicProp,	FIELD_VOID,		"Disable",		InputTurnOff ),
 	DEFINE_INPUTFUNC( CDynamicProp,	FIELD_VOID,		"TurnOn",		InputTurnOn ),
 	DEFINE_INPUTFUNC( CDynamicProp,	FIELD_VOID,		"TurnOff",		InputTurnOff ),
 
