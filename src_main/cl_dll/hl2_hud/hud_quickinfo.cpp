@@ -144,6 +144,22 @@ void CHUDQuickInfo::Paint()
 	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
 	C_BaseCombatWeapon *weapon = GetActiveWeapon();
 	CHudTexture *center = gHUD.GetIcon( "crosshair" );
+	C_BaseHLPlayer *hlPlayer = dynamic_cast<C_BaseHLPlayer *>( player );
+	if ( hlPlayer && hlPlayer->m_HL2Local.m_bControllingTank )
+	{
+		// The mounted reticle is independent of the holstered weapon's clip,
+		// idle fade and optional quick-info brackets. Keep the center visible
+		// over additive flashes as well as dark backgrounds.
+		const int x = ScreenWidth() / 2, y = ScreenHeight() / 2;
+		const int r = max( 1, ScreenHeight() / 540 );
+		if ( center )
+			center->DrawSelf( x - center->Width() / 2, y - center->Height() / 2, gHUD.m_clrNormal );
+		surface()->DrawSetColor( 0, 0, 0, 220 );
+		surface()->DrawFilledRect( x-r-1, y-r-1, x+r+2, y+r+2 );
+		surface()->DrawSetColor( 255, 215, 72, 255 );
+		surface()->DrawFilledRect( x-r, y-r, x+r+1, y+r+1 );
+		return;
+	}
 	if ( !player || !weapon || !center || !m_hQuickInfoFont ) return;
 
 	const int health = player->GetHealth(), ammo = weapon->Clip1();
@@ -175,7 +191,6 @@ void CHUDQuickInfo::Paint()
 		m_warnAmmo = low;
 	}
 
-	C_BaseHLPlayer *hlPlayer = dynamic_cast<C_BaseHLPlayer *>( player );
 	const bool zoomed = hlPlayer && hlPlayer->GetZoom() < 0.0f;
 	const bool recentlyActive = gpGlobals->curtime - m_lastEventTime <= QUICKINFO_EVENT_DURATION;
 	const float target = zoomed ? 0.0f : ( recentlyActive ? 1.0f : QUICKINFO_DIM_ALPHA );

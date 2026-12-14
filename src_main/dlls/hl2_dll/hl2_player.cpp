@@ -109,6 +109,9 @@ void CHL2_Player::Precache( void )
 //-----------------------------------------------------------------------------
 void CHL2_Player::PreThink(void)
 {
+	// Derive this from the restored use handle, including in older saves.
+	m_HL2Local.m_bControllingTank = m_hUseEntity && m_hUseEntity->ClassMatches( "func_tank*" );
+
 	CheckExplosionEffects();
 	if ( player_showpredictedposition.GetBool() )
 	{

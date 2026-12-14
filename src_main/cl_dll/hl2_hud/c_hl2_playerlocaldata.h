@@ -31,6 +31,7 @@ public:
 
 	float	m_flSuitPower;
 	int		m_bitsActiveDevices;
+	bool	m_bControllingTank;
 };
 
 

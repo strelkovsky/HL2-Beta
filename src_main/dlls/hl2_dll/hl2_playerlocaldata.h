@@ -28,6 +28,7 @@ public:
 
 	CNetworkVar( float, m_flSuitPower );
 	CNetworkVar( int, m_bitsActiveDevices );
+	CNetworkVar( bool, m_bControllingTank );
 };
 
 EXTERN_SEND_TABLE(DT_HL2Local);
