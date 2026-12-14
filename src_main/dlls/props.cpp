@@ -835,6 +835,9 @@ LINK_ENTITY_TO_CLASS( prop_dynamic_override, CDynamicProp );
 
 BEGIN_DATADESC( CDynamicProp )
 
+	DEFINE_KEYFIELD( CDynamicProp, m_iszDefaultAnim, FIELD_STRING, "DefaultAnim" ),
+	DEFINE_INPUTFUNC( CDynamicProp, FIELD_STRING, "SetDefaultAnimation", InputSetDefaultAnimation ),
+
 	// Fields
 	DEFINE_KEYFIELD( CDynamicProp, m_bStartDisabled, FIELD_BOOLEAN, "StartDisabled" ),
 	DEFINE_KEYFIELD( CDynamicProp, m_bRandomAnimator, FIELD_BOOLEAN, "RandomAnimation"),	
@@ -901,6 +904,9 @@ void CDynamicProp::Spawn( )
 		SetNextThink( gpGlobals->curtime + m_flNextRandAnim + 0.1 );
 	}
 
+	if ( !m_bRandomAnimator )
+		PlayDefaultAnimation();
+
 	CreateVPhysics();
 }
 
@@ -947,6 +953,10 @@ void CDynamicProp::AnimThink( void )
 		{
 			SetNextThink( gpGlobals->curtime + m_flNextRandAnim + 0.1 );
 		}
+		else
+		{
+			PlayDefaultAnimation();
+		}
 	}
 	else
 	{
@@ -958,6 +968,21 @@ void CDynamicProp::AnimThink( void )
 //------------------------------------------------------------------------------
 // Purpose:
 //------------------------------------------------------------------------------
+void CDynamicProp::InputSetDefaultAnimation( inputdata_t &inputdata )
+{
+	m_iszDefaultAnim = inputdata.value.StringID();
+}
+
+void CDynamicProp::PlayDefaultAnimation()
+{
+	if ( m_iszDefaultAnim == NULL_STRING )
+		return;
+
+	int sequence = LookupSequence( STRING( m_iszDefaultAnim ) );
+	if ( sequence >= 0 )
+		PropSetSequence( sequence );
+}
+
 void CDynamicProp::InputSetAnimation( inputdata_t &inputdata )
 {
 	int nSequence = LookupSequence ( inputdata.value.String() );

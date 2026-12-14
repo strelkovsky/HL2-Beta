@@ -138,6 +138,9 @@ public:
 
 	// Input handlers
 	void InputSetAnimation( inputdata_t &inputdata );
+	void InputSetDefaultAnimation( inputdata_t &inputdata );
+	void PlayDefaultAnimation();
+	string_t m_iszDefaultAnim;
 	void InputTurnOn( inputdata_t &inputdata );
 	void InputTurnOff( inputdata_t &inputdata );
 
