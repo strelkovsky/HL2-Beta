@@ -155,6 +155,7 @@ public:
 	virtual Class_T Classify( void );
 	virtual void GatherEnemyConditions( CBaseEntity *pEnemy );
 
+	virtual bool HandleInteraction( int interactionType, void *data, CBaseCombatCharacter *sourceEnt );
 	virtual void HandleAnimEvent( animevent_t *pEvent );
 	virtual bool HandleNamedModelEvent( const char *name, animevent_t *pEvent );
 	virtual void PrescheduleThink( void );
@@ -328,6 +329,37 @@ void CNPC_Crow::StopLoopingSounds( void )
 }
 
 
+bool CNPC_Crow::HandleInteraction( int interactionType, void *data, CBaseCombatCharacter *sourceEnt )
+{
+	if ( interactionType == g_interactionBarnacleVictimDangle )
+		return false;
+
+	if ( interactionType == g_interactionBarnacleVictimGrab )
+	{
+		SetGroundEntity( NULL );
+		if ( data )
+			*static_cast<Vector *>( data ) = GetAbsOrigin() + Vector( 0, 0, 5 );
+
+		// The map can remove the flight hint when the barnacle dies.
+		SetHintNode( NULL );
+		StopLoopingSounds();
+		SetAbsVelocity( vec3_origin );
+		SetThink( NULL );
+		return true;
+	}
+
+	if ( interactionType == g_interactionBarnacleVictimReleased && IsAlive() )
+	{
+		SetThink( &CAI_BaseNPC::CallNPCThink );
+		SetNextThink( gpGlobals->curtime );
+		SetSchedule( SCHED_CROW_FLY_FAIL );
+		return true;
+	}
+
+	return BaseClass::HandleInteraction( interactionType, data, sourceEnt );
+}
+
+//-----------------------------------------------------------------------------
 // Retail crow models store these animation events by name.
 bool CNPC_Crow::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
 {

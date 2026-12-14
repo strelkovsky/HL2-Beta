@@ -32,6 +32,8 @@ ConVar	sk_barnacle_health( "sk_barnacle_health","0");
 //-----------------------------------------------------------------------------
 // Private activities.
 //-----------------------------------------------------------------------------
+int ACT_BARNACLE_BITE_SMALL_THINGS;
+int ACT_BARNACLE_CHEW_SMALL_THINGS;
 int ACT_BARNACLE_SLURP;			// Pulling the tongue up with prey on the end
 int ACT_BARNACLE_BITE_HUMAN;	// Biting the head of a humanoid
 int ACT_BARNACLE_CHEW_HUMAN;	// Slowly swallowing the humanoid
@@ -136,6 +138,17 @@ void CNPC_Barnacle::SetObjectCollisionBox( void )
 //
 // Returns number of events handled, 0 if none.
 //=========================================================
+bool CNPC_Barnacle::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	if ( !Q_stricmp( name, "AE_BARNACLE_BITE" ) )
+	{
+		BitePrey();
+		return true;
+	}
+
+	return BaseClass::HandleNamedModelEvent( name, pEvent );
+}
+
 void CNPC_Barnacle::HandleAnimEvent( animevent_t *pEvent )
 {
 	switch( pEvent->event )
@@ -480,7 +493,7 @@ void CNPC_Barnacle::LiftPrey( void )
 		m_bLiftingPrey = false;
 
 		// Start the bite animation. The anim event in it will finish the job.
-		SetActivity( (Activity)ACT_BARNACLE_BITE_HUMAN );
+		SetActivity( (Activity)( pVictim->WorldAlignSize().z < 40 ? ACT_BARNACLE_BITE_SMALL_THINGS : ACT_BARNACLE_BITE_HUMAN ) );
 	}
 	else
 	{
@@ -579,6 +592,8 @@ void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrab
 
 			// Find his head bone
 			m_iGrabbedBoneIndex = pAnimating->FindHitboxBoneByGroup( HITGROUP_HEAD );
+			if ( m_iGrabbedBoneIndex == -1 && pTouchEnt->Classify() == CLASS_EARTH_FAUNA )
+				m_iGrabbedBoneIndex = pAnimating->LookupBone( "Crow.Body" );
 			Vector vecNeckOffset = (pTouchEnt->EyePosition() - m_hTongueTip->GetAbsOrigin());
 
 			// HACK: Until we have correctly assigned hitgroups on our models, lookup the bones
@@ -657,7 +672,8 @@ void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrab
 void CNPC_Barnacle::BitePrey( void )
 {
 	CBaseCombatCharacter *pVictim = GetEnemyCombatCharacterPointer();
-	Assert( pVictim );
+	if ( !pVictim || m_bLiftingPrey || m_bSwallowingPrey )
+		return;
 
 	EmitSound( "NPC_Barnacle.FinalBite" );
 
@@ -709,7 +725,7 @@ void CNPC_Barnacle::SwallowPrey( void )
 {
 	if ( IsActivityFinished() )
 	{
-		SetActivity( (Activity)ACT_BARNACLE_CHEW_HUMAN );
+		SetActivity( (Activity)( m_flVictimHeight < 40 ? ACT_BARNACLE_CHEW_SMALL_THINGS : ACT_BARNACLE_CHEW_HUMAN ) );
 	}
 
 	// Move the body up slowly
@@ -1089,6 +1105,8 @@ AI_BEGIN_CUSTOM_NPC( npc_barnacle, CNPC_Barnacle )
 	DECLARE_ACTIVITY( ACT_BARNACLE_CHEW_HUMAN )		// Slowly swallowing the humanoid
 	DECLARE_ACTIVITY( ACT_BARNACLE_BARF_HUMAN )		// Spitting out human legs & gibs
 	DECLARE_ACTIVITY( ACT_BARNACLE_TONGUE_WRAP )	// Wrapping the tongue around a target
+	DECLARE_ACTIVITY( ACT_BARNACLE_BITE_SMALL_THINGS )
+	DECLARE_ACTIVITY( ACT_BARNACLE_CHEW_SMALL_THINGS )
 
 	// Schedules
 

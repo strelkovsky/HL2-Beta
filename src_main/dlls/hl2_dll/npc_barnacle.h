@@ -71,6 +71,7 @@ public:
 	Class_T			Classify ( void );
 	void			SetObjectCollisionBox( void );
 	void			HandleAnimEvent( animevent_t *pEvent );
+	virtual bool	HandleNamedModelEvent( const char *name, animevent_t *pEvent );
 	void			BarnacleThink ( void );
 	void			WaitTillDead ( void );
 	void			Event_Killed( const CTakeDamageInfo &info );
