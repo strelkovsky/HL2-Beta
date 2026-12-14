@@ -1445,23 +1445,15 @@ void CBaseCombatWeapon::PrimaryAttack( void )
 //-----------------------------------------------------------------------------
 void CBaseCombatWeapon::MaintainIdealActivity( void )
 {
-	//See if we're not at our target animation yet
-	if ( ( GetActivity() != m_IdealActivity ) || ( GetSequence() != m_nIdealSequence ) )
-	{
-		//If we're done with this animation, move to the next
-		if ( IsSequenceFinished() )
-		{
-			//Find the next sequence in the potential chain of sequences leading to our ideal one
-			int newSequence = FindTransitionSequence( GetSequence(), m_nIdealSequence, NULL );
+	// Saves restore the target sequence but can leave the activity at ACT_RESET.
+	// Only an actual transition should advance the viewmodel animation here.
+	if ( GetActivity() != ACT_TRANSITION )
+		return;
 
-			//Set the new sequence on the weapon
-			SetSequence( newSequence );
-			SendViewModelAnim( newSequence );
-			
-			//Set the next time the weapon will idle
-			SetWeaponIdleTime( gpGlobals->curtime + SequenceDuration() );
-		}
-	}
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	CBaseViewModel *vm = pOwner ? pOwner->GetViewModel( m_nViewModelIndex ) : NULL;
+	if ( vm && vm->IsSequenceFinished() )
+		SendWeaponAnim( m_IdealActivity );
 }
 
 //-----------------------------------------------------------------------------
@@ -1479,12 +1471,19 @@ void CBaseCombatWeapon::SetIdealActivity( Activity ideal )
 	m_IdealActivity	 = ideal;
 	m_nIdealSequence = idealSequence;
 
-	//Find the next sequence in the potential chain of sequences leading to our ideal one
-	int nextSequence = FindTransitionSequence( GetSequence(), m_nIdealSequence, NULL );
+	// As in Orange Box, draw directly when deploying or when the model is hidden.
+	int nextSequence = m_nIdealSequence;
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	CBaseViewModel *vm = pOwner ? pOwner->GetViewModel( m_nViewModelIndex ) : NULL;
+	if ( ideal != ACT_VM_DRAW && vm && !( vm->m_fEffects & EF_NODRAW ) )
+	{
+		int transition = FindTransitionSequence( GetSequence(), m_nIdealSequence, NULL );
+		if ( transition >= 0 && transition != GetSequence() )
+			nextSequence = transition;
+	}
 
-	//Set our activity to the ideal
-	SetActivity( ideal );
-	SetSequence( nextSequence );	
+	SetActivity( nextSequence == m_nIdealSequence ? m_IdealActivity : ACT_TRANSITION );
+	SetSequence( nextSequence );
 	SendViewModelAnim( nextSequence );
 
 	//Set the next time the weapon will idle
