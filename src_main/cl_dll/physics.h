@@ -15,12 +15,14 @@
 #include "interface.h"
 #include "physics_shared.h"
 
+class CBaseHandle;
 struct objectparams_t;
 struct solid_t;
 
 // HACKHACK: Make this part of IClientSystem somehow???
 extern bool PhysicsDLLInit( CreateInterfaceFn physicsFactory );
 extern void PhysicsReset();
+extern void PhysicsRemoveClientBrushShadow( CBaseHandle handle );
 extern void PhysicsSimulate();
 
 #endif // PHYSICS_H

@@ -16,6 +16,7 @@
 //			entities is done through this object.
 //-----------------------------------------------------------------------------
 #include "cbase.h"
+#include "physics.h"
 
 
 //-----------------------------------------------------------------------------
@@ -252,6 +253,9 @@ void CClientEntityList::OnAddEntity( IHandleEntity *pEnt, CBaseHandle handle )
 
 void CClientEntityList::OnRemoveEntity( IHandleEntity *pEnt, CBaseHandle handle )
 {
+	// Other entities in the same update can request collisions before the next simulation.
+	PhysicsRemoveClientBrushShadow( handle );
+
 	int entnum = handle.GetEntryIndex();
 	EntityCacheInfo_t *pCache = &m_EntityCacheInfo[entnum];
 

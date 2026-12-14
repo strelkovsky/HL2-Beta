@@ -6,6 +6,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "physics.h"
 #include "vcollide_parse.h"
 #include "filesystem.h"
 #include "engine/IStaticPropMgr.h"
@@ -128,6 +129,27 @@ struct ClientBrushShadow_t
 };
 static CUtlVector<ClientBrushShadow_t> s_BrushShadows;
 
+static void DestroyClientBrushShadow( int index )
+{
+	IPhysicsObject *object = s_BrushShadows[index].object;
+	s_BrushShadows.FastRemove( index );
+	// VPhysics may defer destruction beyond the lifetime of the brush entity.
+	object->SetGameData( NULL );
+	physenv->DestroyObject( object );
+}
+
+void PhysicsRemoveClientBrushShadow( CBaseHandle handle )
+{
+	for ( int i = 0; i < s_BrushShadows.Count(); ++i )
+	{
+		if ( s_BrushShadows[i].entity.ToInt() == handle.ToInt() )
+		{
+			DestroyClientBrushShadow( i );
+			return;
+		}
+	}
+}
+
 static bool IsMovingSolidBrush( C_BaseEntity *entity )
 {
 	return entity && !entity->IsDormant() && entity->GetMoveType() == MOVETYPE_PUSH &&
@@ -143,9 +165,7 @@ static void UpdateClientBrushShadows( float frameTime )
 		C_BaseEntity *entity = shadow.entity.Get();
 		if ( !IsMovingSolidBrush( entity ) || entity->GetModelIndex() != shadow.modelIndex || entity->VPhysicsGetObject() )
 		{
-			shadow.object->SetGameData( NULL );
-			physenv->DestroyObject( shadow.object );
-			s_BrushShadows.FastRemove( i );
+			DestroyClientBrushShadow( i );
 			continue;
 		}
 		shadow.object->UpdateShadow( entity->GetAbsOrigin(), entity->GetAbsAngles(), false, frameTime );
