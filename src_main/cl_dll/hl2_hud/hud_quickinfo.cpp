@@ -147,17 +147,20 @@ void CHUDQuickInfo::Paint()
 	C_BaseHLPlayer *hlPlayer = dynamic_cast<C_BaseHLPlayer *>( player );
 	if ( hlPlayer && hlPlayer->m_HL2Local.m_bControllingTank )
 	{
-		// The mounted reticle is independent of the holstered weapon's clip,
-		// idle fade and optional quick-info brackets. Keep the center visible
-		// over additive flashes as well as dark backgrounds.
-		const int x = ScreenWidth() / 2, y = ScreenHeight() / 2;
-		const int r = max( 1, ScreenHeight() / 540 );
+		// Use a fixed pair of HL2 crosshair brackets. The holstered item's
+		// ammo and the optional quick-info fade do not describe the mount.
+		const int x = ScreenWidth() / 2;
+		Color color = gHUD.m_clrNormal;
+		color[3] = 230;
 		if ( center )
-			center->DrawSelf( x - center->Width() / 2, y - center->Height() / 2, gHUD.m_clrNormal );
-		surface()->DrawSetColor( 0, 0, 0, 220 );
-		surface()->DrawFilledRect( x-r-1, y-r-1, x+r+2, y+r+2 );
-		surface()->DrawSetColor( 255, 215, 72, 255 );
-		surface()->DrawFilledRect( x-r, y-r, x+r+1, y+r+1 );
+			center->DrawSelf( x - center->Width() / 2, (ScreenHeight() - center->Height()) / 2, color );
+		if ( m_hQuickInfoFont )
+		{
+			const int y = ( ScreenHeight() - surface()->GetFontTall( m_hQuickInfoFont ) ) / 2;
+			const int gap = surface()->GetCharacterWidth( m_hQuickInfoFont, L']' );
+			DrawGlyphSegment( L'[', x - gap - surface()->GetCharacterWidth( m_hQuickInfoFont, L'[' ), y, 0, 1, color );
+			DrawGlyphSegment( L']', x + gap, y, 0, 1, color );
+		}
 		return;
 	}
 	if ( !player || !weapon || !center || !m_hQuickInfoFont ) return;
