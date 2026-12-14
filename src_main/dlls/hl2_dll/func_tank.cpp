@@ -28,6 +28,12 @@
 #include "EntityList.h"
 #include "mapentities.h"
 #include "entitymapdata.h"
+#include "effect_dispatch_data.h"
+#include "te_effect_dispatch.h"
+
+static const int TANK_EFFECT_AR2 = 1;
+// Weapon_functank.Single from Orange Box is absent from the legacy sound manifest.
+static const char *s_MountSound = "weapons/ar1/ar1_dist1.wav";
 
 ConVar mortar_visualize("mortar_visualize", "0" );
 
@@ -70,6 +76,7 @@ public:
 	void RestoreMountKeys();
 	void ConfigureMount( bool restoring );
 	void UpdateMountPose();
+	void MakeTracer( const Vector &start, const trace_t &tr, int type );
 	void InputSetDamage( inputdata_t &data ) { m_iBulletDamage = data.value.Int(); }
 
 	string_t m_iszYawPose, m_iszPitchPose, m_iszPivot, m_iszMuzzle;
@@ -714,6 +721,11 @@ void CFuncTank::ConfigureMount( bool restoring )
 		 model->LookupPoseParameter( STRING( m_iszPitchPose ) ) < 0 )
 		return;
 
+	if ( m_iEffectHandling == TANK_EFFECT_AR2 )
+		enginesound->PrecacheSound( s_MountSound );
+	// Client-side looping props do not transmit the animation clock needed
+	// to interpolate networked poses. Drive this parent from the server.
+	model->UseServerSideAnimation();
 	m_bUsePose = true;
 	m_iPivot = !m_iszPivot ? 0 : model->LookupAttachment( STRING( m_iszPivot ) );
 	m_iMuzzle = !m_iszMuzzle ? 0 : model->LookupAttachment( STRING( m_iszMuzzle ) );
@@ -751,6 +763,7 @@ void CFuncTank::UpdateMountPose()
 		return;
 	model->SetPoseParameter( STRING( m_iszYawPose ), GetLocalAngles().y );
 	model->SetPoseParameter( STRING( m_iszPitchPose ), GetLocalAngles().x );
+	model->StudioFrameAdvance();
 	model->InvalidateBoneCache();
 	model->NetworkStateChanged();
 }
@@ -877,7 +890,7 @@ void CFuncTank::ControllerPostFrame( void )
 
 			UTIL_TraceHull( start, start + forward * 8192, -Vector(8,8,8), Vector(8,8,8), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 
-			if( tr.m_pEnt->m_takedamage != DAMAGE_NO )
+			if ( tr.m_pEnt && tr.m_pEnt->m_takedamage != DAMAGE_NO )
 			{
 				forward = tr.m_pEnt->WorldSpaceCenter() - start;
 				VectorNormalize( forward );
@@ -921,7 +934,8 @@ void CFuncTank::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 
 		if ( value == 2 && useType == USE_SET )
 		{
-			ControllerPostFrame();
+			if ( m_pController == pPlayer )
+				ControllerPostFrame();
 		}
 		else if ( !m_pController && useType != USE_OFF )
 		{
@@ -944,8 +958,8 @@ void CFuncTank::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 			if ( !m_hControlVolume->IsTouching( pPlayer ) )
 				return;
 
-			pPlayer->SetUseEntity( this );
-			StartControl( pPlayer );
+			if ( StartControl( pPlayer ) )
+				pPlayer->SetUseEntity( this );
 		}
 		else
 		{
@@ -1275,8 +1289,33 @@ void CFuncTank::FiringSequence( const Vector &barrelEnd, const Vector &forward, 
 //			forward - 
 //			pAttacker - 
 //-----------------------------------------------------------------------------
+void CFuncTank::MakeTracer( const Vector &start, const trace_t &tr, int type )
+{
+	if ( m_iEffectHandling != TANK_EFFECT_AR2 || !GetParent() || m_iMuzzle <= 0 )
+	{
+		BaseClass::MakeTracer( start, tr, type );
+		return;
+	}
+
+	UTIL_Tracer( start, tr.endpos, GetParent()->entindex(), m_iMuzzle, 0, false, "AR2Tracer" );
+}
+
 void CFuncTank::Fire( int bulletCount, const Vector &barrelEnd, const Vector &forward, CBaseEntity *pAttacker )
 {
+	if ( bulletCount > 0 && m_iEffectHandling == TANK_EFFECT_AR2 && GetParent() && m_iMuzzle > 0 )
+	{
+		CEffectData data;
+		data.m_vOrigin = barrelEnd;
+		data.m_nEntIndex = GetParent()->entindex();
+		// This protocol has no dedicated attachment field.
+		data.m_nHitBox = m_iMuzzle;
+		DispatchEffect( "CombineMuzzleFlash", data );
+
+		CPASAttenuationFilter filter( GetParent(), SNDLVL_GUNFIRE );
+		EmitSound( filter, GetParent()->entindex(), CHAN_WEAPON, s_MountSound,
+			0.7f, SNDLVL_GUNFIRE, 0, random->RandomInt( 95, 105 ), &barrelEnd );
+	}
+
 	if ( m_iszSpriteSmoke != NULL_STRING )
 	{
 		CSprite *pSprite = CSprite::SpriteCreate( STRING(m_iszSpriteSmoke), barrelEnd, TRUE );
