@@ -30,7 +30,7 @@ public:
 	void Spawn( void );
 	void OnRestore( void );
 	void MakerThink( void );
-	bool CanMakeNPC( void );
+	bool CanMakeNPC( bool atDestination = false );
 
 	virtual void DeathNotice( CBaseEntity *pChild );// NPC maker children use this to tell the NPC maker that they have died.
 	virtual void MakeNPC( void ) = 0;
@@ -92,12 +92,23 @@ public:
 	string_t m_ChildTargetName;
 };
 
+class CNPCSpawnDestination;
+
 class CTemplateNPCMaker : public CBaseNPCMaker
 {
 public:
 	DECLARE_CLASS( CTemplateNPCMaker, CBaseNPCMaker );
 
-	CTemplateNPCMaker( void ) {}
+	void RestoreDestinations();
+	CNPCSpawnDestination *FindSpawnDestination();
+	void InputChangeDestinationGroup( inputdata_t &data ) { m_iszDestinationGroup = data.value.StringID(); }
+	void InputSetMinimumSpawnDistance( inputdata_t &data ) { m_iMinSpawnDistance = data.value.Int(); }
+
+	string_t m_iszDestinationGroup;
+	int m_CriterionVisibility;
+	int m_CriterionDistance;
+	int m_iMinSpawnDistance;
+	bool m_bDestinationsLoaded;
 
 	void Activate( void );
 

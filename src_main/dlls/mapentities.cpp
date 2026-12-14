@@ -19,7 +19,6 @@
 #include "mapentities.h"
 
 const char *MapEntity_ParseToken( const char *data, char *newToken, const char *braceChars );
-const char *MapEntity_SkipToNextEntity( const char *pMapData );
 
 struct HierarchicalSpawn_t
 {

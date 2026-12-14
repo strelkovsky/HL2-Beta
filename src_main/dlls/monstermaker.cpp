@@ -14,6 +14,39 @@
 #include "TemplateEntities.h"
 #include "ndebugoverlay.h"
 #include "mapentities.h"
+#include "entitymapdata.h"
+
+class CNPCSpawnDestination : public CPointEntity
+{
+public:
+	DECLARE_CLASS( CNPCSpawnDestination, CPointEntity );
+	DECLARE_DATADESC();
+
+	void Spawned( CAI_BaseNPC *npc )
+	{
+		if ( m_RenameNPC != NULL_STRING )
+			npc->SetName( m_RenameNPC );
+		m_TimeNextAvailable = gpGlobals->curtime + m_ReuseDelay;
+		m_OnSpawnNPC.FireOutput( npc, this );
+	}
+
+	bool IsAvailable() const { return m_TimeNextAvailable <= gpGlobals->curtime; }
+
+private:
+	string_t m_RenameNPC;
+	float m_ReuseDelay;
+	float m_TimeNextAvailable;
+	COutputEvent m_OnSpawnNPC;
+};
+
+LINK_ENTITY_TO_CLASS( info_npc_spawn_destination, CNPCSpawnDestination );
+
+BEGIN_DATADESC( CNPCSpawnDestination )
+	DEFINE_KEYFIELD( CNPCSpawnDestination, m_RenameNPC, FIELD_STRING, "RenameNPC" ),
+	DEFINE_KEYFIELD( CNPCSpawnDestination, m_ReuseDelay, FIELD_FLOAT, "ReuseDelay" ),
+	DEFINE_FIELD( CNPCSpawnDestination, m_TimeNextAvailable, FIELD_TIME ),
+	DEFINE_OUTPUT( CNPCSpawnDestination, m_OnSpawnNPC, "OnSpawnNPC" ),
+END_DATADESC()
 
 
 BEGIN_DATADESC( CBaseNPCMaker )
@@ -80,12 +113,16 @@ void CBaseNPCMaker::Spawn( void )
 //-----------------------------------------------------------------------------
 // Purpose: Returns whether or not it is OK to make an NPC at this instant.
 //-----------------------------------------------------------------------------
-bool CBaseNPCMaker::CanMakeNPC( void )
+bool CBaseNPCMaker::CanMakeNPC( bool atDestination )
 {
 	if ( m_nMaxLiveChildren > 0 && m_nLiveChildren >= m_nMaxLiveChildren )
 	{// not allowed to make a new one yet. Too many live ones out right now.
 		return false;
 	}
+
+	// A destination has its own occupancy check, independent of the maker.
+	if ( atDestination )
+		return true;
 
 	if ( !m_flGround )
 	{
@@ -387,6 +424,13 @@ void CBaseNPCMaker::DeathNotice( CBaseEntity *pVictim )
 LINK_ENTITY_TO_CLASS( npc_template_maker, CTemplateNPCMaker );
 
 BEGIN_DATADESC( CTemplateNPCMaker )
+	DEFINE_KEYFIELD( CTemplateNPCMaker, m_iszDestinationGroup, FIELD_STRING, "DestinationGroup" ),
+	DEFINE_KEYFIELD( CTemplateNPCMaker, m_CriterionVisibility, FIELD_INTEGER, "CriterionVisibility" ),
+	DEFINE_KEYFIELD( CTemplateNPCMaker, m_CriterionDistance, FIELD_INTEGER, "CriterionDistance" ),
+	DEFINE_KEYFIELD( CTemplateNPCMaker, m_iMinSpawnDistance, FIELD_INTEGER, "MinSpawnDistance" ),
+	DEFINE_FIELD( CTemplateNPCMaker, m_bDestinationsLoaded, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CTemplateNPCMaker, FIELD_STRING, "ChangeDestinationGroup", InputChangeDestinationGroup ),
+	DEFINE_INPUTFUNC( CTemplateNPCMaker, FIELD_INTEGER, "SetMinimumSpawnDistance", InputSetMinimumSpawnDistance ),
 
 	DEFINE_KEYFIELD( CTemplateNPCMaker, m_iszTemplateName, FIELD_STRING, "TemplateName" ),
 	DEFINE_KEYFIELD( CTemplateNPCMaker, m_flRadius, FIELD_FLOAT, "radius" ),
@@ -405,6 +449,10 @@ void CTemplateNPCMaker::Activate( void )
 {
 	// Let the base class activate
 	BaseClass::Activate();
+
+	if ( m_iszTemplateData != NULL_STRING && !m_bDestinationsLoaded && GetEntityName() != NULL_STRING )
+		RestoreDestinations();
+	m_bDestinationsLoaded = true;
 
 	if (!m_iszTemplateData)
 	{
@@ -432,14 +480,115 @@ void CTemplateNPCMaker::Activate( void )
 }
 
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
+// Legacy saves have the makers but neither the destination keys nor the
+// point entities. Read only the missing bindings, preserving live child counts,
+// timers and map outputs that have already fired.
+void CTemplateNPCMaker::RestoreDestinations()
+{
+	const char *data = engine->GetMapEntitiesString();
+	char token[MAPKEY_MAXLENGTH];
+	CUtlVector<const char *> points;
+	while ( data && (data = engine->COM_ParseFile( const_cast<char *>(data), token )) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		char classname[MAPKEY_MAXLENGTH] = "", name[MAPKEY_MAXLENGTH] = "";
+		block.ExtractValue( "classname", classname );
+		if ( !Q_stricmp( classname, "info_npc_spawn_destination" ) )
+			points.AddToTail( data );
+		else if ( ClassMatches( classname ) && block.ExtractValue( "targetname", name ) &&
+			!Q_stricmp( name, STRING(GetEntityName()) ) )
+		{
+			char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+			for ( bool ok = block.GetFirstKey( key, value ); ok; ok = block.GetNextKey( key, value ) )
+			{
+				if ( !Q_stricmp( key, "DestinationGroup" ) || !Q_stricmp( key, "CriterionVisibility" ) ||
+					!Q_stricmp( key, "CriterionDistance" ) || !Q_stricmp( key, "MinSpawnDistance" ) )
+					KeyValue( key, value );
+			}
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+
+	if ( !m_iszDestinationGroup || gEntList.FindEntityByName( NULL, m_iszDestinationGroup, NULL ) )
+		return;
+
+	for ( int i = 0; i < points.Count(); ++i )
+	{
+		CEntityMapData block( const_cast<char *>(points[i]) );
+		char name[MAPKEY_MAXLENGTH] = "";
+		if ( block.ExtractValue( "targetname", name ) && !Q_stricmp( name, STRING(m_iszDestinationGroup) ) )
+		{
+			CBaseEntity *point = NULL;
+			MapEntity_ParseEntity( point, points[i], NULL );
+			// ServerActivate is already walking the entity list.
+			if ( point )
+				DispatchSpawn( point );
+		}
+	}
+}
+
+CNPCSpawnDestination *CTemplateNPCMaker::FindSpawnDestination()
+{
+	enum { VISIBLE_YES, VISIBLE_NO, VISIBLE_ANY };
+	enum { DIST_NEAREST, DIST_FARTHEST, DIST_ANY };
+	CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+	if ( !player )
+		return NULL;
+
+	CNPCSpawnDestination *chosen = NULL;
+	float bestDistance = 0;
+	int count = 0;
+	CBaseEntity *ent = NULL;
+	while ( (ent = gEntList.FindEntityByName( ent, m_iszDestinationGroup, NULL )) != NULL )
+	{
+		CNPCSpawnDestination *point = dynamic_cast<CNPCSpawnDestination *>( ent );
+		if ( !point || !point->IsAvailable() )
+			continue;
+
+		const Vector &pos = point->GetAbsOrigin();
+		float distance = (pos - player->GetAbsOrigin()).Length();
+		if ( distance < m_iMinSpawnDistance )
+			continue;
+
+		if ( m_CriterionVisibility != VISIBLE_ANY )
+		{
+			Vector top = pos + Vector( 0, 0, NAI_Hull::Maxs( HULL_HUMAN ).z );
+			bool visible = player->FVisible( pos ) || player->FVisible( top );
+			if ( (m_CriterionVisibility == VISIBLE_YES && !visible) ||
+				(m_CriterionVisibility == VISIBLE_NO && visible && !(player->GetFlags() & FL_NOTARGET)) )
+				continue;
+		}
+
+		trace_t tr;
+		UTIL_TraceHull( pos, pos + Vector( 0, 0, 1 ), NAI_Hull::Mins( HULL_HUMAN ),
+			NAI_Hull::Maxs( HULL_HUMAN ), MASK_NPCSOLID, NULL, COLLISION_GROUP_NONE, &tr );
+		if ( tr.startsolid || tr.fraction < 1.0f )
+			continue;
+
+		// Reservoir sampling gives every usable point the same probability.
+		++count;
+		if ( !chosen || (m_CriterionDistance == DIST_NEAREST && distance < bestDistance) ||
+			(m_CriterionDistance == DIST_FARTHEST && distance > bestDistance) ||
+			(m_CriterionDistance == DIST_ANY && random->RandomInt( 1, count ) == 1) )
+		{
+			chosen = point;
+			bestDistance = distance;
+		}
+	}
+	return chosen;
+}
+
 void CTemplateNPCMaker::MakeNPC( void )
 {
-	if (!CanMakeNPC())
-	{
+	if ( !CanMakeNPC( m_iszDestinationGroup != NULL_STRING ) )
 		return;
+
+	CNPCSpawnDestination *destination = NULL;
+	if ( m_iszDestinationGroup != NULL_STRING )
+	{
+		destination = FindSpawnDestination();
+		if ( !destination )
+			return;
 	}
 
 	CAI_BaseNPC	*pent = NULL;
@@ -456,10 +605,18 @@ void CTemplateNPCMaker::MakeNPC( void )
 		return;
 	}
 	
-	m_OnSpawnNPC.FireOutput( this, this );
-
-	pent->SetLocalOrigin( GetAbsOrigin() );
-	pent->SetLocalAngles( GetAbsAngles() );
+	if ( destination )
+	{
+		pent->SetAbsOrigin( destination->GetAbsOrigin() );
+		pent->SetAbsAngles( QAngle( 0, destination->GetAbsAngles().y, 0 ) );
+		destination->Spawned( pent );
+	}
+	else
+	{
+		pent->SetLocalOrigin( GetAbsOrigin() );
+		pent->SetLocalAngles( GetAbsAngles() );
+	}
+	m_OnSpawnNPC.FireOutput( pent, this );
 
 	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 

@@ -23,6 +23,7 @@ public:
 // entities like the world entity need to be left intact.
 void MapEntity_ParseAllEntities( const char *pMapData, IMapEntityFilter *pFilter=NULL, bool bActivateEntities=false );
 
+const char *MapEntity_SkipToNextEntity( const char *pMapData );
 const char *MapEntity_ParseEntity( CBaseEntity *&pEntity, const char *pEntData, IMapEntityFilter *pFilter );
 
 
