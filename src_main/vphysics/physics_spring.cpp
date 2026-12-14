@@ -248,7 +248,11 @@ bool SavePhysicsSpring( const physsaveparams_t &params, CPhysicsSpring *pSpring 
 	vphysics_save_cphysicsspring_t springTemplate;
 	memset( &springTemplate, 0, sizeof(springTemplate) );
 
-	pSpring->WriteToTemplate( springTemplate );
+	// IVP destroys the actuator when either endpoint goes away. The owner
+	// can still hold the wrapper until the end of its removal sequence.
+	// Keep the normal record layout and restore a detached spring as NULL.
+	if ( pSpring && pSpring->GetStartObject() && pSpring->GetEndObject() )
+		pSpring->WriteToTemplate( springTemplate );
 	params.pSave->WriteAll( &springTemplate );
 	return true;
 }
