@@ -34,10 +34,7 @@ class CBarnacleTongueTip : public CBaseAnimating
 public:
 	DECLARE_DATADESC();
 
-	~CBarnacleTongueTip( void )
-	{
-		physenv->DestroySpring( m_pSpring );
-	}
+	virtual void	UpdateOnRemove( void );
 
 	void	Spawn( void );
 	void	Precache( void );

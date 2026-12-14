@@ -213,7 +213,10 @@ void CNPC_Barnacle::Activate( void )
 {
 	BaseClass::Activate();
 
-	// Create our tongue tips
+	// Restored barnacles already own their tongue. Dead ones no longer need one.
+	if ( m_hTongueRoot || m_lifeState != LIFE_ALIVE )
+		return;
+
 	m_hTongueRoot = CBarnacleTongueTip::CreateTongueRoot( m_vecRoot, QAngle(90,0,0) );
 	m_hTongueTip = CBarnacleTongueTip::CreateTongueTip( m_hTongueRoot, m_vecTip, QAngle(0,0,0) );
 	Assert( m_hTongueRoot && m_hTongueTip );
@@ -877,12 +880,8 @@ void CNPC_Barnacle::Event_Killed( const CTakeDamageInfo &info )
   			physenv->DestroyConstraint( m_pConstraint );
   			m_pConstraint = NULL;
   		}
-		// Remove our tongue pieces
-		UTIL_Remove( m_hTongueTip );
 		LostPrey( true );
 	}
-
-	UTIL_Remove( m_hTongueRoot );
 
 	CGib::SpawnRandomGibs( this, 4, GIB_HUMAN );
 
@@ -908,7 +907,12 @@ void CNPC_Barnacle::WaitTillDead ( void )
 
 	if ( IsActivityFinished() )
 	{
-		// death anim finished. 
+		// Keep both ends of the spring alive until the death animation ends,
+		// including when the barnacle was lifting or swallowing prey.
+		UTIL_Remove( m_hTongueTip );
+		UTIL_Remove( m_hTongueRoot );
+		m_hTongueTip = NULL;
+		m_hTongueRoot = NULL;
 		StopAnimation();
 		SetThink ( NULL );
 		m_lifeState	= LIFE_DEAD;
@@ -1012,6 +1016,19 @@ void CBarnacleTongueTip::Precache( void )
 {
 	PrecacheModel( "models/props_junk/rock001a.mdl" );
 	BaseClass::Precache();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Release the spring before the physics objects are destroyed.
+//-----------------------------------------------------------------------------
+void CBarnacleTongueTip::UpdateOnRemove( void )
+{
+	if ( m_pSpring )
+	{
+		physenv->DestroySpring( m_pSpring );
+		m_pSpring = NULL;
+	}
+	BaseClass::UpdateOnRemove();
 }
 
 //-----------------------------------------------------------------------------
