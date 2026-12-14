@@ -156,6 +156,7 @@ public:
 	virtual void GatherEnemyConditions( CBaseEntity *pEnemy );
 
 	virtual void HandleAnimEvent( animevent_t *pEvent );
+	virtual bool HandleNamedModelEvent( const char *name, animevent_t *pEvent );
 	virtual void PrescheduleThink( void );
 	virtual int GetSoundInterests( void );
 	virtual int SelectSchedule( void );
@@ -326,6 +327,23 @@ void CNPC_Crow::StopLoopingSounds( void )
 	BaseClass::StopLoopingSounds();
 }
 
+
+// Retail crow models store these animation events by name.
+bool CNPC_Crow::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	animevent_t event = *pEvent;
+	if ( !Q_stricmp( name, "AE_CROW_TAKEOFF" ) )
+		event.event = AE_CROW_TAKEOFF;
+	else if ( !Q_stricmp( name, "AE_CROW_FLY" ) )
+		event.event = AE_CROW_FLY;
+	else if ( !Q_stricmp( name, "AE_CROW_HOP" ) )
+		event.event = AE_CROW_HOP;
+	else
+		return BaseClass::HandleNamedModelEvent( name, pEvent );
+
+	HandleAnimEvent( &event );
+	return true;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Catches the monster-specific messages that occur when tagged
@@ -611,6 +629,7 @@ void CNPC_Crow::Takeoff( CBaseEntity *pGoalEnt )
 {
 	if ( pGoalEnt != NULL )
 	{
+		SetGroundEntity( NULL );
 		SetFlyingState( FlyState_Flying );
 
 		//
@@ -775,7 +794,7 @@ void CNPC_Crow::RunTask( const Task_t *pTask )
 		{
 			if ( m_pHintNode != NULL )
 			{
-				GetMotor()->SetIdealYawToTargetAndUpdate( GetAbsOrigin() + m_pHintNode->GetAbsOrigin(), AI_KEEP_YAW_SPEED );
+				GetMotor()->SetIdealYawToTargetAndUpdate( m_pHintNode->GetAbsOrigin(), AI_KEEP_YAW_SPEED );
 			}
 
 			if ( IsActivityFinished() )
@@ -789,7 +808,11 @@ void CNPC_Crow::RunTask( const Task_t *pTask )
 
 		case TASK_CROW_FLY_TO_HINT:
 		{
-			if (m_bReachedMoveGoal )
+			// Older saves can be past the takeoff event with the bird still grounded.
+			if ( !m_bReachedMoveGoal && !IsFlying() && m_pHintNode )
+				Takeoff( m_pHintNode );
+
+			if ( m_bReachedMoveGoal )
  			{
 				m_pHintNode = NULL;
 				TaskComplete();
