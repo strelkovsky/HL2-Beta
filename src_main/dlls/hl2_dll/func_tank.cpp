@@ -26,6 +26,8 @@
 #include "particle_smokegrenade.h"
 #include "player.h"
 #include "EntityList.h"
+#include "mapentities.h"
+#include "entitymapdata.h"
 
 ConVar mortar_visualize("mortar_visualize", "0" );
 
@@ -63,6 +65,19 @@ class CFuncTank : public CBaseEntity
 	DECLARE_CLASS( CFuncTank, CBaseEntity );
 public:
 	~CFuncTank( void );
+	void OnRestore();
+	void PhysicsSimulate();
+	void RestoreMountKeys();
+	void ConfigureMount( bool restoring );
+	void UpdateMountPose();
+	void InputSetDamage( inputdata_t &data ) { m_iBulletDamage = data.value.Int(); }
+
+	string_t m_iszYawPose, m_iszPitchPose, m_iszPivot, m_iszMuzzle;
+	float m_flYawCenter, m_flPitchCenter;
+	int m_iEffectHandling;
+	int m_iPivot, m_iMuzzle;
+	bool m_bUsePose;
+	COutputEvent m_OnGotPlayerController, m_OnLostPlayerController;
 	void	Spawn( void );
 	void	Activate( void );
 	void	Precache( void );
@@ -71,7 +86,7 @@ public:
 
 	int	ObjectCaps( void ) 
 	{ 
-		return (BaseClass::ObjectCaps() | FCAP_IMPULSE_USE); 
+		return (BaseClass::ObjectCaps() | FCAP_IMPULSE_USE | ( m_bUsePose ? FCAP_USE_IN_RADIUS : 0 ));
 	}
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void	Think( void );
@@ -106,6 +121,13 @@ public:
 
 	Vector		WorldBarrelPosition( void )
 	{
+		if ( m_iMuzzle && GetParent() && GetParent()->GetBaseAnimating() )
+		{
+			Vector pos;
+			QAngle ang;
+			if ( GetParent()->GetBaseAnimating()->GetAttachment( m_iMuzzle, pos, ang ) )
+				return pos;
+		}
 		EntityMatrix tmp;
 		tmp.InitFromEntity( this );
 		return tmp.LocalToWorld( m_barrelPos );
@@ -113,7 +135,7 @@ public:
 
 	void		UpdateMatrix( void )
 	{
-		m_parentMatrix.InitFromEntity( GetParent() ? GetParent() : NULL );
+		m_parentMatrix.InitFromEntity( GetParent(), m_iPivot );
 	}
 	QAngle		AimBarrelAt( const Vector &parentTarget );
 
@@ -190,6 +212,17 @@ protected:
 
 
 BEGIN_DATADESC( CFuncTank )
+
+	DEFINE_KEYFIELD( CFuncTank, m_iszYawPose, FIELD_STRING, "gun_yaw_pose_param" ),
+	DEFINE_KEYFIELD( CFuncTank, m_iszPitchPose, FIELD_STRING, "gun_pitch_pose_param" ),
+	DEFINE_KEYFIELD( CFuncTank, m_iszPivot, FIELD_STRING, "gun_base_attach" ),
+	DEFINE_KEYFIELD( CFuncTank, m_iszMuzzle, FIELD_STRING, "gun_barrel_attach" ),
+	DEFINE_KEYFIELD( CFuncTank, m_flYawCenter, FIELD_FLOAT, "gun_yaw_pose_center" ),
+	DEFINE_KEYFIELD( CFuncTank, m_flPitchCenter, FIELD_FLOAT, "gun_pitch_pose_center" ),
+	DEFINE_KEYFIELD( CFuncTank, m_iEffectHandling, FIELD_INTEGER, "effecthandling" ),
+	DEFINE_INPUTFUNC( CFuncTank, FIELD_INTEGER, "SetDamage", InputSetDamage ),
+	DEFINE_OUTPUT( CFuncTank, m_OnGotPlayerController, "OnGotPlayerController" ),
+	DEFINE_OUTPUT( CFuncTank, m_OnLostPlayerController, "OnLostPlayerController" ),
 
 	DEFINE_KEYFIELD( CFuncTank, m_yawRate, FIELD_FLOAT, "yawrate" ),
 	DEFINE_KEYFIELD( CFuncTank, m_yawRange, FIELD_FLOAT, "yawrange" ),
@@ -624,10 +657,115 @@ void CFuncTank::Spawn( void )
 void CFuncTank::Activate( void )
 {
 	BaseClass::Activate();
+	ConfigureMount( false );
+}
+
+// Older saves contain the brush and its parent but omit the retail pose
+// keys and controller outputs. Recover only those keys, never replay OnFire.
+void CFuncTank::RestoreMountKeys()
+{
+	if ( !GetParent() || !GetModelName() || STRING( GetModelName() )[0] != '*' )
+		return;
+
+	const char *data = engine->GetMapEntitiesString();
+	char token[MAPKEY_MAXLENGTH], key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+	while ( data && (data = engine->COM_ParseFile( const_cast<char *>(data), token )) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		char model[MAPKEY_MAXLENGTH] = "";
+		block.ExtractValue( "model", model );
+		bool match = !Q_stricmp( model, STRING( GetModelName() ) );
+		for ( bool ok = block.GetFirstKey( key, value ); ok; ok = block.GetNextKey( key, value ) )
+		{
+			if ( match && ( !Q_strnicmp( key, "gun_", 4 ) || !Q_stricmp( key, "effecthandling" ) ||
+				!Q_stricmp( key, "OnGotPlayerController" ) || !Q_stricmp( key, "OnLostPlayerController" ) ) )
+				KeyValue( key, value );
+		}
+		if ( match )
+			return;
+		data = block.CurrentBufferPosition();
+		if ( !data || !(data = engine->COM_ParseFile( const_cast<char *>(data), token )) || token[0] != '}' )
+			break;
+	}
+}
+
+void CFuncTank::OnRestore()
+{
+	BaseClass::OnRestore();
+	bool legacy = m_iszYawPose == NULL_STRING && m_iszPitchPose == NULL_STRING;
+	if ( legacy )
+		RestoreMountKeys();
+	ConfigureMount( !legacy );
+	if ( legacy && m_bUsePose )
+	{
+		if ( m_pController )
+			m_OnGotPlayerController.FireOutput( this, this );
+		else
+			m_OnLostPlayerController.FireOutput( this, this );
+	}
+}
+
+void CFuncTank::ConfigureMount( bool restoring )
+{
+	CBaseAnimating *model = GetParent() ? GetParent()->GetBaseAnimating() : NULL;
+	if ( !model || !m_iszYawPose || !m_iszPitchPose )
+		return;
+	if ( model->LookupPoseParameter( STRING( m_iszYawPose ) ) < 0 ||
+		 model->LookupPoseParameter( STRING( m_iszPitchPose ) ) < 0 )
+		return;
+
+	m_bUsePose = true;
+	m_iPivot = !m_iszPivot ? 0 : model->LookupAttachment( STRING( m_iszPivot ) );
+	m_iMuzzle = !m_iszMuzzle ? 0 : model->LookupAttachment( STRING( m_iszMuzzle ) );
+	if ( m_iPivot > 0 && !restoring )
+	{
+		SetParent( model, m_iPivot );
+		SetLocalOrigin( vec3_origin );
+	}
+	m_yawCenter = m_flYawCenter;
+	m_pitchCenter = m_flPitchCenter;
+	if ( !restoring )
+	{
+		// Measure the animated offset in the pivot frame at the neutral pose.
+		SetLocalAngles( vec3_angle );
+		UpdateMountPose();
+		Vector muzzle;
+		QAngle angles;
+		if ( m_iMuzzle > 0 && model->GetAttachment( m_iMuzzle, muzzle, angles ) )
+			VectorITransform( muzzle, EntityToWorldTransform(), m_barrelPos );
+		SetLocalAngles( QAngle( m_pitchCenter, m_yawCenter, 0 ) );
+	}
+
+	m_fEffects |= EF_NODRAW;
+	VPhysicsDestroyObject();
+	SetMoveType( MOVETYPE_NOCLIP );
+	SetSolid( SOLID_NONE );
+	UpdateMatrix();
+	UpdateMountPose();
+}
+
+void CFuncTank::UpdateMountPose()
+{
+	CBaseAnimating *model = GetParent() ? GetParent()->GetBaseAnimating() : NULL;
+	if ( !model )
+		return;
+	model->SetPoseParameter( STRING( m_iszYawPose ), GetLocalAngles().y );
+	model->SetPoseParameter( STRING( m_iszPitchPose ), GetLocalAngles().x );
+	model->InvalidateBoneCache();
+	model->NetworkStateChanged();
+}
+
+void CFuncTank::PhysicsSimulate()
+{
+	BaseClass::PhysicsSimulate();
+	if ( m_bUsePose )
+		UpdateMountPose();
 }
 
 bool CFuncTank::CreateVPhysics()
 {
+	if ( m_bUsePose || GetSolid() == SOLID_NONE )
+		return true;
 	VPhysicsInitShadow( false, false );
 	return true;
 }
@@ -686,6 +824,7 @@ bool CFuncTank::StartControl( CBasePlayer *pController )
 
 	m_pController->m_Local.m_iHideHUD |= HIDEHUD_WEAPONS;
 	m_vecControllerUsePos = m_pController->GetLocalOrigin();
+	m_OnGotPlayerController.FireOutput( this, this );
 	
 	SetNextThink( gpGlobals->curtime + 0.1f );
 	
@@ -705,6 +844,7 @@ void CFuncTank::StopControl()
 
 	SetNextThink( TICK_NEVER_THINK );
 	m_pController = NULL;
+	m_OnLostPlayerController.FireOutput( this, this );
 
 	if ( IsActive() )
 	{
@@ -906,8 +1046,16 @@ void CFuncTank::TrackTarget( void )
 	// Get a position to aim for
 	if (m_pController)
 	{
-		// Tanks attempt to mirror the player's angles
 		angles = m_pController->EyeAngles();
+		if ( m_bUsePose )
+		{
+			// Project the crosshair into the animated mount's local frame.
+			Vector dir;
+			AngleVectors( angles, &dir );
+			Vector eye = m_pController->EyePosition();
+			UTIL_TraceLine( eye + dir * 24, eye + dir * 8192, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+			angles = AimBarrelAt( m_parentMatrix.WorldToLocal( tr.endpos ) );
+		}
 		SetNextThink( gpGlobals->curtime + 0.05f );
 	}
 	else

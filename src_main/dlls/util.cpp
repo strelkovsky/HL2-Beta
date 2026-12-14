@@ -1699,6 +1699,7 @@ void EntityMatrix::InitFromEntity( CBaseEntity *pEntity, int iAttachment )
 			if ( pAnimating->GetAttachment( iAttachment, vOrigin, vAngles ) )
 			{
 				((VMatrix *)this)->SetupMatrixOrgAngles( vOrigin, vAngles );
+				return;
 			}
 		}
 	}
