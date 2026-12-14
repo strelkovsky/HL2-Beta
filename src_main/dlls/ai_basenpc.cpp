@@ -7984,7 +7984,12 @@ void CAI_Relationship::InputApplyRelationship( inputdata_t &inputdata )
 //---------------------------------------------------------
 void CAI_Relationship::InputRevertRelationship( inputdata_t &inputdata )
 {
-	if ( m_bActive ) { m_bActive = false; gEntList.RemoveListenerEntity(this); SetThink(NULL); }
+	if ( !m_bActive )
+		return;
+
+	m_bActive = false;
+	gEntList.RemoveListenerEntity( this );
+	SetThink( NULL );
 	ChangeRelationships( m_iPreviousDisposition, true );
 }
 
@@ -8033,10 +8038,10 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 			}
 		} while( pSearch );
 	}
-	// If the subject list is still empty, we have an error!
+	// Scripted actors may already be gone when a relationship is reverted.
 	if( numSubjects == 0 )
 	{
-		Msg("**ERROR! ai_relationship finds no subject(s) called: %s\n", STRING( m_iszSubject ) );
+		DevMsg( 2, "ai_relationship finds no subject(s) called: %s\n", STRING( m_iszSubject ) );
 		return;
 	}
 
@@ -8067,10 +8072,10 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 			}
 		} while( pSearch );
 	}
-	// If the subject list is still empty, we have an error!
+	// Scripted actors may already be gone when a relationship is reverted.
 	if( numTargets == 0 )
 	{
-		Msg("**ERROR! ai_relationship finds no target(s) called: %s\n", STRING( m_iszTarget ) );
+		DevMsg( 2, "ai_relationship finds no target(s) called: %s\n", STRING( m_iszTarget ) );
 		return;
 	}
 
