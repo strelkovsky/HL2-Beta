@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include "baseflex.h"
 #include "entitylist.h"
+#include "eventqueue.h"
 #include "choreoevent.h"
 #include "choreoactor.h"
 #include "choreochannel.h"
@@ -659,7 +660,29 @@ void CSceneEntity::OnRestore()
 		return;
 
 	if ( !m_bIsPlayingBack )
+	{
+		// Older installs lacked the canal chase VCD. Its one-shot trigger
+		// was consumed but the completion output never cleared the filter.
+		if ( !m_bCompletedEarly && NameMatches( "lcd_massacre_2" ) &&
+			!Q_stricmp( STRING(gpGlobals->mapname), "d1_canals_01a" ) &&
+			!gEntList.FindEntityByName( NULL, "trigger_cit1_getsshot", NULL ) )
+		{
+			CBaseEntity *actor = gEntList.FindEntityByName( NULL, m_iszTarget2, NULL );
+			if ( actor && actor->IsAlive() && actor->m_iszDamageFilterName != NULL_STRING &&
+				!Q_stricmp( STRING(actor->m_iszDamageFilterName), "filter_damage_invulnerable" ) )
+			{
+				g_EventQueue.AddEvent( this, "Start", 0.0f, this, this );
+				// Replay the map's failsafe only if it too already fired.
+				if ( !gEntList.FindEntityByName( NULL, "trigger_kill_cit_failsafe", NULL ) )
+				{
+					variant_t health;
+					health.SetInt( 0 );
+					g_EventQueue.AddEvent( actor, "SetHealth", health, EstimateLength() + 0.2f, this, this );
+				}
+			}
+		}
 		return;
+	}
 
 	float dt = SCENE_THINK_INTERVAL;
 
