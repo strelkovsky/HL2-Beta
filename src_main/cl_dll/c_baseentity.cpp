@@ -1674,8 +1674,14 @@ void C_BaseEntity::PostDataUpdate( DataUpdateType_t updateType )
 	// after the complete update, including changes to solidity or model.
 	if ( entindex() > 0 && m_Partition != PARTITION_INVALID_HANDLE )
 	{
-		SetObjectCollisionBox();
-		partition->ElementMoved( m_Partition, GetAbsMins(), GetAbsMaxs() );
+		// During packet processing a parent transform can depend on bones
+		// that are not ready yet. UpdateModelsAndAimEnts relinks these
+		// entities after interpolation, before client queries resume.
+		if ( !GetMoveParent() )
+		{
+			SetObjectCollisionBox();
+			partition->ElementMoved( m_Partition, GetAbsMins(), GetAbsMaxs() );
+		}
 		if ( !IsDormant() )
 			NotifyShouldTransmit( SHOULDTRANSMIT_STAY );
 	}
