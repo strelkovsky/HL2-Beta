@@ -592,7 +592,6 @@ void CBaseCombatWeapon::SetObjectCollisionBox( void )
 //-----------------------------------------------------------------------------
 void CBaseCombatWeapon::Equip( CBaseCombatCharacter *pOwner )
 {
-	// Attach the weapon to an owner
 	RemoveSolidFlags( FSOLID_TRIGGER );
 	FollowEntity( pOwner );
 	m_hOwner = pOwner;
@@ -603,6 +602,8 @@ void CBaseCombatWeapon::Equip( CBaseCombatCharacter *pOwner )
 	SetTouch( NULL );
 	SetThink( NULL );
 #if !defined( CLIENT_DLL )
+	// Picked-up drops no longer belong to the world cleanup pool.
+	SetRemoveable( false );
 	UTIL_Relink( this );
 	VPhysicsDestroyObject();
 #endif
@@ -1592,17 +1593,13 @@ void CGameWeaponManager::Think()
 
 	CBaseCombatWeapon *pWeapon = NULL;
 	const char *pszWeaponName = STRING( m_iszWeaponName );
-	int count = 0;
 	int removeableCount = 0;
 
-	// Firstly, count the total number of weapons of this type in the world.
-	// Also count how many of those can potentially be removed.
+	// Older saves can still have the removable flag on equipped items.
 	pWeapon = (CBaseCombatWeapon *)gEntList.FindEntityByClassname( pWeapon, pszWeaponName );
 	while( pWeapon )
 	{
-		count++;
-
-		if( pWeapon->IsRemoveable() )
+		if( !pWeapon->GetOwner() && !(pWeapon->m_fEffects & EF_NODRAW) && pWeapon->IsRemoveable() )
 		{
 			removeableCount++;
 		}
@@ -1623,23 +1620,15 @@ void CGameWeaponManager::Think()
 		pWeapon = (CBaseCombatWeapon *)gEntList.FindEntityByClassname( NULL, pszWeaponName );
 		while( pWeapon )
 		{
-			if( !(pWeapon->m_fEffects & EF_NODRAW ) && pWeapon->IsRemoveable() )
+			if( !pWeapon->GetOwner() && !(pWeapon->m_fEffects & EF_NODRAW ) && pWeapon->IsRemoveable() )
 			{
 				// Nodraw serves as a flag that this weapon is already being removed since
 				// all we're really doing inside this loop is marking them for removal by
 				// the entity system. We don't want to count the same weapon as removed
 				// more than once.
-				if( !UTIL_FindClientInPVS( pWeapon->GetEdict() ) )
+				if( !UTIL_FindClientInPVS( pWeapon->GetEdict() ) || (pPlayer && !pPlayer->FInViewCone( pWeapon )) )
 				{
 					fRemovedOne = true;
-				}
-				else if( !pPlayer->FInViewCone( pWeapon ) )
-				{
-					fRemovedOne = true;
-				}
-
-				if( fRemovedOne )
-				{
 					pWeapon->m_fEffects |= EF_NODRAW;
 					UTIL_Remove( pWeapon );
 
