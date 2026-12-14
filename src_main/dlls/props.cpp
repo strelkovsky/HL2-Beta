@@ -23,6 +23,8 @@
 #include "../game_shared/studio_model_resolver.h"
 #include "explode.h"
 #include "EntityFlame.h"
+#include "eventqueue.h"
+#include "TemplateEntities.h"
 #include "igamesystem.h"
 #include "utlrbtree.h"
 #include "vstdlib/strtools.h"
@@ -1221,9 +1223,13 @@ bool CPhysicsProp::CreateVPhysics()
 	// Create the object in the physics system
 	bool asleep = HasSpawnFlags( SF_PHYSPROP_START_ASLEEP ) ? true : false;
 
-	solid_t tmpSolid;
-	PhysModelParseSolid( tmpSolid, this, GetModelIndex() );
-	
+	solid_t tmpSolid = {};
+	// The beta collision callback removes up to 40% of the spin on
+	// each contact. Retail drums rely on rolling freely down slopes.
+	if ( PhysModelParseSolid( tmpSolid, this, GetModelIndex() ) &&
+		!Q_stricmp( tmpSolid.surfaceprop, "floating_metal_barrel" ) )
+		tmpSolid.params.rollingDrag = 0;
+
 	if ( m_massScale > 0 )
 	{
 		float mass = tmpSolid.params.mass * m_massScale;
@@ -1295,6 +1301,74 @@ void CPhysicsProp::InputEnableMotion( inputdata_t &inputdata )
 {
 	EnableMotion();
 }
+
+// A save from before Ignite support can have all five drums asleep at
+// the lip, after the one-shot trigger and its damage filter are gone.
+class CSewerChuteRestore : public CAutoGameSystem
+{
+public:
+	void LevelInitPostEntity()
+	{
+		m_pending = !Q_stricmp( STRING(gpGlobals->mapname), "d1_canals_01a" );
+		m_checkAt = gpGlobals->curtime + 1.0f;
+	}
+
+	void FrameUpdatePostEntityThink()
+	{
+		if ( !m_pending || gpGlobals->curtime < m_checkAt )
+			return;
+		m_pending = false;
+		if ( gEntList.FindEntityByName( NULL, "sewerbarrels_filter", NULL ) ||
+			!gEntList.FindEntityByName( NULL, "sewerbarrels_gate_intact", NULL ) )
+			return;
+
+		CBaseEntity *drums[5];
+		Vector origins[5];
+		QAngle angles[5];
+		for ( int i = 0; i < 5; ++i )
+		{
+			char name[32];
+			Q_snprintf( name, sizeof(name), "sewerbarrels_%d", i + 1 );
+			CBaseEntity *prop = gEntList.FindEntityByName( NULL, name, NULL );
+			if ( !prop || prop->GetAbsOrigin().z < 320 || prop->FirstMoveChild() )
+				return;
+			IPhysicsObject *body = prop->VPhysicsGetObject();
+			if ( !body || !body->IsMoveable() || !body->IsAsleep() )
+				return;
+			string_t source = Templates_FindByTargetName( name );
+			if ( source == NULL_STRING )
+				return;
+			CEntityMapData data( const_cast<char *>(STRING(source)) );
+			char value[MAPKEY_MAXLENGTH];
+			if ( !data.ExtractValue( "origin", value ) )
+				return;
+			UTIL_StringToVector( origins[i].Base(), value );
+			if ( !data.ExtractValue( "angles", value ) )
+				return;
+			UTIL_StringToVector( angles[i].Base(), value );
+			drums[i] = prop;
+		}
+
+		// Relative times of the original trigger_once, starting at its first release.
+		const float delay[] = { 0, 1, 2.5f, 3, 3.5f };
+		for ( int i = 0; i < 5; ++i )
+		{
+			// Restore the original launch poses on the existing entities.
+			// Their health, names, OnBreak connections and counter survive.
+			IPhysicsObject *body = drums[i]->VPhysicsGetObject();
+			body->SetRollingDrag( 0 );
+			drums[i]->Teleport( &origins[i], &angles[i], &vec3_origin );
+			body->EnableMotion( false );
+			g_EventQueue.AddEvent( drums[i], "EnableMotion", delay[i], NULL, NULL );
+		}
+		g_EventQueue.AddEvent( drums[4], "Ignite", 5.0f, NULL, NULL );
+	}
+
+private:
+	bool m_pending;
+	float m_checkAt;
+};
+static CSewerChuteRestore s_SewerChuteRestore;
 
 //-----------------------------------------------------------------------------
 // Purpose: Disable any physics motion or collision response
