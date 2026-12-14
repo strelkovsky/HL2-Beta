@@ -18,6 +18,7 @@ BEGIN_DATADESC( CEntityFlame )
 
 	DEFINE_KEYFIELD( CEntityFlame, m_flLifetime, FIELD_FLOAT, "lifetime" ),
 
+	DEFINE_FIELD( CEntityFlame, m_bBurnProp, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CEntityFlame, m_flSize, FIELD_FLOAT ),
 	DEFINE_FIELD( CEntityFlame, m_hEntAttached, FIELD_EHANDLE ),
 	
@@ -83,7 +84,7 @@ void CEntityFlame::InputIgnite( inputdata_t &inputdata )
 // Purpose: Creates a flame and attaches it to a target entity.
 // Input  : pTarget - 
 //-----------------------------------------------------------------------------
-CEntityFlame *CEntityFlame::Create( CBaseEntity *pTarget )
+CEntityFlame *CEntityFlame::Create( CBaseEntity *pTarget, bool burnProp )
 {
 	CEntityFlame *pFlame = (CEntityFlame *) CreateEntityByName( "entityflame" );
 
@@ -97,12 +98,16 @@ CEntityFlame *CEntityFlame::Create( CBaseEntity *pTarget )
 		pPhysicsObject->
 	}*/
 
-	float size = ( pTarget->WorldAlignMaxs().y - pTarget->WorldAlignMins().y );
+	// VPhysics models store their bounds in entity space.
+	Vector mins, maxs;
+	pTarget->WorldSpaceAABB( &mins, &maxs );
+	float size = maxs.y - mins.y;
 
 	if ( size < 8 )
 		size = 8;
 
-	UTIL_SetOrigin( pFlame, pTarget->GetAbsOrigin() );
+	pFlame->m_bBurnProp = burnProp;
+	UTIL_SetOrigin( pFlame, burnProp ? pTarget->WorldSpaceCenter() : pTarget->GetAbsOrigin() );
 
 	pFlame->m_flSize = size;
 	pFlame->SetThink( &CEntityFlame::FlameThink );
@@ -148,10 +153,21 @@ void CEntityFlame::SetLifetime( float lifetime )
 //-----------------------------------------------------------------------------
 void CEntityFlame::FlameThink( void )
 {
-	if ( m_flLifetime < gpGlobals->curtime )
+	if ( m_flLifetime < gpGlobals->curtime || (m_bBurnProp && !m_hEntAttached) )
 	{
 		SetThink( &CEntityFlame::SUB_Remove );
 		SetNextThink( gpGlobals->curtime + 0.1f );
+		return;
+	}
+
+	// A prop's origin can be at the end of its model. As in Orange Box,
+	// apply heat to its owner independently of radius falloff and occlusion.
+	if ( m_bBurnProp )
+	{
+		const float interval = 0.2f;
+		SetNextThink( gpGlobals->curtime + interval );
+		FireSystem_AddHeatInRadius( GetAbsOrigin(), m_flSize/2, 2.0f );
+		m_hEntAttached->TakeDamage( CTakeDamageInfo( this, this, 5.0f * interval, DMG_BURN ) );
 		return;
 	}
 

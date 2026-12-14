@@ -81,6 +81,7 @@ public:
 	void BreakThink( void );
 	void StartFadeOut( float delay );
 
+	void InputIgnite( inputdata_t &inputdata );
 	void InputBreak( inputdata_t &inputdata );
 	void InputAddHealth( inputdata_t &inputdata );
 	void InputRemoveHealth( inputdata_t &inputdata );
@@ -90,6 +91,7 @@ public:
 
 	DECLARE_DATADESC();
 
+	COutputEvent	m_OnIgnite;
 	COutputEvent	m_OnBreak;
 	COutputInt		m_OnHealthChanged;
 

@@ -22,6 +22,7 @@
 #include "imdl44modelinfo.h"
 #include "../game_shared/studio_model_resolver.h"
 #include "explode.h"
+#include "EntityFlame.h"
 #include "igamesystem.h"
 #include "utlrbtree.h"
 #include "vstdlib/strtools.h"
@@ -485,6 +486,8 @@ BEGIN_DATADESC( CBreakableProp )
 	DEFINE_KEYFIELD( CBreakableProp, m_flPressureDelay, FIELD_FLOAT, "PressureDelay" ),
 
 	// Inputs
+	DEFINE_INPUTFUNC( CBreakableProp, FIELD_VOID, "Ignite", InputIgnite ),
+	DEFINE_OUTPUT( CBreakableProp, m_OnIgnite, "OnIgnite" ),
 	DEFINE_INPUTFUNC( CBreakableProp, FIELD_VOID, "Break", InputBreak ),
 	DEFINE_INPUTFUNC( CBreakableProp, FIELD_INTEGER, "SetHealth", InputSetHealth ),
 	DEFINE_INPUTFUNC( CBreakableProp, FIELD_INTEGER, "AddHealth", InputAddHealth ),
@@ -533,6 +536,38 @@ void CBreakableProp::Spawn()
 
 	m_hBreaker = NULL;
 	SetTouch( &CBreakableProp::BreakablePropTouch );
+}
+
+void CBreakableProp::InputIgnite( inputdata_t &inputdata )
+{
+	if ( !GetModel() || IsMarkedForDeletion() )
+		return;
+
+	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+	{
+		if ( child->ClassMatches( "entityflame" ) && !child->IsMarkedForDeletion() )
+			return;
+	}
+
+	// Read immutable fire interactions on demand, including for props from
+	// older saves. Re-parsing all prop_data here would reset health.
+	const char *text = modelinfo->GetModelKeyValueText( GetModel() );
+	if ( !text || !Q_stristr( text, "fire_interactions" ) )
+		return;
+
+	KeyValues *data = new KeyValues( "" );
+	bool flammable = data->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), text ) &&
+		!Q_stricmp( data->GetString( "fire_interactions/flammable", "" ), "yes" );
+	data->deleteThis();
+	if ( !flammable )
+		return;
+
+	CEntityFlame *flame = CEntityFlame::Create( this, true );
+	if ( flame )
+	{
+		flame->SetLifetime( 30.0f );
+		m_OnIgnite.FireOutput( this, this );
+	}
 }
 
 void CBreakableProp::OnRestore()

@@ -18,7 +18,7 @@ public:
 
 	CEntityFlame( void );
 
-	static CEntityFlame	*Create( CBaseEntity *pTarget );
+	static CEntityFlame	*Create( CBaseEntity *pTarget, bool burnProp = false );
 
 	void	AttachToEntity( CBaseEntity *pTarget );
 	void	SetLifetime( float lifetime );
@@ -35,6 +35,7 @@ protected:
 
 	CNetworkVar( float, m_flSize );
 	float	m_flLifetime;
+	bool	m_bBurnProp;
 };
 
 #endif // ENTITYFLAME_H
