@@ -56,7 +56,7 @@ def prison_scenes(game, archive, nags):
 
 def blocks(data):
     # Source sound entries contain scalar fields and optional rndwave blocks.
-    for m in re.finditer(rb'(?m)^"([^"\r\n]+)"[ \t\r\n]*\{(?:[^{}]|\{[^{}]*\})*\}', data):
+    for m in re.finditer(rb'(?m)^"([^"\r\n]+)"[ \t]*(?://[^\r\n]*)?\s*\{(?:[^{}]|\{[^{}]*\})*\}', data):
         yield m[1].lower(), m[0]
 
 
@@ -71,7 +71,7 @@ def prison_sounds(scripts, retail, events):
         if path.exists():
             existing.update(name for name, _ in blocks(path.read_bytes()))
 
-    events.update((b'ambient.rock_slide3', b'doors.fullclose9',
+    events.update((b'ambient.rock_slide3', b'doors.fullclose9', b'song_c17_01_lab',
                    b'npc_alyx.jumpdown_start', b'npc_alyx.jumpdown_land'))
     events.update(b'npc_combines.' + action + side
                   for action in (b'footstep', b'runfootstep') for side in (b'left', b'right'))
