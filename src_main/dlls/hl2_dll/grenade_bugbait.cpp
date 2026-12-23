@@ -90,7 +90,7 @@ LINK_ENTITY_TO_CLASS( point_bugbait, CBugBaitSensor );
 // Bugbait grenade
 //=============================================================================
 
-#define GRENADE_MODEL "models/spore.mdl"
+#define GRENADE_MODEL "models/weapons/w_bugbait.mdl"
 
 BEGIN_DATADESC( CGrenadeBugBait )
 

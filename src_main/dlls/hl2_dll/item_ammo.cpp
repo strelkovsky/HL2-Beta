@@ -305,12 +305,12 @@ public:
 	void Spawn( void )
 	{ 
 		Precache( );
-		SetModel( "models/items/ml_grenade.mdl");
+		SetModel( "models/weapons/w_missile_closed.mdl");
 		BaseClass::Spawn( );
 	}
 	void Precache( void )
 	{
-		engine->PrecacheModel ("models/items/ml_grenade.mdl");
+		engine->PrecacheModel ("models/weapons/w_missile_closed.mdl");
 	}
 	bool MyTouch( CBasePlayer *pPlayer )
 	{
@@ -323,6 +323,7 @@ public:
 	}
 };
 LINK_ENTITY_TO_CLASS(item_ml_grenade, CItem_ML_Grenade);
+LINK_ENTITY_TO_CLASS(item_rpg_round, CItem_ML_Grenade);
 
 // ========================================================================
 //	>> AR2_Grenade
