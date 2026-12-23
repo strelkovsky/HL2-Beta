@@ -108,7 +108,7 @@ public:
 	// Add the event/expression to the queue for this actor
 	virtual void		AddSceneEvent( CChoreoScene *scene, CChoreoEvent *event );
 	// Remvoe the event/expression from the queue for this actor
-	virtual void		RemoveSceneEvent( CChoreoEvent *event );
+	virtual void		RemoveSceneEvent( CChoreoScene *scene, CChoreoEvent *event );
 
 	// Vector from actor to eye target
 	CNetworkVector( m_viewtarget );

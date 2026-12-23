@@ -357,7 +357,7 @@ void CBaseFlex::AddSceneEvent( CChoreoScene *scene, CChoreoEvent *event )
 // Input  : scenefile - 
 //			expression - 
 //-----------------------------------------------------------------------------
-void CBaseFlex::RemoveSceneEvent( CChoreoEvent *event  )
+void CBaseFlex::RemoveSceneEvent( CChoreoScene *scene, CChoreoEvent *event )
 {
 	Assert( event );
 
@@ -368,7 +368,7 @@ void CBaseFlex::RemoveSceneEvent( CChoreoEvent *event  )
 		Assert( info );
 		Assert( info->m_pEvent );
 
-		if ( info->m_pEvent != event)
+		if ( info->m_pScene != scene || info->m_pEvent != event )
 			continue;
 
 		switch ( event->GetType() )
@@ -400,7 +400,7 @@ void CBaseFlex::RemoveSceneEvent( CChoreoEvent *event  )
 		return;
 	}
 
-	Assert( 0 );
+	// An actor may have joined the scene after this event started.
 }
 
 //-----------------------------------------------------------------------------

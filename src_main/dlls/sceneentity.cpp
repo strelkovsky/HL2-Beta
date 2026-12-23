@@ -966,7 +966,7 @@ void CSceneEntity::DispatchStartExpression( CChoreoScene *scene, CBaseFlex *acto
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchEndExpression( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event )
 {
-	actor->RemoveSceneEvent( event );
+	actor->RemoveSceneEvent( scene, event );
 }
 
 //-----------------------------------------------------------------------------
@@ -986,7 +986,7 @@ void CSceneEntity::DispatchStartFlexAnimation( CChoreoScene *scene, CBaseFlex *a
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchEndFlexAnimation( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event )
 {
-	actor->RemoveSceneEvent( event );
+	actor->RemoveSceneEvent( scene, event );
 }
 
 //-----------------------------------------------------------------------------
@@ -1007,7 +1007,7 @@ void CSceneEntity::DispatchStartGesture( CChoreoScene *scene, CBaseFlex *actor, 
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchEndGesture( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event )
 {
-	actor->RemoveSceneEvent( event );
+	actor->RemoveSceneEvent( scene, event );
 }
 
 
@@ -1133,7 +1133,7 @@ void CSceneEntity::DispatchStartSequence( CChoreoScene *scene, CBaseFlex *actor,
 //-----------------------------------------------------------------------------
 void CSceneEntity::DispatchEndSequence( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event )
 {
-	actor->RemoveSceneEvent( event );
+	actor->RemoveSceneEvent( scene, event );
 }
 
 //-----------------------------------------------------------------------------
