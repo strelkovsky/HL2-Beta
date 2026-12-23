@@ -35,7 +35,7 @@ def prison_scenes(game, archive, nags):
         offset, length = struct.unpack_from("<ii", bsp, 8)
         entities = bsp[offset:offset + length].replace(b"\\", b"/")
         sources.append(entities)
-        events.update(x.lower() for x in re.findall(rb'"([\w-]+\.[\w.-]+)"', entities))
+        events.update(x.lower() for x in re.findall(rb'"([\w-]+\.[\w.-]+|song_[\w-]+)"', entities))
     for entities in sources:
         for value in re.findall(rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I):
             path = Path(value.decode().lower())
@@ -72,14 +72,15 @@ def prison_sounds(scripts, retail, events):
             existing.update(name for name, _ in blocks(path.read_bytes()))
 
     events.update((b'ambient.rock_slide3', b'doors.fullclose9',
-                   b'novaprospekt.combinedoor_move_1', b'novaprospekt.combinedoor_close_1',
                    b'npc_alyx.jumpdown_start', b'npc_alyx.jumpdown_land'))
     events.update(b'npc_combines.' + action + side
                   for action in (b'footstep', b'runfootstep') for side in (b'left', b'right'))
     entries = {}
     for path in sorted(retail.glob('*.txt')):
         for name, block in blocks(path.read_bytes()):
-            if name in events and name not in existing:
+            # Pod and door sounds are also emitted by model animation events.
+            effect = name.startswith((b'novaprospekt.pod_', b'novaprospekt.combinedoor_'))
+            if (effect or name in events) and name not in existing:
                 entries.setdefault(name, block)
     if not (retail / 'level_sounds_novaprospekt.txt').is_file():
         raise FileNotFoundError(retail / 'level_sounds_novaprospekt.txt')
