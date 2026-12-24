@@ -1399,7 +1399,7 @@ AI_DEFINE_SCHEDULE
 	"		TASK_SET_TOLERANCE_DISTANCE		48"
 	"		TASK_SET_ROUTE_SEARCH_TIME		3"	// Spend 3 seconds trying to build a path if stuck
 	"		TASK_GET_PATH_TO_TARGET			0"
-	"		TASK_WALK_TO_TARGET				0"
+	"		TASK_WALK_PATH					0"
 	"		TASK_WAIT_FOR_MOVEMENT			0"
 	""
 	"	Interrupts"

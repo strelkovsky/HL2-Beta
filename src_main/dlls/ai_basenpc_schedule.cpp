@@ -1666,7 +1666,13 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			{
 				TaskFail(FAIL_NO_TARGET);
 			}
-			else 
+			else if ( IsCurSchedule( SCHED_SCENE_WALK ) )
+			{
+				// Use the scene mark as a single navigation target, as in Orange Box.
+				AI_NavGoal_t goal( GOALTYPE_TARGETENT, ACT_WALK, GetHullWidth() * 0.5f, AIN_UPDATE_TARGET_POS );
+				GetNavigator()->SetGoal( goal, AIN_CLEAR_TARGET );
+			}
+			else
 			{
 				AI_NavGoal_t goal( m_hTargetEnt->EyePosition() );
 				goal.pTarget = m_hTargetEnt;
@@ -2519,6 +2525,15 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 				TaskFail(FAIL_WEAPON_NO_FIND);
 			}
 		}
+		break;
+
+	case TASK_GET_PATH_TO_TARGET:
+		// With a route search timeout, FindPath can schedule a retry. Preserve
+		// its original deadline and let it signal task completion or failure.
+		if ( !m_hTargetEnt || GetNavigator()->GetGoalTarget() != m_hTargetEnt.Get() )
+			TaskFail( FAIL_NO_TARGET );
+		else
+			GetNavigator()->RefindPathToGoal();
 		break;
 
 	case TASK_WAIT_FOR_MOVEMENT_STEP:
