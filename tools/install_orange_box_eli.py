@@ -10,6 +10,10 @@ from install_orange_box_prison import blocks, register
 
 
 def chapter_data(game, archive, nags):
+    return collect_scenes(game, archive, ("d1_eli_01", "d1_eli_02"), [nags])
+
+
+def collect_scenes(game, archive, maps, extra_sources=()):
     names = {}
 
     def index(name, _entry):
@@ -20,8 +24,8 @@ def chapter_data(game, archive, nags):
     if content is None:
         raise RuntimeError(f"Cannot open archive: {archive}")
     files, events = {}, set()
-    sources = [nags]
-    for name in ("d1_eli_01", "d1_eli_02"):
+    sources = list(extra_sources)
+    for name in maps:
         bsp = (game / "maps" / (name + ".bsp")).read_bytes()
         offset, size = struct.unpack_from("<ii", bsp, 8)
         entities = bsp[offset:offset + size].replace(b"\\", b"/")
@@ -29,8 +33,6 @@ def chapter_data(game, archive, nags):
     for entities in sources:
         events.update(x.lower() for x in re.findall(rb'"([\w-]+\.[\w.-]+)"', entities))
         paths = re.findall(rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I)
-        if not paths:
-            raise ValueError("No Black Mesa East scenes found")
         for value in paths:
             path = Path(value.decode().lower())
             if ".." in path.parts:
@@ -41,10 +43,15 @@ def chapter_data(game, archive, nags):
             files[path] = data
             events.update(x.lower() for x in re.findall(
                 rb'event\s+speak\s+[^{}]*\{[^{}]*?\bparam\s+"([^"]+)"', data, re.I))
+    if not files:
+        raise ValueError(f"No scenes found for {maps}")
     return files, events
 
 
-def sound_entries(scripts, retail, manifest, events, filename):
+ELI_PREFIXES = (b"eli_lab.", b"npc_dog.", b"npc_eli.", b"npc_mossman.", b"npc_alyx.")
+
+
+def sound_entries(scripts, retail, manifest, events, filename, prefixes=ELI_PREFIXES):
     existing = set()
     for name in re.findall(rb'(?im)^[ \t]*"(?:precache_file|declare_file)"\s*"scripts/([^"]+)"', manifest):
         if name.decode().lower() == filename:
@@ -57,14 +64,14 @@ def sound_entries(scripts, retail, manifest, events, filename):
 
     # Model events (footsteps, work at the ladder, Dog's servos) are
     # not present in the BSP or the scene speech tracks.
-    prefixes = (b"eli_lab.", b"npc_dog.", b"npc_eli.", b"npc_mossman.", b"npc_alyx.")
     sounds = {}
     for path in sorted(retail.glob("*.txt")):
         for key, block in blocks(path.read_bytes()):
             if (key in events or key.startswith(prefixes)) and key not in existing:
                 sounds.setdefault(key, block)
-    if not any(key.startswith(b"npc_dog.") for key in existing.union(sounds)):
-        raise ValueError("Missing Dog sound definitions")
+    required = b"npc_dog." if prefixes == ELI_PREFIXES else prefixes[0]
+    if not any(key.startswith(required) for key in existing.union(sounds)):
+        raise ValueError(f"Missing sound definitions for {required!r}")
     return b"\r\n\r\n".join(sounds.values()) + b"\r\n"
 
 
