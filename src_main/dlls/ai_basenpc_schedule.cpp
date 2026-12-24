@@ -2063,11 +2063,17 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 
 	case TASK_PLAY_SCRIPT:
 		{
-			if (!HasMovement( GetSequence() ))
+			// While the sequence supplies root motion, the normal step motor
+			// must not pin the actor to the ground or clip a scripted climb.
+			if ( m_hCine && ( HasMovement( GetSequence() ) || m_hCine->m_bIgnoreGravity ) )
 			{
-			}
-			else
-			{
+				if ( !( GetFlags() & FL_FLY ) )
+				{
+					m_hCine->m_bAddedFly = true;
+					AddFlag( FL_FLY );
+				}
+				SetGroundEntity( NULL );
+				RemoveFlag( FL_ONGROUND );
 			}
 			//
 			// Start playing a scripted sequence.

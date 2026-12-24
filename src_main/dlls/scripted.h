@@ -135,6 +135,8 @@ private:
 	MoveType_t m_saved_movetype;
 	MoveCollide_t m_saved_movecollide;
 	int m_saved_solidflags;
+	bool m_bAddedFly;
+	bool m_bIgnoreGravity;
 	int m_saved_effects;
 
 	bool m_interruptable;

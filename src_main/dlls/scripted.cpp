@@ -55,6 +55,8 @@ BEGIN_DATADESC( CAI_ScriptedSequence )
 	DEFINE_FIELD( CAI_ScriptedSequence,	m_saved_movetype, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_ScriptedSequence,	m_saved_movecollide, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_ScriptedSequence,	m_saved_solidflags, FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_ScriptedSequence,	m_bAddedFly, FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CAI_ScriptedSequence, m_bIgnoreGravity, FIELD_BOOLEAN, "m_bIgnoreGravity" ),
 	DEFINE_FIELD( CAI_ScriptedSequence, m_saved_effects, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_ScriptedSequence, m_interruptable, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_ScriptedSequence, m_sequenceStarted, FIELD_BOOLEAN ),
@@ -499,6 +501,7 @@ void CAI_ScriptedSequence::StartScript( void )
 		m_saved_movetype = pTarget->GetMoveType();
 		m_saved_movecollide = pTarget->GetMoveCollide();
 		m_saved_solidflags = pTarget->GetSolidFlags();
+		m_bAddedFly = false;
 		m_saved_effects = pTarget->m_fEffects;
 		pTarget->m_fEffects |= m_fEffects;
 

@@ -7401,6 +7401,12 @@ bool CAI_BaseNPC::CineCleanup()
 		m_hCine->SetTarget( NULL );
 		SetMoveType( m_hCine->m_saved_movetype, m_hCine->m_saved_movecollide );
 		SetSolidFlags( m_hCine->m_saved_solidflags );
+		// Restore gravity before deciding whether to drop the actor to the floor.
+		if ( m_hCine->m_bAddedFly )
+		{
+			RemoveFlag( FL_FLY );
+			m_hCine->m_bAddedFly = false;
+		}
 		m_fEffects = m_hCine->m_saved_effects;
 	}
 	else
