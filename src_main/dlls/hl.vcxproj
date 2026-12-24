@@ -355,6 +355,7 @@
     <ClCompile Include=".\hl2_dll\WaterLODControl.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_ar1.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_ar2.cpp" />
+    <ClCompile Include=".\hl2_dll\weapon_crossbow.cpp" />
     <ClInclude Include=".\hl2_dll\weapon_ar2.h" />
     <ClCompile Include=".\hl2_dll\weapon_Binoculars.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_brickbat.cpp" />

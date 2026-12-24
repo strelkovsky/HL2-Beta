@@ -1550,6 +1550,8 @@
     <ClCompile Include=".\hl2_dll\c_vehicle_jeep.cpp" />
     <ClCompile Include=".\hl2_hud\C_WaterLODControl.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon__stubs_hl2.cpp" />
+    <ClCompile Include=".\hl2_hud\c_weapon_crossbow.cpp" />
+    <ClCompile Include=".\c_stickybolt.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_gravitygun.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_sticklauncher.cpp" />
     <ClCompile Include=".\hl2_hud\clientmode_hlnormal.cpp" />

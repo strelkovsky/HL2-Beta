@@ -66,6 +66,7 @@ CRagdoll::CRagdoll()
 
 IPhysicsObject *CRagdoll::GetElement( int elementNum )
 { 
+	if ( elementNum < 0 || elementNum >= m_ragdoll.listCount ) return NULL;
 	return m_ragdoll.list[elementNum].pObject;
 }
 
