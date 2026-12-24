@@ -64,7 +64,7 @@ public:
 										unsigned int collisionMask, unsigned flags, AIMoveTrace_t *pMoveTrace ) const;
 
 private:
-	CBaseEntity *		CheckStep( const Vector &vecStart, const Vector &vecEnd, unsigned int collisionMask, StepGroundTest_t groundTest, Vector *pVecResult, Vector *pHitNormal ) const; // public just to satisfy CAI_Node
+	CBaseEntity *		CheckStep( const Vector &vecStart, const Vector &vecEnd, unsigned int collisionMask, StepGroundTest_t groundTest, Vector *pVecResult, Vector *pHitNormal, bool *pStartSolid = NULL ) const; // public just to satisfy CAI_Node
 
 	// these check connections between positions in space, regardless of routes
 	void				GroundMoveLimit( const Vector &vecStart, const Vector &vecEnd, unsigned int collisionMask, const CBaseEntity *pTarget, bool fCheckStep, AIMoveTrace_t* pMoveTrace ) const;

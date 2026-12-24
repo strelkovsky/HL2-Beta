@@ -143,9 +143,11 @@ void CAI_MoveProbe::TraceHull( const Vector &vecStart, const Vector &vecEnd,
 // We can step up one StepHeight or down one StepHeight from vecStart
 //-----------------------------------------------------------------------------
 CBaseEntity *CAI_MoveProbe::CheckStep( const Vector &vecStart, const Vector &vecEnd, 
-	unsigned int collisionMask, StepGroundTest_t groundTest, Vector *pVecResult, Vector *pHitNormal ) const
+	unsigned int collisionMask, StepGroundTest_t groundTest, Vector *pVecResult, Vector *pHitNormal, bool *pStartSolid ) const
 {
 	AI_PROFILE_SCOPE( CAI_Motor_CheckStep );
+	if ( pStartSolid )
+		*pStartSolid = false;
 	
 	CBaseEntity *pBlocker = NULL;
 
@@ -164,6 +166,7 @@ CBaseEntity *CAI_MoveProbe::CheckStep( const Vector &vecStart, const Vector &vec
 
 	if (trace.startsolid || (trace.fraction < 1))
 	{
+		CBaseEntity *pInitialBlocker = trace.startsolid ? trace.m_pEnt : NULL;
 		// Either the entity is starting embedded in the world, or it hit something.
 		// Raise the box by the step height and try again
 
@@ -196,6 +199,8 @@ CBaseEntity *CAI_MoveProbe::CheckStep( const Vector &vecStart, const Vector &vec
 
 		if (trace.startsolid)
 		{
+			if ( pStartSolid && pInitialBlocker && pInitialBlocker == pBlocker )
+				*pStartSolid = true;
 			Assert( *pVecResult == vecStart );
 			return pBlocker;
 		}
@@ -304,6 +309,13 @@ bool CAI_MoveProbe::TestGroundMove( const Vector &vecActualStart, const Vector &
 			groundTest = STEP_ON_INVALID_GROUND;
 	}
 
+	// As in Orange Box, scripted motion can leave two actors overlapping.
+	// Only retry at the actor's real origin, never at a hypothetical route node.
+	const Vector delta = vecActualStart - GetOuter()->GetAbsOrigin();
+	const bool tryUnstick = (delta.x * delta.x + delta.y * delta.y) < 0.1f && fabsf( delta.z ) < StepHeight() * 0.5f;
+	CBaseEntity *ignoredEntities[16];
+	int numIgnored = 0;
+
 	//  Take single steps towards the goal
 	float distClear = 0;
 	Vector vecStepCurrent = vecActualStart;
@@ -320,7 +332,26 @@ bool CAI_MoveProbe::TestGroundMove( const Vector &vecActualStart, const Vector &
 
 		VectorMA( vecStepCurrent, flStepSize, vecMoveDir, vecStepTarget );
 		
-		pBlocker = CheckStep( vecStepCurrent, vecStepTarget, collisionMask, groundTest, &vecStepResult, &vecHitNormal );
+		for (;;)
+		{
+			bool startSolid;
+			pBlocker = CheckStep( vecStepCurrent, vecStepTarget, collisionMask, groundTest, &vecStepResult, &vecHitNormal, &startSolid );
+			if ( !tryUnstick || distClear != 0 || !startSolid || !pBlocker || numIgnored == ARRAYSIZE( ignoredEntities ) )
+				break;
+			if ( pBlocker->GetMoveType() == MOVETYPE_VPHYSICS )
+			{
+				// Physics props may only be escaped by moving away from them.
+				if ( DotProduct( vecDesiredEnd - vecActualStart, pBlocker->WorldSpaceCenter() - GetOuter()->WorldSpaceCenter() ) >= 0 )
+					break;
+			}
+			else if ( !pBlocker->MyNPCPointer() )
+				break;
+
+			if ( NavPropertyIsOnEntity( pBlocker, NAV_IGNORE ) )
+				break;
+			ignoredEntities[numIgnored++] = pBlocker;
+			NavPropertyAdd( pBlocker, NAV_IGNORE );
+		}
 		
 		if ( pBlocker )
 		{
@@ -338,6 +369,9 @@ bool CAI_MoveProbe::TestGroundMove( const Vector &vecActualStart, const Vector &
 		vecStepCurrent = vecStepResult;
 	}
 	
+	while ( numIgnored )
+		NavPropertyRemove( ignoredEntities[--numIgnored], NAV_IGNORE );
+
 	pMoveTrace->vEndPosition = vecStepResult;
 	
 	if (pBlocker)
