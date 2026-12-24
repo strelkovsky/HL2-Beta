@@ -185,6 +185,7 @@ enum PLAYER_ANIM
 // HL2 SPECIFIC
 //--------------
 #define DMG_ARMOR_PIERCING	(1 << 23)	// Hit by an armor piercing round
+#define DMG_DISSOLVE        (1 << 24)   // Orange Box energy-ball death
 #define DMG_SNIPER			(1 << 25)	// This is sniper damage
 #define DMG_BUCKSHOT		(1 << 26)	// not quite a bullet. Little, rounder, different.
 #define DMG_MISSILEDEFENSE	(1 << 27)	// The only kind of damage missiles take. (special missile defense)

@@ -170,9 +170,9 @@ void CPropCombineBall::FlyThink()
 			const bool guard = FClassnameIs( hit, "npc_antlionguard" );
 			const bool dissolve = owner->IsPlayer() && hit->MyNPCPointer() != NULL && !guard;
 			CTakeDamageInfo info( this, owner, dissolve ? float(actor->GetHealth() + 1) :
-				sk_npc_dmg_combineball.GetFloat(), DMG_ENERGYBEAM | (dissolve ? DMG_REMOVENORAGDOLL : 0) );
+				sk_npc_dmg_combineball.GetFloat(), DMG_ENERGYBEAM | (dissolve ? DMG_DISSOLVE : 0) );
 			info.SetDamagePosition( pos );
-			info.SetDamageForce( m_velocity * m_mass );
+			info.SetDamageForce( dissolve ? m_velocity : m_velocity * m_mass );
 			Vector center = hit->WorldSpaceCenter();
 			int health = hit->GetHealth();
 			hit->TakeDamage( info );
@@ -180,7 +180,7 @@ void CPropCombineBall::FlyThink()
 			{
 				m_struck = true;
 				EmitSound( "NPC_CombineBall.KillImpact" );
-				g_pEffects->Sparks( center, 3, 3 );
+				if ( !dissolve || hit->IsAlive() ) g_pEffects->Sparks( center, 3, 3 );
 				DevMsg( 2, "AR2 ball hit %s hp %d\n", hit->GetClassname(), hit->GetHealth() );
 			}
 			continue;

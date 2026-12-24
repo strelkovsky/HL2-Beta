@@ -7,6 +7,8 @@
 
 #include "cbase.h"
 #include "vmatrix.h"
+#include "particles_simple.h"
+#include "vstdlib/random.h"
 #include "ragdoll_shared.h"
 #include "bone_setup.h"
 #include "materialsystem/imesh.h"
@@ -452,6 +454,75 @@ EXTERN_RECV_TABLE(DT_Ragdoll);
 IMPLEMENT_CLIENTCLASS_DT(C_ServerRagdoll, DT_Ragdoll, CRagdollProp)
 	RecvPropArray(RecvPropQAngles(RECVINFO(m_ragAngles[0])), m_ragAngles),
 	RecvPropArray(RecvPropVector(RECVINFO(m_ragPos[0])), m_ragPos),
+END_RECV_TABLE()
+
+// Orange Box normal dissolve. The networked ragdoll already has the
+// interpolated physics bones, including those from later MDL versions.
+class C_EntityDissolve : public C_BaseEntity
+{
+	DECLARE_CLASS( C_EntityDissolve, C_BaseEntity );
+public:
+	DECLARE_CLIENTCLASS();
+	EHANDLE m_hSubject;
+	float m_flStartTime;
+	CSmartPtr<CSimpleEmitter> m_emitter;
+
+	void OnDataChanged( DataUpdateType_t type )
+	{
+		BaseClass::OnDataChanged( type );
+		if ( type == DATA_UPDATE_CREATED )
+			SetNextClientThink( CLIENT_THINK_ALWAYS );
+	}
+
+	void ClientThink()
+	{
+		C_BaseEntity *subject = m_hSubject.Get();
+		float age = gpGlobals->curtime - m_flStartTime;
+		if ( !subject || subject->IsDormant() || age < 0 || age >= 2.0f ) return;
+
+		C_ServerRagdoll *rag = dynamic_cast<C_ServerRagdoll *>(subject);
+		int count = rag ? rag->m_elementCount : 1;
+		if ( count <= 0 ) return;
+		if ( !m_emitter )
+		{
+			m_emitter = CSimpleEmitter::Create( "C_EntityDissolve" );
+			if ( !m_emitter ) return;
+			DevMsg( 2, "Dissolve emitter: %d parts\n", count );
+		}
+		m_emitter->SetSortOrigin( subject->WorldSpaceCenter() );
+		PMaterialHandle spark = m_emitter->GetPMaterial( "effects/spark" );
+		PMaterialHandle glow = m_emitter->GetPMaterial( "effects/combinemuzzle2" );
+		const float scale = clamp( age, 0.0f, 1.0f );
+		const int glows = (int)(3 * scale);
+		for ( int i = 0; i < count; ++i )
+		{
+			Vector pos = rag ? rag->m_ragPos[i] : subject->WorldSpaceCenter();
+			for ( int j = -2; j < glows; ++j )
+			{
+				bool isSpark = j < 0;
+				if ( isSpark && random->RandomInt( 0, 2 ) ) continue;
+				Vector offset;
+				offset.Random( -3.0f, 3.0f );
+				float life = isSpark ? random->RandomFloat( 0.4f, 0.5f ) : 0.1f;
+				float size = isSpark ? random->RandomFloat( 4, 6 ) : random->RandomFloat( 8, 12 );
+				SimpleParticle *p = m_emitter->AddSimpleParticle( isSpark ? spark : glow, pos + offset,
+					life, (byte)max( 1.0f, size * scale ) );
+				if ( !p ) return;
+				p->m_vecVelocity.Init( random->RandomFloat(-4,4), random->RandomFloat(-4,4),
+					isSpark ? random->RandomFloat(16,64) : random->RandomFloat(-64,128) );
+				p->m_flRoll = random->RandomFloat( 0, 360 );
+				p->m_flRollDelta = random->RandomFloat( -8, 8 );
+				p->m_uchColor[0] = p->m_uchColor[1] = p->m_uchColor[2] = 255;
+				p->m_uchEndSize = p->m_uchEndAlpha = 0;
+			}
+		}
+		SetNextClientThink( gpGlobals->curtime + 1.0f / 30.0f );
+	}
+};
+
+IMPLEMENT_CLIENTCLASS_DT( C_EntityDissolve, DT_EntityDissolve, CEntityDissolve )
+	RecvPropEHandle( RECVINFO( m_hSubject ) ),
+	RecvPropTime( RECVINFO( m_flStartTime ) ),
 END_RECV_TABLE()
 
 #define ATTACH_INTERP_TIME	0.2

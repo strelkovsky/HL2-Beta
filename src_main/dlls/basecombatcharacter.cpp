@@ -26,6 +26,8 @@
 #include "igamesystem.h"
 #include "globals.h"
 #include "physics_prop_ragdoll.h"
+
+void StartEntityDissolve( CBaseEntity *subject );
 #include "physics_impact_damage.h"
 #include "saverestore_utlvector.h"
 #include "EventQueue.h"
@@ -865,6 +867,7 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 		forceVector += pMagnet->GetForceVector( this );
 	}
 
+	EHANDLE dropped = GetActiveWeapon();
 	// Drop any weapon that I own
 	if ( VPhysicsGetObject() )
 	{
@@ -901,6 +904,20 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 			g_EventQueue.AddEvent( info.GetAttacker(), "KilledNPC", 0.3, this, this );
 		}
 
+		if ( (info.GetDamageType() & DMG_DISSOLVE) && MyNPCPointer() && CanBecomeRagdoll() )
+		{
+			CTakeDamageInfo ragInfo = info;
+			ragInfo.SetDamageForce( vec3_origin );
+			CBaseEntity *body = CreateServerRagdoll( this, -1, ragInfo, COLLISION_GROUP_DEBRIS );
+			if ( body )
+			{
+				StartEntityDissolve( body );
+				if ( dropped && !dropped->GetOwnerEntity() && !dropped->IsMarkedForDeletion() )
+					StartEntityDissolve( dropped );
+				UTIL_Remove( this );
+				return;
+			}
+		}
 		BecomeRagdoll( info, forceVector );
 	}
 }
