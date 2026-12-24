@@ -28,6 +28,7 @@ public:
 
 	bool	CreateBehaviors();
 	void	Spawn( void );
+	virtual void OnRestore();
 	void	Precache( void );
 	Class_T Classify ( void );
 	void	HandleAnimEvent( animevent_t *pEvent );

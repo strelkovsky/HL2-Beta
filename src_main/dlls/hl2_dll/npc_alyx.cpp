@@ -73,6 +73,20 @@ bool CNPC_Alyx :: CreateBehaviors()
 //=========================================================
 // Spawn
 //=========================================================
+static const int ALYX_HEALTH = 80;
+
+void CNPC_Alyx::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Carry the remaining health fraction across saves made with the old spawn value.
+	if ( IsAlive() && GetMaxHealth() == 30 )
+	{
+		SetHealth( ( GetHealth() * ALYX_HEALTH + 15 ) / 30 );
+		SetMaxHealth( ALYX_HEALTH );
+	}
+}
+
 void CNPC_Alyx :: Spawn()
 {
 	Precache();
@@ -88,7 +102,7 @@ void CNPC_Alyx :: Spawn()
 	AddSolidFlags( FSOLID_NOT_STANDABLE );
 	SetMoveType( MOVETYPE_STEP );
 	SetBloodColor( BLOOD_COLOR_RED );
-	m_iHealth			= 30;
+	m_iHealth			= ALYX_HEALTH;
 	m_flFieldOfView		= 0.5;// indicates the width of this NPC's forward view cone ( as a dotproduct result )
 	m_NPCState			= NPC_STATE_NONE;
 	

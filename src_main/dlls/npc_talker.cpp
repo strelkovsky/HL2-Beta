@@ -26,6 +26,10 @@
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
 #include "npcevent.h"
+#include "game.h"
+
+static ConVar sk_ally_regen_time( "sk_ally_regen_time", "0.3003", FCVAR_NONE,
+	"Seconds per point of vital ally health at normal difficulty." );
 
 // NOTE: m_voicePitch & m_szGrp should be fixed up by precache each save/restore
 
@@ -47,6 +51,8 @@ BEGIN_DATADESC( CAI_PlayerAlly )
 	DEFINE_FIELD( CAI_PlayerAlly, m_hTalkTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_nSpeak, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_flLastHealthKitSearch, FIELD_FLOAT ),
+	DEFINE_FIELD( CAI_PlayerAlly, m_flTimeLastRegen, FIELD_TIME ),
+	DEFINE_FIELD( CAI_PlayerAlly, m_flHealthAccumulator, FIELD_FLOAT ),
 
 	// Recalc'ed in Precache()
 	//	DEFINE_FIELD( CAI_PlayerAlly, m_voicePitch, FIELD_INTEGER ),
@@ -910,6 +916,15 @@ int CAI_PlayerAlly::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			pTalkNPC->SetSchedule( SCHED_TALKER_IDLE_STOP_SHOOTING );
 		}
 	}
+	// Preserve scripted health changes and crushing damage.
+	if ( Classify() == CLASS_PLAYER_ALLY_VITAL && info.GetDamageType() != DMG_GENERIC &&
+		!( info.GetDamageType() & DMG_CRUSH ) && GetMaxHealth() > 0 &&
+		info.GetDamage() > GetMaxHealth() * 0.25f )
+	{
+		CTakeDamageInfo capped( info );
+		capped.SetDamage( GetMaxHealth() * 0.25f );
+		return BaseClass::OnTakeDamage_Alive( capped );
+	}
 	return BaseClass::OnTakeDamage_Alive( info );
 }
 
@@ -1031,6 +1046,26 @@ void CAI_PlayerAlly::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
 	
+	if ( Classify() == CLASS_PLAYER_ALLY_VITAL && IsAlive() )
+	{
+		float elapsed = gpGlobals->curtime - m_flTimeLastRegen;
+		float interval = sk_ally_regen_time.GetFloat();
+		if ( GetHealth() < GetMaxHealth() && m_flTimeLastRegen > 0 && elapsed > 0 && interval > 0 )
+		{
+			float scale = g_iSkillLevel == SKILL_HARD ? 0.5f : ( g_iSkillLevel == SKILL_EASY ? 1.5f : 1.0f );
+			m_flHealthAccumulator += elapsed * scale / interval;
+			if ( m_flHealthAccumulator >= 1.0f )
+			{
+				if ( m_flHealthAccumulator > GetMaxHealth() )
+					m_flHealthAccumulator = (float)GetMaxHealth();
+				int points = (int)m_flHealthAccumulator;
+				m_flHealthAccumulator -= points;
+				TakeHealth( points, DMG_GENERIC );
+			}
+		}
+		m_flTimeLastRegen = gpGlobals->curtime;
+	}
+
 	GetExpresser()->SpeakMonolog();
 }
 

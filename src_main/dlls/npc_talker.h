@@ -263,6 +263,8 @@ private:
 	int			m_nSpeak;						// number of times initiated talking
 
 	//float		m_flLastSaidSmelled;// last time we talked about something that stinks
+	float		m_flTimeLastRegen;
+	float		m_flHealthAccumulator;
 	float		m_flLastHealthKitSearch;	// last time we looked for a healthkit
 
 protected:
