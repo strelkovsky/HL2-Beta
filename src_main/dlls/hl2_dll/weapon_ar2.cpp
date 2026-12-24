@@ -12,19 +12,18 @@
 #include "AI_BaseNPC.h"
 #include "player.h"
 #include "weapon_ar2.h"
-#include "grenade_ar2.h"
+#include "prop_combine_ball.h"
+#include "ammodef.h"
+#include "vstdlib/random.h"
 #include "gamerules.h"
 #include "game.h"
 #include "in_buttons.h"
 #include "AI_Memory.h"
 #include "shake.h"
 
-extern ConVar    sk_plr_dmg_ar2_grenade;	
-extern ConVar    sk_npc_dmg_ar2_grenade;
-extern ConVar    sk_max_ar2_grenade;
-extern ConVar	 sk_ar2_grenade_radius;
-
-#define AR2_ZOOM_RATE	0.5f	// Interval between zoom levels in seconds.
+ConVar sk_weapon_ar2_alt_fire_radius( "sk_weapon_ar2_alt_fire_radius", "10" );
+ConVar sk_weapon_ar2_alt_fire_duration( "sk_weapon_ar2_alt_fire_duration", "2" );
+ConVar sk_weapon_ar2_alt_fire_mass( "sk_weapon_ar2_alt_fire_mass", "150" );
 
 //=========================================================
 //=========================================================
@@ -32,7 +31,8 @@ extern ConVar	 sk_ar2_grenade_radius;
 BEGIN_DATADESC( CWeaponAR2 )
 
 	DEFINE_FIELD( CWeaponAR2, m_nShotsFired,	FIELD_INTEGER ),
-	DEFINE_FIELD( CWeaponAR2, m_bZoomed,		FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWeaponAR2, m_bShotDelayed, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWeaponAR2, m_flDelayedFire, FIELD_TIME ),
 
 END_DATADESC()
 
@@ -68,11 +68,13 @@ CWeaponAR2::CWeaponAR2( )
 	m_fMaxRange2	= 1024;
 
 	m_nShotsFired	= 0;
+	m_bShotDelayed = false;
+	m_flDelayedFire = 0;
 }
 
 void CWeaponAR2::Precache( void )
 {
-	UTIL_PrecacheOther("grenade_ar2");
+	UTIL_PrecacheOther( "prop_combine_ball" );
 	BaseClass::Precache();
 }
 
@@ -87,7 +89,7 @@ bool CWeaponAR2::Deploy( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Handle grenade detonate in-air (even when no ammo is left)
+// Complete a charged shot even if the player already released attack2.
 //-----------------------------------------------------------------------------
 void CWeaponAR2::ItemPostFrame( void )
 {
@@ -100,18 +102,22 @@ void CWeaponAR2::ItemPostFrame( void )
 		m_nShotsFired = 0;
 	}
 
-	//Zoom in
-	if ( pOwner->m_afButtonPressed & IN_ATTACK2 )
+	// Saves made with the old zoom-only script may have no secondary slot.
+	if ( m_iSecondaryAmmoType < 0 )
+		m_iSecondaryAmmoType = GetAmmoDef()->Index( "AR2AltFire" );
+	if ( m_bShotDelayed )
 	{
-		Zoom();
+		if ( gpGlobals->curtime >= m_flDelayedFire )
+			DelayedAttack();
+		return;
 	}
-
-	//Don't kick the same when we're zoomed in
-	if ( m_bZoomed )
+	CBaseViewModel *view = pOwner->GetViewModel();
+	if ( view )
 	{
-		m_fFireDuration = 0.05f;
+		int pose = view->LookupPoseParameter( "VentPoses" );
+		if ( pose >= 0 )
+			view->SetPoseParameter( pose, clamp( m_nShotsFired * 0.2f, 0.0f, 1.0f ) );
 	}
-
 	BaseClass::ItemPostFrame();
 }
 
@@ -190,87 +196,121 @@ void CWeaponAR2::AddViewKick( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CWeaponAR2::Zoom( void )
+void CWeaponAR2::DelayedAttack( void )
 {
-	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
-	
-	if ( pPlayer == NULL )
+	m_bShotDelayed = false;
+
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+
+	if ( !pOwner || !pOwner->IsAlive() || m_iSecondaryAmmoType < 0 || pOwner->GetAmmoCount( m_iSecondaryAmmoType ) < 1 )
 		return;
 
-	color32 lightGreen = { 50, 255, 170, 32 };
+	// Deplete the clip completely
+	SendWeaponAnim( ACT_VM_SECONDARYATTACK );
+	m_flNextSecondaryAttack = pOwner->m_flNextAttack = gpGlobals->curtime + SequenceDuration();
 
-	if ( m_bZoomed )
-	{
-		pPlayer->ShowViewModel( true );
+	// Register a muzzleflash for the AI
+	pOwner->m_fEffects |= EF_MUZZLEFLASH;
+	pOwner->SetMuzzleFlashTime( gpGlobals->curtime + 0.5 );
 
-		// Zoom out to the default zoom level
-		WeaponSound(SPECIAL2);
-		pPlayer->SetFOV( 0, 0.1f );
-		m_bZoomed = false;
+	WeaponSound( DOUBLE );
 
-		UTIL_ScreenFade( pPlayer, lightGreen, 0.2f, 0, (FFADE_IN|FFADE_PURGE) );
-	}
-	else
-	{
-		pPlayer->ShowViewModel( false );
+	// Fire the bullets
+	Vector vecSrc	 = pOwner->Weapon_ShootPosition( );
+	Vector vecAiming = pOwner->GetAutoaimVector( 0 );
 
-		WeaponSound(SPECIAL1);
-		pPlayer->SetFOV( 35, 0.1f );
-		m_bZoomed = true;
 
-		UTIL_ScreenFade( pPlayer, lightGreen, 0.2f, 0, (FFADE_OUT|FFADE_PURGE|FFADE_STAYOUT) );	
-	}
+	// Fire the bullets
+	Vector vecVelocity = vecAiming * 1000.0f;
+
+	// Fire the combine ball
+	CreateCombineBall(	vecSrc,
+						vecVelocity,
+						sk_weapon_ar2_alt_fire_radius.GetFloat(),
+						sk_weapon_ar2_alt_fire_mass.GetFloat(),
+						sk_weapon_ar2_alt_fire_duration.GetFloat(),
+						pOwner );
+
+	// View effects
+	color32 white = {255, 255, 255, 64};
+	UTIL_ScreenFade( pOwner, white, 0.1, 0, FFADE_IN  );
+
+	//Disorient the player
+	QAngle angles = pOwner->GetLocalAngles();
+
+	angles.x += random->RandomInt( -4, 4 );
+	angles.y += random->RandomInt( -4, 4 );
+	angles.z = 0;
+
+	pOwner->SnapEyeAngles( angles );
+
+	pOwner->ViewPunch( QAngle( random->RandomInt( -12, -8 ), random->RandomInt( 1, 2 ), 0 ) );
+
+	// Decrease ammo
+	pOwner->RemoveAmmo( 1, m_iSecondaryAmmoType );
+
+	// Can shoot again immediately
+	m_flNextPrimaryAttack = gpGlobals->curtime + 0.5f;
+
+	// Can blow up after a short delay (so have time to release mouse button)
+	m_flNextSecondaryAttack = gpGlobals->curtime + 1.0f;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Output : float
+// Purpose:
 //-----------------------------------------------------------------------------
-float CWeaponAR2::GetFireRate( void )
-{ 
-	if ( m_bZoomed )
-		return 0.3f;
-
-	return 0.1f;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : NULL - 
-//-----------------------------------------------------------------------------
-bool CWeaponAR2::Holster( CBaseCombatWeapon *pSwitchingTo )
+void CWeaponAR2::SecondaryAttack( void )
 {
-	if ( m_bZoomed )
+	if ( m_bShotDelayed )
+		return;
+
+	// Cannot fire underwater
+	if ( GetOwner() && GetOwner()->GetWaterLevel() == 3 )
 	{
-		Zoom();
+		SendWeaponAnim( ACT_VM_DRYFIRE );
+		BaseClass::WeaponSound( EMPTY );
+		m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
+		return;
 	}
 
-	return BaseClass::Holster( pSwitchingTo );
+	m_bShotDelayed = true;
+	m_flNextPrimaryAttack = m_flNextSecondaryAttack = m_flDelayedFire = gpGlobals->curtime + 0.5f;
+
+	SendWeaponAnim( ACT_VM_FIDGET );
+	WeaponSound( SPECIAL1 );
+	DevMsg( 2, "AR2 charging at %.2f\n", gpGlobals->curtime );
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose: Override if we're waiting to release a shot
 // Output : Returns true on success, false on failure.
+//-----------------------------------------------------------------------------
+bool CWeaponAR2::CanHolster( void )
+{
+	if ( m_bShotDelayed )
+		return false;
+
+	return BaseClass::CanHolster();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Override if we're waiting to release a shot
 //-----------------------------------------------------------------------------
 bool CWeaponAR2::Reload( void )
 {
-	if ( m_bZoomed )
-	{
-		Zoom();
-	}
+	if ( m_bShotDelayed )
+		return false;
 
 	return BaseClass::Reload();
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
+float CWeaponAR2::GetFireRate()
+{
+	return 0.1f;
+}
+
 void CWeaponAR2::Drop( const Vector &velocity )
 {
-	if ( m_bZoomed )
-	{
-		Zoom();
-	}
-
+	m_bShotDelayed = false;
 	BaseClass::Drop( velocity );
 }

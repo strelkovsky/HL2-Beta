@@ -43,6 +43,13 @@ def main():
         raise ValueError("Unexpected crossbow weapon script")
     files[Path("scripts/weapon_crossbow.txt")] = weapon
 
+    # Keep the primary ammo index shared by our existing inventories and NPCs.
+    ar2 = read(engine, "scripts/weapon_ar2.txt")
+    if b'"AR2AltFire"' not in ar2 or b'"Weapon_CombineGuard.Special1"' not in ar2:
+        raise ValueError("Unexpected AR2 weapon script")
+    files[Path("scripts/weapon_ar2.txt")] = re.sub(
+        rb'("primary_ammo"\s*)"AR2"', rb'\1"MediumRound"', ar2)
+
     # Orange Box uses the HalfLife2 glyph Q, not the bracket-only HL2cross font.
     scheme_path = Path("resource/ClientScheme.res")
     scheme = (game / scheme_path).read_bytes()
@@ -70,7 +77,8 @@ def main():
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()
     name = "game_sounds_highway_missing.txt"
     files[Path("scripts") / name] = sound_entries(
-        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow.", b"npc_seagull.", b"headcrabcanister.afterlanding"))
+        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow.", b"npc_seagull.", b"headcrabcanister.afterlanding",
+            b"npc_combineball.", b"weapon_combineguard.special1", b"weapon_irifle.", b"weapon_ar2."))
     files[Path("scripts/game_sounds_manifest.txt")] = register(manifest, b"precache_file", name.encode())
     install(files, game, args.backup)
 

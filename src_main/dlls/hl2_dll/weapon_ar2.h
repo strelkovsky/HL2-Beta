@@ -33,7 +33,8 @@ public:
 
 	DECLARE_SERVERCLASS();
 
-	bool	Holster( CBaseCombatWeapon *pSwitchingTo = NULL );
+	bool	CanHolster();
+	void	SecondaryAttack();
 	bool	Reload( void );
 	float	GetFireRate( void );
 	void	ItemPostFrame( void );
@@ -55,7 +56,7 @@ public:
 		
 		if( GetOwner() && GetOwner()->IsPlayer() )
 		{
-			cone = ( m_bZoomed ) ? VECTOR_CONE_1DEGREES : VECTOR_CONE_3DEGREES;
+			cone = VECTOR_CONE_3DEGREES;
 		}
 		else
 		{
@@ -70,10 +71,11 @@ public:
 
 protected:
 
-	void			Zoom( void );
+	void			DelayedAttack();
 
 	int				m_nShotsFired;
-	bool			m_bZoomed;
+	bool			m_bShotDelayed;
+	float			m_flDelayedFire;
 
 	static const char *pShootSounds[];
 
