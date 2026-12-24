@@ -2618,6 +2618,7 @@
     <ClInclude Include=".\EntityOutput.h" />
     <ClCompile Include=".\env_entity_maker.cpp" />
     <ClCompile Include=".\EnvHudHint.cpp" />
+    <ClCompile Include=".\env_gunfire.cpp" />
     <ClCompile Include=".\env_headcrabcanister.cpp" />
     <ClCompile Include=".\env_player_surface_trigger.cpp" />
     <ClCompile Include=".\ragdoll_manager.cpp" />
