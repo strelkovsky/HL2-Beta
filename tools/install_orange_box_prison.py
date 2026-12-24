@@ -114,6 +114,12 @@ def main():
             data = pattern.sub(lambda m: m[1] + match[2] + b'"', data)
         updates[path] = data
 
+    # Keep the existing ammo index for old saves and use the retail NPC sounds.
+    alyx = read(archive, "scripts/weapon_alyxgun.txt")
+    alyx, count = re.subn(rb'("primary_ammo"\s*)"AlyxGun"', rb'\1"MediumRound"', alyx, flags=re.I)
+    if count != 1:
+        raise ValueError("Unexpected Alyx gun ammo definition")
+    updates[scripts / "weapon_alyxgun.txt"] = alyx
     # The last teleport loads d3_c17_01, which uses the Street War soundscapes.
     manifest = scripts / "soundscapes_manifest.txt"
     data = manifest.read_bytes()

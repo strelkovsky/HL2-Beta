@@ -79,6 +79,46 @@ acttable_t	CWeaponPistol::m_acttable[] =
 
 IMPLEMENT_ACTTABLE( CWeaponPistol );
 
+// Alyx uses the pistol's NPC firing event, with her own model and burst timing.
+class CWeaponAlyxGun : public CWeaponPistol
+{
+public:
+	DECLARE_CLASS( CWeaponAlyxGun, CWeaponPistol );
+	DECLARE_SERVERCLASS();
+	DECLARE_ACTTABLE();
+
+	CWeaponAlyxGun()
+	{
+		m_fMinRange1 = 1;
+		m_fMaxRange1 = 5000;
+	}
+
+	int GetMinBurst() { return 4; }
+	int GetMaxBurst() { return 7; }
+	float GetFireRate() { return 0.1f; }
+	const Vector &GetBulletSpread() { static const Vector cone = VECTOR_CONE_2DEGREES; return cone; }
+	int WeaponRangeAttack2Condition( float flDot, float flDist ) { return COND_NONE; }
+	void SetPickupTouch() { SetTouch( NULL ); }
+};
+
+IMPLEMENT_SERVERCLASS_ST( CWeaponAlyxGun, DT_WeaponAlyxGun )
+END_SEND_TABLE()
+
+LINK_ENTITY_TO_CLASS( weapon_alyxgun, CWeaponAlyxGun );
+PRECACHE_WEAPON_REGISTER( weapon_alyxgun );
+
+acttable_t CWeaponAlyxGun::m_acttable[] =
+{
+	{ ACT_IDLE, ACT_IDLE_PISTOL, true },
+	{ ACT_IDLE_ANGRY, ACT_IDLE_ANGRY_PISTOL, true },
+	{ ACT_RANGE_ATTACK1, ACT_RANGE_ATTACK_PISTOL, true },
+	{ ACT_GESTURE_RANGE_ATTACK1, ACT_GESTURE_RANGE_ATTACK_PISTOL, true },
+	{ ACT_RELOAD, ACT_RELOAD_PISTOL, true },
+	{ ACT_RELOAD_LOW, ACT_RELOAD_PISTOL_LOW, true },
+};
+
+IMPLEMENT_ACTTABLE( CWeaponAlyxGun );
+
 //-----------------------------------------------------------------------------
 // Purpose: Constructor
 //-----------------------------------------------------------------------------

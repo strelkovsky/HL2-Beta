@@ -30,6 +30,8 @@ LINK_ENTITY_TO_CLASS( hl2_gamerules, CHalfLife2 );
 // breakables and other non-NPC targets.
 ConVar sk_plr_dmg_pistol( "sk_plr_dmg_pistol", "5", FCVAR_REPLICATED );
 ConVar sk_npc_dmg_pistol( "sk_npc_dmg_pistol", "3", FCVAR_REPLICATED );
+ConVar sk_plr_dmg_alyxgun( "sk_plr_dmg_alyxgun", "5", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_alyxgun( "sk_npc_dmg_alyxgun", "3", FCVAR_REPLICATED );
 ConVar sk_plr_dmg_smg1( "sk_plr_dmg_smg1", "4", FCVAR_REPLICATED );
 ConVar sk_npc_dmg_smg1( "sk_npc_dmg_smg1", "3", FCVAR_REPLICATED );
 ConVar sk_plr_dmg_ar2( "sk_plr_dmg_ar2", "8", FCVAR_REPLICATED );
@@ -63,6 +65,7 @@ float CHalfLife2::GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float
     CBaseCombatWeapon *weapon = combat ? combat->GetActiveWeapon() : NULL;
     if ( !weapon || weapon->GetPrimaryAmmoType() != ammoType ) return damage;
     const bool player = shooter->IsPlayer();
+    if ( FClassnameIs( weapon, "weapon_alyxgun" ) ) return player ? sk_plr_dmg_alyxgun.GetFloat() : sk_npc_dmg_alyxgun.GetFloat();
     if ( FClassnameIs( weapon, "weapon_pistol" ) ) return player ? sk_plr_dmg_pistol.GetFloat() : sk_npc_dmg_pistol.GetFloat();
     if ( FClassnameIs( weapon, "weapon_smg1" ) ) return player ? sk_plr_dmg_smg1.GetFloat() : sk_npc_dmg_smg1.GetFloat();
     if ( FClassnameIs( weapon, "weapon_ar2" ) ) return player ? sk_plr_dmg_ar2.GetFloat() : sk_npc_dmg_ar2.GetFloat();
