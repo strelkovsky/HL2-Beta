@@ -477,7 +477,11 @@ void CHLClient::HudUpdate( bool bActive )
 
 	gHUD.UpdateHud( bActive );
 
+	// Soundscapes can request the vehicle eye attachment during HUD update.
+	// Match Orange Box's bone access scope for client game systems.
+	C_BaseAnimating::PushAllowBoneAccess( true, false );
 	IGameSystem::UpdateAllSystems( frametime );
+	C_BaseAnimating::PopBoneAccess();
 
 	// I don't think this is necessary any longer, but I will leave it until
 	// I can check into this further.
