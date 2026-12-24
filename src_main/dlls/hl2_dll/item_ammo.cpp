@@ -169,70 +169,6 @@ public:
 LINK_ENTITY_TO_CLASS(item_large_box_mrounds, CItem_LargeBoxMRounds);
 
 // ========================================================================
-//	>> BoxLRounds
-// ========================================================================
-#define SIZE_BOX_LROUNDS 20
-
-class CItem_BoxLRounds : public CItem
-{
-public:
-	DECLARE_CLASS( CItem_BoxLRounds, CItem );
-
-	void Spawn( void )
-	{ 
-		Precache( );
-		SetModel( "models/items/boxbrounds.mdl");
-		BaseClass::Spawn( );
-	}
-	void Precache( void )
-	{
-		engine->PrecacheModel ("models/items/boxbrounds.mdl");
-	}
-	bool MyTouch( CBasePlayer *pPlayer )
-	{
-		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_BOX_LROUNDS, "LargeRound" ))
-		{
-			UTIL_Remove(this);	
-			return true;
-		}
-		return false;
-	}
-};
-LINK_ENTITY_TO_CLASS(item_box_lrounds, CItem_BoxLRounds);
-
-// ========================================================================
-//	>> LargeBoxLRounds
-// ========================================================================
-#define SIZE_LARGE_BOX_LROUNDS 100
-
-class CItem_LargeBoxLRounds : public CItem
-{
-public:
-	DECLARE_CLASS( CItem_LargeBoxLRounds, CItem );
-
-	void Spawn( void )
-	{ 
-		Precache( );
-		SetModel( "models/items/largeboxbrounds.mdl");
-		BaseClass::Spawn( );
-	}
-	void Precache( void )
-	{
-		engine->PrecacheModel ("models/items/largeboxbrounds.mdl");
-	}
-	bool MyTouch( CBasePlayer *pPlayer )
-	{
-		if (GiveSkillAdjustedAmmo( pPlayer, SIZE_LARGE_BOX_LROUNDS, "LargeRound" ))
-		{
-			UTIL_Remove(this);	
-			return true;
-		}
-		return false;
-	}
-};
-LINK_ENTITY_TO_CLASS(item_large_box_lrounds, CItem_LargeBoxLRounds);
-
-// ========================================================================
 //	>> FlareRound
 // ========================================================================
 class CItem_FlareRound : public CItem
@@ -445,8 +381,12 @@ class CItem_RetailAmmo : public CItem
     DECLARE_CLASS( CItem_RetailAmmo, CItem );
     const RetailAmmoPickup *Pickup()
     {
+        // Retail maps still use both original names for AR2 cartridges.
+        const char *name = GetClassname();
+        if ( FClassnameIs( this, "item_box_lrounds" ) ) name = "item_ammo_ar2";
+        if ( FClassnameIs( this, "item_large_box_lrounds" ) ) name = "item_ammo_ar2_large";
         for ( int i=0; i<ARRAYSIZE(kRetailAmmoPickups); ++i )
-            if ( FClassnameIs( this, kRetailAmmoPickups[i].entityName ) ) return &kRetailAmmoPickups[i];
+            if ( !Q_stricmp( name, kRetailAmmoPickups[i].entityName ) ) return &kRetailAmmoPickups[i];
         return NULL;
     }
 public:
@@ -478,6 +418,8 @@ LINK_ENTITY_TO_CLASS( item_ammo_pistol, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_pistol_large, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_smg1, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_smg1_large, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_box_lrounds, CItem_RetailAmmo );
+LINK_ENTITY_TO_CLASS( item_large_box_lrounds, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_ar2, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_ar2_large, CItem_RetailAmmo );
 LINK_ENTITY_TO_CLASS( item_ammo_357_large, CItem_RetailAmmo );
