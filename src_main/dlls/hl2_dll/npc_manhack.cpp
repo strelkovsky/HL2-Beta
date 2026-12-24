@@ -1736,7 +1736,7 @@ void CNPC_Manhack::Spawn(void)
 	SetViewOffset( Vector(0, 0, 10) );		// Position of the eyes relative to NPC's origin.
 	m_flFieldOfView		= VIEW_FIELD_FULL;
 	m_NPCState			= NPC_STATE_NONE;
-	// SetNavType(NAV_FLY);
+	SetNavType( HasSpawnFlags( SF_MANHACK_USE_AIR_NODES ) ? NAV_FLY : NAV_GROUND );
 	SetBloodColor( DONT_BLEED );
 	SetCurrentVelocity( Vector(0, 0, 0) );
 	m_vForceVelocity	= Vector(0, 0, 0);

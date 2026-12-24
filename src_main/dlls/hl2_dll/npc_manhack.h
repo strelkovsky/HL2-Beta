@@ -15,7 +15,9 @@
 #include "SpriteTrail.h"
 
 // Start with the engine off and folded up.
-#define SF_MANHACK_PACKED_UP	0x00000400
+// Keep NPC-wide flags (notably SF_NPC_ALWAYSTHINK) separate.
+#define SF_MANHACK_PACKED_UP		(1 << 16)
+#define SF_MANHACK_USE_AIR_NODES	(1 << 18)
 #define SF_MANHACK_LIMIT_SPEED	0x00000800
 
 
