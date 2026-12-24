@@ -348,6 +348,12 @@ void CBaseProp::Spawn( void )
 //-----------------------------------------------------------------------------
 void CBaseProp::Precache( void )
 {
+	// Old transition saves may contain an uninitialized prop.
+	if ( GetModelName() == NULL_STRING || !STRING( GetModelName() )[0] )
+	{
+		DevWarning( 1, "%s has no model name, using error model\n", GetClassname() );
+		SetModelName( AllocPooledString( "models/error.mdl" ) );
+	}
 	engine->PrecacheModel( STRING( GetModelName() ) );
 	BaseClass::Precache();
 }
@@ -1760,6 +1766,10 @@ static CBreakModelsPrecached g_BreakModelsPrecached;
 
 void PropBreakablePrecacheAll( string_t modelName )
 {
+	// A restored prop can lack a model. Never cache or submit an empty name.
+	if ( modelName == NULL_STRING || !STRING( modelName )[0] )
+		return;
+
 	if ( g_BreakModelsPrecached.IsInList( modelName ) )
 		return;
 

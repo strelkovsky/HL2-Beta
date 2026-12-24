@@ -2942,6 +2942,12 @@ int CreateEntityTransitionList( CSaveRestoreData *pSaveData, int levelMask )
 					pEntInfo->restoreentityindex = pEntInfo->hEnt.Get()->entindex();
 					AddRestoredEntity( pEntInfo->hEnt.Get() );
 				}
+				else if ( pEntInfo->hEnt )
+				{
+					// No matching global in this level. The temporary entity was
+					// never restored and must not survive into the next save.
+					UTIL_RemoveImmediate( pEntInfo->hEnt.Get() );
+				}
 				// -------------------------------------------------------------------------
 			}
 			else 
