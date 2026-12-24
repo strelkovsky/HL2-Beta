@@ -192,7 +192,14 @@ void CAI_AssaultBehavior::StartTask( const Task_t *pTask )
 		{
 			AI_NavGoal_t goal( m_hRallyPoint->GetAbsOrigin() );
 			goal.pTarget = m_hRallyPoint;
-			GetNavigator()->SetGoal( goal );
+			if ( !GetNavigator()->SetGoal( goal ) )
+			{
+				AI_NavGoal_t nearGoal( m_hRallyPoint->GetAbsOrigin(), AIN_DEF_ACTIVITY, 256, AIN_NEAREST_NODE );
+				if ( !GetNavigator()->SetGoal( nearGoal, AIN_CLEAR_PREVIOUS_STATE ) )
+					return;
+				ClearCondition( COND_TASK_FAILED );
+				TaskComplete();
+			}
 			GetNavigator()->SetArrivalDirection( m_hRallyPoint->GetAbsAngles() );
 		}
 		break;
@@ -208,7 +215,14 @@ void CAI_AssaultBehavior::StartTask( const Task_t *pTask )
 		{
 			AI_NavGoal_t goal( m_hAssaultPoint->GetAbsOrigin() );
 			goal.pTarget = m_hAssaultPoint;
-			GetNavigator()->SetGoal( goal );
+			if ( !GetNavigator()->SetGoal( goal ) )
+			{
+				AI_NavGoal_t nearGoal( m_hAssaultPoint->GetAbsOrigin(), AIN_DEF_ACTIVITY, 256, AIN_NEAREST_NODE );
+				if ( !GetNavigator()->SetGoal( nearGoal, AIN_CLEAR_PREVIOUS_STATE ) )
+					return;
+				ClearCondition( COND_TASK_FAILED );
+				TaskComplete();
+			}
 			GetNavigator()->SetArrivalDirection( m_hAssaultPoint->GetAbsAngles() );
 		}
 		break;
@@ -389,7 +403,9 @@ void CAI_AssaultBehavior::SetParameters( string_t rallypointname, AssaultCue_t a
 {
 	VPROF_BUDGET( "CAI_AssaultBehavior::SetParameters", VPROF_BUDGETGROUP_NPCS );
 
-	// Firstly, find a rally point. 
+	if ( m_hRallyPoint )
+		m_hRallyPoint->Unlock( GetOuter() );
+
 	CRallyPoint *pRallyEnt = dynamic_cast<CRallyPoint *>(gEntList.FindEntityByName( NULL, rallypointname, NULL ) );
 
 	CRallyPoint *pBest = NULL;
@@ -400,7 +416,13 @@ void CAI_AssaultBehavior::SetParameters( string_t rallypointname, AssaultCue_t a
 		if( !pRallyEnt->IsLocked() )
 		{
 			// Consider this point.
-			if( pRallyEnt->m_iPriority > iBestPriority )
+			// Equally ranked points can be on different floors. Use the
+			// nearest free one in three dimensions, as in Orange Box.
+			const Vector &start = GetOuter()->GetAbsOrigin();
+			if ( !pBest || pRallyEnt->m_iPriority > iBestPriority ||
+				( pRallyEnt->m_iPriority == iBestPriority &&
+				  ( pRallyEnt->GetAbsOrigin() - start ).LengthSqr() <
+				  ( pBest->GetAbsOrigin() - start ).LengthSqr() ) )
 			{
 				pBest = pRallyEnt;
 				iBestPriority = pRallyEnt->m_iPriority;
