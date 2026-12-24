@@ -5,6 +5,9 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "physics_prop_ragdoll.h"
+
+#define SF_ANTLIONGUARD_SERVERSIDE_RAGDOLL (1 << 16)
 #include "AI_BaseNPC.h"
 #include "AI_Task.h"
 #include "AI_Default.h"
@@ -183,7 +186,7 @@ public:
 	void	StartTask( const Task_t *pTask );
 	void	RunTask( const Task_t *pTask );
 
-	void	Event_Killed( const CTakeDamageInfo &info );
+
 	int		OnTakeDamage( const CTakeDamageInfo &info );
 
 	// Input handlers.
@@ -227,7 +230,7 @@ protected:
 	void		FoundEnemy( void );
 	void		LostEnemy( void );
 	void		UpdateHead( void );
-	void		DropBugBait( void );
+	bool BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector );
 	void		UpdatePhysicsTarget( void );
 	void		SweepPhysicsDebris( void );
 	void		ChargeDamage( CBaseEntity *pTarget );
@@ -1274,115 +1277,52 @@ void CNPC_AntlionGuard::GatherEnemyConditions( CBaseEntity *pEnemy )
 //-----------------------------------------------------------------------------
 int CNPC_AntlionGuard::OnTakeDamage( const CTakeDamageInfo &info )
 {
-	//Allow any overridden damage to pass unfiltered
-	if ( m_bAllowKillDamage )
-	{
+	if ( m_bAllowKillDamage || !IsAlive() )
 		return BaseClass::OnTakeDamage( info );
-	}
-
-	if ( ( gpGlobals->curtime - m_flLastDamageTime ) < 0.1f )
+	if ( info.GetAttacker() && info.GetAttacker() != this && FClassnameIs( info.GetAttacker(), "npc_antlionguard" ) )
 		return 0;
 
-	//Don't damage on charge
-	if ( GetActivity() == ACT_ANTLIONGUARD_CHARGE_RUN )
-	{
-		RestartGesture( ACT_ANTLIONGUARD_FLINCH_LIGHT );
-		return 0;
-	}
-
-	// Paff
+	CTakeDamageInfo damage = info;
 	if ( info.GetDamageType() & DMG_CRUSH )
 	{
-		IPhysicsObject *pPhysObject = info.GetInflictor()->VPhysicsGetObject();
-
-		if ( pPhysObject != NULL )
-		{
-			if ( ( pPhysObject->GetMass() > 32 ) && ( info.GetDamage() > 16 ) )
-			{
-				CTakeDamageInfo dInfo = info;
-
-				dInfo.SetDamage( m_iMaxHealth / 8.0f );
-			
-				m_flLastDamageTime = gpGlobals->curtime;
-
-				SetCondition( COND_ANTLIONGUARD_PHYSICS_DAMAGE_HEAVY );
-				return BaseClass::OnTakeDamage( dInfo );
-			}
-			else
-			{
-				RestartGesture( ACT_ANTLIONGUARD_FLINCH_LIGHT );		
-				return 0;
-			}
-		}
-	}
-	else if ( info.GetDamageType() & DMG_BLAST )
-	{
-		if ( info.GetDamage() > MIN_BLAST_DAMAGE )
-		{
-			CTakeDamageInfo dInfo = info;
-
-			dInfo.SetDamage( m_iMaxHealth / 8.0f );
-		
-			m_flLastDamageTime = gpGlobals->curtime;
-
-			SetCondition( COND_ANTLIONGUARD_PHYSICS_DAMAGE_HEAVY );
-			return BaseClass::OnTakeDamage( dInfo );
-		}
-		else
-		{
-			RestartGesture( ACT_ANTLIONGUARD_FLINCH_LIGHT );		
+		// This branch credits launched physics objects through the damage attacker.
+		if ( !(info.GetDamageType() & DMG_VEHICLE) && (!info.GetAttacker() || !info.GetAttacker()->IsPlayer()) )
 			return 0;
-		}
+		damage.SetDamage( min( 100.0f, info.GetDamage() ) );
 	}
+	else if ( g_iSkillLevel == SKILL_HARD )
+		damage.ScaleDamage( 0.75f );
 
-	return 0;
+	const bool ball = info.GetInflictor() && FClassnameIs( info.GetInflictor(), "prop_combine_ball" );
+	if ( ball ) damage.SetDamage( 50.0f );
+	if ( ball || (info.GetDamageType() & (DMG_BLAST | DMG_CRUSH)) )
+	{
+		m_flLastDamageTime = gpGlobals->curtime;
+		SetCondition( COND_ANTLIONGUARD_PHYSICS_DAMAGE_HEAVY );
+		SetCondition( COND_HEAVY_DAMAGE );
+	}
+	return BaseClass::OnTakeDamage( damage );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pAttacker - 
-//			flDamage - 
-//			&vecDir - 
-//			*ptr - 
-//			bitsDamageType - 
-//-----------------------------------------------------------------------------
 void CNPC_AntlionGuard::TraceAttack( const CTakeDamageInfo &inputInfo, const Vector &vecDir, trace_t *ptr )
 {
 	CTakeDamageInfo info = inputInfo;
 
-	//E3 HACK: We treat the gunship specially
-	if ( info.GetAttacker() != NULL )
+	// Bullets are weak against us, buckshot less so
+	if ( info.GetDamageType() & DMG_BUCKSHOT )
 	{
-		if ( FClassnameIs( info.GetAttacker(), "npc_combinegunship" ) )
-		{
-			info.SetDamage( m_iMaxHealth / 64.0f );
-			BaseClass::TraceAttack( info, vecDir, ptr );
-			return;
-		}
+		info.ScaleDamage( 0.5f );
+	}
+	else if ( info.GetDamageType() & DMG_BULLET )
+	{
+		info.ScaleDamage( 0.25f );
 	}
 
-	//Flinch on light damage
-	/*
-	if ( IsLightDamage( info.GetDamage(), info.GetDamageType() ) )
+	// Make sure we haven't rounded down to a minimal amount
+	if ( info.GetDamage() < 1.0f )
 	{
-		RestartGesture( ACT_ANTLIONGUARD_FLINCH_LIGHT );
+		info.SetDamage( 1.0f );
 	}
-	*/
-
-	// Since we don't take damage for anything but crush or >MIN_BLAST_DAMAGE units of
-	// blast, reset damage so we don't show blood.
-	if ( info.GetDamageType() & DMG_BULLET )
-	{	
-		// play ricochet sound
-		g_pEffects->Ricochet(ptr->endpos,ptr->plane.normal);
-		return;
-	}
-		
-	if( !( info.GetDamageType() & ( DMG_CRUSH | DMG_BLAST ) ) )
-	{
-		return;
-	}
-
 
 	BaseClass::TraceAttack( info, vecDir, ptr );
 }
@@ -2414,32 +2354,24 @@ void CNPC_AntlionGuard::SoundTest( const char *pSoundName )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CNPC_AntlionGuard::DropBugBait( void )
+bool CNPC_AntlionGuard::BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector )
 {
-	for ( int i = 0; i < 8; i++ )
+	// On Sandtraps the extraction scene targets the guard by name after death.
+	if ( HasSpawnFlags( SF_ANTLIONGUARD_SERVERSIDE_RAGDOLL ) )
 	{
-		CBaseCombatWeapon *pWeapon = Weapon_Create( "weapon_bugbait" );
-		
-		if ( pWeapon != NULL )
+		CTakeDamageInfo ragInfo = info;
+		ragInfo.SetDamageForce( forceVector );
+		CBaseEntity *corpse = CreateServerRagdoll( this, 0, ragInfo, COLLISION_GROUP_NONE );
+		if ( corpse )
 		{
-			Weapon_Equip( pWeapon );
-			Weapon_Drop( pWeapon );
-		}	
+			corpse->SetName( GetEntityName() );
+			corpse->SetCollisionGroup( COLLISION_GROUP_DEBRIS );
+			SetName( NULL_STRING );
+			UTIL_Remove( this );
+			return true;
+		}
 	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pInflictor - 
-//			*pAttacker - 
-//			flDamage - 
-//			bitsDamageType - 
-//-----------------------------------------------------------------------------
-void CNPC_AntlionGuard::Event_Killed( const CTakeDamageInfo &info )
-{
-	DropBugBait();
-
-	BaseClass::Event_Killed( info );
+	return BaseClass::BecomeRagdoll( info, forceVector );
 }
 
 void CNPC_AntlionGuard::StopLoopingSounds()

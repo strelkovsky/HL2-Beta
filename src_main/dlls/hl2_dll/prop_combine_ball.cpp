@@ -167,7 +167,8 @@ void CPropCombineBall::FlyThink()
 			m_previousHit = hit;
 			if ( !owner || !actor->IsAlive() || actor->IRelationType( owner ) == D_LI ||
 				actor->Classify() == CLASS_PLAYER_ALLY_VITAL ) continue;
-			const bool dissolve = owner->IsPlayer() && hit->MyNPCPointer() != NULL;
+			const bool guard = FClassnameIs( hit, "npc_antlionguard" );
+			const bool dissolve = owner->IsPlayer() && hit->MyNPCPointer() != NULL && !guard;
 			CTakeDamageInfo info( this, owner, dissolve ? float(actor->GetHealth() + 1) :
 				sk_npc_dmg_combineball.GetFloat(), DMG_ENERGYBEAM | (dissolve ? DMG_REMOVENORAGDOLL : 0) );
 			info.SetDamagePosition( pos );
