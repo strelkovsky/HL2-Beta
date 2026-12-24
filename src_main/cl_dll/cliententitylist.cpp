@@ -62,11 +62,8 @@ void CClientEntityList::Release( void )
 {
 	// Free all the entities.
 	ClientEntityHandle_t iter = FirstHandle();
-	ClientEntityHandle_t next;
 	while( iter != InvalidHandle() )
 	{
-		next = NextHandle( iter );
-		
 		// Try to call release on anything we can.
 		IClientNetworkable *pNet = GetClientNetworkableFromHandle( iter );
 		if ( pNet )
@@ -84,7 +81,8 @@ void CClientEntityList::Release( void )
 		}
 		RemoveEntity( iter );
 
-		iter = next;
+		// Release may also remove child entities, including the next handle.
+		iter = FirstHandle();
 	}
 
 	m_iNumServerEnts = 0;
