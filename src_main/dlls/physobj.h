@@ -26,6 +26,10 @@
 
 // UNDONE: Hook collisions into the physics system to generate touch functions and take damage on falls
 // UNDONE: Base class PhysBrush
+#define SF_PHYSBOX_ENABLE_ON_PHYSCANNON 0x20000
+#define SF_PHYSBOX_ENABLE_PICKUP_OUTPUT 0x80000
+#define SF_PHYSBOX_NEVER_PICK_UP 0x200000
+
 class CPhysBox : public CBreakable
 {
 DECLARE_CLASS( CPhysBox, CBreakable );
@@ -63,12 +67,16 @@ protected:
 	int				m_damageType;
 	float			m_massScale;
 	string_t		m_iszOverrideScript;
+	void EnableMotion();
+	float			m_flForceToEnableMotion;
 	int				m_damageToEnableMotion;
 	QAngle			m_angPreferredCarryAngles;
 
 	// Outputs
 	COutputEvent	m_OnDamaged;
 	COutputEvent	m_OnAwakened;
+	COutputEvent	m_OnPlayerUse;
+	COutputEvent	m_OnMotionEnabled;
 	COutputEvent	m_OnPhysGunPickup;
 	COutputEvent	m_OnPhysGunDrop;
 

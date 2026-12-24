@@ -490,6 +490,11 @@ CBaseEntity *CBasePlayer::FindUseEntity()
 	CBaseEntity *pNearest = NULL;
 	CBaseEntity *pObject = tr.m_pEnt;
 	float nearestDot = CONE_90_DEGREES;
+	// A solid visual child (for example a plug model) can cover the
+	// interactive physics brush. Keep the distance to the actual hit.
+	while ( pObject && !IsUseableEntity( pObject, 0 ) && pObject->GetMoveParent() )
+		pObject = pObject->GetMoveParent();
+
 	if ( IsUseableEntity(pObject, 0) )
 	{
 		float dist = (tr.endpos - tr.startpos).Length();
@@ -518,12 +523,14 @@ CBaseEntity *CBasePlayer::FindUseEntity()
 			Vector(-16,-16,-16), Vector(16,16,16), MASK_SOLID | CONTENTS_DEBRIS,
 			this, COLLISION_GROUP_NONE, &hullTrace );
 		CBaseEntity *hit = hullTrace.m_pEnt;
+		while ( hit && !IsUseableEntity( hit, 0 ) && hit->GetMoveParent() )
+			hit = hit->GetMoveParent();
 		if ( hit && hit->GetMoveType() == MOVETYPE_VPHYSICS && IsUseableEntity(hit, 0) )
 		{
 			trace_t visibility;
 			UTIL_TraceLine( searchCenter, hit->WorldSpaceCenter(), MASK_SOLID | CONTENTS_DEBRIS,
 				this, COLLISION_GROUP_NONE, &visibility );
-			if ( visibility.fraction == 1.0f || visibility.m_pEnt == hit )
+			if ( visibility.fraction == 1.0f || visibility.m_pEnt == hit || visibility.m_pEnt == hullTrace.m_pEnt )
 				return hit;
 		}
 	}

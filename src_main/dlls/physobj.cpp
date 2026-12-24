@@ -369,6 +369,7 @@ BEGIN_DATADESC( CPhysBox )
 	DEFINE_KEYFIELD( CPhysBox, m_massScale, FIELD_FLOAT, "massScale" ),
 	DEFINE_KEYFIELD( CPhysBox, m_damageType, FIELD_INTEGER, "Damagetype" ),
 	DEFINE_KEYFIELD( CPhysBox, m_iszOverrideScript, FIELD_STRING, "overridescript" ),
+	DEFINE_KEYFIELD( CPhysBox, m_flForceToEnableMotion, FIELD_FLOAT, "forcetoenablemotion" ),
 	DEFINE_KEYFIELD( CPhysBox, m_damageToEnableMotion, FIELD_INTEGER, "damagetoenablemotion" ),
 	DEFINE_KEYFIELD( CPhysBox, m_angPreferredCarryAngles, FIELD_VECTOR, "preferredcarryangles" ),
 
@@ -384,6 +385,8 @@ BEGIN_DATADESC( CPhysBox )
 	// Outputs
 	DEFINE_OUTPUT( CPhysBox, m_OnDamaged, "OnDamaged" ),
 	DEFINE_OUTPUT( CPhysBox, m_OnAwakened, "OnAwakened" ),
+	DEFINE_OUTPUT( CPhysBox, m_OnPlayerUse, "OnPlayerUse" ),
+	DEFINE_OUTPUT( CPhysBox, m_OnMotionEnabled, "OnMotionEnabled" ),
 	DEFINE_OUTPUT( CPhysBox, m_OnPhysGunPickup, "OnPhysGunPickup" ),
 	DEFINE_OUTPUT( CPhysBox, m_OnPhysGunDrop, "OnPhysGunDrop" ),
 
@@ -471,7 +474,7 @@ bool CPhysBox::CreateVPhysics()
 		VPhysicsGetObject()->Wake();
 	}
 
-	if ( HasSpawnFlags(SF_PHYSBOX_MOTIONDISABLED) || m_damageToEnableMotion > 0  )
+	if ( HasSpawnFlags(SF_PHYSBOX_MOTIONDISABLED) || m_damageToEnableMotion > 0 || m_flForceToEnableMotion > 0 )
 	{
 		VPhysicsGetObject()->EnableMotion( false );
 	}
@@ -486,7 +489,9 @@ bool CPhysBox::CreateVPhysics()
 int CPhysBox::ObjectCaps() 
 { 
 	int caps = BaseClass::ObjectCaps();
-	if ( !HasSpawnFlags( SF_PHYSBOX_IGNOREUSE ) )
+	if ( HasSpawnFlags( SF_PHYSBOX_ENABLE_PICKUP_OUTPUT ) )
+		caps |= FCAP_IMPULSE_USE;
+	else if ( !HasSpawnFlags( SF_PHYSBOX_IGNOREUSE ) )
 	{
 		if ( CBasePlayer::CanPickupObject( this, 35, 128 ) )
 		{
@@ -502,7 +507,12 @@ void CPhysBox::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useT
 	CBasePlayer *pPlayer = ToBasePlayer( pActivator );
 	if ( pPlayer )
 	{
-		pPlayer->PickupObject( this );
+		// A fixed button or plug may accept use even if it cannot be carried.
+		if ( HasSpawnFlags( SF_PHYSBOX_ENABLE_PICKUP_OUTPUT ) )
+			m_OnPlayerUse.FireOutput( this, this );
+
+		if ( !HasSpawnFlags( SF_PHYSBOX_IGNOREUSE ) && CBasePlayer::CanPickupObject( this, 35, 128 ) )
+			pPlayer->PickupObject( this );
 	}
 }
 
@@ -552,11 +562,20 @@ void CPhysBox::InputSleep( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CPhysBox::InputEnableMotion( inputdata_t &inputdata )
 {
+	EnableMotion();
+}
+
+void CPhysBox::EnableMotion()
+{
 	IPhysicsObject *pPhysicsObject = VPhysicsGetObject();
 	if ( pPhysicsObject != NULL )
 	{
 		pPhysicsObject->EnableMotion( true );
+		pPhysicsObject->Wake();
 	}
+	m_damageToEnableMotion = 0;
+	m_flForceToEnableMotion = 0;
+	m_OnMotionEnabled.FireOutput( this, this );
 }
 
 //-----------------------------------------------------------------------------
@@ -610,6 +629,8 @@ void CPhysBox::VPhysicsUpdate( IPhysicsObject *pPhysics )
 
 void CPhysBox::OnPhysGunPickup( CBasePlayer *pPhysGunUser )
 {
+	if ( VPhysicsGetObject() && !VPhysicsGetObject()->IsMoveable() && HasSpawnFlags( SF_PHYSBOX_ENABLE_ON_PHYSCANNON ) )
+		EnableMotion();
 	m_hCarryingPlayer = pPhysGunUser;
 	m_OnPhysGunPickup.FireOutput( pPhysGunUser, this );
 }
@@ -628,20 +649,13 @@ int CPhysBox::OnTakeDamage( const CTakeDamageInfo &info )
 	// note: if motion is disabled, OnTakeDamage can't apply physics force
 	int ret = BaseClass::OnTakeDamage( info );
 
-	// Check our health against the threshold:
-	if( m_damageToEnableMotion > 0 && GetHealth() < m_damageToEnableMotion )
-	{
-		// only do this once
-		m_damageToEnableMotion = 0;
+	if ( m_flForceToEnableMotion > 0 && info.GetDamageForce().Length() >= m_flForceToEnableMotion )
+		EnableMotion();
 
-		IPhysicsObject *pPhysicsObject = VPhysicsGetObject();
-		if ( pPhysicsObject != NULL )
-		{
-			pPhysicsObject->Wake();
-			pPhysicsObject->EnableMotion( true );
-			
-			VPhysicsTakeDamage( info );
-		}
+	if ( m_damageToEnableMotion > 0 && GetHealth() < m_damageToEnableMotion )
+	{
+		EnableMotion();
+		VPhysicsTakeDamage( info );
 	}
 
 	if ( info.GetInflictor() )

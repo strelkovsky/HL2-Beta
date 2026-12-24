@@ -46,6 +46,9 @@
 #include "player_command.h"
 #include "vehicle_base.h"
 #include "AI_Criteria.h"
+#ifdef HL2_DLL
+#include "physobj.h"
+#endif
 #include "globals.h"
 #include "usermessages.h"
 #include "gamevars_shared.h"
@@ -2097,7 +2100,11 @@ bool CBasePlayer::CanPickupObject( CBaseEntity *pObject, float massLimit, float 
 	if ( massLimit > 0 && pPhys->GetMass() > massLimit )
 		return false;
 
-	if ( !pPhys->IsMoveable() )
+	CPhysBox *pBox = dynamic_cast<CPhysBox *>( pObject );
+	if ( pBox && pBox->HasSpawnFlags( SF_PHYSBOX_NEVER_PICK_UP ) )
+		return false;
+
+	if ( !pPhys->IsMoveable() && !( pBox && pBox->HasSpawnFlags( SF_PHYSBOX_ENABLE_ON_PHYSCANNON ) ) )
 	{
 		// Allow pickup of phys props that are motion enabled on player pickup
 		CPhysicsProp *pProp = dynamic_cast<CPhysicsProp*>(pObject);
