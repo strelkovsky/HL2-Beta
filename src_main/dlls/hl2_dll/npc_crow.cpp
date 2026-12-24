@@ -135,6 +135,7 @@ public:
 	//
 	virtual void Spawn( void );
 	virtual void Precache( void );
+	virtual const char *BirdModel() const { return "models/crow.mdl"; }
 
 	virtual Vector BodyTarget( const Vector &posSrc, bool bNoisy = true );
 	virtual const Vector &WorldSpaceCenter( void ) const;
@@ -205,6 +206,18 @@ protected:
 
 LINK_ENTITY_TO_CLASS( npc_crow, CNPC_Crow );
 
+// As in Orange Box, seagulls share the crow flight AI and FlyAway input.
+class CNPC_Seagull : public CNPC_Crow
+{
+	DECLARE_CLASS( CNPC_Seagull, CNPC_Crow );
+public:
+	virtual const char *BirdModel() const { return "models/seagull.mdl"; }
+	virtual void PainSound() { EmitSound( "NPC_Seagull.Pain" ); }
+	virtual void DeathSound() { EmitSound( "NPC_Seagull.Pain" ); }
+	virtual void IdleSound() { EmitSound( "NPC_Seagull.Idle" ); }
+};
+LINK_ENTITY_TO_CLASS( npc_seagull, CNPC_Seagull );
+
 BEGIN_DATADESC( CNPC_Crow )
 
 	DEFINE_FIELD( CNPC_Crow, m_flGroundIdleMoveTime, FIELD_TIME ),
@@ -228,7 +241,7 @@ void CNPC_Crow::Spawn( void )
 
 	Precache();
 
-	SetModel( "models/crow.mdl" );
+	SetModel( BirdModel() );
 	m_iHealth = sk_crow_health.GetFloat();
 
 	SetHullType(HULL_TINY);
@@ -1078,7 +1091,7 @@ void CNPC_Crow::Precache( void )
 {
 	BaseClass::Precache();
 
-	engine->PrecacheModel( "models/crow.mdl" );
+	engine->PrecacheModel( BirdModel() );
 }
 
 
