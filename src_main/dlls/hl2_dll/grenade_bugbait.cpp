@@ -14,6 +14,8 @@
 #include "EntityList.h"
 
 #define	SF_BUGBAIT_SUPPRESS_CALL	0x00000001
+#define SF_BUGBAIT_NOT_THROWN   0x00000002
+#define SF_BUGBAIT_NOT_SQUEEZE  0x00000004
 
 //=============================================================================
 // Bugbait sensor
@@ -48,6 +50,11 @@ public:
 	void InputToggle( inputdata_t &data )
 	{
 		m_bEnabled = !m_bEnabled;
+	}
+
+	bool Detects( bool squeezed ) const
+	{
+		return m_bEnabled && !( m_spawnflags & (squeezed ? SF_BUGBAIT_NOT_SQUEEZE : SF_BUGBAIT_NOT_THROWN) );
 	}
 
 	bool SuppressCall( void )
@@ -112,6 +119,23 @@ ConVar bugbait_distract_time( "bugbait_distract_time", "5" );
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+bool CGrenadeBugBait::ActivateBugbaitTargets( CBaseEntity *owner, const Vector &origin, bool squeezed )
+{
+	// Non-solid point sensors can have a much larger radius than the splat.
+	bool suppress = false;
+	CBaseEntity *ent = NULL;
+	while ( (ent = gEntList.FindEntityByClassname( ent, "point_bugbait" )) != NULL )
+	{
+		CBugBaitSensor *sensor = static_cast<CBugBaitSensor *>(ent);
+		if ( !sensor->Detects( squeezed ) ) continue;
+		float radius = sensor->GetRadius();
+		if ( radius <= 0 || (sensor->GetAbsOrigin() - origin).LengthSqr() >= radius * radius ) continue;
+		suppress |= sensor->SuppressCall();
+		sensor->Baited( owner );
+	}
+	return suppress;
+}
+
 void CGrenadeBugBait::Spawn( void )
 {
 	Precache();
@@ -227,41 +251,7 @@ void CGrenadeBugBait::BugBaitTouch( CBaseEntity *pOther )
 	CPASAttenuationFilter filter( this );
 	EmitSound( filter, entindex(), CHAN_WEAPON, "weapons/bugbait/splat.wav", 1.0f, ATTN_NORM );
 
-	//Attempt to activate any spawners in a radius around the bugbait
-	CBaseEntity*	pList[100];
-	Vector			delta( 256, 256, 256 );
-	bool			suppressCall = false;
-
-	int count = UTIL_EntitiesInBox( pList, 100, GetAbsOrigin() - delta, GetAbsOrigin() + delta, 0 );
-	
-	//Iterate over all the possible targets
-	for ( int i = 0; i < count; i++ )
-	{
-		//See if this is a bugbait sensor
-		if ( FClassnameIs( pList[i], "point_bugbait" ) )
-		{
-			CBugBaitSensor *pSensor = dynamic_cast<CBugBaitSensor *>(pList[i]);
-
-			if ( pSensor == NULL )
-				continue;
-
-			//Make sure we're within range of the sensor
-			if ( pSensor->GetRadius() > ( pSensor->GetAbsOrigin() - GetAbsOrigin() ).Length() )
-			{
-				//Tell the sensor it's been hit
-				pSensor->Baited( GetOwner() );
-
-				//If we're suppressing the call to antlions, then don't make a bugbait sound
-				if ( pSensor->SuppressCall() )
-				{
-					suppressCall = true;
-				}
-			}
-		}
-	}
-
-	//Make sure we want to call antlions
-	if ( suppressCall == false )
+	if ( !ActivateBugbaitTargets( GetOwner(), GetAbsOrigin(), false ) )
 	{
 		//Alert any antlions around
 		CSoundEnt::InsertSound( SOUND_BUGBAIT, GetAbsOrigin(), bugbait_hear_radius.GetInt(), bugbait_distract_time.GetFloat(), GetOwner() );

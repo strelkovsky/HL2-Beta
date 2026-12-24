@@ -12,6 +12,7 @@
 #include "in_buttons.h"
 
 #include "grenade_bugbait.h"
+#include "soundent.h"
 
 //
 // Bug Bait Weapon
@@ -35,7 +36,7 @@ public:
 	void	ItemPostFrame( void );
 	void	Precache( void );
 	void	PrimaryAttack( void );
-	void	SecondaryAttack( void ) {}
+	void	SecondaryAttack( void );
 	void	ThrowGrenade( CBasePlayer *pPlayer );
 	
 	bool	HasAnyAmmo( void ) { return true; }
@@ -55,6 +56,7 @@ public:
 protected:
 
 	bool		m_bRedraw;
+	bool		m_bPullingBack;
 	bool		m_bEmitSpores;
 	SporeTrail	*m_pSporeTrail;
 };
@@ -68,6 +70,7 @@ PRECACHE_WEAPON_REGISTER( weapon_bugbait );
 BEGIN_DATADESC( CWeaponBugBait )
 
 	DEFINE_FIELD( CWeaponBugBait, m_pSporeTrail,	FIELD_CLASSPTR ),
+	DEFINE_FIELD( CWeaponBugBait, m_bPullingBack, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponBugBait, m_bRedraw,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponBugBait, m_bEmitSpores,	FIELD_BOOLEAN ),
 
@@ -93,6 +96,7 @@ void CWeaponBugBait::Precache( void )
 	BaseClass::Precache();
 
 	UTIL_PrecacheOther( "npc_grenade_bugbait" );
+	PrecacheScriptSound( "Weapon_Bugbait.Splat" );
 }
 
 //-----------------------------------------------------------------------------
@@ -108,15 +112,24 @@ void CWeaponBugBait::PrimaryAttack( void )
 	if ( pOwner == NULL )
 		return;
 
-	// BUGBUG: Animation events don't work on the player right now!!!
-	// Only the player fires this way so we can cast
-	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
-	if ( !pPlayer )
-		return;
+	SendWeaponAnim( ACT_VM_HAULBACK );
+	m_bPullingBack = true;
+	m_flNextPrimaryAttack = gpGlobals->curtime + SequenceDuration();
+	m_flTimeWeaponIdle = FLT_MAX;
+}
 
-	SendWeaponAnim( ACT_VM_THROW );
-	
-	m_flNextPrimaryAttack	= gpGlobals->curtime + SequenceDuration();
+void CWeaponBugBait::SecondaryAttack()
+{
+	CBasePlayer *player = ToBasePlayer( GetOwner() );
+	if ( !player || m_bRedraw ) return;
+	EmitSound( "Weapon_Bugbait.Splat" );
+	if ( !CGrenadeBugBait::ActivateBugbaitTargets( player, player->GetAbsOrigin(), true ) )
+	{
+		// Local antlions in this branch follow the sound instead of a maker manager.
+		CSoundEnt::InsertSound( SOUND_BUGBAIT, player->GetAbsOrigin(), bugbait_hear_radius.GetInt(), bugbait_distract_time.GetFloat(), player );
+	}
+	SendWeaponAnim( ACT_VM_SECONDARYATTACK );
+	m_flNextSecondaryAttack = gpGlobals->curtime + SequenceDuration();
 }
 
 //-----------------------------------------------------------------------------
@@ -248,11 +261,21 @@ void CWeaponBugBait::ItemPostFrame( void )
 	if ( pOwner == NULL )
 		return;
 
-	//See if we're attacking
-	if ( ( pOwner->m_nButtons & IN_ATTACK ) && ( m_flNextPrimaryAttack < gpGlobals->curtime ) )
+	// The older animation event table has no EVENT_WEAPON_SEQUENCE_FINISHED.
+	if ( m_bPullingBack )
 	{
-		PrimaryAttack();
+		if ( !(pOwner->m_nButtons & IN_ATTACK) && m_flNextPrimaryAttack <= gpGlobals->curtime )
+		{
+			SendWeaponAnim( ACT_VM_THROW );
+			m_flTimeWeaponIdle = m_flNextPrimaryAttack = gpGlobals->curtime + SequenceDuration();
+			m_bPullingBack = false;
+		}
+		return;
 	}
+	if ( (pOwner->m_nButtons & IN_ATTACK) && m_flNextPrimaryAttack < gpGlobals->curtime )
+		PrimaryAttack();
+	else if ( (pOwner->m_nButtons & IN_ATTACK2) && m_flNextSecondaryAttack < gpGlobals->curtime )
+		SecondaryAttack();
 
 	if ( m_bRedraw )
 	{
@@ -297,6 +320,7 @@ bool CWeaponBugBait::Deploy( void )
 
 	m_bRedraw = false;
 
+	m_bPullingBack = false;
 	return BaseClass::Deploy();
 }
 
@@ -307,6 +331,7 @@ bool CWeaponBugBait::Holster( void )
 {
 	m_bRedraw = false;
 
+	m_bPullingBack = false;
 	return BaseClass::Holster();
 }
 

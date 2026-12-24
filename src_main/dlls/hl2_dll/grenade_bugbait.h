@@ -30,6 +30,7 @@ public:
 	void	Spawn( void );
 	void	Precache( void );
 
+	static bool ActivateBugbaitTargets( CBaseEntity *owner, const Vector &origin, bool squeezed );
 	void	BugBaitTouch( CBaseEntity *pOther );
 
 	DECLARE_DATADESC();
