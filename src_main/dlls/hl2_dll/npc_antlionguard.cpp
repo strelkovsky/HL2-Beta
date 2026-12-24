@@ -17,6 +17,7 @@
 #include "AI_Senses.h"
 #include "AI_Navigator.h"
 #include "AI_Motor.h"
+#include "ai_moveprobe.h"
 #include "bitstring.h"
 #include "activitylist.h"
 #include "game.h"
@@ -222,7 +223,7 @@ protected:
 
 	bool		DetectedHiddenEnemy( void );
 	bool		CheckChargeImpact( void );
-	bool		ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime = true );
+	bool		ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime = true, bool checkCancel = false );
 
 	void		BuildScheduleTestBits( void );
 	void		RestrictVision( bool restrict = true );			
@@ -324,8 +325,8 @@ protected:
 #define	ANTLIONGUARD_NECK_YAW			0
 #define	ANTLIONGUARD_NECK_PITCH			1
 
-#define	ANTLIONGUARD_CHARGE_MIN			350
-#define	ANTLIONGUARD_CHARGE_MAX			1024
+#define	ANTLIONGUARD_CHARGE_MIN			256
+#define	ANTLIONGUARD_CHARGE_MAX			2048
 
 ConVar	sk_antlionguard_health( "sk_antlionguard_health", "0" );
 
@@ -633,63 +634,41 @@ int CNPC_AntlionGuard::SelectCombatSchedule( void )
 // Purpose: 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
-bool CNPC_AntlionGuard::ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime )
+bool CNPC_AntlionGuard::ShouldCharge( const Vector &startPos, const Vector &endPos, bool useTime, bool checkCancel )
 {
-	if ( GetEnemy() == NULL )
+	if ( !GetEnemy() )
 		return false;
 
-	if ( HasCondition( COND_ENEMY_OCCLUDED ) )
-		return false;
-
-	if ( ( useTime ) && ( m_flChargeTime > gpGlobals->curtime ) )
-		return false;
-
-	if ( UTIL_DistApprox2D( startPos, endPos ) < ANTLIONGUARD_CHARGE_MIN )
-		return false;
-
-	trace_t	tr;
-	Vector	mins = GetHullMins();
-
-	int StepHeights = StepHeight() * 3;
-	mins[2] += StepHeights;
-
-	AI_TraceHull( startPos, endPos, mins, GetHullMaxs(), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
-
-	CBaseEntity	*pHitEntity = tr.m_pEnt;
-	
-	// is enemy the player and is the player in a vehicle? then it's not in the way...
-	bool bVehicleMatchesHit = false;
-	CBaseEntity *pEntity = GetEnemy();
-	if ( pEntity->IsPlayer() )
+	// An animation event rechecks the route after the charge has started.
+	if ( !checkCancel )
 	{
-		CBasePlayer *pPlayer = dynamic_cast<CBasePlayer *>(pEntity);
-		if ( pPlayer->IsInAVehicle() )
-		{
-			CBaseEntity *pVehicleEnt = pPlayer->GetVehicle()->GetVehicleEnt();
-			if ( pVehicleEnt == pHitEntity )
-				bVehicleMatchesHit = true;
-		}
+		float distance = UTIL_DistApprox2D( startPos, endPos );
+		if ( distance < ANTLIONGUARD_CHARGE_MIN || distance > ANTLIONGUARD_CHARGE_MAX ||
+			( useTime && m_flChargeTime > gpGlobals->curtime ) )
+			return false;
 	}
 
-	if ( ( tr.fraction < 1.0f ) && ( pHitEntity != GetEnemy() ) && !bVehicleMatchesHit)
-	{
-		if ( g_debug_antlionguard.GetBool() )
-		{
-			Vector	enemyDir	= (endPos - startPos);
-			float	enemyDist	= VectorNormalize( enemyDir );
-
-			NDebugOverlay::BoxDirection( startPos, mins, GetHullMaxs() + Vector(enemyDist,0,0), enemyDir, 255, 0, 0, 8, 1.0f );
-		}
-
-		return false;
-	}
+	// Only the front of the hull needs to reach the target. Doors and
+	// movable objects at the impact point must not veto a scripted charge.
+	Vector dir = endPos - startPos;
+	VectorNormalize( dir );
+	Vector goal = endPos - dir * ( WorldAlignSize().x * 0.5f );
+	AIMoveTrace_t move;
+	GetMoveProbe()->MoveLimit( NAV_GROUND, startPos, goal, MASK_NPCSOLID_BRUSHONLY, GetEnemy(), &move );
 
 	if ( g_debug_antlionguard.GetBool() )
-	{
-		Vector	enemyDir	= (endPos - startPos);
-		float	enemyDist	= VectorNormalize( enemyDir );
+		NDebugOverlay::Line( startPos, move.vEndPosition, IsMoveBlocked( move ) ? 255 : 0, IsMoveBlocked( move ) ? 0 : 255, 0, true, 1.0f );
 
-		NDebugOverlay::BoxDirection( startPos, mins, GetHullMaxs() + Vector(enemyDist,0,0), enemyDir, 0, 255, 0, 8, 1.0f );
+	if ( IsMoveBlocked( move ) )
+	{
+		CBaseEntity *blocker = move.pObstruction;
+		if ( !blocker || ( WorldSpaceCenter() - move.vEndPosition ).Length() < ANTLIONGUARD_CHARGE_MIN )
+			return false;
+
+		if ( blocker == GetContainingEntity( INDEXENT( 0 ) ) )
+			return fabs( move.vEndPosition.z - goal.z ) <= StepHeight() && ( move.vEndPosition - goal ).Length() < 64.0f;
+
+		return blocker->m_takedamage != DAMAGE_NO || blocker->GetMoveType() == MOVETYPE_VPHYSICS;
 	}
 
 	//Only update this if we've requested it
@@ -732,6 +711,7 @@ int CNPC_AntlionGuard::SelectSchedule( void )
 			ClearHintGroup();
 
 			SetEnemy( m_hChargeTarget );
+			UpdateEnemyMemory( m_hChargeTarget, m_hChargeTarget->GetAbsOrigin() );
 
 			//If we can't see the target, run to somewhere we can
 			if ( ShouldCharge( GetAbsOrigin(), GetEnemy()->GetAbsOrigin(), false ) == false )
@@ -1037,7 +1017,7 @@ void CNPC_AntlionGuard::HandleAnimEvent( animevent_t *pEvent )
 	{
 	case ANTLIONGUARD_AE_CHARGE_EARLYOUT:
 		{
-			if ( ShouldCharge( GetAbsOrigin(), GetEnemy()->GetAbsOrigin(), false ) == false )
+			if ( !GetEnemy() || !ShouldCharge( GetAbsOrigin(), GetEnemy()->GetAbsOrigin(), false, true ) )
 			{
 				SetSchedule( SCHED_ANTLIONGUARD_CHARGE_CANCEL );
 				return;
