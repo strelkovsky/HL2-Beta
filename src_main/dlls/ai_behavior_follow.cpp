@@ -499,8 +499,13 @@ int CAI_FollowBehavior::SelectSchedule()
 			if ( result != SCHED_NONE )
 				return result;
 				
-			if ( HasCondition ( COND_NO_PRIMARY_AMMO ) && HaveSequenceForActivity( GetOuter()->TranslateActivity( ACT_RUN_AIM ) ) )
-				return SCHED_HIDE_AND_RELOAD;
+			if ( HasCondition( COND_NO_PRIMARY_AMMO ) && GetOuter()->GetActiveWeapon() )
+			{
+				if ( HaveSequenceForActivity( GetOuter()->TranslateActivity( ACT_RUN_AIM ) ) )
+					return SCHED_HIDE_AND_RELOAD;
+				// Some followers have a stationary reload but no aimed run.
+				return SCHED_RELOAD;
+			}
 		}
 
 		if ( PlayerIsPushing() )	
@@ -1392,6 +1397,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER(CAI_FollowBehavior)
 		"		COND_NEW_ENEMY"
 		"		COND_SEE_FEAR"
 		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_NO_PRIMARY_AMMO"
 		"		COND_LIGHT_DAMAGE"
 		"		COND_HEAVY_DAMAGE"
 		"		COND_SMELL"
