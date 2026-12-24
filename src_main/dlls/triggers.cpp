@@ -40,6 +40,7 @@ const int SF_TRIGGER_ALLOW_CLIENTS		= 0x01;	// Players can fire this trigger
 const int SF_TRIGGER_ALLOW_NPCS			= 0x02;	// NPCS can fire this trigger
 const int SF_TRIGGER_ALLOW_PUSHABLES	= 0x04;	// Pushables can fire this trigger
 const int SF_TRIGGER_ALLOW_PHYSICS		= 0x08;	// Physics objects can fire this trigger
+const int SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS = 0x10;
 const int SF_TRIG_PUSH_ONCE				= 0x80; // trigger_push removes itself after firing once
 
 
@@ -164,6 +165,10 @@ int CBaseTrigger::DrawDebugTextOverlays(void)
 //-----------------------------------------------------------------------------
 void CBaseTrigger::InitTrigger( )
 {
+	// trigger_playermovement uses the same bit for its auto-disable option.
+	if ( HasSpawnFlags( SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS ) && !FClassnameIs( this, "trigger_playermovement" ) )
+		AddSpawnFlags( SF_TRIGGER_ALLOW_NPCS );
+
 	SetSolid( GetParent() ? SOLID_VPHYSICS : SOLID_BSP );	
 	AddSolidFlags( FSOLID_NOT_SOLID );
 	if (m_bDisabled)
@@ -200,6 +205,14 @@ bool CBaseTrigger::PassesTriggerFilters(CBaseEntity *pOther)
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PUSHABLES) && FClassnameIs(pOther, "func_pushable")) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PHYSICS) && pOther->GetMoveType() == MOVETYPE_VPHYSICS))
 	{
+		if ( (pOther->GetFlags() & FL_NPC) && HasSpawnFlags( SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS ) &&
+				!FClassnameIs( this, "trigger_playermovement" ) )
+		{
+			CAI_BaseNPC *pNPC = pOther->MyNPCPointer();
+			if ( !pNPC || !pNPC->IsPlayerAlly() )
+				return false;
+		}
+
 		CBaseFilter *pFilter = m_hFilter.Get();
 		return (!pFilter) ? true : pFilter->PassesFilter(pOther);
 	}
