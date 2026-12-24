@@ -50,6 +50,8 @@
 #define	CRATE_BBOX_MIN		(Vector( -100, -80, -60 ))
 #define CRATE_BBOX_MAX		(Vector( 100, 80, 80 ))
 
+static ConVar sk_npc_dmg_dropship( "sk_npc_dmg_dropship", "5", 0, "Dropship container cannon damage." );
+
 enum DROP_STATES {
 	DROP_IDLE = 0,
 	DROP_NEXT,
@@ -127,7 +129,8 @@ class CNPC_CombineDropship : public CBaseHelicopter
 	void	SpawnTroops( void );
 	void	DoCombatStuff( void );
 	void	DropMine( void );
-	void	FireCannonRound( void );
+	bool	FireCannonRound( void );
+	void	InputSetGunRange( inputdata_t &data ) { m_flGunRange = data.value.Float(); }
 	void	StartCannon( void );
 	void	StopCannon( void );
 	void	Hunt( void );
@@ -140,7 +143,13 @@ class CNPC_CombineDropship : public CBaseHelicopter
 	void	InputPickup( inputdata_t &inputdata );
 	void	LandCommon( void );
 
-	Class_T Classify( void ) { return CLASS_COMBINE; }
+	Class_T Classify( void ) { return CLASS_COMBINE_GUNSHIP; }
+	void GatherEnemyConditions( CBaseEntity *enemy )
+	{
+		BaseClass::GatherEnemyConditions( enemy );
+		if ( !HasCondition(COND_SEE_ENEMY) && gpGlobals->curtime - GetEnemyLastTimeSeen() >= 3.0f )
+			MarkEnemyAsEluded();
+	}
 
 private:
 	// Timers
@@ -148,6 +157,8 @@ private:
 	float	m_flDropDelay;			// delta between each mine
 	float	m_flTroopDeployPause;
 	float	m_flTimeNextAttack;
+	float	m_flGunRange;
+	int		m_iBurstRounds;
 	float	m_flLastTime;
 	
 	// States and counters
@@ -198,6 +209,9 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_FIELD( CNPC_CombineDropship, m_flDropDelay, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_flTroopDeployPause, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_flTimeNextAttack, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_CombineDropship, m_iBurstRounds, FIELD_INTEGER ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_flGunRange, FIELD_FLOAT, "GunRange" ),
+	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_FLOAT, "SetGunRange", InputSetGunRange ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_flLastTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_iMineCount, FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_totalMinesToDrop, FIELD_INTEGER ),
@@ -1297,21 +1311,8 @@ void CNPC_CombineDropship::DoCombatStuff( void )
 		}
 	}
 
-#if 0
-	// Handle Guns -- fire only as cover fire when deploying troops
-	if( HasCondition( COND_SEE_ENEMY) && gpGlobals->curtime > m_flTimeNextAttack && 
-		( m_iLandState == LANDING_UNLOADING || m_iLandState == LANDING_DESCEND || m_iLandState == LANDING_TOUCHDOWN ) )
-	{
-		FireCannonRound();
-	}
-	else
-	{
-		if ( m_bIsFiring )
-		{
-			StopCannon();
-		}
-	}
-#endif
+	if ( ( !GetEnemy() || !FireCannonRound() ) && m_bIsFiring )
+		StopCannon();
 }
 
 //------------------------------------------------------------------------------
@@ -1335,72 +1336,113 @@ void CNPC_CombineDropship::UpdateRotorSoundPitch( int iPitch )
 // Purpose: Fire a round from the cannon
 // Notes:	Only call this if you have an enemy.
 //------------------------------------------------------------------------------
-void CNPC_CombineDropship::FireCannonRound( void )
+bool CNPC_CombineDropship::FireCannonRound( void )
 {
+	if ( !m_hContainer || m_iCrateType != CRATE_SOLDIER || m_flGunRange <= 0 )
+		return false;
 
-	Vector vecPenetrate;
-	trace_t tr;
+	// Use the retail pod's gun pivot and barrel offset, not the ship origin.
+	CBaseAnimating *container = m_hContainer->GetBaseAnimating();
+	if ( !container ) return false;
+	int base = container->LookupAttachment( "gun_base" );
+	int ref = container->LookupAttachment( "gun_ref" );
+	int muzzle = container->LookupAttachment( "muzzle" );
+	int pitch = container->LookupPoseParameter( "weapon_pitch" );
+	int yaw = container->LookupPoseParameter( "weapon_yaw" );
+	if ( base <= 0 || ref <= 0 || muzzle <= 0 || pitch < 0 || yaw < 0 ) return false;
 
-	QAngle vecAimAngle;
-	Vector vecToEnemy, vecEnemyTarget;
-	Vector vecMuzzle;
-	Vector vecAimDir;
+	matrix3x4_t baseWorld, refWorld;
+	Vector vecMuzzle, vecBarrelPos, target, vecAimDir;
+	QAngle anglesWorld;
+	if ( !container->GetAttachment( base, baseWorld ) || !container->GetAttachment( ref, refWorld ) ||
+		!container->GetAttachment( muzzle, vecMuzzle, anglesWorld ) )
+		return false;
 
-	// HACKHACK until we actually get a muzzle attachment
-//	GetAttachment( "muzzle", vecMuzzle, vecAimAngle );
-	vecMuzzle = GetAbsOrigin();
-	vecAimAngle = GetAbsAngles();
+	Vector vecToEnemy = GetEnemy()->WorldSpaceCenter();
+	VectorITransform( vecMuzzle, refWorld, vecBarrelPos );
+	VectorITransform( vecToEnemy, baseWorld, target );
+	float quadTarget = target.LengthSqr();
+	float quadTargetXY = target.x*target.x + target.y*target.y;
 
-	Vector shipDir, shipLeft;
-	AngleVectors( vecAimAngle, &shipDir );
-	vecMuzzle.z += 72;
-	vecMuzzle += shipDir * 96;
-
-	vecEnemyTarget = GetEnemy()->BodyTarget( vecMuzzle, false );
-	
-	// Aim with the muzzle's attachment point.
-	VectorSubtract( vecEnemyTarget, vecMuzzle, vecToEnemy );
-
-	QAngle enemyAngles;
-	VectorAngles(vecToEnemy, enemyAngles );
-	float diff = fabs( UTIL_AngleDiff( enemyAngles.y, vecAimAngle.y ));	
-
-	// only allow 90 degrees of freedom when firing
-	if ( diff > 45 )
+	// Target is too close!  Can't aim at it
+	if ( quadTarget > vecBarrelPos.LengthSqr() )
 	{
-		StopCannon();
-		m_flTimeNextAttack = gpGlobals->curtime + 0.05;
-		return;	
+		// We're trying to aim the offset barrel at an arbitrary point.
+		// To calculate this, I think of the target as being on a sphere with
+		// it's center at the origin of the gun.
+		// The rotation we need is the opposite of the rotation that moves the target
+		// along the surface of that sphere to intersect with the gun's shooting direction
+		// To calculate that rotation, we simply calculate the intersection of the ray
+		// coming out of the barrel with the target sphere (that's the new target position)
+		// and use atan2() to get angles
+
+		// angles from target pos to center
+		float targetToCenterYaw = atan2( target.y, target.x );
+		float centerToGunYaw = atan2( vecBarrelPos.y, sqrt( quadTarget - (vecBarrelPos.y*vecBarrelPos.y) ) );
+
+		float targetToCenterPitch = atan2( target.z, sqrt( quadTargetXY ) );
+		float centerToGunPitch = atan2( -vecBarrelPos.z, sqrt( quadTarget - (vecBarrelPos.z*vecBarrelPos.z) ) );
+
+		QAngle angles;
+		angles.Init( RAD2DEG(targetToCenterPitch+centerToGunPitch), RAD2DEG( targetToCenterYaw + centerToGunYaw ), 0 );
+
+		float flNewAngle = AngleNormalize( UTIL_ApproachAngle( angles.x, container->GetPoseParameter(pitch), 10.0f));
+		container->SetPoseParameter( pitch, flNewAngle );
+
+		flNewAngle = AngleNormalize( UTIL_ApproachAngle( angles.y, container->GetPoseParameter(yaw), 10.0f));
+		container->SetPoseParameter( yaw, flNewAngle );
+
 	}
 
-	if ( !m_bIsFiring )				// start up sound
+	AngleVectors( anglesWorld, &vecAimDir );
+	vecToEnemy -= vecMuzzle;
+	float flRange = VectorNormalize( vecToEnemy );
+	// Out of range?
+	if ( flRange > m_flGunRange )
+		return false;
+
+	// Only fire if the target's close enough to our aim direction
+	float flCosAngle = DotProduct( vecToEnemy, vecAimDir );
+	if ( flCosAngle < DOT_15DEGREE )
+	{
+		m_flTimeNextAttack = gpGlobals->curtime + 0.1;
+		return false;
+	}
+
+	// If we're out of rounds, reload
+	if ( m_iBurstRounds <= 0 )
+	{
+		m_iBurstRounds = RandomInt( 10, 20 );
+		m_flTimeNextAttack = gpGlobals->curtime + (m_iBurstRounds * 0.1);
+		return false;
+	}
+
+	// HACK: Return true so the fire sound isn't stopped
+	if ( m_flTimeNextAttack > gpGlobals->curtime )
+		return true;
+
+	m_iBurstRounds--;
+
+	// If we're not currently firing, start it up
+	if ( !m_bIsFiring )
 	{
 		StartCannon();
 	}
 
-	VectorNormalize( vecToEnemy );
-
-	// If the gun is wildly off target, stop firing!
-	// FIXME  - this should use a vector pointing 
-	// to the enemy's location PLUS the stitching 
-	// error! (sjb) !!!BUGBUG
-//	AngleVectors( vecAimAngle, &vecAimDir );	
-
-/*	if( DotProduct( vecToEnemy, vecAimDir ) < 0.980 )
-	{
-		StopCannonBurst();
-		m_flTimeNextAttack = gpGlobals->curtime + 0.1;
-		return;
-	}
-*/
-	//Add a muzzle flash
-	g_pEffects->MuzzleFlash( vecMuzzle, vecAimAngle, random->RandomFloat( 5.0f, 7.0f ) , MUZZLEFLASH_TYPE_GUNSHIP );
-
+	// Add a muzzle flash
+	QAngle vecAimAngles;
+	VectorAngles( vecAimDir, vecAimAngles );
+	g_pEffects->MuzzleFlash( vecMuzzle, vecAimAngles, random->RandomFloat( 5.0f, 7.0f ), MUZZLEFLASH_TYPE_GUNSHIP );
 	m_flTimeNextAttack = gpGlobals->curtime + 0.05;
 
-	// Cheat. Fire directly at the target, plus noise.
-	int ammoType = GetAmmoDef()->Index("CombineCannon"); 
-	FireBullets( 1, vecMuzzle, vecToEnemy, VECTOR_CONE_2DEGREES, 8192, ammoType, 1, -1, -1, 1 /* override damage */ );
+	// Clamp to account for inaccuracy in aiming w/ pose parameters
+	vecAimDir = vecToEnemy;
+
+	// Fire the bullet
+	int ammoType = GetAmmoDef()->Index("CombineCannon");
+	FireBullets( 1, vecMuzzle, vecAimDir, VECTOR_CONE_2DEGREES, 8192, ammoType, 1, -1, -1, sk_npc_dmg_dropship.GetInt() );
+
+	return true;
 }
 
 //------------------------------------------------------------------------------
