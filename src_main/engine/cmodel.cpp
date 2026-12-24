@@ -1933,11 +1933,14 @@ void CM_WorldSpaceCenter( ICollideable *pCollideable, Vector *pCenter )
 
 
 //-----------------------------------------------------------------------------
-// Returns the world-space center of an entity
+// World-aligned bounds relative to the collision origin.
 //-----------------------------------------------------------------------------
 void CM_WorldAlignBounds( ICollideable *pCollideable, Vector *pMins, Vector *pMaxs )
 {
-	Vector vecWorldMins, vecWorldMaxs;
+	// A trigger that has just been enabled queries these bounds even if
+	// the overlapping entity hasn't moved since the previous frame.
+	Vector &vecWorldMins = *pMins;
+	Vector &vecWorldMaxs = *pMaxs;
 	if ( !pCollideable->IsBoundsDefinedInEntitySpace() )
 	{
 		vecWorldMins = pCollideable->WorldAlignMins();
