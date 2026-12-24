@@ -620,7 +620,11 @@ void CTemplateNPCMaker::MakeNPC( void )
 	}
 	m_OnSpawnNPC.FireOutput( pent, this );
 
-	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
+	// Template children are live NPCs. NO_DROP leaves the template's
+	// own fall setting untouched instead of forcing an airborne start.
+	pent->RemoveSpawnFlags( SF_NPC_TEMPLATE );
+	if ( !( m_spawnflags & SF_NPCMAKER_NO_DROP ) )
+		pent->RemoveSpawnFlags( SF_NPC_FALL_TO_GROUND );
 
 	if ( m_spawnflags & SF_NPCMAKER_FADE )
 	{
@@ -679,6 +683,7 @@ void CTemplateNPCMaker::MakeNPCInLine( void )
 
 	PlaceNPCInLine( pent );
 
+	pent->RemoveSpawnFlags( SF_NPC_TEMPLATE );
 	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 
 	ChildPreSpawn( pent );
@@ -775,6 +780,7 @@ void CTemplateNPCMaker::MakeNPCInRadius( void )
 
 	PlaceNPCInRadius( pent );
 
+	pent->RemoveSpawnFlags( SF_NPC_TEMPLATE );
 	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 
 	ChildPreSpawn( pent );
