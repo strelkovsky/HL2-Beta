@@ -169,6 +169,8 @@ private:
 	void	Unburrow( void );
 	void	InputUnburrow( inputdata_t &inputdata );
 	void	InputBurrow( inputdata_t &inputdata );
+	void	InputEnableJump( inputdata_t & ) { CapabilitiesAdd( bits_CAP_MOVE_JUMP ); }
+	void	InputDisableJump( inputdata_t & ) { CapabilitiesRemove( bits_CAP_MOVE_JUMP ); }
 	bool	FindBurrow( const Vector &origin, float distance, int type, bool excludeNear = true );
 	bool	FindBurrowRoute( const Vector &goal );
 	void	ClearBurrowPoint( const Vector &origin );
@@ -372,6 +374,8 @@ BEGIN_DATADESC( CNPC_Antlion )
 
 	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID,	"Unburrow", InputUnburrow ),
 	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID,	"Burrow",	InputBurrow ),
+	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID, "DisableJump", InputDisableJump ),
+	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID, "EnableJump", InputEnableJump ),
 	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_STRING, "FightToPosition", InputFightToPosition ),
 
 	DEFINE_OUTPUT( CNPC_Antlion, m_OnReachFightGoal, "OnReachFightGoal" ),
@@ -2226,7 +2230,7 @@ void CNPC_Antlion::PrescheduleThink( void )
 		SetWings( false );
 	}
 
-	if ( ShouldJump() )
+	if ( ( CapabilitiesGet() & bits_CAP_MOVE_JUMP ) && ShouldJump() )
 	{
 		SetCondition( COND_ANTLION_CAN_JUMP );
 	}
