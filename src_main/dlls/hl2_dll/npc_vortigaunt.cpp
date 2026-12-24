@@ -117,6 +117,7 @@ enum
 	SCHED_VORTIGAUNT_BARNACLE_CHEW,
 	SCHED_VORTIGAUNT_GRENADE_DEFEND,
 	SCHED_VORTIGAUNT_GRENADE_KILL,
+	SCHED_VORTIGAUNT_EXTRACT_BUGBAIT,
 };
 
 
@@ -131,6 +132,7 @@ enum
 	TASK_VORTIGAUNT_STOMP_ATTACK,
 	TASK_VORTIGAUNT_GRENADE_KILL,
 	TASK_VORTIGAUNT_ZAP_GRENADE_OWNER,
+	TASK_VORTIGAUNT_EXTRACT,
 };
 
 //-----------------------------------------------------------------------------
@@ -162,6 +164,11 @@ BEGIN_DATADESC( CNPC_Vortigaunt )
 	DEFINE_FIELD( CNPC_Vortigaunt, m_bForceArmorRecharge, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_bRepairLegacyBoxcar, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_hChargeTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_hExtractTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_bPodDropped, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Vortigaunt, m_flExtractionTime, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CNPC_Vortigaunt, FIELD_STRING, "ExtractBugbait", InputExtractBugbait ),
+	DEFINE_OUTPUT( CNPC_Vortigaunt, m_OnFinishedExtractingBugbait, "OnFinishedExtractingBugbait" ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_nChargeTokens, FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_Vortigaunt, m_flNextTokenTime, FIELD_TIME ),
 	DEFINE_OUTPUT( CNPC_Vortigaunt, m_OnFinishedChargingTarget, "OnFinishedChargingTarget" ),
@@ -481,10 +488,76 @@ void CNPC_Vortigaunt::SpeakSentence( int sentenceType )
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
+void CNPC_Vortigaunt::InputExtractBugbait( inputdata_t &data )
+{
+	CBaseEntity *guard = gEntList.FindEntityByName( NULL, data.value.String(), this );
+	if ( !guard || m_bPodDropped || m_hExtractTarget ) return;
+	m_hExtractTarget = guard;
+	SetTarget( guard );
+	SetSchedule( SCHED_VORTIGAUNT_EXTRACT_BUGBAIT );
+}
+
+void CNPC_Vortigaunt::ExtractPod()
+{
+	if ( !m_hExtractTarget || m_bPodDropped ) return;
+	CBaseCombatWeapon *pod = Weapon_Create( "weapon_bugbait" );
+	if ( !pod ) return;
+	const Vector center = m_hExtractTarget->WorldSpaceCenter();
+	Vector pos = center + Vector(0,0,32);
+	Vector step = (WorldSpaceCenter() - pos) / 3.0f;
+	CTraceFilterSimpleList filter( COLLISION_GROUP_NONE );
+	filter.AddEntityToIgnore( this );
+	filter.AddEntityToIgnore( m_hExtractTarget.Get() );
+	filter.AddEntityToIgnore( pod );
+	for ( int i = 0; i < 4; ++i )
+	{
+		trace_t tr;
+		UTIL_TraceHull( pos, pos, Vector(-16,-16,-16), Vector(16,16,48), MASK_SHOT, &filter, &tr );
+		if ( !tr.startsolid && tr.fraction == 1 ) break;
+		pos += step;
+		if ( i == 3 && UTIL_PlayerByIndex(1) )
+			pos = UTIL_PlayerByIndex(1)->WorldSpaceCenter();
+	}
+	pod->SetAbsOrigin( pos );
+	pod->Drop( Vector(0,0,1) );
+	m_bPodDropped = true;
+	DevMsg( 2, "Vortigaunt extracted bugbait at %.0f %.0f %.0f\n", pos.x, pos.y, pos.z );
+	ClearBeams();
+	for ( int hand = 1; hand <= 2; ++hand )
+	{
+		CBeam *beam = CBeam::BeamCreate( "sprites/lgtning.vmt", 5.0f );
+		if ( !beam ) continue;
+		beam->PointEntInit( center, this );
+		beam->SetEndAttachment( hand );
+		beam->SetColor( 180, 255, 96 );
+		beam->SetBrightness( 255 );
+		beam->SetNoise( 3 );
+		m_pBeam[m_iBeams++] = beam;
+	}
+	EmitSound( "NPC_Vortigaunt.Shoot" );
+}
+
 void CNPC_Vortigaunt::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask)
 	{
+	case TASK_VORTIGAUNT_EXTRACT:
+		if ( pTask->flTaskData == 1 )
+			m_flExtractionTime = gpGlobals->curtime + PlayScene( "scenes/coast/bugbait/vort_extract01.vcd" );
+		else if ( pTask->flTaskData == 2 )
+		{
+			SetActivity( ACT_RANGE_ATTACK1 );
+			m_flExtractionTime = gpGlobals->curtime + max( SequenceDuration(), 0.6f );
+		}
+		else if ( pTask->flTaskData == 3 )
+		{
+			ClearBeams();
+			m_hExtractTarget = NULL;
+			m_OnFinishedExtractingBugbait.FireOutput( this, this );
+			PlayScene( "scenes/coast/bugbait/vort_podsforyou01.vcd" );
+			TaskComplete();
+		}
+		break;
 	case TASK_VORTIGAUNT_HEAL_WARMUP:
 		{
 			SetActivity((Activity)ACT_VORTIGAUNT_START_HEAL);
@@ -553,6 +626,20 @@ void CNPC_Vortigaunt::RunTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_VORTIGAUNT_EXTRACT:
+		if ( !m_hExtractTarget ) { TaskFail( "Lost extraction target" ); return; }
+		if ( pTask->flTaskData == 0 )
+		{
+			CBasePlayer *player = UTIL_PlayerByIndex(1);
+			if ( player && (GetAbsOrigin()-player->GetAbsOrigin()).LengthSqr() < 384*384 )
+				TaskComplete();
+			return;
+		}
+		if ( pTask->flTaskData == 2 && gpGlobals->curtime >= m_flExtractionTime - 0.3f )
+			ExtractPod();
+		if ( gpGlobals->curtime >= m_flExtractionTime )
+			TaskComplete();
+		return;
 	case TASK_RANGE_ATTACK1:
 		{
 			if (GetEnemy() != NULL)
@@ -1065,6 +1152,7 @@ void CNPC_Vortigaunt::HandleAnimEvent( animevent_t *pEvent )
 
 		case VORTIGAUNT_AE_ZAP_SHOOT:
 		{
+			if ( m_hExtractTarget ) { ExtractPod(); break; }
 			ClearBeams( );
 
 			ClearMultiDamage();
@@ -1285,7 +1373,7 @@ bool CNPC_Vortigaunt::CreateBehaviors()
 {
 	AddBehavior( &m_AssaultBehavior );
 	AddBehavior( &m_StandoffBehavior );
-	//AddBehavior( &m_LeadBehavior );
+	AddBehavior( &m_LeadBehavior );
 	//AddBehavior( &m_FollowBehavior );
 	
 	return BaseClass::CreateBehaviors();
@@ -1340,6 +1428,7 @@ void CNPC_Vortigaunt::Spawn()
 //=========================================================
 void CNPC_Vortigaunt::Precache()
 {
+	UTIL_PrecacheOther( "weapon_bugbait" );
 
 	engine->PrecacheModel( GetModelName() == NULL_STRING || !*STRING(GetModelName()) ? "models/vortigaunt.mdl" : STRING(GetModelName()) );
 
@@ -1635,6 +1724,11 @@ int CNPC_Vortigaunt::TranslateSchedule( int scheduleType )
 //------------------------------------------------------------------------------
 int CNPC_Vortigaunt::SelectSchedule( void )
 {
+	if ( m_hExtractTarget )
+	{
+		SetTarget( m_hExtractTarget.Get() );
+		return SCHED_VORTIGAUNT_EXTRACT_BUGBAIT;
+	}
 	ClearBeams();
 	EndHandGlow();
 
@@ -2274,6 +2368,7 @@ AI_BEGIN_CUSTOM_NPC( npc_vortigaunt, CNPC_Vortigaunt )
 	DECLARE_USES_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 
 	DECLARE_TASK(TASK_VORTIGAUNT_HEAL_WARMUP)
+	DECLARE_TASK(TASK_VORTIGAUNT_EXTRACT)
 	DECLARE_TASK(TASK_VORTIGAUNT_HEAL)
 	DECLARE_TASK(TASK_VORTIGAUNT_FACE_STOMP)
 	DECLARE_TASK(TASK_VORTIGAUNT_STOMP_ATTACK)
@@ -2390,6 +2485,24 @@ AI_BEGIN_CUSTOM_NPC( npc_vortigaunt, CNPC_Vortigaunt )
 		""
 		"	Interrupts"
 		"		COND_LIGHT_DAMAGE"
+	);
+	DEFINE_SCHEDULE
+	(
+		SCHED_VORTIGAUNT_EXTRACT_BUGBAIT,
+		" Tasks"
+		" TASK_STOP_MOVING 0"
+		" TASK_GET_PATH_TO_TARGET 0"
+		" TASK_MOVE_TO_TARGET_RANGE 128"
+		" TASK_STOP_MOVING 0"
+		" TASK_VORTIGAUNT_EXTRACT 0"
+		" TASK_FACE_PLAYER 0"
+		" TASK_VORTIGAUNT_EXTRACT 1"
+		" TASK_FACE_TARGET 0"
+		" TASK_PLAY_SEQUENCE ACTIVITY:ACT_VORTIGAUNT_TO_ACTION"
+		" TASK_VORTIGAUNT_EXTRACT 2"
+		" TASK_PLAY_SEQUENCE ACTIVITY:ACT_VORTIGAUNT_TO_IDLE"
+		" TASK_VORTIGAUNT_EXTRACT 3"
+		" Interrupts"
 	);
 	// A scripted target already in reach needs no navigation graph path.
 	DEFINE_SCHEDULE

@@ -127,6 +127,13 @@ protected:
 	bool m_bForceArmorRecharge;
 	bool m_bRepairLegacyBoxcar;
 	EHANDLE m_hChargeTarget;
+	CAI_LeadBehavior m_LeadBehavior;
+	EHANDLE m_hExtractTarget;
+	bool m_bPodDropped;
+	float m_flExtractionTime;
+	COutputEvent m_OnFinishedExtractingBugbait;
+	void InputExtractBugbait( inputdata_t &data );
+	void ExtractPod();
 	int m_nChargeTokens;
 	float m_flNextTokenTime;
 	void RunForcedCharge();

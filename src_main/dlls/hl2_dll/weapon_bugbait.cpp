@@ -42,6 +42,8 @@ public:
 	
 	bool	Reload( void );
 	void	SetPickupTouch( void );
+	void FallInit();
+	void FindPlayer();
 	void	Drop( const Vector &vecVelocity );
 
 	void	SetSporeEmitterState( bool state = true );
@@ -69,7 +71,8 @@ BEGIN_DATADESC( CWeaponBugBait )
 	DEFINE_FIELD( CWeaponBugBait, m_bRedraw,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponBugBait, m_bEmitSpores,	FIELD_BOOLEAN ),
 
-DEFINE_FUNCTION( CWeaponBugBait, BaitTouch ),
+	DEFINE_FUNCTION( CWeaponBugBait, BaitTouch ),
+	DEFINE_THINKFUNC( CWeaponBugBait, FindPlayer ),
 
 END_DATADESC()
 
@@ -141,49 +144,54 @@ void CWeaponBugBait::ThrowGrenade( CBasePlayer *pPlayer )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CWeaponBugBait::FallInit()
+{
+	// A plot item must not roll away from the guard.
+	SetModel( GetWorldModel() );
+	VPhysicsDestroyObject();
+	SetMoveType( MOVETYPE_FLYGRAVITY );
+	SetSolid( SOLID_BBOX );
+	AddSolidFlags( FSOLID_TRIGGER );
+	UTIL_SetSize( this, Vector(-4,-4,-4), Vector(4,4,4) );
+	SetPickupTouch();
+	SetThink( &CWeaponBugBait::FindPlayer );
+	SetNextThink( gpGlobals->curtime + 0.1f );
+}
+
 void CWeaponBugBait::Drop( const Vector &vecVelocity )
 {
 	BaseClass::Drop( vecVelocity );
-
-	SetSolid( SOLID_BBOX );
-	AddSolidFlags( FSOLID_TRIGGER );
-
-	Vector	offsetPos;
-
-	offsetPos.Random( -16.0f, 16.0f );
-	offsetPos.z = 0;
-
-	UTIL_SetOrigin( this, GetAbsOrigin() + offsetPos );
-
-	Vector vecNewVelocity;
-	vecNewVelocity.Random( -1.0f, 1.0f );
-
-	vecNewVelocity[2] = random->RandomFloat( 0.75f, 1.0f );
-	vecNewVelocity	*= random->RandomInt( 50, 250 );
-
-	SetAbsVelocity( vecNewVelocity );
+	SetPickupTouch();
+	SetThink( &CWeaponBugBait::FindPlayer );
+	SetNextThink( gpGlobals->curtime + 0.1f );
 }
 
+void CWeaponBugBait::FindPlayer()
+{
+	if ( GetOwner() ) return;
+	SetNextThink( gpGlobals->curtime + 0.1f );
+	CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+	// This engine has no UseTriggerBounds. Keep the physics hull small and
+	// test the expanded pickup bounds separately, as on the Orange Box.
+	if ( player && player->IsAlive() && (player->WorldSpaceCenter() - WorldSpaceCenter()).LengthSqr() <= 100*100 )
+		BaitTouch( player );
+}
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pOther - 
-//-----------------------------------------------------------------------------
 void CWeaponBugBait::BaitTouch( CBaseEntity *pOther )
 {
-	if ( pOther->IsPlayer() == false )
+	if ( !pOther->IsPlayer() )
+	{
+		if ( pOther->entindex() == 0 )
+		{
+			SetMoveType( MOVETYPE_NONE );
+			SetAbsVelocity( vec3_origin );
+		}
 		return;
-
-	CBasePlayer *pPlayer = (CBasePlayer *) pOther;
-
-	//Always equip
-	pPlayer->Weapon_Equip( this );
+	}
+	if ( !GetOwner() )
+		DefaultTouch( pOther );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pOwner - 
-//-----------------------------------------------------------------------------
 void CWeaponBugBait::SetPickupTouch( void )
 {
 	SetTouch( &CWeaponBugBait::BaitTouch );

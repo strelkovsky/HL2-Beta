@@ -18,7 +18,11 @@ def main():
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
-    files, events = collect_scenes(game, archives / "half-life 2 content.gcf", MAPS)
+    speech = read(open_gcf(archives / "base source engine 2.gcf"), "scripts/talker/npc_vortigaunt.txt")
+    lines = re.findall(rb'"scenes/coast/bugbait/[^"]+\.vcd"', speech, re.I)
+    if not any(b"vort_extract01" in line for line in lines):
+        raise ValueError("Missing extraction speech")
+    files, events = collect_scenes(game, archives / "half-life 2 content.gcf", MAPS, lines)
     scripts = game / "scripts"
     retail = args.build_root / "ob_content/scripts"
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()

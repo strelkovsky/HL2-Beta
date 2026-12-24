@@ -67,6 +67,7 @@ struct AI_LeadArgs_t
 	unsigned 	flags;
 	float		flLeadDistance;
 	bool		bRun;
+	string_t	weapon;
 };
 
 
@@ -156,6 +157,7 @@ private:
 
 	unsigned	m_flags;
 	float		m_flLeadDistance;
+	string_t	m_requiredWeapon;
 	bool		m_bRun;
 	EHANDLE		m_hSinkImplementor;
 	CAI_LeadBehaviorHandler *m_pSink;

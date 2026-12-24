@@ -11,6 +11,7 @@
 #include "ai_goalentity.h"
 #include "ai_navigator.h"
 #include "ai_speech.h"
+#include "player.h"
 
 //-----------------------------------------------------------------------------
 // class CAI_LeadBehavior
@@ -21,6 +22,7 @@
 
 BEGIN_DATADESC( CAI_LeadBehavior )
 	DEFINE_FIELD( CAI_LeadBehavior, m_flags, FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_requiredWeapon, FIELD_STRING ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_flLeadDistance, FIELD_FLOAT ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_bRun, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_hSinkImplementor, FIELD_EHANDLE ),
@@ -63,7 +65,16 @@ void CAI_LeadBehavior::StopLeading( void )
 bool CAI_LeadBehavior::CanSelectSchedule()
 {
 	bool fNonCombat = ( GetNpcState() == NPC_STATE_IDLE || GetNpcState() == NPC_STATE_ALERT );
-	return ( fNonCombat && HasGoal() );
+	if ( !fNonCombat || !HasGoal() )
+		return false;
+	if ( m_requiredWeapon != NULL_STRING )
+	{
+		CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+		if ( !player || !player->Weapon_OwnsThisType( STRING(m_requiredWeapon) ) )
+			return false;
+		m_requiredWeapon = NULL_STRING;
+	}
+	return true;
 }
 
 //-------------------------------------
@@ -87,6 +98,7 @@ bool CAI_LeadBehavior::SetGoal( const AI_LeadArgs_t &args )
 		return false;
 
 	m_flags = args.flags;
+	m_requiredWeapon = args.weapon;
 	m_flLeadDistance = args.flLeadDistance > 0 ? args.flLeadDistance : 64;
 	m_bRun = args.bRun;
 	m_LostTimer.Stop();
@@ -491,6 +503,7 @@ private:
 	void InputSetFailure( inputdata_t &inputdata );
 	
 	float	 m_flLeadDistance;
+	string_t m_iszWeaponName;
 	bool	 m_bRun;
 	bool	 m_fArrived; // @TODO (toml 08-16-02): move arrived tracking onto behavior
 	
@@ -515,10 +528,12 @@ private:
 //
 
 LINK_ENTITY_TO_CLASS( ai_goal_lead, CAI_LeadGoal );
+LINK_ENTITY_TO_CLASS( ai_goal_lead_weapon, CAI_LeadGoal );
 
 BEGIN_DATADESC( CAI_LeadGoal )
 
 	DEFINE_FIELD( CAI_LeadGoal, m_fArrived, FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CAI_LeadGoal, m_iszWeaponName, FIELD_STRING, "WeaponName" ),
 	DEFINE_KEYFIELD( CAI_LeadGoal, m_flLeadDistance, FIELD_FLOAT, "LeadDistance" ),
 	DEFINE_KEYFIELD( CAI_LeadGoal, m_bRun, FIELD_BOOLEAN, "Run" ),
 
@@ -591,7 +606,7 @@ void CAI_LeadGoal::InputActivate( inputdata_t &inputdata )
 		return;
 	}
 	
-	AI_LeadArgs_t leadArgs = { GetGoalEntityName(), m_spawnflags, m_flLeadDistance, m_bRun };
+	AI_LeadArgs_t leadArgs = { GetGoalEntityName(), m_spawnflags, m_flLeadDistance, m_bRun, m_iszWeaponName };
 	
 	pBehavior->LeadPlayer( leadArgs, this );
 }
