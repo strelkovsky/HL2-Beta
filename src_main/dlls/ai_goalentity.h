@@ -56,6 +56,7 @@ public:
 	const char *	GetConceptModifiers();
 
 protected:
+	virtual void	OnRestore();
 	virtual void	UpdateOnRemove();
 
 	virtual void 	OnEntityCreated( CBaseEntity *pEntity );

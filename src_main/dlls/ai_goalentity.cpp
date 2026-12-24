@@ -47,6 +47,18 @@ void CAI_GoalEntity::Spawn()
 
 //-------------------------------------
 
+void CAI_GoalEntity::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// The ACTIVE flag and actor handles survive a save, the entity list's
+	// listeners do not. New template spawns still need this goal.
+	if ( m_flags & ACTIVE )
+		gEntList.AddListenerEntity( this );
+}
+
+//-------------------------------------
+
 void CAI_GoalEntity::DelayedRefresh()
 {
 	inputdata_t ignored;
