@@ -797,7 +797,8 @@ void CBaseEntity::DetachEdict( void )
 
 void CBaseEntity::SetClassname( const char *className )
 {
-	m_iClassname = MAKE_STRING( className );
+	// Entity names can come from temporary command and template buffers.
+	m_iClassname = AllocPooledString( className );
 
 	if ( pev )
 	{
