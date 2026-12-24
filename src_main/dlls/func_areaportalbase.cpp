@@ -23,7 +23,7 @@ CUtlLinkedList<CFuncAreaPortalBase*, unsigned short> g_AreaPortals;
 BEGIN_DATADESC( CFuncAreaPortalBase )
 
 	DEFINE_FIELD( CFuncAreaPortalBase, m_portalNumber,			FIELD_INTEGER ),
-	DEFINE_FIELD( CFuncAreaPortalBase, m_AreaPortalsElement,	FIELD_SHORT ),
+	// m_AreaPortalsElement belongs to the live list. Keep the constructor's slot on restore.
 
 END_DATADESC()
 
