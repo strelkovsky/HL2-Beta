@@ -55,10 +55,13 @@ def sound_entries(scripts, retail, manifest, events, filename):
         if path.is_file():
             existing.update(key for key, _ in blocks(path.read_bytes()))
 
+    # Model events (footsteps, work at the ladder, Dog's servos) are
+    # not present in the BSP or the scene speech tracks.
+    prefixes = (b"eli_lab.", b"npc_dog.", b"npc_eli.", b"npc_mossman.", b"npc_alyx.")
     sounds = {}
     for path in sorted(retail.glob("*.txt")):
         for key, block in blocks(path.read_bytes()):
-            if (key in events or key.startswith(b"npc_dog.")) and key not in existing:
+            if (key in events or key.startswith(prefixes)) and key not in existing:
                 sounds.setdefault(key, block)
     if not any(key.startswith(b"npc_dog.") for key in existing.union(sounds)):
         raise ValueError("Missing Dog sound definitions")
