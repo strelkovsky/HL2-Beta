@@ -101,6 +101,7 @@ public:
 	void	ActiveThink( void );
 	void	SearchThink( void );
 	void	AutoSearchThink( void );
+	void	FindTurretEnemy();
 	void	TippedThink( void );
 	void	InactiveThink();
 	void	ReturnToLife();
@@ -356,6 +357,14 @@ void CNPC_FloorTurret::Precache( void )
 	engine->PrecacheModel( FLOOR_TURRET_MODEL );	
 	engine->PrecacheModel( FLOOR_TURRET_GLOW_SPRITE );
 
+	// Restore calls Precache without Spawn. Register before selecting any animation.
+	// Activities
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_OPEN );
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_CLOSE );
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_CLOSED_IDLE );
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_OPEN_IDLE );
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_FIRE );
+
 	BaseClass::Precache();
 }
 
@@ -385,7 +394,7 @@ void CNPC_FloorTurret::Spawn( void )
 	m_iAmmoType = GetAmmoDef()->Index( "MediumRound" );
 
 	m_iMuzzleAttachment = LookupAttachment( "eyes" );
-	m_iEyeAttachment = 2;	// FIXME: what's the correct name?
+	m_iEyeAttachment = LookupAttachment( "light" );
 
 	//Create our eye sprite
 	m_pEyeGlow = CSprite::SpriteCreate( FLOOR_TURRET_GLOW_SPRITE, GetLocalOrigin(), false );
@@ -413,13 +422,6 @@ void CNPC_FloorTurret::Spawn( void )
 	//Stagger our starting times
 	SetNextThink( gpGlobals->curtime + random->RandomFloat( 0.1f, 0.3f ) );
 
-	// Activities
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_OPEN );
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_CLOSE );
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_CLOSED_IDLE );
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_OPEN_IDLE );
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_FIRE );
-	
 	SetUse( &CNPC_FloorTurret::ToggleUse );
 
 	CreateVPhysics();
@@ -623,12 +625,8 @@ void CNPC_FloorTurret::SuppressThink( void )
 	//Update our think time
 	SetNextThink( gpGlobals->curtime + 0.1f );
 
-	//Look for a new enemy
-	GetSenses()->Look( FLOOR_TURRET_RANGE );
-	
-	CBaseEntity *pEnemy = BestEnemy();
-
-	SetEnemy( pEnemy );
+	FindTurretEnemy();
+	CBaseEntity *pEnemy = GetEnemy();
 
 	//If we've acquired an enemy, start firing at it
 	if ( pEnemy != NULL )
@@ -869,8 +867,7 @@ void CNPC_FloorTurret::SearchThink( void )
 	//Acquire the target
 	if ( GetEnemy() == NULL )
 	{
-		GetSenses()->Look( FLOOR_TURRET_RANGE );
-		SetEnemy( BestEnemy() );
+		FindTurretEnemy();
 	}
 
 	//If we've found a target, spin up the barrel and start to attack
@@ -934,8 +931,7 @@ void CNPC_FloorTurret::AutoSearchThink( void )
 	//Acquire Target
 	if ( GetEnemy() == NULL )
 	{
-		GetSenses()->Look( FLOOR_TURRET_RANGE );
-		SetEnemy( BestEnemy() );
+		FindTurretEnemy();
 	}
 
 	//Deploy if we've got an active target
@@ -966,9 +962,23 @@ void CNPC_FloorTurret::Shoot( const Vector &vecSrc, const Vector &vecDirToEnemy 
 // Input  : *pEnemy - 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
+void CNPC_FloorTurret::FindTurretEnemy()
+{
+	// Custom turret thinks bypass the normal NPC memory update.
+	GetEnemies()->RefreshMemories();
+	GetSenses()->Look( FLOOR_TURRET_RANGE );
+	SetEnemy( BestEnemy() );
+}
+
 bool CNPC_FloorTurret::IsValidEnemy( CBaseEntity *pEnemy )
 {
-	if ( m_NPCState == NPC_STATE_DEAD )
+	if ( m_NPCState == NPC_STATE_DEAD || !pEnemy || FClassnameIs( pEnemy, "npc_turret_floor" ) )
+		return false;
+
+	Vector los = pEnemy->EyePosition() - EyePosition();
+	QAngle aim;
+	VectorAngles( los, aim );
+	if ( los.LengthSqr() > 4096.0f && fabs( AngleNormalize( aim.x - GetAbsAngles().x ) ) > 28.0f )
 		return false;
 
 	return BaseClass::IsValidEnemy( pEnemy );
