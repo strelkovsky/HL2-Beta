@@ -210,6 +210,48 @@ void CGunshipCrashFX::FXThink( void )
 //===================================================================
 // Gunship - the combine dugongic like attack vehicle.
 //===================================================================
+class CTargetGunshipCrash : public CPointEntity
+{
+	DECLARE_CLASS( CTargetGunshipCrash, CPointEntity );
+public:
+	DECLARE_DATADESC();
+
+	void	InputEnable( inputdata_t &inputdata )
+	{
+		m_bDisabled = false;
+	}
+	void	InputDisable( inputdata_t &inputdata )
+	{
+		m_bDisabled = true;
+	}
+	bool	IsDisabled( void )
+	{
+		return m_bDisabled;
+	}
+	void	GunshipCrashedOnTarget( void )
+	{
+		m_OnCrashed.FireOutput( this, this );
+	}
+
+private:
+	bool			m_bDisabled;
+
+	COutputEvent	m_OnCrashed;
+};
+
+LINK_ENTITY_TO_CLASS( info_target_gunshipcrash, CTargetGunshipCrash );
+
+BEGIN_DATADESC( CTargetGunshipCrash )
+	DEFINE_FIELD( CTargetGunshipCrash, m_bDisabled, FIELD_BOOLEAN ),
+
+	// Inputs
+	DEFINE_INPUTFUNC( CTargetGunshipCrash, FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( CTargetGunshipCrash, FIELD_VOID, "Disable", InputDisable ),
+
+	// Outputs
+	DEFINE_OUTPUT( CTargetGunshipCrash, m_OnCrashed,			"OnCrashed" ),
+END_DATADESC()
+
 class CNPC_CombineGunship : public CBaseHelicopter
 {
 public:
@@ -315,6 +357,9 @@ public:
 	COutputEvent	m_OnFirstDamage;	// First damage tick
 	COutputEvent	m_OnSecondDamage;
 	COutputEvent	m_OnThirdDamage;
+	CHandle<CTargetGunshipCrash> m_hCrashTarget;
+	float m_flCrashDeadline;
+	COutputEvent m_OnCrashed;
 	COutputEvent	m_OnFourthDamage;
 
 	float	m_flNextGroundAttack;	// Time to wait before the next ground attack
@@ -434,6 +479,9 @@ BEGIN_DATADESC( CNPC_CombineGunship )
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnSecondDamage,	"OnSecondDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnThirdDamage,	"OnThirdDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnFourthDamage,	"OnFourthDamage" ),
+	DEFINE_FIELD( CNPC_CombineGunship, m_hCrashTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_CombineGunship, m_flCrashDeadline, FIELD_TIME ),
+	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnCrashed, "OnCrashed" ),
 
 END_DATADESC()
 
@@ -1294,6 +1342,25 @@ void CNPC_CombineGunship::BeginCrash( void )
 	// Don't call this over and over.
 	m_flBeginCrashTime = 9999999;
 
+	// Use the nearest enabled Orange Box crash point with a clear approach.
+	float nearest = MAX_TRACE_LENGTH * MAX_TRACE_LENGTH;
+	CBaseEntity *ent = NULL;
+	while ( (ent = gEntList.FindEntityByClassname( ent, "info_target_gunshipcrash" )) != NULL )
+	{
+		CTargetGunshipCrash *target = static_cast<CTargetGunshipCrash *>( ent );
+		float distance = (target->WorldSpaceCenter() - WorldSpaceCenter()).LengthSqr();
+		if ( target->IsDisabled() || distance >= nearest )
+			continue;
+		trace_t tr;
+		UTIL_TraceLine( WorldSpaceCenter(), target->WorldSpaceCenter(), MASK_SOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &tr );
+		if ( tr.fraction == 1.0f )
+		{
+			m_hCrashTarget = target;
+			nearest = distance;
+		}
+	}
+	m_flCrashDeadline = gpGlobals->curtime + 3.0f + sqrtf( nearest ) / 800.0f;
+
 	Vector vecBBMin;
 	Vector vecBBMax;
 	
@@ -1538,6 +1605,23 @@ void CNPC_CombineGunship::Flight( void )
 
 	// NDebugOverlay::Line(GetLocalOrigin(), GetDesiredPosition(), 0,0,255, true, 0.1);
 
+	if ( m_lifeState == LIFE_DYING && m_hCrashTarget )
+	{
+		if ( m_hCrashTarget->IsDisabled() || gpGlobals->curtime > m_flCrashDeadline )
+			m_hCrashTarget = NULL;
+		else
+		{
+			SetDesiredPosition( m_hCrashTarget->WorldSpaceCenter() + Vector( 0, 0, 128 ) );
+			if ( ( GetDesiredPosition() - GetAbsOrigin() ).LengthSqr() < 384.0f * 384.0f )
+			{
+				m_hCrashTarget->GunshipCrashedOnTarget();
+				m_hCrashTarget = NULL;
+				m_OnCrashed.FireOutput( this, this );
+				SelfDestruct();
+				return;
+			}
+		}
+	}
 	Vector deltaPos = GetDesiredPosition() - GetLocalOrigin();
 
 	// calc desired acceleration
@@ -1633,7 +1717,7 @@ void CNPC_CombineGunship::Flight( void )
 
 	Vector vecImpulse = m_flForce * up;
 	
-	if ( m_lifeState == LIFE_DYING )
+	if ( m_lifeState == LIFE_DYING && !m_hCrashTarget )
 	{
 		vecImpulse.z = -38.4;  // 64ft/sec
 	}
