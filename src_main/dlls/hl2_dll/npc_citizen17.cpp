@@ -30,6 +30,8 @@
 #include "player.h"
 #include "ammodef.h"
 
+static ConVar ai_readiness_decay( "ai_readiness_decay", "120" );
+static ConVar ai_debug_readiness( "ai_debug_readiness", "0" );
 static ConVar sk_citizen_giveammo_player_delay( "sk_citizen_giveammo_player_delay", "10" );
 
 #define		CIT_INSPECTED_DELAY_TIME 120  //How often I'm allowed to be inspected
@@ -151,6 +153,16 @@ void CitizenGunshipResponse( bool killed )
 //---------------------------------------------------------
 
 BEGIN_DATADESC( CNPC_Citizen )
+	DEFINE_FIELD( CNPC_Citizen, m_flReadiness, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_Citizen, m_flReadinessSensitivity, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_Citizen, m_flReadinessLockedUntil, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_Citizen, m_flReadinessUpdate, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetReadinessPanic", InputSetReadinessPanic ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetReadinessStealth", InputSetReadinessStealth ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetReadinessLow", InputSetReadinessLow ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetReadinessMedium", InputSetReadinessMedium ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetReadinessHigh", InputSetReadinessHigh ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_FLOAT, "LockReadiness", InputLockReadiness ),
 
 	DEFINE_FIELD( CNPC_Citizen, m_nInspectActivity, FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_Citizen, m_flNextFearSoundTime, FIELD_TIME ),
@@ -285,6 +297,8 @@ void CNPC_Citizen::SelectCitizenModel()
 int CNPC_Citizen::m_nextHead = 0;
 void CNPC_Citizen::Spawn( void )
 {
+	m_flReadinessSensitivity = random->RandomFloat( 0.7f, 1.3f );
+	m_flReadinessUpdate = gpGlobals->curtime;
 	SelectCitizenModel();
 
 	Precache();
@@ -835,9 +849,52 @@ bool CNPC_Citizen::ShouldStandoff( void )
 
 //---------------------------------------------------------
 //---------------------------------------------------------
+// Orange Box player-companion readiness. Negative modes are script-controlled.
+int CNPC_Citizen::ReadinessLevel() const
+{
+	if ( m_flReadiness < 0 ) return (int)m_flReadiness;
+	return m_flReadiness <= 0.1f ? 0 : (m_flReadiness <= 0.95f ? 1 : 2);
+}
+
+void CNPC_Citizen::InputLockReadiness( inputdata_t &data )
+{
+	float duration = data.value.Float();
+	m_flReadinessLockedUntil = duration == -1 ? FLT_MAX : gpGlobals->curtime + duration;
+}
+
+void CNPC_Citizen::SetReadiness( float value )
+{
+	int old = ReadinessLevel();
+	m_flReadiness = value;
+	if ( old == ReadinessLevel() ) return;
+	// Re-translate only locomotion. A scripted scene or a reload must not restart.
+	Activity act = GetIdealActivity();
+	if ( m_NPCState != NPC_STATE_SCRIPT &&
+		(act == ACT_IDLE || act == ACT_IDLE_ANGRY || act == ACT_WALK || act == ACT_RUN) )
+		SetActivity( act );
+	if ( ai_debug_readiness.GetBool() )
+		DevMsg( "Readiness %s: %d -> %d\n", GetDebugName(), old, ReadinessLevel() );
+}
+
 void CNPC_Citizen::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
+	float dt = clamp( gpGlobals->curtime - m_flReadinessUpdate, 0.0f, 0.5f );
+	m_flReadinessUpdate = gpGlobals->curtime;
+	if ( m_flReadiness >= 0 && gpGlobals->curtime >= m_flReadinessLockedUntil )
+	{
+		float value = m_flReadiness;
+		if ( HasCondition(COND_HEAR_COMBAT) || HasCondition(COND_HEAR_BULLET_IMPACT) )
+			value = max( value, 0.95f );
+		if ( HasCondition(COND_HEAR_DANGER) || HasCondition(COND_SEE_ENEMY) )
+			value = 1;
+		if ( ai_readiness_decay.GetFloat() > 0 )
+		{
+			float sensitivity = m_flReadinessSensitivity > 0 ? m_flReadinessSensitivity : 1;
+			value = max( 0.0f, value - dt * sensitivity / ai_readiness_decay.GetFloat() );
+		}
+		SetReadiness( value );
+	}
 	
 	if( HasCondition( COND_HEAR_DANGER ) )
 	{
@@ -879,6 +936,47 @@ void CNPC_Citizen::PrescheduleThink( void )
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
+// This branch translates the weapon before NPC_TranslateActivity. Resolve the
+// retail actremap + weapon bindings against the model's private activity IDs.
+Activity CNPC_Citizen::ReadinessActivity( Activity activity )
+{
+	bool idle = activity == ACT_IDLE || activity == ACT_IDLE_ANGRY || activity == ACT_IDLE_SMG1 || activity == ACT_IDLE_ANGRY_SMG1;
+	bool walk = activity == ACT_WALK || activity == ACT_WALK_RIFLE || activity == ACT_WALK_AIM_RIFLE;
+	bool run = activity == ACT_RUN || activity == ACT_RUN_RIFLE || activity == ACT_RUN_AIM_RIFLE;
+	if ( !(idle || walk || run) || m_NPCState == NPC_STATE_SCRIPT ) return activity;
+	const int level = ReadinessLevel();
+	const char *name = NULL;
+	if ( level == -2 )
+		name = run ? "ACT_RUN_PANICKED" : "ACT_CROUCH_PANICKED";
+	else if ( level == -1 )
+		name = idle ? "ACT_IDLE_STEALTH" : (walk ? "ACT_WALK_STEALTH" : "ACT_RUN_STEALTH");
+	else if ( GetActiveWeapon() )
+	{
+		bool aim = activity == ACT_IDLE_ANGRY_SMG1 || activity == ACT_IDLE_ANGRY ||
+			activity == ACT_WALK_AIM_RIFLE || activity == ACT_RUN_AIM_RIFLE;
+		if ( idle && FClassnameIs( GetActiveWeapon(), "weapon_shotgun" ) )
+			name = level == 0 ? "ACT_IDLE_SHOTGUN_RELAXED" : (level == 1 ? "ACT_IDLE_SHOTGUN_STIMULATED" : "ACT_IDLE_SHOTGUN_AGITATED");
+		else if ( FClassnameIs( GetActiveWeapon(), "weapon_rpg" ) )
+		{
+			if ( level == 0 ) name = idle ? "ACT_IDLE_RPG_RELAXED" : (walk ? "ACT_WALK_RPG_RELAXED" : "ACT_RUN_RPG_RELAXED");
+		}
+		else if ( FClassnameIs( GetActiveWeapon(), "weapon_smg1" ) || FClassnameIs( GetActiveWeapon(), "weapon_ar2" ) ||
+			FClassnameIs( GetActiveWeapon(), "weapon_shotgun" ) )
+		{
+			if ( level == 2 ) return idle ? ACT_IDLE_ANGRY_SMG1 : (walk ? ACT_WALK_AIM_RIFLE : ACT_RUN_AIM_RIFLE);
+			if ( level == 0 )
+				name = idle ? "ACT_IDLE_SMG1_RELAXED" : (walk ? "ACT_WALK_RIFLE_RELAXED" : "ACT_RUN_RIFLE_RELAXED");
+			else if ( aim )
+				name = idle ? "ACT_IDLE_AIM_RIFLE_STIMULATED" : (walk ? "ACT_WALK_AIM_RIFLE_STIMULATED" : "ACT_RUN_AIM_RIFLE_STIMULATED");
+			else
+				name = idle ? "ACT_IDLE_SMG1_STIMULATED" : (walk ? "ACT_WALK_RIFLE_STIMULATED" : "ACT_RUN_RIFLE_STIMULATED");
+		}
+	}
+	if ( !name ) return activity;
+	int mapped = ActivityList_IndexForName( name );
+	return mapped > 0 && HaveSequenceForActivity( (Activity)mapped ) ? (Activity)mapped : activity;
+}
+
 Activity CNPC_Citizen::NPC_TranslateActivity( Activity activity )
 {
 	if ( activity == ACT_RUN && ( IsCurSchedule( SCHED_TAKE_COVER_FROM_BEST_SOUND ) || IsCurSchedule( SCHED_FLEE_FROM_BEST_SOUND ) ) )
@@ -896,7 +994,7 @@ Activity CNPC_Citizen::NPC_TranslateActivity( Activity activity )
 		}
 	}
 
-	return activity;
+	return ReadinessActivity( activity );
 }
 
 //-----------------------------------------------------------------------------

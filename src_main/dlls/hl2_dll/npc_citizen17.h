@@ -108,6 +108,19 @@ public:
 	void InputSetAmmoResupplierOn( inputdata_t &data ) { AddSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ); }
 	void InputSetAmmoResupplierOff( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ); }
 	int SupplyAmmoType( CBasePlayer *player );
+	void InputSetReadinessPanic( inputdata_t &data ) { SetReadiness( -2 ); }
+	void InputSetReadinessStealth( inputdata_t &data ) { SetReadiness( -1 ); }
+	void InputSetReadinessLow( inputdata_t &data ) { SetReadiness( 0.1f ); }
+	void InputSetReadinessMedium( inputdata_t &data ) { SetReadiness( 0.95f ); }
+	void InputSetReadinessHigh( inputdata_t &data ) { SetReadiness( 1 ); }
+	void InputLockReadiness( inputdata_t &data );
+	void SetReadiness( float value );
+	int ReadinessLevel() const;
+	Activity ReadinessActivity( Activity activity );
+	float m_flReadiness;
+	float m_flReadinessSensitivity;
+	float m_flReadinessLockedUntil;
+	float m_flReadinessUpdate;
 
 	// -------------------
 	//	Sounds
