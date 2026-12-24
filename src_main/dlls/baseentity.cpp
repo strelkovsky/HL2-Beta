@@ -3875,7 +3875,7 @@ void CC_Ent_Fire( void )
 		}
 		if ( engine->Cmd_Argc() >= 4 )
 		{
-			value.SetString( MAKE_STRING(engine->Cmd_Argv(3)) );
+			value.SetString( AllocPooledString(engine->Cmd_Argv(3)) );
 		}
 		if ( engine->Cmd_Argc() >= 5 )
 		{
