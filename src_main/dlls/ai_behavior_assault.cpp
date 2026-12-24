@@ -501,7 +501,7 @@ bool CAI_AssaultBehavior::PollAssaultCue( void )
 		break;
 
 	case CUE_DONT_WAIT:
-		// Just keep going!
+		m_ReceivedAssaultCue = CUE_DONT_WAIT;
 		return true;
 		break;
 
@@ -651,7 +651,8 @@ int CAI_AssaultBehavior::SelectSchedule()
 
 	if( !m_bHitAssaultPoint )
 	{
-		if( m_ReceivedAssaultCue == m_AssaultCue || m_ReceivedAssaultCue == CUE_COMMANDER )
+		// A late-spawned actor can arrive after BeginAssault was fired.
+		if( m_AssaultCue == CUE_DONT_WAIT || m_ReceivedAssaultCue == m_AssaultCue || m_ReceivedAssaultCue == CUE_COMMANDER )
 		{
 			return SCHED_MOVE_TO_ASSAULT_POINT;
 		}
