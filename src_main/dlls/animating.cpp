@@ -532,6 +532,10 @@ const char *CBaseAnimating::GetSequenceActivityName( int iSequence )
 //			forceBone - bone to exert force upon
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
+#ifdef HL2_DLL
+extern void TrackClientRagdoll( CBaseAnimating *body );
+#endif
+
 bool CBaseAnimating::BecomeRagdollOnClient( const Vector &force )
 {
 	// If this character has a ragdoll animation, turn it over to the physics system
@@ -546,6 +550,10 @@ bool CBaseAnimating::BecomeRagdollOnClient( const Vector &force )
 		SetMoveType( MOVETYPE_NONE );
 		//UTIL_SetSize( this, vec3_origin, vec3_origin );
 		SetThink( NULL );
+#ifdef HL2_DLL
+		if ( MyNPCPointer() )
+			TrackClientRagdoll( this );
+#endif
 		Relink();
 		return true;
 	}

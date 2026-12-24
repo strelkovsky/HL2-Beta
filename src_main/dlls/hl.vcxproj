@@ -2616,6 +2616,7 @@
     <ClInclude Include=".\EntityOutput.h" />
     <ClCompile Include=".\env_entity_maker.cpp" />
     <ClCompile Include=".\env_player_surface_trigger.cpp" />
+    <ClCompile Include=".\ragdoll_manager.cpp" />
     <ClCompile Include=".\env_screenoverlay.cpp" />
     <ClCompile Include=".\env_texturetoggle.cpp" />
     <ClCompile Include="..\game_shared\env_wind_shared.cpp" />
