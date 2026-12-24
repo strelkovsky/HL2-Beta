@@ -2377,7 +2377,7 @@ bool CAI_Navigator::DoFindPathToPos(void)
 	//  If the fails, try a node route
 	if ( !pFirstWaypoint )
 	{
-		pFirstWaypoint = pPathfinder->BuildNodeRoute( origin, actualGoalPos, tolerance );
+		pFirstWaypoint = pPathfinder->BuildNodeRoute( origin, actualGoalPos, tolerance, buildFlags );
 	}
 	
 	if (!pFirstWaypoint)

@@ -68,7 +68,7 @@ public:
 
 	// --------------------------------
 	
-	AI_Waypoint_t *BuildNodeRoute( const Vector &vStart, const Vector &vEnd, float goalTolerance );
+	AI_Waypoint_t *BuildNodeRoute( const Vector &vStart, const Vector &vEnd, float goalTolerance, int buildFlags );
 	AI_Waypoint_t *BuildLocalRoute( const Vector &vStart, const Vector &vEnd, CBaseEntity const *pTarget, int endFlags, int nodeID, int buildFlags, float goalTolerance);
 	AI_Waypoint_t *BuildRadialRoute( const Vector &vStartPos, const Vector &vCenterPos, float flRadius, float flArc, float flStepDist, bool bClockwise, float goalTolerance, bool bAirRoute );	
 	
@@ -89,6 +89,7 @@ public:
 private:
 	//---------------------------------
 
+	friend class CPathfindNearestNodeFilter;
 	AI_Waypoint_t*	RouteToNode(const Vector &vecOrigin, int buildFlags, int nodeID, float goalTolerance);
 	AI_Waypoint_t*	RouteFromNode(const Vector &vecOrigin, int buildFlags, int nodeID, float goalTolerance);
 

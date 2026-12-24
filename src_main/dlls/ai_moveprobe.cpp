@@ -800,46 +800,38 @@ bool CAI_MoveProbe::CheckStandPosition( const Vector &vecStart, unsigned int col
 	contactMin.z = vHullMins.z;
 	contactMax.z = vHullMins.z;
 
-	trace_t trace;
-	TraceHull( vecUp, vecDown, contactMin, contactMax, collisionMask, &trace );
-
-	if (trace.fraction == 1.0 || !CanStandOn( trace.m_pEnt ))
-		return false;
-
-	if ( GetOuter()->GetEfficiency() == AIE_NORMAL )
+	// Some displacement seams reject a flat swept box even though the
+	// centre of that same footprint is on solid terrain.
+	auto probe = [&](const Vector &lo, const Vector &hi, trace_t *tr)
 	{
-		// check a box for each quadrant, allow one failure
-		int already_failed = false;
-		for	(int x = 0; x <= 1 ;x++)
+		TraceHull( vecUp, vecDown, lo, hi, collisionMask, tr );
+		if ( tr->fraction == 1.0f )
 		{
-			for	(int y = 0; y <= 1; y++)
-			{
-				// create bounding boxes for each quadrant
-				contactMin[0] = x ? 0 :vHullMins.x;
-				contactMax[0] = x ? vHullMaxs.x : 0;
-				contactMin[1] = y ? 0 : vHullMins.y;
-				contactMax[1] = y ? vHullMaxs.y : 0;
-				
-				TraceHull( vecUp, vecDown, contactMin, contactMax, collisionMask, &trace );
-
-				// this should hit something, if it doesn't allow one failure
-				if (trace.fraction == 1.0 || !CanStandOn( trace.m_pEnt ))
-				{
-					if (already_failed)
-						return false;
-					else
-					{
-						already_failed = true;
-					}
-				}
-				else
-				{
-				}
-			}
+			const Vector center = (lo + hi) * 0.5f;
+			TraceHull( vecUp + center, vecDown + center, vec3_origin, vec3_origin, collisionMask, tr );
 		}
+	};
+	trace_t first, second;
+	if ( GetOuter()->GetEfficiency() != AIE_NORMAL )
+	{
+		probe( contactMin, contactMax, &first );
+		return first.fraction != 1.0f && CanStandOn( first.m_pEnt );
 	}
 
-	return true;
+	for ( int i = 0; i < 2; ++i )
+	{
+		Vector lo( contactMin.x, i ? 0 : contactMin.y, contactMin.z );
+		Vector hi( 0, i ? contactMax.y : 0, contactMin.z );
+		probe( lo, hi, &first );
+		if ( first.fraction == 1.0f || !CanStandOn( first.m_pEnt ) )
+			continue;
+		lo.Init( 0, i ? contactMin.y : 0, contactMin.z );
+		hi.Init( contactMax.x, i ? 0 : contactMax.y, contactMin.z );
+		probe( lo, hi, &second );
+		if ( second.fraction != 1.0f && ( first.m_pEnt == second.m_pEnt || CanStandOn( second.m_pEnt ) ) )
+			return true;
+	}
+	return false;
 }
 
 

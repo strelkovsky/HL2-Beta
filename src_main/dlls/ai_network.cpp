@@ -239,7 +239,7 @@ int CAI_Network::ListNodesInBox( CNodeList &list, int maxListCount, const Vector
 //			node_route is set.
 //-----------------------------------------------------------------------------
 
-int	CAI_Network::NearestNodeToNPCAtPoint( CAI_BaseNPC *pNPC, const Vector &vecOrigin )
+int	CAI_Network::NearestNodeToNPCAtPoint( CAI_BaseNPC *pNPC, const Vector &vecOrigin, INearestNodeFilter *route )
 {
 	// --------------------------------
 	//  Check if network has no nodes
@@ -251,7 +251,7 @@ int	CAI_Network::NearestNodeToNPCAtPoint( CAI_BaseNPC *pNPC, const Vector &vecOr
 	// ----------------------------------------------------------------
 	//  First check cached nearest node positions
 	// ----------------------------------------------------------------
-	int nodeID = GetCachedNode(vecOrigin);
+	int nodeID = route ? NO_NODE : GetCachedNode(vecOrigin);
 	if (nodeID >= 0 )
 	{
 		if ( filter.NodeIsValid( *m_pAInode[nodeID] ) && pNPC->GetNavigator()->CanFitAtNode(nodeID) )
@@ -299,11 +299,17 @@ int	CAI_Network::NearestNodeToNPCAtPoint( CAI_BaseNPC *pNPC, const Vector &vecOr
 			MASK_NPCSOLID_BRUSHONLY, NULL, COLLISION_GROUP_NONE, &tr );
 
 		if ( tr.fraction == 1.0 )
-			return smallest;
+		{
+			if ( !route || route->IsValid( m_pAInode[smallest] ) )
+				return smallest;
+			if ( !route->ShouldContinue() )
+				break;
+		}
 	}
 
 	// Store inability to reach in cache for later use
-	SetCachedNearestNode(vecOrigin,NO_NODE,pNPC->GetHullType());
+	if ( !route )
+		SetCachedNearestNode(vecOrigin,NO_NODE,pNPC->GetHullType());
 
 	return NO_NODE;
 }

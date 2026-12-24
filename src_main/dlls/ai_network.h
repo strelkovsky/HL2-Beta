@@ -17,6 +17,13 @@
 // ------------------------------------
 
 class CAI_Node;
+
+class INearestNodeFilter
+{
+public:
+	virtual bool IsValid( CAI_Node *node ) = 0;
+	virtual bool ShouldContinue() const = 0;
+};
 class CBitString;
 class INodeListFilter;
 
@@ -90,7 +97,7 @@ public:
 
 	static int		FindBSSmallest(CBitString *bitString, float *float_array, int array_size); 
 
-	int				NearestNodeToNPCAtPoint( CAI_BaseNPC* pNPC, const Vector &vecOrigin );
+	int				NearestNodeToNPCAtPoint( CAI_BaseNPC* pNPC, const Vector &vecOrigin, INearestNodeFilter *route = NULL );
 	int				NearestNodeToPoint(const Vector &vPosition);
 	
 	int				NumNodes() const 	{ return m_iNumNodes; }

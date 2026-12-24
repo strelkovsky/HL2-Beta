@@ -684,6 +684,7 @@ AI_Waypoint_t* CAI_Pathfinder::RouteToNode(const Vector &vecOrigin, int buildFla
 AI_Waypoint_t* CAI_Pathfinder::RouteFromNode(const Vector &vecOrigin, int buildFlags, int nodeID, float goalTolerance)
 {
 	buildFlags |= NPCBuildFlags( GetOuter(), vecOrigin );
+	buildFlags |= bits_BUILD_GET_CLOSE;
 
 	// Check if vecOrigin is already at the smallest node
 	// FIXME: an equals check is a bit sloppy, this should be a tolerance
@@ -751,12 +752,11 @@ AI_Waypoint_t *CAI_Pathfinder::BuildComplexRoute( Navigation_t navType, const Ve
 			return new AI_Waypoint_t( vEnd, flYaw, navType, endFlags, nodeID );
 		}
 
-		// ...or the vEnd is thegoal and I'm within tolerance, just move to vEnd
-		if ((buildFlags & bits_BUILD_GET_CLOSE) && 
-			((endFlags & bits_WP_TO_GOAL) && (moveTrace.flDistObstructed <= goalTolerance)) && 
-			fabs(vEnd.z - moveTrace.vEndPosition.z) < 2) 
+		// The final leg may end within the NPC's goal tolerance.
+		if ( (buildFlags & bits_BUILD_GET_CLOSE) && (endFlags & bits_WP_TO_GOAL) &&
+			 moveTrace.flDistObstructed <= goalTolerance )
 		{
-			return new AI_Waypoint_t( moveTrace.vEndPosition, flYaw, navType, endFlags, nodeID );
+			return new AI_Waypoint_t( vEnd, flYaw, navType, endFlags, nodeID );
 		}
 
 		// -------------------------------------------------------------------
@@ -1195,59 +1195,71 @@ bool CAI_Pathfinder::CheckStaleRoute(const Vector &vStart, const Vector &vEnd, i
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Attemps to build a node route between vStart and vEnd
-// Input  :
-// Output : Returns a route if sucessful or NULL if no node route was possible
-//-----------------------------------------------------------------------------
-AI_Waypoint_t *CAI_Pathfinder::BuildNodeRoute (const Vector &vStart, const Vector &vEnd, float goalTolerance)
+// Orange Box only accepts a nearest node if the local leg can be built.
+// A visible node can still be behind a low wall or a solid prop.
+class CPathfindNearestNodeFilter : public INearestNodeFilter
+{
+public:
+	CPathfindNearestNodeFilter( CAI_Pathfinder *finder, const Vector &point, bool toNode, int flags, float tolerance )
+		: m_finder( finder ), m_point( point ), m_toNode( toNode ), m_tolerance( tolerance ),
+		  m_moves( flags & (bits_BUILD_GROUND | bits_BUILD_FLY | bits_BUILD_JUMP | bits_BUILD_CLIMB) ),
+		  m_tries( 0 ), m_route( NULL ) {}
+
+	bool IsValid( CAI_Node *node )
+	{
+		int i;
+		for ( i = 0; i < node->NumLinks(); ++i )
+		{
+			CAI_Link *link = node->GetLinkByIndex( i );
+			if ( !(link->m_LinkInfo & (bits_LINK_OFF | bits_LINK_STALE_SUGGESTED)) &&
+				 (link->m_iAcceptedMoveTypes[m_finder->GetHullType()] & m_moves) )
+				break;
+		}
+		if ( i && i == node->NumLinks() )
+			return false;
+
+		int flags = bits_BUILD_IGNORE_NPCS;
+		if ( m_tries++ < 2 )
+			flags |= bits_BUILD_TRIANG;
+		m_route = m_toNode ? m_finder->RouteToNode( m_point, flags, node->GetId(), m_tolerance )
+		                   : m_finder->RouteFromNode( m_point, flags, node->GetId(), m_tolerance );
+		return m_route != NULL;
+	}
+
+	bool ShouldContinue() const { return !m_route && m_tries < 4; }
+	AI_Waypoint_t *Route() const { return m_route; }
+
+private:
+	CAI_Pathfinder *m_finder;
+	Vector m_point;
+	bool m_toNode;
+	float m_tolerance;
+	int m_moves;
+	int m_tries;
+	AI_Waypoint_t *m_route;
+};
+
+AI_Waypoint_t *CAI_Pathfinder::BuildNodeRoute (const Vector &vStart, const Vector &vEnd, float goalTolerance, int buildFlags)
 {
 	AI_PROFILE_SCOPE( CAI_Pathfinder_BuildNodeRoute );
 
-	// ----------------------------------------------------------------------
-	//  Make sure network has nodes
-	// ----------------------------------------------------------------------
-	if (GetNetwork()->NumNodes() == 0)
-		return NULL;
-
-	// ----------------------------------------------------------------------
-	//	Find the nearest source node
-	// ----------------------------------------------------------------------
-	int srcID  = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vStart );
-
-	// If node found no route is possible
-	if (srcID == NO_NODE)
-		return NULL;
-
-	// ----------------------------------------------------------------------
-	//	Find the nearest destination node
-	// ----------------------------------------------------------------------
-	int destID = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vEnd );
-
-	// If node found no route is possible
-	if (destID == NO_NODE)
-		return NULL;
-
-	// If nodes are not connected by network graph, no route is possible
-	if (!GetNetwork()->IsConnected(srcID, destID))
-		return NULL;
-
-	// ----------------------------------------------------------------------
-	// Get a route of nodes
-	// ----------------------------------------------------------------------
-	AI_Waypoint_t *srcRoute = RouteToNode( vStart, ( bits_BUILD_IGNORE_NPCS | bits_BUILD_TRIANG ), srcID, goalTolerance );
+	CPathfindNearestNodeFilter from( this, vStart, true, buildFlags, goalTolerance );
+	int srcID = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vStart, &from );
+	AI_Waypoint_t *srcRoute = from.Route();
 	if ( !srcRoute )
 		return NULL;
 
-	AI_Waypoint_t *destRoute = RouteFromNode( vEnd, ( bits_BUILD_IGNORE_NPCS | bits_BUILD_TRIANG ), destID, goalTolerance );
-	if ( !destRoute )
+	CPathfindNearestNodeFilter to( this, vEnd, false, buildFlags, goalTolerance );
+	int destID = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vEnd, &to );
+	AI_Waypoint_t *destRoute = to.Route();
+	if ( !destRoute || (srcID != destID && !GetNetwork()->IsConnected(srcID, destID)) )
 	{
 		DeleteAll( srcRoute );
+		if ( destRoute )
+			DeleteAll( destRoute );
 		return NULL;
 	}
 
-	// ----------------------------------------------------------------------
-	// If source and destination are the same, we can bypass finding a route
-	// ----------------------------------------------------------------------
 	if (destID == srcID)
 	{
 		AddWaypointLists(srcRoute,destRoute);
