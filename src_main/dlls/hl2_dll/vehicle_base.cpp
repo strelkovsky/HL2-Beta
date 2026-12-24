@@ -36,6 +36,8 @@ BEGIN_DATADESC( CPropVehicle )
 
 	// Inputs
 	DEFINE_INPUTFUNC( CPropVehicle, FIELD_FLOAT, "Throttle", InputThrottle ),
+	DEFINE_INPUTFUNC( CPropVehicle, FIELD_VOID, "HandBrakeOn", InputHandBrakeOn ),
+	DEFINE_INPUTFUNC( CPropVehicle, FIELD_VOID, "HandBrakeOff", InputHandBrakeOff ),
 	DEFINE_INPUTFUNC( CPropVehicle, FIELD_FLOAT, "Steer", InputSteering ),
 	DEFINE_INPUTFUNC( CPropVehicle, FIELD_FLOAT, "Action", InputAction ),
 END_DATADESC()

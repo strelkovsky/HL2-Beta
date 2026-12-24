@@ -208,6 +208,8 @@ public:
 	
 	// Inputs
 	void InputThrottle( inputdata_t &inputdata );
+	void InputHandBrakeOn( inputdata_t &data ) { m_VehiclePhysics.SetHandbrake( true ); }
+	void InputHandBrakeOff( inputdata_t &data ) { m_VehiclePhysics.ReleaseHandbrake(); }
 	void InputSteering( inputdata_t &inputdata );
 	void InputAction( inputdata_t &inputdata );
 	DECLARE_DATADESC();
