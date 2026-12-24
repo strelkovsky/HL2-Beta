@@ -1263,9 +1263,12 @@ public:
 
 	static inline float Clip( const Vector& one, const Vector& two )	
 	{
-		Vector dir;
-		VectorSubtract( two, one, dir );
-		return IntersectRayWithPlane( one, dir, *m_pNormal, m_Dist );
+		// Use the same signed distances as Inside(). At large world
+		// coordinates, dot(two - one, normal) can disagree with the
+		// difference of the rounded dot products and extrapolate the UVs.
+		const float d0 = DotProduct( one, *m_pNormal ) - m_Dist;
+		const float d1 = DotProduct( two, *m_pNormal ) - m_Dist;
+		return d0 == d1 ? 0.0f : clamp( d0 / ( d0 - d1 ), 0.0f, 1.0f );
 	}
 
 	static inline bool IsAbove()	{return false;}
