@@ -58,6 +58,8 @@ protected:
 
 	virtual void	InputSetTrack( inputdata_t &inputdata );
 	virtual void	InputFlyToPathTrack( inputdata_t &inputdata );
+	void InputStartBreakableMovement( inputdata_t &inputdata );
+	void InputStopBreakableMovement( inputdata_t &inputdata );
 	virtual void	InputStartPatrol( inputdata_t &inputdata );
 	virtual void	InputStartPatrolBreakable( inputdata_t &inputdata );
 

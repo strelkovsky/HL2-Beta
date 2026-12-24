@@ -46,6 +46,9 @@ BEGIN_DATADESC( CAI_TrackPather )
 	// Inputs
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "SetTrack", InputSetTrack ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "FlyToPathTrack", InputFlyToPathTrack ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "FlyToSpecificTrackViaPath", InputFlyToPathTrack ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "StartBreakableMovement", InputStartBreakableMovement ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "StopBreakableMovement", InputStopBreakableMovement ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID,	 "StartPatrol", InputStartPatrol ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID,	 "StartPatrolBreakable", InputStartPatrolBreakable ),
 END_DATADESC()
@@ -134,7 +137,8 @@ void CAI_TrackPather::UpdateTrackNavigation( void )
 	// Set us to a target if we don't have a goal entity
 	if ( ( CPathTrack::ValidPath( m_pDestPathTarget ) == NULL ) && ( m_target != NULL_STRING ) )
 	{
-		SetTrack( m_target );
+		m_bForcedMove = SetTrack( m_target );
+		m_target = NULL_STRING;
 	}
 
 	if ( m_pCurrentPathTarget )
@@ -172,7 +176,7 @@ void CAI_TrackPather::UpdateDesiredPosition( void )
 void CAI_TrackPather::UpdateTargetPosition( void )
 {
 	// Don't update our target if we're being told to go somewhere
-	if ( m_bForcedMove )
+	if ( m_bForcedMove && !m_bPatrolBreakable )
 		return;
 	// Don't update our target if we're patrolling
 	if ( m_bPatrolling )
@@ -756,12 +760,18 @@ void CAI_TrackPather::InputSetTrack( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CAI_TrackPather::InputFlyToPathTrack( inputdata_t &inputdata )
 {
-	SetTrack( MAKE_STRING( inputdata.value.String() ) );
-	m_bForcedMove = true;
+	if ( SetTrack( MAKE_STRING( inputdata.value.String() ) ) )
+		m_bForcedMove = true;
+}
 
-	//FIXME: This is already done in SetTrack
-	//Find our closest point to start flying to
-	//m_pCurrentPathTarget = BestPointOnPath( WorldSpaceCenter(), 0.0f, false );
+void CAI_TrackPather::InputStartBreakableMovement( inputdata_t &inputdata )
+{
+	m_bPatrolBreakable = true;
+}
+
+void CAI_TrackPather::InputStopBreakableMovement( inputdata_t &inputdata )
+{
+	m_bPatrolBreakable = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -770,9 +780,9 @@ void CAI_TrackPather::InputFlyToPathTrack( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CAI_TrackPather::InputStartPatrol( inputdata_t &inputdata )
 {
-	m_bPatrolBreakable = false;
-	m_bPatrolling = true;	
-	UpdatePatrol();
+	m_bPatrolling = true;
+	if ( !m_bForcedMove )
+		UpdatePatrol();
 }
 
 //-----------------------------------------------------------------------------
@@ -782,8 +792,7 @@ void CAI_TrackPather::InputStartPatrol( inputdata_t &inputdata )
 void CAI_TrackPather::InputStartPatrolBreakable( inputdata_t &inputdata )
 {
 	m_bPatrolBreakable = true;
-	m_bPatrolling = true;	
-	UpdatePatrol();
+	InputStartPatrol( inputdata );
 }
 
 //-----------------------------------------------------------------------------
