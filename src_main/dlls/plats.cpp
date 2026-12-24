@@ -1266,6 +1266,8 @@ void CFuncTrackTrain::InputStop( inputdata_t &inputdata )
 //------------------------------------------------------------------------------
 void CFuncTrackTrain::InputResume( inputdata_t &inputdata )
 {
+	if ( !m_flSpeed )
+		m_flSpeed = m_oldSpeed;
 	Start();
 }
 
@@ -1402,7 +1404,8 @@ void CFuncTrackTrain::SetSpeed( float flSpeed )
 		}
 		else
 		{
-			// Stopping.
+			// SetSpeed has already cleared the active speed.
+			m_oldSpeed = flOldSpeed;
 			Stop();
 		}
 	}
@@ -1416,7 +1419,12 @@ void CFuncTrackTrain::SetSpeed( float flSpeed )
 //-----------------------------------------------------------------------------
 void CFuncTrackTrain::Stop( void )
 {
-	SetAbsVelocity( vec3_origin );
+	// StartForward compares against m_flSpeed. A stopped train must
+	// restart even if the requested speed is the same as before.
+	if ( m_flSpeed != 0 )
+		m_oldSpeed = m_flSpeed;
+	m_flSpeed = 0;
+	SetLocalVelocity( vec3_origin );
 	SetLocalAngularVelocity( vec3_angle );
 	SoundStop();
 	SetThink(NULL);
