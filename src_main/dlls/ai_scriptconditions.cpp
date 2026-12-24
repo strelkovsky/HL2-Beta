@@ -501,44 +501,12 @@ bool CAI_ScriptConditions::PlayerHasLineOfSight( CBaseEntity *pViewer, CBaseEnti
 {
 	CBaseCombatCharacter *pCombatantViewer = pViewer->MyCombatCharacterPointer();
 
-	if( pCombatantViewer )
-	{
-		Vector vSrc;
-		Vector vDest;
-		trace_t tr;
+	// SE2007 traces towards the player. Player clips and grates can block
+	// movement without obscuring the actor (for example on a rooftop).
+	if ( !pCombatantViewer || !pViewed )
+		return true;
 
-		vSrc = pCombatantViewer->EyePosition();
-		vDest = pViewed->EyePosition();
-
-		AI_TraceLine( vSrc, vDest, MASK_PLAYERSOLID_BRUSHONLY, pViewer, COLLISION_GROUP_NONE, &tr );
-
-		if( tr.fraction == 1.0 )
-		{
-			// Line of sight exists.
-			if( fNot )
-			{
-				return false;
-			}
-			else
-			{
-				return true;
-			}
-		}
-		else
-		{
-			// No line of sight.
-			if( fNot )
-			{
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-	}
-
-	return true;
+	return pViewed->FVisible( pCombatantViewer ) != fNot;
 }
 
 //=============================================================================
