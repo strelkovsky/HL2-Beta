@@ -28,6 +28,9 @@ class CBaseNPCMaker : public CBaseEntity
 public:
 	DECLARE_CLASS( CBaseNPCMaker, CBaseEntity );
 
+	// Templates, hint groups and spawn positions belong to the source map.
+	virtual int ObjectCaps() { return BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+
 	void Spawn( void );
 	void OnRestore( void );
 	void MakerThink( void );
@@ -70,7 +73,6 @@ public:
 	int		m_nLiveChildren;	// how many NPCs made by this NPC maker that are currently alive
 	int		m_nMaxLiveChildren;	// max number of NPCs that this maker may have out at one time.
 
-	float	m_flGround; // z coord of the ground under me, used to make sure no NPCs are under the maker when it drops a new child
 	bool	m_bDisabled;
 };
 

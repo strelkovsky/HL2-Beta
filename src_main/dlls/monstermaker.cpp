@@ -57,7 +57,6 @@ BEGIN_DATADESC( CBaseNPCMaker )
 	DEFINE_KEYFIELD( CBaseNPCMaker, m_bDisabled,			FIELD_BOOLEAN,	"StartDisabled" ),
 
 	DEFINE_FIELD(	CBaseNPCMaker,	m_nLiveChildren,		FIELD_INTEGER ),
-	DEFINE_FIELD(	CBaseNPCMaker,	m_flGround,				FIELD_FLOAT ),
 
 	// Inputs
 	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_VOID,	"Spawn",	InputSpawnNPC ),
@@ -109,8 +108,6 @@ void CBaseNPCMaker::Spawn( void )
 
 	// Make sure absorigin is set
 	Relink();
-
-	m_flGround = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -127,24 +124,11 @@ bool CBaseNPCMaker::CanMakeNPC( bool atDestination )
 	if ( atDestination )
 		return true;
 
-	if ( !m_flGround )
-	{
-		// set altitude. Now that I'm activated, any breakables, etc should be out from under me. 
-		trace_t tr;
-
-		UTIL_TraceLine ( GetAbsOrigin(), GetAbsOrigin() - Vector ( 0, 0, 2048 ), MASK_NPCSOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr );
-		m_flGround = tr.endpos.z;
-	}
-
-	Vector mins = GetAbsOrigin() - Vector( 34, 34, 0 );
-	Vector maxs = GetAbsOrigin() + Vector( 34, 34, 0 );
-	maxs.z = GetAbsOrigin().z;
-	
-	//Only adjust for the ground if we want it
-	if ( ( m_spawnflags & SF_NPCMAKER_NO_DROP ) == false )
-	{
-		mins.z = m_flGround;
-	}
+	// Check the spawn plane in the current coordinate system. A saved
+	// absolute ground height is invalid after a landmark translation.
+	const Vector extent( 34, 34, 0 );
+	const Vector mins = GetAbsOrigin() - extent;
+	const Vector maxs = GetAbsOrigin() + extent;
 
 	CBaseEntity *pList[128];
 	
