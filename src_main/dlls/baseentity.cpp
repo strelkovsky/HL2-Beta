@@ -2142,8 +2142,12 @@ bool CBaseEntity::FVisible( CBaseEntity *pEntity, int traceMask, CBaseEntity **p
 	trace_t tr;
 	UTIL_TraceLine(vecLookerOrigin, vecTargetOrigin, traceMask, this, COLLISION_GROUP_NONE, &tr);
 	
-	if (tr.fraction != 1.0)
+	if (tr.fraction != 1.0 || tr.startsolid)
 	{
+		// As in Orange Box, a solid target is not its own occluder.
+		if ( tr.m_pEnt == pEntity )
+			return true;
+
 		if (ppBlocker)
 		{
 			*ppBlocker = tr.m_pEnt;
