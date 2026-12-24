@@ -522,10 +522,48 @@ static void ReportPenetration( CBaseEntity *pEntity, float duration )
 	}
 }
 
+// Resolve a shallow support contact after simulation. Pushing a table
+// sideways to free the NPC standing on it would dislodge both actors.
+static bool ResolveNPCSupportContact( CBaseEntity *npc, CBaseEntity *support )
+{
+	if ( !npc || !support || !npc->MyNPCPointer() || npc->GetMoveType() != MOVETYPE_STEP ||
+		npc->GetMoveParent() || npc->GetAbsVelocity().LengthSqr() > 1.0f ||
+		support->GetMoveType() != MOVETYPE_VPHYSICS || !support->VPhysicsGetObject() ||
+		!support->VPhysicsGetObject()->IsMoveable() )
+		return false;
+
+	// Recheck the actual hull against the surface, allowing at most one
+	// unit of settling and leaving clearance for the physics shadow.
+	const Vector origin = npc->GetAbsOrigin();
+	const Vector above = origin + Vector( 0, 0, 1 );
+	trace_t tr;
+	UTIL_TraceEntity( npc, above, origin - Vector( 0, 0, 0.25f ), MASK_NPCSOLID, &tr );
+	if ( tr.startsolid || tr.allsolid || tr.m_pEnt != support || tr.plane.normal.z < 0.7f )
+		return false;
+
+	Vector stand = tr.endpos + Vector( 0, 0, 0.25f );
+	if ( stand.z <= origin.z + 0.01f || stand.z > above.z )
+		return false;
+
+	npc->SetAbsOrigin( stand );
+	npc->SetGroundEntity( support );
+	npc->UpdatePhysicsShadowToCurrentPosition( 0 );
+	return true;
+}
+
 void CCollisionEvent::UpdatePenetrateEvents( void )
 {
 	for ( int i = m_penetrateEvents.Count()-1; i >= 0; --i )
 	{
+		penetrateevent_t &contact = m_penetrateEvents[i];
+		if ( contact.collisionState == COLLSTATE_ENABLED && contact.timeStamp == gpGlobals->curtime &&
+			contact.timeStamp - contact.startTime > 0.25f &&
+			( ResolveNPCSupportContact( contact.hEntity0, contact.hEntity1 ) ||
+			  ResolveNPCSupportContact( contact.hEntity1, contact.hEntity0 ) ) )
+		{
+			m_penetrateEvents.FastRemove( i );
+			continue;
+		}
 		if ( m_penetrateEvents[i].collisionState == COLLSTATE_TRYDISABLE )
 		{
 			CBaseEntity *pEntity0 = m_penetrateEvents[i].hEntity0;
