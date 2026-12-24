@@ -176,8 +176,11 @@ private:
 	DEFINE_CUSTOM_AI;
 
 	// Strings
-	string_t m_sNPCTemplate;
-	string_t m_sNPCTemplateData;	
+	string_t m_sNPCTemplate[6];
+	string_t m_sNPCTemplateData[6];
+	string_t m_sDustoff[6];
+	string_t m_sLandTarget;
+	EHANDLE m_hLandTarget;
 
 	// Sounds
 	CSoundPatch		*m_pCannonSound;
@@ -213,8 +216,21 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_FIELD( CNPC_CombineDropship, m_hContainer, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_hPickupTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_iContainerMoveType, FIELD_INTEGER ),
-	DEFINE_FIELD( CNPC_CombineDropship, m_sNPCTemplateData, FIELD_STRING ),
-	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate, FIELD_STRING,	"NPCTemplate" ),
+	DEFINE_ARRAY( CNPC_CombineDropship, m_sNPCTemplateData, FIELD_STRING, 6 ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sLandTarget, FIELD_STRING, "LandTarget" ),
+	DEFINE_FIELD( CNPC_CombineDropship, m_hLandTarget, FIELD_EHANDLE ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[0], FIELD_STRING, "NPCTemplate" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[0], FIELD_STRING, "Dustoff1" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[1], FIELD_STRING, "NPCTemplate2" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[1], FIELD_STRING, "Dustoff2" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[2], FIELD_STRING, "NPCTemplate3" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[2], FIELD_STRING, "Dustoff3" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[3], FIELD_STRING, "NPCTemplate4" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[3], FIELD_STRING, "Dustoff4" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[4], FIELD_STRING, "NPCTemplate5" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[4], FIELD_STRING, "Dustoff5" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[5], FIELD_STRING, "NPCTemplate6" ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[5], FIELD_STRING, "Dustoff6" ),
 	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pCannonSound ),
 	
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandLeaveCrate", InputLandLeave ),
@@ -246,26 +262,16 @@ void CNPC_CombineDropship::Activate( void )
 {
 	BaseClass::Activate();
 	
-	// check for valid template
-	if (!m_sNPCTemplateData)
+	// Empty transports and mine carriers do not require a troop template.
+	for ( int i = 0; i < 6 && m_iCrateType == CRATE_SOLDIER; ++i )
 	{
-		//
-		// This must be the first time we're activated, not a load from save game.
-		// Look up the template in the template database.
-		//
-		if (!m_sNPCTemplate)
+		if ( !m_sNPCTemplate[i] || m_sNPCTemplateData[i] != NULL_STRING )
+			continue;
+		m_sNPCTemplateData[i] = Templates_FindByTargetName( STRING(m_sNPCTemplate[i]) );
+		if ( !m_sNPCTemplateData[i] )
 		{
-			Warning( "npc_template_maker %s has no template NPC!\n", GetEntityName() );
-			return;
-		}
-		else
-		{
-			m_sNPCTemplateData = Templates_FindByTargetName(STRING(m_sNPCTemplate));
-			if ( m_sNPCTemplateData == NULL_STRING )
-			{
-				Warning( "Template NPC %s not found!\n", STRING(m_sNPCTemplate) );
-				return;
-			}
+			Warning( "Dropship could not find NPC template %s\n", STRING(m_sNPCTemplate[i]) );
+			m_sNPCTemplateData[i] = m_sNPCTemplateData[0];
 		}
 	}
 
@@ -283,7 +289,8 @@ void CNPC_CombineDropship::Spawn( void )
 	SetModel( "models/combine_dropship.mdl" );
 	BaseClass::Spawn();
 
-	ExtractBbox( SelectHeaviestSequence( ACT_DROPSHIP_DEPLOY_IDLE ), m_cullBoxMins, m_cullBoxMaxs ); 
+	m_cullBoxMins.Init( -40, -40, -60 );
+	m_cullBoxMaxs.Init( 40, 40, 40 );
 	BaseClass::Spawn();
 
 	InitPathingData( DROPSHIP_LEAD_DISTANCE, DROPSHIP_MIN_CHASE_DIST_DIFF, DROPSHIP_AVOID_DIST );
@@ -294,10 +301,11 @@ void CNPC_CombineDropship::Spawn( void )
 	case CRATE_ROLLER_HOPPER:
 		break;
 	case CRATE_SOLDIER:
-		m_hContainer = CreateEntityByName( "prop_dynamic" );
+		m_hContainer = CreateEntityByName( "prop_dynamic_override" );
 		if ( m_hContainer )
 		{
-			m_hContainer->SetModel( "models/props_junk/trashdumpster02.mdl" );
+			m_hContainer->SetName( AllocPooledString("dropship_container") );
+			m_hContainer->SetModel( "models/combine_dropship_container.mdl" );
 			m_hContainer->SetLocalOrigin( GetAbsOrigin() );
 			m_hContainer->SetLocalAngles( GetLocalAngles() );
 			m_hContainer->SetAbsAngles( GetAbsAngles() );
@@ -320,6 +328,7 @@ void CNPC_CombineDropship::Spawn( void )
 	//InitBoneControllers();
 	InitCustomSchedules();
 
+	UTIL_SetSize( this, Vector( -40, -40, m_hContainer ? -60 : 0 ), Vector( 40, 40, 40 ) );
 	if ( m_hContainer )
 	{
 		SetIdealActivity( (Activity)ACT_DROPSHIP_FLY_IDLE_CARGO );
@@ -350,7 +359,8 @@ void CNPC_CombineDropship::Precache( void )
 {
 	// Models
 	engine->PrecacheModel("models/combine_dropship.mdl");
-	engine->PrecacheModel("models/props_junk/trashdumpster02.mdl");
+	if ( m_iCrateType == CRATE_SOLDIER )
+		engine->PrecacheModel("models/combine_dropship_container.mdl");
 
 	// Sounds
 	enginesound->PrecacheSound("npc/combine_gunship/engine_whine.wav");
@@ -659,7 +669,8 @@ void CNPC_CombineDropship::LandCommon( void )
 	if ( !m_hContainer )
 		return;
 
-	//Msg( "Landing\n" );
+	if ( m_sLandTarget != NULL_STRING )
+		m_hLandTarget = gEntList.FindEntityByName( NULL, m_sLandTarget, this );
 
 	m_iLandState = LANDING_LEVEL_OUT;
 	UTIL_SetSize( this, CRATE_BBOX_MIN, CRATE_BBOX_MAX );
@@ -790,9 +801,7 @@ void CNPC_CombineDropship::PrescheduleThink( void )
 
 			// Ensure we land on the drop point
 			Vector vecToTarget = (GetDesiredPosition() - GetAbsOrigin());
-			float flDistance = vecToTarget.Length();
-			float flRampedSpeed = m_flLandingSpeed * (flDistance / 70);
-			Vector vecVelocity = (flRampedSpeed / flDistance) * vecToTarget;
+			Vector vecVelocity = (m_flLandingSpeed / 70.0f) * vecToTarget;
 			vecVelocity.z = -75;
 			SetAbsVelocity( vecVelocity );
 
@@ -830,7 +839,7 @@ void CNPC_CombineDropship::PrescheduleThink( void )
 //				NDebugOverlay::Cross3D( m_pGoalEnt->GetAbsOrigin(), -Vector(2,2,2), Vector(2,2,2), 255, 0, 0, false, 20 );
 
 				QAngle targetAngles = GetAbsAngles();
-				targetAngles.y += UTIL_AngleDiff(UTIL_VecToYaw( targetDir ), targetAngles.y);
+				targetAngles.y = m_hLandTarget ? m_hLandTarget->GetAbsAngles().y : UTIL_VecToYaw( targetDir );
 				// orient ship towards path corner on the way down
 				angles = GetAbsAngles();
 				angles.y = UTIL_Approach(targetAngles.y, angles.y, 2 );
@@ -926,7 +935,10 @@ void CNPC_CombineDropship::PrescheduleThink( void )
 			if( gpGlobals->curtime > m_flTimeTakeOff )
 			{
 				m_iLandState = LANDING_LIFTOFF;
-				SetActivity( (Activity)ACT_DROPSHIP_LIFTOFF );
+				if ( SelectHeaviestSequence( ACT_DROPSHIP_LIFTOFF ) >= 0 )
+					SetActivity( (Activity)ACT_DROPSHIP_LIFTOFF );
+				else
+					SetIdealActivity( (Activity)ACT_DROPSHIP_FLY_IDLE_CARGO );
 				m_engineThrust = 1.0f;			// ensure max volume once we're airborne
 				if ( m_bIsFiring )
 				{
@@ -958,14 +970,14 @@ void CNPC_CombineDropship::PrescheduleThink( void )
 			// things like the player, etc since we "pop" the hull...
 			if ( GetAltitude() > 120 )		
 			{
+				m_hLandTarget = NULL;
 				m_OnFinishedDropoff.FireOutput( this, this );
 
 				m_iLandState = LANDING_NO;
 
 				// change bounding box back to normal ship hull
-				Vector vecBBMin, vecBBMax;
-				ExtractBbox( SelectHeaviestSequence( ACT_DROPSHIP_DEPLOY_IDLE ), vecBBMin, vecBBMax ); 
-				UTIL_SetSize( this, vecBBMin, vecBBMax );
+				// Retail dropships have no deploy-idle sequence to extract a hull from.
+				UTIL_SetSize( this, Vector( -40, -40, m_hContainer ? -60 : 0 ), Vector( 40, 40, 40 ) );
 				Relink();
 			}
 		}
@@ -1120,8 +1132,10 @@ void CNPC_CombineDropship::SpawnTroops( void )
 		// spawn based upon template
 		CAI_BaseNPC	*pEnt = NULL;
 		CBaseEntity *pEntity = NULL;
-		MapEntity_ParseEntity( pEntity, STRING(m_sNPCTemplateData), NULL );
-		if ( pEntity != NULL )
+		if ( !m_sNPCTemplateData[i-1] )
+			break;
+		MapEntity_ParseEntity( pEntity, STRING(m_sNPCTemplateData[i-1]), NULL );
+		if ( pEntity && pEntity->MyNPCPointer() )
 		{
 			pEnt = (CAI_BaseNPC *)pEntity;
 		}
@@ -1131,10 +1145,18 @@ void CNPC_CombineDropship::SpawnTroops( void )
 			return;
 		}
 
+		CBaseEntity *point = m_sDustoff[i-1] != NULL_STRING ? gEntList.FindEntityByName( NULL, m_sDustoff[i-1], this ) : NULL;
+		if ( point )
+		{
+			vecLocation = point->GetAbsOrigin();
+			vecSpawnAngles = point->GetAbsAngles();
+		}
+		pEnt->RemoveSpawnFlags( SF_NPC_TEMPLATE );
 		pEnt->SetLocalOrigin( vecLocation );
 		pEnt->SetLocalAngles( vecSpawnAngles );
-		DispatchSpawn( pEnt );
-
+		if ( DispatchSpawn( pEnt ) < 0 )
+			continue;
+		DevMsg( 2, "Dropship %s deployed %s\n", STRING(GetEntityName()), STRING(pEnt->GetEntityName()) );
 		pEnt->m_NPCState = NPC_STATE_IDLE;
 		pEnt->SetOwnerEntity( this );
 		pEnt->Activate();
@@ -1202,6 +1224,10 @@ void CNPC_CombineDropship::Hunt( void )
 	{
 		UpdatePickupNavigation();
 	}
+	else if ( m_hLandTarget && m_iLandState == LANDING_LEVEL_OUT )
+	{
+		SetDesiredPosition( m_hLandTarget->WorldSpaceCenter() + Vector(0,0,256) );
+	}
 	else if ( m_iLandState == LANDING_NO )
 	{
 		UpdateTrackNavigation();
@@ -1216,6 +1242,8 @@ void CNPC_CombineDropship::Hunt( void )
 	VectorNormalize( desiredDir ); 
 	// Face our desired position.
 	m_vecDesiredFaceDir = desiredDir;
+	if ( m_hLandTarget )
+		AngleVectors( m_hLandTarget->GetAbsAngles(), &m_vecDesiredFaceDir );
 
 	Flight();
 
