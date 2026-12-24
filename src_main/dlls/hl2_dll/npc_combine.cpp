@@ -93,6 +93,8 @@ Activity ACT_COMBINE_STANDING_SHOTGUN;
 Activity ACT_COMBINE_CROUCHING_SHOTGUN;
 Activity ACT_COMBINE_THROW_GRENADE;
 Activity ACT_COMBINE_LAUNCH_GRENADE;
+static Activity ACT_RANGE_ATTACK_AR2_LOW;
+static Activity ACT_RANGE_ATTACK_SHOTGUN_LOW;
 
 // -----------------------------------------------
 //	> Squad slots
@@ -738,38 +740,31 @@ Activity CNPC_Combine::NPC_TranslateActivity( Activity eNewActivity )
 		eNewActivity = ACT_RELOAD;
 	}
 
-	if (eNewActivity == ACT_RANGE_ATTACK_SMG1)
+	// Retail soldiers use the weapon's attack activity and its low variant.
+	// Keep the older private activities for models without those sequences.
+	Activity low = ACT_INVALID;
+	Activity legacy = ACT_INVALID;
+	switch ( eNewActivity )
 	{
-		if ( m_bStanding )
-		{
-			return ( Activity )ACT_COMBINE_STANDING_SMG1;
-		}
-		else
-		{
-			return ( Activity )ACT_COMBINE_CROUCHING_SMG1;
-		}
+	case ACT_RANGE_ATTACK_SMG1:
+		low = ACT_RANGE_ATTACK_SMG1_LOW;
+		legacy = m_bStanding ? ACT_COMBINE_STANDING_SMG1 : ACT_COMBINE_CROUCHING_SMG1;
+		break;
+	case ACT_RANGE_ATTACK_AR2:
+		low = ACT_RANGE_ATTACK_AR2_LOW;
+		legacy = m_bStanding ? ACT_COMBINE_STANDING_AR2 : ACT_COMBINE_CROUCHING_AR2;
+		break;
+	case ACT_RANGE_ATTACK_SHOTGUN:
+		low = ACT_RANGE_ATTACK_SHOTGUN_LOW;
+		legacy = m_bStanding ? ACT_COMBINE_STANDING_SHOTGUN : ACT_COMBINE_CROUCHING_SHOTGUN;
+		break;
 	}
-	else if (eNewActivity == ACT_RANGE_ATTACK_AR2)
+
+	if ( legacy != ACT_INVALID )
 	{
-		if ( m_bStanding )
-		{
-			return ( Activity )ACT_COMBINE_STANDING_AR2;
-		}
-		else
-		{
-			return ( Activity )ACT_COMBINE_CROUCHING_AR2;
-		}
-	}
-	else if (eNewActivity == ACT_RANGE_ATTACK_SHOTGUN)
-	{
-		if ( m_bStanding )
-		{
-			return ( Activity )ACT_COMBINE_STANDING_SHOTGUN;
-		}
-		else
-		{
-			return ( Activity )ACT_COMBINE_CROUCHING_SHOTGUN;
-		}
+		if ( !m_bStanding && HaveSequenceForActivity( low ) )
+			return low;
+		return HaveSequenceForActivity( eNewActivity ) ? eNewActivity : legacy;
 	}
 	else if (eNewActivity == ACT_RELOAD)
 	{
@@ -2117,12 +2112,13 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 	DECLARE_ACTIVITY( ACT_COMBINE_CROUCHING_SMG1) 
 	DECLARE_ACTIVITY( ACT_COMBINE_STANDING_AR2 )
 	DECLARE_ACTIVITY( ACT_COMBINE_CROUCHING_AR2 )
-	DECLARE_ACTIVITY( ACT_COMBINE_CROUCHING_AR2 )
 	DECLARE_ACTIVITY( ACT_COMBINE_WALKING_AR2 )
 	DECLARE_ACTIVITY( ACT_COMBINE_STANDING_SHOTGUN )
 	DECLARE_ACTIVITY( ACT_COMBINE_CROUCHING_SHOTGUN )
 	DECLARE_ACTIVITY( ACT_COMBINE_THROW_GRENADE )
 	DECLARE_ACTIVITY( ACT_COMBINE_LAUNCH_GRENADE )
+	DECLARE_ACTIVITY( ACT_RANGE_ATTACK_AR2_LOW )
+	DECLARE_ACTIVITY( ACT_RANGE_ATTACK_SHOTGUN_LOW )
 
 
 	DECLARE_INTERACTION( g_interactionCombineKick );	
