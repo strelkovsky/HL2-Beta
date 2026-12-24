@@ -64,7 +64,7 @@ public:
 
 	virtual void 		MoveJumpStart( const Vector &velocity );
 	virtual int 		MoveJumpExecute();
-	virtual void 		MoveJumpStop();
+	virtual AIMoveResult_t MoveJumpStop();
 
 	virtual	void		MoveStop();
 	

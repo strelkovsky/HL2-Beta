@@ -253,6 +253,7 @@ void CAI_Motor::MoveJumpStart( const Vector &velocity )
 	SetSmoothedVelocity( velocity );
 	SetGravity( 1.0 );
 	RemoveEntFlag( FL_ONGROUND );
+	GetOuter()->SetGroundEntity( NULL );
 
 	SetActivity( ACT_JUMP );
 
@@ -261,21 +262,27 @@ void CAI_Motor::MoveJumpStart( const Vector &velocity )
 
 int CAI_Motor::MoveJumpExecute( )
 {
-	// needs to detect being hit
-	SetIdealYawAndUpdate( GetSmoothedVelocity() );
+	UpdateYaw();
+	if ( GetOuter()->GetActivity() == ACT_JUMP && GetOuter()->IsActivityFinished() &&
+		GetOuter()->HaveSequenceForActivity( ACT_GLIDE ) )
+		SetActivity( ACT_GLIDE );
 
-	SetActivity( ACT_GLIDE );
-
-	// use all the time
 	SetMoveInterval( 0 );
-
 	return AIMR_OK;
 }
 
-void CAI_Motor::MoveJumpStop()
+AIMoveResult_t CAI_Motor::MoveJumpStop()
 {
-	SetSmoothedVelocity( Vector(0,0,0) );
-	SetActivity( ACT_LAND );
+	SetSmoothedVelocity( vec3_origin );
+	if ( GetOuter()->GetActivity() == ACT_GLIDE && GetOuter()->HaveSequenceForActivity( ACT_LAND ) )
+		SetActivity( ACT_LAND );
+
+	// Some retail NPCs go straight from a jump to ground locomotion.
+	if ( GetOuter()->GetActivity() != ACT_LAND || GetOuter()->IsActivityFinished() )
+		return AIMR_CHANGE_TYPE;
+
+	SetMoveInterval( 0 );
+	return AIMR_OK;
 }
 
 //-----------------------------------------------------------------------------

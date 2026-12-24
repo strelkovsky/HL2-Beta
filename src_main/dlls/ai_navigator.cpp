@@ -55,6 +55,7 @@ BEGIN_SIMPLE_DATADESC( CAI_Navigator )
 	DEFINE_EMBEDDEDBYREF( CAI_Navigator,	m_pPath ),
 	//								m_pClippedWaypoints	(not saved)
 	//								m_flTimeClipped		(not saved)
+	DEFINE_FIELD( CAI_Navigator, m_flTimeLastAvoidanceTriangulate, FIELD_TIME ),
 	DEFINE_FIELD( CAI_Navigator,	m_fNavComplete,				FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_Navigator,	m_bNotOnNetwork,			FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_Navigator,	m_bLastNavFailed,			FIELD_BOOLEAN ),
@@ -78,6 +79,7 @@ END_DATADESC()
 CAI_Navigator::CAI_Navigator(CAI_BaseNPC *pOuter)
  :	CAI_Component(pOuter)
 {
+	m_flTimeLastAvoidanceTriangulate = -1;
 	m_pPath					= new CAI_Path;
 	m_pAINetwork			= NULL;
 	m_bNotOnNetwork			= false;
@@ -439,6 +441,11 @@ bool CAI_Navigator::PrependLocalAvoidance( float distObstacle )
 {
 	if ( GetOuter()->GetEfficiency() > AIE_NORMAL )
 		return false;
+
+	// Do not prepend another detour while retrying the same movement step.
+	if ( m_flTimeLastAvoidanceTriangulate >= gpGlobals->curtime )
+		return false;
+	m_flTimeLastAvoidanceTriangulate = gpGlobals->curtime;
 
 	AI_PROFILE_SCOPE(CAI_Navigator_PrependLocalAvoidance);
 
@@ -870,7 +877,8 @@ AIMoveResult_t CAI_Navigator::MoveJump()
 	{
 		// Msg( "jump to %f %f %f landed %f %f %f", GetPath()->CurWaypointPos().x, GetPath()->CurWaypointPos().y, GetPath()->CurWaypointPos().z, GetLocalOrigin().x, GetLocalOrigin().y, GetLocalOrigin().z );
 
-		GetMotor()->MoveJumpStop( );
+		if ( GetMotor()->MoveJumpStop() != AIMR_CHANGE_TYPE )
+			return AIMR_OK;
 
 		SetNavType(NAV_GROUND);
 

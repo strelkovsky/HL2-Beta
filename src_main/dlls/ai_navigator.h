@@ -530,6 +530,7 @@ protected: // made protected while animation transition details worked out, priv
 
 	// --------------
 	
+	float				m_flTimeLastAvoidanceTriangulate;
 	bool				m_fPeerMoveWait;
 	EHANDLE				m_hPeerWaitingOn;
 	CSimTimer 			m_PeerWaitMoveTimer;
