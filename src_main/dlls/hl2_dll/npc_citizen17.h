@@ -20,7 +20,8 @@
 //=========================================================
 
 // Spawnflags.
-#define	SF_CITIZEN_MEDIC			1024	//1024
+#define	SF_CITIZEN_MEDIC			(1 << 17)
+#define SF_CITIZEN_AMMORESUPPLIER (1 << 19)
 #define SF_CITIZEN_RANDOM_HEAD		(1 << 18)
 #define SF_CITIZEN_FOLLOW			65536	//follow the player as soon as I spawn.
 
@@ -102,6 +103,11 @@ public:
 
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void InputGiveWeapon( inputdata_t &inputdata );
+	void InputSetMedicOn( inputdata_t &data ) { AddSpawnFlags( SF_CITIZEN_MEDIC ); }
+	void InputSetMedicOff( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_MEDIC ); }
+	void InputSetAmmoResupplierOn( inputdata_t &data ) { AddSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ); }
+	void InputSetAmmoResupplierOff( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ); }
+	int SupplyAmmoType( CBasePlayer *player );
 
 	// -------------------
 	//	Sounds
@@ -116,6 +122,9 @@ public:
 	float	m_fNextInspectTime;		// Next time I'm allowed to get inspected by a scanner
 	float m_flHealTime;
 	float m_flPlayerHealTime;
+	float m_flPlayerGiveAmmoTime;
+	string_t m_iszAmmoSupply;
+	int m_iAmmoAmount;
 	float m_flAllyHealTime;
 
 	static int m_nextHead;

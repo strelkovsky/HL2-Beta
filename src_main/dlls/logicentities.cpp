@@ -1083,6 +1083,7 @@ private:
 	void InputDivide( inputdata_t &inputdata );
 	void InputMultiply( inputdata_t &inputdata );
 	void InputSetValue( inputdata_t &inputdata );
+	void InputSetValueNoFire( inputdata_t &inputdata );
 	void InputSubtract( inputdata_t &inputdata );
 
 	// Outputs
@@ -1110,6 +1111,7 @@ BEGIN_DATADESC( CMathCounter )
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Divide", InputDivide),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Multiply", InputMultiply),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "SetValue", InputSetValue),
+	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "SetValueNoFire", InputSetValueNoFire),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Subtract", InputSubtract),
 
 	// Outputs
@@ -1211,6 +1213,14 @@ void CMathCounter::InputMultiply( inputdata_t &inputdata )
 // Purpose: Input handler for updating the value.
 // Input  : Float value to set.
 //-----------------------------------------------------------------------------
+void CMathCounter::InputSetValueNoFire( inputdata_t &inputdata )
+{
+	float value = inputdata.value.Float();
+	if ( m_flMin != 0 || m_flMax != 0 )
+		value = clamp( value, m_flMin, m_flMax );
+	m_OutValue.Init( value );
+}
+
 void CMathCounter::InputSetValue( inputdata_t &inputdata )
 {
 	UpdateOutValue( inputdata.pActivator, inputdata.value.Float() );

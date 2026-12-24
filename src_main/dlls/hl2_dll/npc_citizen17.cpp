@@ -27,6 +27,10 @@
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
 #include "BasePropDoor.h"
+#include "player.h"
+#include "ammodef.h"
+
+static ConVar sk_citizen_giveammo_player_delay( "sk_citizen_giveammo_player_delay", "10" );
 
 #define		CIT_INSPECTED_DELAY_TIME 120  //How often I'm allowed to be inspected
 
@@ -154,6 +158,13 @@ BEGIN_DATADESC( CNPC_Citizen )
 	DEFINE_FIELD( CNPC_Citizen, m_fNextInspectTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Citizen, m_flHealTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Citizen, m_flPlayerHealTime, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_Citizen, m_flPlayerGiveAmmoTime, FIELD_TIME ),
+	DEFINE_KEYFIELD( CNPC_Citizen, m_iszAmmoSupply, FIELD_STRING, "ammosupply" ),
+	DEFINE_KEYFIELD( CNPC_Citizen, m_iAmmoAmount, FIELD_INTEGER, "ammoamount" ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetMedicOn", InputSetMedicOn ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetMedicOff", InputSetMedicOff ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetAmmoResupplierOn", InputSetAmmoResupplierOn ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetAmmoResupplierOff", InputSetAmmoResupplierOff ),
 	DEFINE_FIELD( CNPC_Citizen, m_flAllyHealTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Citizen, m_hCurLookTarget, FIELD_EHANDLE ),
 //	DEFINE_FIELD( CNPC_Citizen, m_nextHead, FIELD_INTEGER ),
@@ -442,9 +453,31 @@ void CNPC_Citizen::FearSound ( void )
 }
 
 
+int CNPC_Citizen::SupplyAmmoType( CBasePlayer *player )
+{
+	if ( !player || !HasSpawnFlags(SF_CITIZEN_AMMORESUPPLIER) || !m_iszAmmoSupply ||
+		m_iAmmoAmount <= 0 || gpGlobals->curtime < m_flPlayerGiveAmmoTime )
+		return -1;
+	const char *name = STRING(m_iszAmmoSupply);
+	int type = GetAmmoDef()->Index( name );
+	if ( type < 0 && !Q_stricmp( name, "SMG1" ) )
+		type = GetAmmoDef()->Index( "MediumRound" );
+	if ( type < 0 ) return -1;
+
+	int count = player->GetAmmoCount( type );
+	if ( count && GetAmmoDef()->MaxCarry( type ) - count < m_iAmmoAmount ) return -1;
+	for ( int i = 0; i < player->WeaponCount(); ++i )
+	{
+		CBaseCombatWeapon *w = player->GetWeapon(i);
+		if ( w && (w->GetPrimaryAmmoType() == type || w->GetSecondaryAmmoType() == type) )
+			return type;
+	}
+	return -1;
+}
+
 bool CNPC_Citizen::CanHeal( void )
 { 
-	if ( !( m_spawnflags & SF_CITIZEN_MEDIC ) )
+	if ( !( m_spawnflags & (SF_CITIZEN_MEDIC | SF_CITIZEN_AMMORESUPPLIER) ) )
 		return false;
 
 	if ( m_flHealTime > gpGlobals->curtime)
@@ -462,6 +495,8 @@ bool CNPC_Citizen::ShouldHealTarget( CBaseEntity *pTarget, bool bActiveUse )
 	{
 		if ( pTarget->IsPlayer() )
 		{
+			if ( SupplyAmmoType( ToBasePlayer(pTarget) ) >= 0 && IRelationType( pTarget ) == D_LI )
+				return true;
 			if ( m_flPlayerHealTime > gpGlobals->curtime)
 			{
 				if ( ai_debug_medic.GetBool() )
@@ -479,6 +514,7 @@ bool CNPC_Citizen::ShouldHealTarget( CBaseEntity *pTarget, bool bActiveUse )
 			}
 		}
 		
+		if ( !HasSpawnFlags(SF_CITIZEN_MEDIC) ) return false;
 		float requiredHealthPct = ( pTarget->IsPlayer() ) ? sk_citizen_heal_player_min_pct.GetFloat() : sk_citizen_heal_ally_min_pct.GetFloat();
 		int requiredHealth = pTarget->m_iMaxHealth * requiredHealthPct;
 		return ( ( bActiveUse || pTarget->m_iHealth <= requiredHealth ) && IRelationType( pTarget ) == D_LI );
@@ -492,12 +528,19 @@ void CNPC_Citizen::Heal( void )
 		  return;
 
 	CBaseEntity *pTarget = GetTarget();
+	if ( !pTarget ) return;
 
 	Vector target = pTarget->GetAbsOrigin() - GetAbsOrigin();
 	if ( target.Length() > 100 )
 		return;
 
 	m_flHealTime = gpGlobals->curtime + sk_citizen_heal_any_delay.GetFloat();
+	CBasePlayer *player = ToBasePlayer( pTarget );
+	int ammo = SupplyAmmoType( player );
+	if ( ammo >= 0 && player->GiveAmmo( m_iAmmoAmount, ammo, false ) > 0 )
+		m_flPlayerGiveAmmoTime = gpGlobals->curtime + sk_citizen_giveammo_player_delay.GetFloat();
+	if ( !HasSpawnFlags(SF_CITIZEN_MEDIC) || (player && m_flPlayerHealTime > gpGlobals->curtime) )
+		return;
 	if ( pTarget->IsPlayer() )
 	{
 		pTarget->TakeHealth( sk_citizen_heal_player.GetFloat(), DMG_GENERIC );
