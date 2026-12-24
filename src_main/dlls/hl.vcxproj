@@ -393,6 +393,7 @@
     <ClCompile Include=".\hl2_dll\weapon_SniperRifle.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_stickylauncher.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_stunstick.cpp" />
+    <ClCompile Include=".\hl2_dll\prop_thumper.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_thumper.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_tripwire.cpp" />
     <ClInclude Include=".\hl2_dll\weapon_tripwire.h" />

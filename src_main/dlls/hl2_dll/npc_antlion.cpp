@@ -6,6 +6,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "prop_thumper.h"
 #include "AI_BaseNPC.h"
 #include "AI_Task.h"
 #include "AI_Default.h"
@@ -1170,7 +1171,7 @@ bool CNPC_Antlion::IsJumpLegal( const Vector &startPos, const Vector &apex, cons
 	const float MAX_JUMP_DROP		= ANTLION_JUMP_MAX;
 	const float MAX_JUMP_DISTANCE	= ANTLION_JUMP_MAX;
 
-	return BaseClass::IsJumpLegal( startPos, apex, endPos, MAX_JUMP_RISE, MAX_JUMP_DROP, MAX_JUMP_DISTANCE );
+	return IsAntlionPositionFree( endPos ) && BaseClass::IsJumpLegal( startPos, apex, endPos, MAX_JUMP_RISE, MAX_JUMP_DROP, MAX_JUMP_DISTANCE );
 }
 
 //-----------------------------------------------------------------------------
@@ -1216,6 +1217,8 @@ bool CNPC_Antlion::ShouldJump( void )
 		return false;
 
 	Vector	targetPos = vecPredictedPos + ( targetDir * (GetHullWidth()*4.0f) );
+	if ( !IsAntlionPositionFree( targetPos ) )
+		return false;
 
 	// Try the jump
 	AIMoveTrace_t moveTrace;
@@ -2579,7 +2582,8 @@ void CAntlionTemplateMaker::MakeNPC( void )
 	Vector	spawnOrigin;
 
 	// If we can't find a spawn position, then we can't spawn this time
-	if ( FindHintSpawnPosition( targetOrigin, m_flSpawnRadius, m_strSpawnGroup, &spawnOrigin ) == false )
+	if ( !FindHintSpawnPosition( targetOrigin, m_flSpawnRadius, m_strSpawnGroup, &spawnOrigin ) ||
+		 !IsAntlionPositionFree( spawnOrigin ) )
 		return;
 
 	// Point at the current position of the enemy
