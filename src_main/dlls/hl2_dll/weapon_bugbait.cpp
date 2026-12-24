@@ -12,7 +12,6 @@
 #include "in_buttons.h"
 
 #include "grenade_bugbait.h"
-#include "soundent.h"
 
 //
 // Bug Bait Weapon
@@ -125,8 +124,7 @@ void CWeaponBugBait::SecondaryAttack()
 	EmitSound( "Weapon_Bugbait.Splat" );
 	if ( !CGrenadeBugBait::ActivateBugbaitTargets( player, player->GetAbsOrigin(), true ) )
 	{
-		// Local antlions in this branch follow the sound instead of a maker manager.
-		CSoundEnt::InsertSound( SOUND_BUGBAIT, player->GetAbsOrigin(), bugbait_hear_radius.GetInt(), bugbait_distract_time.GetFloat(), player );
+		BroadcastAntlionGoal( player->GetAbsOrigin(), player );
 	}
 	SendWeaponAnim( ACT_VM_SECONDARYATTACK );
 	m_flNextSecondaryAttack = gpGlobals->curtime + SequenceDuration();

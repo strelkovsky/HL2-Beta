@@ -251,6 +251,7 @@ void CGrenadeBugBait::BugBaitTouch( CBaseEntity *pOther )
 	CPASAttenuationFilter filter( this );
 	EmitSound( filter, entindex(), CHAN_WEAPON, "weapons/bugbait/splat.wav", 1.0f, ATTN_NORM );
 
+	BroadcastAntlionGoal( GetAbsOrigin(), NULL );
 	if ( !ActivateBugbaitTargets( GetOwner(), GetAbsOrigin(), false ) )
 	{
 		//Alert any antlions around

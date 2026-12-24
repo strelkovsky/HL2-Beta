@@ -16,6 +16,7 @@
 
 //Radius of the bugbait's effect on other creatures
 extern ConVar bugbait_radius;
+void BroadcastAntlionGoal( const Vector &position, CBaseEntity *follow );
 extern ConVar bugbait_hear_radius;
 extern ConVar bugbait_distract_time;
 

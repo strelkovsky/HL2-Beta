@@ -151,6 +151,15 @@ public:
 	DECLARE_DATADESC();
 
 	bool	m_bStartBurrowed;
+	EHANDLE m_hBaitFollow;
+	void SetBaitGoal( const Vector &pos, CBaseEntity *follow )
+	{
+		m_hBaitFollow = follow;
+		m_vecFightGoal = pos;
+		m_bFightingToPosition = !follow;
+		if ( !(m_fEffects & EF_NODRAW) && m_NPCState != NPC_STATE_SCRIPT && m_NPCState != NPC_STATE_COMBAT )
+			ClearSchedule();
+	}
 
 private:
 
@@ -357,7 +366,8 @@ BEGIN_DATADESC( CNPC_Antlion )
 	DEFINE_FIELD( CNPC_Antlion, m_bAgitatedSound,	FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Antlion, m_bWingsOpen,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Antlion, m_bFightingToPosition, FIELD_BOOLEAN ),
-	DEFINE_FIELD( CNPC_Antlion, m_vecFightGoal,		FIELD_VECTOR ),
+	DEFINE_FIELD( CNPC_Antlion, m_vecFightGoal, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CNPC_Antlion, m_hBaitFollow, FIELD_EHANDLE ),
 	DEFINE_KEYFIELD( CNPC_Antlion, m_flEludeDistance,FIELD_FLOAT, "eludedist" ),
 
 	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID,	"Unburrow", InputUnburrow ),
@@ -737,7 +747,7 @@ void CNPC_Antlion::StartTask( const Task_t *pTask )
 
 	case TASK_ANTLION_REACH_FIGHT_GOAL:
 
-		m_OnReachFightGoal.FireOutput( this, this );
+		if ( !m_hBaitFollow ) m_OnReachFightGoal.FireOutput( this, this );
 		m_bFightingToPosition = false;
 		TaskComplete();
 		break;
@@ -1356,6 +1366,11 @@ int CNPC_Antlion::SelectSchedule( void )
 
 	default:
 		
+		if ( m_hBaitFollow && (m_hBaitFollow->GetAbsOrigin() - GetAbsOrigin()).LengthSqr() > 256*256 )
+		{
+			m_vSavePosition = m_hBaitFollow->GetAbsOrigin();
+			return SCHED_ANTLION_RUN_TO_FIGHT_GOAL;
+		}
 		if ( m_bFightingToPosition )
 		{
 			m_vSavePosition	= m_vecFightGoal;
@@ -2528,6 +2543,14 @@ class CAntlionTemplateMaker : public CTemplateNPCMaker
 
 	void	MakeNPC( void );
 	void	ChildPostSpawn( CAI_BaseNPC *pChild );
+	void InputSetFightTarget( inputdata_t &data );
+	void InputSetFollowTarget( inputdata_t &data );
+	void SetBaitGoal( const Vector &pos, CBaseEntity *follow );
+	bool m_bIgnoreBugbait;
+	bool m_bHasGoal;
+	string_t m_strFightTarget, m_strFollowTarget;
+	Vector m_vecGoal;
+	EHANDLE m_hFollow;
 
 protected:
 
@@ -2544,6 +2567,14 @@ LINK_ENTITY_TO_CLASS( npc_antlion_template_maker, CAntlionTemplateMaker );
 
 //DT Definition
 BEGIN_DATADESC( CAntlionTemplateMaker )
+	DEFINE_INPUTFUNC( CAntlionTemplateMaker, FIELD_STRING, "SetFightTarget", InputSetFightTarget ),
+	DEFINE_INPUTFUNC( CAntlionTemplateMaker, FIELD_STRING, "SetFollowTarget", InputSetFollowTarget ),
+	DEFINE_KEYFIELD( CAntlionTemplateMaker, m_strFightTarget, FIELD_STRING, "fighttarget" ),
+	DEFINE_KEYFIELD( CAntlionTemplateMaker, m_strFollowTarget, FIELD_STRING, "followtarget" ),
+	DEFINE_KEYFIELD( CAntlionTemplateMaker, m_bIgnoreBugbait, FIELD_BOOLEAN, "ignorebugbait" ),
+	DEFINE_FIELD( CAntlionTemplateMaker, m_bHasGoal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAntlionTemplateMaker, m_vecGoal, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CAntlionTemplateMaker, m_hFollow, FIELD_EHANDLE ),
 
 	DEFINE_KEYFIELD( CAntlionTemplateMaker,	m_strSpawnGroup,	FIELD_STRING,	"spawngroup" ),
 	DEFINE_KEYFIELD( CAntlionTemplateMaker,	m_strSpawnTarget,	FIELD_STRING,	"spawntarget" ),
@@ -2554,6 +2585,44 @@ END_DATADESC()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CAntlionTemplateMaker::SetBaitGoal( const Vector &pos, CBaseEntity *follow )
+{
+	m_bHasGoal = true;
+	m_vecGoal = pos;
+	m_hFollow = follow;
+	int count = 0;
+	CBaseEntity *child = NULL;
+	while ( (child = gEntList.FindEntityByClassname( child, "npc_antlion" )) != NULL )
+	{
+		if ( child->GetOwnerEntity() != this || !child->IsAlive() ) continue;
+		static_cast<CNPC_Antlion *>(child)->SetBaitGoal( pos, follow );
+		++count;
+	}
+	DevMsg( 2, "Antlion %s order for %d living children of %s\n", follow ? "follow" : "fight", count, GetDebugName() );
+}
+
+void CAntlionTemplateMaker::InputSetFightTarget( inputdata_t &data )
+{
+	CBaseEntity *goal = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( goal ) SetBaitGoal( goal->GetAbsOrigin(), NULL );
+}
+
+void CAntlionTemplateMaker::InputSetFollowTarget( inputdata_t &data )
+{
+	CBaseEntity *goal = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( goal ) SetBaitGoal( goal->GetAbsOrigin(), goal );
+}
+
+void BroadcastAntlionGoal( const Vector &position, CBaseEntity *follow )
+{
+	CBaseEntity *ent = NULL;
+	while ( (ent = gEntList.FindEntityByClassname( ent, "npc_antlion_template_maker" )) != NULL )
+	{
+		CAntlionTemplateMaker *maker = static_cast<CAntlionTemplateMaker *>(ent);
+		if ( !maker->m_bIgnoreBugbait ) maker->SetBaitGoal( position, follow );
+	}
+}
+
 void CAntlionTemplateMaker::MakeNPC( void )
 {
 	// If we're not restricting to hint groups, spawn as normal
@@ -2691,6 +2760,19 @@ void CAntlionTemplateMaker::ChildPostSpawn( CAI_BaseNPC *pChild )
 
 	if ( pAntlion == NULL )
 		return;
+
+	// New children inherit the current order, including orders sent before spawning.
+	if ( !m_bHasGoal && (m_strFollowTarget != NULL_STRING || m_strFightTarget != NULL_STRING) )
+	{
+		CBaseEntity *goal = gEntList.FindEntityByName( NULL, m_strFollowTarget != NULL_STRING ? m_strFollowTarget : m_strFightTarget, this );
+		if ( goal )
+		{
+			m_bHasGoal = true;
+			m_vecGoal = goal->GetAbsOrigin();
+			if ( m_strFollowTarget != NULL_STRING ) m_hFollow = goal;
+		}
+	}
+	if ( m_bHasGoal ) pAntlion->SetBaitGoal( m_vecGoal, m_hFollow.Get() );
 
 	// Unburrow the spawned antlion immediately
 	if ( pAntlion->m_bStartBurrowed )
