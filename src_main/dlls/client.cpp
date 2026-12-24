@@ -447,6 +447,45 @@ void CC_Player_Give( void )
 }
 static ConCommand give("give", CC_Player_Give, "Give item to player.\n\tArguments: <item_name>", FCVAR_CHEAT);
 
+// Retail maps grant equipment through point_clientcommand, including the
+// gravity gun in Black Mesa East. Dispatch these actions directly so map
+// data never becomes console input and the handoff works without sv_cheats.
+class CPointClientCommand : public CPointEntity
+{
+public:
+	DECLARE_CLASS( CPointClientCommand, CPointEntity );
+	DECLARE_DATADESC();
+
+	void InputCommand( inputdata_t &inputdata )
+	{
+		CBasePlayer *pPlayer = gpGlobals->maxClients == 1 ?
+			UTIL_PlayerByIndex( 1 ) : dynamic_cast<CBasePlayer *>( inputdata.pActivator );
+		if ( !pPlayer )
+			return;
+
+		const char *command = inputdata.value.String();
+		if ( !Q_stricmp( command, "give weapon_physcannon" ) )
+		{
+			if ( pPlayer->GiveNamedItem( "weapon_physcannon" ) )
+			{
+				CBaseCombatWeapon *pGun = pPlayer->Weapon_OwnsThisType( "weapon_physcannon" );
+				if ( pGun && pGun != pPlayer->GetActiveWeapon() )
+					pPlayer->Weapon_Switch( pGun );
+			}
+		}
+		else if ( !Q_stricmp( command, "give item_suit" ) )
+			pPlayer->EquipSuit();
+		else
+			DevMsg( "Ignoring unsupported point_clientcommand on %s\\n", GetDebugName() );
+	}
+};
+
+BEGIN_DATADESC( CPointClientCommand )
+	DEFINE_INPUTFUNC( CPointClientCommand, FIELD_STRING, "Command", InputCommand ),
+END_DATADESC()
+
+LINK_ENTITY_TO_CLASS( point_clientcommand, CPointClientCommand );
+
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
 void CC_Player_FOV( void )
