@@ -847,6 +847,7 @@ public:
 
 	virtual void MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
 	virtual void FireBullets( int cShots, const Vector &vecSrc, const Vector &vecDirShooting,	const Vector &vecSpread, float flDistance, int iBulletType, int iTracerFreq = 4, int firingEntID = -1, int attachmentID = -1,int iDamage = 0, CBaseEntity *pAttacker = NULL, bool bFirstShotAccurate = false );
+	void FireBulletsWithPlayerDamage( int playerDamage,  int cShots, const Vector &vecSrc, const Vector &vecDirShooting,	const Vector &vecSpread, float flDistance, int iBulletType, int iTracerFreq = 4, int firingEntID = -1, int attachmentID = -1,int iDamage = 0, CBaseEntity *pAttacker = NULL, bool bFirstShotAccurate = false );
 	virtual void DoCustomImpactEffect( const trace_t &tr ) { }; // give shooter a chance to do a custom impact.
 
 

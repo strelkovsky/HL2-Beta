@@ -984,6 +984,15 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 	int iAmmoType, int iTracerFreq, int firingEntID, int attachmentID,
 	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate )
 {
+	FireBulletsWithPlayerDamage( 0, cShots, vecSrc, vecDirShooting, vecSpread, flDistance, iAmmoType,
+		iTracerFreq, firingEntID, attachmentID, iDamage, pAttacker, bFirstShotAccurate );
+}
+
+void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, const Vector &vecSrc,
+	const Vector &vecDirShooting, const Vector &vecSpread, float flDistance,
+	int iAmmoType, int iTracerFreq, int firingEntID, int attachmentID,
+	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate )
+{
 	static int	tracerCount;
 	bool		tracer;
 	trace_t		tr;
@@ -1090,10 +1099,10 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 				}
 			}
 
-			if ( iDamage )
+			int hitDamage = (playerDamage > 0 && pEntity->IsPlayer()) ? playerDamage : iDamage;
+			if ( hitDamage )
 			{
-				// Damage specified by function parameter
-				CTakeDamageInfo dmgInfo( this, pAttacker, iDamage, nDamageType | ((iDamage > 16) ? DMG_ALWAYSGIB : DMG_NEVERGIB ) );
+				CTakeDamageInfo dmgInfo( this, pAttacker, hitDamage, nDamageType | ((hitDamage > 16) ? DMG_ALWAYSGIB : DMG_NEVERGIB ) );
 				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos );
 				pEntity->DispatchTraceAttack( dmgInfo, vecDir, &tr );
 				

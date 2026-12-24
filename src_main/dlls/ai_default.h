@@ -92,6 +92,8 @@ enum
 	SCHED_MOVE_TO_COMMAND_GOAL,
 
 	SCHED_FAIL,
+	SCHED_MOVE_TO_TANK,
+	SCHED_OPERATE_TANK,
 
 	// ======================================
 	// IMPORTANT: This must be the last enum

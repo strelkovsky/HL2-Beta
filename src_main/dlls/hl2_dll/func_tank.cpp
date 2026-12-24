@@ -27,6 +27,8 @@
 #include "player.h"
 #include "EntityList.h"
 #include "mapentities.h"
+#include "ai_basenpc.h"
+#include "ai_motor.h"
 #include "entitymapdata.h"
 #include "effect_dispatch_data.h"
 #include "te_effect_dispatch.h"
@@ -46,6 +48,8 @@ ConVar mortar_visualize("mortar_visualize", "0" );
 #define	SF_TANK_DAMAGE_KICK		0x0040	// Kick when take damage
 #define	SF_TANK_AIM_AT_POS		0x0080	// Aim at a particular position
 #define SF_TANK_AIM_ASSISTANCE  0x0100
+#define SF_TANK_NPC_CONTROLLABLE 0x0400
+#define SF_TANK_NPC_SET_CONTROLLER 0x0800
 #define SF_TANK_SOUNDON			0x8000
 
 
@@ -75,6 +79,25 @@ public:
 	void PhysicsSimulate();
 	void RestoreMountKeys();
 	void ConfigureMount( bool restoring );
+	void InputStopFindingNPCs( inputdata_t &data ) { m_bStopFindingNPCs = true; }
+	void InputStartFindingNPCs( inputdata_t &data );
+	void InputForceNPCOff( inputdata_t &data ) { ReleaseNPC(); }
+	void UpdateOnRemove()
+	{
+		if ( m_hOperator || m_bManned ) ReleaseNPC();
+		BaseClass::UpdateOnRemove();
+	}
+	void InputFindNPCToManTank( inputdata_t &data );
+	void FindOperator( CBaseEntity *specified );
+	void ReleaseNPC();
+	void UpdateOperator();
+	bool CanAimAt( CBaseEntity *target );
+	string_t m_iszManPoint;
+	EHANDLE m_hOperator, m_hStand, m_hGunEnemy;
+	bool m_bStopFindingNPCs, m_bManned;
+	float m_flFindTime, m_flMountDeadline, m_flLockTime;
+	int m_iPlayerDamage;
+	COutputEvent m_OnGotController, m_OnLostController;
 	void UpdateMountPose();
 	void MakeTracer( const Vector &start, const trace_t &tr, int type );
 	void InputSetDamage( inputdata_t &data ) { m_iBulletDamage = data.value.Int(); }
@@ -228,6 +251,22 @@ BEGIN_DATADESC( CFuncTank )
 	DEFINE_KEYFIELD( CFuncTank, m_flPitchCenter, FIELD_FLOAT, "gun_pitch_pose_center" ),
 	DEFINE_KEYFIELD( CFuncTank, m_iEffectHandling, FIELD_INTEGER, "effecthandling" ),
 	DEFINE_INPUTFUNC( CFuncTank, FIELD_INTEGER, "SetDamage", InputSetDamage ),
+	DEFINE_KEYFIELD( CFuncTank, m_iszManPoint, FIELD_STRING, "npc_man_point" ),
+	DEFINE_KEYFIELD( CFuncTank, m_iPlayerDamage, FIELD_INTEGER, "bullet_damage_vs_player" ),
+	DEFINE_KEYFIELD( CFuncTank, m_flLockTime, FIELD_FLOAT, "playerlocktimebeforefire" ),
+	DEFINE_FIELD( CFuncTank, m_hOperator, FIELD_EHANDLE ),
+	DEFINE_FIELD( CFuncTank, m_hStand, FIELD_EHANDLE ),
+	DEFINE_FIELD( CFuncTank, m_hGunEnemy, FIELD_EHANDLE ),
+	DEFINE_FIELD( CFuncTank, m_bStopFindingNPCs, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CFuncTank, m_bManned, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CFuncTank, m_flFindTime, FIELD_TIME ),
+	DEFINE_FIELD( CFuncTank, m_flMountDeadline, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CFuncTank, FIELD_VOID, "StartFindingNPCs", InputStartFindingNPCs ),
+	DEFINE_INPUTFUNC( CFuncTank, FIELD_VOID, "StopFindingNPCs", InputStopFindingNPCs ),
+	DEFINE_INPUTFUNC( CFuncTank, FIELD_VOID, "ForceNPCOff", InputForceNPCOff ),
+	DEFINE_INPUTFUNC( CFuncTank, FIELD_STRING, "FindNPCToManTank", InputFindNPCToManTank ),
+	DEFINE_OUTPUT( CFuncTank, m_OnGotController, "OnGotController" ),
+	DEFINE_OUTPUT( CFuncTank, m_OnLostController, "OnLostController" ),
 	DEFINE_OUTPUT( CFuncTank, m_OnGotPlayerController, "OnGotPlayerController" ),
 	DEFINE_OUTPUT( CFuncTank, m_OnLostPlayerController, "OnLostPlayerController" ),
 
@@ -665,6 +704,8 @@ void CFuncTank::Activate( void )
 {
 	BaseClass::Activate();
 	ConfigureMount( false );
+	if ( HasSpawnFlags(SF_TANK_NPC_CONTROLLABLE) )
+		SetNextThink( gpGlobals->curtime + 0.2f );
 }
 
 // Older saves contain the brush and its parent but omit the retail pose
@@ -703,6 +744,8 @@ void CFuncTank::OnRestore()
 	if ( legacy )
 		RestoreMountKeys();
 	ConfigureMount( !legacy );
+	if ( HasSpawnFlags(SF_TANK_NPC_CONTROLLABLE) )
+		SetNextThink( gpGlobals->curtime + 0.2f );
 	if ( legacy && m_bUsePose )
 	{
 		if ( m_pController )
@@ -818,8 +861,9 @@ bool CFuncTank::OnControls( CBaseEntity *pTest )
 
 bool CFuncTank::StartControl( CBasePlayer *pController )
 {
-	if ( m_pController != NULL )
+	if ( m_pController != NULL || m_bManned )
 		return FALSE;
+	if ( m_hOperator ) ReleaseNPC();
 
 	// Team only or disabled?
 	if ( m_iszMaster != NULL_STRING )
@@ -859,7 +903,7 @@ void CFuncTank::StopControl()
 	m_pController = NULL;
 	m_OnLostPlayerController.FireOutput( this, this );
 
-	if ( IsActive() )
+	if ( IsActive() || HasSpawnFlags(SF_TANK_NPC_CONTROLLABLE) )
 	{
 		SetNextThink( gpGlobals->curtime + 1.0f );
 	}
@@ -994,13 +1038,150 @@ bool CFuncTank::InRange( float range )
 }
 
 
+void CFuncTank::InputStartFindingNPCs( inputdata_t &data )
+{
+	m_bStopFindingNPCs = false;
+	m_flFindTime = gpGlobals->curtime;
+	SetNextThink( gpGlobals->curtime );
+}
+
+void CFuncTank::InputFindNPCToManTank( inputdata_t &data )
+{
+	CBaseEntity *npc = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( npc && !m_pController && !m_hOperator )
+	{
+		FindOperator( npc );
+		SetNextThink( gpGlobals->curtime );
+	}
+}
+
+bool CFuncTank::CanAimAt( CBaseEntity *target )
+{
+	if ( !target || !target->IsAlive() || (target->GetFlags() & FL_NOTARGET) ) return false;
+	Vector pos = target->WorldSpaceCenter();
+	if ( !InRange( (pos - WorldBarrelPosition()).Length() ) ) return false;
+	QAngle aim = AimBarrelAt( m_parentMatrix.WorldToLocal( pos ) );
+	return fabs( UTIL_AngleDistance( aim.y, m_yawCenter ) ) <= m_yawRange + m_yawTolerance &&
+		fabs( UTIL_AngleDistance( aim.x, m_pitchCenter ) ) <= m_pitchRange + m_pitchTolerance;
+}
+
+void CFuncTank::FindOperator( CBaseEntity *specified )
+{
+	m_flFindTime = gpGlobals->curtime + 2;
+	if ( !m_hStand ) m_hStand = gEntList.FindEntityByName( NULL, m_iszManPoint, this );
+	if ( !m_hStand ) return;
+	const Vector stand = m_hStand->GetAbsOrigin();
+	CAI_BaseNPC *best = NULL;
+	float nearest = 1200 * 1200;
+	CBaseEntity *ent = NULL;
+	while ( (ent = gEntList.FindEntityInSphere( ent, stand, 1200 )) != NULL )
+	{
+		if ( specified && ent != specified ) continue;
+		CAI_BaseNPC *npc = ent->MyNPCPointer();
+		if ( !npc || !npc->IsAlive() || npc->GetState() == NPC_STATE_SCRIPT ||
+			(!FClassnameIs( npc, "npc_combine_s" ) && !FClassnameIs( npc, "npc_citizen" )) ||
+			npc->IsCurSchedule(SCHED_MOVE_TO_TANK) || npc->IsCurSchedule(SCHED_OPERATE_TANK) ) continue;
+		float dist = (npc->GetAbsOrigin() - stand).LengthSqr();
+		if ( dist >= nearest ) continue;
+		CBaseEntity *enemy = npc->GetEnemy();
+		if ( enemy && ( !CanAimAt(enemy) || (enemy->GetAbsOrigin() - stand).LengthSqr() < 180*180 ||
+			(enemy->GetAbsOrigin() - npc->GetAbsOrigin()).LengthSqr() < 180*180 ) ) continue;
+		if ( dist > 32*32 && !npc->FVisible(stand + npc->GetViewOffset()) ) continue;
+		best = npc;
+		nearest = dist;
+	}
+	if ( !best ) return;
+	DevMsg( 2, "Gun %s operator %s at %.0f\n", GetDebugName(), best->GetDebugName(), sqrt(nearest) );
+	m_hOperator = best;
+	m_flMountDeadline = gpGlobals->curtime + 10;
+	if ( nearest > 32*32 )
+	{
+		best->SetTarget( m_hStand );
+		best->SetSchedule( SCHED_MOVE_TO_TANK );
+	}
+}
+
+void CFuncTank::ReleaseNPC()
+{
+	CAI_BaseNPC *npc = m_hOperator ? m_hOperator->MyNPCPointer() : NULL;
+	if ( npc && npc->IsAlive() )
+	{
+		if ( m_hStand && npc->GetTarget() == m_hStand.Get() ) npc->SetTarget( NULL );
+		if ( npc->IsCurSchedule(SCHED_OPERATE_TANK) || npc->IsCurSchedule(SCHED_MOVE_TO_TANK) )
+			npc->ClearSchedule();
+		if ( m_bManned && npc->GetActiveWeapon() ) npc->GetActiveWeapon()->SetWeaponVisible( true );
+	}
+	m_hOperator = NULL;
+	m_hGunEnemy = NULL;
+	m_fireLast = 0;
+	m_flFindTime = gpGlobals->curtime + 2;
+	bool wasManned = m_bManned;
+	m_bManned = false;
+	if ( wasManned ) m_OnLostController.FireOutput( this, this );
+}
+
+void CFuncTank::UpdateOperator()
+{
+	SetNextThink( gpGlobals->curtime + 0.1f );
+	if ( !m_hOperator && !m_bManned && !m_bStopFindingNPCs && !HasSpawnFlags(SF_TANK_NPC_SET_CONTROLLER)
+		&& gpGlobals->curtime > 5 && gpGlobals->curtime >= m_flFindTime )
+		FindOperator( NULL );
+	if ( !m_hOperator && !m_bManned ) return;
+	CAI_BaseNPC *npc = m_hOperator ? m_hOperator->MyNPCPointer() : NULL;
+	if ( !npc || !npc->IsAlive() || !m_hStand || npc->GetState() == NPC_STATE_SCRIPT )
+	{
+		ReleaseNPC();
+		return;
+	}
+	float dist = (npc->GetAbsOrigin() - m_hStand->GetAbsOrigin()).LengthSqr();
+	if ( !m_bManned )
+	{
+		if ( dist > 32*32 )
+		{
+			if ( gpGlobals->curtime > m_flMountDeadline || !npc->IsCurSchedule(SCHED_MOVE_TO_TANK) ) ReleaseNPC();
+			return;
+		}
+		npc->SetSchedule( SCHED_OPERATE_TANK );
+		if ( npc->GetActiveWeapon() ) npc->GetActiveWeapon()->SetWeaponVisible( false );
+		m_bManned = true;
+		m_OnGotController.FireOutput( this, this );
+	}
+	if ( dist > 48*48 || !npc->IsCurSchedule(SCHED_OPERATE_TANK) )
+	{
+		ReleaseNPC();
+		return;
+	}
+	CBaseEntity *enemy = npc->GetEnemy();
+	if ( enemy && enemy->IsAlive() && (enemy->GetAbsOrigin() - npc->GetAbsOrigin()).LengthSqr() < 180*180 )
+	{
+		ReleaseNPC();
+		return;
+	}
+	if ( !CanAimAt(enemy) ) enemy = NULL;
+	if ( !enemy )
+	{
+		CBasePlayer *player = UTIL_PlayerByIndex(1);
+		if ( player && npc->IRelationType(player) == D_HT && CanAimAt(player) && npc->FVisible(player) )
+			enemy = player;
+	}
+	if ( m_hGunEnemy.Get() != enemy )
+	{
+		m_hGunEnemy = enemy;
+		m_flNextAttack = gpGlobals->curtime + (enemy && enemy->IsPlayer() ? m_flLockTime : 0.1f);
+		m_fireLast = 0;
+	}
+	npc->GetMotor()->SetIdealYawAndUpdate( GetAbsAngles().y );
+}
+
 void CFuncTank::Think( void )
 {
 	// refresh the matrix
 	UpdateMatrix();
 
 	SetLocalAngularVelocity( vec3_angle );
-	TrackTarget();
+	if ( !m_pController && HasSpawnFlags(SF_TANK_NPC_CONTROLLABLE) ) UpdateOperator();
+	if ( m_pController || !HasSpawnFlags(SF_TANK_NPC_CONTROLLABLE) || (m_bManned && m_hGunEnemy) )
+		TrackTarget();
 
 	if ( fabs(GetLocalAngularVelocity().x) > 1 || fabs(GetLocalAngularVelocity().y) > 1 )
 		StartRotSound();
@@ -1074,7 +1255,7 @@ void CFuncTank::TrackTarget( void )
 	}
 	else
 	{
-		if ( IsActive() )
+		if ( m_bManned || IsActive() )
 		{
 			SetNextThink( gpGlobals->curtime + 0.1f );
 		}
@@ -1088,13 +1269,13 @@ void CFuncTank::TrackTarget( void )
 		// -----------------------------------
 		barrelEnd = WorldBarrelPosition();
 		Vector worldTargetPosition;
-		if (m_spawnflags & SF_TANK_AIM_AT_POS)
+		if ( !m_bManned && (m_spawnflags & SF_TANK_AIM_AT_POS) )
 		{
 			worldTargetPosition = m_vTargetPosition;
 		}
 		else
 		{
-			CBaseEntity *pEntity = (CBaseEntity *)m_hTarget;
+			CBaseEntity *pEntity = m_bManned ? m_hGunEnemy.Get() : m_hTarget.Get();
 			if ( !pEntity || ( pEntity->GetFlags() & FL_NOTARGET ) )
 			{
 				m_hTarget = FindTarget( m_targetEntityName, NULL );
@@ -1127,7 +1308,7 @@ void CFuncTank::TrackTarget( void )
 
 		UTIL_TraceLine( barrelEnd, worldTargetPosition, MASK_OPAQUE, this, COLLISION_GROUP_NONE, &tr );
 
-		if (m_spawnflags & SF_TANK_AIM_AT_POS)
+		if ( !m_bManned && (m_spawnflags & SF_TANK_AIM_AT_POS) )
 		{
 			updateTime		= TRUE;
 			m_sightOrigin	= m_vTargetPosition;
@@ -1211,6 +1392,11 @@ void CFuncTank::TrackTarget( void )
 	if ( m_pController )
 		return;
 
+	if ( m_bManned && (!updateTime || gpGlobals->curtime < m_flNextAttack) )
+	{
+		m_fireLast = 0;
+		return;
+	}
 	if ( CanFire() && ( (fabs(distX) <= m_pitchTolerance) && (fabs(distY) <= m_yawTolerance) || (m_spawnflags & SF_TANK_LINEOFSIGHT) ) )
 	{
 		bool fire = FALSE;
@@ -1235,7 +1421,7 @@ void CFuncTank::TrackTarget( void )
 			{
 				m_OnAquireTarget.FireOutput(this, this);
 			}
-			FiringSequence( barrelEnd, forward, this );
+			FiringSequence( barrelEnd, forward, m_bManned ? m_hOperator.Get() : this );
 		}
 		else 
 		{
@@ -1419,15 +1605,15 @@ void CFuncTankGun::Fire( int bulletCount, const Vector &barrelEnd, const Vector 
 		switch( m_bulletType )
 		{
 		case TANK_BULLET_SMALL:
-			FireBullets( 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iSmallAmmoType, 1,  -1, -1, m_iBulletDamage, pAttacker );
+			FireBulletsWithPlayerDamage( m_bManned ? m_iPlayerDamage : 0, 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iSmallAmmoType, 1,  -1, -1, m_iBulletDamage, pAttacker );
 			break;
 
 		case TANK_BULLET_MEDIUM:
-			FireBullets( 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iMediumAmmoType, 1, -1, -1, m_iBulletDamage, pAttacker );
+			FireBulletsWithPlayerDamage( m_bManned ? m_iPlayerDamage : 0, 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iMediumAmmoType, 1, -1, -1, m_iBulletDamage, pAttacker );
 			break;
 
 		case TANK_BULLET_LARGE:
-			FireBullets( 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iLargeAmmoType, 1,  -1, -1, m_iBulletDamage, pAttacker );
+			FireBulletsWithPlayerDamage( m_bManned ? m_iPlayerDamage : 0, 1, barrelEnd, forward, gTankSpread[m_spread], MAX_TRACE_LENGTH, m_iLargeAmmoType, 1,  -1, -1, m_iBulletDamage, pAttacker );
 			break;
 		default:
 		case TANK_BULLET_NONE:
