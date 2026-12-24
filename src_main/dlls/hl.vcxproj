@@ -262,6 +262,7 @@
     <ClCompile Include=".\hl2_dll\npc_crabsynth.cpp" />
     <ClCompile Include=".\hl2_dll\npc_cranedriver.cpp" />
     <ClCompile Include=".\hl2_dll\npc_crow.cpp" />
+    <ClCompile Include=".\hl2_dll\npc_dog.cpp" />
     <ClCompile Include=".\hl2_dll\npc_eli.cpp" />
     <ClCompile Include=".\hl2_dll\npc_EnemyFinder.cpp" />
     <ClCompile Include=".\hl2_dll\npc_fastzombie.cpp" />
