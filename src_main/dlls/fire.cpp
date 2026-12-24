@@ -46,6 +46,7 @@ public:
 	DECLARE_CLASS( CFire, CBaseEntity );
 
 	CFire( void );
+	bool AcceptInput( const char *szInputName, CBaseEntity *pActivator, CBaseEntity *pCaller, variant_t value, int outputID ) override;
 	
 	virtual void UpdateOnRemove( void );
 
@@ -569,6 +570,16 @@ void CFire::InputDisable( inputdata_t &inputdata )
 // Purpose: 
 // Input  : &inputdata - 
 //-----------------------------------------------------------------------------
+bool CFire::AcceptInput( const char *szInputName, CBaseEntity *pActivator, CBaseEntity *pCaller, variant_t value, int outputID )
+{
+	// Orange Box relays can omit the fade duration to extinguish a fire immediately.
+	if ( value.FieldType() == FIELD_VOID &&
+		( !Q_stricmp( szInputName, "Extinguish" ) || !Q_stricmp( szInputName, "ExtinguishTemporary" ) ) )
+		value.SetFloat( 0.0f );
+
+	return BaseClass::AcceptInput( szInputName, pActivator, pCaller, value, outputID );
+}
+
 void CFire::InputExtinguish( inputdata_t &inputdata )
 {
 	m_spawnflags &= ~SF_FIRE_INFINITE;
