@@ -4143,8 +4143,10 @@ void CAI_BaseNPC::SetupVPhysicsHull()
 		}
 #endif
 		IPhysicsShadowController *pController = pPhysObj->GetShadowController();
-		float avgsize = (WorldAlignSize().x + WorldAlignSize().y) * 0.5;
-		pController->SetTeleportDistance( avgsize * 0.5 );
+		// After a restore the shadow can already use the model's oriented hull.
+		// Its local width is independent of the NPC's current yaw.
+		const Vector &size = IsBoundsDefinedInEntitySpace() ? EntitySpaceSize() : WorldAlignSize();
+		if ( pController ) pController->SetTeleportDistance( (size.x + size.y) * 0.25f );
 	}
 }
 
