@@ -5,6 +5,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "ai_basenpc.h"
 #include "player.h"
 #include "gamerules.h"
 #include "soundenvelope.h"
@@ -311,6 +312,22 @@ BEGIN_DATADESC( CPlayerPickupController )
 END_DATADESC()
 
 
+// The original grab controllers use yaw-only player space. Correct the
+// orientation of fallen friendly turrets without turning an upright one.
+static void AdjustTurretCarryAngles( CBaseEntity *object, CBasePlayer *player, QAngle &angles )
+{
+	if ( !player || !FClassnameIs( object, "npc_turret_floor" ) )
+		return;
+	CAI_BaseNPC *npc = object->MyNPCPointer();
+	if ( npc && npc->IRelationType( player ) != D_HT )
+	{
+		Vector up;
+		AngleVectors( angles, NULL, NULL, &up );
+		if ( up.z <= 0.9f )
+			angles.Init( 0, player->EyeAngles().y, 0 );
+	}
+}
+
 void CPlayerPickupController::Init( CBasePlayer *pPlayer, CBaseEntity *pObject )
 {
 	m_pPlayer = pPlayer;
@@ -330,6 +347,7 @@ void CPlayerPickupController::Init( CBasePlayer *pPlayer, CBaseEntity *pObject )
 		angles = TransformAnglesToWorldSpace( pBox->PreferredCarryAngles(), tmp );
 	}
 
+	AdjustTurretCarryAngles( pObject, pPlayer, angles );
 	m_grabController.AttachEntity( pObject, pPhysics, position, angles );
 	float maxSpeed = pPhysics->GetInvMass() * 20 * 200;
 	AngularImpulse maxAngular = pPhysics->GetInvInertia() * 20 * 360;
@@ -955,6 +973,7 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 	Vector position;
 	QAngle angles;
 	pPhysics->GetPosition( &position, &angles );
+	AdjustTurretCarryAngles( pObject, ToBasePlayer( GetOwner() ), angles );
 	m_grabController.AttachEntity( pObject, pPhysics, position, angles );
 	m_bActive = true;
 	m_attachedAnglesPlayerSpace = TransformAnglesToLocalSpace( angles, GetOwner()->EntityToWorldTransform() );

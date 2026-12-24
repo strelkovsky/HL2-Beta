@@ -102,6 +102,12 @@ public:
 	void	SearchThink( void );
 	void	AutoSearchThink( void );
 	void	TippedThink( void );
+	void	InactiveThink();
+	void	ReturnToLife();
+	virtual void OnPhysGunPickup( CBasePlayer *pPlayer );
+	virtual void OnPhysGunDrop( CBasePlayer *pPlayer, bool wasLaunched );
+	bool IsCarried() const { return m_bCarriedByPlayer; }
+	bool WasJustDropped() const { return m_flPlayerDropTime > gpGlobals->curtime; }
 	void	SuppressThink( void );
 
 	Vector	GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget ) 
@@ -198,6 +204,10 @@ protected:
 	COutputEvent m_OnDeploy;
 	COutputEvent m_OnRetire;
 	COutputEvent m_OnTipped;
+	COutputEvent m_OnPhysGunPickup;
+	COutputEvent m_OnPhysGunDrop;
+	bool m_bCarriedByPlayer;
+	float m_flPlayerDropTime;
 
 	DECLARE_DATADESC();
 };
@@ -276,6 +286,9 @@ BEGIN_DATADESC( CNPC_FloorTurret )
 	DEFINE_THINKFUNC( CNPC_FloorTurret, SearchThink ),
 	DEFINE_THINKFUNC( CNPC_FloorTurret, AutoSearchThink ),
 	DEFINE_THINKFUNC( CNPC_FloorTurret, TippedThink ),
+	DEFINE_THINKFUNC( CNPC_FloorTurret, InactiveThink ),
+	DEFINE_FIELD( CNPC_FloorTurret, m_bCarriedByPlayer, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_FloorTurret, m_flPlayerDropTime, FIELD_TIME ),
 	DEFINE_THINKFUNC( CNPC_FloorTurret, SuppressThink ),
 
 	DEFINE_USEFUNC( CNPC_FloorTurret, ToggleUse ),
@@ -288,6 +301,8 @@ BEGIN_DATADESC( CNPC_FloorTurret )
 	DEFINE_OUTPUT( CNPC_FloorTurret, m_OnDeploy, "OnDeploy" ),
 	DEFINE_OUTPUT( CNPC_FloorTurret, m_OnRetire, "OnRetire" ),
 	DEFINE_OUTPUT( CNPC_FloorTurret, m_OnTipped, "OnTipped" ),
+	DEFINE_OUTPUT( CNPC_FloorTurret, m_OnPhysGunPickup, "OnPhysGunPickup" ),
+	DEFINE_OUTPUT( CNPC_FloorTurret, m_OnPhysGunDrop, "OnPhysGunDrop" ),
 
 END_DATADESC()
 
@@ -301,6 +316,8 @@ CNPC_FloorTurret::CNPC_FloorTurret( void )
 	m_bActive			= false;
 	m_pEyeGlow			= NULL;
 	m_iAmmoType			= -1;
+	m_bCarriedByPlayer = false;
+	m_flPlayerDropTime = 0;
 	m_bAutoStart		= false;
 	m_flPingTime		= 0;
 	m_flShotTime		= 0;
@@ -962,6 +979,12 @@ bool CNPC_FloorTurret::IsValidEnemy( CBaseEntity *pEnemy )
 //-----------------------------------------------------------------------------
 void CNPC_FloorTurret::TippedThink( void )
 {
+	if ( !OnSide() && m_bEnabled )
+	{
+		ReturnToLife();
+		return;
+	}
+
 	SetNextThink( gpGlobals->curtime + 0.05f );
 
 	StudioFrameAdvance();
@@ -1026,10 +1049,47 @@ void CNPC_FloorTurret::TippedThink( void )
 			{
 				m_OnTipped.FireOutput( this, this );
 				SetEyeState( TURRET_EYE_DEAD );
-				SetThink( NULL );
+				SetThink( &CNPC_FloorTurret::InactiveThink );
+				SetNextThink( gpGlobals->curtime + 1.0f );
 			}
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Both +use and the gravity gun notify us through the original pickup hooks.
+// The prison maps explicitly target !activator to enable the turret itself.
+void CNPC_FloorTurret::OnPhysGunPickup( CBasePlayer *pPlayer )
+{
+	m_bCarriedByPlayer = true;
+	m_OnPhysGunPickup.FireOutput( this, this );
+}
+
+void CNPC_FloorTurret::OnPhysGunDrop( CBasePlayer *pPlayer, bool wasLaunched )
+{
+	m_bCarriedByPlayer = false;
+	m_OnPhysGunDrop.FireOutput( this, this );
+	if ( pPlayer && IRelationType( pPlayer ) != D_HT )
+		m_flPlayerDropTime = gpGlobals->curtime + 2.0f;
+}
+
+void CNPC_FloorTurret::InactiveThink()
+{
+	if ( !OnSide() && m_bEnabled )
+		ReturnToLife();
+	else
+		SetNextThink( gpGlobals->curtime + 1.0f );
+}
+
+void CNPC_FloorTurret::ReturnToLife()
+{
+	m_flThrashTime = 0;
+	if ( m_pMotionController )
+		m_pMotionController->Enable( true );
+	SetState( NPC_STATE_IDLE );
+	m_lifeState = LIFE_ALIVE;
+	SetEnemy( NULL );
+	Enable();
 }
 
 //-----------------------------------------------------------------------------
@@ -1054,7 +1114,7 @@ bool CNPC_FloorTurret::PreThink( turretState_e state )
 	StudioFrameAdvance();
 
 	//See if we've tipped
-	if ( OnSide() == false )
+	if ( IsCarried() || !OnSide() )
 	{
 		//Debug visualization
 		if ( g_debug_turret.GetBool() )
@@ -1080,7 +1140,8 @@ bool CNPC_FloorTurret::PreThink( turretState_e state )
 		m_lifeState = LIFE_DEAD;
 
 		//Disable the tip controller
-		m_pMotionController->Enable( false );
+		if ( m_pMotionController )
+			m_pMotionController->Enable( false );
 
 		SetEyeState( TURRET_EYE_SEE_TARGET );
 
@@ -1209,10 +1270,9 @@ void CNPC_FloorTurret::Toggle( void )
 //-----------------------------------------------------------------------------
 void CNPC_FloorTurret::Enable( void )
 {
-	if ( IsAlive() == false )
-		return;
-
 	m_bEnabled = true;
+	if ( OnSide() || !IsAlive() )
+		return;
 
 	// if the turret is flagged as an autoactivate turret, re-enable its ability open self.
 	if ( m_spawnflags & SF_FLOOR_TURRET_AUTOACTIVATE )
@@ -1445,7 +1505,7 @@ void CTurretTipController::Activate( void )
 //-----------------------------------------------------------------------------
 IMotionEvent::simresult_e CTurretTipController::Simulate( IPhysicsMotionController *pController, IPhysicsObject *pObject, float deltaTime, Vector &linear, AngularImpulse &angular )
 {
-	if ( Enabled() == false )
+	if ( !Enabled() || !m_pParentTurret || m_pParentTurret->IsCarried() )
 	{
 		linear.Init();
 		angular.Init();
@@ -1480,10 +1540,9 @@ IMotionEvent::simresult_e CTurretTipController::Simulate( IPhysicsMotionControll
 
 	float len = VectorNormalize( angular );
 
-	if ( len > m_angularLimit * invDeltaTime )
-	{
-		len = m_angularLimit * invDeltaTime;
-	}
+	float limit = m_angularLimit + ( m_pParentTurret->WasJustDropped() ? 20.0f : 0.0f );
+	if ( len > limit * invDeltaTime )
+		len = limit * invDeltaTime;
 
 	angular *= len;
 
