@@ -10,44 +10,41 @@
 #include "NPCEvent.h"
 #include "ai_baseactor.h"
 #include "ai_hull.h"
-#include "AmmoDef.h"
-#include "gamerules.h"
-#include "IEffects.h"
-#include "engine/IEngineSound.h"
-#include "ai_behavior.h"
+#include "npc_talker.h"
+#include "soundent.h"
+#include "ai_navigator.h"
+#include "ai_behavior_lead.h"
+#include "ai_behavior_follow.h"
+#include "ai_behavior_assault.h"
+#include "vstdlib/random.h"
 
+static ConVar monk_headshot_freq( "monk_headshot_freq", "2" );
 
-//-----------------------------------------------------------------------------
-// Activities.
-//-----------------------------------------------------------------------------
-int ACT_MONK_GUN_IDLE;
-
-
-//-----------------------------------------------------------------------------
-// Bodygroups.
-//-----------------------------------------------------------------------------
-enum
+class CNPC_Monk : public CAI_PlayerAlly
 {
-	BODYGROUP_MONK_GUN = 1,
-};
-
-
-//-----------------------------------------------------------------------------
-// Animation events.
-//-----------------------------------------------------------------------------
-enum
-{
-	AE_MONK_FIRE_GUN = 50,
-};
-
-
-class CNPC_Monk : public CAI_BaseActor
-{
-	typedef CAI_BaseActor BaseClass;
+	typedef CAI_PlayerAlly BaseClass;
 
 public:
 
-	CNPC_Monk() {}
+	CNPC_Monk() : m_bPerfectAccuracy( false ) {}
+	bool CreateBehaviors();
+	bool IsJumpLegal( const Vector &start, const Vector &apex, const Vector &end ) const
+	{
+		// Allow drops off ledges, but avoid jump links across level ground.
+		// The fence jumps themselves are scripted by the map.
+		return end.z < start.z - StepHeight() && BaseClass::IsJumpLegal( start, apex, end );
+	}
+	int GetSoundInterests() { return SOUND_WORLD | SOUND_COMBAT | SOUND_PLAYER | SOUND_DANGER; }
+	Vector GetActualShootTrajectory( const Vector &shootOrigin );
+	bool PassesDamageFilter( const CTakeDamageInfo &info )
+	{
+		CBaseEntity *pAttacker = info.GetAttacker();
+		if ( pAttacker && ( pAttacker->ClassMatches( "npc_headcrab_black" ) || pAttacker->ClassMatches( "npc_headcrab_poison" ) ) )
+			return false;
+		return BaseClass::PassesDamageFilter( info );
+	}
+	void InputPerfectAccuracyOn( inputdata_t & ) { m_bPerfectAccuracy = true; }
+	void InputPerfectAccuracyOff( inputdata_t & ) { m_bPerfectAccuracy = false; }
 	void Spawn();
 	void Precache();
 
@@ -59,14 +56,11 @@ public:
 	int	SelectSchedule ();
 
 	void HandleAnimEvent( animevent_t *pEvent );
-	int RangeAttack1Conditions ( float flDot, float flDist );
 	Activity NPC_TranslateActivity( Activity eNewActivity );
 
-	void PrescheduleThink();
 	void CheckAmmo();
 
 	void StartTask( const Task_t *pTask );
-	void RunTask( const Task_t *pTask );
 
 	DECLARE_DATADESC();
 
@@ -74,18 +68,27 @@ private:
 
 	DEFINE_CUSTOM_AI;
 	
-	bool m_bHasGun;
-	int m_nAmmoType;
+	bool m_bPerfectAccuracy;
+	CAI_LeadBehavior m_LeadBehavior;
+	CAI_AssaultBehavior m_AssaultBehavior;
+	CAI_FollowBehavior m_FollowBehavior;
 };
 
 BEGIN_DATADESC( CNPC_Monk )
-
-	DEFINE_KEYFIELD( CNPC_Monk, m_bHasGun, FIELD_BOOLEAN, "HasGun" ),
-	DEFINE_FIELD( CNPC_Monk, m_nAmmoType, FIELD_INTEGER ),
-
+	DEFINE_FIELD( CNPC_Monk, m_bPerfectAccuracy, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CNPC_Monk, FIELD_VOID, "PerfectAccuracyOn", InputPerfectAccuracyOn ),
+	DEFINE_INPUTFUNC( CNPC_Monk, FIELD_VOID, "PerfectAccuracyOff", InputPerfectAccuracyOff ),
 END_DATADESC()
 
 LINK_ENTITY_TO_CLASS( npc_monk, CNPC_Monk );
+
+bool CNPC_Monk::CreateBehaviors()
+{
+	AddBehavior( &m_LeadBehavior );
+	AddBehavior( &m_AssaultBehavior );
+	AddBehavior( &m_FollowBehavior );
+	return BaseClass::CreateBehaviors();
+}
 
 
 //-----------------------------------------------------------------------------
@@ -109,7 +112,7 @@ void CNPC_Monk::BuildScheduleTestBits( void )
 //-----------------------------------------------------------------------------
 Class_T	CNPC_Monk::Classify( void )
 {
-	return CLASS_CITIZEN_REBEL;
+	return CLASS_PLAYER_ALLY_VITAL;
 }
 
 
@@ -118,24 +121,17 @@ Class_T	CNPC_Monk::Classify( void )
 //-----------------------------------------------------------------------------
 Activity CNPC_Monk::NPC_TranslateActivity( Activity eNewActivity )
 {
-	if (m_bHasGun)
+	eNewActivity = BaseClass::NPC_TranslateActivity( eNewActivity );
+	if ( ( m_NPCState == NPC_STATE_COMBAT || m_NPCState == NPC_STATE_ALERT ) &&
+		 ( gpGlobals->curtime - m_flLastAttackTime < 4 || ( GetEnemy() && !HasCondition( COND_TOO_FAR_TO_ATTACK ) ) ) )
 	{
-		//
-		// He is carrying Annabelle.
-		//
-		if (eNewActivity == ACT_IDLE)
-		{
-			return (Activity)ACT_MONK_GUN_IDLE;
-		}
-
-		if ((eNewActivity == ACT_WALK) && (GetActiveWeapon() != NULL))
-		{
-			// HACK: Run when carrying two weapons. This is for the balcony scene. Remove once we
-			//		 can specify movement activities between scene cue points.
-			return (Activity)ACT_RUN;
-		}
+		if ( eNewActivity == ACT_IDLE )
+			return ACT_IDLE_ANGRY;
+		if ( eNewActivity == ACT_WALK )
+			return ACT_WALK_AIM;
+		if ( eNewActivity == ACT_RUN )
+			return ACT_RUN_AIM;
 	}
-
 	return eNewActivity;
 }
 
@@ -171,23 +167,13 @@ void CNPC_Monk::Spawn()
 	SetBloodColor( BLOOD_COLOR_RED );
 	m_fEffects			= 0;
 	m_iHealth			= 100;
-	m_flFieldOfView		= 0.5;// indicates the width of this NPC's forward view cone ( as a dotproduct result )
+	m_flFieldOfView		= -0.707f;
 	m_NPCState			= NPC_STATE_NONE;
-
-	m_nAmmoType = GetAmmoDef()->Index("SniperRound");
 
 	m_HackedGunPos = Vector ( 0, 0, 55 );
 
-	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_DOORS_GROUP | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB );
-	CapabilitiesAdd( bits_CAP_USE_WEAPONS );
-	CapabilitiesAdd( bits_CAP_ANIMATEDFACE );
-
-	if ( m_bHasGun )
-	{
-		CapabilitiesAdd( bits_CAP_INNATE_RANGE_ATTACK1 );
-	}
-
-	SetBodygroup( BODYGROUP_MONK_GUN, m_bHasGun );
+	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_DOORS_GROUP | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_JUMP );
+	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_ANIMATEDFACE | bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
 
 	NPCInit();
 }
@@ -195,64 +181,36 @@ void CNPC_Monk::Spawn()
 
 //-----------------------------------------------------------------------------
 // Purpose: 
-// Input  : flDot - 
-//			flDist - 
 //-----------------------------------------------------------------------------
-int CNPC_Monk::RangeAttack1Conditions( float flDot, float flDist )
+Vector CNPC_Monk::GetActualShootTrajectory( const Vector &shootOrigin )
 {
-	if ( flDist < 64)
-	{
-		return COND_TOO_CLOSE_TO_ATTACK;
-	}
-	else if (flDist > 1024)
-	{
-		return COND_TOO_FAR_TO_ATTACK;
-	}
-	else if (flDot < 0.5)
-	{
-		return COND_NOT_FACING_ATTACK;
-	}
+	if ( !GetEnemy() || GetEnemy()->Classify() != CLASS_ZOMBIE )
+		return BaseClass::GetActualShootTrajectory( shootOrigin );
 
-	return COND_CAN_RANGE_ATTACK1;
+	const bool headshot = m_bPerfectAccuracy || random->RandomInt( 1, max( 1, monk_headshot_freq.GetInt() ) ) == 1;
+	Vector aim = headshot ? GetEnemy()->EyePosition() : GetEnemy()->BodyTarget( shootOrigin );
+	Vector direction = aim - shootOrigin;
+	VectorNormalize( direction );
+	return direction;
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : pEvent - 
-//-----------------------------------------------------------------------------
 void CNPC_Monk::HandleAnimEvent( animevent_t *pEvent )
 {
 	switch ( pEvent->event )
 	{
-		case AE_MONK_FIRE_GUN:
-		{
-			Vector vecShootOrigin;
-			QAngle vecAngles;
-			GetAttachment( "muzzle", vecShootOrigin, vecAngles );
-
-			Vector vecShootDir = GetShootEnemyDir( vecShootOrigin );
-
-			CPASAttenuationFilter filter2( this, "NPC_Monk.Fire" );
-			EmitSound( filter2, entindex(), "NPC_Monk.Fire" );
-
-			UTIL_Smoke( vecShootOrigin, random->RandomInt(20, 30), 10 );
-			FireBullets( 1, vecShootOrigin, vecShootDir, vec3_origin, MAX_TRACE_LENGTH, m_nAmmoType, 0 );
-			m_fEffects |= EF_MUZZLEFLASH;
-			break;
-		}
-
-		default:
-		{
-			BaseClass::HandleAnimEvent( pEvent );
-		}
+	case NPC_EVENT_LEFTFOOT:
+		EmitSound( "NPC_Citizen.FootstepLeft" );
+		break;
+	case NPC_EVENT_RIGHTFOOT:
+		EmitSound( "NPC_Citizen.FootstepRight" );
+		break;
+	default:
+		// Annabelle handles its own firing event and ammunition.
+		BaseClass::HandleAnimEvent( pEvent );
+		break;
 	}
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 float CNPC_Monk::MaxYawSpeed()
 {
 	if( IsMoving() )
@@ -280,6 +238,8 @@ float CNPC_Monk::MaxYawSpeed()
 
 int CNPC_Monk::TranslateSchedule( int scheduleType ) 
 {
+	if ( scheduleType == SCHED_HIDE_AND_RELOAD )
+		return SCHED_RELOAD;
 	return BaseClass::TranslateSchedule( scheduleType );
 }
 
@@ -293,19 +253,13 @@ void CNPC_Monk::CheckAmmo()
 	CBaseCombatWeapon *pWeapon = GetActiveWeapon();
 	if ( !pWeapon || !pWeapon->UsesPrimaryAmmo() )
 		return;
+	ClearCondition( COND_NO_PRIMARY_AMMO );
 	ClearCondition( COND_LOW_PRIMARY_AMMO );
 	if ( pWeapon->UsesClipsForAmmo1() && pWeapon->Clip1() <= 0 )
 		SetCondition( COND_NO_PRIMARY_AMMO );
 	else if ( m_NPCState != NPC_STATE_COMBAT && pWeapon->UsesClipsForAmmo1() && pWeapon->Clip1() < 2 )
 		SetCondition( COND_LOW_PRIMARY_AMMO );
 }
-
-void CNPC_Monk::PrescheduleThink()
-{
-	BaseClass::PrescheduleThink();
-}	
-
-//-------------------------------------
 
 int CNPC_Monk::SelectSchedule ()
 {
@@ -320,12 +274,11 @@ int CNPC_Monk::SelectSchedule ()
 void CNPC_Monk::StartTask( const Task_t *pTask )
 {
 	BaseClass::StartTask( pTask );
-}
 
-
-void CNPC_Monk::RunTask( const Task_t *pTask )
-{
-	BaseClass::RunTask( pTask );
+	// On the cemetery fence the last ground step stops just short of the
+	// run mark. TASK_PLANT_ON_SCRIPT aligns the actor exactly before the jump.
+	if ( pTask->iTask == TASK_SET_TOLERANCE_DISTANCE && IsCurSchedule( SCHED_SCRIPTED_RUN ) )
+		GetNavigator()->SetGoalTolerance( max( GetHullWidth() * 0.5f, pTask->flTaskData ) );
 }
 
 
@@ -336,6 +289,8 @@ void CNPC_Monk::RunTask( const Task_t *pTask )
 //-----------------------------------------------------------------------------
 AI_BEGIN_CUSTOM_NPC( npc_monk, CNPC_Monk )
 
-	DECLARE_ACTIVITY( ACT_MONK_GUN_IDLE )
+	DECLARE_USES_SCHEDULE_PROVIDER( CAI_LeadBehavior )
+	DECLARE_USES_SCHEDULE_PROVIDER( CAI_AssaultBehavior )
+	DECLARE_USES_SCHEDULE_PROVIDER( CAI_FollowBehavior )
 
 AI_END_CUSTOM_NPC()
