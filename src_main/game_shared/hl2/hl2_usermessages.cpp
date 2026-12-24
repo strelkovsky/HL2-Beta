@@ -38,4 +38,5 @@ void RegisterUserMessages( void )
 	usermessages->Register( "TerrainMod", -1 );
 	usermessages->Register( "CreditsMsg", 1 );
 	usermessages->Register( "LogoTimeMsg", 4 );
+	usermessages->Register( "KeyHintText", -1 );
 }

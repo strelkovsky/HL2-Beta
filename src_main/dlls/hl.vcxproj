@@ -395,6 +395,7 @@
     <ClCompile Include=".\hl2_dll\weapon_stickylauncher.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_stunstick.cpp" />
     <ClCompile Include=".\hl2_dll\prop_thumper.cpp" />
+    <ClCompile Include=".\hl2_dll\npc_gman.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_thumper.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_tripwire.cpp" />
     <ClInclude Include=".\hl2_dll\weapon_tripwire.h" />
@@ -2615,6 +2616,7 @@
     <ClInclude Include=".\entitymapdata.h" />
     <ClInclude Include=".\EntityOutput.h" />
     <ClCompile Include=".\env_entity_maker.cpp" />
+    <ClCompile Include=".\EnvHudHint.cpp" />
     <ClCompile Include=".\env_player_surface_trigger.cpp" />
     <ClCompile Include=".\ragdoll_manager.cpp" />
     <ClCompile Include=".\env_screenoverlay.cpp" />

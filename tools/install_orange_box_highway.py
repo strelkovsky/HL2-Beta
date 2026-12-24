@@ -41,6 +41,15 @@ def main():
         scheme = scheme[:anchor.start()] + block + b"\r\n" + scheme[anchor.start():]
     files[scheme_path] = scheme
 
+    for language in ("english", "russian"):
+        source = read(engine, f"resource/valve_{language}.txt").decode("utf-16")
+        hints = re.findall(r'(?im)^[ \t]*"Valve_Hint_\w+"[ \t]*"[^"\r\n]+"', source)
+        if not any("jeepturbo" in h.lower() for h in hints):
+            raise ValueError(f"No driving hints in {language}")
+        header = f'"lang"\r\n{{\r\n"Language" "{language}"\r\n"Tokens"\r\n{{\r\n'
+        files[Path(f"resource/KeyHints_{language}.txt")] = (
+            header + "\r\n".join(hints) + "\r\n}\r\n}\r\n").encode("utf-16")
+
     scripts = game / "scripts"
     retail = args.build_root / "ob_content/scripts"
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()

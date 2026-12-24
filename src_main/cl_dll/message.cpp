@@ -26,6 +26,7 @@
 #include <vgui_controls/Controls.h>
 #include <vgui_controls/Panel.h>
 #include <vgui/IScheme.h>
+#include <vgui/ILocalize.h>
 #include <vgui/ISurface.h>
 #include "client_textmessage.h"
 // memdbgon must be the last include file in a .cpp file!!!
@@ -66,6 +67,10 @@ public:
 	void VidInit( void );
 	bool ShouldDraw( void );
 	virtual void Paint();
+	void MsgFunc_KeyHintText( const char *, int size, void *data );
+	wchar_t m_hint[256];
+	float m_hintUntil;
+	vgui::HFont m_hintFont;
 	void MsgFunc_HudText(const char *pszName, int iSize, void *pbuf);
 	void MsgFunc_GameTitle(const char *pszName, int iSize, void *pbuf);
 
@@ -99,6 +104,7 @@ private:
 
 DECLARE_HUDELEMENT( CHudMessage );
 DECLARE_HUD_MESSAGE( CHudMessage, HudText );
+DECLARE_HUD_MESSAGE( CHudMessage, KeyHintText );
 DECLARE_HUD_MESSAGE( CHudMessage, GameTitle );
 
 //-----------------------------------------------------------------------------
@@ -114,6 +120,7 @@ CHudMessage::CHudMessage( const char *pElementName ) :
 void CHudMessage::ApplySchemeSettings( IScheme *scheme )
 {
 	BaseClass::ApplySchemeSettings( scheme );
+	m_hintFont = scheme->GetFont( "HudLabel", true );
 
 	SetPaintBackgroundEnabled( false );
 }
@@ -124,6 +131,7 @@ void CHudMessage::ApplySchemeSettings( IScheme *scheme )
 void CHudMessage::Init(void)
 {
 	HOOK_MESSAGE( HudText );
+	HOOK_MESSAGE( KeyHintText );
 	HOOK_MESSAGE( GameTitle );
 
 	Reset();
@@ -144,6 +152,8 @@ void CHudMessage::VidInit( void )
 //-----------------------------------------------------------------------------
 void CHudMessage::Reset( void )
 {
+	m_hintUntil = 0;
+	m_hint[0] = 0;
  	memset( m_pMessages, 0, sizeof( m_pMessages[0] ) * maxHUDMessages );
 	memset( m_startTime, 0, sizeof( m_startTime[0] ) * maxHUDMessages );
 	
@@ -446,14 +456,60 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 //-----------------------------------------------------------------------------
 bool CHudMessage::ShouldDraw( void )
 {
-	return ( CHudElement::ShouldDraw() && m_bHaveMessage );
+	return ( CHudElement::ShouldDraw() && (m_bHaveMessage || m_hintUntil > gpGlobals->curtime) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CHudMessage::MsgFunc_KeyHintText( const char *, int size, void *data )
+{
+	BEGIN_READ( data, size );
+	m_hintUntil = 0;
+	if ( READ_BYTE() != 1 ) return;
+	const char *token = READ_STRING();
+	if ( !token || !*token ) return;
+	const wchar_t *text = vgui::localize()->Find( token );
+	if ( !text ) return;
+	// Resolve %command% through the active bindings each time a hint fires.
+	int count = 0;
+	while ( *text && count < ARRAYSIZE( m_hint ) - 1 )
+	{
+		const wchar_t *end = *text == L'%' ? wcschr( text + 1, L'%' ) : NULL;
+		if ( !end || end - text > 60 || end == text + 1 )
+		{
+			m_hint[count++] = *text++;
+			continue;
+		}
+		char command[64];
+		int len = 0;
+		while ( ++text < end )
+			command[len++] = (char)*text;
+		command[len] = 0;
+		++text;
+		const char *key = engine->Key_LookupBinding( command[0] == '+' ? command + 1 : command );
+		if ( !key ) key = command;
+		while ( *key && count < ARRAYSIZE( m_hint ) - 1 )
+			m_hint[count++] = (unsigned char)*key++;
+	}
+	m_hint[count] = 0;
+	m_hintUntil = gpGlobals->curtime + 6.0f;
+}
+
 void CHudMessage::Paint()
 {
+	if ( m_hintFont && m_hintUntil > gpGlobals->curtime )
+	{
+		int wide, tall;
+		vgui::surface()->GetTextSize( m_hintFont, m_hint, wide, tall );
+		int x = (ScreenWidth() - wide) / 2, y = ScreenHeight() * 3 / 4;
+		vgui::surface()->DrawSetColor( 0, 0, 0, 150 );
+		vgui::surface()->DrawFilledRect( x - 8, y - 4, x + wide + 8, y + tall + 4 );
+		vgui::surface()->DrawSetTextFont( m_hintFont );
+		vgui::surface()->DrawSetTextPos( x, y );
+		vgui::surface()->DrawSetTextColor( 255, 220, 100, 255 );
+		vgui::surface()->DrawPrintText( m_hint, wcslen( m_hint ) );
+	}
 	int i, drawn;
 	client_textmessage_t *pMessage;
 	float endTime;
