@@ -2535,6 +2535,8 @@ END_DATADESC()
 // Antlion template maker
 //-----------------------------------------------------------------------------
 
+#define SF_ANTLIONMAKER_RANDOM_SPAWN_NODE 0x0400
+
 class CAntlionTemplateMaker : public CTemplateNPCMaker
 {
 	public:
@@ -2739,7 +2741,9 @@ bool CAntlionTemplateMaker::FindHintSpawnPosition( const Vector &origin, float r
 
 	hintCriteria.SetGroup( hintGroupName );
 	hintCriteria.SetHintType( HINT_ANTLION_BURROW_POINT );
-	hintCriteria.SetFlag( bits_HINT_NODE_NEAREST );
+	hintCriteria.SetFlag( (m_spawnflags & SF_ANTLIONMAKER_RANDOM_SPAWN_NODE) ? bits_HINT_NODE_RANDOM : bits_HINT_NODE_NEAREST );
+	if ( m_spawnflags & SF_NPCMAKER_HIDEFROMPLAYER )
+		hintCriteria.SetFlag( bits_HINT_NODE_NOT_VISIBLE_TO_PLAYER );
 	hintCriteria.AddIncludePosition( origin, radius );
 
 	CAI_Hint *pHint = CAI_Hint::FindHint( origin, &hintCriteria );

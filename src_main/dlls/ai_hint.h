@@ -15,6 +15,7 @@
 #define	bits_HINT_NODE_NEAREST			0x00000002
 // Find a random hintnode meeting other criteria
 #define bits_HINT_NODE_RANDOM			0x00000004
+#define bits_HINT_NODE_NOT_VISIBLE_TO_PLAYER	0x00000008
 
 //=========================================================
 // hints - these MUST coincide with the HINTS listed under

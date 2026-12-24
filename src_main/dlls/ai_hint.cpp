@@ -473,6 +473,11 @@ CAI_Hint *CAI_Hint::FindHint( CAI_BaseNPC *pNPC, const Vector &position, CHintCr
 	// Start with hint after the last one used
 	// -------------------------------------------
 	CAI_Hint *pTestHint = NULL;
+	// Random selection needs a complete pass, including the previous winner.
+	const bool randomHint = pHintCriteria->HasFlag( bits_HINT_NODE_RANDOM ) != 0;
+	int candidates = 0;
+	if ( randomHint )
+		m_pLastFoundHint = NULL;
 	if (m_pLastFoundHint)
 	{
 		pTestHint = m_pLastFoundHint->m_pNextHint;
@@ -503,7 +508,7 @@ CAI_Hint *CAI_Hint::FindHint( CAI_BaseNPC *pNPC, const Vector &position, CHintCr
 		}
 
 		//See if we're filtering by group name
-		if ( ( ( pHintCriteria->GetGroup() != NULL_STRING ) && ( pTestHint->GetGroup() != NULL_STRING ) ) && ( strcmp( STRING(pTestHint->GetGroup()), STRING(pHintCriteria->GetGroup()) ) ) )
+		if ( pHintCriteria->GetGroup() != NULL_STRING && pTestHint->GetGroup() != pHintCriteria->GetGroup() )
 		{
 			goto NextHint;
 		}
@@ -546,6 +551,29 @@ CAI_Hint *CAI_Hint::FindHint( CAI_BaseNPC *pNPC, const Vector &position, CHintCr
 					goto NextHint;
 				}
 			}
+		}
+
+		if ( pHintCriteria->HasFlag( bits_HINT_NODE_NOT_VISIBLE_TO_PLAYER ) )
+		{
+			for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+			{
+				CBasePlayer *player = UTIL_PlayerByIndex( i );
+				if ( !player || DotProduct( player->EyeDirection3D(), pTestHint->GetAbsOrigin() - player->EyePosition() ) <= 0 )
+					continue;
+
+				trace_t tr;
+				UTIL_TraceLine( player->EyePosition(), pTestHint->GetAbsOrigin(), MASK_SOLID_BRUSHONLY, player, COLLISION_GROUP_NONE, &tr );
+				if ( tr.fraction == 1.0f )
+					goto NextHint;
+			}
+		}
+
+		// Reservoir sampling gives each qualifying hint equal probability.
+		if ( randomHint )
+		{
+			if ( random->RandomInt( 1, ++candidates ) == 1 )
+				pBestHint = pTestHint;
+			goto NextHint;
 		}
 
 		//See if this is our next, closest node
