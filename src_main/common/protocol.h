@@ -111,7 +111,9 @@ enum
 #define	svc_cdtrack			28		// [byte] track [byte] looptrack
 #define svc_restore			29
 #define svc_cutscene		30
-// #define svc_decalname		31		// [byte] index [string] name
+// Keep the ten-bit baseline message for existing recordings and small maps.
+#define SVC_BASELINE_INDEX_BITS 10
+#define svc_spawnbaseline_extended 31 // MAX_EDICT_BITS entity index
 #define	svc_roomtype		32		// [byte] roomtype (dsp effect)
 #define	svc_addangle		33		// [angle3] set the view angle to this absolute value
 #define svc_usermessage		34		

@@ -917,11 +917,11 @@ void CL_ParseServerInfo (void)
 // Input  : *pReadBuf - 
 // Output : void CL_ParseSpawnBaseline
 //-----------------------------------------------------------------------------
-void CL_ParseSpawnBaseline ( bf_read *pReadBuf )
+static void CL_ParseSpawnBaseline( bf_read *pReadBuf, int indexBits )
 {
-	int entnum = MSG_ReadBitLong( 10 );
+	int entnum = MSG_ReadBitLong( indexBits );
 	PackedEntity *baseline = GetStaticBaseline( entnum );
-	Assert( baseline );
+	EndGameAssertMsg( baseline, ("CL_ParseBaseline: invalid entity %d.\n", entnum) );
 
 	Assert( cl.m_nServerClassBits > 0 && cl.m_nServerClassBits <= 16 );
 
@@ -1619,7 +1619,12 @@ void CL_Parse_StopSound( void )
 
 void CL_Parse_SpawnBaseline( void )
 {
-	CL_ParseSpawnBaseline( MSG_GetReadBuf() );
+	CL_ParseSpawnBaseline( MSG_GetReadBuf(), SVC_BASELINE_INDEX_BITS );
+}
+
+static void CL_Parse_SpawnBaselineExtended( void )
+{
+	CL_ParseSpawnBaseline( MSG_GetReadBuf(), MAX_EDICT_BITS );
 }
 
 void CL_Parse_SetPause( void )
@@ -1896,7 +1901,7 @@ static svc_func_t cl_parsefuncs[] =
 	{ svc_cdtrack, "svc_cdtrack", CL_Parse_CDTrack },  // 28
 	{ svc_restore, "svc_restore", CL_Parse_Restore },  // 29
 	{ svc_cutscene, "svc_cutscene", CL_Parse_CutScene },  // 30
-	{ 31, "(unused)svc_decalname", NULL },  // 31
+	{ svc_spawnbaseline_extended, "svc_spawnbaseline_extended", CL_Parse_SpawnBaselineExtended },  // 31
 	{ svc_roomtype, "svc_roomtype", CL_Parse_RoomType },  // 32
 	{ svc_addangle, "svc_addangle", CL_Parse_AddAngle },  // 33
 	{ svc_usermessage, "svc_usermessage", CL_ParseUserMessage },  // 34

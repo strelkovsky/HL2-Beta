@@ -139,7 +139,7 @@ BEGIN_DATADESC( CBoneFollower )
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CBoneFollower, DT_BoneFollower )
-	SendPropInt(SENDINFO(m_modelIndex), 8, SPROP_UNSIGNED ),
+	SendPropModelIndex( SENDINFO(m_modelIndex) ),
 	SendPropInt(SENDINFO(m_solidIndex), 6, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 

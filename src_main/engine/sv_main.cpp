@@ -4079,8 +4079,9 @@ void SV_CreateBaseline (void)
 
 
 			// Now put the baseline into the signon message.
-			sv.signon.WriteByte(svc_spawnbaseline);
-			sv.signon.WriteUBitLong( entnum, 10 );
+			const bool extended = entnum >= (1 << SVC_BASELINE_INDEX_BITS);
+			sv.signon.WriteByte( extended ? svc_spawnbaseline_extended : svc_spawnbaseline );
+			sv.signon.WriteUBitLong( entnum, extended ? MAX_EDICT_BITS : SVC_BASELINE_INDEX_BITS );
 			sv.signon.WriteUBitLong( pClass->m_ClassID, sv.serverclassbits );
 
 			void *pBaselineData = svbaseline->LockData();
