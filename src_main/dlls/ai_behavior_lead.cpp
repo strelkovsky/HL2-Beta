@@ -19,7 +19,21 @@
 //
 //-----------------------------------------------------------------------------
 
-const int GOAL_LEAD_MAX_PLAYER_LAG = 256;
+BEGIN_DATADESC( CAI_LeadBehavior )
+	DEFINE_FIELD( CAI_LeadBehavior, m_flags, FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_flLeadDistance, FIELD_FLOAT ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_bRun, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_hSinkImplementor, FIELD_EHANDLE ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_goal, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_goalyaw, FIELD_FLOAT ),
+	DEFINE_EMBEDDED( CAI_LeadBehavior, m_LostTimer ),
+END_DATADESC();
+
+void CAI_LeadBehavior::OnRestore()
+{
+	BaseClass::OnRestore();
+	m_pSink = dynamic_cast<CAI_LeadBehaviorHandler *>( m_hSinkImplementor.Get() );
+}
 
 //-----------------------------------------------------------------------------
 
@@ -41,7 +55,6 @@ void CAI_LeadBehavior::LeadPlayer( const AI_LeadArgs_t &leadArgs, CAI_LeadBehavi
 void CAI_LeadBehavior::StopLeading( void )
 {
 	ClearGoal();
-	m_pSink = NULL;
 	NotifyChangeBehaviorStatus();
 }
 
@@ -73,9 +86,12 @@ bool CAI_LeadBehavior::SetGoal( const AI_LeadArgs_t &args )
 	if ( !pGoalEnt )
 		return false;
 
-	m_args 		= args;	// @Q (toml 08-13-02): need to copy string?
-	m_goal 		= pGoalEnt->GetLocalOrigin();
-	m_goalyaw 	= (args.flags & AILF_USE_GOAL_FACING) ? pGoalEnt->GetLocalAngles().y : -1;
+	m_flags = args.flags;
+	m_flLeadDistance = args.flLeadDistance > 0 ? args.flLeadDistance : 64;
+	m_bRun = args.bRun;
+	m_LostTimer.Stop();
+	m_goal 		= pGoalEnt->GetAbsOrigin();
+	m_goalyaw 	= (args.flags & AILF_USE_GOAL_FACING) ? pGoalEnt->GetAbsAngles().y : -1;
 
 	return true;
 }
@@ -97,12 +113,12 @@ void CAI_LeadBehavior::GatherConditions( void )
 
 			flFollowerDist = ( WorldSpaceCenter() - pFollower->WorldSpaceCenter() ).Length();
 			
-			if ( flFollowerDist < 64 )
+			if ( flFollowerDist < m_flLeadDistance )
 				SetCondition( COND_LEAD_FOLLOWER_VERY_CLOSE );
 			else
 				ClearCondition( COND_LEAD_FOLLOWER_VERY_CLOSE );
 
-			if( flFollowerDist > GOAL_LEAD_MAX_PLAYER_LAG )
+			if( flFollowerDist > m_flLeadDistance * 4 )
 			{
 				SetCondition( COND_LEAD_FOLLOWER_LAGGING );
 				ClearCondition( COND_LEAD_FOLLOWER_NOT_LAGGING );
@@ -138,10 +154,10 @@ void CAI_LeadBehavior::GatherConditions( void )
 
 			//Evaluate for success
 			// Success right now means being stationary, close to the goal, and having the player close by
-			if ( !( m_args.flags & AILF_NO_DEF_SUCCESS ) )
+			if ( !( m_flags & AILF_NO_DEF_SUCCESS ) )
 			{
 				if( HasCondition( COND_LEAD_FOLLOWER_VERY_CLOSE )	&&
-					(GetLocalOrigin() - m_goal).Length2D() <= 64 )
+					(GetAbsOrigin() - m_goal).Length2D() <= 64 )
 				{
 
 					SetCondition( COND_LEAD_SUCCESS );
@@ -190,6 +206,10 @@ void CAI_LeadBehavior::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+		case TASK_LEAD_MOVE:
+			ChainStartTask( m_bRun ? TASK_RUN_PATH : TASK_WALK_PATH );
+			break;
+
 		case TASK_LEAD_FACE_GOAL:
 		{
 			if ( m_goalyaw != -1 )
@@ -255,7 +275,13 @@ void CAI_LeadBehavior::RunTask( const Task_t *pTask )
 				TaskComplete();
 				NotifyEvent( LBE_DONE );
 			}
+			break;
 		}
+
+		case TASK_LEAD_MOVE:
+			ChainRunTask( m_bRun ? TASK_RUN_PATH : TASK_WALK_PATH );
+			break;
+
 		case TASK_LEAD_ARRIVE:
 		{
 			if ( !IsSpeaking() )
@@ -298,6 +324,7 @@ bool CAI_LeadBehavior::IsSpeaking()
 bool CAI_LeadBehavior::Connect( CAI_LeadBehaviorHandler *pSink )
 {
 	m_pSink = pSink;
+	m_hSinkImplementor = dynamic_cast<CBaseEntity *>( pSink );
 	return true;
 }
 
@@ -306,6 +333,7 @@ bool CAI_LeadBehavior::Connect( CAI_LeadBehaviorHandler *pSink )
 bool CAI_LeadBehavior::Disconnect( CAI_LeadBehaviorHandler *pSink )
 {
 	Assert( pSink == m_pSink );
+	m_hSinkImplementor = NULL;
 	m_pSink = NULL;
 	return true;
 }
@@ -329,6 +357,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 	DECLARE_TASK( TASK_LEAD_ARRIVE )
 	DECLARE_TASK( TASK_LEAD_SUCCEED )
 	DECLARE_TASK( TASK_LEAD_FACE_GOAL )
+	DECLARE_TASK( TASK_LEAD_MOVE )
 
 	DEFINE_SCHEDULE
 	( 
@@ -369,7 +398,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 
 		"	Tasks"
 		"		TASK_GET_PATH_TO_LEAD_GOAL	0"
-		"		TASK_WALK_PATH				0"
+		"		TASK_LEAD_MOVE				0"
 		"		TASK_WAIT_FOR_MOVEMENT		0"
 		"		TASK_STOP_MOVING			0"
 		"		TASK_LEAD_FACE_GOAL			0"
@@ -461,6 +490,8 @@ private:
 	void InputSetSuccess( inputdata_t &inputdata );
 	void InputSetFailure( inputdata_t &inputdata );
 	
+	float	 m_flLeadDistance;
+	bool	 m_bRun;
 	bool	 m_fArrived; // @TODO (toml 08-16-02): move arrived tracking onto behavior
 	
 	string_t m_iszArrivalConceptModifier;
@@ -488,6 +519,8 @@ LINK_ENTITY_TO_CLASS( ai_goal_lead, CAI_LeadGoal );
 BEGIN_DATADESC( CAI_LeadGoal )
 
 	DEFINE_FIELD( CAI_LeadGoal, m_fArrived, FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CAI_LeadGoal, m_flLeadDistance, FIELD_FLOAT, "LeadDistance" ),
+	DEFINE_KEYFIELD( CAI_LeadGoal, m_bRun, FIELD_BOOLEAN, "Run" ),
 
 	DEFINE_KEYFIELD(CAI_LeadGoal, m_iszArrivalConceptModifier, 		FIELD_STRING, 	"ArrivalConceptModifier"),
 	DEFINE_KEYFIELD(CAI_LeadGoal, m_iszPostArrivalConceptModifier,	FIELD_STRING,	"PostArrivalConceptModifier"),
@@ -558,7 +591,7 @@ void CAI_LeadGoal::InputActivate( inputdata_t &inputdata )
 		return;
 	}
 	
-	AI_LeadArgs_t leadArgs = { GetGoalEntityName(), m_spawnflags };
+	AI_LeadArgs_t leadArgs = { GetGoalEntityName(), m_spawnflags, m_flLeadDistance, m_bRun };
 	
 	pBehavior->LeadPlayer( leadArgs, this );
 }
@@ -567,13 +600,10 @@ void CAI_LeadGoal::InputActivate( inputdata_t &inputdata )
 
 void CAI_LeadGoal::InputDeactivate( inputdata_t &inputdata )
 {
-	BaseClass::InputDeactivate( inputdata );
-
 	CAI_LeadBehavior *pBehavior = GetLeadBehavior();
-	if ( !pBehavior )
-		return;
-		
-	// @TODO (toml 02-19-03)
+	BaseClass::InputDeactivate( inputdata );
+	if ( pBehavior && pBehavior->IsLeadingFor( this ) )
+		pBehavior->StopLeading();
 }
 
 //-----------------------------------------------------------------------------

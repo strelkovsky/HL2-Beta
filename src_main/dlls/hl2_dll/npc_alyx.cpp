@@ -64,6 +64,7 @@ int CNPC_Alyx :: GetSoundInterests ( void )
 bool CNPC_Alyx :: CreateBehaviors()
 {
 	AddBehavior( &m_FollowBehavior );
+	AddBehavior( &m_LeadBehavior );
 	
 	return BaseClass::CreateBehaviors();
 }
@@ -124,5 +125,7 @@ int CNPC_Alyx :: SelectSchedule ( void )
 //=========================================================
 
 AI_BEGIN_CUSTOM_NPC( npc_alyx, CNPC_Alyx )
+	DECLARE_USES_SCHEDULE_PROVIDER( CAI_FollowBehavior )
+	DECLARE_USES_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 AI_END_CUSTOM_NPC()
 

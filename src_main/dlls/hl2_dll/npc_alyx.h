@@ -19,6 +19,7 @@
 #include "ai_baseactor.h"
 #include "npc_talker.h"
 #include "ai_behavior_follow.h"
+#include "ai_behavior_lead.h"
 
 class CNPC_Alyx : public CAI_PlayerAlly
 {
@@ -34,6 +35,7 @@ public:
 	int		SelectSchedule ( void );
 
 	CAI_FollowBehavior		m_FollowBehavior;
+	CAI_LeadBehavior		m_LeadBehavior;
 
 	DECLARE_DATADESC();
 	DEFINE_CUSTOM_AI;

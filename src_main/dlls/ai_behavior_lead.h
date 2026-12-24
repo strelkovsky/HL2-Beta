@@ -65,6 +65,8 @@ struct AI_LeadArgs_t
 {
 	const char *pszGoal;
 	unsigned 	flags;
+	float		flLeadDistance;
+	bool		bRun;
 };
 
 
@@ -75,9 +77,11 @@ protected:
 public:
 	CAI_LeadBehavior()
 	 :	m_pSink(NULL),
-		m_LostTimer( 2.0, 4.0 )
+		m_LostTimer( 3.0, 4.0 )
 	{
-		memset( &m_args, 0, sizeof(m_args) );
+		m_flags = 0;
+		m_flLeadDistance = 64;
+		m_bRun = false;
 		ClearGoal();
 	}
 	
@@ -85,12 +89,14 @@ public:
 
 	void LeadPlayer( const AI_LeadArgs_t &leadArgs, CAI_LeadBehaviorHandler *pSink = NULL );
 	void StopLeading( void );
+	bool IsLeadingFor( CAI_LeadBehaviorHandler *pSink ) const { return m_pSink == pSink; }
+	virtual void OnRestore();
 
 	virtual bool CanSelectSchedule();
 	void BeginScheduleSelection();
 	
 	bool SetGoal( const AI_LeadArgs_t &args );
-	void ClearGoal()										{ m_goal = vec3_origin; m_pSink = NULL;	}
+	void ClearGoal()										{ m_goal = vec3_origin; m_pSink = NULL; m_hSinkImplementor = NULL;	}
 	bool HasGoal() const 									{ return (m_goal != vec3_origin); }
 
 	bool Connect( CAI_LeadBehaviorHandler *);
@@ -113,6 +119,7 @@ public:
 		TASK_LEAD_FACE_GOAL,
 		TASK_LEAD_ARRIVE,
 		TASK_LEAD_SUCCEED,
+		TASK_LEAD_MOVE,
 		NEXT_TASK,
 		
 		// Conditions
@@ -147,7 +154,10 @@ private:
 
 	// --------------------------------
 
-	AI_LeadArgs_t			m_args;
+	unsigned	m_flags;
+	float		m_flLeadDistance;
+	bool		m_bRun;
+	EHANDLE		m_hSinkImplementor;
 	CAI_LeadBehaviorHandler *m_pSink;
 	
 	// --------------------------------
@@ -155,9 +165,10 @@ private:
 	Vector		m_goal;
 	float		m_goalyaw;
 	
-	CFixedRandStopwatch m_LostTimer;
+	CRandStopwatch m_LostTimer;
 	
 	DEFINE_CUSTOM_SCHEDULE_PROVIDER;
+	DECLARE_DATADESC();
 };
 
 //-----------------------------------------------------------------------------
