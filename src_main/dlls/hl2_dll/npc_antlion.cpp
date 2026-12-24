@@ -135,6 +135,7 @@ public:
 	bool		IsLightDamage( float flDamage, int bitsDamageType );
 	int			MeleeAttack1Conditions( float flDot, float flDist );
 	int			SelectSchedule( void );
+	int			SelectFailSchedule( int schedule, int task, AI_TaskFailureCode_t failure );
 	int			GetSoundInterests( void ) { return (BaseClass::GetSoundInterests())|(SOUND_DANGER|SOUND_PHYSICS_DANGER|SOUND_THUMPER|SOUND_BUGBAIT); }
 	Class_T		Classify( void ) { return CLASS_ANTLION; }
 	void		Event_Killed( const CTakeDamageInfo &info );
@@ -152,8 +153,10 @@ public:
 
 	bool	m_bStartBurrowed;
 	EHANDLE m_hBaitFollow;
+	float m_flNextBaitFollow;
 	void SetBaitGoal( const Vector &pos, CBaseEntity *follow )
 	{
+		m_flNextBaitFollow = 0;
 		m_hBaitFollow = follow;
 		m_vecFightGoal = pos;
 		m_bFightingToPosition = !follow;
@@ -325,6 +328,7 @@ CNPC_Antlion::CNPC_Antlion( void )
 {
 	m_flIdleDelay	= 0.0f;
 	m_flBurrowTime	= 0.0f;
+	m_flNextBaitFollow = 0;
 	m_flJumpTime	= 0.0f;
 
 	m_flAlertRadius	= 256.0f;
@@ -370,6 +374,7 @@ BEGIN_DATADESC( CNPC_Antlion )
 	DEFINE_FIELD( CNPC_Antlion, m_bFightingToPosition, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Antlion, m_vecFightGoal, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CNPC_Antlion, m_hBaitFollow, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Antlion, m_flNextBaitFollow, FIELD_TIME ),
 	DEFINE_KEYFIELD( CNPC_Antlion, m_flEludeDistance,FIELD_FLOAT, "eludedist" ),
 
 	DEFINE_INPUTFUNC( CNPC_Antlion, FIELD_VOID,	"Unburrow", InputUnburrow ),
@@ -1279,6 +1284,16 @@ bool CNPC_Antlion::ShouldJump( void )
 // Purpose: 
 // Output : int
 //-----------------------------------------------------------------------------
+int CNPC_Antlion::SelectFailSchedule( int schedule, int task, AI_TaskFailureCode_t failure )
+{
+	// Like the retail follow behavior, stagger retries when a route is
+	// blocked. New orders reset the delay and combat remains available.
+	if ( schedule == SCHED_ANTLION_RUN_TO_FIGHT_GOAL && m_hBaitFollow )
+		m_flNextBaitFollow = gpGlobals->curtime + random->RandomFloat( 1.0f, 3.0f );
+
+	return BaseClass::SelectFailSchedule( schedule, task, failure );
+}
+
 int CNPC_Antlion::SelectSchedule( void )
 {
 	//Flipped?
@@ -1370,7 +1385,7 @@ int CNPC_Antlion::SelectSchedule( void )
 
 	default:
 		
-		if ( m_hBaitFollow && (m_hBaitFollow->GetAbsOrigin() - GetAbsOrigin()).LengthSqr() > 256*256 )
+		if ( m_hBaitFollow && gpGlobals->curtime >= m_flNextBaitFollow && (m_hBaitFollow->GetAbsOrigin() - GetAbsOrigin()).LengthSqr() > 256*256 )
 		{
 			m_vSavePosition = m_hBaitFollow->GetAbsOrigin();
 			return SCHED_ANTLION_RUN_TO_FIGHT_GOAL;
