@@ -1498,11 +1498,11 @@ BEGIN_DATADESC_NO_BASE( CBaseEntity )
 	
 	// DEFINE_FIELD( CBaseEntity, m_debugOverlays, FIELD_INTEGER ),
 
-	DEFINE_FIELD( CBaseEntity, m_pParent, FIELD_EHANDLE ),
+	DEFINE_GLOBAL_FIELD( CBaseEntity, m_pParent, FIELD_EHANDLE ),
 	DEFINE_FIELD( CBaseEntity, m_iParentAttachment, FIELD_CHARACTER ),
-	DEFINE_FIELD( CBaseEntity, m_hMoveParent, FIELD_EHANDLE ),
-	DEFINE_FIELD( CBaseEntity, m_hMoveChild, FIELD_EHANDLE ),
-	DEFINE_FIELD( CBaseEntity, m_hMovePeer, FIELD_EHANDLE ),
+	DEFINE_GLOBAL_FIELD( CBaseEntity, m_hMoveParent, FIELD_EHANDLE ),
+	DEFINE_GLOBAL_FIELD( CBaseEntity, m_hMoveChild, FIELD_EHANDLE ),
+	DEFINE_GLOBAL_FIELD( CBaseEntity, m_hMovePeer, FIELD_EHANDLE ),
 	
 	DEFINE_FIELD( CBaseEntity, m_iEFlags, FIELD_INTEGER ),
 
@@ -2465,6 +2465,17 @@ void CBaseEntity::OnSave()
 //-----------------------------------------------------------------------------
 void CBaseEntity::OnRestore()
 {
+	// A non-transferred sibling can break the saved child list. The local
+	// transform is already restored, so only repair the missing link.
+	if ( m_pParent )
+	{
+		for ( CBaseEntity *child = m_pParent->FirstMoveChild(); child; child = child->NextMovePeer() )
+		{
+			if ( child == this )
+				return;
+		}
+		LinkChild( m_pParent, this );
+	}
 }
 
 

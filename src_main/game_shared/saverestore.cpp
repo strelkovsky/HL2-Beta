@@ -33,7 +33,23 @@
 
 #endif
 
-#define MAX_ENTITYARRAY 64
+// Entity vectors in the save data can be larger than fixed datamap arrays.
+// Use the same serialized int per entry, without a fixed stack limit.
+class CEntityIndexBuffer
+{
+public:
+	int *Allocate( int count )
+	{
+		if ( count <= (int)( sizeof( m_local ) / sizeof( m_local[0] ) ) )
+			return m_local;
+		m_large.SetCount( count );
+		return m_large.Base();
+	}
+
+private:
+	int m_local[64];
+	CUtlVector<int> m_large;
+};
 
 ASSERT_INVARIANT( sizeof(EHandlePlaceholder_t) == sizeof(EHANDLE) );
 
@@ -1071,8 +1087,8 @@ void CSave::WriteFunction( datamap_t *pRootMap, const char *pname, const int *da
 
 void CSave::WriteEntityPtr( const char *pname, CBaseEntity **ppEntity, int count )
 {
-	Assert( count <= MAX_ENTITYARRAY ); 
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( ppEntity[i] );
@@ -1084,8 +1100,8 @@ void CSave::WriteEntityPtr( const char *pname, CBaseEntity **ppEntity, int count
 
 void CSave::WriteEntityPtr( CBaseEntity **ppEntity, int count )
 {
-	Assert( count <= MAX_ENTITYARRAY ); 
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( ppEntity[i] );
@@ -1097,7 +1113,8 @@ void CSave::WriteEntityPtr( CBaseEntity **ppEntity, int count )
 
 void CSave::WriteEdictPtr( const char *pname, edict_t **ppEdict, int count )
 {
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( ppEdict[i] );
@@ -1109,7 +1126,8 @@ void CSave::WriteEdictPtr( const char *pname, edict_t **ppEdict, int count )
 
 void CSave::WriteEdictPtr( edict_t **ppEdict, int count )
 {
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( ppEdict[i] );
@@ -1121,7 +1139,8 @@ void CSave::WriteEdictPtr( edict_t **ppEdict, int count )
 
 void CSave::WriteEHandle( const char *pname, const EHANDLE *pEHandle, int count )
 {
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( (CBaseEntity *)(const_cast<EHANDLE *>(pEHandle)[i]) );
@@ -1133,7 +1152,8 @@ void CSave::WriteEHandle( const char *pname, const EHANDLE *pEHandle, int count 
 
 void CSave::WriteEHandle( const EHANDLE *pEHandle, int count )
 {
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	for ( int i = 0; i < count; i++ )
 	{
 		entityArray[i] = EntityIndex( (CBaseEntity *)(const_cast<EHANDLE *>(pEHandle)[i]) );
@@ -1801,8 +1821,8 @@ CBaseEntity *CRestore::EntityFromIndex( int entityIndex )
 
 int CRestore::ReadEntityPtr( CBaseEntity **ppEntity, int count, int nBytesAvailable )
 {
-	Assert( count <= MAX_ENTITYARRAY ); 
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	
 	int nRead = ReadInt( entityArray, count, nBytesAvailable );
 	
@@ -1823,8 +1843,8 @@ int CRestore::ReadEntityPtr( CBaseEntity **ppEntity, int count, int nBytesAvaila
 int CRestore::ReadEdictPtr( edict_t **ppEdict, int count, int nBytesAvailable )
 {
 #if !defined( CLIENT_DLL )
-	Assert( count <= MAX_ENTITYARRAY ); 
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	CBaseEntity	*pEntity;
 	
 	int nRead = ReadInt( entityArray, count, nBytesAvailable );
@@ -1851,8 +1871,8 @@ int CRestore::ReadEdictPtr( edict_t **ppEdict, int count, int nBytesAvailable )
 
 int CRestore::ReadEHandle( EHANDLE *pEHandle, int count, int nBytesAvailable )
 {
-	Assert( count <= MAX_ENTITYARRAY ); 
-	int entityArray[MAX_ENTITYARRAY];
+	CEntityIndexBuffer indices;
+	int *entityArray = indices.Allocate( count );
 	
 	int nRead = ReadInt( entityArray, count, nBytesAvailable );
 	
@@ -2850,6 +2870,7 @@ int CreateEntityTransitionList( CSaveRestoreData *pSaveData, int levelMask )
 	entitytable_t *pEntInfo;
 
 	movedCount = 0;
+	CUtlVector<int> checkList;
 
 	// Create entity list
 	int i;
@@ -2933,25 +2954,39 @@ int CreateEntityTransitionList( CSaveRestoreData *pSaveData, int levelMask )
 				}
 				else
 				{
-					pent->Relink();
-					if ( !(pEntInfo->flags & FENTTABLE_PLAYER) && UTIL_EntityInSolid( pent ) )
-					{
-						// this can happen during normal processing - PVS is just a guess, some map areas won't exist in the new map
-						DevMsg( 2, "Suppressing %s\n", STRING(pEntInfo->classname) );
-						UTIL_RemoveImmediate( pent );
-					}
-					else
-					{
-						movedCount++;
-						pEntInfo->flags = FENTTABLE_REMOVED;
-						pEntInfo->restoreentityindex = pent->entindex();
-						AddRestoredEntity( pent );
-					}
+					// Wait for parents and siblings to be restored before removing
+					// anything that overlaps solid geometry in the new level.
+					checkList.AddToTail( i );
 				}
 			}
 
 			// Remove any entities that were removed using UTIL_Remove() as a result of the above calls to UTIL_RemoveImmediate()
 			gEntList.CleanupDeleteList();
+		}
+	}
+
+	// A rejected parent can take its children with it. Resolve each handle
+	// again instead of retaining raw pointers across hierarchy removals.
+	for ( i = checkList.Count() - 1; i >= 0; --i )
+	{
+		pEntInfo = pSaveData->GetEntityInfo( checkList[i] );
+		pent = pEntInfo->hEnt;
+		if ( !pent )
+			continue;
+
+		pent->Relink();
+		if ( !( pEntInfo->flags & FENTTABLE_PLAYER ) && UTIL_EntityInSolid( pent ) )
+		{
+			DevMsg( 2, "Suppressing %s\n", STRING( pEntInfo->classname ) );
+			UTIL_RemoveImmediate( pent );
+			gEntList.CleanupDeleteList();
+		}
+		else
+		{
+			movedCount++;
+			pEntInfo->flags = FENTTABLE_REMOVED;
+			pEntInfo->restoreentityindex = pent->entindex();
+			AddRestoredEntity( pent );
 		}
 	}
 
