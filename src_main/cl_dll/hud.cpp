@@ -26,6 +26,7 @@
 #include "in_buttons.h"
 #include <vgui_controls/Controls.h>
 #include <vgui/ISurface.h>
+#include <vgui/IScheme.h>
 #include <KeyValues.h>
 #include "itextmessage.h"
 #include "mempool.h"
@@ -62,8 +63,11 @@ void LoadHudTextures( CUtlDict< CHudTexture *, int >& list, char *psz )
 				CHudTexture *tex = new CHudTexture();
 
 				// Key Name is the sprite name
-				strcpy( tex->szShortName, pTemp->GetName() );
-				strcpy( tex->szTextureFile, pTemp->GetString( "file" ) );
+				Q_strncpy( tex->szShortName, pTemp->GetName(), sizeof( tex->szShortName ) );
+				const char *font = pTemp->GetString( "font", "" );
+				if ( *font )
+					tex->glyph = (unsigned char)pTemp->GetString( "character", "" )[0];
+				Q_strncpy( tex->szTextureFile, tex->glyph ? font : pTemp->GetString( "file" ), sizeof( tex->szTextureFile ) );
 				tex->rc.left	= pTemp->GetInt( "x", 0 );
 				tex->rc.top		= pTemp->GetInt( "y", 0 );
 				tex->rc.right	= pTemp->GetInt( "width", 0 )	+ tex->rc.left;
@@ -406,6 +410,14 @@ void CHudTexture::DrawSelf( int x, int y, Color& clr ) const
 
 void CHudTexture::DrawSelf( int x, int y, int w, int h, Color& clr ) const
 {
+	if ( glyph && glyphFont )
+	{
+		vgui::surface()->DrawSetTextFont( glyphFont );
+		vgui::surface()->DrawSetTextColor( clr );
+		vgui::surface()->DrawSetTextPos( x, y );
+		vgui::surface()->DrawUnicodeChar( glyph );
+		return;
+	}
 	if ( textureId == -1 )
 		return;
 
@@ -448,6 +460,15 @@ void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw
 //-----------------------------------------------------------------------------
 void CHud::SetupNewHudTexture( CHudTexture *t )
 {
+	if ( t->glyph )
+	{
+		vgui::IScheme *scheme = vgui::scheme()->GetIScheme( vgui::scheme()->GetScheme( "ViewPort" ) );
+		t->glyphFont = scheme ? scheme->GetFont( t->szTextureFile, true ) : 0;
+		t->rc.top = t->rc.left = 0;
+		t->rc.right = t->glyphFont ? vgui::surface()->GetCharacterWidth( t->glyphFont, t->glyph ) : 0;
+		t->rc.bottom = t->glyphFont ? vgui::surface()->GetFontTall( t->glyphFont ) : 0;
+		return;
+	}
 	// Set up texture id and texture coordinates
 	t->textureId = vgui::surface()->CreateNewTextureID();
 	vgui::surface()->DrawSetTextureFile( t->textureId, t->szTextureFile, false, false );
@@ -468,8 +489,11 @@ CHudTexture *CHud::AddUnsearchableHudIconToList( CHudTexture& texture )
 {
 	// These names are composed based on the texture file name
 	char composedName[ 512 ];
-	Q_snprintf( composedName, sizeof( composedName ), "%s_%i_%i_%i_%i",
-		texture.szTextureFile, texture.rc.left, texture.rc.top, texture.rc.right, texture.rc.bottom );
+	if ( texture.glyph )
+		Q_snprintf( composedName, sizeof( composedName ), "font_%s_%i", texture.szTextureFile, (int)texture.glyph );
+	else
+		Q_snprintf( composedName, sizeof( composedName ), "%s_%i_%i_%i_%i",
+			texture.szTextureFile, texture.rc.left, texture.rc.top, texture.rc.right, texture.rc.bottom );
 
 	CHudTexture *icon = GetIcon( composedName );
 	if ( icon )
@@ -549,6 +573,12 @@ void CHud::RefreshHudTextures()
 		if ( !icon )
 			continue;
 
+		if ( tex->glyph || icon->glyph )
+		{
+			*icon = *tex;
+			SetupNewHudTexture( icon );
+			continue;
+		}
 		// Update file
 		strcpy( icon->szTextureFile, tex->szTextureFile );
 		

@@ -1,5 +1,6 @@
 """Restore the Orange Box Highway 17 scenes and missing sound events."""
 import argparse
+import re
 from pathlib import Path
 
 from import_orange_box_boxcar import install, open_gcf, read
@@ -27,12 +28,25 @@ def main():
         raise ValueError("Unexpected crossbow weapon script")
     files[Path("scripts/weapon_crossbow.txt")] = weapon
 
+    # Orange Box uses the HalfLife2 glyph Q, not the bracket-only HL2cross font.
+    scheme_path = Path("resource/ClientScheme.res")
+    scheme = (game / scheme_path).read_bytes()
+    if not re.search(rb'(?im)^\s*"?Crosshairs"?\s*\{', scheme):
+        original = read(engine, "resource/ClientScheme.res")
+        cross = re.search(rb'(?im)^[ \t]*Crosshairs\s*\{\s*"1"\s*\{[^{}]*\}\s*\}', original)
+        anchor = re.search(rb'(?im)^[ \t]*WeaponIcons\s*\{', scheme)
+        if not cross or not anchor:
+            raise ValueError("Missing HUD font definitions")
+        block = cross.group().replace(b'"HalfLife2"', b'"HalfLife2OB"')
+        scheme = scheme[:anchor.start()] + block + b"\r\n" + scheme[anchor.start():]
+    files[scheme_path] = scheme
+
     scripts = game / "scripts"
     retail = args.build_root / "ob_content/scripts"
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()
     name = "game_sounds_highway_missing.txt"
     files[Path("scripts") / name] = sound_entries(
-        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow."))
+        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow.", b"npc_seagull."))
     files[Path("scripts/game_sounds_manifest.txt")] = register(manifest, b"precache_file", name.encode())
     install(files, game, args.backup)
 

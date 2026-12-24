@@ -46,6 +46,8 @@ public:
 		Q_memset( texCoords, 0, sizeof( texCoords ) );
 		Q_memset( &rc, 0, sizeof( rc ) );
 		textureId = -1;
+		glyph = 0;
+		glyphFont = 0;
 	}
 
 	CHudTexture& operator =( const CHudTexture& src )
@@ -57,6 +59,8 @@ public:
 		Q_strcpy( szTextureFile, src.szTextureFile );
 		Q_memcpy( texCoords, src.texCoords, sizeof( texCoords ) );
 		textureId = src.textureId;
+		glyph = src.glyph;
+		glyphFont = src.glyphFont;
 		rc = src.rc;
 
 		return *this;
@@ -78,6 +82,10 @@ public:
 
 	char		szShortName[ 64 ];
 	char		szTextureFile[ 64 ];
+
+	// Orange Box weapon scripts can use a scheme font instead of a sprite.
+	wchar_t glyph;
+	vgui::HFont glyphFont;
 
 	// vgui texture Id assigned to this item
 	int			textureId;
