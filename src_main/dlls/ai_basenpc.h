@@ -1178,6 +1178,7 @@ public:
 	// Inputs
 	//---------------------------------
 	void InputWake( inputdata_t &inputdata ) { Wake(); }
+	void InputIgnoreDangerSounds( inputdata_t &inputdata );
 	void InputSetRelationship( inputdata_t &inputdata );
 	void InputSetHealth( inputdata_t &inputdata );
 
@@ -1223,6 +1224,7 @@ public:
 	//---------------------------------
 	//	Outputs
 	//---------------------------------
+	float				m_flIgnoreDangerSoundsUntil;
 	SleepState_t		m_SleepState;
 	float				m_flWakeRadius;
 	bool				m_bWakeSquad;

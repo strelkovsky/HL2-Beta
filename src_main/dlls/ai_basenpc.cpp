@@ -1668,7 +1668,10 @@ void CAI_BaseNPC::OnListened()
 			switch( pCurrentSound->SoundType() )
 			{
 				case SOUND_DANGER_SNIPERONLY:
-				case SOUND_DANGER:			condition = COND_HEAR_DANGER;			break;
+				case SOUND_DANGER:
+					if ( gpGlobals->curtime > m_flIgnoreDangerSoundsUntil )
+						condition = COND_HEAR_DANGER;
+					break;
 				case SOUND_THUMPER:			condition = COND_HEAR_THUMPER;			break;
 				case SOUND_BUGBAIT:			condition = COND_HEAR_BUGBAIT;			break;
 				case SOUND_COMBAT:			condition = COND_HEAR_COMBAT;			break;
@@ -2363,6 +2366,12 @@ bool CAI_BaseNPC::ShouldAlwaysThink()
 // NPC Think - calls out to core AI functions and handles this
 // npc's specific animation events
 //
+
+void CAI_BaseNPC::InputIgnoreDangerSounds( inputdata_t &inputdata )
+{
+	float delay = inputdata.value.Float();
+	m_flIgnoreDangerSoundsUntil = gpGlobals->curtime + ( delay > 0.0f ? delay : 10.0f );
+}
 
 void CAI_BaseNPC::Wake( bool bFireOutput )
 {
@@ -4239,6 +4248,7 @@ bool CAI_BaseNPC::IsNavHullValid() const
 //=========================================================
 void CAI_BaseNPC::NPCInit ( void )
 {
+	m_flIgnoreDangerSoundsUntil = 0;
 	if (!g_pGameRules->FAllowNPCs())
 	{
 		UTIL_Remove( this );
@@ -6822,6 +6832,8 @@ BEGIN_DATADESC( CAI_BaseNPC )
   	DEFINE_FIELD( CAI_BaseNPC,	m_flLastAttackTime,			FIELD_TIME ),
   	DEFINE_FIELD( CAI_BaseNPC,	m_flNextWeaponSearchTime,	FIELD_TIME ),
 	// 							m_pSquad					Saved specially in ai_saverestore.cpp
+	DEFINE_FIELD( CAI_BaseNPC, m_flIgnoreDangerSoundsUntil, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_FLOAT, "IgnoreDangerSounds", InputIgnoreDangerSounds ),
 	DEFINE_KEYFIELD( CAI_BaseNPC, m_SleepState, FIELD_INTEGER, "sleepstate" ),
 	DEFINE_KEYFIELD( CAI_BaseNPC, m_flWakeRadius, FIELD_FLOAT, "wakeradius" ),
 	DEFINE_KEYFIELD( CAI_BaseNPC, m_bWakeSquad, FIELD_BOOLEAN, "wakesquad" ),
