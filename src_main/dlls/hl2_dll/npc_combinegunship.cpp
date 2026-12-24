@@ -21,6 +21,7 @@
 #include "gamerules.h"
 #include "ammodef.h"
 #include "CBaseHelicopter.h"
+extern void CitizenGunshipResponse( bool killed );
 #include "npcevent.h"
 #include "ndebugoverlay.h"
 #include "decals.h"
@@ -1504,6 +1505,7 @@ void CNPC_CombineGunship::BeginCrash( void )
 //-----------------------------------------------------------------------------
 void CNPC_CombineGunship::Event_Killed( const CTakeDamageInfo &info )
 {
+	CitizenGunshipResponse( true );
 	//BaseClass::Event_Killed( pInflictor, pAttacker, flDamage, bitsDamageType );
 	m_takedamage = DAMAGE_NO;
 
@@ -2461,6 +2463,8 @@ int	CNPC_CombineGunship::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 	
 	SetEnemy( info.GetAttacker() );
 
+	if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && info.GetDamage() < GetHealth() )
+		CitizenGunshipResponse( false );
 	return BaseClass::OnTakeDamage_Alive( info );
 }
 

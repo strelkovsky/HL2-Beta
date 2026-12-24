@@ -32,6 +32,10 @@ class CNPC_Citizen : public CAI_PlayerAlly
 
 public:
 	bool	CreateBehaviors();
+	bool RespondToPlayer( const char *concept )
+	{
+		return IsOkToCombatSpeak() && !GetExpresser()->IsSpeaking() && Speak( concept );
+	}
 	void	Precache( void );
 	void	Spawn( void );
 	void	PostNPCInit( void );

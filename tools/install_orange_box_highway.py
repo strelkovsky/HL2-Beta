@@ -18,11 +18,26 @@ def main():
     args = parser.parse_args()
     archive = args.installation / "steamapps/half-life 2 content.gcf"
     game = args.build_root / "hl2"
-    files, events = collect_scenes(game, archive, MAPS)
+    engine = open_gcf(archive.parent / "base source engine 2.gcf")
+    rules = read(engine, "scripts/talker/response_rules.txt")
+    coast = read(engine, "scripts/talker/npc_citizen_coast.txt")
+    criteria = re.findall(rb'(?im)^criterion "ConceptCR[^\r\n]+', rules)
+    start = coast.index(b'response "OdessaVillagerResponsePlayerKilledGunship"')
+    end = coast.index(b'response "ExitLeadStart"', start)
+    reactions = coast[start:end].rsplit(b"}", 1)[0] + b"}\r\n"
+    variants = [reactions.replace(b"$gender", gender) for gender in (b"male", b"female")]
+    files, events = collect_scenes(game, archive, MAPS, variants)
+    if len(criteria) != 3 or not any("nlo_cheer" in p.name for p in files):
+        raise ValueError("Missing coast response rules")
+    files[Path("scripts/talker/coast_responses.txt")] = b"\r\n".join(criteria) + b"\r\n" + reactions
+    path = Path("scripts/talker/response_rules.txt")
+    current = (game / path).read_bytes()
+    include = b'#include "talker/coast_responses.txt"'
+    if include not in current:
+        files[path] = current + b"\r\n" + include + b"\r\n"
     if not any(path.parent == Path("scenes/coast/odessa") for path in files):
         raise ValueError("Missing New Little Odessa scenes")
 
-    engine = open_gcf(archive.parent / "base source engine 2.gcf")
     weapon = read(engine, "scripts/weapon_crossbow.txt")
     if b'XBowBolt' not in weapon or b'v_crossbow.mdl' not in weapon:
         raise ValueError("Unexpected crossbow weapon script")
@@ -55,7 +70,7 @@ def main():
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()
     name = "game_sounds_highway_missing.txt"
     files[Path("scripts") / name] = sound_entries(
-        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow.", b"npc_seagull."))
+        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow.", b"npc_seagull.", b"headcrabcanister.afterlanding"))
     files[Path("scripts/game_sounds_manifest.txt")] = register(manifest, b"precache_file", name.encode())
     install(files, game, args.backup)
 

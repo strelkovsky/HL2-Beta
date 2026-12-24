@@ -72,6 +72,76 @@ ConVar	sk_citizen_health( "sk_citizen_health","0");
 
 LINK_ENTITY_TO_CLASS( npc_citizen, CNPC_Citizen );
 
+// Queue a single nearby speaker for each Orange Box citizen response.
+class CCitizenResponseSystem : public CPointEntity
+{
+	DECLARE_CLASS( CCitizenResponseSystem, CPointEntity );
+	DECLARE_DATADESC();
+public:
+	enum { SHOT, KILLED, VITAL, COUNT };
+	void Spawn()
+	{
+		BaseClass::Spawn();
+		SetThink( &CCitizenResponseSystem::ResponseThink );
+	}
+	void Queue( int response )
+	{
+		m_expires[response] = gpGlobals->curtime + 4.0f;
+		SetNextThink( gpGlobals->curtime + 0.1f );
+	}
+	void InputResponseVitalNPC( inputdata_t &data ) { Queue( VITAL ); }
+	void ResponseThink()
+	{
+		static const char *concepts[] = {
+			"TLK_CITIZEN_RESPONSE_SHOT_GUNSHIP", "TLK_CITIZEN_RESPONSE_KILLED_GUNSHIP", "TLK_VITALNPC_DIED"
+		};
+		CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+		if ( !player ) return;
+		for ( int i = COUNT - 1; i >= 0; --i )
+		{
+			if ( m_expires[i] <= gpGlobals->curtime ) continue;
+			SetNextThink( gpGlobals->curtime + 0.1f );
+			if ( m_next > gpGlobals->curtime ) return;
+			float distance = 768.0f * 768.0f;
+			CNPC_Citizen *nearest = NULL;
+			CBaseEntity *npc = NULL;
+			while ( (npc = gEntList.FindEntityByClassname( npc, "npc_citizen" )) != NULL )
+			{
+				float dist = (player->WorldSpaceCenter() - npc->WorldSpaceCenter()).LengthSqr();
+				if ( dist < distance && npc->IsAlive() )
+				{
+					nearest = static_cast<CNPC_Citizen *>( npc );
+					distance = dist;
+				}
+			}
+			if ( nearest && nearest->RespondToPlayer( concepts[i] ) )
+			{
+				m_next = gpGlobals->curtime + 15.0f;
+				m_expires[i] = 0;
+				return;
+			}
+		}
+	}
+private:
+	float m_next;
+	float m_expires[COUNT];
+};
+
+LINK_ENTITY_TO_CLASS( ai_citizen_response_system, CCitizenResponseSystem );
+BEGIN_DATADESC( CCitizenResponseSystem )
+	DEFINE_ARRAY( CCitizenResponseSystem, m_expires, FIELD_TIME, CCitizenResponseSystem::COUNT ),
+	DEFINE_FIELD( CCitizenResponseSystem, m_next, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CCitizenResponseSystem, FIELD_VOID, "ResponseVitalNPC", InputResponseVitalNPC ),
+	DEFINE_THINKFUNC( CCitizenResponseSystem, ResponseThink ),
+END_DATADESC()
+
+void CitizenGunshipResponse( bool killed )
+{
+	CBaseEntity *entity = gEntList.FindEntityByClassname( NULL, "ai_citizen_response_system" );
+	if ( entity )
+		static_cast<CCitizenResponseSystem *>( entity )->Queue( killed ? CCitizenResponseSystem::KILLED : CCitizenResponseSystem::SHOT );
+}
+
 //---------------------------------------------------------
 // Save/Restore
 //---------------------------------------------------------

@@ -6220,6 +6220,16 @@ void CAI_BaseNPC::SentenceStop( void )
 //-----------------------------------------------------------------------------
 float CAI_BaseNPC::PlayScene( const char *pszScene )
 {
+	// Orange Box talker rules share one scene path across voice variants.
+	const char *token = strstr( pszScene, "$gender" );
+	if ( token )
+	{
+		char path[MAX_PATH];
+		const char *model = STRING( GetModelName() );
+		const char *gender = model && strstr( model, "female" ) ? "female" : "male";
+		Q_snprintf( path, sizeof(path), "%.*s%s%s", int(token - pszScene), pszScene, gender, token + 7 );
+		pszScene = STRING( AllocPooledString( path ) );
+	}
 	return InstancedScriptedScene( this, pszScene );
 }
 
