@@ -7,6 +7,9 @@
 #include "cbase.h"
 #include "gamemovement.h"
 #include "compat_ladder.h"
+#ifndef CLIENT_DLL
+#include "env_player_surface_trigger.h"
+#endif
 #include "in_buttons.h"
 #include <stdarg.h>
 #include "movevars_shared.h"
@@ -2954,6 +2957,16 @@ void CGameMovement::CategorizePosition( void )
 		else
 		{
 			player->SetGroundEntity( pm.m_pEnt );  // Otherwise, point to index of ent under us.
+#ifndef CLIENT_DLL
+			// Check the actual contact surface. Airborne frames must not toggle
+			// a sand trigger, and vehicle movement has its own ground contacts.
+			if ( pm.m_pEnt && !player->IsInAVehicle() )
+			{
+				surfacedata_t *surface = MoveHelper()->GetSurfaceProps()->GetSurfaceData( pm.surface.surfaceProps );
+				if ( surface )
+					CEnvPlayerSurfaceTrigger::SetPlayerSurface( player, (char)surface->gameMaterial );
+			}
+#endif
 		}
 
 		// If we are on something...
