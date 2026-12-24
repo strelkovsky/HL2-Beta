@@ -4387,11 +4387,10 @@ static void R_DecalVertsLight( CDecalVert* v, int surfID, int vertCount )
 }
 
 
-static CDecalVert* R_DecalVertsNoclip( decal_t *pdecal, int surfID, IMaterial *pMaterial )
+static CDecalVert* R_DecalVertsNoclip( decal_t *pdecal, int surfID, IMaterial *pMaterial, int &outCount )
 {
 	decalcache_t	*pCache;
 	int				decalIndex;
-	int				outCount;
 
 	decalIndex = R_DecalIndex( pdecal );
 	pCache = R_DecalCacheSlot( decalIndex );
@@ -4399,19 +4398,25 @@ static CDecalVert* R_DecalVertsNoclip( decal_t *pdecal, int surfID, IMaterial *p
 	// Is the decal cached?
 	if ( pCache->decalIndex == decalIndex )
 	{
+		outCount = 4;
 		return &pCache->decalVert[0];
 	}
 
+	// Restored decals can project onto different faces. A saved NOCLIP
+	// flag is only a hint: the clipper may emit more than four vertices.
+	CDecalVert *verts = R_DecalVertsClip( NULL, pdecal, surfID, pMaterial, &outCount );
+	if ( outCount )
+		R_DecalVertsLight( verts, surfID, outCount );
+
+	if ( outCount != 4 )
+	{
+		pdecal->flags &= ~FDECAL_NOCLIP;
+		return verts;
+	}
+
+	memcpy( pCache->decalVert, verts, sizeof( pCache->decalVert ) );
 	pCache->decalIndex = decalIndex;
-
-	CDecalVert *vlist = &pCache->decalVert[0];
-
-	// Use the old code for now, and just cache them
-	vlist = R_DecalVertsClip( vlist, pdecal, surfID, pMaterial, &outCount );
-
-	R_DecalVertsLight( vlist, surfID, 4 );
-
-	return vlist;
+	return pCache->decalVert;
 }
 
 
@@ -4631,8 +4636,7 @@ CDecalVert* R_DecalSetupVerts( decal_t *pDecal, int surfID, IMaterial *pMaterial
 	CDecalVert *v;
 	if ( pDecal->flags & FDECAL_NOCLIP )
 	{
-		v = R_DecalVertsNoclip( pDecal, surfID, pMaterial );
-		outCount = 4;
+		v = R_DecalVertsNoclip( pDecal, surfID, pMaterial, outCount );
 	}
 	else
 	{
