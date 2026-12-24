@@ -921,7 +921,28 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 		if ( !pFallbackSection ) pFallbackSection = keyValues.FindKey( "LightmappedGeneric_DX9" );
 	}
 
-	// I'm not quite sure how this can happen, but we'll see... 
+	// Orange Box model materials may put the only base texture inside
+	// a hardware fallback. Keep that block through the shader fallback chain.
+	KeyValues *modelTextures = NULL;
+	if ( !g_config.bEditMode && !Q_stricmp( keyValues.GetName(), "VertexLitGeneric" ) &&
+		 !keyValues.FindKey( "$basetexture" ) )
+	{
+		// Our VertexLitGeneric reads self-illumination from base alpha.
+		// Prefer the bundled alpha variant when a separate mask is requested.
+		KeyValues *lower = keyValues.FindKey( "<DX90_20b" );
+		if ( !lower ) lower = keyValues.FindKey( "<DX90" );
+		KeyValues *upper = keyValues.FindKey( ">=DX90" );
+		if ( !upper ) upper = keyValues.FindKey( ">=DX90_20b" );
+		if ( upper && HardwareConfig()->GetDXSupportLevel() >= 90 &&
+			 ( !upper->FindKey( "$selfillummask" ) || !lower || !lower->FindKey( "$basetexture" ) ) )
+			modelTextures = upper;
+		else
+			modelTextures = lower;
+		if ( modelTextures && !modelTextures->FindKey( "$basetexture" ) )
+			modelTextures = NULL;
+	}
+
+	// I'm not quite sure how this can happen, but we'll see...
 	char const* pShaderName = pCurrentFallback->GetName();
 	// The client supplies animated UVs, per-vertex color and camera fade
 	// for these Orange Box cards. Other SpriteCard modes need their own shader.
@@ -956,7 +977,7 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 
 		// Here we must set up all flags + material vars that the shader needs
 		// because it may look at them when choosing shader fallback.
-		varCount = ParseMaterialVars( pShader, keyValues, pFallbackSection, modelDefault, ppVars );
+		varCount = ParseMaterialVars( pShader, keyValues, pFallbackSection ? pFallbackSection : modelTextures, modelDefault, ppVars );
 
 		// Make sure we set default values before the fallback is looked for
 		ShaderSystem()->InitShaderParameters( pShader, ppVars, GetName() );
