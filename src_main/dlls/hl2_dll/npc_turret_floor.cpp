@@ -692,7 +692,7 @@ void CNPC_FloorTurret::SuppressThink( void )
 		//Fire the gun
 		if ( DotProduct( vecDirToEnemy, vecMuzzleDir ) >= 0.9848 ) // 10 degree slop
 		{
-			SetActivity( ACT_RESET );
+			ResetActivity();
 			SetActivity( (Activity) ACT_FLOOR_TURRET_FIRE );
 			
 			//Fire the weapon
@@ -820,7 +820,7 @@ void CNPC_FloorTurret::ActiveThink( void )
 		//Fire the gun
 		if ( DotProduct( vecDirToEnemy, vecMuzzleDir ) >= 0.9848 ) // 10 degree slop
 		{
-			SetActivity( ACT_RESET );
+			ResetActivity();
 			SetActivity( (Activity) ACT_FLOOR_TURRET_FIRE );
 			
 			//Fire the weapon

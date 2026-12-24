@@ -584,6 +584,7 @@ public:
 	Activity			TranslateActivity( Activity idealActivity, Activity *pIdealWeaponActivity = NULL );
 	virtual Activity	NPC_TranslateActivity( Activity eNewActivity );
 	Activity			GetActivity( void ) { return m_Activity; }
+	void				ResetActivity() { m_Activity = ACT_RESET; }
 	virtual void		SetActivity( Activity NewActivity );
 	// Scene-selected movement sequence, used when no scripted_sequence owns the NPC.
 	string_t m_iszSceneCustomMoveSeq;
