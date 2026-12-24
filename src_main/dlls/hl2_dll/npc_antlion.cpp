@@ -2625,6 +2625,10 @@ void BroadcastAntlionGoal( const Vector &position, CBaseEntity *follow )
 
 void CAntlionTemplateMaker::MakeNPC( void )
 {
+	// Unlike ordinary NPC makers, antlion makers use zero to stop reinforcements.
+	if ( m_nMaxLiveChildren == 0 )
+		return;
+
 	// If we're not restricting to hint groups, spawn as normal
 	if ( m_strSpawnGroup == NULL_STRING )
 	{
@@ -2632,7 +2636,7 @@ void CAntlionTemplateMaker::MakeNPC( void )
 		return;
 	}
 
-	if ( CanMakeNPC() == false )
+	if ( !CanMakeNPC( true ) ) // Occupancy is checked at the selected burrow.
 		return;
 
 	// Set our defaults
@@ -2677,7 +2681,7 @@ void CAntlionTemplateMaker::MakeNPC( void )
 		return;
 	}
 	
-	m_OnSpawnNPC.FireOutput( this, this );
+	m_OnSpawnNPC.FireOutput( pent, this );
 
 	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 

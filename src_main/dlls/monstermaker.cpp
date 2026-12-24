@@ -65,6 +65,9 @@ BEGIN_DATADESC( CBaseNPCMaker )
 	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_VOID,	"Disable",	InputDisable ),
 	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_VOID,	"Toggle",	InputToggle ),
 	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_INTEGER, "SetMaxChildren", InputSetMaxChildren ),
+	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_INTEGER, "AddMaxChildren", InputAddMaxChildren ),
+	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_INTEGER, "SetMaxLiveChildren", InputSetMaxLiveChildren ),
+	DEFINE_INPUTFUNC( CBaseNPCMaker, FIELD_FLOAT, "SetSpawnFrequency", InputSetSpawnFrequency ),
 
 	// Outputs
 	DEFINE_OUTPUT( CBaseNPCMaker, m_OnAllSpawned,		"OnAllSpawned" ),
@@ -268,6 +271,21 @@ void CBaseNPCMaker::InputSetMaxChildren( inputdata_t &inputdata )
 	// Turn us back on, if we were dormant
 	SetThink ( &CBaseNPCMaker::MakerThink );
 	SetNextThink( gpGlobals->curtime );
+}
+
+void CBaseNPCMaker::InputAddMaxChildren( inputdata_t &inputdata )
+{
+	m_nMaxNumNPCs += inputdata.value.Int();
+}
+
+void CBaseNPCMaker::InputSetMaxLiveChildren( inputdata_t &inputdata )
+{
+	m_nMaxLiveChildren = inputdata.value.Int();
+}
+
+void CBaseNPCMaker::InputSetSpawnFrequency( inputdata_t &inputdata )
+{
+	m_flSpawnFrequency = inputdata.value.Float();
 }
 
 LINK_ENTITY_TO_CLASS( npc_maker, CNPCMaker );

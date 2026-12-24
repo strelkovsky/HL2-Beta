@@ -46,6 +46,9 @@ public:
 	void InputDisable( inputdata_t &inputdata );
 	void InputToggle( inputdata_t &inputdata );
 	void InputSetMaxChildren( inputdata_t &inputdata );
+	void InputAddMaxChildren( inputdata_t &inputdata );
+	void InputSetMaxLiveChildren( inputdata_t &inputdata );
+	void InputSetSpawnFrequency( inputdata_t &inputdata );
 
 	// State changers
 	void Toggle( void );
