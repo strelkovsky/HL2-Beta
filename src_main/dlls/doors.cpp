@@ -218,7 +218,7 @@ void CBaseDoor::Spawn()
 	m_vecPosition1	= GetLocalOrigin();
 	// Subtract 2 from size because the engine expands bboxes by 1 in all directions making the size too big
 	m_vecPosition2	= m_vecPosition1 + (m_vecMoveDir * (fabs( m_vecMoveDir.x * (EntitySpaceSize().x-2) ) + fabs( m_vecMoveDir.y * (EntitySpaceSize().y-2) ) + fabs( m_vecMoveDir.z * (EntitySpaceSize().z-2) ) - m_flLip));
-	ASSERTSZ(m_vecPosition1 != m_vecPosition2, "door start/end positions are equal");
+	// Thin use-only buttons can have zero travel and still fire OnOpen (Orange Box).
 	if ( HasSpawnFlags(SF_DOOR_START_OPEN) )
 	{	// swap pos1 and pos2, put door at pos2
 		UTIL_SetOrigin( this, m_vecPosition2);
