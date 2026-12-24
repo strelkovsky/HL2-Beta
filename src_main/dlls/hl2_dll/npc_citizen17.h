@@ -90,7 +90,7 @@ public:
 
 	void	Heal( void );
 	bool	CanHeal( void );
-	bool	PassesDamageFilter( CBaseEntity *pAttacker );
+	bool	PassesDamageFilter( const CTakeDamageInfo &info );
 
 	bool FindCoverPos( CBaseEntity *pEntity, Vector *pResult);
 	bool IsCoverPosition( const Vector &vecThreat, const Vector &vecPosition );

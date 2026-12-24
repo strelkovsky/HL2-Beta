@@ -652,7 +652,7 @@ int CBreakableProp::OnTakeDamage( const CTakeDamageInfo &inputInfo )
  	if ( info.GetDamage() < m_iMinHealthDmg )
 		return 0;
 
-	if (!PassesDamageFilter( info.GetAttacker() ))
+	if (!PassesDamageFilter( info ))
 	{
 		return 1;
 	}

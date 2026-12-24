@@ -35,6 +35,16 @@ bool CBaseFilter::PassesFilterImpl(CBaseEntity *pEntity)
 }
 
 
+bool CBaseFilter::PassesDamageFilter( const CTakeDamageInfo &info )
+{
+	return PassesDamageFilterImpl( info ) != m_bNegated;
+}
+
+bool CBaseFilter::PassesDamageFilterImpl( const CTakeDamageInfo &info )
+{
+	return PassesFilterImpl( info.GetAttacker() );
+}
+
 bool CBaseFilter::PassesFilter(CBaseEntity *pEntity)
 {
 	bool baseResult = PassesFilterImpl(pEntity);
@@ -80,6 +90,8 @@ class CFilterMultiple : public CBaseFilter
 	EHANDLE		m_hFilter[MAX_FILTERS];
 
 	bool PassesFilterImpl(CBaseEntity *pEntity);
+	bool PassesDamageFilterImpl( const CTakeDamageInfo &info );
+	bool Evaluate( CBaseEntity *pEntity, const CTakeDamageInfo *pDamage );
 	void Activate(void);
 };
 
@@ -127,40 +139,50 @@ void CFilterMultiple::Activate( void )
 // Purpose: Returns true if the entity passes our filter, false if not.
 // Input  : pEntity - Entity to test.
 //-----------------------------------------------------------------------------
-bool CFilterMultiple::PassesFilterImpl(CBaseEntity *pEntity)
+bool CFilterMultiple::PassesFilterImpl( CBaseEntity *pEntity )
 {
-	// Test against each filter
-	if (m_nFilterType == FILTER_AND)
-	{
-		for (int i=0;i<MAX_FILTERS;i++)
-		{
-			if (m_hFilter[i] != NULL)
-			{
-				CBaseFilter* pFilter = (CBaseFilter*)(m_hFilter[i].Get());
-				if (!pFilter->PassesFilter(pEntity))
-				{
-					return false;
-				}
-			}
-		}
-		return true;
-	}
-	else  // m_nFilterType == FILTER_OR
-	{
-		for (int i=0;i<MAX_FILTERS;i++)
-		{
-			if (m_hFilter[i] != NULL)
-			{
-				CBaseFilter* pFilter = (CBaseFilter*)(m_hFilter[i].Get());
-				if (pFilter->PassesFilter(pEntity))
-				{
-					return true;
-				}
-			}
-		}
-		return false;
-	}
+	return Evaluate( pEntity, NULL );
 }
+
+bool CFilterMultiple::PassesDamageFilterImpl( const CTakeDamageInfo &info )
+{
+	return Evaluate( info.GetAttacker(), &info );
+}
+
+bool CFilterMultiple::Evaluate( CBaseEntity *pEntity, const CTakeDamageInfo *pDamage )
+{
+	const bool requireAll = m_nFilterType == FILTER_AND;
+	for ( int i = 0; i < MAX_FILTERS; ++i )
+	{
+		CBaseFilter *pFilter = dynamic_cast<CBaseFilter *>( m_hFilter[i].Get() );
+		if ( !pFilter )
+			continue;
+		const bool passed = pDamage ? pFilter->PassesDamageFilter( *pDamage ) : pFilter->PassesFilter( pEntity );
+		if ( passed != requireAll )
+			return passed;
+	}
+	return requireAll;
+}
+
+class CFilterDamageType : public CBaseFilter
+{
+	DECLARE_CLASS( CFilterDamageType, CBaseFilter );
+	DECLARE_DATADESC();
+
+	bool PassesDamageFilterImpl( const CTakeDamageInfo &info )
+	{
+		// Match the complete damage type, as in Orange Box.
+		return info.GetDamageType() == m_iDamageType;
+	}
+
+	int m_iDamageType;
+};
+
+LINK_ENTITY_TO_CLASS( filter_damage_type, CFilterDamageType );
+
+BEGIN_DATADESC( CFilterDamageType )
+	DEFINE_KEYFIELD( CFilterDamageType, m_iDamageType, FIELD_INTEGER, "damagetype" ),
+END_DATADESC()
 
 
 // ###################################################################

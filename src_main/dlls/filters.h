@@ -25,6 +25,7 @@ public:
 	DECLARE_DATADESC();
 
 	bool PassesFilter(CBaseEntity *pEntity);
+	bool PassesDamageFilter( const CTakeDamageInfo &info );
 
 	bool m_bNegated;
 
@@ -37,6 +38,7 @@ public:
 
 protected:
 	virtual bool PassesFilterImpl(CBaseEntity *pEntity);
+	virtual bool PassesDamageFilterImpl( const CTakeDamageInfo &info );
 };
 
 #endif // BASEFILTER_H

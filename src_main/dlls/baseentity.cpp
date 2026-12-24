@@ -1243,7 +1243,7 @@ void CBaseEntity::TakeDamage( const CTakeDamageInfo &inputInfo )
 	}
 
 	// Make sure our damage filter allows the damage.
-	if ( !PassesDamageFilter( inputInfo.GetAttacker() ))
+	if ( !PassesDamageFilter( inputInfo ))
 	{
 		return;
 	}
@@ -2193,12 +2193,12 @@ TraceAttack
 //-----------------------------------------------------------------------------
 // Purpose: Returns whether an attacker can damage the entity
 //-----------------------------------------------------------------------------
-bool CBaseEntity::PassesDamageFilter( CBaseEntity *pAttacker )
+bool CBaseEntity::PassesDamageFilter( const CTakeDamageInfo &info )
 {
 	if (m_hDamageFilter)
 	{
 		CBaseFilter *pFilter = (CBaseFilter *)(m_hDamageFilter.Get());
-		return pFilter->PassesFilter(pAttacker);
+		return pFilter->PassesDamageFilter( info );
 	}
 
 	return true;
@@ -2207,7 +2207,7 @@ bool CBaseEntity::PassesDamageFilter( CBaseEntity *pAttacker )
 void CBaseEntity::DispatchTraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
 {
 	// Make sure our damage filter allows the damage.
-	if ( !PassesDamageFilter( info.GetAttacker() ))
+	if ( !PassesDamageFilter( info ))
 	{
 		return;
 	}

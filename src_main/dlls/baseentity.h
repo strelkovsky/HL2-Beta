@@ -718,7 +718,7 @@ public:
 
 	// Call this to do a TraceAttack on an entity, performs filtering. Don't call TraceAttack() directly except when chaining up to base class
 	void			DispatchTraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
-	virtual bool	PassesDamageFilter( CBaseEntity *pAttacker );
+	virtual bool	PassesDamageFilter( const CTakeDamageInfo &info );
 
 
 protected:

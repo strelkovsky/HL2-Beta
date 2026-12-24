@@ -390,9 +390,9 @@ void CAI_BaseNPC::Event_Killed( const CTakeDamageInfo &info )
 
 //-----------------------------------------------------------------------------
 
-bool CAI_BaseNPC::PassesDamageFilter( CBaseEntity *pAttacker )
+bool CAI_BaseNPC::PassesDamageFilter( const CTakeDamageInfo &info )
 {
-	if ( !BaseClass::PassesDamageFilter( pAttacker ) )
+	if ( !BaseClass::PassesDamageFilter( info ) )
 	{
 		m_fNoDamageDecal = true;
 		return false;

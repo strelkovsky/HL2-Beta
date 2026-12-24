@@ -1084,17 +1084,17 @@ int CNPC_Citizen::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 }
 
 //-----------------------------------------------------------------------------
-bool CNPC_Citizen::PassesDamageFilter( CBaseEntity *pAttacker )
+bool CNPC_Citizen::PassesDamageFilter( const CTakeDamageInfo &info )
 {
 #ifdef IMPERVIOUS_TO_PLAYER
-	if (pAttacker->IsPlayer())
+	if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() )
 	{
 		m_fNoDamageDecal = true;
 		return false;
 	}
 #endif
 
-	return BaseClass::PassesDamageFilter( pAttacker );
+	return BaseClass::PassesDamageFilter( info );
 }
 
 

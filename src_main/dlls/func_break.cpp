@@ -612,7 +612,7 @@ int CBreakable::OnTakeDamage( const CTakeDamageInfo &info )
 		return 0;
 
 	// Check our damage filter
-	if ( !PassesDamageFilter(subInfo.GetAttacker()) )
+	if ( !PassesDamageFilter( subInfo ) )
 	{
 		m_bTookPhysicsDamage = false;
 		return 1;

@@ -1126,7 +1126,7 @@ public:
 
 	//---------------------------------
 
-	virtual bool		PassesDamageFilter( CBaseEntity *pAttacker );
+	virtual bool		PassesDamageFilter( const CTakeDamageInfo &info );
 
 	//---------------------------------
 
