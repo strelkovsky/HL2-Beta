@@ -13,7 +13,7 @@
 #include "tier0/vprof.h"
 
 // memory pool for storing links between entities
-static CMemoryPool g_EdictTouchLinks( sizeof(touchlink_t), 512, CMemoryPool::GROW_NONE );
+static CMemoryPool g_EdictTouchLinks( sizeof(touchlink_t), MAX_EDICTS, CMemoryPool::GROW_NONE );
 
 int linksallocated = 0;
 
@@ -38,7 +38,7 @@ inline touchlink_t *AllocTouchLink( void )
 	}
 	else
 	{
-		Error( "AllocTouchLink:  Progamming error, failed to allocate touchlink_t.  Touchlinks not being freed correctly!!!\n" );
+		Warning( "AllocTouchLink: exhausted %d entity touch links\n", linksallocated );
 	}
 
 	return link;
