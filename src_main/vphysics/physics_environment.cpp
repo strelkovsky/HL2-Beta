@@ -1023,7 +1023,11 @@ CPhysicsEnvironment::CPhysicsEnvironment( void )
 	IVP_Anomaly_Limits *limits = m_pPhysEnv->get_anomaly_limits();
 	if ( limits )
 	{
-		// UNDONE: Expose this value for tuning
+		// Orange Box physics_performanceparams_t uses inches/s and degrees/s.
+		// IVP expects metres/s and radians per simulation step. Its native
+		// 2000 m/s limit makes fast debris sweep across the entire level.
+		limits->max_velocity = ConvertDistanceToIVP( 2000.0f );
+		limits->max_angular_velocity_per_psi = DEG2RAD( 3600.0f ) * m_pPhysEnv->get_delta_PSI_time();
 		limits->max_collisions_per_psi = 6;
 	}
 	m_pPhysEnv->client_data = (void *)this;
@@ -1248,6 +1252,8 @@ float CPhysicsEnvironment::GetSimulationTimestep( void )
 void CPhysicsEnvironment::SetSimulationTimestep( float timestep )
 {
 	m_pPhysEnv->set_delta_PSI_time( timestep );
+	if ( IVP_Anomaly_Limits *limits = m_pPhysEnv->get_anomaly_limits() )
+		limits->max_angular_velocity_per_psi = DEG2RAD( 3600.0f ) * m_pPhysEnv->get_delta_PSI_time();
 }
 
 float CPhysicsEnvironment::GetSimulationTime( void )
