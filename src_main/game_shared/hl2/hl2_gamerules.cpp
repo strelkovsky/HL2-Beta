@@ -108,6 +108,10 @@ ConVar    sk_max_medium_round		( "sk_max_medium_round","0", FCVAR_REPLICATED);
 ConVar sk_plr_dmg_357( "sk_plr_dmg_357", "40", FCVAR_REPLICATED );
 ConVar sk_npc_dmg_357( "sk_npc_dmg_357", "40", FCVAR_REPLICATED );
 ConVar sk_max_357( "sk_max_357", "12", FCVAR_REPLICATED );
+ConVar sk_plr_dmg_crossbow( "sk_plr_dmg_crossbow", "100", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_crossbow( "sk_npc_dmg_crossbow", "10", FCVAR_REPLICATED );
+ConVar sk_max_crossbow( "sk_max_crossbow", "10", FCVAR_REPLICATED );
+ConVar sk_max_ar2_altfire( "sk_max_ar2_altfire", "3", FCVAR_REPLICATED );
 
 ConVar    sk_plr_dmg_large_round	( "sk_plr_dmg_large_round","0", FCVAR_REPLICATED);
 ConVar    sk_npc_dmg_large_round	( "sk_npc_dmg_large_round","0", FCVAR_REPLICATED);
@@ -1410,6 +1414,8 @@ CAmmoDef *GetAmmoDef()
 		def.AddAmmoType("Hopwire",			DMG_BLAST,					TRACER_NONE, 1,	1, 5, 0);
 		def.AddAmmoType("CombineCannon",	DMG_BULLET,					TRACER_LINE, 5, 5, 15, 1.5 * 750 * 12 ); // hit like a 1.5kg weight at 750 ft/s
 		def.AddAmmoType("357", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_357", "sk_npc_dmg_357", "sk_max_357", BULLET_IMPULSE(800, 5000) );
+		def.AddAmmoType( "XBowBolt", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_crossbow", "sk_npc_dmg_crossbow", "sk_max_crossbow", BULLET_IMPULSE(800, 8000) );
+		def.AddAmmoType( "AR2AltFire", DMG_ENERGYBEAM, TRACER_NONE, NULL, NULL, "sk_max_ar2_altfire", 0 );
 	}
 
 	return &def;

@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from import_orange_box_boxcar import install
+from import_orange_box_boxcar import install, open_gcf, read
 from install_orange_box_eli import collect_scenes, register, sound_entries
 
 
@@ -21,12 +21,18 @@ def main():
     if not any(path.parent == Path("scenes/coast/odessa") for path in files):
         raise ValueError("Missing New Little Odessa scenes")
 
+    engine = open_gcf(archive.parent / "base source engine 2.gcf")
+    weapon = read(engine, "scripts/weapon_crossbow.txt")
+    if b'XBowBolt' not in weapon or b'v_crossbow.mdl' not in weapon:
+        raise ValueError("Unexpected crossbow weapon script")
+    files[Path("scripts/weapon_crossbow.txt")] = weapon
+
     scripts = game / "scripts"
     retail = args.build_root / "ob_content/scripts"
     manifest = (scripts / "game_sounds_manifest.txt").read_bytes()
     name = "game_sounds_highway_missing.txt"
     files[Path("scripts") / name] = sound_entries(
-        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver."))
+        scripts, retail, manifest, events, name, (b"coast.", b"odessa.", b"npc_cranedriver.", b"weapon_crossbow."))
     files[Path("scripts/game_sounds_manifest.txt")] = register(manifest, b"precache_file", name.encode())
     install(files, game, args.backup)
 

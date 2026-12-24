@@ -40,6 +40,72 @@ public:
 };
 LINK_ENTITY_TO_CLASS( item_ammo_357, CItem_Box357Rounds );
 
+class CItem_BoxXBowRounds : public CItem
+{
+public:
+	DECLARE_CLASS( CItem_BoxXBowRounds, CItem );
+
+	void Precache( void )
+	{
+		engine->PrecacheModel( "models/items/crossbowrounds.mdl");
+	}
+
+	void Spawn( void )
+	{
+		Precache( );
+		SetModel( "models/items/crossbowrounds.mdl");
+		BaseClass::Spawn( );
+	}
+
+	bool MyTouch( CBasePlayer *pPlayer )
+	{
+		if (GiveSkillAdjustedAmmo( pPlayer, 6, "XBowBolt" ))
+		{
+			if ( g_pGameRules->ItemShouldRespawn( this ) == GR_ITEM_RESPAWN_NO )
+			{
+				UTIL_Remove(this);
+			}
+			return true;
+		}
+		return false;
+	}
+};
+LINK_ENTITY_TO_CLASS(item_ammo_crossbow, CItem_BoxXBowRounds);
+
+class CItem_AR2AltFireRound : public CItem
+{
+public:
+	DECLARE_CLASS( CItem_AR2AltFireRound, CItem );
+
+	void Precache( void )
+	{
+
+		engine->PrecacheModel( "models/items/combine_rifle_ammo01.mdl");
+	}
+
+	void Spawn( void )
+	{
+		Precache( );
+		SetModel( "models/items/combine_rifle_ammo01.mdl");
+		BaseClass::Spawn( );
+	}
+
+	bool MyTouch( CBasePlayer *pPlayer )
+	{
+		if (GiveSkillAdjustedAmmo( pPlayer, 1, "AR2AltFire" ) )
+		{
+			if ( g_pGameRules->ItemShouldRespawn( this ) == GR_ITEM_RESPAWN_NO )
+			{
+				UTIL_Remove(this);
+			}
+			return true;
+		}
+		return false;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( item_ammo_ar2_altfire, CItem_AR2AltFireRound );
+
 // ========================================================================
 //	>> BoxSRounds
 // ========================================================================
