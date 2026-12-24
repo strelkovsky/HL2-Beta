@@ -84,6 +84,7 @@ bool CSound :: FIsSound ( void )
 	case SOUND_COMBAT:
 	case SOUND_WORLD:
 	case SOUND_PLAYER:
+	case SOUND_DANGER_SNIPERONLY:
 	case SOUND_DANGER:
 	case SOUND_THUMPER:
 	case SOUND_BULLET_IMPACT:

@@ -364,7 +364,9 @@ void CCrossbowBolt::BubbleThink( void )
 
 	SetNextThink( gpGlobals->curtime + 0.1f );
 
-	// Make danger sounds out in front of me, to scare snipers back into their hole
+	// Only snipers listen for the projected position of a passing bolt.
+	CSoundEnt::InsertSound( SOUND_DANGER_SNIPERONLY, GetAbsOrigin() + GetAbsVelocity() * 0.2f,
+		120, 0.5f, this );
 
 	if ( GetWaterLevel()  == 0 )
 		return;

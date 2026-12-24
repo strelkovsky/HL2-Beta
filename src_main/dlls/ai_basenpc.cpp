@@ -1658,6 +1658,7 @@ void CAI_BaseNPC::OnListened()
 			// this is an audible sound.
 			switch( pCurrentSound->SoundType() )
 			{
+				case SOUND_DANGER_SNIPERONLY:
 				case SOUND_DANGER:			condition = COND_HEAR_DANGER;			break;
 				case SOUND_THUMPER:			condition = COND_HEAR_THUMPER;			break;
 				case SOUND_BUGBAIT:			condition = COND_HEAR_BUGBAIT;			break;

@@ -42,6 +42,7 @@ enum
 	SOUND_THUMPER			= 0x00000100, // keeps certain creatures at bay
 	SOUND_BUGBAIT			= 0x00000200, // gets the antlion's attention
 	SOUND_PHYSICS_DANGER	= 0x00000400,
+	SOUND_DANGER_SNIPERONLY = 0x00000800,
 	ALL_SOUNDS				= 0xFFFFFFFF,
 };
 

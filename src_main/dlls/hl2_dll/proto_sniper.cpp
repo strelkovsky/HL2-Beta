@@ -1107,7 +1107,7 @@ int CProtoSniper::SelectSchedule ( void )
 int CProtoSniper::GetSoundInterests( void )
 {
 	// Suppress when you hear danger sound
-	return SOUND_DANGER;
+	return m_fEnabled ? ( SOUND_DANGER | SOUND_DANGER_SNIPERONLY ) : SOUND_NONE;
 }
 
 
