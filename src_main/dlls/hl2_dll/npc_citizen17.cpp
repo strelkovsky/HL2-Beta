@@ -936,8 +936,8 @@ void CNPC_Citizen::PrescheduleThink( void )
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
-// This branch translates the weapon before NPC_TranslateActivity. Resolve the
-// retail actremap + weapon bindings against the model's private activity IDs.
+// TranslateActivity alternates NPC and weapon remaps. Resolve both the base
+// and weapon forms against the model's private Orange Box activities.
 Activity CNPC_Citizen::ReadinessActivity( Activity activity )
 {
 	bool idle = activity == ACT_IDLE || activity == ACT_IDLE_ANGRY || activity == ACT_IDLE_SMG1 || activity == ACT_IDLE_ANGRY_SMG1;
@@ -973,8 +973,12 @@ Activity CNPC_Citizen::ReadinessActivity( Activity activity )
 		}
 	}
 	if ( !name ) return activity;
-	int mapped = ActivityList_IndexForName( name );
-	return mapped > 0 && HaveSequenceForActivity( (Activity)mapped ) ? (Activity)mapped : activity;
+	// Private MDL activities are registered lazily by LookupActivity.
+	int mapped = LookupActivity( name );
+	if ( mapped <= 0 ) return activity;
+	if ( ai_debug_readiness.GetInt() > 1 )
+		DevMsg( "Readiness pose %s: %s\n", GetDebugName(), name );
+	return (Activity)mapped;
 }
 
 Activity CNPC_Citizen::NPC_TranslateActivity( Activity activity )

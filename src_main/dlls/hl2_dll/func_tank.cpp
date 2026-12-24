@@ -1117,7 +1117,7 @@ void CFuncTank::ReleaseNPC()
 	m_flFindTime = gpGlobals->curtime + 2;
 	bool wasManned = m_bManned;
 	m_bManned = false;
-	if ( wasManned ) m_OnLostController.FireOutput( this, this );
+	if ( wasManned && !IsMarkedForDeletion() ) m_OnLostController.FireOutput( this, this );
 }
 
 void CFuncTank::UpdateOperator()
@@ -1169,6 +1169,17 @@ void CFuncTank::UpdateOperator()
 		m_hGunEnemy = enemy;
 		m_flNextAttack = gpGlobals->curtime + (enemy && enemy->IsPlayer() ? m_flLockTime : 0.1f);
 		m_fireLast = 0;
+	}
+	// The shared schedule starts idle so models without a mounted pose can
+	// still operate the gun. Resolve the private activity on the actual model.
+	if ( npc->GetIdealActivity() == ACT_IDLE )
+	{
+		int mounted = npc->LookupActivity( "ACT_IDLE_MANNEDGUN" );
+		if ( mounted > 0 )
+		{
+			npc->SetIdealActivity( (Activity)mounted );
+			DevMsg( 2, "Gun %s: %s using ACT_IDLE_MANNEDGUN\n", GetDebugName(), npc->GetDebugName() );
+		}
 	}
 	npc->GetMotor()->SetIdealYawAndUpdate( GetAbsAngles().y );
 }
