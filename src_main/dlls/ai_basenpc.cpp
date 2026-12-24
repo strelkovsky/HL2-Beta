@@ -4627,10 +4627,8 @@ void CAI_BaseNPC::TaskMovementComplete( void )
 		break;
 
 	case TASKSTATUS_RUN_TASK:
-		Warning( "Movement completed twice!\n" );
-		Assert( 0 );
-		break;
-
+		// As in Orange Box, a restarted move can finish while the task
+		// is still running. Leave its status alone and clear the route.
 	case TASKSTATUS_COMPLETE:
 		break;
 	}

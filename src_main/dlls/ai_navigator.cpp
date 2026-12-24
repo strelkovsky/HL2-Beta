@@ -1194,6 +1194,14 @@ bool CAI_Navigator::MoveUpdateWaypoint( AIMoveResult_t *pResult )
 	bool		   bIsGoal		= CurWaypointIsGoal();
 	float		   tolerance	= ( npc_vphysics.GetBool() ) ? 0.25 : 0.0625;
 
+	// A scripted run plants the actor on the mark after arriving. With
+	// root motion a final sub-unit step can have no playable movement.
+	// Use the schedule's small tolerance only at that final ground mark.
+	if ( bIsGoal && GetNavType() == NAV_GROUND && GetOuter()->GetState() == NPC_STATE_SCRIPT &&
+		 GetGoalTolerance() > tolerance && GetGoalTolerance() <= 2.0f &&
+		 fabsf( GetLocalOrigin().z - pCurWaypoint->GetPos().z ) <= GetOuter()->StepHeight() )
+		tolerance = GetGoalTolerance();
+
 	bool fHit = false;
 
 	if ( waypointDist <= tolerance )
