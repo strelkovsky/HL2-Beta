@@ -14,7 +14,7 @@ BEGIN_DATADESC( CRallyPoint )
 	DEFINE_KEYFIELD( CRallyPoint, m_RallySequenceName, FIELD_STRING, "rallysequence" ),
 	DEFINE_KEYFIELD( CRallyPoint, m_flAssaultDelay, FIELD_FLOAT, "assaultdelay" ),
 	DEFINE_KEYFIELD( CRallyPoint, m_iPriority, FIELD_INTEGER, "priority" ),
-	DEFINE_FIELD( CRallyPoint, m_IsLocked, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CRallyPoint, m_hLockedBy, FIELD_EHANDLE ),
 
 	DEFINE_OUTPUT( CRallyPoint, m_OnArrival, "OnArrival" ),
 END_DATADESC();
@@ -123,7 +123,8 @@ void CAI_AssaultBehavior::ClearAssaultPoint( void )
 	// Just set the cue back to NO_ASSAULT. This disables the behavior.
 	m_AssaultCue = CUE_NO_ASSAULT;
 
-	m_hRallyPoint->Lock( false );
+	if ( m_hRallyPoint )
+		m_hRallyPoint->Unlock( GetOuter() );
 
 	// If this assault behavior has changed the NPC's hint group,
 	// slam that NPC's hint group back to null.
@@ -357,7 +358,7 @@ void CAI_AssaultBehavior::SetParameters( CBaseEntity *pRallyEnt, AssaultCue_t as
 		{
 			// Claim it.
 			m_hRallyPoint = pRallyPoint;
-			m_hRallyPoint->Lock( true );
+			m_hRallyPoint->Lock( GetOuter() );
 			
 			m_AssaultCue = assaultcue;
 			InitializeBehavior();
@@ -415,7 +416,7 @@ void CAI_AssaultBehavior::SetParameters( string_t rallypointname, AssaultCue_t a
 		return;
 	}
 
-	pBest->Lock( true );
+	pBest->Lock( GetOuter() );
 	m_hRallyPoint = pBest;
 
 	if( !m_hRallyPoint )
@@ -457,6 +458,7 @@ void CAI_AssaultBehavior::InitializeBehavior()
 	}
 	else
 	{
+		m_hRallyPoint->Unlock( GetOuter() );
 		Msg("**ERROR: Can't find assault point named: %s\n", STRING( m_hRallyPoint->m_AssaultPointName ));
 
 		// Bomb out of assault behavior.
@@ -554,7 +556,7 @@ void CAI_AssaultBehavior::EndScheduleSelection()
 
 	if( m_hRallyPoint )
 	{
-		m_hRallyPoint->Lock( false );
+		m_hRallyPoint->Unlock( GetOuter() );
 	}
 }
 
@@ -613,7 +615,11 @@ int CAI_AssaultBehavior::SelectSchedule()
 		return SCHED_ASSAULT_MOVE_AWAY; 
 	}
 
-	if( m_bHitRallyPoint && !m_bHitAssaultPoint)
+	// Once the assault starts, advancing to the next point must not send
+	// the squad back to the rally point between each pair of waypoints.
+	const bool assaultStarted = m_AssaultCue == CUE_DONT_WAIT ||
+		m_ReceivedAssaultCue == m_AssaultCue || m_ReceivedAssaultCue == CUE_COMMANDER;
+	if( m_bHitRallyPoint && !m_bHitAssaultPoint && !assaultStarted )
 	{
 		// If I have hit my rally point, but I haven't hit my assault point yet, 
 		// Make sure I'm still on my rally point, cause another behavior may have moved me.
@@ -651,9 +657,11 @@ int CAI_AssaultBehavior::SelectSchedule()
 
 	if( !m_bHitAssaultPoint )
 	{
-		// A late-spawned actor can arrive after BeginAssault was fired.
-		if( m_AssaultCue == CUE_DONT_WAIT || m_ReceivedAssaultCue == m_AssaultCue || m_ReceivedAssaultCue == CUE_COMMANDER )
+		if ( assaultStarted )
 		{
+			// Non-episodic rally points can be reused as soon as we leave.
+			if ( m_hRallyPoint )
+				m_hRallyPoint->Unlock( GetOuter() );
 			return SCHED_MOVE_TO_ASSAULT_POINT;
 		}
 		else if( HasCondition( COND_CAN_RANGE_ATTACK1 ) )
@@ -754,7 +762,7 @@ void CAI_AssaultGoal::DisableGoal( CAI_BaseNPC *pAI )
 		if( pBehavior->m_hRallyPoint )
 		{
 			// Don't leave any hanging rally points locked.
-			pBehavior->m_hRallyPoint->Lock( false );
+			pBehavior->m_hRallyPoint->Unlock( pAI );
 		}
 	}
 

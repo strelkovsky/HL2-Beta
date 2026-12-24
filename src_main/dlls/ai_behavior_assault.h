@@ -36,10 +36,13 @@ class CRallyPoint : public CPointEntity
 	DECLARE_CLASS( CRallyPoint, CPointEntity );
 
 public:
-	CRallyPoint() { Lock( false ); }
-
-	void Lock( bool lock ) { m_IsLocked = lock; }
-	bool IsLocked( void ) { return m_IsLocked; }
+	void Lock( CBaseEntity *pActor ) { m_hLockedBy = pActor; }
+	void Unlock( CBaseEntity *pActor )
+	{
+		if ( m_hLockedBy.Get() == pActor )
+			m_hLockedBy = NULL;
+	}
+	bool IsLocked( void ) { return m_hLockedBy.Get() != NULL; }
 
 	string_t	m_AssaultPointName;
 	string_t	m_RallySequenceName;
@@ -51,7 +54,7 @@ public:
 	DECLARE_DATADESC();
 
 private:
-	bool	m_IsLocked;
+	EHANDLE m_hLockedBy;
 };
 
 //=============================================================================
