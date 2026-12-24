@@ -26,7 +26,7 @@
 #define	MAX_LIGHTSTYLES			(1<<MAX_LIGHTSTYLE_INDEX_BITS)
 
 // Resource counts;
-#define MAX_MODEL_INDEX_BITS	9   // sent as a short
+#define MAX_MODEL_INDEX_BITS	10  // Orange Box model precache (1024 entries)
 #define	MAX_MODELS				(1<<MAX_MODEL_INDEX_BITS)
 // Beta content precaches more than the original 2048 sound entries.
 #define MAX_SOUND_INDEX_BITS	14

@@ -606,7 +606,8 @@ SendProp SendPropInt(
 
 // BUGBUG: Reconcile with or derive this from the engine's internal definition!
 // FIXME: I added an extra bit because I needed to make it signed
-#define SP_MODEL_INDEX_BITS	10
+// Signed model properties also need a sign bit for the invalid index.
+#define SP_MODEL_INDEX_BITS	11
 
 inline SendProp SendPropModelIndex( const char *pVarName, int offset, int sizeofVar=SIZEOF_IGNORE )
 {
