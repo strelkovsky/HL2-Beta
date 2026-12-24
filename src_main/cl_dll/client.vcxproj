@@ -2120,6 +2120,7 @@
     <ClCompile Include=".\c_func_breakablesurf.cpp" />
     <ClCompile Include=".\c_func_conveyor.cpp" />
     <ClCompile Include=".\c_func_dust.cpp" />
+    <ClCompile Include="..\game_shared\hl2_env_alyxemp.cpp" />
     <ClCompile Include=".\c_func_lod.cpp" />
     <ClCompile Include=".\c_func_occluder.cpp" />
     <ClCompile Include=".\c_func_smokevolume.cpp" />

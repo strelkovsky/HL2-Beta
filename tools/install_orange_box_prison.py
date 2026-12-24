@@ -72,6 +72,7 @@ def prison_sounds(scripts, retail, events):
             existing.update(name for name, _ in blocks(path.read_bytes()))
 
     events.update((b'ambient.rock_slide3', b'doors.fullclose9', b'song_c17_01_lab',
+                   b'alyxemp.charge', b'alyxemp.discharge', b'alyxemp.stop',
                    b'npc_alyx.jumpdown_start', b'npc_alyx.jumpdown_land'))
     events.update(b'npc_combines.' + action + side
                   for action in (b'footstep', b'runfootstep') for side in (b'left', b'right'))
