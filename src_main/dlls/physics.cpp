@@ -507,6 +507,9 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 	return 1;
 }
 
+static ConVar phys_dontprintint( "phys_dontprintint", "1", 0, "Skip per-contact interpenetration messages." );
+static ConVar phys_penetration_error_time( "phys_penetration_error_time", "10", 0, "Duration of developer penetration overlays." );
+
 static void ReportPenetration( CBaseEntity *pEntity, float duration )
 {
 	if ( pEntity->GetMoveType() == MOVETYPE_VPHYSICS )
@@ -544,6 +547,7 @@ void CCollisionEvent::UpdatePenetrateEvents( void )
 			}
 			// missing entity or object, clear event
 			m_penetrateEvents.FastRemove(i);
+			continue;
 		}
 		if ( gpGlobals->curtime - m_penetrateEvents[i].timeStamp > 1.0 )
 		{
@@ -599,6 +603,10 @@ int CCollisionEvent::ShouldSolvePenetration( IPhysicsObject *pObj0, IPhysicsObje
 	// solve it yourself here and return 0, or have the default implementation do it
 	CBaseEntity *pEntity0 = static_cast<CBaseEntity *>(pGameData0);
 	CBaseEntity *pEntity1 = static_cast<CBaseEntity *>(pGameData1);
+	// During restore the game entities can still be under construction.
+	if ( !pEntity0 || !pEntity1 || !g_PhysicsHook.ShouldSimulate() || pEntity0 == pEntity1 )
+		return 1;
+
 	if ( pEntity0 > pEntity1 )
 	{
 		// swap sort
@@ -610,24 +618,30 @@ int CCollisionEvent::ShouldSolvePenetration( IPhysicsObject *pObj0, IPhysicsObje
 	float eventTime = gpGlobals->curtime - event.startTime;
 
 #if _DEBUG
-	const char *pName1 = STRING(pEntity0->GetModelName());
-	const char *pName2 = STRING(pEntity1->GetModelName());
-	DevMsg(2, "***Inter-penetration between %s AND %s (%.0f, %.0f)\n", pName1?pName1:"(null)", pName2?pName2:"(null)", gpGlobals->curtime, eventTime );
+	if ( !phys_dontprintint.GetBool() )
+	{
+		DevMsg( 2, "***Inter-penetration between %s [%d] AND %s [%d] (%.1f, %.1f)\n",
+			STRING(pEntity0->GetModelName()), pEntity0->entindex(),
+			STRING(pEntity1->GetModelName()), pEntity1->entindex(), gpGlobals->curtime, eventTime );
+	}
 #endif
 
 	if ( eventTime > 3 )
 	{
-		// two objects have been stuck for more than 3 seconds, try disabling simulation
-		event.collisionState = COLLSTATE_TRYDISABLE;
-
-		if ( g_pDeveloper->GetInt() )
-		{
-			ReportPenetration( pEntity0, 10 );
-			ReportPenetration( pEntity1, 10 );
-		}
 		event.startTime = gpGlobals->curtime;
+		if ( g_pDeveloper->GetInt() && phys_penetration_error_time.GetFloat() > 0 )
+		{
+			ReportPenetration( pEntity0, phys_penetration_error_time.GetFloat() );
+			ReportPenetration( pEntity1, phys_penetration_error_time.GetFloat() );
+		}
+		// A player or a game-driven shadow must never be put to sleep.
+		if ( !pEntity0->IsPlayer() && !pEntity1->IsPlayer() &&
+			!pObj0->GetShadowController() && !pObj1->GetShadowController() )
+		{
+			event.collisionState = COLLSTATE_TRYDISABLE;
+			return 0;
+		}
 	}
-
 
 	return 1;
 }
