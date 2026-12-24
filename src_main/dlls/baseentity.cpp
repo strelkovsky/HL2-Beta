@@ -1583,6 +1583,7 @@ BEGIN_DATADESC_NO_BASE( CBaseEntity )
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_INTEGER, "SetTeam", InputSetTeam ),
 
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Kill", InputKill ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "KillHierarchy", InputKillHierarchy ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Use", InputUse ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_INTEGER, "Alpha", InputAlpha ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_COLOR32, "Color", InputColor ),
@@ -3209,6 +3210,16 @@ void CBaseEntity::GetInputDispatchEffectPosition( const char *sInputString, Vect
 //-----------------------------------------------------------------------------
 // Purpose: Marks the entity for deletion
 //-----------------------------------------------------------------------------
+void CBaseEntity::InputKillHierarchy( inputdata_t &inputdata )
+{
+	for ( CBaseEntity *child = FirstMoveChild(), *next; child; child = next )
+	{
+		next = child->NextMovePeer();
+		child->InputKillHierarchy( inputdata );
+	}
+	InputKill( inputdata );
+}
+
 void CBaseEntity::InputKill( inputdata_t &inputdata )
 {
 	// tell owner ( if any ) that we're dead.This is mostly for NPCMaker functionality.
