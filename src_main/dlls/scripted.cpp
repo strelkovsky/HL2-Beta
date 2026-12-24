@@ -490,6 +490,8 @@ void CAI_ScriptedSequence::StartScript( void )
 		// UNDONE: Do this to sync up multi-entity scripts?
 		//pTarget->SetNextThink( gpGlobals->curtime );
 
+		// Wake before saving effects so finishing the sequence cannot hide the actor again.
+		pTarget->Wake();
 		pTarget->m_pGoalEnt = this;
 		pTarget->m_hCine = this;
 		pTarget->SetTarget( this );

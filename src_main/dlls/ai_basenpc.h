@@ -316,6 +316,23 @@ public:
 	// AI processing - thinking, schedule selection and task running
 	//
 	//-----------------------------------------------------
+	// Values written into Orange Box maps. Unspecified NPCs start awake.
+	enum SleepState_t
+	{
+		AISS_AWAKE = 0,
+		AISS_WAITING_FOR_THREAT,
+		AISS_WAITING_FOR_PVS,
+		AISS_WAITING_FOR_INPUT
+	};
+	void Wake( bool bFireOutput = true );
+	void UpdateSleepState();
+	SleepState_t GetSleepState() const { return m_SleepState; }
+	virtual bool CanBeSeen()
+	{
+		// NPCs with custom think functions can bypass NPCInit and never enter sleep.
+		return ( m_SleepState == AISS_AWAKE || !( m_fEffects & EF_NODRAW ) ) && BaseClass::CanBeSeen();
+	}
+
 	void				CallNPCThink( void ) { this->NPCThink(); } // this may be unneeded now functions in datadesc can be virtual (and the right thing happpens) (toml 10-23-02)
 	
 	// Thinking, including core thinking, movement, animation
@@ -1160,6 +1177,7 @@ public:
 	//---------------------------------
 	// Inputs
 	//---------------------------------
+	void InputWake( inputdata_t &inputdata ) { Wake(); }
 	void InputSetRelationship( inputdata_t &inputdata );
 	void InputSetHealth( inputdata_t &inputdata );
 
@@ -1205,6 +1223,10 @@ public:
 	//---------------------------------
 	//	Outputs
 	//---------------------------------
+	SleepState_t		m_SleepState;
+	float				m_flWakeRadius;
+	bool				m_bWakeSquad;
+	COutputEvent		m_OnWake;
 	COutputEvent		m_OnDamaged;
 	COutputEvent		m_OnDeath;
 	COutputEvent		m_OnHalfHealth;

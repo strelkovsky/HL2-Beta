@@ -1552,7 +1552,8 @@ void CAI_Navigator::Move( float flInterval )
 					++nLoopCount;
 					if ( nLoopCount > 16 )
 					{
-						Msg( "ERROR: AI navigation not terminating. Possibly bad cyclical solving?\n" );
+						Msg( "ERROR: AI navigation not terminating for %s (%s, entity %d). Possibly bad cyclical solving?\n",
+							GetOuter()->GetClassname(), GetOuter()->GetDebugName(), GetOuter()->entindex() );
 						moveResult = AIMR_ILLEGAL;
 						break;
 					}

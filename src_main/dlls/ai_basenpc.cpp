@@ -324,6 +324,7 @@ void CAI_BaseNPC::CleanupOnDeath( CBaseEntity *pCulprit )
 //-----------------------------------------------------------------------------
 void CAI_BaseNPC::Event_Killed( const CTakeDamageInfo &info )
 {
+	Wake( false );
 	if (IsCurSchedule(SCHED_NPC_FREEZE))
 	{
 		// We're frozen; don't die.
@@ -411,6 +412,9 @@ int CAI_BaseNPC::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 
 	if ( !BaseClass::OnTakeDamage_Alive( info ) )
 		return 0;
+
+	if ( m_SleepState == AISS_WAITING_FOR_THREAT )
+		Wake();
 
 	// -----------------------------------
 	//  Fire outputs
@@ -2350,6 +2354,78 @@ bool CAI_BaseNPC::ShouldAlwaysThink()
 // npc's specific animation events
 //
 
+void CAI_BaseNPC::Wake( bool bFireOutput )
+{
+	if ( m_SleepState == AISS_AWAKE )
+		return;
+
+	m_SleepState = AISS_AWAKE;
+	m_fEffects &= ~EF_NODRAW;
+	if ( bFireOutput )
+		m_OnWake.FireOutput( this, this );
+
+	if ( m_bWakeSquad && GetSquad() )
+	{
+		AISquadIter_t iter;
+		for ( CAI_BaseNPC *pMember = GetSquad()->GetFirstMember( &iter ); pMember; pMember = GetSquad()->GetNextMember( &iter ) )
+		{
+			if ( pMember != this && pMember->IsAlive() )
+			{
+				pMember->m_bWakeSquad = false;
+				pMember->Wake();
+			}
+		}
+	}
+}
+
+void CAI_BaseNPC::UpdateSleepState()
+{
+	if ( gpGlobals->maxClients > 1 )
+	{
+		Wake();
+		return;
+	}
+
+	CBasePlayer *pPlayer = UTIL_PlayerByIndex( 1 );
+	if ( !pPlayer )
+		return;
+
+	if ( m_flWakeRadius > 0.1f && !( pPlayer->GetFlags() & FL_NOTARGET ) &&
+		 ( pPlayer->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr() <= m_flWakeRadius * m_flWakeRadius )
+	{
+		Wake();
+		return;
+	}
+
+	if ( m_SleepState == AISS_WAITING_FOR_INPUT )
+		return;
+
+	if ( UTIL_FindClientInPVS( edict() ) &&
+		 ( m_SleepState == AISS_WAITING_FOR_PVS || ( !( pPlayer->GetFlags() & FL_NOTARGET ) && pPlayer->FVisible( this ) ) ) )
+	{
+		Wake();
+		return;
+	}
+
+	if ( m_SleepState == AISS_WAITING_FOR_THREAT && ( GetSoundInterests() & SOUND_DANGER ) &&
+		 !HasSpawnFlags( SF_NPC_WAIT_TILL_SEEN ) )
+	{
+		for ( int i = CSoundEnt::ActiveList(); i != SOUNDLIST_EMPTY; )
+		{
+			CSound *pSound = CSoundEnt::SoundPointerForIndex( i );
+			if ( !pSound )
+				break;
+			if ( pSound->IsSoundType( SOUND_DANGER ) && GetSenses()->CanHearSound( pSound ) &&
+				 FVisible( pSound->GetSoundOrigin() ) )
+			{
+				Wake();
+				break;
+			}
+			i = pSound->NextSound();
+		}
+	}
+}
+
 void CAI_BaseNPC::NPCThink( void )
 {
 	SetNextThink( gpGlobals->curtime + 0.1f );// keep npc thinking.
@@ -2357,6 +2433,13 @@ void CAI_BaseNPC::NPCThink( void )
 	if ( g_pAINetworkManager && g_pAINetworkManager->IsInitialized() )
 	{
 		VPROF_BUDGET( "NPCs", VPROF_BUDGETGROUP_NPCS );
+
+		if ( m_SleepState != AISS_AWAKE )
+		{
+			UpdateSleepState();
+			if ( m_SleepState != AISS_AWAKE )
+				return;
+		}
 
 		if ( !PreThink() )
 			return;
@@ -4216,6 +4299,12 @@ void CAI_BaseNPC::NPCInit ( void )
 			}
 		}
 	}
+
+	// Automatic PVS cycling is separate from the initial wait modes.
+	if ( m_SleepState < AISS_AWAKE || m_SleepState > AISS_WAITING_FOR_INPUT )
+		m_SleepState = AISS_AWAKE;
+	if ( m_SleepState != AISS_AWAKE )
+		m_fEffects |= EF_NODRAW;
 
 	SetUse ( &CAI_BaseNPC::NPCUse );
 
@@ -6713,6 +6802,11 @@ BEGIN_DATADESC( CAI_BaseNPC )
   	DEFINE_FIELD( CAI_BaseNPC,	m_flLastAttackTime,			FIELD_TIME ),
   	DEFINE_FIELD( CAI_BaseNPC,	m_flNextWeaponSearchTime,	FIELD_TIME ),
 	// 							m_pSquad					Saved specially in ai_saverestore.cpp
+	DEFINE_KEYFIELD( CAI_BaseNPC, m_SleepState, FIELD_INTEGER, "sleepstate" ),
+	DEFINE_KEYFIELD( CAI_BaseNPC, m_flWakeRadius, FIELD_FLOAT, "wakeradius" ),
+	DEFINE_KEYFIELD( CAI_BaseNPC, m_bWakeSquad, FIELD_BOOLEAN, "wakesquad" ),
+	DEFINE_OUTPUT( CAI_BaseNPC, m_OnWake, "OnWake" ),
+	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "Wake", InputWake ),
 	DEFINE_KEYFIELD(CAI_BaseNPC,m_SquadName,				FIELD_STRING, "squadname" ),
     DEFINE_FIELD( CAI_BaseNPC,	m_iMySquadSlot,				FIELD_INTEGER ),
 	DEFINE_KEYFIELD( CAI_BaseNPC,m_strHintGroup,			FIELD_STRING, "hintgroup" ),
@@ -7039,6 +7133,9 @@ bool CAI_BaseNPC::LoadedSchedules(void)
 CAI_BaseNPC::CAI_BaseNPC(void)
  :	m_UnreachableEnts( 0, 4 )
 {
+	m_SleepState = AISS_AWAKE;
+	m_flWakeRadius = 0;
+	m_bWakeSquad = false;
 	m_iszSceneCustomMoveSeq = NULL_STRING;
 	m_pMotor = NULL;
 	m_pMoveProbe = NULL;

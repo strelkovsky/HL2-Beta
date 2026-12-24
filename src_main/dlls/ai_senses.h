@@ -66,6 +66,7 @@ public:
 	CSound *		GetFirstHeardSound( AISoundIter_t *pIter );
 	CSound *		GetNextHeardSound( AISoundIter_t *pIter );
 	CSound *		GetClosestSound( bool fScent = false );
+	bool			CanHearSound( CSound *pSound );
 
 	//---------------------------------
 
@@ -73,7 +74,6 @@ public:
 
 private:
 	int				GetAudibleList() const { return m_iAudibleList; }
-	bool 			CanHearSound( CSound *pSound );
 
 	bool			WaitingUntilSeen( CBaseEntity *pSightEnt );
 
