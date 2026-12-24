@@ -6917,8 +6917,9 @@ const short AI_EXTENDED_SAVE_HEADER_VERSION = 1;
 struct AIExtendedSaveHeader_t
 {
 	AIExtendedSaveHeader_t()
-	 : version(AI_EXTENDED_SAVE_HEADER_VERSION)
+	 : version(AI_EXTENDED_SAVE_HEADER_VERSION), flags(0), scheduleCrc(0)
 	{
+		memset( szSchedule, 0, sizeof( szSchedule ) );
 	}
 
 	short version;
@@ -7038,7 +7039,19 @@ int CAI_BaseNPC::Restore( IRestore &restore )
 		return 0;
 
 	bool bLostScript = ( m_NPCState == NPC_STATE_SCRIPT && m_hCine == NULL );
-	bool bDiscardScheduleState = ( bLostScript || 
+	// Early v1 saves ORed the three flags into uninitialised memory. A
+	// bogus enemy or route flag restarts a stationary cinematic on load.
+	const unsigned knownFlags = AIESH_HAD_ENEMY | AIESH_HAD_TARGET | AIESH_HAD_NAVGOAL;
+	if ( saveHeader.version == 1 && (saveHeader.flags & ~knownFlags) )
+	{
+		if ( !GetEnemy() && m_hCine && (m_scriptState == SCRIPT_PLAYING || m_scriptState == SCRIPT_POST_IDLE) )
+			saveHeader.flags &= ~AIESH_HAD_ENEMY;
+		if ( GetNavigator()->GetGoalType() == GOALTYPE_NONE ||
+			 (m_hCine && (m_scriptState == SCRIPT_PLAYING || m_scriptState == SCRIPT_POST_IDLE)) )
+			saveHeader.flags &= ~AIESH_HAD_NAVGOAL;
+	}
+
+	bool bDiscardScheduleState = ( bLostScript ||
 								   saveHeader.szSchedule[0] == 0 ||
 								   saveHeader.version != AI_EXTENDED_SAVE_HEADER_VERSION ||
 								   ( (saveHeader.flags & AIESH_HAD_ENEMY) && !GetEnemy() ) ||
