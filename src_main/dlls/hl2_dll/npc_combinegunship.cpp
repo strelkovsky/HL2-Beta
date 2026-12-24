@@ -210,6 +210,54 @@ void CGunshipCrashFX::FXThink( void )
 //===================================================================
 // Gunship - the combine dugongic like attack vehicle.
 //===================================================================
+// Orange Box avoidance spheres are swept against a two-second prediction
+// of the flight path. Compute the closest approach before changing lift.
+class CAvoidSphere : public CPointEntity
+{
+	DECLARE_CLASS( CAvoidSphere, CPointEntity );
+	DECLARE_DATADESC();
+public:
+	static void AddForces( CBaseEntity *aircraft, Vector &accel )
+	{
+		const Vector delta = aircraft->GetAbsVelocity() * 2.0f;
+		const float lengthSq = delta.LengthSqr();
+		if ( lengthSq < 0.001f )
+			return;
+		CBaseEntity *ent = NULL;
+		while ( (ent = gEntList.FindEntityByClassname( ent, "npc_heli_avoidsphere" )) != NULL )
+		{
+			CAvoidSphere *sphere = static_cast<CAvoidSphere *>( ent );
+			const Vector center = sphere->WorldSpaceCenter();
+			const Vector offset = aircraft->WorldSpaceCenter() - center;
+			const float radius = 350.0f + sphere->m_radius;
+			const float t = -DotProduct( offset, delta ) / lengthSq;
+			Vector dir = offset + t * delta;
+			const float chordSq = radius * radius - dir.LengthSqr();
+			if ( chordSq <= 0 ) continue;
+			const float halfSpan = sqrtf( chordSq / lengthSq );
+			if ( t + halfSpan < 0 || t - halfSpan > 1 ) continue;
+			float distance = VectorNormalize( dir );
+			if ( distance < 0.01f )
+				dir.Init( 0, 0, 1 );
+			float travel = radius - distance;
+			if ( dir.z < 0 && !sphere->HasSpawnFlags( 0x00010000 ) )
+			{
+				Vector closest = offset + t * delta;
+				dir.z = -dir.z;
+				dir = radius * dir - closest;
+				travel = VectorNormalize( dir );
+			}
+			accel += dir * ( 1.25f * travel / max( 0.25f, t - halfSpan ) );
+		}
+	}
+private:
+	float m_radius;
+};
+LINK_ENTITY_TO_CLASS( npc_heli_avoidsphere, CAvoidSphere );
+BEGIN_DATADESC( CAvoidSphere )
+	DEFINE_KEYFIELD( CAvoidSphere, m_radius, FIELD_FLOAT, "radius" ),
+END_DATADESC()
+
 class CTargetGunshipCrash : public CPointEntity
 {
 	DECLARE_CLASS( CTargetGunshipCrash, CPointEntity );
@@ -1652,6 +1700,9 @@ void CNPC_CombineGunship::Flight( void )
 	accel.z = 2.0 * (deltaPos.z - GetAbsVelocity().z * dt + 0.5 * 384 * dt * dt) / (dt * dt);
 	
 	// NDebugOverlay::Line(GetLocalOrigin(), GetLocalOrigin() + deltaPos, 255,0,0, true, 0.1);
+
+	if ( m_lifeState == LIFE_ALIVE )
+		CAvoidSphere::AddForces( this, accel );
 
 	// don't fall faster than 0.2G or climb faster than 2G
 	accel.z = clamp( accel.z, 384 * 0.2, 384 * 2.0 );
