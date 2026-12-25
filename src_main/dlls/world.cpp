@@ -233,8 +233,10 @@ int CWorld::Restore( IRestore &restore )
 	if ( !BaseClass::Restore(restore) )
 		return 0;
 
-	// restore the event queue
-	return g_EventQueue.Restore( restore );
+	// The queue follows the world in legacy saves. Its handles can only be
+	// resolved after the entity creation pass in saverestore.cpp.
+	g_EventQueue.Clear();
+	return 1;
 }
 
 //

@@ -25,6 +25,7 @@
 #if !defined( CLIENT_DLL )
 
 #include "globalstate.h"
+#include "eventqueue.h"
 #include "entitylist.h"
 
 #else
@@ -2198,6 +2199,7 @@ public:
 		CGameSaveRestoreInfo *pSaveData = pRestore->GetGameSaveRestoreInfo();
 		
 		bool restoredWorld = false;
+		int eventQueuePos = -1;
 
 		// Create entity list
 		int i;
@@ -2223,6 +2225,8 @@ public:
 						// force the entity to be relinked
 						pent->Relink();
 						AddRestoredEntity( pent );
+						if ( pRestore->GetReadPos() < pEntInfo->location + pEntInfo->size )
+							eventQueuePos = pRestore->GetReadPos();
 						// Get rid of the gamerules entity since it was created in CWorld's Precache(), but we really want
 						// to restore it from the savegame file.
 						Assert( g_pGameRules );
@@ -2275,6 +2279,16 @@ public:
 				pEntInfo->hEnt = NULL;
 				pEntInfo->restoreentityindex = -1;
 			}
+		}
+
+		// Orange Box restores the event queue separately from worldspawn.
+		// Keep the existing on-disk layout, but resolve targets, callers and
+		// activators only once the table contains all of their handles.
+		if ( eventQueuePos >= 0 )
+		{
+			pRestore->SetReadPos( eventQueuePos );
+			if ( !g_EventQueue.Restore( *pRestore ) )
+				Warning( "Failed to restore the saved event queue\n" );
 		}
 
 		// Now spawn entities
