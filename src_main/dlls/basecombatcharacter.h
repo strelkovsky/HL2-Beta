@@ -245,6 +245,10 @@ public:
 
 	// Killed a character
 	void InputKilledNPC( inputdata_t &inputdata );
+	void InputIgnite( inputdata_t &inputdata );
+	void InputIgniteLifetime( inputdata_t &inputdata );
+	void OnFlameExpired() { m_bOnFire = false; }
+	COutputEvent m_OnIgnite;
 	virtual void OnKilledNPC( CBaseCombatCharacter *pKilled ) {}; 
 
 	// Exactly one of these happens immediately after killed (gibbed may happen later when the corpse gibs)

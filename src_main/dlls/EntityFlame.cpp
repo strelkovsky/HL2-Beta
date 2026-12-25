@@ -155,6 +155,8 @@ void CEntityFlame::FlameThink( void )
 {
 	if ( m_flLifetime < gpGlobals->curtime || (m_bBurnProp && !m_hEntAttached) )
 	{
+		if ( m_hEntAttached && m_hEntAttached->MyCombatCharacterPointer() )
+			m_hEntAttached->MyCombatCharacterPointer()->OnFlameExpired();
 		SetThink( &CEntityFlame::SUB_Remove );
 		SetNextThink( gpGlobals->curtime + 0.1f );
 		return;

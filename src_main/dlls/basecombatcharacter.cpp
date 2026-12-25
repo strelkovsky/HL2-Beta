@@ -77,6 +77,9 @@ BEGIN_DATADESC( CBaseCombatCharacter )
 	DEFINE_FIELD( CBaseCombatCharacter, m_hActiveWeapon, FIELD_EHANDLE ),
 
 	DEFINE_INPUTFUNC( CBaseCombatCharacter, FIELD_VOID, "KilledNPC", InputKilledNPC ),
+	DEFINE_INPUTFUNC( CBaseCombatCharacter, FIELD_VOID, "Ignite", InputIgnite ),
+	DEFINE_INPUTFUNC( CBaseCombatCharacter, FIELD_FLOAT, "IgniteLifetime", InputIgniteLifetime ),
+	DEFINE_OUTPUT( CBaseCombatCharacter, m_OnIgnite, "OnIgnite" ),
 
 END_DATADESC()
 
@@ -1373,11 +1376,36 @@ int CBaseCombatCharacter::OnTakeDamage_Dead( const CTakeDamageInfo &info )
 //-----------------------------------------------------------------------------
 void CBaseCombatCharacter::Ignite( float flFlameLifetime )
 {
+	if ( IsOnFire() )
+		return;
 	CEntityFlame *pFlame = CEntityFlame::Create( this );
 	if (pFlame)
 	{
 		pFlame->SetLifetime( flFlameLifetime );
 		m_bOnFire = true;
+		m_OnIgnite.FireOutput( this, this );
+	}
+}
+
+void CBaseCombatCharacter::InputIgnite( inputdata_t &inputdata )
+{
+	Ignite( 30.0f );
+}
+
+void CBaseCombatCharacter::InputIgniteLifetime( inputdata_t &inputdata )
+{
+	if ( !IsOnFire() )
+	{
+		Ignite( inputdata.value.Float() );
+		return;
+	}
+	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+	{
+		if ( child->ClassMatches( "entityflame" ) && !child->IsMarkedForDeletion() )
+		{
+			static_cast<CEntityFlame *>( child )->SetLifetime( inputdata.value.Float() );
+			return;
+		}
 	}
 }
 
