@@ -300,6 +300,8 @@ public:
 	EHANDLE					m_hTarget6;
 	EHANDLE					m_hTarget7;
 	EHANDLE					m_hTarget8;
+	EHANDLE					m_hActivator;
+	CBaseEntity *ResolveSceneTarget( string_t target, EHANDLE &cached );
 
 	bool					m_bIsPlayingBack;
 	bool					m_bCompletedEarly;
@@ -391,6 +393,7 @@ BEGIN_DATADESC( CSceneEntity )
 	DEFINE_FIELD( CSceneEntity, m_hTarget6, FIELD_EHANDLE ),
 	DEFINE_FIELD( CSceneEntity, m_hTarget7, FIELD_EHANDLE ),
 	DEFINE_FIELD( CSceneEntity, m_hTarget8, FIELD_EHANDLE ),
+	DEFINE_FIELD( CSceneEntity, m_hActivator, FIELD_EHANDLE ),
 
 	DEFINE_FIELD( CSceneEntity, m_bIsPlayingBack, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_bCompletedEarly, FIELD_BOOLEAN ),
@@ -1198,6 +1201,10 @@ void CSceneEntity::DoThink( float frametime )
 //-----------------------------------------------------------------------------
 void CSceneEntity::InputStartPlayback( inputdata_t &inputdata )
 {
+	if ( m_bIsPlayingBack )
+		return;
+
+	m_hActivator = inputdata.pActivator;
 	StartPlayback();
 }
 
@@ -1940,78 +1947,40 @@ CBaseFlex *CSceneEntity::FindNamedActor( const char *name )
 // Input  : *name - 
 // Output : CBaseFlex
 //-----------------------------------------------------------------------------
+CBaseEntity *CSceneEntity::ResolveSceneTarget( string_t target, EHANDLE &cached )
+{
+	// A second Start may come from a different NPC. Never cache the previous activator.
+	if ( target != NULL_STRING && !Q_stricmp( STRING( target ), "!activator" ) )
+		return m_hActivator;
+	if ( !cached )
+		cached = gEntList.FindEntityByName( NULL, target, NULL );
+	return cached;
+}
+
 CBaseEntity *CSceneEntity::FindNamedEntity( const char *name, CBaseEntity *pActor )
 {
 	CBaseEntity *entity = NULL;
 
-	if ( !stricmp( name, "Player" ) || !stricmp( name, "!player" ))
-	{
-		entity = ( CBaseEntity * )UTIL_PlayerByIndex( 1 );
-	}
+	if ( !stricmp( name, "!activator" ) )
+		return m_hActivator;
+	if ( !stricmp( name, "Player" ) || !stricmp( name, "!player" ) )
+		return UTIL_PlayerByIndex( 1 );
 	else if ( !stricmp( name, "!target1" ) )
-	{
-		if (m_hTarget1 == NULL)
-		{
-			m_hTarget1 = gEntList.FindEntityByName( NULL, m_iszTarget1, NULL );
-		}
-		return m_hTarget1;
-	}
+		return ResolveSceneTarget( m_iszTarget1, m_hTarget1 );
 	else if ( !stricmp( name, "!target2" ) )
-	{
-		if (m_hTarget2 == NULL)
-		{
-			m_hTarget2 = gEntList.FindEntityByName( NULL, m_iszTarget2, NULL );
-		}
-		return m_hTarget2;
-	}
+		return ResolveSceneTarget( m_iszTarget2, m_hTarget2 );
 	else if ( !stricmp( name, "!target3" ) )
-	{
-		if (m_hTarget3 == NULL)
-		{
-			m_hTarget3 = gEntList.FindEntityByName( NULL, m_iszTarget3, NULL );
-		}
-		return m_hTarget3;
-	}
+		return ResolveSceneTarget( m_iszTarget3, m_hTarget3 );
 	else if ( !stricmp( name, "!target4" ) )
-	{
-		if (m_hTarget4 == NULL)
-		{
-			m_hTarget4 = gEntList.FindEntityByName( NULL, m_iszTarget4, NULL );
-		}
-		return m_hTarget4;
-	}
+		return ResolveSceneTarget( m_iszTarget4, m_hTarget4 );
 	else if ( !stricmp( name, "!target5" ) )
-	{
-		if (m_hTarget5 == NULL)
-		{
-			m_hTarget5 = gEntList.FindEntityByName( NULL, m_iszTarget5, NULL );
-		}
-		return m_hTarget5;
-	}
+		return ResolveSceneTarget( m_iszTarget5, m_hTarget5 );
 	else if ( !stricmp( name, "!target6" ) )
-	{
-		if (m_hTarget6 == NULL)
-		{
-			m_hTarget6 = gEntList.FindEntityByName( NULL, m_iszTarget6, NULL );
-		}
-		return m_hTarget6;
-	}
+		return ResolveSceneTarget( m_iszTarget6, m_hTarget6 );
 	else if ( !stricmp( name, "!target7" ) )
-	{
-		if (m_hTarget7 == NULL)
-		{
-			m_hTarget7 = gEntList.FindEntityByName( NULL, m_iszTarget7, NULL );
-		}
-		return m_hTarget7;
-	}
+		return ResolveSceneTarget( m_iszTarget7, m_hTarget7 );
 	else if ( !stricmp( name, "!target8" ) )
-	{
-		if (m_hTarget8 == NULL)
-		{
-			m_hTarget8 = gEntList.FindEntityByName( NULL, m_iszTarget8, NULL );
-		}
-		return m_hTarget8;
-	}
+		return ResolveSceneTarget( m_iszTarget8, m_hTarget8 );
 	else if (pActor && pActor->MyNPCPointer())
 	{
 		entity = pActor->MyNPCPointer()->FindNamedEntity( name );
