@@ -95,6 +95,7 @@ enum StriderSchedules
 	SCHED_STRIDER_FLICKL,
 	SCHED_STRIDER_FLICKR,
 	SCHED_STRIDER_DIE,
+	SCHED_STRIDER_HUNT,
 };
 
 //==================================================
@@ -107,6 +108,7 @@ enum StriderTasks
 	TASK_STRIDER_DODGE,
 	TASK_STRIDER_STOMP,
 	TASK_STRIDER_BREAKDOWN,
+	TASK_STRIDER_REFRESH_HUNT_PATH,
 };
 
 enum Strider_conditions
@@ -546,6 +548,7 @@ public:
 
 	void MoveCalcBaseGoal( AILocalMoveGoal_t *pMoveGoal );
 	bool MoveUpdateWaypoint( AIMoveResult_t *pResult );
+	void OnNavComplete();
 	bool DoFindPathToPos( void );
 
 };
@@ -581,6 +584,8 @@ public:
 	void	Precache();
 	void	Spawn();
 	void	Activate();
+	void	OnRestore();
+	void	InitModelData();
 	void	UpdateOnRemove( void )
 	{
 		m_BoneFollowerManager.DestroyBoneFollowers();
@@ -687,6 +692,8 @@ protected:
 public:
 	void	InputSetMinigunTime( inputdata_t &inputdata );
 	void	InputSetMinigunTarget( inputdata_t &inputdata );
+	void	InputSetTargetPath( inputdata_t &inputdata );
+	void	InputClearTargetPath( inputdata_t &inputdata );
 	void	InputSetCannonTarget( inputdata_t &inputdata );
 	void	InputFlickRagdoll( inputdata_t &inputdata );
 private:
@@ -819,6 +826,14 @@ void CStriderNavigator::MoveCalcBaseGoal( AILocalMoveGoal_t *pMoveGoal )
 	}
 }
 
+void CStriderNavigator::OnNavComplete()
+{
+	bool finishedPatrol = GetGoalType() == GOALTYPE_PATHCORNER;
+	BaseClass::OnNavComplete(); // TaskMovementComplete fires OnPass at the last corner.
+	if ( finishedPatrol )
+		SetGoalEnt( NULL );
+}
+
 bool CStriderNavigator::MoveUpdateWaypoint( AIMoveResult_t *pResult )
 {
 	// Note that goal & waypoint tolerances are handled in progress blockage cases (e.g., OnObstructionPreSteer)
@@ -901,6 +916,8 @@ BEGIN_DATADESC( CNPC_Strider )
 	// inputs
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_FLOAT, "SetMinigunTime", InputSetMinigunTime ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetMinigunTarget", InputSetMinigunTarget ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetTargetPath", InputSetTargetPath ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "ClearTargetPath", InputClearTargetPath ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetCannonTarget", InputSetCannonTarget ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "FlickRagdoll", InputFlickRagdoll ),
 
@@ -948,13 +965,9 @@ void CNPC_Strider::Spawn( void )
 	AddSolidFlags( FSOLID_NOT_STANDABLE );
 	SetMoveType( MOVETYPE_STEP );
 
-	// BMCD: Get the conservative boxes from sequences
-	ExtractBbox( SelectHeaviestSequence( ACT_WALK ), m_cullBoxStandMins, m_cullBoxStandMaxs ); 
-	ExtractBbox( SelectHeaviestSequence( ACT_WALK_CROUCH ), m_cullBoxCrouchMins, m_cullBoxCrouchMaxs ); 
+	InitModelData();
 	// BMCD: Force collision hooks
 	AddSolidFlags( FSOLID_CUSTOMRAYTEST | FSOLID_CUSTOMBOXTEST );
-
-	CNPC_Strider::m_strideLength = (m_cullBoxStandMaxs.x - m_cullBoxStandMins.x) * 0.5;
 
 	CapabilitiesAdd( bits_CAP_MOVE_FLY | bits_CAP_INNATE_RANGE_ATTACK1 | bits_CAP_INNATE_MELEE_ATTACK1 | bits_CAP_INNATE_MELEE_ATTACK2 );
 
@@ -989,10 +1002,6 @@ void CNPC_Strider::Spawn( void )
 		pWeapon->m_fEffects |= EF_NODRAW;
 	}
 
-	g_YawControl = LookupPoseParameter( "yaw" );
-	g_PitchControl = LookupPoseParameter( "pitch" );
-	g_CannonAttachment = LookupAttachment( "BigGun" );
-
 	EnableServerIK();
 
 	m_BodyTargetBone = -1;
@@ -1000,6 +1009,25 @@ void CNPC_Strider::Spawn( void )
 
 
 //==================================================
+
+void CNPC_Strider::InitModelData()
+{
+	// BMCD: Get the conservative boxes from sequences
+	ExtractBbox( SelectHeaviestSequence( ACT_WALK ), m_cullBoxStandMins, m_cullBoxStandMaxs );
+	ExtractBbox( SelectHeaviestSequence( ACT_WALK_CROUCH ), m_cullBoxCrouchMins, m_cullBoxCrouchMaxs );
+	CNPC_Strider::m_strideLength = (m_cullBoxStandMaxs.x - m_cullBoxStandMins.x) * 0.5;
+	g_YawControl = LookupPoseParameter( "yaw" );
+	g_PitchControl = LookupPoseParameter( "pitch" );
+	g_CannonAttachment = LookupAttachment( "BigGun" );
+}
+
+void CNPC_Strider::OnRestore()
+{
+	// A cold load skips Spawn. Restore bounds before the navigator refinds its route.
+	InitModelData();
+	Relink();
+	BaseClass::OnRestore();
+}
 
 void CNPC_Strider::Activate( void )
 {
@@ -1190,6 +1218,45 @@ bool CNPC_Strider::InnateWeaponLOSCondition( const Vector &ownerPos, const Vecto
 	return true;
 }
 
+void CNPC_Strider::InputClearTargetPath( inputdata_t &inputdata )
+{
+	if ( GetNavigator()->GetGoalType() == GOALTYPE_PATHCORNER )
+	{
+		GetNavigator()->ClearGoal();
+		ClearSchedule();
+	}
+	m_pGoalEnt = NULL;
+}
+
+void CNPC_Strider::InputSetTargetPath( inputdata_t &inputdata )
+{
+	InputClearTargetPath( inputdata );
+	CBaseEntity *pCorner = gEntList.FindEntityByName( NULL, inputdata.value.String(), inputdata.pActivator );
+	if ( !pCorner )
+	{
+		DevWarning( "Strider %s cannot find path %s\n", GetDebugName(), inputdata.value.String() );
+		return;
+	}
+
+	// Enter a patrol at the nearest corner. City 17 uses closed loops.
+	CUtlRBTree<CBaseEntity *> visited;
+	SetDefLessFunc( visited );
+	CBaseEntity *pClosest = pCorner;
+	float bestDistSq = FLT_MAX;
+	while ( pCorner && visited.Find( pCorner ) == visited.InvalidIndex() )
+	{
+		float distSq = ( pCorner->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr();
+		if ( distSq < bestDistSq )
+		{
+			pClosest = pCorner;
+			bestDistSq = distSq;
+		}
+		visited.Insert( pCorner );
+		pCorner = pCorner->GetNextTarget();
+	}
+	ScheduledFollowPath( SCHED_IDLE_WALK, pClosest, ACT_WALK );
+}
+
 void CNPC_Strider::InputSetCannonTarget( inputdata_t &inputdata )
 {
 	// clear old target
@@ -1377,6 +1444,22 @@ void CNPC_Strider::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_STRIDER_REFRESH_HUNT_PATH:
+		{
+			if ( !m_pGoalEnt )
+			{
+				TaskFail( FAIL_NO_TARGET );
+				break;
+			}
+			AI_NavGoal_t goal( GOALTYPE_PATHCORNER, m_pGoalEnt->GetLocalOrigin(), ACT_WALK, AIN_DEF_TOLERANCE, AIN_YAW_TO_DEST );
+			TranslateEnemyChasePosition( m_pGoalEnt, goal.dest, goal.tolerance );
+			if ( GetNavigator()->SetGoal( goal ) )
+				TaskComplete();
+			else
+				TaskFail( FAIL_NO_ROUTE );
+		}
+		break;
+
 	case TASK_STRIDER_AIM:
 		{
 			SetIdealActivity( (Activity)ACT_STRIDER_AIMRA1 );
@@ -1681,6 +1764,8 @@ int CNPC_Strider::SelectSchedule()
 		break;
 	}
 
+	if ( m_pGoalEnt && FClassnameIs( m_pGoalEnt, "path_corner" ) )
+		return SCHED_STRIDER_HUNT;
 	if ( pTrackTarget )
 		return SCHED_TARGET_CHASE;
 	return SCHED_IDLE_STAND;
@@ -2181,6 +2266,7 @@ AI_BEGIN_CUSTOM_NPC( npc_strider, CNPC_Strider )
 	DECLARE_TASK( TASK_STRIDER_DODGE )
 	DECLARE_TASK( TASK_STRIDER_STOMP )
 	DECLARE_TASK( TASK_STRIDER_BREAKDOWN )
+	DECLARE_TASK( TASK_STRIDER_REFRESH_HUNT_PATH )
 
 	DECLARE_ACTIVITY( ACT_STRIDER_LOOKL )
 	DECLARE_ACTIVITY( ACT_STRIDER_LOOKR )
@@ -2199,8 +2285,21 @@ AI_BEGIN_CUSTOM_NPC( npc_strider, CNPC_Strider )
 	DECLARE_CONDITION( COND_TRACK_PATH_GO )
 
 	//=========================================================
-	// Attack (Deploy/shoot/finish)
+	// Resume the patrol after a combat or state change.
 	//=========================================================
+	DEFINE_SCHEDULE
+	(
+		SCHED_STRIDER_HUNT,
+		" Tasks"
+		"   TASK_STRIDER_REFRESH_HUNT_PATH 0"
+		"   TASK_WALK_PATH 0"
+		"   TASK_WAIT_FOR_MOVEMENT 0"
+		" Interrupts"
+		"   COND_NEW_ENEMY"
+		"   COND_CAN_RANGE_ATTACK1"
+		"   COND_CAN_RANGE_ATTACK2"
+	)
+
 	DEFINE_SCHEDULE
 	(
 		SCHED_STRIDER_RANGE_ATTACK1,
