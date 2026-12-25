@@ -19,6 +19,7 @@
 #include "keydefs.h"
 #include "dll_state.h"
 #include "ivideomode.h"
+#include "vstdlib/icommandline.h"
 #include "igame.h"
 #include "cd.h"
 #include "cd_internal.h"
@@ -663,7 +664,8 @@ LRESULT CGame::WindowProc (
 	switch (uMsg)
 	{
 		case WM_CREATE:
-			::SetForegroundWindow(hWnd);
+			if ( !( reinterpret_cast<CREATESTRUCTW *>( lParam )->dwExStyle & WS_EX_NOACTIVATE ) )
+				::SetForegroundWindow( hWnd );
 			break;
 
 		case WM_SYSCOMMAND:
@@ -839,7 +841,11 @@ bool CGame::CreateGameWindow( void )
 	// Preserve the engine's floating point state across window creation.
 	unsigned int fpControl = 0;
 	_controlfp_s( &fpControl, 0, 0 );
-	HWND hwnd = CreateWindowExW( 0, CLASSNAME, title, style,
+	// Keep scripted rendering off the desktop without affecting interactive launches.
+	const bool backgroundTest = videomode->IsWindowedMode() && CommandLine()->FindParm( "-backgroundtest" ) &&
+		CommandLine()->ParmValue( "-TestScript" ) && CommandLine()->FindParm( "-nomouse" ) &&
+		CommandLine()->FindParm( "-novid" );
+	HWND hwnd = CreateWindowExW( backgroundTest ? WS_EX_NOACTIVATE : 0, CLASSNAME, title, style,
 		0, 0, w, h, NULL, NULL, m_hInstance, NULL );
 	unsigned int ignored = 0;
 	_controlfp_s( &ignored, fpControl, _MCW_DN | _MCW_EM | _MCW_IC | _MCW_RC | _MCW_PC );

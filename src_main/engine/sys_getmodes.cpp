@@ -451,13 +451,13 @@ void CVideoMode_Common::AdjustWindowForMode( void )
 	DWORD style = GetWindowLong( game->GetMainWindow(), GWL_STYLE );
 	// Compute rect needed for that size client area based on window style
 	AdjustWindowRectEx(&WindowRect, style, FALSE, 0);
+	// Background tests still need the client area sized for the render target.
+	const bool backgroundTest = ( GetWindowLong( game->GetMainWindow(), GWL_EXSTYLE ) & WS_EX_NOACTIVATE ) != 0;
 	// Move the window to 0, 0 and the new true size
 	SetWindowPos (game->GetMainWindow(), NULL, 0, 0, WindowRect.right - WindowRect.left,
-				 WindowRect.bottom - WindowRect.top, SWP_NOZORDER | SWP_NOREDRAW );
-	// Now center
-	CenterEngineWindow(game->GetMainWindow(),
-				 WindowRect.right - WindowRect.left,
-				 WindowRect.bottom - WindowRect.top );
+				 WindowRect.bottom - WindowRect.top, SWP_NOZORDER | SWP_NOREDRAW | ( backgroundTest ? SWP_NOACTIVATE : 0 ) );
+	if ( !backgroundTest )
+		CenterEngineWindow( game->GetMainWindow(), WindowRect.right - WindowRect.left, WindowRect.bottom - WindowRect.top );
 
 	game->SetWindowSize( mode->width, mode->height );
 
