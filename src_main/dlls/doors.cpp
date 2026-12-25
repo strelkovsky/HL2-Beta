@@ -499,7 +499,6 @@ void CBaseDoor::InputClose( inputdata_t &inputdata )
 {
 	if ( m_toggle_state != TS_AT_BOTTOM )
 	{	
-		m_OnClose.FireOutput(inputdata.pActivator, this);
 		DoorGoDown();
 	}
 }
@@ -527,7 +526,6 @@ void CBaseDoor::InputOpen( inputdata_t &inputdata )
 
 		// Play door unlock sounds.
 		PlayLockSounds(this, &m_ls, false, false);
-		m_OnOpen.FireOutput( inputdata.pActivator, this );
 		DoorGoUp();
 	}
 }
