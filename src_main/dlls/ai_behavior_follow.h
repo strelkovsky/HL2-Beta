@@ -25,6 +25,7 @@ struct AI_FollowNavInfo_t
 	float 	range;
 	float   tolerance;
 	float   followPointTolerance;
+	float   chaseEnemyTolerance;
 
 	DECLARE_SIMPLE_DATADESC();
 };
@@ -102,6 +103,7 @@ private:
 		SCHED_FACE_FOLLOW_TARGET,
 		SCHED_FOLLOWER_GO_TO_WAIT_POINT,
 		SCHED_FOLLOWER_STAND_AT_WAIT_POINT,
+		SCHED_FOLLOWER_COMBAT_FACE,
 		NEXT_SCHEDULE,
 
 		TASK_FOLLOW_WALK_PATH_FOR_UNITS = BaseClass::NEXT_TASK,

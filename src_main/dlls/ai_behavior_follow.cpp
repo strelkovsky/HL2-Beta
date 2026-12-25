@@ -157,6 +157,7 @@ BEGIN_SIMPLE_DATADESC( AI_FollowNavInfo_t )
 	DEFINE_FIELD( AI_FollowNavInfo_t, range, FIELD_FLOAT ),
 	DEFINE_FIELD( AI_FollowNavInfo_t, tolerance, FIELD_FLOAT ),
 	DEFINE_FIELD( AI_FollowNavInfo_t, followPointTolerance, FIELD_FLOAT ),
+	DEFINE_FIELD( AI_FollowNavInfo_t, chaseEnemyTolerance, FIELD_FLOAT ),
 END_DATADESC();
 
 BEGIN_DATADESC( CAI_FollowBehavior )
@@ -526,9 +527,10 @@ int CAI_FollowBehavior::TranslateSchedule( int scheduleType )
 {
 	switch( scheduleType )
 	{
+		case SCHED_FOLLOWER_IDLE_STAND:
 		case SCHED_IDLE_STAND:
 		{
-			return SCHED_FOLLOWER_IDLE_STAND;
+			return GetEnemy() ? SCHED_FOLLOWER_COMBAT_FACE : SCHED_FOLLOWER_IDLE_STAND;
 		}
 
 		case SCHED_TARGET_FACE:
@@ -548,13 +550,17 @@ int CAI_FollowBehavior::TranslateSchedule( int scheduleType )
 
 		case SCHED_CHASE_ENEMY:
 		{
-			return SCHED_FOLLOWER_IDLE_STAND;
+			// A follower can pursue a nearby enemy without leaving the formation.
+			float limit = m_FollowNavGoal.chaseEnemyTolerance;
+			if ( GetEnemy() && ( GetEnemy()->WorldSpaceCenter() - m_FollowNavGoal.position ).LengthSqr() > limit * limit )
+				return SCHED_FOLLOWER_IDLE_STAND;
+			break;
 		}
 
 		case SCHED_RANGE_ATTACK1:
 		{
-			if ( !m_ShotRegulator.ShouldShoot() )				
-				return SCHED_FOLLOWER_IDLE_STAND; // @TODO (toml 07-02-03): Should do something more tactically sensible
+			if ( !m_ShotRegulator.ShouldShoot() )
+				return GetEnemy() ? SCHED_FOLLOWER_COMBAT_FACE : SCHED_FOLLOWER_IDLE_STAND;
 			break;
 		}
 
@@ -968,6 +974,7 @@ struct AI_FollowFormation_t
 	unsigned 			flags;
 	int					nSlots;
 	float				followPointTolerance;
+	float				chaseEnemyTolerance;
 	AI_FollowSlot_t *	pSlots;
 };
 
@@ -1005,6 +1012,7 @@ static AI_FollowFormation_t g_SimpleFollowFormation =
 	AIFF_DEFAULT | AIFF_USE_FOLLOW_POINTS,
 	ARRAYSIZE(g_SimpleFollowFormationSlots),
 	168,
+	300,	// chaseEnemyTolerance in the Orange Box simple formation
 	g_SimpleFollowFormationSlots
 };
 
@@ -1078,6 +1086,7 @@ bool CAI_FollowManager::CalcFollowPosition( AI_FollowManagerInfoHandle_t hInfo, 
 		pNavInfo->tolerance 			= iterNode->navInfo.tolerance;
 		pNavInfo->range 				= iterNode->navInfo.range;
 		pNavInfo->followPointTolerance 	= iterNode->pGroup->pFormation->followPointTolerance;
+		pNavInfo->chaseEnemyTolerance = iterNode->pGroup->pFormation->chaseEnemyTolerance;
 		return true;
 	}		
 	return false;
@@ -1397,6 +1406,37 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER(CAI_FollowBehavior)
 		"		COND_NEW_ENEMY"
 		"		COND_SEE_FEAR"
 		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_NO_PRIMARY_AMMO"
+		"		COND_LIGHT_DAMAGE"
+		"		COND_HEAVY_DAMAGE"
+		"		COND_SMELL"
+		"		COND_PROVOKED"
+		"		COND_GIVE_WAY"
+		"		COND_HEAR_DANGER"
+		"		COND_HEAR_COMBAT"
+		"		COND_HEAR_BULLET_IMPACT"
+		"		COND_PLAYER_PUSHING"
+		"		COND_TARGET_MOVED_FROM_MARK"
+		"		COND_WAIT_AFTER_FAILED_FOLLOW_EXPIRED"
+		"		COND_FOUND_WAIT_POINT"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_FOLLOWER_COMBAT_FACE,
+
+		"	Tasks"
+		"		TASK_STOP_MOVING		0"
+		"		TASK_SET_ACTIVITY		ACTIVITY:ACT_IDLE"
+		"		TASK_FACE_ENEMY			0"
+		"	Interrupts"
+		"		COND_NEW_ENEMY"
+		"		COND_ENEMY_DEAD"
+		"		COND_SEE_FEAR"
+		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_CAN_RANGE_ATTACK2"
+		"		COND_CAN_MELEE_ATTACK1"
+		"		COND_CAN_MELEE_ATTACK2"
 		"		COND_NO_PRIMARY_AMMO"
 		"		COND_LIGHT_DAMAGE"
 		"		COND_HEAVY_DAMAGE"
