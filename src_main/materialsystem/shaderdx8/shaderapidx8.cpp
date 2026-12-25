@@ -1816,7 +1816,9 @@ static BOOL CALLBACK EnumChildWindowsProc( HWND hWnd, LPARAM lParam )
 		copyData.cbData = 0;
 		copyData.lpData = 0;
 		
-		SendMessage(hWnd, WM_COPYDATA, 0, (LPARAM)&copyData);
+		// A crashed peer can leave its IPC window alive without a message pump.
+		SendMessageTimeout( hWnd, WM_COPYDATA, 0, (LPARAM)&copyData,
+			SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, NULL );
 	}
 	return TRUE;
 }
@@ -1829,6 +1831,10 @@ static BOOL CALLBACK EnumWindowsProc( HWND hWnd, LPARAM lParam )
 
 static void SendIPCMessage( bool release )
 {
+	// A hidden test must not ask interactive games or tools to drop their resources.
+	if ( CommandLine()->CheckParm( "-backgroundtest" ) )
+		return;
+
 	// Gotta send this to all windows, since we don't know which ones
 	// are material system apps... 
 	DWORD msg = release ? RELEASE_MESSAGE : REACQUIRE_MESSAGE;
