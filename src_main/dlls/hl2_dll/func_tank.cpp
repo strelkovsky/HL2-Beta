@@ -1086,15 +1086,21 @@ void CFuncTank::FindOperator( CBaseEntity *specified )
 	{
 		if ( specified && ent != specified ) continue;
 		CAI_BaseNPC *npc = ent->MyNPCPointer();
-		if ( !npc || !npc->IsAlive() || npc->GetState() == NPC_STATE_SCRIPT ||
-			(!FClassnameIs( npc, "npc_combine_s" ) && !FClassnameIs( npc, "npc_citizen" )) ||
+		if ( !npc || !npc->IsAlive() || npc->IsInAScript() || npc->GetState() == NPC_STATE_SCRIPT ||
+			(!FClassnameIs( npc, "npc_combine_s" ) && !FClassnameIs( npc, "npc_citizen" ) &&
+			 !FClassnameIs( npc, "npc_metropolice" )) ||
 			npc->IsCurSchedule(SCHED_MOVE_TO_TANK) || npc->IsCurSchedule(SCHED_OPERATE_TANK) ) continue;
 		float dist = (npc->GetAbsOrigin() - stand).LengthSqr();
 		if ( dist >= nearest ) continue;
 		CBaseEntity *enemy = npc->GetEnemy();
 		if ( enemy && ( !CanAimAt(enemy) || (enemy->GetAbsOrigin() - stand).LengthSqr() < 180*180 ||
 			(enemy->GetAbsOrigin() - npc->GetAbsOrigin()).LengthSqr() < 180*180 ) ) continue;
-		if ( dist > 32*32 && !npc->FVisible(stand + npc->GetViewOffset()) ) continue;
+		if ( enemy && !npc->FVisible( stand + npc->GetViewOffset() ) ) continue;
+
+		// Check the operator's hull at the mount, including other NPCs already there.
+		trace_t tr;
+		UTIL_TraceEntity( npc, stand, stand, MASK_NPCSOLID, this, npc->GetCollisionGroup(), &tr );
+		if ( tr.startsolid || tr.fraction < 1.0f ) continue;
 		best = npc;
 		nearest = dist;
 	}
