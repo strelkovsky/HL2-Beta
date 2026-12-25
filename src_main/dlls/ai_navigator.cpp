@@ -1335,6 +1335,21 @@ bool newcode;
 
 AIMoveResult_t CAI_Navigator::MoveNormal()
 {
+	// A restored or replanned route can start on the ground while the motor
+	// is still completing a jump. Finish the airborne and landing phases as
+	// in MoveJump, without advancing the new route past its first waypoint.
+	if ( GetNavType() == NAV_JUMP && GetPath()->CurWaypointNavType() == NAV_GROUND )
+	{
+		if ( !(GetEntFlags() & FL_ONGROUND) )
+		{
+			GetMotor()->MoveJumpExecute();
+			return AIMR_OK;
+		}
+		if ( GetMotor()->MoveJumpStop() != AIMR_CHANGE_TYPE )
+			return AIMR_OK;
+		SetNavType( NAV_GROUND );
+	}
+
 	if (!PreMove())
 		return AIMR_ILLEGAL;
 	
@@ -1403,20 +1418,8 @@ bool CAI_Navigator::PreMove()
 	if ( goalType == NAV_GROUND && curType != NAV_GROUND )
 	{
 		Msg( "Warning: %s(%s) appears to have wrong nav type in CAI_Navigator::MoveGround()\n", GetOuter()->GetClassname(), STRING( GetOuter()->GetEntityName() ) );
-		switch ( curType )
-		{
-			case NAV_CLIMB:
-			{
-				GetMotor()->MoveClimbStop();
-				break;
-			}
-			
-			case NAV_JUMP:
-			{
-				GetMotor()->MoveJumpStop();
-				break;
-			}
-		}
+		if ( curType == NAV_CLIMB )
+			GetMotor()->MoveClimbStop();
 
 		SetNavType( NAV_GROUND );
 	}
