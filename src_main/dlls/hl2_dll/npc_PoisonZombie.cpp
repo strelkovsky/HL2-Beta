@@ -177,6 +177,7 @@ public:
 	//
 	// CBaseAnimating implementation.
 	//
+	int ZombieEventID( const char *name ) const override;
 	virtual void HandleAnimEvent( animevent_t *pEvent );
 
 	//
@@ -670,6 +671,16 @@ void CNPC_PoisonZombie::BreatheOffShort( void )
 }
 
 
+int CNPC_PoisonZombie::ZombieEventID( const char *name ) const
+{
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POISON_THROW_WARN_SOUND" ) ) return AE_ZOMBIE_POISON_THROW_WARN_SOUND;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POISON_PICKUP_CRAB" ) ) return AE_ZOMBIE_POISON_PICKUP_CRAB;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POISON_THROW_SOUND" ) ) return AE_ZOMBIE_POISON_THROW_SOUND;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POISON_THROW_CRAB" ) ) return AE_ZOMBIE_POISON_THROW_CRAB;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POISON_SPIT" ) ) return AE_ZOMBIE_POISON_SPIT;
+	return BaseClass::ZombieEventID( name );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Catches the monster-specific events that occur when tagged animation
 //			frames are played.
@@ -705,6 +716,8 @@ void CNPC_PoisonZombie::HandleAnimEvent( animevent_t *pEvent )
 			SetBodygroup( ZOMBIE_BODYGROUP_THROW, 0 );
 
 			CBlackHeadcrab *pCrab = (CBlackHeadcrab *)CreateNoSpawn( GetHeadcrabClassname(), EyePosition(), vec3_angle, this );
+			if ( !pCrab )
+				return;
 			pCrab->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 			
 			// make me the crab's owner to avoid collision issues

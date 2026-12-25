@@ -213,6 +213,7 @@ public:
 
 	bool ShouldPlayFootstepMoan( void ) { return false; }
 
+	int ZombieEventID( const char *name ) const override;
 	void HandleAnimEvent( animevent_t *pEvent );
 
 	void PostNPCInit( void );
@@ -937,6 +938,16 @@ int CFastZombie::RangeAttack1Conditions( float flDot, float flDist )
 }
 
 
+int CFastZombie::ZombieEventID( const char *name ) const
+{
+	if ( !Q_stricmp( name, "AE_FASTZOMBIE_LEAP" ) ) return FASTZOMBIE_AE_LEAP;
+	if ( !Q_stricmp( name, "AE_FASTZOMBIE_GALLOP_LEFT" ) ) return FASTZOMBIE_AE_GALLOP_LEFT;
+	if ( !Q_stricmp( name, "AE_FASTZOMBIE_GALLOP_RIGHT" ) ) return FASTZOMBIE_AE_GALLOP_RIGHT;
+	if ( !Q_stricmp( name, "AE_FASTZOMBIE_CLIMB_LEFT" ) ) return FASTZOMBIE_AE_CLIMB_LEFT;
+	if ( !Q_stricmp( name, "AE_FASTZOMBIE_CLIMB_RIGHT" ) ) return FASTZOMBIE_AE_CLIMB_RIGHT;
+	return BaseClass::ZombieEventID( name );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose:
 //
@@ -948,7 +959,7 @@ void CFastZombie::HandleAnimEvent( animevent_t *pEvent )
 	{
 	case FASTZOMBIE_AE_CLIMB_LEFT:
 	case FASTZOMBIE_AE_CLIMB_RIGHT:
-		if( ++m_iClimbCount % 3 == 0 )
+		if( ++m_iClimbCount % 3 == 0 && m_pLayer2 )
 		{
 			ENVELOPE_CONTROLLER.SoundChangePitch( m_pLayer2, random->RandomFloat( 100, 150 ), 0.0 );
 			ENVELOPE_CONTROLLER.SoundPlayEnvelope( m_pLayer2, SOUNDCTRL_CHANGE_VOLUME, envFastZombieVolumeClimb, ARRAYSIZE(envFastZombieVolumeClimb) );

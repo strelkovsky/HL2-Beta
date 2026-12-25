@@ -108,6 +108,8 @@ public:
 	float MaxYawSpeed( void );
 	bool OverrideMoveFacing( const AILocalMoveGoal_t &move, float flInterval );
 	Class_T Classify( void );
+	bool HandleNamedModelEvent( const char *name, animevent_t *pEvent ) override;
+	virtual int ZombieEventID( const char *name ) const;
 	void HandleAnimEvent( animevent_t *pEvent );
 
 	void OnStateChange( NPC_STATE OldState, NPC_STATE NewState );

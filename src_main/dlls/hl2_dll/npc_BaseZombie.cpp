@@ -808,6 +808,36 @@ void CNPC_BaseZombie::PoundSound()
 	EmitSound( filter, entindex(),"NPC_BaseZombie.PoundDoor" );
 }
 
+int CNPC_BaseZombie::ZombieEventID( const char *name ) const
+{
+	if ( !Q_stricmp( name, "AE_ZOMBIE_ATTACK_RIGHT" ) ) return ZOMBIE_AE_ATTACK_RIGHT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_ATTACK_LEFT" ) ) return ZOMBIE_AE_ATTACK_LEFT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_ATTACK_BOTH" ) ) return ZOMBIE_AE_ATTACK_BOTH;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_SWATITEM" ) ) return ZOMBIE_AE_SWATITEM;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_STARTSWAT" ) ) return ZOMBIE_AE_STARTSWAT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_STEP_LEFT" ) ) return ZOMBIE_AE_STEP_LEFT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_STEP_RIGHT" ) ) return ZOMBIE_AE_STEP_RIGHT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_SCUFF_LEFT" ) ) return ZOMBIE_AE_SCUFF_LEFT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_SCUFF_RIGHT" ) ) return ZOMBIE_AE_SCUFF_RIGHT;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_ATTACK_SCREAM" ) ) return ZOMBIE_AE_ATTACK_SCREAM;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_GET_UP" ) ) return ZOMBIE_AE_GET_UP;
+	if ( !Q_stricmp( name, "AE_ZOMBIE_POUND" ) ) return ZOMBIE_AE_POUND;
+	return 0;
+}
+
+bool CNPC_BaseZombie::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	// Resolve in the concrete class because fast and poison event IDs overlap.
+	const int id = ZombieEventID( name );
+	if ( !id )
+		return BaseClass::HandleNamedModelEvent( name, pEvent );
+
+	animevent_t event = *pEvent;
+	event.event = id;
+	HandleAnimEvent( &event );
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Catches the monster-specific events that occur when tagged animation
 //			frames are played.
