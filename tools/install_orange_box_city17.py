@@ -144,6 +144,9 @@ def main():
         b"gib", b"shoot", b"alert", b"die", b"combat", b"idle", b"pain",
         b"takephoto", b"attackflash", b"flyloop", b"deploymine",
     ))
+    events.update(b"npc_combinedropship." + cue for cue in (
+        b"rotorloop", b"nearrotorloop", b"fireloop", b"ongroundrotorloop", b"descendingwarningloop",
+    ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     if not args.scripts_only:
