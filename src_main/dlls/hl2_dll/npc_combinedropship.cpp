@@ -195,6 +195,9 @@ private:
 
 	// Sounds
 	CSoundPatch		*m_pCannonSound;
+	CSoundPatch		*m_pNearRotorSound;
+	CSoundPatch		*m_pRotorOnGroundSound;
+	CSoundPatch		*m_pDescendingWarningSound;
 
 	// Outputs
 	COutputEvent	m_OnFinishedDropoff;
@@ -246,6 +249,9 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sNPCTemplate[5], FIELD_STRING, "NPCTemplate6" ),
 	DEFINE_KEYFIELD( CNPC_CombineDropship, m_sDustoff[5], FIELD_STRING, "Dustoff6" ),
 	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pCannonSound ),
+	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pNearRotorSound ),
+	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pRotorOnGroundSound ),
+	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pDescendingWarningSound ),
 	
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandLeaveCrate", InputLandLeave ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandTakeCrate", InputLandTake ),
@@ -377,8 +383,11 @@ void CNPC_CombineDropship::Precache( void )
 		engine->PrecacheModel("models/combine_dropship_container.mdl");
 
 	// Sounds
-	enginesound->PrecacheSound("npc/combine_gunship/engine_whine.wav");
-	enginesound->PrecacheSound("npc/combine_gunship/gunship_fire.wav");
+	PrecacheScriptSound( "NPC_CombineDropship.RotorLoop" );
+	PrecacheScriptSound( "NPC_CombineDropship.FireLoop" );
+	PrecacheScriptSound( "NPC_CombineDropship.NearRotorLoop" );
+	PrecacheScriptSound( "NPC_CombineDropship.OnGroundRotorLoop" );
+	PrecacheScriptSound( "NPC_CombineDropship.DescendingWarningLoop" );
 
 	BaseClass::Precache();
 
@@ -612,10 +621,17 @@ void CNPC_CombineDropship::InitializeRotorSound( void )
 	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 
 	CPASAttenuationFilter filter( this );
-	m_pRotorSound = controller.SoundCreate( filter, entindex(), CHAN_STATIC, "npc/combine_gunship/engine_whine.wav", 0.45 );
-	m_pCannonSound = controller.SoundCreate( filter, entindex(), CHAN_STATIC, "npc/combine_gunship/gunship_fire.wav", 0.2  );
+	m_pRotorSound = controller.SoundCreate( filter, entindex(), "NPC_CombineDropship.RotorLoop" );
+	m_pCannonSound = controller.SoundCreate( filter, entindex(), "NPC_CombineDropship.FireLoop" );
+	m_pNearRotorSound = controller.SoundCreate( filter, entindex(), "NPC_CombineDropship.NearRotorLoop" );
+	m_pRotorOnGroundSound = controller.SoundCreate( filter, entindex(), "NPC_CombineDropship.OnGroundRotorLoop" );
+	m_pDescendingWarningSound = controller.SoundCreate( filter, entindex(), "NPC_CombineDropship.DescendingWarningLoop" );
 
-	controller.Play( m_pCannonSound, 0.0, 100 );
+	// BaseClass starts the distant rotor. Crossfade the remaining loops in flight.
+	controller.Play( m_pCannonSound, 0.0f, 100 );
+	controller.Play( m_pNearRotorSound, 0.0f, 100 );
+	controller.Play( m_pRotorOnGroundSound, 0.0f, 100 );
+	controller.Play( m_pDescendingWarningSound, 0.0f, 100 );
 
 	m_engineThrust = 1.0f;
 
@@ -631,6 +647,12 @@ void CNPC_CombineDropship::StopLoopingSounds()
 	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 	controller.SoundDestroy( m_pCannonSound );
 	m_pCannonSound = NULL;
+	controller.SoundDestroy( m_pNearRotorSound );
+	m_pNearRotorSound = NULL;
+	controller.SoundDestroy( m_pRotorOnGroundSound );
+	m_pRotorOnGroundSound = NULL;
+	controller.SoundDestroy( m_pDescendingWarningSound );
+	m_pDescendingWarningSound = NULL;
 
 	BaseClass::StopLoopingSounds();
 }
@@ -751,6 +773,15 @@ void CNPC_CombineDropship::InputPickup( inputdata_t &inputdata )
 void CNPC_CombineDropship::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
+
+	if ( m_pDescendingWarningSound )
+	{
+		bool descending = m_iLandState >= LANDING_DESCEND && m_iLandState <= LANDING_UNLOADED;
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+		float volume = descending ? 1.0f : 0.0f;
+		if ( controller.SoundGetVolume( m_pDescendingWarningSound ) != volume )
+			controller.SoundChangeVolume( m_pDescendingWarningSound, volume, descending ? 0.3f : 0.0f );
+	}
 	
 	// keep track of think time deltas for burn calc below
 	float dt = gpGlobals->curtime - m_flLastTime;
@@ -1320,15 +1351,36 @@ void CNPC_CombineDropship::DoCombatStuff( void )
 // Input   :
 // Output  :
 //------------------------------------------------------------------------------
+static void UpdateDropshipRotor( CSoundPatch *sound, float pitch, float volume, float ramp )
+{
+	if ( !sound )
+		return;
+	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+	controller.SoundChangePitch( sound, pitch, 0.1f );
+	float delta = fabsf( volume - controller.SoundGetVolume( sound ) );
+	if ( delta > 0.0f )
+		controller.SoundChangeVolume( sound, volume, delta * ramp );
+}
+
 void CNPC_CombineDropship::UpdateRotorSoundPitch( int iPitch )
 {
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-
-	float rotorPitch = 0.2 + m_engineThrust * 0.8;
-	if ( m_pRotorSound )
+	float nearFactor = 0.0f;
+	CBaseEntity *player = UTIL_PlayerByIndex( 1 );
+	// Saves made before the near loop was added only have a distant rotor.
+	if ( player && m_pNearRotorSound )
 	{
-		controller.SoundChangePitch( m_pRotorSound, iPitch + rotorPitch, 0.1 );
-		controller.SoundChangeVolume( m_pRotorSound, m_engineThrust * 0.5f, 0.1 );
+		float distance = player->GetAbsOrigin().DistTo( GetAbsOrigin() );
+		nearFactor = clamp( RemapVal( distance, 1000.0f, 2500.0f, 1.0f, 0.0f ), 0.0f, 1.0f );
+	}
+
+	float pitch = iPitch + 0.2f + m_engineThrust * 0.8f;
+	float volume = m_engineThrust * GetRotorVolume();
+	UpdateDropshipRotor( m_pRotorSound, pitch, volume * ( 1.0f - nearFactor ), 3.0f );
+	UpdateDropshipRotor( m_pNearRotorSound, pitch, volume * nearFactor, 3.0f );
+	if ( m_pRotorOnGroundSound )
+	{
+		float ground = clamp( RemapVal( GetAltitude(), 100.0f, 750.0f, 1.0f, 0.0f ), 0.0f, 1.0f );
+		UpdateDropshipRotor( m_pRotorOnGroundSound, pitch, ground * GetRotorVolume(), 0.5f );
 	}
 }
 
