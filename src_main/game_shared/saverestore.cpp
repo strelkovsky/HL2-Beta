@@ -31,6 +31,7 @@
 #else
 
 #include "gamestringpool.h"
+#include "c_baseanimating.h"
 
 #endif
 
@@ -2095,6 +2096,9 @@ public:
 			pEnt->OnSave();
 		}
 #else
+		// OnSave resolves absolute transforms, including attachments on
+		// animated parents and viewmodels, outside the render pass.
+		C_BaseAnimating::PushAllowBoneAccess( true, true );
 		int i;
 		int c = ClientEntityList().GetHighestEntityIndex();
 		for ( i = 0; i <= c; i++ )
@@ -2104,6 +2108,7 @@ public:
 				continue;
 			pEnt->OnSave();
 		}
+		C_BaseAnimating::PopBoneAccess();
 #endif
 		SaveInitEntities( pSaveData );
 	}
