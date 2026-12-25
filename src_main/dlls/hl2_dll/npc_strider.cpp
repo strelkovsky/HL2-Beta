@@ -381,8 +381,11 @@ void CMinigun::ShootAtTarget( IMinigunHost *pHost, CBaseEntity *pTarget, float s
 	if ( !pTarget )
 		return;
 
-	variant_t emptyVariant;
-	pTarget->AcceptInput( "InputTargeted", pHost->GetEntity(), pHost->GetEntity(), emptyVariant, 0 );
+	if ( dynamic_cast<CNPC_Bullseye *>( pTarget ) )
+	{
+		variant_t emptyVariant;
+		pTarget->AcceptInput( "InputTargeted", pHost->GetEntity(), pHost->GetEntity(), emptyVariant, 0 );
+	}
 	Enable( NULL, true );
 	if ( shootTime <= 0 )
 	{
@@ -455,7 +458,7 @@ void CMinigun::ChangeState( IMinigunHost *pHost )
 			m_pitch.rate = 180;
 			m_nextShootTime = gpGlobals->curtime + 1e4;
 			m_minigunState = MINIGUN_OFF;
-			if ( m_hTarget )
+			if ( dynamic_cast<CNPC_Bullseye *>( m_hTarget.Get() ) )
 			{
 				variant_t emptyVariant;
 				m_hTarget->AcceptInput( "InputReleased", pHost->GetEntity(), pHost->GetEntity(), emptyVariant, 0 );
