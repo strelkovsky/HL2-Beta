@@ -599,6 +599,26 @@ void CEventQueue::Init( void )
 	Clear();
 }
 
+void CEventQueue::Dump() const
+{
+	Msg( "Event queue at %.2f\n", gpGlobals->curtime );
+	for ( const PrioritizedEvent_t *event = m_Events.m_pNext; event; event = event->m_pNext )
+	{
+		const char *target = event->m_pEntTarget ? event->m_pEntTarget->GetDebugName() : STRING( event->m_iTarget );
+		Msg( "  %.2f %s.%s(%s) activator %s caller %s\n", event->m_flFireTime,
+			target, STRING( event->m_iTargetInput ), event->m_VariantValue.String(),
+			event->m_pActivator ? event->m_pActivator->GetDebugName() : "-",
+			event->m_pCaller ? event->m_pCaller->GetDebugName() : "-" );
+	}
+}
+
+static void CC_DumpEventQueue()
+{
+	g_EventQueue.Dump();
+}
+
+static ConCommand dumpeventqueue( "dumpeventqueue", CC_DumpEventQueue, "Print pending entity I/O events.", FCVAR_CHEAT );
+
 void CEventQueue::Clear( void )
 {
 	// delete all the events in the queue

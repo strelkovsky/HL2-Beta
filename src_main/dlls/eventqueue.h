@@ -31,6 +31,7 @@ public:
 
 	// debugging
 	void ValidateQueue( void );
+	void Dump() const;
 
 	// serialization
 	int Save( ISave &save );
