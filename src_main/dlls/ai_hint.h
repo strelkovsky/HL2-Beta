@@ -74,6 +74,7 @@ enum Hint_e
 	HINT_BUG_PATROL_POINT = 800,
 
 	HINT_FOLLOW_WAIT_POINT = 900,
+	HINT_JUMP_OVERRIDE = 901,
 
 	// HL1 port hints
 	HINT_HL1_WORLD_MACHINERY = 1000,
@@ -179,6 +180,7 @@ public:
 	Hint_e				HintType(void)		const { return m_nHintType;  };
 	string_t			HintActivityName() const { return m_iszActivityName; }
 	bool				IsDisabled() const { return m_iDisabled != 0; }
+	bool				AllowsJumpTo( const CAI_Hint *dest ) const;
 	void				SetDisabled( bool disabled ) { m_iDisabled = disabled; }
 	void				SetHintType( int hintType ) { m_nHintType = (Hint_e)hintType; }
 	void				NPCStartedUsing( CAI_BaseNPC *pNPC );
@@ -192,6 +194,7 @@ public:
 	int					DrawDebugTextOverlays(void);
 
 	CAI_Node			*GetNode( void );
+	void				OnRestore() override;
 
 	virtual int	ObjectCaps( void ) { return (BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION); }
 
@@ -202,6 +205,8 @@ private:
 
 	Hint_e				m_nHintType;		// there is something interesting in the world at this node's position
 	EHANDLE				m_hHintOwner;		// Is hint locked (being used by NPC)
+	int					m_nWCNodeID;
+	int					m_nTargetWCNodeID;
 	int					m_nNodeID;			// What nodes is this hint attached to
 	int					m_iDisabled;		// Initial state
 //	float				m_flRadius;			// range to search	// UNDONE

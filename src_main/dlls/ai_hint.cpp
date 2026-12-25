@@ -147,6 +147,8 @@ BEGIN_DATADESC( CAI_Hint )
 
 	//							m_pNextHint
 	DEFINE_KEYFIELD( CAI_Hint,	m_iDisabled,		FIELD_INTEGER,	"StartHintDisabled" ),
+	DEFINE_KEYFIELD( CAI_Hint, m_nWCNodeID, FIELD_INTEGER, "nodeid" ),
+	DEFINE_KEYFIELD( CAI_Hint, m_nTargetWCNodeID, FIELD_INTEGER, "TargetNode" ),
 	DEFINE_KEYFIELD( CAI_Hint,	m_nHintType,		FIELD_INTEGER,	"HintType" ),
 //	DEFINE_KEYFIELD( CAI_Hint,  m_flRadius,			FIELD_FLOAT,	"Radius"),		// UNDONE
 	DEFINE_KEYFIELD( CAI_Hint,	m_strGroup,			FIELD_STRING,	"Group" ),
@@ -673,12 +675,25 @@ CAI_Hint *CAI_Hint::FindHint( CAI_BaseNPC *pNPC, CHintCriteria *pHintCriteria )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Constructor
-// Input  :
-// Output :
+// Purpose: Check a directed jump between paired navigation hints.
 //-----------------------------------------------------------------------------
+bool CAI_Hint::AllowsJumpTo( const CAI_Hint *dest ) const
+{
+	const int SF_ALLOW_JUMP_UP = 65536;
+	if ( m_nHintType != HINT_JUMP_OVERRIDE || !dest || dest->m_nHintType != HINT_JUMP_OVERRIDE )
+		return false;
+
+	// Both IDs come from the BSP. Compare them before any runtime node renumbering.
+	if ( m_nTargetWCNodeID != NO_NODE && m_nTargetWCNodeID != dest->m_nWCNodeID )
+		return false;
+
+	return GetAbsOrigin().z > dest->GetAbsOrigin().z ||
+		( ( GetSpawnFlags() | dest->GetSpawnFlags() ) & SF_ALLOW_JUMP_UP ) != 0;
+}
+
 CAI_Hint::CAI_Hint(void)
 {
+	m_nWCNodeID = m_nTargetWCNodeID = NO_NODE;
 	m_iszActivityName = NULL_STRING;
 	m_flNextUseTime	= 0;
 
@@ -836,6 +851,29 @@ void CAI_Hint::DrawHintOverlays(float flDrawDuration)
 //  see if it's truly suitable ( e.g., in the same air/ground network of nodes? )
 // Output : C_AINode *
 //-----------------------------------------------------------------------------
+void CAI_Hint::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Restoring ai_hint bypasses CNodeEnt::Spawn. Reattach to the loaded graph.
+	// Older saves contain only the runtime node index.
+	if ( !g_pBigAINet || !g_pBigAINet->NumNodes() )
+		return;
+	if ( m_nWCNodeID > 0 && g_pAINetworkManager->GetEditOps()->m_pNodeIndexTable )
+		m_nNodeID = g_pAINetworkManager->GetEditOps()->GetNodeIdFromWCId( m_nWCNodeID );
+
+	if ( m_nNodeID >= 0 && m_nNodeID < g_pBigAINet->NumNodes() )
+	{
+		CAI_Node *node = GetNode();
+		SetAbsOrigin( node->GetOrigin() );
+		node->SetHint( this );
+	}
+	else
+	{
+		m_nNodeID = NO_NODE;
+	}
+}
+
 CAI_Node *CAI_Hint::GetNode( void )
 {
 	if ( m_nNodeID != NO_NODE )

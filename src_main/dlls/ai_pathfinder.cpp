@@ -13,6 +13,7 @@
 
 #include "ai_basenpc.h"
 #include "ai_node.h"
+#include "ai_hint.h"
 #include "ai_network.h"
 #include "ai_waypoint.h"
 #include "ai_link.h"
@@ -93,7 +94,16 @@ Navigation_t CAI_Pathfinder::ComputeWaypointType( CAI_Node **ppNodes, int parent
 			// filter out the bitfields in the waypoint type (most importantly, bits_MOVE_CAP_GROUND)
 			// that would cause the waypoint distance to be computed in a 2D, as opposed to 3D fashion
 			// This is a super-scary weak link if you ask me.
-			int moveTypeBits = (pNode->GetLinkByIndex(link)->m_iAcceptedMoveTypes[GetHullType()] & CapabilitiesGet());
+			int linkMoves = pNode->GetLinkByIndex(link)->m_iAcceptedMoveTypes[GetHullType()];
+			int moveTypeBits = linkMoves & CapabilitiesGet();
+			if ( !moveTypeBits && ( linkMoves & bits_CAP_MOVE_JUMP ) )
+			{
+				// MakeRouteFromParents walks backwards. Direction and TargetNode
+				// were already checked in the forward search by IsLinkUsable.
+				Assert( pNode->GetHint() && pNode->GetHint()->HintType() == HINT_JUMP_OVERRIDE );
+				ppNodes[destID]->Lock( 0.3f );
+				moveTypeBits = bits_CAP_MOVE_JUMP;
+			}
 			Navigation_t linkType = MoveBitsToNavType( moveTypeBits );
 
 			// This will only trigger if the links disagree about their nav type
@@ -292,6 +302,8 @@ AI_Waypoint_t *CAI_Pathfinder::FindBestPath(int startID, int endID)
 
 			// FIXME: the cost function should take into account Node costs (danger, flanking, etc).
 			int moveType = nodeLink->m_iAcceptedMoveTypes[GetHullType()] & CapabilitiesGet();
+			if ( !moveType )
+				moveType = bits_CAP_MOVE_JUMP; // permitted by the hint pair
 			int testID	 = nodeLink->DestNodeID(smallestID);
 
 			Vector r1 = pSmallestNode->GetPosition(GetHullType());
@@ -549,11 +561,8 @@ bool CAI_Pathfinder::IsLinkUsable(CAI_Link *pLink, int startID)
 	// --------------------------------------------------------------------------
 	// Make sure I have the ability to do the type of movement specified by the link
 	// --------------------------------------------------------------------------
-	int moveType = pLink->m_iAcceptedMoveTypes[GetHullType()] & CapabilitiesGet();
-	if (!moveType)
-	{
-		return false;
-	}
+	int linkMoves = pLink->m_iAcceptedMoveTypes[GetHullType()];
+	int moveType = linkMoves & CapabilitiesGet();
 
 	// --------------------------------------------------------------------------			
 	//  Get the destination nodeID
@@ -564,6 +573,15 @@ bool CAI_Pathfinder::IsLinkUsable(CAI_Link *pLink, int startID)
 
 	pStartNode = GetNetwork()->GetNode(startID);
 	pEndNode = GetNetwork()->GetNode(endID);
+
+	if ( !moveType )
+	{
+		CAI_Hint *start = pStartNode->GetHint();
+		if ( !( linkMoves & bits_CAP_MOVE_JUMP ) || pStartNode->IsLocked() ||
+			 !start || !start->AllowsJumpTo( pEndNode->GetHint() ) )
+			return false;
+		moveType = bits_CAP_MOVE_JUMP;
+	}
 
 	// --------------------------------------------------------------------------
 	// Check if NPC has a reason not to use the desintion node
