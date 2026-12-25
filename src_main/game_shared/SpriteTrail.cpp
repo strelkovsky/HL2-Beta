@@ -14,6 +14,10 @@
 //-----------------------------------------------------------------------------
 CSpriteTrail::CSpriteTrail( void )
 {
+	m_vecSkyboxOrigin.Init();
+	m_flSkyboxScale = 1.0f;
+	m_flStartWidth = m_flEndWidth = m_flStartWidthVariance = 0.0f;
+	m_flTextureResolution = m_flMinFadeLength = 0.0f;
 #if defined( CLIENT_DLL )
 	m_vecSteps.EnsureCapacity( MAX_SPRITE_TRAIL_POINTS );
 #endif
@@ -29,153 +33,85 @@ CSpriteTrail::CSpriteTrail( void )
 #include "beamdraw.h"
 #include "enginesprite.h"
 
-#define SCREEN_SPACE_TRAILS 0
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CSpriteTrail::UpdateTrail( void )
+// Keep points in world units so crossing the 3D sky boundary does not
+// connect two incompatible coordinate spaces with a streak.
+void CSpriteTrail::UpdateTrail()
 {
-	// Can't update too quickly
-	if ( m_flUpdateTime > gpGlobals->curtime )
+	while ( m_vecSteps.Count() && m_vecSteps[0].dieTime <= gpGlobals->curtime )
+		m_vecSteps.Remove( 0 );
+
+	if ( m_flUpdateTime > gpGlobals->curtime || m_flLifeTime <= 0.0f )
 		return;
 
-#if SCREEN_SPACE_TRAILS
-
-	VMatrix	viewMatrix;
-	materials->GetMatrix( MATERIAL_VIEW, &viewMatrix );
-
-	Vector	screenPos = viewMatrix * GetRenderOrigin();
-
-#else
-
-	Vector	screenPos = GetRenderOrigin();
-
-#endif
-
-	trailPoint_t	point;
-
-	int	count = m_vecSteps.Count();
-
-	trailPoint_t	*pLast = NULL;
-	
-	if ( count )
+	const float scale = m_flSkyboxScale > 0.0f ? m_flSkyboxScale : 1.0f;
+	trailPoint_t point;
+	point.screenPos = ( GetRenderOrigin() - m_vecSkyboxOrigin.Get() ) * scale;
+	point.dieTime = gpGlobals->curtime + m_flLifeTime;
+	point.texCoord = 0;
+	if ( m_vecSteps.Count() )
 	{
-		pLast = &m_vecSteps[ count-1 ];
+		const trailPoint_t &last = m_vecSteps[m_vecSteps.Count()-1];
+		float distance = (point.screenPos - last.screenPos).Length();
+		if ( distance < 2.0f * scale )
+			return;
+		point.texCoord = last.texCoord + distance * m_flTextureResolution;
 	}
-
-	if ( ( pLast == NULL ) || ( pLast->screenPos - screenPos ).Length() > 2 )
-	{
-		// Save off its screen position, not its world position
-		point.screenPos = screenPos;
-		point.dieTime	= m_flLifeTime;
-
-		// If we're over our limit, steal the last point and put it up front
-		if ( m_vecSteps.Count() >= MAX_SPRITE_TRAIL_POINTS )
-		{
-			m_vecSteps.Remove( 0 );
-		}
-		
-		//FIXME: This is non-optimal
-		m_vecSteps.AddToTail( point );
-	}
-
-	// Don't update again for a bit
-	m_flUpdateTime = gpGlobals->curtime + ( m_flLifeTime / (float) MAX_SPRITE_TRAIL_POINTS );
+	point.variance = m_flStartWidthVariance > 0.0f ?
+		random->RandomFloat( -m_flStartWidthVariance, m_flStartWidthVariance ) : 0.0f;
+	if ( m_vecSteps.Count() >= MAX_SPRITE_TRAIL_POINTS )
+		m_vecSteps.Remove( 0 );
+	m_vecSteps.AddToTail( point );
+	m_flUpdateTime = gpGlobals->curtime + m_flLifeTime / MAX_SPRITE_TRAIL_POINTS;
 }
 
 extern CEngineSprite *Draw_SetSpriteTexture( const model_t *pSpriteModel, int frame, int rendermode );
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 int CSpriteTrail::DrawModel( int flags )
 {
-	if ( gpGlobals->frametime <= 0.0f )
-		return 0;
-
 	UpdateTrail();
-
-	trailPoint_t	*point, *nextPoint;
-	Vector			start, end;
-
-	int iSize = m_vecSteps.Count();
-
-	//Must have at least two points
-	if ( iSize < 2 )
+	if ( m_vecSteps.Count() < 2 || m_flLifeTime <= 0.0f )
 		return 1;
 
-#if SCREEN_SPACE_TRAILS
-	VMatrix	viewMatrix;
-	materials->GetMatrix( MATERIAL_VIEW, &viewMatrix );
-	viewMatrix = viewMatrix.InverseTR();
-#endif
-
-	CEngineSprite *pSprite = Draw_SetSpriteTexture( GetModel(), m_flFrame, m_nRenderMode );
-
-	if ( pSprite == NULL )
+	CEngineSprite *sprite = Draw_SetSpriteTexture( GetModel(), m_flFrame, m_nRenderMode );
+	if ( !sprite )
 		return 0;
 
-	// Specify all the segments.
-	CBeamSegDraw segDraw;
-	segDraw.Start( iSize, pSprite->GetMaterial() );
-	
-	//FIXME: Setup the first point, always eminating from the attachment point
-
-	for ( int i = iSize-1; i >= 0; i-- )
+	const float scale = m_flSkyboxScale > 0.0f ? m_flSkyboxScale : 1.0f;
+	const float width = m_flStartWidth > 0.0f ? m_flStartWidth.Get() : GetRenderScale();
+	const Vector head = ( GetRenderOrigin() - m_vecSkyboxOrigin.Get() ) * scale;
+	const float gap = (head - m_vecSteps[m_vecSteps.Count()-1].screenPos).Length();
+	const int count = m_vecSteps.Count() + (gap > 0.01f ? 1 : 0);
+	CBeamSegDraw draw;
+	draw.Start( count, sprite->GetMaterial() );
+	float distance = 0;
+	for ( int i = 0; i < count; ++i )
 	{
-		point = &m_vecSteps[i];
-		
-		point->dieTime -= gpGlobals->frametime;
-
-		// See if we're done with
-		if ( point->dieTime <= 0.0f )
+		trailPoint_t point;
+		if ( i < m_vecSteps.Count() )
+			point = m_vecSteps[i];
+		else
 		{
-			//FIXME: Push this back onto the top for use
-			m_vecSteps.Remove( i );
+			point.screenPos = head;
+			point.variance = 0.0f;
+			point.texCoord = m_vecSteps[m_vecSteps.Count()-1].texCoord + gap * m_flTextureResolution;
+			point.dieTime = gpGlobals->curtime + m_flLifeTime;
 		}
-
-		float scalePerc = point->dieTime / m_flLifeTime;
-
-		// See if there's another point after this, link them
-		if ( i != 0 )
-		{
-			nextPoint = &m_vecSteps[i-1];
-
-			CBeamSeg curSeg;
-
-			//FIXME: Interpolate
-	
-#if SCREEN_SPACE_TRAILS
-			start	= viewMatrix * point->screenPos;
-			end		= viewMatrix * nextPoint->screenPos;
-#else
-			start	= point->screenPos;
-			end		= nextPoint->screenPos;
-#endif
-
-			curSeg.m_vColor.x = (float) m_clrRender->r / 255.0f;
-			curSeg.m_vColor.y = (float) m_clrRender->g / 255.0f;
-			curSeg.m_vColor.z = (float) m_clrRender->b / 255.0f;
-			curSeg.m_flAlpha  = ( (float) m_clrRender->a / 255.0f ) * scalePerc;
-
-			curSeg.m_vPos		= start;
-			curSeg.m_flWidth	= GetRenderScale() * scalePerc;
-			curSeg.m_flTexCoord = 1.0f;	//FIXME: Real?
-
-			segDraw.NextSeg( &curSeg );
-		}
+		if ( i )
+			distance += ( point.screenPos - m_vecSteps[i-1].screenPos ).Length();
+		const float life = clamp( (point.dieTime - gpGlobals->curtime) / m_flLifeTime, 0.0f, 1.0f );
+		float fade = m_flMinFadeLength > 0 ? min( distance / m_flMinFadeLength, 1.0f ) : 1.0f;
+		CBeamSeg seg;
+		seg.m_vPos = point.screenPos / scale + m_vecSkyboxOrigin.Get();
+		seg.m_vColor.Init( m_clrRender->r / 255.0f, m_clrRender->g / 255.0f, m_clrRender->b / 255.0f );
+		seg.m_flAlpha = (m_clrRender->a / 255.0f) * life * fade;
+		seg.m_flWidth = max( 0.0f, width * life + m_flEndWidth * (1.0f - life) + point.variance ) / scale;
+		seg.m_flTexCoord = point.texCoord;
+		draw.NextSeg( &seg );
 	}
-
-	segDraw.End();
-
+	draw.End();
 	return 1;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Output : Vector const&
-//-----------------------------------------------------------------------------
 Vector const &CSpriteTrail::GetRenderOrigin( void )
 {
 	static Vector vOrigin;
@@ -187,7 +123,8 @@ Vector const &CSpriteTrail::GetRenderOrigin( void )
 		if ( ent )
 		{
 			QAngle dummyAngles;
-			ent->GetAttachment( m_nAttachment, vOrigin, dummyAngles );
+			if ( !m_nAttachment || !ent->GetAttachment( m_nAttachment, vOrigin, dummyAngles ) )
+				vOrigin = ent->GetAbsOrigin();
 		}
 	}
 
@@ -209,7 +146,37 @@ LINK_ENTITY_TO_CLASS( env_spritetrail, CSpriteTrail );
 
 IMPLEMENT_NETWORKCLASS_ALIASED( SpriteTrail, DT_SpriteTrail );
 
+#ifndef CLIENT_DLL
+BEGIN_DATADESC( CSpriteTrail )
+	DEFINE_FIELD( CSpriteTrail, m_vecSkyboxOrigin, FIELD_VECTOR ),
+	DEFINE_FIELD( CSpriteTrail, m_flStartWidth, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flEndWidth, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flStartWidthVariance, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flTextureResolution, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flMinFadeLength, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flSkyboxScale, FIELD_FLOAT ),
+	DEFINE_FIELD( CSpriteTrail, m_flLifeTime, FIELD_FLOAT ),
+END_DATADESC()
+#endif
+
 BEGIN_NETWORK_TABLE( CSpriteTrail, DT_SpriteTrail )
+#ifdef CLIENT_DLL
+	RecvPropVector( RECVINFO(m_vecSkyboxOrigin) ),
+	RecvPropFloat( RECVINFO(m_flStartWidth) ),
+	RecvPropFloat( RECVINFO(m_flEndWidth) ),
+	RecvPropFloat( RECVINFO(m_flStartWidthVariance) ),
+	RecvPropFloat( RECVINFO(m_flTextureResolution) ),
+	RecvPropFloat( RECVINFO(m_flMinFadeLength) ),
+	RecvPropFloat( RECVINFO(m_flSkyboxScale) ),
+#else
+	SendPropVector( SENDINFO(m_vecSkyboxOrigin), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flStartWidth), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flEndWidth), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flStartWidthVariance), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flTextureResolution), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flMinFadeLength), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO(m_flSkyboxScale), 0, SPROP_NOSCALE ),
+#endif
 #if !defined( CLIENT_DLL )
 	SendPropFloat( SENDINFO(m_flLifeTime),		0,	SPROP_NOSCALE ),
 #else

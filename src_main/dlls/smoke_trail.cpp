@@ -15,6 +15,8 @@ IMPLEMENT_SERVERCLASS_ST(SmokeTrail, DT_SmokeTrail)
 	SendPropFloat(SENDINFO(m_StopEmitTime), 0, SPROP_NOSCALE),
 	SendPropFloat(SENDINFO(m_MinSpeed), -1, SPROP_NOSCALE),
 	SendPropFloat(SENDINFO(m_MaxSpeed), -1, SPROP_NOSCALE),
+	SendPropFloat(SENDINFO(m_MinDirectedSpeed), -1, SPROP_NOSCALE),
+	SendPropFloat(SENDINFO(m_MaxDirectedSpeed), -1, SPROP_NOSCALE),
 	SendPropFloat(SENDINFO(m_StartSize), -1, SPROP_NOSCALE),
 	SendPropFloat(SENDINFO(m_EndSize), -1, SPROP_NOSCALE),
 	SendPropFloat(SENDINFO(m_SpawnRadius), -1, SPROP_NOSCALE),
@@ -35,6 +37,8 @@ BEGIN_DATADESC( SmokeTrail )
 	DEFINE_FIELD( SmokeTrail, m_StopEmitTime, FIELD_TIME ),
 	DEFINE_FIELD( SmokeTrail, m_MinSpeed, FIELD_FLOAT ),
 	DEFINE_FIELD( SmokeTrail, m_MaxSpeed, FIELD_FLOAT ),
+	DEFINE_FIELD( SmokeTrail, m_MinDirectedSpeed, FIELD_FLOAT ),
+	DEFINE_FIELD( SmokeTrail, m_MaxDirectedSpeed, FIELD_FLOAT ),
 	DEFINE_FIELD( SmokeTrail, m_StartSize, FIELD_FLOAT ),
 	DEFINE_FIELD( SmokeTrail, m_EndSize, FIELD_FLOAT ),
 	DEFINE_FIELD( SmokeTrail, m_SpawnRadius, FIELD_FLOAT ),
@@ -56,6 +60,7 @@ SmokeTrail::SmokeTrail()
 	m_StopEmitTime = 0; // Don't stop emitting particles
 	m_MinSpeed = 2;
 	m_MaxSpeed = 4;
+	m_MinDirectedSpeed = m_MaxDirectedSpeed = 0;
 	m_StartSize = 35;
 	m_EndSize = 55;
 	m_SpawnRadius = 2;
@@ -350,4 +355,3 @@ SporeExplosion *SporeExplosion::CreateSporeExplosion()
 
 	return NULL;
 }
-

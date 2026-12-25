@@ -30,6 +30,8 @@ public:
 	CNetworkVar( float, m_StopEmitTime );			// When do I stop emitting particles?
 	CNetworkVar( float, m_MinSpeed );				// Speed range.
 	CNetworkVar( float, m_MaxSpeed );
+	CNetworkVar( float, m_MinDirectedSpeed );
+	CNetworkVar( float, m_MaxDirectedSpeed );
 	CNetworkVar( float, m_StartSize );			// Size ramp.
 	CNetworkVar( float, m_EndSize );	
 	CNetworkVar( float, m_SpawnRadius );

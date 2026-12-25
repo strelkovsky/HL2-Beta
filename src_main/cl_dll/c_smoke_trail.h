@@ -65,6 +65,8 @@ public:
 	
 	float			m_MinSpeed;				// Speed range.
 	float			m_MaxSpeed;
+	float			m_MinDirectedSpeed;
+	float			m_MaxDirectedSpeed;
 	
 	float			m_StartSize;			// Size ramp.
 	float			m_EndSize;

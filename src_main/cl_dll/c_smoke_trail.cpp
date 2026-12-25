@@ -72,6 +72,8 @@ IMPLEMENT_CLIENTCLASS_DT(C_SmokeTrail, DT_SmokeTrail, SmokeTrail)
 	RecvPropFloat(RECVINFO(m_StopEmitTime)),
 	RecvPropFloat(RECVINFO(m_MinSpeed)),
 	RecvPropFloat(RECVINFO(m_MaxSpeed)),
+	RecvPropFloat(RECVINFO(m_MinDirectedSpeed)),
+	RecvPropFloat(RECVINFO(m_MaxDirectedSpeed)),
 	RecvPropFloat(RECVINFO(m_StartSize)),
 	RecvPropFloat(RECVINFO(m_EndSize)),
 	RecvPropFloat(RECVINFO(m_SpawnRadius)),
@@ -96,6 +98,7 @@ C_SmokeTrail::C_SmokeTrail()
 	m_StopEmitTime = 0;	// No end time
 	m_MinSpeed = 2;
 	m_MaxSpeed = 4;
+	m_MinDirectedSpeed = m_MaxDirectedSpeed = 0;
 	m_StartSize = 35;
 	m_EndSize = 55;
 	m_SpawnRadius = 2;
@@ -242,6 +245,12 @@ void C_SmokeTrail::Update( float fTimeDelta )
 
 					pParticle->m_vecVelocity.Random( -1.0f, 1.0f );
 					pParticle->m_vecVelocity *= random->RandomFloat( m_MinSpeed, m_MaxSpeed );
+					if ( m_MaxDirectedSpeed > 0.0f )
+					{
+						Vector forward;
+						AngleVectors( GetAbsAngles(), &forward );
+						pParticle->m_vecVelocity += forward * random->RandomFloat( m_MinDirectedSpeed, m_MaxDirectedSpeed );
+					}
 					
 					offsetColor = m_StartColor * random->RandomFloat( 0.5f, 1.5f );
 
