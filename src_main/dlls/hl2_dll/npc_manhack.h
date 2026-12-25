@@ -50,6 +50,9 @@ class CNPC_Manhack : public CAI_BasePhysicsFlyingBot
 		~CNPC_Manhack();
 
 		Class_T			Classify(void);
+		void OnPhysGunPickup( CBasePlayer *player ) override;
+		void OnPhysGunDrop( CBasePlayer *player, bool launched ) override;
+		bool IsHeldByPhyscannon();
 
 		bool			CorpseGib( const CTakeDamageInfo &info );
 		void			Ragdoll(void);

@@ -195,7 +195,28 @@ CNPC_Manhack::~CNPC_Manhack()
 //-----------------------------------------------------------------------------
 Class_T	CNPC_Manhack::Classify(void)
 {
-	return(CLASS_MANHACK);
+	return IsHeldByPhyscannon() ? CLASS_PLAYER_ALLY : CLASS_MANHACK;
+}
+
+bool CNPC_Manhack::IsHeldByPhyscannon()
+{
+	IPhysicsObject *body = VPhysicsGetObject();
+	return body && ( body->GetGameFlags() & FVPHYSICS_PLAYER_HELD );
+}
+
+void CNPC_Manhack::OnPhysGunPickup( CBasePlayer *player )
+{
+	SetOwnerEntity( player );
+}
+
+void CNPC_Manhack::OnPhysGunDrop( CBasePlayer *player, bool launched )
+{
+	SetOwnerEntity( NULL );
+	if ( launched )
+	{
+		SetNextThink( gpGlobals->curtime + 0.01f );
+		m_flEngineStallTime = gpGlobals->curtime + 2.0f;
+	}
 }
 
 
@@ -979,7 +1000,8 @@ void CNPC_Manhack::Splash( const Vector &vecSplashPos )
 void CNPC_Manhack::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr )
 {
 	// Damage must be scaled by flInterval so framerate independent
-	float flDamage = sk_manhack_melee_dmg.GetFloat()*flInterval;
+	const bool held = IsHeldByPhyscannon();
+	float flDamage = held ? 100.0f * flInterval : sk_manhack_melee_dmg.GetFloat() * flInterval;
 
 	if (flDamage < 1)
 	{
@@ -992,7 +1014,7 @@ void CNPC_Manhack::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr
 	}
 	else if( pHitEntity->m_takedamage != DAMAGE_NO )
 	{
-		CTakeDamageInfo info( this, this, flDamage, DMG_SLASH );
+		CTakeDamageInfo info( this, held && GetOwnerEntity() ? GetOwnerEntity() : this, flDamage, DMG_SLASH );
 		Vector dir = (tr.endpos - tr.startpos);
 		if ( dir == vec3_origin ) 
 			dir = tr.m_pEnt->GetAbsOrigin() - GetAbsOrigin();
@@ -1164,7 +1186,19 @@ void CNPC_Manhack::CheckCollisions(float flInterval)
 	// ----------------------------------------
 	//	Trace forward to see if I hit anything
 	// ----------------------------------------
-	Vector checkPos = GetAbsOrigin() + (GetCurrentVelocity() * flInterval);
+	Vector travel = GetCurrentVelocity() * flInterval;
+	const bool held = IsHeldByPhyscannon();
+	if ( held )
+	{
+		CBasePlayer *carrier = ToBasePlayer( GetOwnerEntity() );
+		if ( carrier && CalcDistanceToAABB( carrier->WorldAlignMins(), carrier->WorldAlignMaxs(),
+			 WorldSpaceCenter() - carrier->GetAbsOrigin() ) < 30.0f )
+		{
+			carrier->EyeVectors( &travel );
+			travel *= 40.0f;
+		}
+	}
+	Vector checkPos = GetAbsOrigin() + travel;
 	trace_t			tr;
 	CBaseEntity*	pHitEntity = NULL;
 	
@@ -1181,6 +1215,9 @@ void CNPC_Manhack::CheckCollisions(float flInterval)
 	{
 		PhysicsMarkEntitiesAsTouching( tr.m_pEnt, tr );
 		pHitEntity = tr.m_pEnt;
+
+		if ( held && ( pHitEntity->IsPlayer() || ( pHitEntity->MyNPCPointer() && pHitEntity->MyNPCPointer()->IsPlayerAlly() ) ) )
+			return;
 
 		if (pHitEntity && pHitEntity->m_takedamage == DAMAGE_YES && pHitEntity->Classify()!=CLASS_MANHACK && gpGlobals->curtime > m_flWaterSuspendTime )
 		{
