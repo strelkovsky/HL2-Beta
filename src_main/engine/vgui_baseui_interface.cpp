@@ -12,6 +12,7 @@
 #include "tier0/dbg.h"
 #include "winquake.h"
 #include "vgui_int.h"
+#include "sys_mainwind.h"
 #include "vid.h"
 #include "dll_state.h"
 #include "keys.h"
@@ -624,7 +625,9 @@ EXPOSE_SINGLE_INTERFACE( CEngineVGui, IEngineVGui, VENGINE_VGUI_VERSION );
 // The legacy engine did not forward map loading progress to GameUI.
 bool VGui_StartLoadingProgress()
 {
-	if ( !staticGameUIFuncs || !staticGameUIPanel )
+	// The loading dialog creates a native HTML child window which can
+	// activate its hidden parent even when the parent is disabled.
+	if ( IsBackgroundTestRequested() || !staticGameUIFuncs || !staticGameUIPanel )
 		return false;
 	staticGameUIPanel->SetVisible( true );
 	staticGameUIFuncs->StartProgressBar( "level", 100 );

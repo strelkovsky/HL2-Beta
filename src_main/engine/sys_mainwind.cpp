@@ -860,7 +860,12 @@ bool CGame::CreateGameWindow( void )
 	_controlfp_s( &fpControl, 0, 0 );
 	// Keep scripted rendering off the desktop without affecting interactive launches.
 	const bool backgroundTest = videomode->IsWindowedMode() && IsBackgroundTestRequested();
-	HWND hwnd = CreateWindowExW( backgroundTest ? WS_EX_NOACTIVATE : 0, CLASSNAME, title, style,
+	// A hidden render target must also refuse keyboard focus during level loads.
+	if ( backgroundTest )
+	{
+		style |= WS_DISABLED;
+	}
+	HWND hwnd = CreateWindowExW( backgroundTest ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, CLASSNAME, title, style,
 		0, 0, w, h, NULL, NULL, m_hInstance, NULL );
 	unsigned int ignored = 0;
 	_controlfp_s( &ignored, fpControl, _MCW_DN | _MCW_EM | _MCW_IC | _MCW_RC | _MCW_PC );
