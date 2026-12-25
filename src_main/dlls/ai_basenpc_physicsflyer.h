@@ -114,6 +114,8 @@ protected:
 
 	virtual void MoveToTarget(float flInterval, const Vector &MoveTarget) = 0;
 
+	bool ShouldSavePhysics() override { return true; }
+	void OnRestore() override;
 	IPhysicsMotionController	*m_pMotionController;
 	bool			CreateVPhysics( void );
 	IMotionEvent::simresult_e Simulate( IPhysicsMotionController *pController, IPhysicsObject *pObject, float deltaTime, Vector &linear, AngularImpulse &angular );

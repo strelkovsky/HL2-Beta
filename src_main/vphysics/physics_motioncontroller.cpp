@@ -288,7 +288,10 @@ void CPhysicsMotionController::InitFromTemplate(  const vphysics_save_motioncont
 	int nObjectCount = controllerTemplate.m_objectList.Count();
 	for ( int i = 0; i < nObjectCount; ++i )
 	{
-		AttachObject( controllerTemplate.m_objectList[i] );
+		// In older saves an NPC could recreate its body instead of
+		// serializing it. Its old pointer cannot be resolved here.
+		if ( controllerTemplate.m_objectList[i] )
+			AttachObject( controllerTemplate.m_objectList[i] );
 	}
 }
 

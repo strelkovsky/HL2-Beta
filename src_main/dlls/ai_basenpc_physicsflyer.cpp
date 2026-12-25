@@ -10,6 +10,7 @@
 #include "ai_route.h"
 #include "ai_navigator.h"
 #include "ai_motor.h"
+#include "physics_saverestore.h"
 
 BEGIN_DATADESC( CAI_BasePhysicsFlyingBot )
 
@@ -19,8 +20,7 @@ BEGIN_DATADESC( CAI_BasePhysicsFlyingBot )
 	DEFINE_FIELD( CAI_BasePhysicsFlyingBot,	m_fHeadYaw,					FIELD_FLOAT),
 	DEFINE_FIELD( CAI_BasePhysicsFlyingBot,	m_vLastPatrolDir,			FIELD_VECTOR),
 
-	// Created during CreateVPhysics
-	// DEFINE_PHYSPTR( CAI_BasePhysicsFlyingBot, m_pMotionController ),
+	DEFINE_PHYSPTR( CAI_BasePhysicsFlyingBot, m_pMotionController ),
 
 END_DATADESC()
 
@@ -284,6 +284,13 @@ CAI_BasePhysicsFlyingBot::~CAI_BasePhysicsFlyingBot( void )
 //
 //
 //-----------------------------------------------------------------------------
+void CAI_BasePhysicsFlyingBot::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( m_pMotionController )
+		m_pMotionController->SetEventHandler( this );
+}
+
 bool CAI_BasePhysicsFlyingBot::CreateVPhysics( void )
 {
 	// Create the object in the physics system

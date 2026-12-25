@@ -170,6 +170,17 @@ void CGrabController::OnRestore()
 	if ( m_controller )
 	{
 		m_controller->SetEventHandler( this );
+		// Reconnect a body rebuilt by CreateVPhysics in a legacy save.
+		CBaseEntity *attached = GetAttached();
+		IPhysicsObject *body = attached ? attached->VPhysicsGetObject() : NULL;
+		if ( body && !m_controller->CountObjects() )
+		{
+			m_controller->AttachObject( body );
+			float damping = 10.0f;
+			body->SetDamping( NULL, &damping );
+			body->Wake();
+			PhysSetGameFlags( body, FVPHYSICS_PLAYER_HELD );
+		}
 	}
 }
 
