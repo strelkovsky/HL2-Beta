@@ -763,6 +763,9 @@ void CHLClient::LevelShutdown( void )
 	// Now do the post-entity shutdown of all systems
 	IGameSystem::LevelShutdownPostEntityAllSystems();
 
+	// Loading progress can render before LevelInit. The old leaf system
+	// and all its beam render handles are already gone at this point.
+	beams->ClearBeams();
 	tempents->LevelShutdown();
 	g_ParticleMgr.RemoveAllEffects();
 
