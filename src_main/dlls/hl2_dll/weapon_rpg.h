@@ -30,6 +30,8 @@ public:
 	void AccelerateThink( void );
 	void AugerThink( void );
 	void IgniteThink( void );
+	void DumbFire( float damage );
+	void CreateSmokeTrail();
 	void SeekThink( void );
 
 	int OnTakeDamage_Alive( const CTakeDamageInfo &info );
@@ -40,6 +42,8 @@ public:
 
 	CHandle<CWeaponRPG>		m_hOwner;
 	RocketTrail				*m_pRocketTrail;
+	bool					m_bDumbFire;
+	float					m_flDamage;
 	float					m_flAugerTime;		// Amount of time to auger before blowing up anyway
 	
 	DECLARE_DATADESC();

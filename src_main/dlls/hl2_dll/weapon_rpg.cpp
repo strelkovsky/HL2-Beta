@@ -27,6 +27,8 @@ BEGIN_DATADESC( CMissile )
 	DEFINE_FIELD( CMissile, m_pRocketTrail,		FIELD_CLASSPTR ),
 	DEFINE_FIELD( CMissile, m_vecAbsVelocity,	FIELD_VECTOR ),
 	DEFINE_FIELD( CMissile, m_flAugerTime,		FIELD_FLOAT ),
+	DEFINE_FIELD( CMissile, m_bDumbFire,		FIELD_BOOLEAN ),
+	DEFINE_FIELD( CMissile, m_flDamage,			FIELD_FLOAT ),
 	
 	// Function Pointers
 	DEFINE_FUNCTION( CMissile, StingerTouch ),
@@ -42,6 +44,8 @@ class CWeaponRPG;
 
 CMissile::CMissile()
 {
+	m_bDumbFire = false;
+	m_flDamage = 0;
 	m_pRocketTrail = NULL;
 }
 
@@ -207,7 +211,7 @@ void CMissile::StingerExplode( void )
 {
 	m_takedamage = DAMAGE_NO;
 
-	ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity(), 200, 200, true );
+	ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity(), m_bDumbFire ? m_flDamage : 200, 200, true );
 
 	if( m_pRocketTrail )
 	{
@@ -234,7 +238,8 @@ void CMissile::StingerTouch( CBaseEntity *pOther )
 	if ( !pOther->IsSolid() || pOther->IsSolidFlagSet(FSOLID_VOLUME_CONTENTS) )
 		return;
 
-	if ( pOther->m_takedamage != DAMAGE_NO )
+	// Tank rockets only deal their configured blast damage.
+	if ( !m_bDumbFire && pOther->m_takedamage != DAMAGE_NO )
 	{
 		trace_t tr = GetTouchTrace();
 
@@ -278,7 +283,23 @@ void CMissile::IgniteThink( void )
 		UTIL_ScreenFade( pPlayer, white, 0.1f, 0.0f, FFADE_IN );
 	}
 
-	// Smoke trail.
+	CreateSmokeTrail();
+}
+
+void CMissile::DumbFire( float damage )
+{
+	m_bDumbFire = true;
+	m_flDamage = damage;
+	SetThink( NULL );
+	SetMoveType( MOVETYPE_FLY );
+	SetModel( "models/weapons/w_missile.mdl" );
+	UTIL_SetSize( this, vec3_origin, vec3_origin );
+	EmitSound( "Missile.Ignite" );
+	CreateSmokeTrail();
+}
+
+void CMissile::CreateSmokeTrail()
+{
 	if( m_pRocketTrail = RocketTrail::CreateRocketTrail())
 	{
 		m_pRocketTrail->m_Opacity = 0.2f;

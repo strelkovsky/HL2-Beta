@@ -17,6 +17,7 @@
 #include "soundent.h"
 #include "ndebugoverlay.h"
 #include "grenade_beam.h"
+#include "weapon_rpg.h"
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
 #include "triggers.h"
@@ -77,7 +78,7 @@ public:
 	~CFuncTank( void );
 	void OnRestore();
 	void PhysicsSimulate();
-	void RestoreMountKeys();
+	void RestoreMountKeys( bool speedOnly = false );
 	void ConfigureMount( bool restoring );
 	void InputStopFindingNPCs( inputdata_t &data ) { m_bStopFindingNPCs = true; }
 	void InputStartFindingNPCs( inputdata_t &data );
@@ -710,7 +711,7 @@ void CFuncTank::Activate( void )
 
 // Older saves contain the brush and its parent but omit the retail pose
 // keys and controller outputs. Recover only those keys, never replay OnFire.
-void CFuncTank::RestoreMountKeys()
+void CFuncTank::RestoreMountKeys( bool speedOnly )
 {
 	if ( !GetParent() || !GetModelName() || STRING( GetModelName() )[0] != '*' )
 		return;
@@ -725,7 +726,12 @@ void CFuncTank::RestoreMountKeys()
 		bool match = !Q_stricmp( model, STRING( GetModelName() ) );
 		for ( bool ok = block.GetFirstKey( key, value ); ok; ok = block.GetNextKey( key, value ) )
 		{
-			if ( match && ( !Q_strnicmp( key, "gun_", 4 ) || !Q_stricmp( key, "effecthandling" ) ||
+			if ( match && speedOnly )
+			{
+				if ( !Q_stricmp( key, "rocketspeed" ) )
+					KeyValue( key, value );
+			}
+			else if ( match && ( !Q_strnicmp( key, "gun_", 4 ) || !Q_stricmp( key, "effecthandling" ) ||
 				!Q_stricmp( key, "OnGotPlayerController" ) || !Q_stricmp( key, "OnLostPlayerController" ) ) )
 				KeyValue( key, value );
 		}
@@ -760,9 +766,8 @@ void CFuncTank::ConfigureMount( bool restoring )
 	CBaseAnimating *model = GetParent() ? GetParent()->GetBaseAnimating() : NULL;
 	if ( !model || !m_iszYawPose || !m_iszPitchPose )
 		return;
-	if ( model->LookupPoseParameter( STRING( m_iszYawPose ) ) < 0 ||
-		 model->LookupPoseParameter( STRING( m_iszPitchPose ) ) < 0 )
-		return;
+	// Scripted mounts may animate the gun in a sequence instead of exposing
+	// pose parameters. Their pivot and muzzle attachments still apply.
 
 	if ( m_iEffectHandling == TANK_EFFECT_AR2 )
 		enginesound->PrecacheSound( s_MountSound );
@@ -772,6 +777,9 @@ void CFuncTank::ConfigureMount( bool restoring )
 	m_bUsePose = true;
 	m_iPivot = !m_iszPivot ? 0 : model->LookupAttachment( STRING( m_iszPivot ) );
 	m_iMuzzle = !m_iszMuzzle ? 0 : model->LookupAttachment( STRING( m_iszMuzzle ) );
+	// Older saves may contain an unmounted brush offset from the pivot.
+	if ( m_iPivot > 0 && GetLocalOrigin() != vec3_origin )
+		restoring = false;
 	if ( m_iPivot > 0 && !restoring )
 	{
 		SetParent( model, m_iPivot );
@@ -1338,7 +1346,7 @@ void CFuncTank::TrackTarget( void )
 					updateTime = TRUE;
 
 					// Sight position is BodyTarget with no noise (so gun doesn't bob up and down)
-					m_sightOrigin = pInstance->BodyTarget( GetLocalOrigin(), false );
+					m_sightOrigin = pInstance->BodyTarget( GetAbsOrigin(), false );
 				}
 			}
 		}
@@ -1418,9 +1426,10 @@ void CFuncTank::TrackTarget( void )
 
 		if ( m_spawnflags & SF_TANK_LINEOFSIGHT )
 		{
-			float length = m_maxRange;
-			UTIL_TraceLine( barrelEnd, barrelEnd + forward * length, MASK_OPAQUE, this, COLLISION_GROUP_NONE, &tr );
-			if ( tr.m_pEnt == pTarget )
+			// Check the shot path to the target, including non-solid scripted NPCs.
+			const Vector aim = pTarget ? pTarget->WorldSpaceCenter() : m_sightOrigin;
+			UTIL_TraceLine( barrelEnd, aim, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+			if ( tr.fraction == 1.0f || ( pTarget && tr.m_pEnt == pTarget ) )
 				fire = TRUE;
 		}
 		else
@@ -1828,15 +1837,27 @@ class CFuncTankRocket : public CFuncTank
 {
 public:
 	DECLARE_CLASS( CFuncTankRocket, CFuncTank );
+	DECLARE_DATADESC();
+	float m_flRocketSpeed;
+
+	void OnRestore() override
+	{
+		BaseClass::OnRestore();
+		if ( m_flRocketSpeed <= 0 )
+			RestoreMountKeys( true );
+	}
 
 	void Precache( void );
 	void Fire( int bulletCount, const Vector &barrelEnd, const Vector &forward, CBaseEntity *pAttacker );
 };
+BEGIN_DATADESC( CFuncTankRocket )
+	DEFINE_KEYFIELD( CFuncTankRocket, m_flRocketSpeed, FIELD_FLOAT, "rocketspeed" ),
+END_DATADESC()
 LINK_ENTITY_TO_CLASS( func_tankrocket, CFuncTankRocket );
 
 void CFuncTankRocket::Precache( void )
 {
-	UTIL_PrecacheOther( "missileshot" );
+	UTIL_PrecacheOther( "rpg_missile" );
 	CFuncTank::Precache();
 }
 
@@ -1844,14 +1865,16 @@ void CFuncTankRocket::Precache( void )
 
 void CFuncTankRocket::Fire( int bulletCount, const Vector &barrelEnd, const Vector &forward, CBaseEntity *pAttacker )
 {
-	int i;
+	if ( bulletCount <= 0 )
+		return;
 
-	for ( i = 0; i < bulletCount; i++ )
-	{
-		CBaseEntity *pRocket = CBaseEntity::Create( "missileshot", barrelEnd, GetAbsAngles(), this );
-		// HACKHACK: Fix the missile, don't do this
-		pRocket->SetAbsVelocity( forward * 500 );
-	}
+	CMissile *rocket = static_cast<CMissile *>( CBaseEntity::Create( "rpg_missile", barrelEnd, GetAbsAngles(), this ) );
+	if ( !rocket )
+		return;
+
+	rocket->DumbFire( m_pController ? m_iBulletDamage : m_iPlayerDamage );
+	// Saves from before rocketspeed was a keyfield still need a launch speed.
+	rocket->SetAbsVelocity( forward * ( m_flRocketSpeed > 0 ? m_flRocketSpeed : 500.0f ) );
 	CFuncTank::Fire( bulletCount, barrelEnd, forward, this );
 }
 
