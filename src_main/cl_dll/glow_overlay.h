@@ -59,6 +59,7 @@ public:
 	// If this is set, then the overlay is only visible if the ray to it hits the sky.
 	bool		m_bInSky;
 
+	float			m_flProxyRadius;
 	CGlowSprite	m_Sprites[MAX_SPRITES];
 	int			m_nSprites;
 

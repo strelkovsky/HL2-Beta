@@ -48,6 +48,7 @@ CGlowOverlay::CGlowOverlay()
 	m_ListIndex = 0xFFFF;
 	m_nSprites = 0;
 	m_flGlowObstructionScale = -1;
+	m_flProxyRadius = 2.0f;
 	m_bDirectional = false;
 	m_bInSky = false;
 	m_bActivated = false;
@@ -103,7 +104,7 @@ void CGlowOverlay::UpdateGlowObstruction( const Vector &vToGlow )
 	// Retain the sky trace; local lights use partial GPU coverage when ready.
 	if ( !m_bInSky && !m_bDirectional )
 	{
-		float pixelFraction = m_PixelVisibility.Update( m_vPos, 2.0f );
+		float pixelFraction = m_PixelVisibility.Update( m_vPos, m_flProxyRadius );
 		if ( pixelFraction >= 0.0f ) flScale = pixelFraction;
 	}
 
