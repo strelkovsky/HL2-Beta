@@ -51,6 +51,7 @@ BEGIN_DATADESC( CAI_ScriptedSequence )
 
 	DEFINE_FIELD( CAI_ScriptedSequence, m_iDelay, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_ScriptedSequence, m_startTime, FIELD_TIME ),
+	DEFINE_FIELD( CAI_ScriptedSequence, m_bWaitForBeginSequence, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( CAI_ScriptedSequence,	m_saved_movetype, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_ScriptedSequence,	m_saved_movecollide, FIELD_INTEGER ),
@@ -147,7 +148,7 @@ void CAI_ScriptedSequence::Spawn( void )
 		//
 		if ( GetEntityName() != NULL_STRING )
 		{
-			m_startTime = gpGlobals->curtime + 1E6;
+			m_bWaitForBeginSequence = true;
 		}
 	}
 
@@ -230,7 +231,7 @@ void CAI_ScriptedSequence::InputMoveToPosition( inputdata_t &inputdata )
 			if ( pTarget->CanPlaySequence( FCanOverrideState(), SS_INTERRUPT_BY_NAME ) )
 			{
 				StartScript();
-				m_startTime = gpGlobals->curtime + 1E6;
+				m_bWaitForBeginSequence = true;
 				return;
 			}
 		
@@ -244,7 +245,7 @@ void CAI_ScriptedSequence::InputMoveToPosition( inputdata_t &inputdata )
 		// No, grab the NPC but make them wait until BeginSequence is fired.
 		StartThink();
 		SetNextThink( gpGlobals->curtime );
-		m_startTime = gpGlobals->curtime + 1E6;
+		m_bWaitForBeginSequence = true;
 	}
 }
 
@@ -254,6 +255,11 @@ void CAI_ScriptedSequence::InputMoveToPosition( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CAI_ScriptedSequence::InputBeginSequence( inputdata_t &inputdata )
 {
+	// OnMapSpawn can fire before the first think has acquired an actor.
+	// Keep the input independent of movement and group synchronization.
+	m_bWaitForBeginSequence = false;
+	m_startTime = gpGlobals->curtime + 0.05f;
+
 	// do I already know who I should use?
 	CBaseEntity *pEntity = GetTarget();
 	CAI_BaseNPC	*pTarget = NULL;
@@ -277,9 +283,6 @@ void CAI_ScriptedSequence::InputBeginSequence( inputdata_t &inputdata )
 		
 			return;
 		}
-
-		// If not, start the action sequence.
-		m_startTime = gpGlobals->curtime + 0.05;
 	}
 	else
 	{
@@ -316,7 +319,7 @@ void CAI_ScriptedSequence::InputCancelSequence( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 bool CAI_ScriptedSequence::IsTimeToStart( void )
 {
-	return ( m_iDelay <= 0 ) && ( gpGlobals->curtime >= m_startTime );
+	return !m_bWaitForBeginSequence && m_iDelay <= 0 && gpGlobals->curtime >= m_startTime;
 }
 
 
@@ -536,7 +539,6 @@ void CAI_ScriptedSequence::StartScript( void )
 			angles.y = GetLocalAngles().y;
 			pTarget->SetLocalAngles( angles );
 			pTarget->m_scriptState = CAI_BaseNPC::SCRIPT_WAIT;
-			//m_startTime = gpGlobals->curtime + 1E6;
 			// UNDONE: Add a flag to do this so people can fixup physics after teleporting NPCs
 			//pTarget->RemoveFlag( FL_ONGROUND );
 			break;

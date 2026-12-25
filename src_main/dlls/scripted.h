@@ -131,6 +131,7 @@ private:
 
 	int m_iDelay;				// A counter indicating how many scripts are NOT ready to start.
 	float m_startTime;
+	bool m_bWaitForBeginSequence;
 
 	MoveType_t m_saved_movetype;
 	MoveCollide_t m_saved_movecollide;
