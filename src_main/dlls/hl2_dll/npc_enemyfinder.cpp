@@ -28,6 +28,7 @@ public:
 	void	Precache( void );
 	void	Spawn( void );
 	void	StartNPC ( void );
+	void	OnRestore() override;
 	bool	IsValidEnemy( CBaseEntity *pTarget );
 	Class_T Classify( void );
 
@@ -112,6 +113,13 @@ void CNPC_EnemyFinder::Precache( void )
 //
 //
 //-----------------------------------------------------------------------------
+void CNPC_EnemyFinder::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( GetMoveType() == MOVETYPE_FLY )
+		SetMoveType( MOVETYPE_NONE );
+}
+
 void CNPC_EnemyFinder::Spawn( void )
 {
 	Precache();
@@ -121,7 +129,8 @@ void CNPC_EnemyFinder::Spawn( void )
 
 	UTIL_SetSize(this, vec3_origin, vec3_origin);
 
-	SetMoveType( MOVETYPE_FLY );
+	// A sensor follows its parent (e.g. the APC) without a separate physics step.
+	SetMoveType( MOVETYPE_NONE );
 	SetBloodColor( DONT_BLEED );
 	SetGravity( 0.0 );
 	m_iHealth			= 1;
@@ -216,6 +225,8 @@ bool CNPC_EnemyFinder::IsValidEnemy( CBaseEntity *pTarget )
 //------------------------------------------------------------------------------
 void CNPC_EnemyFinder::StartNPC ( void )
 {
+	// Keep the authored sensor height when the base class starts the NPC.
+	AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 	BaseClass::StartNPC();
 
 	if (!m_nStartOn)
