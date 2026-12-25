@@ -20,12 +20,25 @@
 //=========================================================
 //	>> CNPC_Combine
 //=========================================================
+class CBeam;
+
 class CNPC_Combine : public CAI_BaseHumanoid
 {
 	DECLARE_CLASS( CNPC_Combine, CAI_BaseHumanoid );
 
 public:
 	static const char *pCombineSentences[];
+
+	void InputBeginRappel( inputdata_t &data );
+	void Event_Killed( const CTakeDamageInfo &info );
+	void UpdateOnRemove();
+	void CutRappelLine();
+	void UpdateRappelSpeed();
+
+	bool m_bWaitingToRappel;
+	bool m_bRappelling;
+	CHandle<CBeam> m_hRappelLine;
+	COutputEvent m_OnRappelTouchdown;
 
 	int				m_nKickDamage;
 	Vector			m_vecTossVelocity;
@@ -148,6 +161,9 @@ public:
 		SCHED_COMBINE_SHOOT_ENEMY_COVER,
 		SCHED_COMBINE_GRENADE_AND_RELOAD,
 		SCHED_COMBINE_PATROL,
+		SCHED_COMBINE_RAPPEL_WAIT,
+		SCHED_COMBINE_RAPPEL,
+		SCHED_COMBINE_CLEAR_RAPPEL_POINT,
 		NEXT_SCHEDULE,
 	};
 
@@ -158,6 +174,7 @@ public:
 	{
 		TASK_COMBINE_FACE_TOSS_DIR = BaseClass::NEXT_TASK,
 		TASK_COMBINE_IGNORE_ATTACKS,
+		TASK_COMBINE_RAPPEL,
 		//TASK_COMBINE_MOVE_AND_SHOOT,
 		//TASK_COMBINE_MOVE_AND_AIM,
 		NEXT_TASK

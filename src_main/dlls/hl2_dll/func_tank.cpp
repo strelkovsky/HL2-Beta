@@ -1086,7 +1086,7 @@ void CFuncTank::FindOperator( CBaseEntity *specified )
 	{
 		if ( specified && ent != specified ) continue;
 		CAI_BaseNPC *npc = ent->MyNPCPointer();
-		if ( !npc || !npc->IsAlive() || npc->IsInAScript() || npc->GetState() == NPC_STATE_SCRIPT ||
+		if ( !npc || !npc->IsAlive() || (npc->GetFlags() & FL_FLY) || npc->IsInAScript() || npc->GetState() == NPC_STATE_SCRIPT ||
 			(!FClassnameIs( npc, "npc_combine_s" ) && !FClassnameIs( npc, "npc_citizen" ) &&
 			 !FClassnameIs( npc, "npc_metropolice" )) ||
 			npc->IsCurSchedule(SCHED_MOVE_TO_TANK) || npc->IsCurSchedule(SCHED_OPERATE_TANK) ) continue;

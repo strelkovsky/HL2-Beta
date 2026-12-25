@@ -18,6 +18,7 @@
 #include "player.h"
 #include "basecombatweapon.h"
 #include "basegrenade_shared.h"
+#include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
 #include "globals.h"
@@ -114,6 +115,11 @@ LINK_ENTITY_TO_CLASS( npc_combine, CNPC_Combine );
 // Save/Restore
 //---------------------------------------------------------
 BEGIN_DATADESC( CNPC_Combine )
+	DEFINE_KEYFIELD( CNPC_Combine, m_bWaitingToRappel, FIELD_BOOLEAN, "waitingtorappel" ),
+	DEFINE_FIELD( CNPC_Combine, m_bRappelling, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Combine, m_hRappelLine, FIELD_EHANDLE ),
+	DEFINE_INPUTFUNC( CNPC_Combine, FIELD_VOID, "BeginRappel", InputBeginRappel ),
+	DEFINE_OUTPUT( CNPC_Combine, m_OnRappelTouchdown, "OnRappelTouchdown" ),
 
 	DEFINE_FIELD( CNPC_Combine, m_nKickDamage, FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_Combine, m_vecTossVelocity, FIELD_VECTOR ),
@@ -168,6 +174,8 @@ void CNPC_Combine::Precache()
 {
 	engine->PrecacheModel("models/Weapons/w_grenade.mdl");
 	UTIL_PrecacheOther( "npc_handgrenade" );
+	if ( m_bWaitingToRappel )
+		PrecacheModel( "cable/cable.vmt" );
 
 	// get voice pitch
 	if (random->RandomInt(0,1))
@@ -223,6 +231,12 @@ void CNPC_Combine::Spawn( void )
 	m_flAlertPatrolTime			= 0;
 
 
+	if ( m_bWaitingToRappel )
+	{
+		// Avoid both StartNPC's initial floor snap and step gravity until touchdown.
+		AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
+		AddFlag( FL_FLY );
+	}
 	NPCInit();
 }
 
@@ -302,12 +316,86 @@ Class_T	CNPC_Combine::Classify ( void )
 
 
 //=========================================================
+// Orange Box rappel behavior for soldiers spawned by a template maker.
+void CNPC_Combine::InputBeginRappel( inputdata_t &data )
+{
+	if ( !m_bWaitingToRappel || !IsAlive() )
+		return;
+
+	m_bWaitingToRappel = false;
+	m_bRappelling = true;
+	ClearSchedule();
+
+	trace_t tr;
+	UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin() - Vector( 0, 0, 4096 ), MASK_SHOT, &tr );
+	if ( tr.m_pEnt && tr.m_pEnt->MyNPCPointer() )
+	{
+		Vector forward;
+		GetVectors( &forward, NULL, NULL );
+		CSoundEnt::InsertSound( SOUND_DANGER, tr.m_pEnt->EarPosition() - forward * 12, 32, 0.2f, this );
+	}
+}
+
+void CNPC_Combine::UpdateRappelSpeed()
+{
+	trace_t tr;
+	AI_TraceLine( GetAbsOrigin(), GetAbsOrigin() - Vector( 0, 0, 8192 ), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	// Slow down over the last twenty feet.
+	float speed = clamp( ( GetAbsOrigin().z - tr.endpos.z ) * ( 600.0f / 240.0f ), 60.0f, 600.0f );
+	SetAbsVelocity( Vector( 0, 0, -speed ) );
+}
+
+void CNPC_Combine::CutRappelLine()
+{
+	if ( m_bWaitingToRappel || m_bRappelling )
+		RemoveFlag( FL_FLY );
+	m_bWaitingToRappel = m_bRappelling = false;
+	if ( m_hRappelLine )
+	{
+		UTIL_Remove( m_hRappelLine );
+		m_hRappelLine = NULL;
+	}
+}
+
+void CNPC_Combine::Event_Killed( const CTakeDamageInfo &info )
+{
+	CutRappelLine();
+	BaseClass::Event_Killed( info );
+}
+
+void CNPC_Combine::UpdateOnRemove()
+{
+	CutRappelLine();
+	BaseClass::UpdateOnRemove();
+}
+
+//=========================================================
 // start task
 //=========================================================
 void CNPC_Combine::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_COMBINE_RAPPEL:
+		{
+			if ( !m_hRappelLine )
+			{
+				int attachment = LookupAttachment( "zipline" );
+				CBeam *line = CBeam::BeamCreate( "cable/cable.vmt", 1 );
+				if ( line )
+				{
+					line->SetColor( 150, 150, 150 );
+					line->SetWidth( 0.3f );
+					line->SetEndWidth( 0.3f );
+					line->PointEntInit( GetAbsOrigin() + Vector( 0, 0, 80 ), this );
+					if ( attachment > 0 )
+						line->SetEndAttachment( attachment );
+					m_hRappelLine = line;
+				}
+			}
+			UpdateRappelSpeed();
+			return;
+		}
 
 	case TASK_ANNOUNCE_ATTACK:
 	{
@@ -471,6 +559,47 @@ void CNPC_Combine::StartTask( const Task_t *pTask )
 //=========================================================
 void CNPC_Combine::RunTask( const Task_t *pTask )
 {
+	if ( pTask->iTask == TASK_COMBINE_RAPPEL )
+	{
+		if ( m_hRappelLine )
+			m_hRappelLine->RelinkBeam();
+		if ( GetEnemy() )
+		{
+			GetMotor()->SetIdealYawToTargetAndUpdate( GetEnemyLKP() );
+			// Fire with the upper body while the legs stay in the rappel loop.
+			if ( GetActiveWeapon() && HasCondition( COND_CAN_RANGE_ATTACK1 ) &&
+				GetAbsOrigin().z - GetEnemy()->GetAbsOrigin().z >= 36.0f && gpGlobals->curtime >= m_flNextAttack )
+			{
+				Activity gesture = TranslateActivity( ACT_GESTURE_RANGE_ATTACK1 );
+				if ( gesture != ACT_INVALID && AddGesture( gesture ) >= 0 )
+				{
+					SetLastAttackTime( gpGlobals->curtime );
+					Weapon_SetActivity( Weapon_TranslateActivity( ACT_RANGE_ATTACK1 ), 0 );
+					m_flNextAttack = gpGlobals->curtime + GetActiveWeapon()->GetFireRate();
+				}
+			}
+		}
+		if ( !( GetFlags() & FL_ONGROUND ) )
+		{
+			UpdateRappelSpeed();
+			return;
+		}
+
+		CBaseEntity *ground = GetGroundEntity();
+		if ( ground && ground->IsPlayer() )
+		{
+			Vector forward;
+			ground->GetVectors( &forward, NULL, NULL );
+			ground->SetAbsVelocity( forward * -500 );
+			return;
+		}
+		SetAbsVelocity( vec3_origin );
+		CutRappelLine();
+		TaskComplete();
+		m_OnRappelTouchdown.FireOutput( this, this );
+		return;
+	}
+
 	/*
 	{
 		CBaseEntity *pEnemy = GetEnemy();
@@ -933,6 +1062,9 @@ void CNPC_Combine::AnnounceAssault(void)
 //-----------------------------------------------------------------------------
 int CNPC_Combine::SelectSchedule( void )
 {
+	if ( IsAlive() && (m_bWaitingToRappel || m_bRappelling) )
+		return m_bWaitingToRappel ? SCHED_COMBINE_RAPPEL_WAIT : SCHED_COMBINE_RAPPEL;
+
 	if( BehaviorSelectSchedule() )
 	{
 		return BaseClass::SelectSchedule();
@@ -2104,6 +2236,7 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 	//Tasks
 	DECLARE_TASK( TASK_COMBINE_FACE_TOSS_DIR )
 	DECLARE_TASK( TASK_COMBINE_IGNORE_ATTACKS )
+	DECLARE_TASK( TASK_COMBINE_RAPPEL )
 	//DECLARE_TASK( TASK_COMBINE_MOVE_AND_SHOOT )
 	//DECLARE_TASK( TASK_COMBINE_MOVE_AND_AIM )
 
@@ -2129,6 +2262,36 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 	DECLARE_CONDITION( COND_COMBINE_NO_FIRE )
 	DECLARE_CONDITION( COND_COMBINE_DEAD_FRIEND )
 	DECLARE_CONDITION( COND_COMBINE_SHOULD_PATROL )
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_COMBINE_RAPPEL_WAIT,
+		" Tasks"
+		" TASK_SET_ACTIVITY ACTIVITY:ACT_RAPPEL_LOOP"
+		" TASK_WAIT_INDEFINITE 0"
+		" Interrupts"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_COMBINE_RAPPEL,
+		" Tasks"
+		" TASK_SET_ACTIVITY ACTIVITY:ACT_RAPPEL_LOOP"
+		" TASK_COMBINE_RAPPEL 0"
+		" TASK_SET_SCHEDULE SCHEDULE:SCHED_COMBINE_CLEAR_RAPPEL_POINT"
+		" Interrupts"
+		" COND_NEW_ENEMY"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_COMBINE_CLEAR_RAPPEL_POINT,
+		" Tasks"
+		" TASK_MOVE_AWAY_PATH 128"
+		" TASK_RUN_PATH 0"
+		" TASK_WAIT_FOR_MOVEMENT 0"
+		" Interrupts"
+	)
 
 	//=========================================================
 	// SCHED_COMBINE_TAKE_COVER_FROM_BEST_SOUND
