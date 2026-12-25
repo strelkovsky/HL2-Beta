@@ -37,6 +37,16 @@ END_DATADESC()
 
 void CAI_DynamicLinkController::GenerateLinksFromVolume()
 {
+	// Old saves include the generated links. Keep those live references and
+	// their saved state instead of constructing a second set over them.
+	for ( int i = m_ControlledLinks.Count() - 1; i >= 0; --i )
+	{
+		if ( !m_ControlledLinks[i] )
+			m_ControlledLinks.FastRemove( i );
+	}
+	if ( m_ControlledLinks.Count() )
+		return;
+
 	int nNodes = g_pBigAINet->NumNodes();
 	CAI_Node **ppNodes = g_pBigAINet->AccessNodes();
 
@@ -94,6 +104,7 @@ void CAI_DynamicLinkController::InputTurnOn( inputdata_t &inputdata )
 		}
 		m_ControlledLinks[i]->InputTurnOn( inputdata );
 	}
+	m_nLinkState = LINK_ON;
 }
 
 void CAI_DynamicLinkController::InputTurnOff( inputdata_t &inputdata )
@@ -108,6 +119,7 @@ void CAI_DynamicLinkController::InputTurnOff( inputdata_t &inputdata )
 		}
 		m_ControlledLinks[i]->InputTurnOff( inputdata );
 	}
+	m_nLinkState = LINK_OFF;
 }
 
 //-----------------------------------------------------------------------------
