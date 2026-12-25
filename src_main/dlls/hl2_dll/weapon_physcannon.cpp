@@ -1041,6 +1041,27 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+// Orange Box floor turrets reject long-range grabs from in front of the
+// barrel. A close pickup, a punt or a grab from behind is still allowed.
+static bool CanGrabTurret( CBaseEntity *target, CBasePlayer *player )
+{
+	if ( !FClassnameIs( target, "npc_turret_floor" ) )
+		return true;
+
+	CAI_BaseNPC *npc = target->MyNPCPointer();
+	if ( !npc || npc->IRelationType( player ) != D_HT )
+		return true;
+
+	Vector toPlayer = player->GetAbsOrigin() - target->GetAbsOrigin();
+	if ( VectorNormalize( toPlayer ) <= physcannon_tracelength.GetFloat() )
+		return true;
+
+	Vector forward;
+	target->GetVectors( &forward, NULL, NULL );
+	return DotProduct( forward, toPlayer ) <= 0.5f;
+}
+
+//-----------------------------------------------------------------------------
 void CWeaponPhysCannon::FindObject( void )
 {
 	Vector forward;
@@ -1061,6 +1082,8 @@ void CWeaponPhysCannon::FindObject( void )
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
 		CBaseEntity *pEntity = tr.m_pEnt;
+		if ( !CanGrabTurret( pEntity, pPlayer ) )
+			return;
 
 		if ( tr.fraction <= 0.25f )
 		{
