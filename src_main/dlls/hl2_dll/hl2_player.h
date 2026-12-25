@@ -160,6 +160,7 @@ protected:
 
 private:
 	void				CommanderUpdate();
+	bool				ShouldAutoSummon();
 	void				CommanderExecute( bool recall );
 	bool				CommanderFindGoal( Vector &goal );
 
@@ -167,6 +168,9 @@ private:
 	bool				m_fIsWalking;
 	bool				m_bPendingSquadOrder;
 	float				m_flLastSquadCommand;
+	Vector				m_vAutoSummonAnchor;
+	float				m_flAutoSummonTime;
+	float				m_flNextSquadCheck;
 
 	Vector				m_vecMissPositions[16];
 	int					m_nNumMissPositions;

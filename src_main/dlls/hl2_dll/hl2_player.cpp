@@ -32,6 +32,10 @@ extern ConVar sk_battery;
 extern ConVar weapon_showproficiency;
 extern proficiencyinfo_t g_WeaponProficiencyTable[];
 
+ConVar player_squad_autosummon_time( "player_squad_autosummon_time", "5" );
+ConVar player_squad_autosummon_move_tolerance( "player_squad_autosummon_move_tolerance", "20" );
+ConVar player_squad_autosummon_player_tolerance( "player_squad_autosummon_player_tolerance", "10" );
+ConVar player_squad_autosummon_time_after_combat( "player_squad_autosummon_time_after_combat", "8" );
 ConVar player_squad_double_tap_time( "player_squad_double_tap_time", "0.25" );
 ConVar player_squad_transient_commands( "player_squad_transient_commands", "1", FCVAR_REPLICATED );
 
@@ -64,6 +68,9 @@ BEGIN_DATADESC( CHL2_Player )
 	DEFINE_FIELD( CHL2_Player, m_nControlClass, FIELD_INTEGER ),
 	DEFINE_FIELD( CHL2_Player, m_fIsSprinting, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CHL2_Player, m_fIsWalking, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CHL2_Player, m_vAutoSummonAnchor, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CHL2_Player, m_flAutoSummonTime, FIELD_TIME ),
+	DEFINE_FIELD( CHL2_Player, m_flNextSquadCheck, FIELD_TIME ),
 	DEFINE_AUTO_ARRAY( CHL2_Player, m_vecMissPositions, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CHL2_Player, m_nNumMissPositions, FIELD_INTEGER ),
 
@@ -486,6 +493,7 @@ void CHL2_Player::Spawn(void)
 	SuitPower_SetCharge( 100 );
 
 	m_bPendingSquadOrder = false;
+	m_flAutoSummonTime = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -605,6 +613,70 @@ void CHL2_Player::CommanderUpdate()
 		m_bPendingSquadOrder = false;
 		CommanderExecute( false );
 	}
+	else if ( !m_bPendingSquadOrder && m_flAutoSummonTime > 0 && gpGlobals->curtime >= m_flNextSquadCheck &&
+			  player_squad_transient_commands.GetBool() && IsAlive() )
+	{
+		m_flNextSquadCheck = gpGlobals->curtime + 2.5f;
+		if ( ShouldAutoSummon() )
+			CommanderExecute( true );
+	}
+}
+
+// The order and its anchor are shared by all commanded citizens. Check once per
+// squad, including when a save is loaded between the station and follow orders.
+bool CHL2_Player::ShouldAutoSummon()
+{
+	CAI_BaseNPC **npcs = g_AI_Manager.AccessAIs();
+	CAI_BaseNPC *leader = NULL;
+	for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
+	{
+		CAI_BaseNPC *npc = npcs[i];
+		if ( npc->IsAlive() && npc->GetCommandGoal() != vec3_invalid && npc->IsPlayerAlly() && npc->CanBeSelected() )
+		{
+			leader = npc;
+			break;
+		}
+	}
+	if ( !leader )
+		return false;
+
+	const Vector &goal = leader->GetCommandGoal();
+	float moved = ( GetAbsOrigin() - m_vAutoSummonAnchor ).Length();
+	float tolerance = player_squad_autosummon_move_tolerance.GetFloat() * 12;
+	float wait = player_squad_autosummon_time.GetFloat();
+	if ( moved < tolerance * 10 && ( leader->GetAbsOrigin() - goal ).Length() > 120 && leader->IsMoving() )
+	{
+		m_flAutoSummonTime = gpGlobals->curtime + wait;
+		return false;
+	}
+	if ( gpGlobals->curtime < m_flAutoSummonTime )
+		return false;
+
+	bool recall = gpGlobals->curtime - m_flAutoSummonTime > wait * 2;
+	if ( !recall && moved > 12 )
+	{
+		float close = player_squad_autosummon_player_tolerance.GetFloat() * 12;
+		bool visible = FVisible( goal + GetViewOffset() );
+		recall = moved > tolerance * 2 || ( moved > tolerance && !visible ) ||
+			( visible && moved > 24 && ( GetAbsOrigin() - goal ).Length() < close && ( m_vAutoSummonAnchor - goal ).Length() > close );
+	}
+	if ( !recall || moved >= tolerance * 10 )
+		return recall;
+
+	// Keep the squad at its post while enemies are engaging the player or allies.
+	for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
+	{
+		CAI_BaseNPC *npc = npcs[i];
+		CBaseEntity *enemy = npc->GetEnemy();
+		if ( !npc->IsAlive() || !enemy || npc->IsPlayerAlly() )
+			continue;
+		if ( enemy != this && !( enemy->MyNPCPointer() && enemy->MyNPCPointer()->IsPlayerAlly() ) )
+			continue;
+		if ( FClassnameIs( npc, "npc_sniper" ) ||
+			 gpGlobals->curtime - npc->GetEnemyLastTimeSeen() <= player_squad_autosummon_time_after_combat.GetFloat() )
+			return false;
+	}
+	return true;
 }
 
 bool CHL2_Player::CommanderFindGoal( Vector &goal )
@@ -648,6 +720,10 @@ void CHL2_Player::CommanderExecute( bool recall )
 	Vector goal;
 	if ( !recall && !CommanderFindGoal( goal ) )
 		return;
+
+	m_vAutoSummonAnchor = GetAbsOrigin();
+	m_flAutoSummonTime = recall ? 0 : gpGlobals->curtime + player_squad_autosummon_time.GetFloat();
+	m_flNextSquadCheck = gpGlobals->curtime + 2.5f;
 
 	for ( int i = 0; i < allies.Count(); ++i )
 	{
