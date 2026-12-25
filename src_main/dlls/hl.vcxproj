@@ -257,6 +257,7 @@
     <ClCompile Include=".\hl2_dll\npc_CombineGuard.cpp" />
     <ClCompile Include=".\hl2_dll\npc_combinegunship.cpp" />
     <ClCompile Include=".\hl2_dll\npc_CombineS.cpp" />
+    <ClCompile Include=".\hl2_dll\combine_mine.cpp" />
     <ClInclude Include=".\hl2_dll\npc_CombineS.h" />
     <ClCompile Include=".\hl2_dll\npc_Conscript.cpp" />
     <ClInclude Include=".\hl2_dll\npc_Conscript.h" />
