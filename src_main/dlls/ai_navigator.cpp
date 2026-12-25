@@ -882,6 +882,11 @@ AIMoveResult_t CAI_Navigator::MoveJump()
 
 		SetNavType(NAV_GROUND);
 
+		// A restored or replanned route may already start with a ground
+		// waypoint. Landing must not consume the first step of that route.
+		if ( GetPath()->CurWaypointNavType() == NAV_GROUND )
+			return AIMR_CHANGE_TYPE;
+
 		// --------------------------------------------------
 		//  If I've jumped to my goal I'm done
 		// --------------------------------------------------
@@ -1335,21 +1340,6 @@ bool newcode;
 
 AIMoveResult_t CAI_Navigator::MoveNormal()
 {
-	// A restored or replanned route can start on the ground while the motor
-	// is still completing a jump. Finish the airborne and landing phases as
-	// in MoveJump, without advancing the new route past its first waypoint.
-	if ( GetNavType() == NAV_JUMP && GetPath()->CurWaypointNavType() == NAV_GROUND )
-	{
-		if ( !(GetEntFlags() & FL_ONGROUND) )
-		{
-			GetMotor()->MoveJumpExecute();
-			return AIMR_OK;
-		}
-		if ( GetMotor()->MoveJumpStop() != AIMR_CHANGE_TYPE )
-			return AIMR_OK;
-		SetNavType( NAV_GROUND );
-	}
-
 	if (!PreMove())
 		return AIMR_ILLEGAL;
 	
@@ -1558,6 +1548,10 @@ void CAI_Navigator::Move( float flInterval )
 						break;
 
 					case NAV_GROUND:
+						// Finish the jump before dispatching to any MoveNormal override.
+						moveResult = GetNavType() == NAV_JUMP ? MoveJump() : MoveNormal();
+						break;
+
 					case NAV_FLY:
 						moveResult = MoveNormal();
 						break;
