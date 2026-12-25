@@ -124,11 +124,15 @@ def main():
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
     files, events = city_scenes(game, archives)
+    # Mine sounds are emitted from code, so scene scanning cannot find them.
+    events.update(b"npc_combinemine." + cue for cue in (
+        b"hop", b"flipover", b"turnon", b"turnoff", b"openhooks", b"closehooks", b"activeloop",
+    ))
     scripts, waves = sound_entries(game, archives, events)
     files.update(scripts)
     if not args.scripts_only:
         files.update(dialogue(game, archives, waves))
-    print(f"Checked {len(events)} dialogue events and {len(waves)} sound paths")
+    print(f"Checked {len(events)} sound events and {len(waves)} sound paths")
     install(files, game, args.backup)
 
 
