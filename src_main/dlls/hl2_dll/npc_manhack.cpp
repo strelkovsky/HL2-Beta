@@ -723,6 +723,11 @@ int CNPC_Manhack::TranslateSchedule( int scheduleType )
 		}
 	case SCHED_CHASE_ENEMY:
 		{
+			// Swarm between bursts. A failed chase translates back here, so also
+			// wait for the navigator to forget an unreachable enemy before retrying.
+			if ( m_flNextBurstTime > gpGlobals->curtime || ( GetEnemy() && IsUnreachable( GetEnemy() ) ) )
+				return SCHED_MANHACK_SWARM;
+
 			if ( OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) )
 			{
 				return SCHED_CHASE_ENEMY;
@@ -1658,6 +1663,9 @@ void CNPC_Manhack::GatherEnemyConditions( CBaseEntity *pEnemy )
 //-----------------------------------------------------------------------------
 int CNPC_Manhack::MeleeAttack1Conditions( float flDot, float flDist )
 {
+	if ( !GetEnemy() || m_flNextBurstTime > gpGlobals->curtime )
+		return COND_NONE;
+
 	if (flDist > 45)
 	{
 		return COND_TOO_FAR_TO_ATTACK;
@@ -1665,11 +1673,6 @@ int CNPC_Manhack::MeleeAttack1Conditions( float flDot, float flDist )
 	if (flDist < 24)
 	{
 		return COND_TOO_CLOSE_TO_ATTACK;
-	}
-
-	if (GetEnemy() == NULL)
-	{
-		return COND_NONE;
 	}
 
 	// Assume the this check is in regards to my current enemy
