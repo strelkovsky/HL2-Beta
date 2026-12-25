@@ -53,8 +53,8 @@ extern IBaseClientDLL *g_ClientDLL;
 extern ConVar	deathmatch;
 extern ConVar	skill;
 
-// Keep the last 1 autosave / quick saves
-#define		SAVE_AGED_COUNT		1			
+static ConVar save_history_count( "save_history_count", "1", 0,
+	"Keep this many previous autosaves and quicksaves.", true, 0.0f, true, 99.0f );
 #define		MAX_SAVEGAMES		12
 
 //-----------------------------------------------------------------------------
@@ -151,7 +151,7 @@ private:
 	void					DirectoryExtract( FileHandle_t pFile, int mapCount );
 	void					DirectoryClear( const char *pPath );
 
-	void					AgeSaveList( const char *pName, int count );
+	bool					AgeSaveList( const char *pName, int count );
 	int						SaveReadHeader( FileHandle_t pFile, GAME_HEADER *pHeader, int readGlobalState );
 	CSaveRestoreData			*LoadSaveData( const char *level );
 	void					ParseSaveTables( CSaveRestoreData *pSaveData, SAVE_HEADER *pHeader, int updateGlobals );
@@ -347,32 +347,32 @@ char *CSaveRestore::GetSaveDir(void)
 // Input  : *pName - 
 //			count - 
 //-----------------------------------------------------------------------------
-void CSaveRestore::AgeSaveList( const char *pName, int count )
+bool CSaveRestore::AgeSaveList( const char *pName, int count )
 {
 	char newName[MAX_OSPATH], oldName[MAX_OSPATH];
 
-	// Delete last quick/autosave (e.g. quick05.sav)
-
-
-	Q_snprintf( newName, sizeof( newName ), "%s%s%02d.sav", GetSaveDir(), pName, count );
-	COM_FixSlashes( newName );
-	g_pFileSystem->RemoveFile( newName, "GAME" );
-
-	while ( count > 0 )
+	for ( int i = count; i > 0; --i )
 	{
-		if ( count == 1 )
-			Q_snprintf( oldName, sizeof( oldName ), "%s%s.sav", GetSaveDir(), pName );// quick.sav
+		if ( i == 1 )
+			Q_snprintf( oldName, sizeof( oldName ), "%s%s.sav", GetSaveDir(), pName );
 		else
-			Q_snprintf( oldName, sizeof( oldName ), "%s%s%02d.sav", GetSaveDir(), pName, count-1 );	// quick04.sav, etc.
-
+			Q_snprintf( oldName, sizeof( oldName ), "%s%s%02d.sav", GetSaveDir(), pName, i - 1 );
 		COM_FixSlashes( oldName );
-		Q_snprintf( newName, sizeof( newName ), "%s%s%02d.sav", GetSaveDir(), pName, count );
-		COM_FixSlashes( newName );
+		if ( !g_pFileSystem->FileExists( oldName, "GAME" ) )
+			continue;
 
-		// Scroll the name list down (rename quick04.sav to quick05.sav)
+		Q_snprintf( newName, sizeof( newName ), "%s%s%02d.sav", GetSaveDir(), pName, i );
+		COM_FixSlashes( newName );
+		if ( i == count && g_pFileSystem->FileExists( newName, "GAME" ) )
+			g_pFileSystem->RemoveFile( newName, "GAME" );
+
+		// RenameFile has no return value. Do not overwrite the current save
+		// if the previous copy could not be moved out of the way.
 		g_pFileSystem->RenameFile( oldName, newName, "GAME" );
-		count--;
+		if ( g_pFileSystem->FileExists( oldName, "GAME" ) )
+			return false;
 	}
+	return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -480,10 +480,23 @@ int CSaveRestore::SaveGameSlot( const char *pSaveName, const char *pSaveComment 
 	COM_FixSlashes( name );
 	Con_DPrintf( "Saving game to %s...\n", name );
 	// Output to disk
-	if ( stricmp(pSaveName, "quick") || stricmp(pSaveName,"autosave") )
-		AgeSaveList( pSaveName, SAVE_AGED_COUNT );
+	if ( !stricmp( pSaveName, "quick" ) || !stricmp( pSaveName, "autosave" ) || !stricmp( pSaveName, "autosavedangerous" ) )
+	{
+		if ( !AgeSaveList( pSaveName, save_history_count.GetInt() ) )
+		{
+			Con_Printf( "Could not back up %s, save cancelled.\n", name );
+			Finish( pSaveData );
+			return 0;
+		}
+	}
 
 	pFile = g_pFileSystem->Open( name, "wb" );
+	if ( !pFile )
+	{
+		Con_Printf( "Could not open %s for writing.\n", name );
+		Finish( pSaveData );
+		return 0;
+	}
 	// Write the header -- THIS SHOULD NEVER CHANGE STRUCTURE, USE SAVE_HEADER FOR NEW HEADER INFORMATION
 	// THIS IS ONLY HERE TO IDENTIFY THE FILE AND GET IT'S SIZE.
 	tag = MAKEID('J','S','A','V');
