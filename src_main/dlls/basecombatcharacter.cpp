@@ -898,15 +898,17 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 		SetOwnerEntity( NULL );
 	}
 
+	// Notify combat characters even when the victim gibs. Physics props and
+	// environmental hazards have no KilledNPC input.
+	CBaseEntity *pKiller = info.GetAttacker();
+	if ( pKiller && pKiller->MyCombatCharacterPointer() )
+	{
+		g_EventQueue.AddEvent( pKiller, "KilledNPC", 0.3, this, this );
+	}
+
 	// Ragdoll unless we've gibbed
 	if ( ShouldGib( info ) == false )
 	{
-		// Tell my killer that he got me!
-		if( info.GetAttacker() )
-		{
-			g_EventQueue.AddEvent( info.GetAttacker(), "KilledNPC", 0.3, this, this );
-		}
-
 		if ( (info.GetDamageType() & DMG_DISSOLVE) && MyNPCPointer() && CanBecomeRagdoll() )
 		{
 			CTakeDamageInfo ragInfo = info;
