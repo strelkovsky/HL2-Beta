@@ -384,18 +384,22 @@ int CBaseEntityOutput::Restore( IRestore &restore, int elementCount )
 		return 0;
 
 	m_ActionList = NULL;
+	CEventAction **tail = &m_ActionList;
 
-	// read in all the fields
+	// Preserve the saved order, especially for outputs with equal delays.
 	for ( int i = 0; i < elementCount; i++ )
 	{
 		CEventAction *ev = new CEventAction(NULL);
 
 		if ( !restore.ReadFields( "EntityOutput", ev, NULL, ev->m_SaveData, ARRAYSIZE(ev->m_SaveData) ) )
+		{
+			delete ev;
 			return 0;
+		}
 
-		// add it to the list
-		ev->m_pNext = m_ActionList;
-		m_ActionList = ev;
+		ev->m_pNext = NULL;
+		*tail = ev;
+		tail = &ev->m_pNext;
 	}
 
 	return 1;
@@ -440,7 +444,8 @@ class CEventsSaveDataOps : public ISaveRestoreOps
 		{
 			int nElements = pRestore->ReadInt();
 			
-			Assert( nElements < 50 );
+			// Retail relays can have more than 50 actions on one output.
+			Assert( nElements >= 0 && nElements < 100 );
 
 			ev->Restore( *pRestore, nElements );
 		}
