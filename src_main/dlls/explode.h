@@ -33,6 +33,6 @@ extern short	g_sModelIndexFireball;
 extern short	g_sModelIndexSmoke;
 
 
-extern void ExplosionCreate( const Vector &center, const QAngle &angles, CBaseEntity *pOwner, int magnitude, int radius, bool doDamage );
+extern void ExplosionCreate( const Vector &center, const QAngle &angles, CBaseEntity *pOwner, int magnitude, int radius, bool doDamage, int extraFlags = 0 );
 
 #endif			//EXPLODE_H

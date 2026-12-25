@@ -330,7 +330,7 @@ void CEnvExplosion::Smoke( void )
 
 
 // HACKHACK -- create one of these and fake a keyvalue to get the right explosion setup
-void ExplosionCreate( const Vector &center, const QAngle &angles, CBaseEntity *pOwner, int magnitude, int radius, bool doDamage )
+void ExplosionCreate( const Vector &center, const QAngle &angles, CBaseEntity *pOwner, int magnitude, int radius, bool doDamage, int extraFlags )
 {
 	char			buf[128];
 
@@ -345,7 +345,7 @@ void ExplosionCreate( const Vector &center, const QAngle &angles, CBaseEntity *p
 	}
 
 	//For E3, no sparks
-	pExplosion->AddSpawnFlags( SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS | SF_ENVEXPLOSION_NOSMOKE );
+	pExplosion->AddSpawnFlags( extraFlags | SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS | SF_ENVEXPLOSION_NOSMOKE );
 
 	if ( radius )
 	{

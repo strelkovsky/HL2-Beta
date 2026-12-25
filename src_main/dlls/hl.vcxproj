@@ -2573,6 +2573,7 @@
     <ClCompile Include=".\client.cpp" />
     <ClInclude Include=".\client.h" />
     <ClCompile Include="..\game_shared\collisionproperty.cpp" />
+    <ClCompile Include="..\game_shared\env_headcrabcanister_shared.cpp" />
     <ClInclude Include="..\game_shared\collisionproperty.h" />
     <ClCompile Include="..\Public\CollisionUtils.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
