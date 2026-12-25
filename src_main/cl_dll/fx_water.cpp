@@ -106,7 +106,17 @@ void FX_WaterRipple( const Vector &origin, float scale )
 	Vector startPos = origin + Vector(0,0,8);
 	Vector endPos = origin + Vector(0,0,-64);
 
-	UTIL_TraceLine( startPos, endPos, MASK_WATER, NULL, COLLISION_GROUP_NONE, &tr );
+	// A ragdoll can enter a fluid while client entity queries are suppressed.
+	// BSP water is still safe to trace without touching the entity partition.
+	if ( partition->GetSuppressedLists() & PARTITION_ALL_CLIENT_EDICTS )
+	{
+		CTraceFilterWorldOnly world;
+		UTIL_TraceLine( startPos, endPos, MASK_WATER, &world, &tr );
+	}
+	else
+	{
+		UTIL_TraceLine( startPos, endPos, MASK_WATER, NULL, COLLISION_GROUP_NONE, &tr );
+	}
 	
 	if ( tr.fraction < 1.0f )
 	{
