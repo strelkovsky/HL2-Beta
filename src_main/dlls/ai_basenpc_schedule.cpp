@@ -446,7 +446,8 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 					Msg( this, AIMF_IGNORE_SELECTED, "      (failed)\n" );
 				}
 				pNewSchedule = GetFailSchedule();
-				DevWarning( 2, "Schedule (%s) Failed at %d!\n", GetCurSchedule() ? GetCurSchedule()->GetName() : "GetCurSchedule() == NULL", GetScheduleCurTaskIndex() );
+				DevWarning( 2, "(%s #%d) Schedule (%s) Failed at %d!\n", GetDebugName(), entindex(),
+					GetCurSchedule() ? GetCurSchedule()->GetName() : "GetCurSchedule() == NULL", GetScheduleCurTaskIndex() );
 				SetSchedule( pNewSchedule );
 			}
 			else
