@@ -33,7 +33,7 @@ ConVar player_throwforce( "player_throwforce", "1000" );
 ConVar physcannon_minforce( "physcannon_minforce", "1000" );
 ConVar physcannon_maxforce( "physcannon_maxforce", "1500" );
 ConVar physcannon_maxmass( "physcannon_maxmass", "250" );
-ConVar physcannon_tracelength( "physcannon_tracelength", "200" );
+ConVar physcannon_tracelength( "physcannon_tracelength", "250" );
 ConVar physcannon_chargetime("physcannon_chargetime", "2" );
 ConVar physcannon_pullforce( "physcannon_pullforce", "4000" );
 
@@ -159,6 +159,14 @@ CGrabController::~CGrabController( void )
 
 void CGrabController::OnRestore()
 {
+	// Saves made before the physcannon serialized its grab controller
+	// zero the embedded fields, including constructor defaults.
+	if ( m_shadow.maxSpeed == vec3_origin && m_shadow.maxAngular == vec3_origin )
+	{
+		m_shadow.maxSpeed.Init( 1e4, 1e4, 1e4 );
+		m_shadow.maxAngular.Init( 1e4, 1e4, 1e4 );
+		m_shadow.dampFactor = 1.0f;
+	}
 	if ( m_controller )
 	{
 		m_controller->SetEventHandler( this );
@@ -598,8 +606,8 @@ BEGIN_DATADESC( CWeaponPhysCannon )
 	DEFINE_FIELD( CWeaponPhysCannon, m_pBlastSprite, FIELD_CLASSPTR ),
 	DEFINE_SOUNDPATCH( CWeaponPhysCannon, m_sndMotor ),
 
-	// BUGBUG: SAVE THIS PLEASE!
-	//DEFINE_FIELD( CWeaponPhysCannon, m_grabController, FIELD_EMBEDDED ),
+	DEFINE_EMBEDDED( CWeaponPhysCannon, m_grabController ),
+	DEFINE_PHYSPTR( CWeaponPhysCannon, m_grabController.m_controller ),
 	DEFINE_FIELD( CWeaponPhysCannon, m_attachedAnglesPlayerSpace, FIELD_VECTOR ),
 	DEFINE_FIELD( CWeaponPhysCannon, m_attachedPositionObjectSpace, FIELD_VECTOR ),
 
@@ -650,9 +658,18 @@ void CWeaponPhysCannon::Precache( void )
 void CWeaponPhysCannon::OnRestore()
 {
 	BaseClass::OnRestore();
-	if ( m_grabController.m_controller )
+	m_grabController.OnRestore();
+	if ( !m_grabController.m_controller )
+		m_bActive = false;
+	else if ( m_bActive && GetOwner() && m_grabController.GetAttached() )
 	{
-		m_grabController.m_controller->SetEventHandler( &m_grabController );
+		IPhysicsObject *held = m_grabController.GetAttached()->VPhysicsGetObject();
+		IPhysicsObject *owner = GetOwner()->VPhysicsGetObject();
+		if ( held && owner )
+		{
+			physenv->DisableCollisions( held, owner );
+			held->RecheckCollisionFilter();
+		}
 	}
 }
 
@@ -965,10 +982,16 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 	if ( m_bActive )
 		return;
 
-	if ( CanPickupObject( pObject ) == false )
+	CHL2_Player *pOwner = (CHL2_Player *)ToBasePlayer( GetOwner() );
+	if ( !pOwner || !CanPickupObject( pObject ) )
 		return;
 
+	// Orange Box lets the object release motion locks or change its mass
+	// before the motion controller samples and attaches the physics body.
+	pObject->OnPhysGunPickup( pOwner );
 	IPhysicsObject *pPhysics = pObject->VPhysicsGetObject();
+	if ( !pPhysics || pObject->IsMarkedForDeletion() )
+		return;
 
 	Vector position;
 	QAngle angles;
@@ -979,9 +1002,6 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 	m_attachedAnglesPlayerSpace = TransformAnglesToLocalSpace( angles, GetOwner()->EntityToWorldTransform() );
 	VectorITransform( attachPosition, pObject->EntityToWorldTransform(), m_attachedPositionObjectSpace );
 
-	CHL2_Player *pOwner = (CHL2_Player *)ToBasePlayer( GetOwner() );
-
-	if( pOwner )
 	{
 		pOwner->StopSprinting();
 
@@ -991,7 +1011,6 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 		//Msg( "Load perc: %f -- Movement speed: %f/%f\n", loadWeight, maxSpeed, hl2_normspeed.GetFloat() );
 
 		pOwner->SetMaxSpeed( maxSpeed );
-		pObject->OnPhysGunPickup( pOwner );
 	}
 
 	//Find the largest extent of the object's bounding box
@@ -1034,7 +1053,10 @@ void CWeaponPhysCannon::FindObject( void )
 	Vector	end = start + forward * testLength;
 
 	trace_t tr;
-	UTIL_TraceHull( start, end, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
+	// Keep precise picks through narrow gaps before trying the forgiving hull.
+	UTIL_TraceLine( start, end, MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
+	if ( !tr.m_pEnt || tr.m_pEnt->entindex() == 0 )
+		UTIL_TraceHull( start, end, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
 
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
@@ -1346,6 +1368,11 @@ void CWeaponPhysCannon::LaunchObject( const Vector &vecDir, float flForce )
 //-----------------------------------------------------------------------------
 bool CWeaponPhysCannon::CanPickupObject( CBaseEntity *pTarget )
 {
+	// An armed hopper unlocks its motion in OnPhysGunPickup. Hand pickup
+	// still goes through the normal movable-object check.
+	if ( pTarget && ( FClassnameIs( pTarget, "combine_mine" ) ||
+		 FClassnameIs( pTarget, "combine_bouncemine" ) || FClassnameIs( pTarget, "bounce_bomb" ) ) )
+		return pTarget->VPhysicsGetObject() != NULL && !pTarget->GetMoveParent();
 	return CBasePlayer::CanPickupObject( pTarget, physcannon_maxmass.GetFloat(), 0 );
 }
 
