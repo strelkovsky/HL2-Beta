@@ -6592,7 +6592,11 @@ bool CAI_BaseNPC::ChooseEnemy ( void )
 
 	if ( !fEnemyWentNull )
 	{
-		if ( !fHaveCondNewEnemy && !( fHaveCondLostEnemy && fEnemyEluded ) )
+		// SCHED_FAIL can wait outside the PVS longer than enemy memory
+		// lasts. Reconsider a forgotten target before querying its position.
+		const bool forgotEnemy = pInitialEnemy && IsCurSchedule( SCHED_FAIL, false ) &&
+			!GetEnemies()->HasMemory( pInitialEnemy );
+		if ( !forgotEnemy && !fHaveCondNewEnemy && !( fHaveCondLostEnemy && fEnemyEluded ) )
 		{
 			// DO NOT mess with the npc's enemy pointer unless the schedule the npc is currently
 			// running will be interrupted by COND_NEW_ENEMY or COND_LOST_ENEMY. This will

@@ -2439,7 +2439,11 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 		}
 	case TASK_WAIT_PVS:
 		{
-			if ( ShouldAlwaysThink() || UTIL_FindClientInPVS(edict()) )
+			// Combat can continue out of sight of the player. Don't stall
+			// a recent engagement on a failed movement schedule.
+			if ( ShouldAlwaysThink() || UTIL_FindClientInPVS(edict()) ||
+				 ( GetState() == NPC_STATE_COMBAT && GetEnemy() && GetEnemies()->HasMemory( GetEnemy() ) &&
+				   gpGlobals->curtime - GetEnemyLastTimeSeen() < 15.0f ) )
 			{
 				TaskComplete();
 			}
