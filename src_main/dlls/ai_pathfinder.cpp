@@ -26,7 +26,8 @@
 
 #define NUM_NPC_DEBUG_OVERLAYS	  50
 
-const float MAX_LOCAL_NAV = 50 * 12;
+const float MAX_LOCAL_NAV_DIST_GROUND = 50 * 12;
+const float MAX_LOCAL_NAV_DIST_FLY = 750 * 12;
 
 //-----------------------------------------------------------------------------
 // CAI_Pathfinder
@@ -740,7 +741,7 @@ AI_Waypoint_t *CAI_Pathfinder::BuildComplexRoute( Navigation_t navType, const Ve
 	
 	unsigned int collideFlags = (buildFlags & bits_BUILD_IGNORE_NPCS) ? MASK_NPCSOLID_BRUSHONLY : MASK_NPCSOLID;
 
-	if ( flTotalDist <= MAX_LOCAL_NAV )
+	if ( flTotalDist <= ( navType == NAV_FLY ? MAX_LOCAL_NAV_DIST_FLY : MAX_LOCAL_NAV_DIST_GROUND ) )
 	{
 		AIMoveTrace_t moveTrace;
 		GetOuter()->GetMoveProbe()->MoveLimit( navType, vStart, vEnd, collideFlags, pTarget, &moveTrace);
