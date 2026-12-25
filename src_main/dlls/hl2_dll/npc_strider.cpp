@@ -26,6 +26,7 @@
 #include "studio.h"
 #include "physics_bone_follower.h"
 #include "ai_navigator.h"
+#include "ai_motor.h"
 #include "ai_route.h"
 #include "ammodef.h"
 #include "npc_bullseye.h"
@@ -88,7 +89,7 @@ static void MoveToGround( Vector *position, CBaseEntity *ignore, const Vector &m
 enum StriderSchedules
 {
 	SCHED_STRIDER_RANGE_ATTACK1 = LAST_SHARED_SCHEDULE,
-	SCHED_STRIDER_RANGE_ATTACK2, // Immolator
+	SCHED_STRIDER_RANGE_ATTACK2, // Scripted cannon
 	SCHED_STRIDER_DODGE,
 	SCHED_STRIDER_STOMPL,
 	SCHED_STRIDER_STOMPR,
@@ -109,6 +110,8 @@ enum StriderTasks
 	TASK_STRIDER_STOMP,
 	TASK_STRIDER_BREAKDOWN,
 	TASK_STRIDER_REFRESH_HUNT_PATH,
+	TASK_STRIDER_FACE_CANNON_TARGET,
+	TASK_STRIDER_FIRE_CANNON,
 };
 
 enum Strider_conditions
@@ -586,6 +589,7 @@ public:
 	void	Activate();
 	void	OnRestore();
 	void	InitModelData();
+	void	InitStandingHeight();
 	void	UpdateOnRemove( void )
 	{
 		m_BoneFollowerManager.DestroyBoneFollowers();
@@ -627,6 +631,9 @@ public:
 	bool	IsValidEnemy( CBaseEntity *pTarget );
 	void	OnStateChange( NPC_STATE oldState, NPC_STATE newState );
 	void	BuildScheduleTestBits();
+	void	GatherConditions();
+	void	FireCannon();
+	void	CannonHitThink();
 	void	MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
 	bool	FCanCheckAttacks( void );
 	bool	GetTrackPatherTarget( Vector *pPos );
@@ -755,6 +762,7 @@ private:
 
 	EHANDLE	m_hRagdoll;
 	EHANDLE	m_hCannonTarget;
+	EHANDLE	m_hBlastTarget;
 
 	int		m_BodyTargetBone;
 
@@ -907,6 +915,8 @@ BEGIN_DATADESC( CNPC_Strider )
 	// DEFINE_EMBEDDED( CNPC_Strider, m_BoneFollowerManager ),
 
 	DEFINE_FIELD( CNPC_Strider, m_hRagdoll,				FIELD_EHANDLE ),
+	DEFINE_THINKFUNC( CNPC_Strider, CannonHitThink ),
+	DEFINE_FIELD( CNPC_Strider, m_hBlastTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_hCannonTarget,		FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_BodyTargetBone,		FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_Strider, m_hPlayer,				FIELD_EHANDLE ),
@@ -994,6 +1004,7 @@ void CNPC_Strider::Spawn( void )
 
 	InitPathingData( STRIDER_LEAD_DISTANCE, STRIDER_MIN_CHASE_DIST_DIFF, STRIDER_AVOID_DIST );
 	NPCInit();
+	InitStandingHeight();
 
 	CBaseCombatWeapon *pWeapon = Weapon_Create( "weapon_immolator" );
 	if ( pWeapon )
@@ -1021,10 +1032,20 @@ void CNPC_Strider::InitModelData()
 	g_CannonAttachment = LookupAttachment( "BigGun" );
 }
 
+void CNPC_Strider::InitStandingHeight()
+{
+	// NPCInit resets all pose parameters. Orange Box sets this after InitBoneControllers.
+	int bodyHeight = LookupPoseParameter( "body_height" );
+	if ( bodyHeight >= 0 )
+		SetPoseParameter( bodyHeight, 490.0f );
+}
+
 void CNPC_Strider::OnRestore()
 {
 	// A cold load skips Spawn. Restore bounds before the navigator refinds its route.
 	InitModelData();
+	if ( GetPoseParameter( "body_height" ) <= 0 )
+		InitStandingHeight();
 	Relink();
 	BaseClass::OnRestore();
 }
@@ -1259,16 +1280,25 @@ void CNPC_Strider::InputSetTargetPath( inputdata_t &inputdata )
 
 void CNPC_Strider::InputSetCannonTarget( inputdata_t &inputdata )
 {
-	// clear old target
-	m_hCannonTarget = NULL;
-
 	CBaseEntity *pTarget = gEntList.FindEntityByName( NULL, inputdata.value.String(), inputdata.pActivator );
+	if ( m_hCannonTarget == pTarget || ( pTarget && m_hBlastTarget == pTarget ) )
+		return;
 
-	if ( pTarget )
+	m_hCannonTarget = NULL;
+	if ( !pTarget || !pTarget->MyCombatCharacterPointer() || !pTarget->IsAlive() )
+		return;
+
+	// Do not let a group input assign several cannons to the same target.
+	for ( CBaseEntity *pOther = gEntList.FindEntityByClassname( NULL, "npc_strider" ); pOther;
+		  pOther = gEntList.FindEntityByClassname( pOther, "npc_strider" ) )
 	{
-		m_hCannonTarget = pTarget;
-		m_miniGun.StopShootingForSeconds( this, 10 );
+		CNPC_Strider *pStrider = static_cast<CNPC_Strider *>( pOther );
+		if ( pStrider->m_hCannonTarget == pTarget || pStrider->m_hBlastTarget == pTarget )
+			return;
 	}
+
+	m_hCannonTarget = pTarget;
+	m_miniGun.StopShootingForSeconds( this, 10 );
 }
 
 void CNPC_Strider::InputFlickRagdoll( inputdata_t &inputdata )
@@ -1462,7 +1492,11 @@ void CNPC_Strider::StartTask( const Task_t *pTask )
 
 	case TASK_STRIDER_AIM:
 		{
-			SetIdealActivity( (Activity)ACT_STRIDER_AIMRA1 );
+			if ( !m_hCannonTarget )
+			{
+				TaskFail( FAIL_NO_TARGET );
+				break;
+			}
 			m_flWaitFinished = gpGlobals->curtime + pTask->flTaskData;
 			m_aimYaw = 0;
 			m_aimPitch = 0;
@@ -1502,20 +1536,18 @@ void CNPC_Strider::StartTask( const Task_t *pTask )
 		}
 		break;
 
-	case TASK_RANGE_ATTACK2:
-		Msg("BOOM!\n");
-		CBaseCombatWeapon *pWeapon;
-		pWeapon = GetActiveWeapon();
-
-		if( pWeapon )
+	case TASK_STRIDER_FACE_CANNON_TARGET:
+		if ( m_hCannonTarget )
 		{
-			pWeapon->PrimaryAttack();
+			GetMotor()->SetIdealYawToTarget( m_hCannonTarget->WorldSpaceCenter() );
+			SetTurnActivity();
 		}
 		else
-		{
-			TaskFail("no primary weapon");
-		}
+			TaskFail( FAIL_NO_TARGET );
+		break;
 
+	case TASK_STRIDER_FIRE_CANNON:
+		FireCannon();
 		TaskComplete();
 		break;
 
@@ -1539,6 +1571,12 @@ void CNPC_Strider::RunTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_STRIDER_FACE_CANNON_TARGET:
+		GetMotor()->UpdateYaw();
+		if ( FacingIdeal() )
+			TaskComplete();
+		break;
+
 	case TASK_STRIDER_AIM:
 		{
 			// BUGBUG: Need the real flInterval here, not just 0.1
@@ -1657,26 +1695,25 @@ void CNPC_Strider::Touch( CBaseEntity *pOther )
 
 int CNPC_Strider::RangeAttack1Conditions( float flDot, float flDist )
 {
-	if ( m_hCannonTarget.Get() != NULL )
-	{
-		return COND_CAN_RANGE_ATTACK1;
-	}
-
-	// E3: HACKHACK: Don't shoot cannon unless told to
 	return COND_NONE;
-
-	if (gpGlobals->curtime < m_nextShootTime)
-	{
-		return COND_NONE;
-	}
-	// too close, but don't change schedules/movement
-	if ( flDist < 1200 )
-	{
-		return COND_NONE;
-	}
-	return BaseClass::RangeAttack1Conditions( flDot, flDist );
 }
 
+void CNPC_Strider::GatherConditions()
+{
+	BaseClass::GatherConditions();
+	// The cannon's map-assigned target need not be the minigun's current enemy.
+	ClearCondition( COND_CAN_RANGE_ATTACK2 );
+	if ( !m_hCannonTarget || !m_hCannonTarget->IsAlive() )
+	{
+		m_hCannonTarget = NULL;
+		return;
+	}
+
+	trace_t tr;
+	AI_TraceLine( Weapon_ShootPosition(), m_hCannonTarget->WorldSpaceCenter(), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	if ( tr.fraction == 1.0f || tr.m_pEnt == m_hCannonTarget.Get() )
+		SetCondition( COND_CAN_RANGE_ATTACK2 );
+}
 
 void CNPC_Strider::OpenHatch()
 {
@@ -1995,6 +2032,8 @@ void CNPC_Strider::BuildScheduleTestBits()
 	if (m_NPCState != NPC_STATE_SCRIPT)
 	{
 		SetCustomInterruptCondition( COND_STRIDER_DO_FLICK );
+		if ( !IsCurSchedule( SCHED_STRIDER_RANGE_ATTACK2 ) && IsAlive() )
+			SetCustomInterruptCondition( COND_CAN_RANGE_ATTACK2 );
 	}
 }
 
@@ -2089,6 +2128,55 @@ void CNPC_Strider::StompHit( int followerBoneIndex )
 
 extern void CreateConcussiveBlast( const Vector &origin, const Vector &surfaceNormal, CBaseEntity *pOwner, float magnitude );
 
+void CNPC_Strider::FireCannon()
+{
+	if ( m_hBlastTarget )
+		return;
+
+	CEntityMessageFilter filter( this, "CNPC_Strider" );
+	filter.MakeReliable();
+	if ( !m_hCannonTarget )
+	{
+		MessageBegin( filter, 0 );
+			WRITE_BYTE( STRIDER_MSG_DEAD );
+		MessageEnd();
+		return;
+	}
+
+	trace_t tr;
+	AI_TraceLine( Weapon_ShootPosition(), m_hCannonTarget->WorldSpaceCenter(), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	m_blastHit = tr.endpos + tr.plane.normal * 16;
+	m_blastNormal = tr.plane.normal;
+	m_hBlastTarget = m_hCannonTarget;
+	m_hCannonTarget = NULL;
+	m_nextShootTime = gpGlobals->curtime + 5;
+
+	MessageBegin( filter, 0 );
+		WRITE_BYTE( STRIDER_MSG_BIG_SHOT );
+		WRITE_VEC3COORD( tr.endpos );
+	MessageEnd();
+	CPASAttenuationFilter soundFilter( this, "NPC_Strider.Shoot" );
+	EmitSound( soundFilter, entindex(), "NPC_Strider.Shoot" );
+	SetContextThink( &CNPC_Strider::CannonHitThink, gpGlobals->curtime + 0.2f, "CANNON_HIT" );
+}
+
+void CNPC_Strider::CannonHitThink()
+{
+	if ( m_hBlastTarget )
+	{
+		bool wasAlive = m_hBlastTarget->IsAlive();
+		CreateConcussiveBlast( m_blastHit, m_blastNormal, this, 2.5 );
+		// Orange Box guarantees the scripted kill even for non-solid bullseyes.
+		if ( wasAlive && m_hBlastTarget && m_hBlastTarget->IsAlive() )
+		{
+			CTakeDamageInfo info( this, this, m_hBlastTarget->GetHealth(), DMG_GENERIC );
+			m_hBlastTarget->TakeDamage( info );
+		}
+		m_hBlastTarget = NULL;
+	}
+	m_miniGun.StopShootingForSeconds( this, 1 );
+}
+
 void CNPC_Strider::HandleAnimEvent( animevent_t *pEvent )
 {
 	Vector footPosition;
@@ -2097,39 +2185,10 @@ void CNPC_Strider::HandleAnimEvent( animevent_t *pEvent )
 	switch( pEvent->event )
 	{
 	case STRIDER_AE_SHOOTCANNON:
-		{
-			m_nextShootTime = gpGlobals->curtime + 5;
-			trace_t tr;
-			matrix3x4_t gunMatrix;
-			GetAttachment( g_CannonAttachment, gunMatrix );
-
-			Vector vecShootPos;
-			MatrixGetColumn( gunMatrix, 3, vecShootPos );
-			Vector vecShootDir;
-			MatrixGetColumn( gunMatrix, 0, vecShootDir );
-
-			AI_TraceLine( vecShootPos, vecShootPos + vecShootDir * 1024, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
-			m_blastHit = tr.endpos;
-			m_blastHit += tr.plane.normal * 16;
-			m_blastNormal = tr.plane.normal;
-
-			// tell the client side effect to complete
-			CEntityMessageFilter filter( this, "CNPC_Strider" );
-			filter.MakeReliable();
-
-			MessageBegin( filter, 0 );
-				WRITE_BYTE( STRIDER_MSG_BIG_SHOT );
-				WRITE_VEC3COORD( tr.endpos );
-			MessageEnd();
-			CPASAttenuationFilter filter2( this, "NPC_Strider.Shoot" );
-			EmitSound( filter2, entindex(), "NPC_Strider.Shoot");
-			
-			// Clear this guy now that we've shot him
-			m_hCannonTarget = NULL;
-		}
+		FireCannon();
 		break;
 	case STRIDER_AE_CANNONHIT:
-		CreateConcussiveBlast( m_blastHit, m_blastNormal, this, 2.5 );
+		// The impact is timed from the shot, independently of the model's events.
 		break;
 
 	case STRIDER_AE_SHOOTMINIGUN:
@@ -2267,6 +2326,8 @@ AI_BEGIN_CUSTOM_NPC( npc_strider, CNPC_Strider )
 	DECLARE_TASK( TASK_STRIDER_STOMP )
 	DECLARE_TASK( TASK_STRIDER_BREAKDOWN )
 	DECLARE_TASK( TASK_STRIDER_REFRESH_HUNT_PATH )
+	DECLARE_TASK( TASK_STRIDER_FACE_CANNON_TARGET )
+	DECLARE_TASK( TASK_STRIDER_FIRE_CANNON )
 
 	DECLARE_ACTIVITY( ACT_STRIDER_LOOKL )
 	DECLARE_ACTIVITY( ACT_STRIDER_LOOKR )
@@ -2320,15 +2381,15 @@ AI_BEGIN_CUSTOM_NPC( npc_strider, CNPC_Strider )
 	DEFINE_SCHEDULE
 	(
 		SCHED_STRIDER_RANGE_ATTACK2,
-
-		"	Tasks"
-		"		TASK_FACE_ENEMY			0"
-		"		TASK_PLAY_SEQUENCE		ACTIVITY:ACT_STRIDER_DEPLOYRA1"
-		"		TASK_RANGE_ATTACK2		0"
-		"		TASK_WAIT				5" // let the immolator work its magic
-		"		TASK_PLAY_SEQUENCE		ACTIVITY:ACT_STRIDER_FINISHRA1"
-		"	"
-		"	Interrupts"
+		" Tasks"
+		"   TASK_STOP_MOVING 0"
+		"   TASK_STRIDER_FACE_CANNON_TARGET 0"
+		"   TASK_SET_ACTIVITY ACTIVITY:ACT_IDLE"
+		"   TASK_WAIT 1"
+		"   TASK_STRIDER_AIM 1.25"
+		"   TASK_STRIDER_FIRE_CANNON 0"
+		"   TASK_WAIT 1"
+		" Interrupts"
 	)
 
 	//=========================================================
