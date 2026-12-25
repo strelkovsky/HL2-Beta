@@ -575,6 +575,11 @@ void CBaseHelicopter::UpdatePlayerDopplerShift( )
 	// -----------------------------
 	// make rotor, engine sounds
 	// -----------------------------
+	// Save/restore resumes the sound patches, but m_iSoundState is transient.
+	// Recreating them here would orphan the restored loops when the aircraft leaves.
+	if ( m_iSoundState == 0 && m_pRotorSound )
+		m_iSoundState = SND_CHANGE_PITCH;
+
 	if (m_iSoundState == 0)
 	{
 		// Sound startup.
