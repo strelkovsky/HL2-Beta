@@ -482,10 +482,8 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 		(aiMove0 && aiMove1) )
 		return 0;
 
-	// BRJ 1/24/03
-	// You can remove the assert if it's problematic; I *believe* this condition
-	// should be met, but I'm not sure.
-	Assert ( (solid0 != SOLID_NONE) && (solid1 != SOLID_NONE) );
+	// Like Orange Box, reject contacts while the entity is already non-solid
+	// but its physics body still exists during removal or restore.
 	if ( (solid0 == SOLID_NONE) || (solid1 == SOLID_NONE) )
 		return 0;
 
