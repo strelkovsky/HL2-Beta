@@ -6910,6 +6910,7 @@ BEGIN_DATADESC( CAI_BaseNPC )
 	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "StartScripting", InputStartScripting ),
 	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "StopScripting", InputStopScripting ),
 	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "Wake", InputWake ),
+	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_STRING, "SetSquad", InputSetSquad ),
 	DEFINE_KEYFIELD(CAI_BaseNPC,m_SquadName,				FIELD_STRING, "squadname" ),
     DEFINE_FIELD( CAI_BaseNPC,	m_iMySquadSlot,				FIELD_INTEGER ),
 	DEFINE_KEYFIELD( CAI_BaseNPC,m_strHintGroup,			FIELD_STRING, "hintgroup" ),
@@ -7461,6 +7462,33 @@ CAI_Pathfinder *CAI_BaseNPC::CreatePathfinder()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+void CAI_BaseNPC::InputSetSquad( inputdata_t &inputdata )
+{
+	if ( !(CapabilitiesGet() & bits_CAP_SQUAD) )
+	{
+		Warning( "SetSquad received by NPC %s without squad capability.\n", GetDebugName() );
+		return;
+	}
+
+	string_t name = inputdata.value.StringID();
+	if ( name != NULL_STRING && !STRING( name )[0] )
+		name = NULL_STRING;
+
+	// FindCreateSquad always appends in this branch. Leave the old roster first
+	// and ignore repeated touches from the same map trigger.
+	if ( m_pSquad )
+	{
+		if ( name != NULL_STRING && FStrEq( m_pSquad->GetName(), STRING( name ) ) )
+			return;
+		VacateStrategySlot();
+		m_pSquad->RemoveFromSquad( this, false );
+	}
+
+	m_SquadName = name;
+	if ( name != NULL_STRING )
+		InitSquad();
+}
+
 void CAI_BaseNPC::InputSetRelationship( inputdata_t &inputdata )
 {
 	AddRelationship( inputdata.value.String(), inputdata.pActivator );

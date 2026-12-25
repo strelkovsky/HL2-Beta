@@ -1184,6 +1184,7 @@ public:
 	void InputStopScripting( inputdata_t & ) { m_bInAScript = false; }
 	void InputWake( inputdata_t &inputdata ) { Wake(); }
 	void InputIgnoreDangerSounds( inputdata_t &inputdata );
+	void InputSetSquad( inputdata_t &inputdata );
 	void InputSetRelationship( inputdata_t &inputdata );
 	void InputSetHealth( inputdata_t &inputdata );
 
