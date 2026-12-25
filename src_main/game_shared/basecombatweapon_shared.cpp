@@ -14,6 +14,7 @@
 
 // Game DLL Headers
 #include "soundent.h"
+#include "physics_saverestore.h"
 
 #endif
 
@@ -55,15 +56,29 @@ CBaseCombatWeapon::CBaseCombatWeapon()
 CBaseCombatWeapon::~CBaseCombatWeapon( void )
 {
 #if !defined( CLIENT_DLL )
-	//Remove our constraint, if we have one
-	if ( m_pConstraint != NULL )
-	{
-		physenv->DestroyConstraint( m_pConstraint );
-		m_pConstraint = NULL;
-	}
+	ReleaseSpawnConstraint();
 	OnBaseCombatWeaponDestroyed( this );
 #endif
 }
+
+#if !defined( CLIENT_DLL )
+void CBaseCombatWeapon::ReleaseSpawnConstraint()
+{
+	if ( !m_pConstraint )
+		return;
+
+	RemoveSpawnFlags( SF_WEAPON_START_CONSTRAINED );
+	physenv->DestroyConstraint( m_pConstraint );
+	m_pConstraint = NULL;
+}
+
+void CBaseCombatWeapon::InputConstraintBroken( inputdata_t &inputdata )
+{
+	// VPhysics defers deletion during simulation. Leaving the fixed joint
+	// active would pin the dropped weapon and fire this event every step.
+	ReleaseSpawnConstraint();
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Set mode to world model and start falling to the ground
@@ -602,6 +617,7 @@ void CBaseCombatWeapon::Equip( CBaseCombatCharacter *pOwner )
 	SetTouch( NULL );
 	SetThink( NULL );
 #if !defined( CLIENT_DLL )
+	ReleaseSpawnConstraint();
 	// Picked-up drops no longer belong to the world cleanup pool.
 	SetRemoveable( false );
 	UTIL_Relink( this );
@@ -1751,7 +1767,8 @@ BEGIN_DATADESC( CBaseCombatWeapon )
 	//	DEFINE_FIELD( CBaseCombatWeapon, m_iViewModelIndex, FIELD_INTEGER ),
 	//	DEFINE_FIELD( CBaseCombatWeapon, m_iWorldModelIndex, FIELD_INTEGER ),
 	//  DEFINE_FIELD( CBaseCombatWeapon, m_hWeaponFileInfo, ???? ),
-	//	DEFINE_FIELD( CBaseCombatWeapon, m_pConstraint, FIELD_INTEGER ),
+	DEFINE_PHYSPTR( CBaseCombatWeapon, m_pConstraint ),
+	DEFINE_INPUTFUNC( CBaseCombatWeapon, FIELD_VOID, "ConstraintBroken", InputConstraintBroken ),
 
 	// Just to quiet classcheck.. this field exists only on the client
 //	DEFINE_FIELD( CBaseCombatWeapon, m_iOldState, FIELD_INTEGER ),

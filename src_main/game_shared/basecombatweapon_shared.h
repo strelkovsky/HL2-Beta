@@ -388,9 +388,11 @@ public:
 private:
 	WEAPON_FILE_INFO_HANDLE	m_hWeaponFileInfo;
 	IPhysicsConstraint		*m_pConstraint;
-	
+
 	// Server only
 #if !defined( CLIENT_DLL )
+	void ReleaseSpawnConstraint();
+	void InputConstraintBroken( inputdata_t &inputdata );
 
 	// Outputs
 	COutputEvent			m_OnPlayerPickup;		// Fired when the player picks up the weapon.
