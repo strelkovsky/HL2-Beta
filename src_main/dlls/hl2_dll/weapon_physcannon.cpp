@@ -464,7 +464,8 @@ void CPlayerPickupController::CheckObjectPosition( Vector &position, const QAngl
 	Vector offsetDir = position - m_pPlayer->GetAbsOrigin();
 	offsetDir.z = 0;
 	VectorNormalize(offsetDir);
-	Vector startSweep = position + offsetDir * pAttached->EntitySpaceSize().Length();
+	const Vector &size = pAttached->IsBoundsDefinedInEntitySpace() ? pAttached->EntitySpaceSize() : pAttached->WorldAlignSize();
+	Vector startSweep = position + offsetDir * size.Length();
 
 	TraceCollideAgainstBBox( pAttached->VPhysicsGetObject()->GetCollide(), startSweep, position, angles, 
 			m_pPlayer->GetAbsOrigin(), m_pPlayer->WorldAlignMins(), m_pPlayer->WorldAlignMaxs(), &tr );
@@ -1013,22 +1014,14 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 		pOwner->SetMaxSpeed( maxSpeed );
 	}
 
-	//Find the largest extent of the object's bounding box
+	// Physics NPCs such as manhacks use world-aligned hulls. Read the
+	// extents in the space in which the collision bounds are defined.
+	const bool local = pObject->IsBoundsDefinedInEntitySpace();
+	const Vector &mins = local ? pObject->EntitySpaceMins() : pObject->WorldAlignMins();
+	const Vector &maxs = local ? pObject->EntitySpaceMaxs() : pObject->WorldAlignMaxs();
 	m_flObjectRadius = 0.0f;
-
-	for ( int i = 0; i < 3; i++ )
-	{
-		if ( pObject->EntitySpaceMaxs()[i] > m_flObjectRadius )
-		{
-			m_flObjectRadius = pObject->EntitySpaceMaxs()[i];
-		}
-
-		//Just in case
-		if ( -pObject->EntitySpaceMins()[i] > m_flObjectRadius )
-		{
-			m_flObjectRadius = -pObject->EntitySpaceMins()[i];
-		}
-	}
+	for ( int i = 0; i < 3; ++i )
+		m_flObjectRadius = max( m_flObjectRadius, max( maxs[i], -mins[i] ) );
 
 	m_flObjectRadius *= 0.5f;
 

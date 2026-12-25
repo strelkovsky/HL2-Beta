@@ -2117,7 +2117,7 @@ bool CBasePlayer::CanPickupObject( CBaseEntity *pObject, float massLimit, float 
 
 	if ( sizeLimit > 0 )
 	{
-		const Vector &size = pObject->EntitySpaceSize();
+		const Vector &size = pObject->IsBoundsDefinedInEntitySpace() ? pObject->EntitySpaceSize() : pObject->WorldAlignSize();
 		if ( size.x > sizeLimit || size.y > sizeLimit || size.z > sizeLimit )
 			return false;
 	}
