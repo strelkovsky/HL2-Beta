@@ -2319,6 +2319,38 @@ bool CBasePropDoor::DoorActivate()
 //-----------------------------------------------------------------------------
 void CBasePropDoor::DoorOpen()
 {
+	MoveLinkedDoors( true );
+}
+
+// Resolve linked leaves at use time so doors brought across a changelevel
+// also find their partners, including when restoring an older save.
+void CBasePropDoor::MoveLinkedDoors( bool bOpen )
+{
+	CBaseEntity *pEntity = NULL;
+	do
+	{
+		pEntity = GetEntityName() != NULL_STRING ? gEntList.FindEntityByName( pEntity, GetEntityName(), NULL ) : this;
+		CBasePropDoor *pDoor = dynamic_cast<CBasePropDoor *>( pEntity );
+		if ( !pDoor )
+			continue;
+
+		if ( bOpen )
+		{
+			if ( !pDoor->IsDoorOpen() && !pDoor->IsDoorOpening() && !pDoor->m_bLocked )
+			{
+				pDoor->m_hActivator = m_hActivator;
+				pDoor->OpenLeaf();
+			}
+		}
+		else if ( !pDoor->IsDoorClosed() && !pDoor->IsDoorClosing() )
+		{
+			pDoor->CloseLeaf();
+		}
+	} while ( pEntity && GetEntityName() != NULL_STRING );
+}
+
+void CBasePropDoor::OpenLeaf()
+{
 	UpdateAreaPortals(true);
 
 	// It could be going-down, if blocked.
@@ -2385,6 +2417,11 @@ void CBasePropDoor::DoorOpened(void)
 // Purpose: Starts the door closing.
 //-----------------------------------------------------------------------------
 void CBasePropDoor::DoorClose(void)
+{
+	MoveLinkedDoors( false );
+}
+
+void CBasePropDoor::CloseLeaf()
 {
 	if (!HasSpawnFlags(SF_DOOR_SILENT))
 	{
@@ -2579,6 +2616,7 @@ bool CBasePropDoor::NPCOpenDoor(CAI_BaseNPC *pNPC)
 	{
 		// Remember who is opening us so we can notify them.
 		m_hOpeningNPC = pNPC;
+		m_hActivator = pNPC;
 		DoorOpen();
 	}
 
@@ -2611,6 +2649,8 @@ private:
 	Vector m_vecAxis;				// The axis of rotation.
 	float m_flDistance;				// How many degrees we rotate between open and closed.
 	int m_iSpawnPosition;
+	enum { OPEN_BOTH_WAYS, OPEN_FORWARD, OPEN_BACKWARD };
+	int m_iOpenDirection;
 	QAngle m_angRotationAjar;
 	QAngle m_angRotationClosed;		// Our angles when we are fully closed.
 	QAngle m_angRotationOpen;		// Our angles when we are fully open.
@@ -2622,6 +2662,7 @@ private:
 
 BEGIN_DATADESC(CPropDoorRotating)
 	DEFINE_KEYFIELD(CPropDoorRotating, m_iSpawnPosition, FIELD_INTEGER, "spawnpos"),
+	DEFINE_KEYFIELD(CPropDoorRotating, m_iOpenDirection, FIELD_INTEGER, "opendir"),
 	DEFINE_KEYFIELD(CPropDoorRotating, m_angRotationAjar, FIELD_VECTOR, "ajarangles"),
 	DEFINE_KEYFIELD(CPropDoorRotating, m_vecAxis, FIELD_VECTOR, "axis"),
 	DEFINE_KEYFIELD(CPropDoorRotating, m_flDistance, FIELD_FLOAT, "distance"),
@@ -2769,27 +2810,16 @@ void CPropDoorRotating::AngularMove(const QAngle &vecDestAngle, float flSpeed)
 //-----------------------------------------------------------------------------
 void CPropDoorRotating::BeginOpening()
 {
-	if (m_hActivator != NULL)
+	bool bBackward = m_iOpenDirection == OPEN_BACKWARD;
+	if ( m_iOpenDirection == OPEN_BOTH_WAYS && m_hActivator )
 	{
-		// dvs: TODO: two-way doors should use their forward vector to determine open dir
-		//float sign = 1.0;
-		//if (!HasSpawnFlags(SF_DOOR_ONEWAY) && vecMoveDir.y) 		// Y axis rotation, move away from the player
-		//{
-		//	Vector vec = m_hActivator->GetLocalOrigin() - GetLocalOrigin();
-		//	QAngle angles = m_hActivator->GetLocalAngles();
-		//	angles.x = 0;
-		//	angles.z = 0;
-		//	Vector forward;
-		//	AngleVectors(angles, &forward );
-		//	Vector vnext = (m_hActivator->GetLocalOrigin() + (forward * 10)) - GetLocalOrigin();
-		//	if ((vec.x*vnext.y - vec.y*vnext.x) < 0)
-		//	{
-		//		sign = -1.0;
-		//	}
-		//}
+		Vector forward;
+		AngleVectors( GetAbsAngles(), &forward );
+		bBackward = DotProduct( forward, m_hActivator->GetAbsOrigin() - GetAbsOrigin() ) > 0;
 	}
 
-	AngularMove(m_angRotationOpen, m_flSpeed);
+	const QAngle open = bBackward ? m_angRotationClosed + ( m_angRotationClosed - m_angRotationOpen ) : m_angRotationOpen;
+	AngularMove( open, m_flSpeed );
 }
 
 

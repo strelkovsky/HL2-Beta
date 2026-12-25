@@ -64,6 +64,9 @@ protected:
 
 	void DoorOpen();
 	void DoorClose();
+	void MoveLinkedDoors( bool bOpen );
+	void OpenLeaf();
+	void CloseLeaf();
 	void DoorOpened();
 	void DoorClosed();
 
