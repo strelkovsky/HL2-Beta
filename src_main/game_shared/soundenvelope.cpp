@@ -940,7 +940,13 @@ void CSoundControllerImp::RestoreSoundPatch( CSoundPatch **ppSoundPatch, IRestor
 			pRestore->StartBlock();
 			if ( pRestore->ReadAll( pCommand ) )
 			{
+				// Commands are stored inside the patch block, without a pointer.
+				pCommand->m_pPatch = pPatch;
 				CommandInsert( pCommand );
+			}
+			else
+			{
+				delete pCommand;
 			}
 
 			pRestore->EndBlock();
