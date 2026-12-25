@@ -246,6 +246,13 @@ public:
 	void			StartTask( const Task_t *pTask );
 	void			OnScheduleChange( void );
 
+	Activity NPC_TranslateActivity( Activity activity );
+	CBaseEntity *CarriedMine();
+	void DeployMine();
+	void InputEquipMine( inputdata_t &data );
+	void InputDeployMine( inputdata_t &data ) { DeployMine(); }
+	void InputSetFlightSpeed( inputdata_t &data );
+	void InputShouldInspect( inputdata_t &data );
 	void			InputDisableSpotlight( inputdata_t &inputdata );
 	void			InputInspectTargetPhoto( inputdata_t &inputdata );
 	void			InputInspectTargetSpotlight( inputdata_t &inputdata );
@@ -313,6 +320,9 @@ protected:
 	Vector m_vecAccelMin;
 	Vector m_vecAccelMax;
 	float m_flFlightSpeed;
+	float m_flFlightSpeedOverride;
+	bool m_bClawScanner;
+	bool m_bShouldInspect;
 	float m_flStoppingDistance;
 
 	virtual void		StopLoopingSounds(void);
@@ -362,6 +372,14 @@ BEGIN_DATADESC( CNPC_CScanner )
 
 	DEFINE_FIELD( CNPC_CScanner, m_vecAccelMin,				FIELD_VECTOR ),
 	DEFINE_FIELD( CNPC_CScanner, m_vecAccelMax,				FIELD_VECTOR ),
+	DEFINE_FIELD( CNPC_CScanner, m_bClawScanner, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_CScanner, m_flFlightSpeedOverride, FIELD_FLOAT ),
+	DEFINE_KEYFIELD( CNPC_CScanner, m_bShouldInspect, FIELD_BOOLEAN, "ShouldInspect" ),
+	DEFINE_INPUTFUNC( CNPC_CScanner, FIELD_INTEGER, "InputShouldInspect", InputShouldInspect ),
+	DEFINE_INPUTFUNC( CNPC_CScanner, FIELD_VOID, "EquipMine", InputEquipMine ),
+	DEFINE_INPUTFUNC( CNPC_CScanner, FIELD_VOID, "DeployMine", InputDeployMine ),
+	DEFINE_INPUTFUNC( CNPC_CScanner, FIELD_INTEGER, "SetFlightSpeed", InputSetFlightSpeed ),
+	DEFINE_INPUTFUNC( CNPC_CScanner, FIELD_INTEGER, "InputSetFlightSpeed", InputSetFlightSpeed ),
 	DEFINE_FIELD( CNPC_CScanner, m_flFlightSpeed,			FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_CScanner, m_flStoppingDistance,		FIELD_FLOAT ),
 	DEFINE_SOUNDPATCH( CNPC_CScanner, m_pEngineSound ),
@@ -401,6 +419,8 @@ LINK_ENTITY_TO_CLASS(npc_cscanner, CNPC_CScanner);
 
 CNPC_CScanner::CNPC_CScanner()
 {
+	m_bClawScanner = !Q_strnicmp( STRING( gpGlobals->mapname ), "d3_c17", 6 );
+	m_bShouldInspect = true;
 #ifdef _DEBUG
 	m_vInspectPos.Init();
 	m_vSpotlightTargetPos.Init();
@@ -486,6 +506,7 @@ void CNPC_CScanner::TraceAttack( const CTakeDamageInfo &info, const Vector &vecD
 //------------------------------------------------------------------------------
 void CNPC_CScanner::Gib(void)
 {
+	DeployMine();
 	// Sparks
 	for (int i = 0; i < 4; i++)
 	{
@@ -504,8 +525,8 @@ void CNPC_CScanner::Gib(void)
 			&GetAbsOrigin(), 255, 180, 100, 0, 100, 0.1, 0 );
 
 	// Blow up sound
-	CPASAttenuationFilter filter2( this, "NPC_CScanner.Gib" );
-	EmitSound( filter2, entindex(), "NPC_CScanner.Gib" );
+	CPASAttenuationFilter filter2( this, m_bClawScanner ? "NPC_SScanner.Gib" : "NPC_CScanner.Gib" );
+	EmitSound( filter2, entindex(), m_bClawScanner ? "NPC_SScanner.Gib" : "NPC_CScanner.Gib" );
 
 	CGib::SpawnSpecificGibs( this, SCANNER_NUM_GIBS, 300, 400, "models/gibs/combot_gibs.mdl");
 
@@ -541,6 +562,7 @@ void CNPC_CScanner::StopLoopingSounds(void)
 //-----------------------------------------------------------------------------
 void CNPC_CScanner::Event_Killed( const CTakeDamageInfo &info )
 {
+	DeployMine();
 	m_OnDeath.FireOutput( info.GetAttacker(), this );
 
 	// Interrupt whatever schedule I'm on
@@ -553,8 +575,8 @@ void CNPC_CScanner::Event_Killed( const CTakeDamageInfo &info )
 	UTIL_Remove(m_pEyeFlash);
 	m_pEyeFlash = NULL;
 
-	// If I have an enemy and I'm up high, do a dive bomb
-	if (GetEnemy() != NULL)
+	// Claw scanners drop their payload and fall instead of diving.
+	if ( !m_bClawScanner && GetEnemy() != NULL )
 	{
 		float fDist = GetLocalOrigin().z - GetEnemy()->GetLocalOrigin().z;
 		if (fDist > 200)
@@ -676,7 +698,7 @@ void CNPC_CScanner::AttackDivebombCollide(float flInterval)
 			if (!(m_spawnflags	& SF_NPC_GAG))
 			{
 				// <<TEMP>> need better sound here...
-				EmitSound( "NPC_CScanner.Shoot" );
+				EmitSound( m_bClawScanner ? "NPC_SScanner.Shoot" : "NPC_CScanner.Shoot" );
 			}
 			// For sparks we must trace a line in the direction of the surface norm
 			// that we hit.
@@ -729,7 +751,7 @@ int CNPC_CScanner::TranslateSchedule( int scheduleType )
 //-----------------------------------------------------------------------------
 void CNPC_CScanner::AlertSound(void)
 {
-	EmitSound( "NPC_CScanner.Alert" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.Alert" : "NPC_CScanner.Alert" );
 }
 
 
@@ -738,7 +760,7 @@ void CNPC_CScanner::AlertSound(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::DeathSound(void)
 {
-	EmitSound( "NPC_CScanner.Die" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.Die" : "NPC_CScanner.Die" );
 }
 
 
@@ -750,11 +772,11 @@ void CNPC_CScanner::IdleSound(void)
 	if ( m_NPCState == NPC_STATE_COMBAT )
 	{
 		// dvs: the combat sounds should be related to what is happening, rather than random
-		EmitSound( "NPC_CScanner.Combat" );
+		EmitSound( m_bClawScanner ? "NPC_SScanner.Combat" : "NPC_CScanner.Combat" );
 	}
 	else
 	{
-		EmitSound( "NPC_CScanner.Idle" );
+		EmitSound( m_bClawScanner ? "NPC_SScanner.Idle" : "NPC_CScanner.Idle" );
 	}
 }
 
@@ -764,7 +786,7 @@ void CNPC_CScanner::IdleSound(void)
 //-----------------------------------------------------------------------------
 void CNPC_CScanner::PainSound(void)
 {
-	EmitSound( "NPC_CScanner.Pain" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.Pain" : "NPC_CScanner.Pain" );
 }
 
 
@@ -785,7 +807,7 @@ void CNPC_CScanner::PlayFlySound(void)
 	{
 		// Create the sound
 		CPASAttenuationFilter filter( this );
-		m_pEngineSound = controller.SoundCreate( filter, entindex(), CHAN_STATIC, "npc/scanner/cbot_fly_loop.wav", ATTN_NORM );
+		m_pEngineSound = controller.SoundCreate( filter, entindex(), CHAN_STATIC, m_bClawScanner ? "npc/scanner/combat_scan_loop6.wav" : "npc/scanner/cbot_fly_loop.wav", ATTN_NORM );
 
 		Assert(m_pEngineSound);
 
@@ -818,6 +840,9 @@ void CNPC_CScanner::NPCThink(void)
 	else
 	{
 		BaseClass::NPCThink();
+		// The legacy animation dispatcher doesn't deliver AE_SCANNER_CLOSED.
+		if ( m_bClawScanner && GetActivity() == ACT_DISARM && IsActivityFinished() )
+			SetActivity( ACT_IDLE );
 		SpotlightUpdate();
 	}
 }
@@ -831,7 +856,9 @@ void CNPC_CScanner::Precache(void)
 	//
 	// Model.
 	//
-	engine->PrecacheModel("models/combine_scanner.mdl");
+	engine->PrecacheModel( m_bClawScanner ? "models/shield_scanner.mdl" : "models/combine_scanner.mdl" );
+	if ( m_bClawScanner )
+		UTIL_PrecacheOther( "combine_mine" );
 	engine->PrecacheModel("models/gibs/combot_gibs.mdl");
 
 	//
@@ -840,7 +867,7 @@ void CNPC_CScanner::Precache(void)
 	engine->PrecacheModel("sprites/spotlight.vmt");
 	m_nHaloSprite		= engine->PrecacheModel("sprites/blueflare1.vmt");
 
-	enginesound->PrecacheSound( "npc/scanner/cbot_fly_loop.wav" );
+	enginesound->PrecacheSound( m_bClawScanner ? "npc/scanner/combat_scan_loop6.wav" : "npc/scanner/cbot_fly_loop.wav" );
 
 	BaseClass::Precache();
 }
@@ -1226,7 +1253,7 @@ void CNPC_CScanner::PrescheduleThink(void)
 	ClearCondition ( COND_SCANNER_HAVE_INSPECT_TARGET );
 
 	// Check for citizens to inspect
-	if (GetEnemy()			==	NULL					&&
+	if (m_bShouldInspect && GetEnemy()			==	NULL					&&
 		gpGlobals->curtime		>	m_fCheckCitizenTime		&&
 		!HaveInspectTarget()							)
 	{
@@ -1531,7 +1558,7 @@ int CNPC_CScanner::SelectSchedule(void)
 	//  If I have an enemy
 	// ----------------------------------------------------------
 	if (GetEnemy() != NULL	&& 
-		GetEnemy()->IsAlive()	)
+		GetEnemy()->IsAlive() && m_bShouldInspect )
 	{
 		if (HasCondition( COND_LOST_ENEMY))
 		{
@@ -1998,7 +2025,7 @@ void CNPC_CScanner::Spawn(void)
 
 	Precache();
 
-	SetModel( "models/combine_scanner.mdl");
+	SetModel( m_bClawScanner ? "models/shield_scanner.mdl" : "models/combine_scanner.mdl" );
 
 	SetHullType(HULL_SMALL_CENTERED); 
 	SetHullSizeNormal();
@@ -2069,7 +2096,7 @@ void CNPC_CScanner::Spawn(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::TakePhoto(void)
 {
-	EmitSound( "NPC_CScanner.TakePhoto" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
 	m_pEyeFlash->SetScale( 1.4 );
 	m_pEyeFlash->SetBrightness( 255 );
 	m_pEyeFlash->SetColor(255,255,255);
@@ -2095,7 +2122,7 @@ void CNPC_CScanner::TakePhoto(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::AttackPreFlash(void)
 {
-	EmitSound( "NPC_CScanner.TakePhoto" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
 
 	// If off turn on, if on turn off
 	if (m_pEyeFlash->m_clrRender->a == 0)
@@ -2117,7 +2144,7 @@ void CNPC_CScanner::AttackPreFlash(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::AttackPreGas(void)
 {
-	EmitSound( "NPC_CScanner.TakePhoto" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
 
 	m_pEyeFlash->SetScale( 0.5 );
 	m_pEyeFlash->SetBrightness( 255 );
@@ -2131,7 +2158,7 @@ void CNPC_CScanner::AttackPreGas(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::AttackFlash(void)
 {
-	EmitSound( "NPC_CScanner.AttackFlash" );
+	EmitSound( m_bClawScanner ? "NPC_SScanner.AttackFlash" : "NPC_CScanner.AttackFlash" );
 	m_pEyeFlash->SetScale( 1.8 );
 	m_pEyeFlash->SetBrightness( 255 );
 	m_pEyeFlash->SetColor(255,255,255);
@@ -2513,7 +2540,7 @@ void CNPC_CScanner::StartTask( const Task_t *pTask )
 
 void CNPC_CScanner::OnScheduleChange( void )
 {
-	m_flSpeed = SCANNER_MAX_SPEED;
+	m_flSpeed = m_flFlightSpeedOverride > 0 ? m_flFlightSpeedOverride : SCANNER_MAX_SPEED;
 
 	BaseClass::OnScheduleChange();
 }
@@ -2949,6 +2976,9 @@ void CNPC_CScanner::MoveToTarget( float flInterval, const Vector &vecMoveTarget 
 	}
 
 
+	if ( m_flFlightSpeedOverride > 0 )
+		m_flFlightSpeed = m_flFlightSpeedOverride;
+
 	Vector vecSteerAbs;
 	SteerSeek( vecSteerAbs, vecMoveTarget );
 
@@ -3331,6 +3361,89 @@ bool CNPC_CScanner::HandleInteraction(int interactionType, void *data, CBaseComb
 // Purpose: 
 // Input  : &inputdata - 
 //-----------------------------------------------------------------------------
+void CNPC_CScanner::InputShouldInspect( inputdata_t &data )
+{
+	m_bShouldInspect = data.value.Int() != 0;
+	if ( !m_bShouldInspect )
+	{
+		if ( GetEnemy() == GetTarget() )
+			SetEnemy( NULL );
+		ClearInspectTarget();
+		SetTarget( NULL );
+		SpotlightDestroy();
+	}
+}
+
+void CNPC_CScanner::InputSetFlightSpeed( inputdata_t &data )
+{
+	m_flFlightSpeedOverride = max( 0, data.value.Int() );
+	m_flSpeed = m_flFlightSpeedOverride > 0 ? m_flFlightSpeedOverride : SCANNER_MAX_SPEED;
+}
+
+CBaseEntity *CNPC_CScanner::CarriedMine()
+{
+	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+	{
+		if ( FClassnameIs( child, "combine_mine" ) )
+			return child;
+	}
+	return NULL;
+}
+
+Activity CNPC_CScanner::NPC_TranslateActivity( Activity activity )
+{
+	if ( !m_bClawScanner )
+		return BaseClass::NPC_TranslateActivity( activity );
+	if ( activity == ACT_DISARM || ( GetActivity() == ACT_DISARM && !IsActivityFinished() ) )
+		return ACT_DISARM;
+	return CarriedMine() ? ACT_IDLE_ANGRY : ACT_IDLE;
+}
+
+void CNPC_CScanner::InputEquipMine( inputdata_t &data )
+{
+	if ( CarriedMine() )
+		return;
+
+	CBaseEntity *mine = CreateEntityByName( "combine_mine" );
+	if ( !mine )
+		return;
+
+	int claw = m_bClawScanner ? LookupAttachment( "claw" ) : 0;
+	Vector origin;
+	QAngle angles;
+	if ( claw <= 0 || !GetAttachment( claw, origin, angles ) )
+	{
+		claw = 0;
+		origin = GetAbsOrigin() - Vector( 0, 0, 32 );
+		angles = GetAbsAngles();
+	}
+	mine->SetAbsOrigin( origin );
+	mine->SetAbsAngles( angles );
+	mine->SetOwnerEntity( this );
+	// The mine defers VPhysics creation if it has a parent at Spawn.
+	mine->SetParent( this, claw );
+	mine->Spawn();
+	if ( m_bClawScanner )
+		SetActivity( ACT_IDLE_ANGRY );
+}
+
+void CNPC_CScanner::DeployMine()
+{
+	CBaseEntity *mine = CarriedMine();
+	if ( !mine )
+		return;
+	mine->SetParent( NULL );
+	mine->SetOwnerEntity( this );
+	mine->SetAbsVelocity( GetAbsVelocity() );
+	if ( mine->VPhysicsGetObject() )
+		mine->VPhysicsGetObject()->Wake();
+	if ( m_bClawScanner )
+	{
+		EmitSound( "NPC_SScanner.DeployMine" );
+		SetActivity( ACT_DISARM );
+	}
+}
+
 void CNPC_CScanner::InputDisableSpotlight( inputdata_t &inputdata )
 {
 	m_bNoLight = true;
