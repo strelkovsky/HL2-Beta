@@ -843,20 +843,41 @@ public:
 		CBaseEntity *pEnt = gEntList.GetBaseEntity( pHandleEntity->GetRefEHandle() );
 
 		// Done to avoid hitting an entity that's both solid & a trigger.
-		if ( pEnt->IsSolid() )
+		if ( !pEnt || pEnt->IsSolid() )
 			return true;
 
 		enginetrace->ClipRayToEntity( *m_pRay, m_ContentsMask, pHandleEntity, &tr );
-		if (tr.fraction < 1.0f)
+		if ( tr.fraction < 1.0f )
 		{
-			pEnt->DispatchTraceAttack( m_info, m_VecDir, &tr );
-			ApplyMultiDamage();
+			const int i = m_Hits.AddToTail();
+			m_Hits[i].entity = pEnt;
+			m_Hits[i].trace = tr;
 		}
-
 		return true;
 	}
 
+	void ApplyHits()
+	{
+		// Flushing damage from a previous pellet can kill an NPC and relink
+		// entities in the leaf being traversed. Finish the query first.
+		for ( int i = 0; i < m_Hits.Count(); ++i )
+		{
+			CBaseEntity *pEnt = m_Hits[i].entity.Get();
+			if ( !pEnt || pEnt->IsMarkedForDeletion() )
+				continue;
+
+			pEnt->DispatchTraceAttack( m_info, m_VecDir, &m_Hits[i].trace );
+			ApplyMultiDamage();
+		}
+	}
+
 private:
+	struct TriggerHit_t
+	{
+		EHANDLE entity;
+		trace_t trace;
+	};
+	CUtlVector<TriggerHit_t> m_Hits;
 	Vector m_VecDir;
 	int m_ContentsMask;
 	Ray_t *m_pRay;
@@ -870,6 +891,7 @@ void CBaseEntity::TraceAttackToTriggers( const CTakeDamageInfo &info, const Vect
 
 	CTriggerTraceEnum triggerTraceEnum( &ray, info, dir, MASK_SHOT );
 	enginetrace->EnumerateEntities( ray, true, &triggerTraceEnum );
+	triggerTraceEnum.ApplyHits();
 }
 
 
