@@ -78,8 +78,21 @@ void CAI_Pathfinder::Init( CAI_Network *pNetwork )
 }
 	
 //-----------------------------------------------------------------------------
-// Computes the link type
+// Release temporary node reservations when discarding a path probe.
 //-----------------------------------------------------------------------------
+void CAI_Pathfinder::UnlockRouteNodes( AI_Waypoint_t *route )
+{
+	for ( AI_Waypoint_t *wp = route; wp; wp = wp->GetNext() )
+	{
+		if ( wp->iNodeID == NO_NODE )
+			continue;
+		CAI_Node *node = GetNetwork()->GetNode( wp->iNodeID );
+		if ( node && node->IsLocked() )
+			node->Unlock();
+	}
+}
+
+// Computes the link type
 Navigation_t CAI_Pathfinder::ComputeWaypointType( CAI_Node **ppNodes, int parentID, int destID )
 {
 	Navigation_t navType = NAV_NONE;

@@ -87,7 +87,7 @@ public:
 
 	const char *			GetName() const	{ return STRING(m_Name); }
 
-	void					RemoveFromSquad( CAI_BaseNPC *pNPC );
+	void					RemoveFromSquad( CAI_BaseNPC *pNPC, bool bDeath = true );
 
 	CAI_BaseNPC *			GetFirstMember( AISquadIter_t *pIter );
 	CAI_BaseNPC *			GetNextMember( AISquadIter_t *pIter );

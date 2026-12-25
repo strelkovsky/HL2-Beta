@@ -91,6 +91,8 @@ public:
 	int ObjectCaps( void ) { return UsableNPCObjectCaps( BaseClass::ObjectCaps() ); }
 
 	virtual bool CanBeSelected();
+	bool CanJoinPlayerSquad();
+	void UpdatePlayerSquad();
 	bool ShouldAlwaysThink();
 	void InputSetCommandable( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_NOT_COMMANDABLE ); }
 	virtual bool TargetOrder( CBaseEntity *pTarget );
@@ -124,6 +126,7 @@ public:
 	float m_flReadinessSensitivity;
 	float m_flReadinessLockedUntil;
 	float m_flReadinessUpdate;
+	float m_flNextSquadCheck;
 
 	// -------------------
 	//	Sounds

@@ -136,8 +136,7 @@ void CAI_AllyManager::CountAllies( int *pTotal, int *pMedics )
 
 		if ( FClassnameIs( npc, "npc_citizen" ) )
 		{
-			if ( npc->IsInAScript() || npc->GetState() == NPC_STATE_SCRIPT || npc->GetState() == NPC_STATE_PRONE ||
-				npc->IsCurSchedule( SCHED_FORCED_GO ) || npc->IsCurSchedule( SCHED_FORCED_GO_RUN ) )
+			if ( !static_cast<CNPC_Citizen *>(npc)->CanJoinPlayerSquad() )
 				continue;
 			if ( npc->HasSpawnFlags( SF_CITIZEN_MEDIC ) )
 				++*pMedics;

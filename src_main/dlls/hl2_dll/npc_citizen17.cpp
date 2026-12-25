@@ -15,6 +15,8 @@
 #include "AI_Senses.h"
 #include "AI_Motor.h"
 #include "ai_squad.h"
+#include "ai_pathfinder.h"
+#include "ai_waypoint.h"
 #include "npc_citizen17.h"
 #include "soundent.h"
 #include "game.h"
@@ -30,6 +32,7 @@
 #include "player.h"
 #include "ammodef.h"
 
+static ConVar npc_citizen_auto_player_squad( "npc_citizen_auto_player_squad", "1" );
 static ConVar ai_readiness_decay( "ai_readiness_decay", "120" );
 static ConVar ai_debug_readiness( "ai_debug_readiness", "0" );
 static ConVar sk_citizen_giveammo_player_delay( "sk_citizen_giveammo_player_delay", "10" );
@@ -881,6 +884,7 @@ void CNPC_Citizen::SetReadiness( float value )
 void CNPC_Citizen::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
+	UpdatePlayerSquad();
 	float dt = clamp( gpGlobals->curtime - m_flReadinessUpdate, 0.0f, 0.5f );
 	m_flReadinessUpdate = gpGlobals->curtime;
 	if ( m_flReadiness >= 0 && gpGlobals->curtime >= m_flReadinessLockedUntil )
@@ -1449,6 +1453,85 @@ bool CNPC_Citizen::FInAimCone( const Vector &vecSpot )
 		return true;
 
 	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Do not recruit actors being controlled by map logic or forced movement.
+//-----------------------------------------------------------------------------
+bool CNPC_Citizen::CanJoinPlayerSquad()
+{
+	return gpGlobals->maxClients == 1 && IsAlive() && IsPlayerAlly() &&
+		!HasSpawnFlags( SF_CITIZEN_NOT_COMMANDABLE ) && !IsInAScript() &&
+		GetState() != NPC_STATE_SCRIPT && GetState() != NPC_STATE_PRONE &&
+		!IsCurSchedule( SCHED_FORCED_GO ) && !IsCurSchedule( SCHED_FORCED_GO_RUN );
+}
+
+void CNPC_Citizen::UpdatePlayerSquad()
+{
+	if ( !npc_citizen_auto_player_squad.GetBool() || gpGlobals->maxClients != 1 ||
+		gpGlobals->curtime < m_flNextSquadCheck )
+		return;
+
+	m_flNextSquadCheck = gpGlobals->curtime + 2.0f;
+	CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+	if ( !player || !player->IsAlive() || (player->GetFlags() & FL_NOTARGET) ||
+		!CanJoinPlayerSquad() || m_FollowBehavior.GetFollowTarget() ||
+		GetCommandGoal() != vec3_invalid || m_ActBusyBehavior.IsRunning() ||
+		m_AssaultBehavior.IsRunning() )
+		return;
+
+	const bool assigned = CanBeSelected();
+	if ( !assigned )
+	{
+		const Vector delta = player->GetAbsOrigin() - GetAbsOrigin();
+		const float distSq = delta.x * delta.x + delta.y * delta.y;
+		if ( distSq > (36*12)*(36*12) )
+			return;
+
+		int members = 0;
+		bool nearSquad = false;
+		CAI_BaseNPC **ais = g_AI_Manager.AccessAIs();
+		for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
+		{
+			CAI_BaseNPC *other = ais[i];
+			if ( !other->IsAlive() || !other->CanBeSelected() || !FClassnameIs( other, "npc_citizen" ) )
+				continue;
+			if ( ++members >= 4 )
+				return;
+			if ( ( other->GetAbsOrigin() - GetAbsOrigin() ).Length2D() < 48*12 )
+				nearSquad = true;
+		}
+
+		const bool close = distSq < (12*12)*(12*12) && fabsf( delta.z ) < 5*12;
+		if ( !HasCondition( COND_SEE_PLAYER ) &&
+			( !(close || nearSquad || HasCondition( COND_HEAR_PLAYER )) || !FVisible( player ) ) )
+			return;
+
+		// Check reachability without taking over the current navigator goal.
+		int flags = bits_BUILD_GROUND | bits_BUILD_GIVEWAY | bits_BUILD_TRIANG;
+		if ( CapabilitiesGet() & bits_CAP_MOVE_JUMP )
+			flags |= bits_BUILD_JUMP;
+		AI_Waypoint_t *route = GetPathfinder()->BuildLocalRoute( GetAbsOrigin(), player->GetAbsOrigin(),
+			player, bits_WP_TO_GOAL, NO_NODE, flags, 5*12 );
+		if ( !route )
+			route = GetPathfinder()->BuildNodeRoute( GetAbsOrigin(), player->GetAbsOrigin(), 5*12, flags );
+		if ( !route )
+			return;
+		// A probe must not reserve jump landing nodes for the next follower.
+		GetPathfinder()->UnlockRouteNodes( route );
+		DeleteAll( route );
+
+		if ( GetSquad() )
+		{
+			VacateStrategySlot();
+			GetSquad()->RemoveFromSquad( this, false );
+		}
+		SetSquadName( AllocPooledString( "player_squad" ) );
+		InitSquad();
+	}
+
+	// Automatic recruitment must not fire the map's explicit order outputs.
+	m_FollowBehavior.SetFollowTarget( player );
 }
 
 //-----------------------------------------------------------------------------

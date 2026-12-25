@@ -198,7 +198,7 @@ CAI_Squad::~CAI_Squad(void)
 // Purpose: Removes an NPC from a squad
 //-------------------------------------
 
-void CAI_Squad::RemoveFromSquad( CAI_BaseNPC *pNPC )
+void CAI_Squad::RemoveFromSquad( CAI_BaseNPC *pNPC, bool bDeath )
 {
 	if ( !pNPC )
 		return;
@@ -230,7 +230,12 @@ void CAI_Squad::RemoveFromSquad( CAI_BaseNPC *pNPC )
 		m_nNumMembers = 0;
 	}
 
-	// Notify squad members of death 
+	m_hSquadMember[m_nNumMembers] = NULL;
+	pNPC->SetSquad( NULL );
+	if ( !bDeath )
+		return;
+
+	// Notify squad members of death
 	for (member = 0; member < m_nNumMembers; member++)
 	{
 		CAI_BaseNPC* pSquadMem = m_hSquadMember[member];
