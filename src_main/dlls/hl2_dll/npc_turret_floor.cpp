@@ -13,6 +13,7 @@
 #include "ammodef.h"
 #include "sprite.h"
 #include "hl2_dll/hl2_player.h"
+#include "hl2_shareddefs.h"
 #include "soundenvelope.h"
 #include "physics_saverestore.h"
 #include "ieffects.h"
@@ -89,6 +90,7 @@ public:
 
 	void	Precache( void );
 	void	Spawn( void );
+	virtual void OnRestore();
 	bool	CreateVPhysics( void );
 	void	TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
 	void	UpdateOnRemove( void );
@@ -1067,6 +1069,7 @@ void CNPC_FloorTurret::TippedThink( void )
 			{
 				m_OnTipped.FireOutput( this, this );
 				SetEyeState( TURRET_EYE_DEAD );
+				SetCollisionGroup( HL2COLLISION_GROUP_DEBRIS_TRIGGER );
 				SetThink( &CNPC_FloorTurret::InactiveThink );
 				SetNextThink( gpGlobals->curtime + 1.0f );
 			}
@@ -1091,6 +1094,15 @@ void CNPC_FloorTurret::OnPhysGunDrop( CBasePlayer *pPlayer, bool wasLaunched )
 		m_flPlayerDropTime = gpGlobals->curtime + 2.0f;
 }
 
+void CNPC_FloorTurret::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Old saves kept the NPC collision group even after shutdown.
+	if ( m_pfnThink == (BASEPTR)&CNPC_FloorTurret::InactiveThink )
+		SetCollisionGroup( HL2COLLISION_GROUP_DEBRIS_TRIGGER );
+}
+
 void CNPC_FloorTurret::InactiveThink()
 {
 	if ( !OnSide() && m_bEnabled )
@@ -1106,6 +1118,7 @@ void CNPC_FloorTurret::ReturnToLife()
 		m_pMotionController->Enable( true );
 	SetState( NPC_STATE_IDLE );
 	m_lifeState = LIFE_ALIVE;
+	SetCollisionGroup( COLLISION_GROUP_NONE );
 	SetEnemy( NULL );
 	Enable();
 }

@@ -34,6 +34,8 @@ enum
 	HL2COLLISION_GROUP_CROW,
 	HL2COLLISION_GROUP_HEADCRAB,
 	HL2COLLISION_GROUP_LAST_NPC,
+	// Append to preserve the collision group IDs in older saves.
+	HL2COLLISION_GROUP_DEBRIS_TRIGGER,
 };
 
 

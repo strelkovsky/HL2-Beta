@@ -1321,6 +1321,13 @@ ConVar    sk_dmg_sniper_penetrate_npc( "sk_dmg_sniper_penetrate_npc","0", FCVAR_
 
 bool CHalfLife2::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 {
+	// Keep normal entity traces for debris that can still touch triggers.
+	// Only its collision pairs match ordinary debris.
+	if ( collisionGroup0 == HL2COLLISION_GROUP_DEBRIS_TRIGGER )
+		collisionGroup0 = COLLISION_GROUP_DEBRIS;
+	if ( collisionGroup1 == HL2COLLISION_GROUP_DEBRIS_TRIGGER )
+		collisionGroup1 = COLLISION_GROUP_DEBRIS;
+
 	// HL2 treats movement and tracing against players the same, so just remap here
 	if ( collisionGroup0 == COLLISION_GROUP_PLAYER_MOVEMENT )
 	{
