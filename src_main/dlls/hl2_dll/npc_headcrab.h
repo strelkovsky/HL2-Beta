@@ -28,6 +28,10 @@ public:
 	virtual void JumpAttack( bool bRandomJump, const Vector &vecPos = vec3_origin, bool bThrown = false );
 
 	void LeapTouch ( CBaseEntity *pOther );
+	void CrawlFromCanister();
+	void BeginClimbFromCanister();
+	void JumpFromCanister();
+	void EliminateRollAndPitch();
 	virtual void TouchDamage( CBaseEntity *pOther );
 	virtual const Vector &WorldSpaceCenter( void ) const;
 	bool	CorpseGib( const CTakeDamageInfo &info );
@@ -59,6 +63,9 @@ public:
 
 protected:
 	bool	m_bHidden;
+	bool	m_bCrawlFromCanister;
+	int		m_nJumpFromCanisterDir;
+	EHANDLE	m_hCanisterJumpHint;
 	float	m_flTimeDrown;
 	float	m_flNextFlinchTime;
 	Vector	m_vecJumpVel;

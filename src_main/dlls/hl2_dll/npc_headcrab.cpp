@@ -19,6 +19,7 @@
 #include "NPCEvent.h"
 #include "SoundEnt.h"
 #include "npc_headcrab.h"
+#include "ai_hint.h"
 #include "gib.h"
 #include "AI_Interactions.h"
 #include "ndebugoverlay.h"
@@ -78,6 +79,7 @@ enum
 
 	SCHED_FAST_HEADCRAB_RANGE_ATTACK1,
 	SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY,
+	SCHED_HEADCRAB_CRAWL_FROM_CANISTER,
 };
 
 
@@ -91,6 +93,8 @@ enum
 	TASK_HEADCRAB_DROWN,
 	TASK_HEADCRAB_WAIT_FOR_BARNACLE_KILL,
 	TASK_HEADCRAB_UNHIDE,
+	TASK_HEADCRAB_CLIMB_FROM_CANISTER,
+	TASK_HEADCRAB_JUMP_FROM_CANISTER,
 };
 
 
@@ -112,6 +116,9 @@ int ACT_HEADCRAB_THREAT_DISPLAY;
 int ACT_HEADCRAB_HOP_LEFT;
 int ACT_HEADCRAB_HOP_RIGHT;
 int ACT_HEADCRAB_DROWN;
+int ACT_HEADCRAB_CRAWL_FROM_CANISTER_LEFT;
+int ACT_HEADCRAB_CRAWL_FROM_CANISTER_CENTER;
+int ACT_HEADCRAB_CRAWL_FROM_CANISTER_RIGHT;
 
 
 //-----------------------------------------------------------------------------
@@ -124,6 +131,10 @@ ConVar	sk_headcrab_melee_dmg( "sk_headcrab_melee_dmg","0");
 
 
 BEGIN_DATADESC( CBaseHeadcrab )
+	DEFINE_FIELD( CBaseHeadcrab, m_bCrawlFromCanister, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBaseHeadcrab, m_nJumpFromCanisterDir, FIELD_INTEGER ),
+	DEFINE_FIELD( CBaseHeadcrab, m_hCanisterJumpHint, FIELD_EHANDLE ),
+	DEFINE_THINKFUNC( CBaseHeadcrab, EliminateRollAndPitch ),
 
 	// m_nGibCount - don't save
 	DEFINE_FIELD( CBaseHeadcrab, m_bHidden, FIELD_BOOLEAN ),
@@ -330,6 +341,8 @@ void CBaseHeadcrab::HandleAnimEvent( animevent_t *pEvent )
 	switch ( pEvent->event )
 	{
 		case HC_AE_JUMPATTACK:
+			if ( GetTask() && GetTask()->iTask == TASK_HEADCRAB_JUMP_FROM_CANISTER )
+				break;
 		{
 			CBaseEntity *pEnemy = GetEnemy();
 			if ( pEnemy )
@@ -417,6 +430,17 @@ void CBaseHeadcrab::RunTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+		case TASK_HEADCRAB_CLIMB_FROM_CANISTER:
+			AutoMovement();
+			if ( IsActivityFinished() )
+				TaskComplete();
+			break;
+		case TASK_HEADCRAB_JUMP_FROM_CANISTER:
+			GetMotor()->UpdateYaw();
+			if ( FacingIdeal() )
+				TaskComplete();
+			break;
+
 		case TASK_HEADCRAB_WAIT_FOR_BARNACLE_KILL:
 			if ( m_flNextFlinchTime < gpGlobals->curtime )
 			{
@@ -595,10 +619,235 @@ void CBaseHeadcrab::PrescheduleThink( void )
 // Purpose: 
 // Input  : pTask - 
 //-----------------------------------------------------------------------------
+void CBaseHeadcrab::CrawlFromCanister()
+{
+	// This is necessary to prevent ground computations, etc. from happening
+	// while the crawling animation is occuring
+	AddFlag( FL_FLY );
+	m_bCrawlFromCanister = true;
+	SetNextThink( gpGlobals->curtime );
+}
+
+
+
+static const char *s_pPitchContext = "CanisterLevel";
+#define HEADCRAB_ROLL_ELIMINATION_TIME 0.3f
+#define HEADCRAB_PITCH_ELIMINATION_TIME 0.3f
+
+//-----------------------------------------------------------------------------
+// Eliminates roll + pitch potentially in the headcrab at canister jump time
+//-----------------------------------------------------------------------------
+void CBaseHeadcrab::EliminateRollAndPitch()
+{
+	QAngle angles = GetAbsAngles();
+	angles.x = AngleNormalize( angles.x );
+	angles.z = AngleNormalize( angles.z );
+	if ( ( angles.x == 0.0f ) && ( angles.z == 0.0f ) )
+		return;
+
+	float flPitchRate = 90.0f / HEADCRAB_PITCH_ELIMINATION_TIME;
+	float flPitchDelta = flPitchRate * gpGlobals->frametime;
+	if ( fabs( angles.x ) <= flPitchDelta )
+	{
+		angles.x = 0.0f;
+	}
+	else
+	{
+		flPitchDelta *= (angles.x > 0.0f) ? -1.0f : 1.0f;
+		angles.x += flPitchDelta;
+	}
+
+	float flRollRate = 180.0f / HEADCRAB_ROLL_ELIMINATION_TIME;
+	float flRollDelta = flRollRate * gpGlobals->frametime;
+	if ( fabs( angles.z ) <= flRollDelta )
+	{
+		angles.z = 0.0f;
+	}
+	else
+	{
+		flRollDelta *= (angles.z > 0.0f) ? -1.0f : 1.0f;
+		angles.z += flRollDelta;
+	}
+
+	SetAbsAngles( angles );
+
+	SetContextThink( &CBaseHeadcrab::EliminateRollAndPitch, gpGlobals->curtime + gpGlobals->frametime, s_pPitchContext );
+}
+
+
+//-----------------------------------------------------------------------------
+// Begins the climb from the canister
+//-----------------------------------------------------------------------------
+void CBaseHeadcrab::BeginClimbFromCanister()
+{
+	if ( !GetMoveParent() )
+	{
+		RemoveFlag( FL_FLY );
+		TaskComplete();
+		return;
+	}
+	// Compute a desired position or hint
+	Vector vecForward, vecActualForward;
+	AngleVectors( GetMoveParent()->GetAbsAngles(), &vecActualForward );
+	vecForward = vecActualForward;
+	vecForward.z = 0.0f;
+	VectorNormalize( vecForward );
+
+	Vector vecSearchCenter = GetAbsOrigin();
+	CAI_Hint *pHint = CAI_Hint::FindHint( this, HINT_HEADCRAB_BURROW_POINT, 0, 256.0f, &vecSearchCenter );
+
+	if( !pHint )
+	{
+		// Look for exit points within 10 feet.
+		pHint = CAI_Hint::FindHint( this, HINT_HEADCRAB_EXIT_POD_POINT, 0, 120.0f, &vecSearchCenter );
+	}
+
+	if ( pHint && ( !pHint->IsLocked() ) )
+	{
+		// Claim the hint node so other headcrabs don't try to take it!
+		m_hCanisterJumpHint = pHint;
+
+		// Compute relative yaw..
+		Vector vecDelta;
+		VectorSubtract( pHint->GetAbsOrigin(), vecSearchCenter, vecDelta );
+		vecDelta.z = 0.0f;
+		VectorNormalize( vecDelta );
+
+		float flAngle = DotProduct( vecDelta, vecForward );
+		if ( flAngle >= 0.707f )
+		{
+			m_nJumpFromCanisterDir = 1;
+		}
+		else
+		{
+			// Check the cross product to see if it's on the left or right.
+			// All we care about is the sign of the z component. If it's +, the hint is on the left.
+			// If it's -, then the hint is on the right.
+			float flCrossZ = vecForward.x * vecDelta.y - vecDelta.x * vecForward.y;
+			m_nJumpFromCanisterDir = ( flCrossZ > 0 ) ? 0 : 2;
+		}
+	}
+	else
+	{
+		// Choose a random direction (forward, left, or right)
+		m_nJumpFromCanisterDir = random->RandomInt( 0, 2 );
+	}
+
+	Activity act;
+	switch( m_nJumpFromCanisterDir )
+	{
+	case 0:
+		act = (Activity)ACT_HEADCRAB_CRAWL_FROM_CANISTER_LEFT;
+		break;
+
+	default:
+	case 1:
+		act = (Activity)ACT_HEADCRAB_CRAWL_FROM_CANISTER_CENTER;
+		break;
+
+	case 2:
+		act = (Activity)ACT_HEADCRAB_CRAWL_FROM_CANISTER_RIGHT;
+		break;
+	}
+
+	SetIdealActivity( act );
+}
+
+
+//-----------------------------------------------------------------------------
+// Jumps from the canister
+//-----------------------------------------------------------------------------
+#define HEADCRAB_ATTACK_PLAYER_FROM_CANISTER_DIST 250.0f
+#define HEADCRAB_ATTACK_PLAYER_FROM_CANISTER_COSANGLE 0.866f
+
+void CBaseHeadcrab::JumpFromCanister()
+{
+	if ( !GetMoveParent() )
+	{
+		RemoveFlag( FL_FLY );
+		TaskComplete();
+		return;
+	}
+
+	Vector vecForward, vecActualForward, vecActualRight;
+	AngleVectors( GetMoveParent()->GetAbsAngles(), &vecActualForward, &vecActualRight, NULL );
+
+	switch( m_nJumpFromCanisterDir )
+	{
+	case 0:
+		VectorMultiply( vecActualRight, -1.0f, vecForward );
+		break;
+	case 1:
+		vecForward = vecActualForward;
+		break;
+	case 2:
+		vecForward = vecActualRight;
+		break;
+	}
+
+	vecForward.z = 0.0f;
+	VectorNormalize( vecForward );
+	QAngle headCrabAngles;
+	VectorAngles( vecForward, headCrabAngles );
+
+	SetActivity( ACT_RANGE_ATTACK1 );
+	m_flCycle = 0.0f;
+	SetParent( (CBaseEntity *)NULL );
+	RemoveFlag( FL_FLY );
+	m_fEffects |= EF_NOINTERP;
+
+	GetMotor()->SetIdealYaw( headCrabAngles.y );
+
+	// Check to see if the player is within jump range. If so, jump at him!
+	bool bJumpedAtEnemy = false;
+
+	// FIXME: Can't use GetEnemy() here because enemy only updates during
+	// schedules which are interruptible by COND_NEW_ENEMY or COND_LOST_ENEMY
+	CBaseEntity *pEnemy = BestEnemy();
+	if ( pEnemy )
+	{
+		Vector vecDirToEnemy;
+		VectorSubtract( pEnemy->GetAbsOrigin(), GetAbsOrigin(), vecDirToEnemy );
+		vecDirToEnemy.z = 0.0f;
+		float flDist = VectorNormalize( vecDirToEnemy );
+		if ( ( flDist < HEADCRAB_ATTACK_PLAYER_FROM_CANISTER_DIST ) &&
+			( DotProduct( vecDirToEnemy, vecForward ) >= HEADCRAB_ATTACK_PLAYER_FROM_CANISTER_COSANGLE ) )
+		{
+			m_hCanisterJumpHint = NULL;
+			JumpAttack( false, pEnemy->EyePosition(), false );
+			bJumpedAtEnemy = true;
+		}
+	}
+
+	if ( !bJumpedAtEnemy )
+	{
+		if ( m_hCanisterJumpHint )
+		{
+			JumpAttack( false, m_hCanisterJumpHint->GetAbsOrigin() );
+		}
+		else
+		{
+			vecForward *= 100.0f;
+			vecForward += GetAbsOrigin();
+			JumpAttack( false, vecForward, false );
+		}
+	}
+
+	m_hCanisterJumpHint = NULL;
+	EliminateRollAndPitch();
+}
+
 void CBaseHeadcrab::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_HEADCRAB_CLIMB_FROM_CANISTER:
+		BeginClimbFromCanister();
+		break;
+	case TASK_HEADCRAB_JUMP_FROM_CANISTER:
+		JumpFromCanister();
+		break;
+
 	case TASK_HEADCRAB_WAIT_FOR_BARNACLE_KILL:
 		break;
 
@@ -802,6 +1051,12 @@ int CBaseHeadcrab::TranslateSchedule( int scheduleType )
 int CBaseHeadcrab::SelectSchedule( void )
 {
 	// If we're hidden, don't do much at all
+	if ( m_bCrawlFromCanister )
+	{
+		m_bCrawlFromCanister = false;
+		return SCHED_HEADCRAB_CRAWL_FROM_CANISTER;
+	}
+
 	if ( m_bHidden )
 	{
 		if( HasCondition( COND_HEADCRAB_UNHIDE ) )
@@ -1232,36 +1487,38 @@ void CFastHeadcrab::RunTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
-		case TASK_RANGE_ATTACK1:
-		case TASK_RANGE_ATTACK2:
-			
+	case TASK_RANGE_ATTACK1:
+	case TASK_RANGE_ATTACK2:
+
+		if ( GetEnemy() )
 			// Fast headcrab faces the target in flight.
 			GetMotor()->SetIdealYawAndUpdate( GetEnemy()->GetAbsOrigin() - GetAbsOrigin(), AI_KEEP_YAW_SPEED );
-			
-			// Call back up into base headcrab for collision.
-			BaseClass::RunTask( pTask );
-			break;
 
-		case TASK_HEADCRAB_HOP_ASIDE:
+		// Call back up into base headcrab for collision.
+		BaseClass::RunTask( pTask );
+		break;
+
+	case TASK_HEADCRAB_HOP_ASIDE:
+		if ( GetEnemy() )
 			GetMotor()->SetIdealYawAndUpdate( GetEnemy()->GetAbsOrigin() - GetAbsOrigin(), AI_KEEP_YAW_SPEED );
 
-			if( GetFlags() & FL_ONGROUND )
+		if( GetFlags() & FL_ONGROUND )
+		{
+			SetGravity(1.0);
+			SetMoveType( MOVETYPE_STEP );
+
+			if( GetEnemy() && ( GetEnemy()->GetAbsOrigin() - GetAbsOrigin() ).Length() > HEADCRAB_MAX_JUMP_DIST )
 			{
-				SetGravity(1.0);
-				SetMoveType( MOVETYPE_STEP );
-
-				if( ( GetEnemy()->GetAbsOrigin() - GetAbsOrigin() ).Length() > HEADCRAB_MAX_JUMP_DIST )
-				{
-					TaskFail( "");
-				}
-
-				TaskComplete();
+				TaskFail( "");
 			}
-			break;
 
-		default:
-			CAI_BaseNPC::RunTask( pTask );
-			break;
+			TaskComplete();
+		}
+		break;
+
+	default:
+		BaseClass::RunTask( pTask );
+		break;
 	}
 }
 
@@ -2004,6 +2261,11 @@ AI_BEGIN_CUSTOM_NPC( npc_headcrab, CBaseHeadcrab )
 	DECLARE_TASK( TASK_HEADCRAB_HOP_OFF_NPC )
 	DECLARE_TASK( TASK_HEADCRAB_WAIT_FOR_BARNACLE_KILL )
 	DECLARE_TASK( TASK_HEADCRAB_UNHIDE )
+	DECLARE_TASK( TASK_HEADCRAB_CLIMB_FROM_CANISTER )
+	DECLARE_TASK( TASK_HEADCRAB_JUMP_FROM_CANISTER )
+	DECLARE_ACTIVITY( ACT_HEADCRAB_CRAWL_FROM_CANISTER_LEFT )
+	DECLARE_ACTIVITY( ACT_HEADCRAB_CRAWL_FROM_CANISTER_CENTER )
+	DECLARE_ACTIVITY( ACT_HEADCRAB_CRAWL_FROM_CANISTER_RIGHT )
 
 	DECLARE_ACTIVITY( ACT_HEADCRAB_THREAT_DISPLAY )
 	DECLARE_ACTIVITY( ACT_HEADCRAB_HOP_LEFT )
@@ -2014,6 +2276,15 @@ AI_BEGIN_CUSTOM_NPC( npc_headcrab, CBaseHeadcrab )
 	DECLARE_CONDITION( COND_HEADCRAB_ON_NPC )
 	DECLARE_CONDITION( COND_HEADCRAB_BARNACLED )
 	DECLARE_CONDITION( COND_HEADCRAB_UNHIDE );
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_HEADCRAB_CRAWL_FROM_CANISTER,
+		"	Tasks"
+		"		TASK_HEADCRAB_CLIMB_FROM_CANISTER 0"
+		"		TASK_HEADCRAB_JUMP_FROM_CANISTER 0"
+		"	Interrupts"
+	)
 
 	//=========================================================
 	// > SCHED_HEADCRAB_RANGE_ATTACK1
