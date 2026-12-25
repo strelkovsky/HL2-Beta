@@ -75,6 +75,7 @@ class CHeadcrab : public CBaseHeadcrab
 	DECLARE_CLASS( CHeadcrab, CBaseHeadcrab );
 
 public:
+	Activity NPC_TranslateActivity( Activity activity ) override;
 	void Precache( void );
 	void Spawn( void );
 

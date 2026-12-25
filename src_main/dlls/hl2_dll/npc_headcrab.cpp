@@ -77,6 +77,7 @@ enum
 	SCHED_HEADCRAB_UNHIDE,
 
 	SCHED_FAST_HEADCRAB_RANGE_ATTACK1,
+	SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY,
 };
 
 
@@ -780,7 +781,8 @@ int CBaseHeadcrab::TranslateSchedule( int scheduleType )
 	switch( scheduleType )
 	{
 		case SCHED_WAKE_ANGRY:
-			return SCHED_HEADCRAB_WAKE_ANGRY;
+			return SelectWeightedSequence( (Activity)ACT_HEADCRAB_THREAT_DISPLAY ) == ACTIVITY_NOT_AVAILABLE
+				? SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY : SCHED_HEADCRAB_WAKE_ANGRY;
 		
 		case SCHED_RANGE_ATTACK1:
 			return SCHED_HEADCRAB_RANGE_ATTACK1;
@@ -967,6 +969,11 @@ bool CBaseHeadcrab::HandleInteraction(int interactionType, void *data, CBaseComb
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+Activity CHeadcrab::NPC_TranslateActivity( Activity activity )
+{
+	return activity == ACT_WALK ? ACT_RUN : BaseClass::NPC_TranslateActivity( activity );
+}
+
 void CHeadcrab::Precache( void )
 {
 	engine->PrecacheModel( "models/headcrabclassic.mdl" );
@@ -1210,8 +1217,7 @@ int CFastHeadcrab::TranslateSchedule( int scheduleType )
 		break;
 
 	case SCHED_WAKE_ANGRY:
-		return SCHED_HEADCRAB_WAKE_ANGRY;
-		break;
+		return BaseClass::TranslateSchedule( scheduleType );
 	}
 
 	return BaseClass::TranslateSchedule( scheduleType );
@@ -2043,6 +2049,22 @@ AI_BEGIN_CUSTOM_NPC( npc_headcrab, CBaseHeadcrab )
 		"		TASK_SOUND_WAKE					0"
 		"		TASK_PLAY_SEQUENCE_FACE_ENEMY	ACTIVITY:ACT_HEADCRAB_THREAT_DISPLAY"
 		""
+		"	Interrupts"
+	)
+
+	//=========================================================
+	// > SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY
+	//=========================================================
+	DEFINE_SCHEDULE
+	(
+		SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY,
+
+		"	Tasks"
+		"		TASK_STOP_MOVING			0"
+		"		TASK_SET_ACTIVITY			ACTIVITY:ACT_IDLE "
+		"		TASK_FACE_IDEAL				0"
+		"		TASK_SOUND_WAKE				0"
+		"		TASK_FACE_ENEMY				0"
 		"	Interrupts"
 	)
 
