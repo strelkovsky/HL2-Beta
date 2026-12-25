@@ -2696,30 +2696,11 @@ void CNPC_CScanner::MoveExecute_Alive(float flInterval)
 bool CNPC_CScanner::OverridePathMove( float flInterval )
 {
 	CBaseEntity *pMoveTarget = (GetTarget()) ? GetTarget() : GetEnemy();
-	Vector waypointDir = GetNavigator()->GetCurWaypointPos() - GetLocalOrigin();
-	VectorNormalize(waypointDir);
-
-	// -----------------------------------------------------------------
-	// Check route is blocked
-	// ------------------------------------------------------------------
-	Vector checkPos = GetLocalOrigin() + (waypointDir * (m_flSpeed * flInterval));
-
-	AIMoveTrace_t moveTrace;
-	GetMoveProbe()->MoveLimit( NAV_FLY, GetLocalOrigin(), checkPos, MASK_NPCSOLID|CONTENTS_WATER,
-		pMoveTarget, &moveTrace);
-	if (IsMoveBlocked( moveTrace ))
-	{
-		TaskFail(FAIL_NO_ROUTE);
-		GetNavigator()->ClearGoal();
-		return true;
-	}
-
-	// ----------------------------------------------
-	
 	Vector lastPatrolDir = GetNavigator()->GetCurWaypointPos() - GetLocalOrigin();
 	
-	if ( ProgressFlyPath( flInterval, pMoveTarget, MASK_NPCSOLID,
-						  !IsCurSchedule( SCHED_SCANNER_PATROL ), 64 ) == AINPP_COMPLETE )
+	// Let the navigator handle turns instead of aborting the route on a
+	// single blocked look-ahead step near a corner.
+	if ( ProgressFlyPath( flInterval, pMoveTarget, MASK_NPCSOLID | CONTENTS_WATER, false, 64 ) == AINPP_COMPLETE )
 	{
 		if (IsCurSchedule( SCHED_SCANNER_PATROL ))
 		{

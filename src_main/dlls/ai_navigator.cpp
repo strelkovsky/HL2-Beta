@@ -2033,10 +2033,18 @@ AI_NavPathProgress_t CAI_Navigator::ProgressFlyPath( const AI_ProgressFlyPathPar
 		}
 		else
 		{
-			if ( waypointDist <= params.waypointTolerance )
+			const bool strict = ( GetPath()->CurWaypointFlags() & ( bits_WP_TO_PATHCORNER | bits_WP_DONT_SIMPLIFY ) ) != 0;
+			const float tolerance = strict ? params.strictPointTolerance : params.waypointTolerance;
+			if ( waypointDist <= tolerance && GetPath()->GetCurWaypoint()->GetNext() )
 			{
-				AdvancePath();	
-				result = AINPP_ADVANCED;
+				trace_t tr;
+				AI_TraceLine( GetOuter()->GetAbsOrigin(), GetPath()->NextWaypointPos(), MASK_NPCSOLID,
+					GetOuter(), COLLISION_GROUP_NONE, &tr );
+				if ( tr.fraction == 1.0f )
+				{
+					AdvancePath();
+					return AINPP_ADVANCED;
+				}
 			}
 
 			if ( SimplifyFlyPath( params ) )
