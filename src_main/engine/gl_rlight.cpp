@@ -735,7 +735,15 @@ int R_LightVec (const Vector& start, const Vector& end, bool bUseLightStyles, Ve
 	// If we didn't hit anything else, but we hit a sky surface at
 	// some point along the ray cast, return the sky id.
 	if ( ( retSurfID == -1 ) && ( state.m_nSkySurfID != -1 ) )
+	{
+		// Sky is recorded without running the surface intersection code.
+		// Return defined coordinates for impact effects and lightmap queries.
+		if ( textureS ) *textureS = 0.0f;
+		if ( textureT ) *textureT = 0.0f;
+		if ( lightmapS ) *lightmapS = 0.0f;
+		if ( lightmapT ) *lightmapT = 0.0f;
 		return state.m_nSkySurfID;
+	}
 
 	return retSurfID;
 }
