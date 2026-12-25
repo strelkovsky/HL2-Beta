@@ -217,6 +217,11 @@ def main():
     events.update(b"doors.combinegate_citizen_" + cue for cue in (
         b"unlock1", b"move1", b"stop1", b"stop2",
     ))
+    # Additional animation events on the gate, APC, Lamarr and classic zombie.
+    events.update({
+        b"metal_barrel.impactsoft", b"metalvehicle.impacthard", b"npc_headcrab.footstep",
+        b"flesh_bloody.impacthard", b"npc_fastzombie.pain", b"zombie.die",
+    })
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     files.update(effects)
