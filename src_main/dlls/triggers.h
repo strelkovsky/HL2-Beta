@@ -53,6 +53,7 @@ protected:
 
 	// Outputs
 	COutputEvent m_OnStartTouch;
+	COutputEvent m_OnStartTouchAll;
 	COutputEvent m_OnEndTouch;
 	COutputEvent m_OnEndTouchAll;
 

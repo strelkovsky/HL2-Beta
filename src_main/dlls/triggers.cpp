@@ -64,6 +64,7 @@ BEGIN_DATADESC( CBaseTrigger )
 
 	// Outputs
 	DEFINE_OUTPUT( CBaseTrigger, m_OnStartTouch, "OnStartTouch"),
+	DEFINE_OUTPUT( CBaseTrigger, m_OnStartTouchAll, "OnStartTouchAll"),
 	DEFINE_OUTPUT( CBaseTrigger, m_OnEndTouch, "OnEndTouch"),
 	DEFINE_OUTPUT( CBaseTrigger, m_OnEndTouchAll, "OnEndTouchAll"),
 
@@ -231,8 +232,14 @@ void CBaseTrigger::StartTouch(CBaseEntity *pOther)
 		EHANDLE hOther;
 		hOther = pOther;
 
-		m_hTouchingEntities.AddToTail( hOther );
+		// Restoring the physics contacts can report a saved touch again.
+		const bool bAdded = m_hTouchingEntities.Find( hOther ) == m_hTouchingEntities.InvalidIndex();
+		if ( bAdded )
+			m_hTouchingEntities.AddToTail( hOther );
+
 		m_OnStartTouch.FireOutput(pOther, this);
+		if ( bAdded && m_hTouchingEntities.Count() == 1 )
+			m_OnStartTouchAll.FireOutput( pOther, this );
 	}
 }
 
@@ -247,30 +254,15 @@ void CBaseTrigger::EndTouch(CBaseEntity *pOther)
 	{
 		EHANDLE hOther;
 		hOther = pOther;
-		m_hTouchingEntities.FindAndRemove( hOther );
-		m_OnEndTouch.FireOutput(pOther, this);
-
-		// If there are no more entities touching this trigger, fire the lost all touches
-		// Loop through the touching entities backwards. Clean out old ones, and look for existing
-		bool bFoundOtherTouchee = false;
-		int iSize = m_hTouchingEntities.Count();
-		for ( int i = iSize-1; i >= 0; i-- )
+		// Older saves can contain multiple references to the same contact.
+		for ( int i = m_hTouchingEntities.Count() - 1; i >= 0; --i )
 		{
-			EHANDLE hOther;
-			hOther = m_hTouchingEntities[i];
-
-			if ( !hOther )
-			{
+			if ( !m_hTouchingEntities[i].Get() || m_hTouchingEntities[i] == hOther )
 				m_hTouchingEntities.Remove( i );
-			}
-			else
-			{
-				bFoundOtherTouchee = true;
-			}
 		}
 
-		// Didn't find one?
-		if ( !bFoundOtherTouchee )
+		m_OnEndTouch.FireOutput(pOther, this);
+		if ( m_hTouchingEntities.Count() == 0 )
 		{
 			m_OnEndTouchAll.FireOutput(pOther, this);
 		}
