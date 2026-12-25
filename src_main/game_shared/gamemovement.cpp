@@ -2900,6 +2900,70 @@ bool CGameMovement::CheckWater( void )
 	return ( player->GetWaterLevel() > WL_Feet );
 }
 
+static void TracePlayerBBoxForGround( const Vector& start, const Vector& end, const Vector& minsSrc,
+							  const Vector& maxsSrc, IHandleEntity *player, unsigned int fMask,
+							  int collisionGroup, trace_t& pm )
+{
+	VPROF( "TracePlayerBBoxForGround" );
+
+	Ray_t ray;
+	Vector mins, maxs;
+
+	float fraction = pm.fraction;
+	Vector endpos = pm.endpos;
+
+	// Check the -x, -y quadrant
+	mins = minsSrc;
+	maxs.Init( min( 0, maxsSrc.x ), min( 0, maxsSrc.y ), maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	UTIL_TraceRay( ray, fMask, player, collisionGroup, &pm );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= 0.7)
+	{
+		pm.fraction = fraction;
+		pm.endpos = endpos;
+		return;
+	}
+
+	// Check the +x, +y quadrant
+	mins.Init( max( 0, minsSrc.x ), max( 0, minsSrc.y ), minsSrc.z );
+	maxs = maxsSrc;
+	ray.Init( start, end, mins, maxs );
+	UTIL_TraceRay( ray, fMask, player, collisionGroup, &pm );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= 0.7)
+	{
+		pm.fraction = fraction;
+		pm.endpos = endpos;
+		return;
+	}
+
+	// Check the -x, +y quadrant
+	mins.Init( minsSrc.x, max( 0, minsSrc.y ), minsSrc.z );
+	maxs.Init( min( 0, maxsSrc.x ), maxsSrc.y, maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	UTIL_TraceRay( ray, fMask, player, collisionGroup, &pm );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= 0.7)
+	{
+		pm.fraction = fraction;
+		pm.endpos = endpos;
+		return;
+	}
+
+	// Check the +x, -y quadrant
+	mins.Init( max( 0, minsSrc.x ), minsSrc.y, minsSrc.z );
+	maxs.Init( maxsSrc.x, min( 0, maxsSrc.y ), maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	UTIL_TraceRay( ray, fMask, player, collisionGroup, &pm );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= 0.7)
+	{
+		pm.fraction = fraction;
+		pm.endpos = endpos;
+		return;
+	}
+
+	pm.fraction = fraction;
+	pm.endpos = endpos;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : &input - 
@@ -2922,15 +2986,11 @@ void CGameMovement::CategorizePosition( void )
 	// water on each call, and the converse case will correct itself if called twice.
 	CheckWater();
 
-	point[0] = mv->m_vecOrigin[0];
-	point[1] = mv->m_vecOrigin[1];
-//	point[2] = mv->m_vecOrigin[2] - 2;
-	point[2] = mv->m_vecOrigin[2] - 2;		// move a total of 4 units to try and avoid some
-	                                        // epsilon error
-
-	Vector bumpOrigin;
-	bumpOrigin = mv->m_vecOrigin;
-	bumpOrigin.z += 2;
+	// Trace from the current origin. Starting above it can hit a vertical
+	// displacement edge before reaching the floor under the player's feet.
+	const Vector bumpOrigin = mv->m_vecOrigin;
+	point = bumpOrigin;
+	point.z -= 2.0f;
 
 	if ( mv->m_vecVelocity[2] > 180)   // Shooting up really fast.  Definitely not on ground.
 	{
@@ -2941,16 +3001,15 @@ void CGameMovement::CategorizePosition( void )
 		// Try and move down.
 		TracePlayerBBox( bumpOrigin, point, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );
 		
-		// Moving up two units got us stuck in something, start tracing down exactly at our
-		//  current origin (since CheckStuck allowed us to get here, that pos is valid)
-		if ( pm.startsolid )
+		// A steep edge may hide a walkable contact under part of the hull.
+		if ( !pm.m_pEnt || pm.plane.normal[2] < 0.7 )
 		{
-			bumpOrigin = mv->m_vecOrigin;
-			TracePlayerBBox( bumpOrigin, point, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );
+			TracePlayerBBoxForGround( bumpOrigin, point,
+				GetPlayerMins( player->m_Local.m_bDucked ), GetPlayerMaxs( player->m_Local.m_bDucked ),
+				mv->m_nPlayerHandle.Get(), MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );
 		}
 
-		// If we hit a steep plane, we are not on ground
-		if ( pm.plane.normal[2] < 0.7)
+		if ( !pm.m_pEnt || pm.plane.normal[2] < 0.7 )
 		{
 			player->SetGroundEntity( (CBaseEntity *)NULL );	// too steep
 		}
