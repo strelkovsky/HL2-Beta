@@ -45,6 +45,7 @@ ConVar	g_debug_turret( "g_debug_turret", "0" );
 #define SF_FLOOR_TURRET_AUTOACTIVATE		0x00000020
 #define SF_FLOOR_TURRET_STARTINACTIVE		0x00000040
 #define SF_FLOOR_TURRET_FASTRETIRE			0x00000080
+#define SF_FLOOR_TURRET_CITIZEN				0x00000200
 
 //Activities
 int ACT_FLOOR_TURRET_OPEN;
@@ -144,10 +145,17 @@ public:
 
 	Class_T	Classify( void ) 
 	{
-		if( m_bEnabled ) 
-			return CLASS_MILITARY;
+		if ( !m_bEnabled )
+			return CLASS_NONE;
 
-		return CLASS_NONE;
+		if ( HasSpawnFlags( SF_FLOOR_TURRET_CITIZEN ) )
+			return CLASS_PLAYER_ALLY;
+
+		// In HL2 the map reprograms turrets through ai_relationship.
+		// Only use overrides here: the default lookup calls Classify().
+		CBasePlayer *pPlayer = UTIL_PlayerByIndex( 1 );
+		Relationship_t *pRelation = pPlayer ? FindEntityRelationship( pPlayer, false ) : NULL;
+		return ( pRelation && pRelation->disposition == D_LI ) ? CLASS_PLAYER_ALLY : CLASS_COMBINE;
 	}
 
 	Vector	EyePosition( void )

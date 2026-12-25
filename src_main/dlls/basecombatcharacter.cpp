@@ -1558,7 +1558,7 @@ void CBaseCombatCharacter::SetDefaultRelationship(Class_T nClass, Class_T nClass
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
-Relationship_t *CBaseCombatCharacter::FindEntityRelationship( CBaseEntity *pTarget )
+Relationship_t *CBaseCombatCharacter::FindEntityRelationship( CBaseEntity *pTarget, bool bUseDefault )
 {
 	// First check for specific relationship with this edict
 	int i;
@@ -1581,6 +1581,10 @@ Relationship_t *CBaseCombatCharacter::FindEntityRelationship( CBaseEntity *pTarg
 			}
 		}
 	}
+	// Classify can itself depend on an explicit relationship.
+	if ( !bUseDefault )
+		return NULL;
+
 	AllocateDefaultRelationships();
 	// If none found return the default
 	return &m_DefaultRelationship[ Classify() ][ pTarget->Classify() ];

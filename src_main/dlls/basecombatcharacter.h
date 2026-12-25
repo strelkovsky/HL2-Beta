@@ -274,7 +274,7 @@ public:
 	virtual Disposition_t	IRelationType( CBaseEntity *pTarget );
 	virtual int				IRelationPriority( CBaseEntity *pTarget );
 protected:
-	Relationship_t			*FindEntityRelationship( CBaseEntity *pTarget );
+	Relationship_t			*FindEntityRelationship( CBaseEntity *pTarget, bool bUseDefault = true );
 
 public:
 	// Blood color (see BLOOD_COLOR_* macros in baseentity.h)
