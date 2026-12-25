@@ -1384,34 +1384,28 @@ void CNPC_FloorTurret::TraceAttack( const CTakeDamageInfo &info, const Vector &v
 //-----------------------------------------------------------------------------
 int CNPC_FloorTurret::OnTakeDamage( const CTakeDamageInfo &info )
 {
-	CTakeDamageInfo	newInfo = info;
-
-	if ( info.GetDamageType() & (DMG_SLASH|DMG_CLUB) )
+	CTakeDamageInfo newInfo = info;
+	const int type = info.GetDamageType();
+	if ( type & ( DMG_SLASH | DMG_CLUB ) )
 	{
-		newInfo.ScaleDamage( 50.0f );
-		
-		if ( m_pMotionController != NULL )
-		{
+		newInfo.SetDamageForce( info.GetDamageForce() * 2.0f );
+		if ( m_pMotionController )
 			m_pMotionController->Suspend( 2.0f );
-		}
 	}
-	else if ( info.GetDamageType() & DMG_BLAST )
+	else if ( type & DMG_BLAST )
 	{
-		newInfo.ScaleDamage( 4.0f );
-		
-		if ( m_pMotionController != NULL )
-		{
-			m_pMotionController->Suspend( 2.0f );
-		}
+		newInfo.SetDamageForce( info.GetDamageForce() * 2.0f );
+	}
+	else if ( ( type & DMG_BULLET ) && !( type & DMG_BUCKSHOT ) )
+	{
+		newInfo.SetDamageForce( info.GetDamageForce() * 2.5f );
 	}
 
-	//Cap it
-	if ( newInfo.GetDamage() > 1000 )
-	{
-		newInfo.SetDamage( 1000 );
-	}
-
+	// Floor turrets take damage events only. Apply the impulse explicitly.
 	VPhysicsTakeDamage( newInfo );
+	m_flLastSight = gpGlobals->curtime + FLOOR_TURRET_MAX_WAIT;
+	if ( IsAlive() && m_bEnabled && m_bAutoStart && GetActivity() == ACT_FLOOR_TURRET_CLOSED_IDLE )
+		SetThink( &CNPC_FloorTurret::Deploy );
 
 	return BaseClass::OnTakeDamage( newInfo );
 }
@@ -1531,38 +1525,34 @@ IMotionEvent::simresult_e CTurretTipController::Simulate( IPhysicsMotionControll
 		return SIM_NOTHING;
 	}
 
-	Vector currentAxis;
-	matrix3x4_t matrix;
-
-	// get the object's local to world transform
-	pObject->GetPositionMatrix( matrix );
-
-	// Get the object's local test axis in world space
-	VectorRotate( m_localTestAxis, matrix, currentAxis );
-	Vector rotationAxis = CrossProduct( currentAxis, m_worldGoalAxis );
-
-	// atan2() is well defined, so do a Dot & Cross instead of asin(Cross)
-	float cosine = DotProduct( currentAxis, m_worldGoalAxis );
-	float sine = VectorNormalize( rotationAxis );
-	float angle = atan2( sine, cosine );
-
-	angle = RAD2DEG(angle);
-	rotationAxis *= angle;
-	VectorIRotate( rotationAxis, matrix, angular );
-	float invDeltaTime = (1/deltaTime);
-	angular *= invDeltaTime * invDeltaTime;
-
+	Vector velocity;
 	AngularImpulse angVel;
-	pObject->GetVelocity( NULL, &angVel );
-	angular -= angVel;
+	pObject->GetVelocity( &velocity, &angVel );
+	float limit = m_angularLimit;
+	if ( m_pParentTurret->WasJustDropped() )
+	{
+		limit += 20.0f;
+	}
+	else if ( velocity.LengthSqr() > 300.0f * 300.0f || angVel.LengthSqr() > 90.0f * 90.0f )
+	{
+		// Let strong impacts tip the turret without fighting the impulse.
+		return SIM_NOTHING;
+	}
 
-	float len = VectorNormalize( angular );
+	matrix3x4_t matrix;
+	pObject->GetPositionMatrix( matrix );
+	Vector localGoal;
+	VectorIRotate( m_worldGoalAxis, matrix, localGoal );
 
-	float limit = m_angularLimit + ( m_pParentTurret->WasJustDropped() ? 20.0f : 0.0f );
-	if ( len > limit * invDeltaTime )
-		len = limit * invDeltaTime;
-
-	angular *= len;
+	// As in ComputeRotSpeedToAlignAxes, damp only the tilt axis.
+	Vector axis = CrossProduct( m_localTestAxis, localGoal );
+	const float sine = VectorNormalize( axis );
+	const float cosine = DotProduct( m_localTestAxis, localGoal );
+	const float angle = RAD2DEG( atan2( sine, cosine ) );
+	const float invDeltaTime = 1.0f / deltaTime;
+	angular = axis * ( angle * invDeltaTime * invDeltaTime - DotProduct( angVel, axis ) );
+	const float len = VectorNormalize( angular );
+	angular *= ( len < limit * invDeltaTime ) ? len : limit * invDeltaTime;
 
 	linear.Init();
 
