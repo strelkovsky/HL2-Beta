@@ -1198,6 +1198,12 @@ bool CAI_Pathfinder::CheckStaleRoute(const Vector &vStart, const Vector &vEnd, i
 //-----------------------------------------------------------------------------
 // Orange Box only accepts a nearest node if the local leg can be built.
 // A visible node can still be behind a low wall or a solid prop.
+static_assert( int(bits_BUILD_GROUND) == int(bits_CAP_MOVE_GROUND) &&
+			   int(bits_BUILD_JUMP) == int(bits_CAP_MOVE_JUMP) &&
+			   int(bits_BUILD_FLY) == int(bits_CAP_MOVE_FLY) &&
+			   int(bits_BUILD_CLIMB) == int(bits_CAP_MOVE_CLIMB),
+			   "Route movement flags must match the capabilities stored in node links" );
+
 class CPathfindNearestNodeFilter : public INearestNodeFilter
 {
 public:

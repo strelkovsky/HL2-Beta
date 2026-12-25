@@ -28,8 +28,8 @@ class CAI_Node;
 enum RouteBuildFlags_e 
 {
 	bits_BUILD_GROUND		=			0x00000001, // 
-	bits_BUILD_FLY			=			0x00000002, // 
-	bits_BUILD_JUMP			=			0x00000004, //
+	bits_BUILD_JUMP			=			0x00000002,
+	bits_BUILD_FLY			=			0x00000004,
 	bits_BUILD_CLIMB		=			0x00000008, //
 	bits_BUILD_GIVEWAY		=			0x00000010, //
 	bits_BUILD_TRIANG		=			0x00000020, //
