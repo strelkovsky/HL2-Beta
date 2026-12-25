@@ -68,6 +68,10 @@ def city_scenes(game, archives):
         for ent in re.findall(rb'\{[^{}]*\}', entities):
             if re.search(rb'"classname"\s+"ambient_generic"', ent, re.I):
                 ambient.update(x.lower() for x in re.findall(rb'"message"\s+"([^"]+)"', ent, re.I))
+            # Moving brushes keep their sound names in class-specific keyvalues.
+            elif re.search(rb'"classname"\s+"func_(?:door|door_rotating|rotating|movelinear|tracktrain|button|rot_button)"', ent, re.I):
+                ambient.update(x.lower() for x in re.findall(
+                    rb'"(?:message|noise[12]|startsound|stopsound|movesound)"\s+"([^"]+)"', ent, re.I))
         paths.update(key.decode().lower() for key in re.findall(
             rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I))
     if not paths:
