@@ -22,7 +22,8 @@ public:
 
 	void	PostDataUpdate( DataUpdateType_t updateType );
 
-	void	StartOverlays( void );
+	void	StopOverlays( void );
+	void	UpdateOnRemove( void );
 	void	StartCurrentOverlay( void );
 	void	ClientThink( void );
 
@@ -30,6 +31,8 @@ protected:
 	char	m_iszOverlayNames[ MAX_SCREEN_OVERLAYS ][255];
 	float	m_flOverlayTimes[ MAX_SCREEN_OVERLAYS ];
 	float	m_flStartTime;
+	int		m_iDesiredOverlay;
+	bool	m_bIsActive;
 	int		m_iCurrentOverlay;
 	float	m_flCurrentOverlayTime;
 };
@@ -38,6 +41,8 @@ IMPLEMENT_CLIENTCLASS_DT( C_EnvScreenOverlay, DT_EnvScreenOverlay, CEnvScreenOve
 	RecvPropArray( RecvPropString( RECVINFO( m_iszOverlayNames[0]) ), m_iszOverlayNames ),
 	RecvPropArray( RecvPropFloat( RECVINFO( m_flOverlayTimes[0] ) ), m_flOverlayTimes ),
 	RecvPropFloat( RECVINFO( m_flStartTime ) ),
+	RecvPropInt( RECVINFO( m_iDesiredOverlay ) ),
+	RecvPropInt( RECVINFO( m_bIsActive ) ),
 END_RECV_TABLE()
 
 //-----------------------------------------------------------------------------
@@ -45,23 +50,38 @@ END_RECV_TABLE()
 //-----------------------------------------------------------------------------
 void C_EnvScreenOverlay::PostDataUpdate( DataUpdateType_t updateType )
 {
-	// If we have a start time now, start the overlays going
-	if ( m_flStartTime )
+	BaseClass::PostDataUpdate( updateType );
+	if ( !m_bIsActive )
 	{
-		StartOverlays();
+		StopOverlays();
+		return;
 	}
+
+	m_iCurrentOverlay = m_iDesiredOverlay;
+	SetNextClientThink( CLIENT_THINK_ALWAYS );
+	StartCurrentOverlay();
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void C_EnvScreenOverlay::StartOverlays( void )
-{
-	m_iCurrentOverlay = 0;
-	m_flCurrentOverlayTime = 0;
-	SetNextClientThink( CLIENT_THINK_ALWAYS );
+// A late stop from one entity must not erase a newer overlay.
+static C_EnvScreenOverlay *s_pActiveOverlay;
 
-	StartCurrentOverlay();
+void C_EnvScreenOverlay::StopOverlays( void )
+{
+	SetNextClientThink( CLIENT_THINK_NEVER );
+	if ( s_pActiveOverlay == this )
+	{
+		view->SetScreenOverlayMaterial( NULL );
+		s_pActiveOverlay = NULL;
+	}
+}
+
+void C_EnvScreenOverlay::UpdateOnRemove()
+{
+	StopOverlays();
+	BaseClass::UpdateOnRemove();
 }
 
 //-----------------------------------------------------------------------------
@@ -69,16 +89,15 @@ void C_EnvScreenOverlay::StartOverlays( void )
 //-----------------------------------------------------------------------------
 void C_EnvScreenOverlay::StartCurrentOverlay( void )
 {
-	if ( m_iCurrentOverlay == MAX_SCREEN_OVERLAYS || !m_iszOverlayNames[m_iCurrentOverlay] || !m_iszOverlayNames[m_iCurrentOverlay][0] )
+	if ( m_iCurrentOverlay >= MAX_SCREEN_OVERLAYS || !m_iszOverlayNames[m_iCurrentOverlay][0] )
 	{
-		// Hit the end of our overlays, so stop.
-		m_flStartTime = 0;
-		SetNextClientThink( CLIENT_THINK_NEVER );
-		view->SetScreenOverlayMaterial( NULL );
+		StopOverlays();
 		return;
 	}
 
-	m_flCurrentOverlayTime = gpGlobals->curtime + m_flOverlayTimes[m_iCurrentOverlay];
+	s_pActiveOverlay = this;
+	float duration = m_flOverlayTimes[m_iCurrentOverlay];
+	m_flCurrentOverlayTime = duration == -1 ? -1 : gpGlobals->curtime + duration;
 
 	// Bring up the current overlay
 	bool bFound;
@@ -100,7 +119,7 @@ void C_EnvScreenOverlay::StartCurrentOverlay( void )
 void C_EnvScreenOverlay::ClientThink( void )
 {
 	// If the current overlay's run out, go to the next one
-	if ( m_flCurrentOverlayTime < gpGlobals->curtime )
+	if ( m_flCurrentOverlayTime != -1 && m_flCurrentOverlayTime < gpGlobals->curtime )
 	{
 		m_iCurrentOverlay++;
 		StartCurrentOverlay();

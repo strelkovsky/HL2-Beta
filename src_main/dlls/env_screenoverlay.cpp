@@ -26,11 +26,15 @@ public:
 	}
 
 	void	InputStartOverlay( inputdata_t &inputdata );
+	void	InputStopOverlay( inputdata_t &inputdata );
+	void	InputSwitchOverlay( inputdata_t &inputdata );
 
 protected:
 	CNetworkArray( string_t, m_iszOverlayNames, MAX_SCREEN_OVERLAYS );
 	CNetworkArray( float, m_flOverlayTimes, MAX_SCREEN_OVERLAYS );
 	CNetworkVar( float, m_flStartTime );
+	CNetworkVar( int, m_iDesiredOverlay );
+	CNetworkVar( bool, m_bIsActive );
 };
 
 LINK_ENTITY_TO_CLASS( env_screenoverlay, CEnvScreenOverlay );
@@ -63,6 +67,10 @@ BEGIN_DATADESC( CEnvScreenOverlay )
 	DEFINE_KEYFIELD( CEnvScreenOverlay, m_flOverlayTimes[9], FIELD_FLOAT, "OverlayTime10" ),
 
 	DEFINE_FIELD( CEnvScreenOverlay, m_flStartTime, FIELD_TIME ),
+	DEFINE_FIELD( CEnvScreenOverlay, m_iDesiredOverlay, FIELD_INTEGER ),
+	DEFINE_FIELD( CEnvScreenOverlay, m_bIsActive, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CEnvScreenOverlay, FIELD_VOID, "StopOverlays", InputStopOverlay ),
+	DEFINE_INPUTFUNC( CEnvScreenOverlay, FIELD_INTEGER, "SwitchOverlay", InputSwitchOverlay ),
 
 	DEFINE_INPUTFUNC( CEnvScreenOverlay, FIELD_VOID, "StartOverlays", InputStartOverlay ),
 
@@ -76,8 +84,11 @@ void SendProxy_String_tToString( const void *pStruct, const void *pData, DVarian
 
 IMPLEMENT_SERVERCLASS_ST( CEnvScreenOverlay, DT_EnvScreenOverlay )
 	SendPropArray( SendPropString( SENDINFO_ARRAY( m_iszOverlayNames ), 0, SendProxy_String_tToString ), m_iszOverlayNames ),
-	SendPropArray( SendPropFloat( SENDINFO_ARRAY( m_flOverlayTimes ), 10, SPROP_ROUNDDOWN ), m_flOverlayTimes ),
-	SendPropFloat( SENDINFO(m_flStartTime), 10 ),
+	// -1 means hold this overlay until explicitly stopped.
+	SendPropArray( SendPropFloat( SENDINFO_ARRAY( m_flOverlayTimes ), 32, SPROP_NOSCALE ), m_flOverlayTimes ),
+	SendPropFloat( SENDINFO( m_flStartTime ), 32, SPROP_NOSCALE ),
+	SendPropInt( SENDINFO( m_iDesiredOverlay ), 4, SPROP_UNSIGNED ),
+	SendPropInt( SENDINFO( m_bIsActive ), 1, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 
 //-----------------------------------------------------------------------------
@@ -86,6 +97,8 @@ END_SEND_TABLE()
 CEnvScreenOverlay::CEnvScreenOverlay( void )
 {
 	m_flStartTime = 0;
+	m_iDesiredOverlay = 0;
+	m_bIsActive = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -100,5 +113,29 @@ void CEnvScreenOverlay::InputStartOverlay( inputdata_t &inputdata )
 		return;
 	}
 
+	m_flStartTime = gpGlobals->curtime;
+	m_bIsActive = true;
+
+	CBaseEntity *other = NULL;
+	while ( ( other = gEntList.FindEntityByClassname( other, "env_screenoverlay" ) ) != NULL )
+	{
+		if ( other != this )
+			static_cast<CEnvScreenOverlay *>( other )->m_bIsActive = false;
+	}
+}
+
+void CEnvScreenOverlay::InputStopOverlay( inputdata_t &inputdata )
+{
+	m_flStartTime = -1;
+	m_bIsActive = false;
+}
+
+void CEnvScreenOverlay::InputSwitchOverlay( inputdata_t &inputdata )
+{
+	const int slot = inputdata.value.Int();
+	if ( slot < 1 || slot > MAX_SCREEN_OVERLAYS || m_iszOverlayNames[slot-1] == NULL_STRING )
+		return;
+
+	m_iDesiredOverlay = slot - 1;
 	m_flStartTime = gpGlobals->curtime;
 }
