@@ -29,6 +29,7 @@ public:
 	DECLARE_CLASS( CSpotlightEnd, CBaseEntity );
 
 	void				Spawn( void );
+	virtual int ObjectCaps( void ) { return (BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | FCAP_DONT_SAVE; }
 
 	DECLARE_SERVERCLASS();
 

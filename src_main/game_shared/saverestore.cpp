@@ -2256,7 +2256,13 @@ public:
 				}
 				else
 				{
-					pent = CreateEntityByName( STRING(pEntInfo->classname) );
+					// Older saves contain a new copy of these runtime helpers per load.
+					// Skip them before allocating edicts, even when the save is full.
+					const char *name = STRING( pEntInfo->classname );
+					if ( FStrEq( name, "ai_network" ) || FStrEq( name, "player_manager" ) || FStrEq( name, "spotlight_end" ) )
+						pent = NULL;
+					else
+						pent = CreateEntityByName( name );
 				}
 				pEntInfo->hEnt = pent;
 				pEntInfo->restoreentityindex = pent ? pent->entindex() : - 1;

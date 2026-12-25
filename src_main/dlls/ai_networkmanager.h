@@ -40,6 +40,7 @@ public:
 
 public:
 	CAI_NetworkManager(void);
+	virtual int ObjectCaps( void ) { return BaseClass::ObjectCaps() | FCAP_DONT_SAVE; }
 	virtual ~CAI_NetworkManager(void);
 	
 	void			Spawn ();
