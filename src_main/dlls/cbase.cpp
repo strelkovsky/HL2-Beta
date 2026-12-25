@@ -901,15 +901,15 @@ int CEventQueue::Restore( IRestore &restore )
 	// clear the event queue
 	Clear();
 
-	// rebuild the event queue by restoring all the queue items
-	PrioritizedEvent_t tmpEvent;
-
 	// load the number of items saved
 	if ( !restore.ReadFields( "EventQueue", this, NULL, m_SaveData, ARRAYSIZE(m_SaveData) ) )
 		return 0;
 	
 	for ( int i = 0; i < m_iListCount; i++ )
 	{
+		// Empty variants are omitted from saves. Start each event with FIELD_VOID
+		// so it cannot inherit the previous event's parameter.
+		PrioritizedEvent_t tmpEvent = {};
 		if ( !restore.ReadFields( "PEvent", &tmpEvent, NULL, tmpEvent.m_SaveData, ARRAYSIZE(tmpEvent.m_SaveData) ) )
 			return 0;
 
