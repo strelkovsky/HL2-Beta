@@ -29,6 +29,9 @@ public:
 	void	Spawn( void );
 	void	StartNPC ( void );
 	void	OnRestore() override;
+	using BaseClass::FVisible;
+	bool	FVisible( CBaseEntity *pTarget, int traceMask = MASK_OPAQUE, CBaseEntity **ppBlocker = NULL ) override;
+	bool	InSearchRange( CBaseEntity *pTarget ) const;
 	bool	IsValidEnemy( CBaseEntity *pTarget );
 	Class_T Classify( void );
 
@@ -118,6 +121,8 @@ void CNPC_EnemyFinder::OnRestore()
 	BaseClass::OnRestore();
 	if ( GetMoveType() == MOVETYPE_FLY )
 		SetMoveType( MOVETYPE_NONE );
+	if ( m_flMaxSearchDist > 0 )
+		SetDistLook( m_flMaxSearchDist );
 }
 
 void CNPC_EnemyFinder::Spawn( void )
@@ -162,6 +167,8 @@ void CNPC_EnemyFinder::Spawn( void )
 	m_NPCState		= NPC_STATE_ALERT;	// always alert
 
 	SetViewOffset( vec3_origin );
+	if ( m_flMaxSearchDist > 0 )
+		SetDistLook( m_flMaxSearchDist );
 }
 
 //-----------------------------------------------------------------------------
@@ -178,20 +185,26 @@ int CNPC_EnemyFinder::SelectSchedule( void )
 // Input   :
 // Output  :
 //------------------------------------------------------------------------------
+bool CNPC_EnemyFinder::InSearchRange( CBaseEntity *pTarget ) const
+{
+	const float distance = ( GetAbsOrigin() - pTarget->GetAbsOrigin() ).Length();
+	return distance >= m_flMinSearchDist && ( m_flMaxSearchDist <= 0 || distance <= m_flMaxSearchDist );
+}
+
+bool CNPC_EnemyFinder::FVisible( CBaseEntity *pTarget, int traceMask, CBaseEntity **ppBlocker )
+{
+	// Senses ask for visibility before IsValidEnemy. A sensor inside its
+	// parent must not trace through the model unless the map requests LOS.
+	if ( !InSearchRange( pTarget ) )
+		return false;
+	return !HasSpawnFlags( SF_ENEMY_FINDER_CHECK_VIS ) ||
+		BaseClass::FVisible( pTarget, traceMask, ppBlocker );
+}
+
 bool CNPC_EnemyFinder::IsValidEnemy( CBaseEntity *pTarget )
 {
-	// ---------------------------------
-	//  Check range
-	// ---------------------------------
-	float flTargetDist = (GetAbsOrigin() - pTarget->GetAbsOrigin()).Length();
-	if (flTargetDist < m_flMinSearchDist)
-	{
+	if ( !InSearchRange( pTarget ) )
 		return false;
-	}
-	if (flTargetDist > m_flMaxSearchDist)
-	{
-		return false;
-	}
 
 	// ------------------------------------------------------
 	// Make sure I can see the target from my position

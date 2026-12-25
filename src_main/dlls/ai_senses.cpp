@@ -343,7 +343,7 @@ int CAI_Senses::LookForHighPriorityEntities( int iDistance )
 		BeginGather();
 	
 		float distSq = ( iDistance * iDistance );
-		const Vector &origin = GetLocalOrigin();
+		const Vector &origin = GetAbsOrigin();
 		
 		// Players
 		for ( int i = 1; i <= gpGlobals->maxClients; i++ )
@@ -404,7 +404,7 @@ int CAI_Senses::LookForNPCs( int iDistance )
 		BeginGather();
 
 		float distSq = ( iDistance * iDistance );
-		const Vector &origin = GetLocalOrigin();
+		const Vector &origin = GetAbsOrigin();
 		CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
 		
 		for ( int i = 0; i < g_AI_Manager.NumAIs(); i++ )
