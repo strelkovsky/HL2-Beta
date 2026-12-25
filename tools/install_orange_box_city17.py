@@ -55,6 +55,25 @@ def medic_models(archives):
     return files
 
 
+def canister_models(archives):
+    prefix = "models/props_combine/headcrabcannister01"
+    _, read = archive_reader(archives / "source models.gcf", "hl2/" + prefix)
+    offsets = {".mdl": 8, ".vvd": 8, ".phy": 12, ".dx80.vtx": 16, ".dx90.vtx": 16, ".sw.vtx": 16}
+    files = {}
+    for model in ("a", "a_skybox", "b"):
+        checksums = set()
+        for suffix, offset in offsets.items():
+            key = prefix + model + suffix
+            data = read(key)
+            if not data or len(data) < offset + 4:
+                raise ValueError(f"Incomplete canister model {key}")
+            checksums.add(data[offset:offset + 4])
+            files[key] = data
+        if len(checksums) != 1:
+            raise ValueError(f"Mismatched model files for {prefix}{model}")
+    return files
+
+
 def city_scenes(game, archives):
     _, read = archive_reader(archives / "half-life 2 content.gcf", "hl2/scenes/")
     paths = set()
@@ -241,12 +260,16 @@ def main():
         b"metal_barrel.impactsoft", b"metalvehicle.impacthard", b"npc_headcrab.footstep",
         b"flesh_bloody.impacthard", b"npc_fastzombie.pain", b"zombie.die",
     })
+    events.update(b"headcrabcanister." + cue for cue in (
+        b"launchsound", b"incomingsound", b"explosion", b"afterlanding", b"skyboxexplosion", b"open",
+    ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     files.update(effects)
     waves.update(effect_waves)
     if not args.scripts_only:
         files.update(medic_models(archives))
+        files.update(canister_models(archives))
         files.update(dialogue(game, archives, waves))
     print(f"Checked {len(events)} sound events and {len(waves)} sound paths")
     install(files, game, args.backup)
