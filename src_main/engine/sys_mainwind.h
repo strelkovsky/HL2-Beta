@@ -12,6 +12,7 @@
 
 
 int MapEngineKeyToVirtualKey( int keyCode );
+bool IsBackgroundTestRequested();
 
 
 #endif // SYS_MAINWIND_H

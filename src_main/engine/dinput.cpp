@@ -12,6 +12,7 @@
 #include "..\dx8sdk\include\dinput.h"
 #include "iengine.h"
 #include "ivideomode.h"
+#include "sys_mainwind.h"
 #include "keydefs.h"
 #include "dinput.h"
 #include "tier0/vcrmode.h"
@@ -533,7 +534,8 @@ void CDInput::SetMousePos(int x, int y)
 	m_xMouse = x;
 	m_yMouse = y;
 #else
-	if ( g_pVCR->GetMode() != VCR_Playback ) // don't mess with the cursor during playback
+	// VGUI can request a cursor warp even when gameplay mouse input is disabled.
+	if ( g_pVCR->GetMode() != VCR_Playback && !IsBackgroundTestRequested() )
 	{
 		SetCursorPos(x, y);
 	}

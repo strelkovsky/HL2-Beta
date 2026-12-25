@@ -25,6 +25,7 @@
 #include "sys.h"
 #include "tier1/strtools.h"
 #include "ivideomode.h"
+#include "sys_mainwind.h"
 #include "host_cmd.h"
 #include "crtmemdebug.h"
 #include "dll_state.h"
@@ -340,7 +341,11 @@ void Sys_Error (const char *error, ...)
 		videomode->Shutdown();
 #endif
 #ifdef _WIN32
-	::MessageBox( NULL, text, "Engine Error", MB_OK | MB_TOPMOST );
+#ifndef SWDS
+	// Unattended tests use the error log and exit status instead of a modal dialog.
+	if ( !IsBackgroundTestRequested() )
+#endif
+		::MessageBox( NULL, text, "Engine Error", MB_OK | MB_TOPMOST );
 #endif
 	exit( 1 );
 }
