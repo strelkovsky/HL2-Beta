@@ -47,6 +47,7 @@ public:
 
 		//---------------------------------
 		
+		// Enemy memory belongs to each NPC, including members of a squad.
 		short nMemories = 0;
 		
 		CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
@@ -54,7 +55,7 @@ public:
 
 		for ( i = 0; i < g_AI_Manager.NumAIs(); i++ )
 		{
-			if ( !ppAIs[i]->GetSquad() && ppAIs[i]->GetEnemies() )
+			if ( ppAIs[i]->GetEnemies() )
 				nMemories++;
 		}
 
@@ -62,7 +63,7 @@ public:
 		
 		for ( i = 0; i < g_AI_Manager.NumAIs(); i++ )
 		{
-			if ( !ppAIs[i]->GetSquad() && ppAIs[i]->GetEnemies() )
+			if ( ppAIs[i]->GetEnemies() )
 			{
 				CBaseEntity *p = ppAIs[i];
 				pSave->WriteEntityPtr( &p );
@@ -120,7 +121,7 @@ public:
 			}
 
 			//---------------------------------
-			// Now load memories for unsquadded npcs
+			// The same counted list also accepts older saves containing only unsquadded NPCs.
 			
 			CAI_Enemies ignoredMem;
 			short nMemories = pRestore->ReadShort();
