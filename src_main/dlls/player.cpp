@@ -2104,10 +2104,13 @@ bool CBasePlayer::CanPickupObject( CBaseEntity *pObject, float massLimit, float 
 	if ( pBox && pBox->HasSpawnFlags( SF_PHYSBOX_NEVER_PICK_UP ) )
 		return false;
 
+	CPhysicsProp *pProp = dynamic_cast<CPhysicsProp *>( pObject );
+	if ( pProp && pProp->HasSpawnFlags( SF_PHYSPROP_PREVENT_PICKUP ) )
+		return false;
+
 	if ( !pPhys->IsMoveable() && !( pBox && pBox->HasSpawnFlags( SF_PHYSBOX_ENABLE_ON_PHYSCANNON ) ) )
 	{
 		// Allow pickup of phys props that are motion enabled on player pickup
-		CPhysicsProp *pProp = dynamic_cast<CPhysicsProp*>(pObject);
 		if ( !pProp || !(pProp->HasSpawnFlags( SF_PHYSPROP_ENABLE_ON_PHYSCANNON )) )
 			return false;
 	}

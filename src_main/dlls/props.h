@@ -19,6 +19,9 @@
 #define SF_PHYSPROP_MOTIONDISABLED				0x0008		// motion disabled at startup (flag only valid in spawn - motion can be enabled via input)
 #define	SF_PHYSPROP_TOUCH						0x0010		// can be 'crashed through' by running player (plate glass)
 #define SF_PHYSPROP_PRESSURE					0x0020		// can be broken by a player standing on it
+#define SF_PHYSPROP_ENABLE_PICKUP_OUTPUT		0x0100
+#define SF_PHYSPROP_PREVENT_PICKUP				0x0200
+#define SF_PHYSPROP_RADIUS_PICKUP				0x4000
 #define SF_PHYSPROP_ENABLE_ON_PHYSCANNON		0x0040		// enable motion only if the player grabs it with the physcannon
 
 // ParsePropData returns
@@ -194,10 +197,10 @@ public:
 	int ObjectCaps() 
 	{ 
 		int caps = BaseClass::ObjectCaps();
-		if ( CBasePlayer::CanPickupObject( this, 35, 128 ) )
-		{
+		if ( HasSpawnFlags( SF_PHYSPROP_ENABLE_PICKUP_OUTPUT ) || CBasePlayer::CanPickupObject( this, 35, 128 ) )
 			caps |= FCAP_IMPULSE_USE;
-		}
+		if ( HasSpawnFlags( SF_PHYSPROP_RADIUS_PICKUP ) )
+			caps |= FCAP_USE_IN_RADIUS;
 		return caps;
 	}
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
@@ -205,7 +208,10 @@ public:
 		CBasePlayer *pPlayer = ToBasePlayer( pActivator );
 		if ( pPlayer )
 		{
-			pPlayer->PickupObject( this );
+			if ( HasSpawnFlags( SF_PHYSPROP_ENABLE_PICKUP_OUTPUT ) )
+				m_OnPlayerUse.FireOutput( this, this );
+			if ( CBasePlayer::CanPickupObject( this, 35, 128 ) )
+				pPlayer->PickupObject( this );
 		}
 	}
 
@@ -216,6 +222,7 @@ public:
 
 	COutputEvent m_MotionEnabled;
 	COutputEvent m_OnPhysGunPickup;
+	COutputEvent m_OnPlayerUse;
 
 	float		m_massScale;
 	float		m_inertiaScale;

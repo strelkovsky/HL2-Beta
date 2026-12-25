@@ -1181,6 +1181,7 @@ BEGIN_DATADESC( CPhysicsProp )
 	DEFINE_KEYFIELD( CPhysicsProp, m_flForceToEnableMotion, FIELD_FLOAT, "forcetoenablemotion" ), 
 	DEFINE_OUTPUT( CPhysicsProp, m_MotionEnabled, "OnMotionEnabled" ),
 	DEFINE_OUTPUT( CPhysicsProp, m_OnPhysGunPickup, "OnPhysGunPickup" ),
+	DEFINE_OUTPUT( CPhysicsProp, m_OnPlayerUse, "OnPlayerUse" ),
 
 END_DATADESC()
 
