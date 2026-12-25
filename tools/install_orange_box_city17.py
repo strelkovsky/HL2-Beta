@@ -1,0 +1,136 @@
+"""Install retail City 17 scene files, dialogue and sound cues for the local BSPs."""
+import argparse
+import re
+import struct
+from pathlib import Path
+
+from sourcepp import vpkpp
+from import_orange_box_boxcar import install
+from install_orange_box_prison import blocks, register
+
+
+def archive_reader(path, prefix):
+    names = {}
+
+    def index(name, _entry):
+        if name.lower().startswith(prefix):
+            names[name[4:].lower()] = name
+
+    archive = vpkpp.GCF.open(str(path), index)
+    if archive is None:
+        raise OSError(path)
+
+    def read(key):
+        if key not in names:
+            return None
+        data = archive.read_entry(names[key])
+        if not data:
+            raise OSError(f"Cannot read {key} in {path}")
+        return data
+
+    return names, read
+
+
+def city_scenes(game, archives):
+    _, read = archive_reader(archives / "half-life 2 content.gcf", "hl2/scenes/")
+    paths = set()
+    for bsp in sorted((game / "maps").glob("d3_c17_*.bsp")):
+        with bsp.open("rb") as f:
+            f.seek(8)
+            start, size = struct.unpack("<ii", f.read(8))
+            f.seek(start)
+            entities = f.read(size).replace(b"\\", b"/")
+        paths.update(key.decode().lower() for key in re.findall(
+            rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I))
+    if not paths:
+        raise ValueError(f"No City 17 scenes found in {game}")
+    files = {}
+    events = set()
+    for key in sorted(paths):
+        data = read(key)
+        if not data or ".." in key.split("/"):
+            raise ValueError(f"Invalid or missing scene {key}")
+        files[key] = data
+        events.update(x.lower() for x in re.findall(
+            rb'event\s+speak\s+[^{}]*\{[^{}]*?\bparam\s+"([^"]+)"', data, re.I))
+    events.discard(b"null")
+    return files, events
+
+
+def sound_entries(game, archives, events):
+    manifest = "scripts/game_sounds_manifest.txt"
+    data = (game / manifest).read_bytes()
+    supplement = "game_sounds_city17_missing.txt"
+    existing = {}
+    for name in re.findall(rb'(?im)^[ \t]*"(?:precache_file|declare_file)"\s*"scripts/([^"]+)"', data):
+        path = game / "scripts" / name.decode()
+        if path.name.lower() != supplement and path.is_file():
+            for event, block in blocks(path.read_bytes()):
+                existing.setdefault(event, block)
+    names, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
+    missing = events - existing.keys()
+    added = {}
+    for key in sorted(names):
+        if "sounds" in key and key.endswith(".txt"):
+            for event, block in blocks(read(key)):
+                if event in missing:
+                    added.setdefault(event, block)
+    unresolved = missing - added.keys()
+    if unresolved:
+        raise ValueError(f"Missing retail sound events {sorted(unresolved)}")
+    existing.update(added)
+    waves = set()
+    for event in events:
+        for wav in re.findall(rb'"wave"\s+"([^"]+)"', existing[event], re.I):
+            key = wav.decode().lower().replace("\\", "/").lstrip("#*!?^<>@()~+")
+            for gender in ("male", "female"):
+                waves.add("sound/" + key.replace("$gender", gender))
+    return {
+        manifest: register(data, b"precache_file", supplement.encode()),
+        "scripts/" + supplement: b"\r\n\r\n".join(added.values()) + b"\r\n",
+    }, waves
+
+
+def dialogue(game, archives, waves):
+    _, russian = archive_reader(archives / "half-life 2_russian.gcf", "hl2/sound/vo/")
+    _, sound = archive_reader(archives / "source sounds.gcf", "hl2/sound/")
+    files = {}
+    for key in sorted(waves):
+        if ".." in key.split("/") or ":" in key or not key.endswith(".wav"):
+            raise ValueError(key)
+        if key.startswith("sound/vo/"):
+            data = russian(key)
+            if not data:
+                # Some gendered scene cues only ship with a male take.
+                print(f"No Russian take in archive: {key}")
+                continue
+        else:
+            if (game / key).is_file():
+                continue
+            data = sound(key)
+            if not data:
+                raise ValueError(key)
+        files[key] = data
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("installation", type=Path)
+    parser.add_argument("--backup", required=True, type=Path)
+    parser.add_argument("--build-root", type=Path, default=Path(__file__).resolve().parents[1] / "build")
+    parser.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
+    args = parser.parse_args()
+    archives = args.installation / "steamapps"
+    game = args.build_root / "hl2"
+    files, events = city_scenes(game, archives)
+    scripts, waves = sound_entries(game, archives, events)
+    files.update(scripts)
+    if not args.scripts_only:
+        files.update(dialogue(game, archives, waves))
+    print(f"Checked {len(events)} dialogue events and {len(waves)} sound paths")
+    install(files, game, args.backup)
+
+
+if __name__ == "__main__":
+    main()
