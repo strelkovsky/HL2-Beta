@@ -2216,13 +2216,20 @@ void CNPC_Manhack::KillSprites( float flDelay )
 //-----------------------------------------------------------------------------
 void CNPC_Manhack::TranslateEnemyChasePosition( CBaseEntity *pEnemy, Vector &chasePosition, float &tolerance )
 {
-	Vector offset;
-	
-	offset.x = 0.0;
-	offset.y = 0.0;
-	offset.z = pEnemy->WorldAlignSize().z * 0.75;
-
-	chasePosition += offset;
+	CBasePlayer *pPlayer = pEnemy && pEnemy->IsPlayer() ? static_cast<CBasePlayer *>( pEnemy ) : NULL;
+	CBaseEntity *pVehicle = pPlayer && pPlayer->IsInAVehicle() ? pPlayer->GetVehicleEntity() : NULL;
+	if ( pVehicle )
+	{
+		chasePosition.z = pVehicle->WorldSpaceCenter().z;
+	}
+	else if ( pEnemy )
+	{
+		// Target three quarters of the collision hull, including its origin offset.
+		const bool local = pEnemy->IsBoundsDefinedInEntitySpace();
+		const Vector &mins = local ? pEnemy->EntitySpaceMins() : pEnemy->WorldAlignMins();
+		const Vector &maxs = local ? pEnemy->EntitySpaceMaxs() : pEnemy->WorldAlignMaxs();
+		chasePosition.z += mins.z + 0.75f * ( maxs.z - mins.z );
+	}
 
 	tolerance = GetHullWidth();
 }
