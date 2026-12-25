@@ -142,9 +142,21 @@ bool CBaseNPCMaker::CanMakeNPC( bool atDestination )
 			if ( pList[i] == NULL )
 				continue;
 
-			//If one of the entities is solid, then we can't spawn now
-			if ( ( pList[i]->GetSolidFlags() & FSOLID_NOT_SOLID ) == false )
-				return false;
+			if ( pList[i]->GetSolidFlags() & FSOLID_NOT_SOLID )
+				continue;
+
+			// The broad phase can also pick up nearby NPCs or large bounds.
+			// Like Orange Box, check the actual standing space on the floor.
+			const Vector &hullMins = NAI_Hull::Mins( HULL_HUMAN );
+			const Vector &hullMaxs = NAI_Hull::Maxs( HULL_HUMAN );
+			trace_t tr;
+			UTIL_TraceHull( GetAbsOrigin() + Vector( 0, 0, 2 ),
+				GetAbsOrigin() - Vector( 0, 0, 8192 ), hullMins, hullMaxs,
+				MASK_NPCSOLID, NULL, COLLISION_GROUP_NONE, &tr );
+			const Vector floor = tr.endpos + Vector( 0, 0, 1 );
+			UTIL_TraceHull( floor, floor + Vector( 0, 0, 1 ), hullMins, hullMaxs,
+				MASK_NPCSOLID, NULL, COLLISION_GROUP_NONE, &tr );
+			return tr.fraction == 1.0f;
 		}
 	}
 
