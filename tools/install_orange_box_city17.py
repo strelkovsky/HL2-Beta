@@ -34,12 +34,16 @@ def archive_reader(path, prefix):
 def city_scenes(game, archives):
     _, read = archive_reader(archives / "half-life 2 content.gcf", "hl2/scenes/")
     paths = set()
+    ambient = set()
     for bsp in sorted((game / "maps").glob("d3_c17_*.bsp")):
         with bsp.open("rb") as f:
             f.seek(8)
             start, size = struct.unpack("<ii", f.read(8))
             f.seek(start)
             entities = f.read(size).replace(b"\\", b"/")
+        for ent in re.findall(rb'\{[^{}]*\}', entities):
+            if re.search(rb'"classname"\s+"ambient_generic"', ent, re.I):
+                ambient.update(x.lower() for x in re.findall(rb'"message"\s+"([^"]+)"', ent, re.I))
         paths.update(key.decode().lower() for key in re.findall(
             rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I))
     if not paths:
@@ -54,10 +58,10 @@ def city_scenes(game, archives):
         events.update(x.lower() for x in re.findall(
             rb'event\s+speak\s+[^{}]*\{[^{}]*?\bparam\s+"([^"]+)"', data, re.I))
     events.discard(b"null")
-    return files, events
+    return files, events, ambient
 
 
-def sound_entries(game, archives, events):
+def sound_entries(game, archives, events, ambient):
     manifest = "scripts/game_sounds_manifest.txt"
     data = (game / manifest).read_bytes()
     supplement = "game_sounds_city17_missing.txt"
@@ -69,16 +73,22 @@ def sound_entries(game, archives, events):
                 existing.setdefault(event, block)
     names, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
     missing = events - existing.keys()
+    # Only import new ambient sound definitions shipped by retail. Existing
+    # scripts can point at different WAVs. Leave raw filenames and music alone.
+    candidates = {key for key in ambient - existing.keys()
+                  if not key.startswith(b"song") and b"music" not in key
+                  and not key.endswith((b".wav", b".mp3"))}
     added = {}
     for key in sorted(names):
         if "sounds" in key and key.endswith(".txt"):
             for event, block in blocks(read(key)):
-                if event in missing:
+                if event in missing or (event in candidates and "music" not in key):
                     added.setdefault(event, block)
     unresolved = missing - added.keys()
     if unresolved:
         raise ValueError(f"Missing retail sound events {sorted(unresolved)}")
     existing.update(added)
+    events.update(added)
     waves = set()
     for event in events:
         for wav in re.findall(rb'"wave"\s+"([^"]+)"', existing[event], re.I):
@@ -123,12 +133,12 @@ def main():
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
-    files, events = city_scenes(game, archives)
+    files, events, ambient = city_scenes(game, archives)
     # Mine sounds are emitted from code, so scene scanning cannot find them.
     events.update(b"npc_combinemine." + cue for cue in (
         b"hop", b"flipover", b"turnon", b"turnoff", b"openhooks", b"closehooks", b"activeloop",
     ))
-    scripts, waves = sound_entries(game, archives, events)
+    scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     if not args.scripts_only:
         files.update(dialogue(game, archives, waves))
