@@ -675,26 +675,44 @@ class CTriggerLook : public CTriggerOnce
 	DECLARE_CLASS( CTriggerLook, CTriggerOnce );
 public:
 
-	EHANDLE	m_hLookTarget;
-	float	m_flFieldOfView;
-	float   m_flLookTime;			// How long must I look for
-	float   m_flLookTimeTotal;		// How long have I looked
-	float   m_flLookTimeLast;		// When did I last look
+	EHANDLE m_hLookTarget;
+	float m_flFieldOfView;
+	float m_flLookTime;			// How long must I look for
+	float m_flLookTimeTotal;	// How long have I looked
+	float m_flLookTimeLast;		// When did I last look
+	float m_flTimeoutDuration;	// Number of seconds after start touch to fire anyway
+	bool m_bTimeoutFired;		// True if the OnTimeout output fired since the last StartTouch.
+	EHANDLE m_hTimeoutActivator;		// The entity that triggered us.
 
 	void Spawn( void );
 	void Touch( CBaseEntity *pOther );
+	void StartTouch(CBaseEntity *pOther);
 	void EndTouch( CBaseEntity *pOther );
 	int	 DrawDebugTextOverlays(void);
 
 	DECLARE_DATADESC();
+
+private:
+
+	void Trigger(CBaseEntity *pActivator, bool bTimeout);
+	void TimeoutThink();
+
+	COutputEvent m_OnTimeout;
 };
 
 LINK_ENTITY_TO_CLASS( trigger_look, CTriggerLook );
 BEGIN_DATADESC( CTriggerLook )
 
-	DEFINE_FIELD( CTriggerLook, m_hLookTarget,		FIELD_EHANDLE),
-	DEFINE_FIELD( CTriggerLook, m_flLookTimeTotal,	FIELD_FLOAT),
-	DEFINE_FIELD( CTriggerLook, m_flLookTimeLast,	FIELD_TIME),
+	DEFINE_FIELD( CTriggerLook, m_hLookTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CTriggerLook, m_flLookTimeTotal, FIELD_FLOAT ),
+	DEFINE_FIELD( CTriggerLook, m_flLookTimeLast, FIELD_TIME ),
+	DEFINE_KEYFIELD( CTriggerLook, m_flTimeoutDuration, FIELD_FLOAT, "timeout" ),
+	DEFINE_FIELD( CTriggerLook, m_bTimeoutFired, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CTriggerLook, m_hTimeoutActivator, FIELD_EHANDLE ),
+
+	DEFINE_OUTPUT( CTriggerLook, m_OnTimeout, "OnTimeout" ),
+
+	DEFINE_FUNCTION( CTriggerLook, TimeoutThink ),
 
 	// Inputs
 	DEFINE_INPUT( CTriggerLook, m_flFieldOfView,		FIELD_FLOAT,	"FieldOfView" ),
@@ -702,35 +720,80 @@ BEGIN_DATADESC( CTriggerLook )
 
 END_DATADESC()
 
+
 //------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
+// Purpose:
 //------------------------------------------------------------------------------
 void CTriggerLook::Spawn( void )
 {
-	m_hLookTarget		= NULL;
-	m_flLookTimeTotal	= -1;
+	m_hLookTarget = NULL;
+	m_flLookTimeTotal = -1;
+	m_bTimeoutFired = false;
+
 	BaseClass::Spawn();
 }
 
+
+//-----------------------------------------------------------------------------
+// Purpose:
+// Input  : pOther -
+//-----------------------------------------------------------------------------
+void CTriggerLook::StartTouch(CBaseEntity *pOther)
+{
+	BaseClass::StartTouch(pOther);
+
+	if (pOther->IsPlayer() && m_flTimeoutDuration > 0.0f)
+	{
+		// Restore rebuilds touch links. Keep the saved deadline or fired state
+		// until the player actually leaves the trigger.
+		if ( m_hTimeoutActivator.Get() == pOther )
+			return;
+
+		m_bTimeoutFired = false;
+		m_hTimeoutActivator = pOther;
+		SetThink(&CTriggerLook::TimeoutThink);
+		SetNextThink(gpGlobals->curtime + m_flTimeoutDuration);
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CTriggerLook::TimeoutThink(void)
+{
+	Trigger(m_hTimeoutActivator, true);
+}
+
+
 //------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
+// Purpose:
 //------------------------------------------------------------------------------
 void CTriggerLook::EndTouch(CBaseEntity *pOther)
 {
-	m_flLookTimeTotal	= -1;
+	BaseClass::EndTouch(pOther);
+
+	if (pOther->IsPlayer())
+	{
+		SetThink(NULL);
+		SetNextThink( TICK_NEVER_THINK );
+		m_hTimeoutActivator = NULL;
+		m_bTimeoutFired = false;
+		m_flLookTimeTotal = -1;
+	}
 }
 
+
 //------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
+// Purpose:
 //------------------------------------------------------------------------------
 void CTriggerLook::Touch(CBaseEntity *pOther)
 {
+	// Don't fire the OnTrigger if we've already fired the OnTimeout. This will be
+	// reset in EndTouch.
+	if (m_bTimeoutFired)
+		return;
+
 	// --------------------------------
 	// Make sure we have a look target
 	// --------------------------------
@@ -790,14 +853,7 @@ void CTriggerLook::Touch(CBaseEntity *pOther)
 
 			if (m_flLookTimeTotal >= m_flLookTime)
 			{
-				m_OnTrigger.FireOutput(pOther, this);
-				m_flLookTimeTotal = -1;
-
-				if ( HasSpawnFlags( SF_TRIGGERLOOK_FIREONCE ) )
-				{
-					SetThink( &CTriggerLook::SUB_Remove );
-					SetNextThink( gpGlobals->curtime );
-				}
+				Trigger(pOther, false);
 			}
 		}
 		else
@@ -806,6 +862,39 @@ void CTriggerLook::Touch(CBaseEntity *pOther)
 		}
 	}
 }
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Called when the trigger is fired by look logic or timeout.
+//-----------------------------------------------------------------------------
+void CTriggerLook::Trigger(CBaseEntity *pActivator, bool bTimeout)
+{
+	if (bTimeout)
+	{
+		// Fired due to timeout (player never looked at the target).
+		m_OnTimeout.FireOutput(pActivator, this);
+
+		// Don't fire the OnTrigger for this toucher.
+		m_bTimeoutFired = true;
+	}
+	else
+	{
+		// Fire because the player looked at the target.
+		m_OnTrigger.FireOutput(pActivator, this);
+		m_flLookTimeTotal = -1;
+
+		// Cancel the timeout think.
+		SetThink(NULL);
+		SetNextThink( TICK_NEVER_THINK );
+	}
+
+	if (HasSpawnFlags(SF_TRIGGERLOOK_FIREONCE))
+	{
+		SetThink(&CTriggerLook::SUB_Remove);
+		SetNextThink(gpGlobals->curtime);
+	}
+}
+
 
 //-----------------------------------------------------------------------------
 // Purpose: Draw any debug text overlays
