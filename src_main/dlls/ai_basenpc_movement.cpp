@@ -91,6 +91,11 @@ void CAI_BaseNPC::ForceSelectedGoRandom(void)
 //-----------------------------------------------------------------------------
 bool CAI_BaseNPC::ScheduledMoveToGoalEntity( int scheduleType, CBaseEntity *pGoalEntity, Activity movementActivity )
 {
+	// A template maker can assign a route before the NPC's first think.
+	// Enter the initialized state now so the first state change keeps that route.
+	if ( m_NPCState == NPC_STATE_NONE )
+		m_NPCState = m_IdealNPCState;
+
 	SetSchedule( scheduleType );
 
 	m_pGoalEnt = pGoalEntity;
@@ -109,6 +114,11 @@ bool CAI_BaseNPC::ScheduledMoveToGoalEntity( int scheduleType, CBaseEntity *pGoa
 //-----------------------------------------------------------------------------
 bool CAI_BaseNPC::ScheduledFollowPath( int scheduleType, CBaseEntity *pPathStart, Activity movementActivity )
 {
+	// A template maker can assign a route before the NPC's first think.
+	// Enter the initialized state now so the first state change keeps that route.
+	if ( m_NPCState == NPC_STATE_NONE )
+		m_NPCState = m_IdealNPCState;
+
 	SetSchedule( scheduleType );
 
 	m_pGoalEnt = pPathStart;

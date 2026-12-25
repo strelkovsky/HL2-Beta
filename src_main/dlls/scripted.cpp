@@ -961,6 +961,8 @@ private:
 	bool		m_bGrabAll;
 
 	Interruptability_t m_Interruptability;
+	bool m_bDidFireOnce;
+	EHANDLE m_hActivator;
 	
 	//---------------------------------
 
@@ -971,6 +973,8 @@ private:
 BEGIN_DATADESC( CAI_ScriptedSchedule )
 
 	DEFINE_FIELD( CAI_ScriptedSchedule, m_hLastFoundEntity, FIELD_EHANDLE ),
+	DEFINE_FIELD( CAI_ScriptedSchedule, m_bDidFireOnce, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_ScriptedSchedule, m_hActivator, FIELD_EHANDLE ),
 	DEFINE_KEYFIELD( CAI_ScriptedSchedule, m_flRadius, FIELD_FLOAT, "m_flRadius" ),
 	
 	DEFINE_KEYFIELD( CAI_ScriptedSchedule, m_iszEntity, FIELD_STRING, "m_iszEntity" ),
@@ -1025,13 +1029,17 @@ void CAI_ScriptedSchedule::ScriptThink( void )
 		// FIXME: also needs to check the result of StartSchedule(), which can fail and not complain
 		SetNextThink( gpGlobals->curtime + 1.0f );
 	}
+	else
+	{
+		m_bDidFireOnce = true;
+	}
 }
 	
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
 CAI_BaseNPC *CAI_ScriptedSchedule::FindScriptEntity( bool bCyclic )
 {
-	CBaseEntity *pEntity = gEntList.FindEntityGenericWithin( m_hLastFoundEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, NULL );
+	CBaseEntity *pEntity = gEntList.FindEntityGenericWithin( m_hLastFoundEntity, STRING( m_iszEntity ), GetAbsOrigin(), m_flRadius, this, m_hActivator );
 
 	while ( pEntity != NULL )
 	{
@@ -1211,7 +1219,11 @@ void CAI_ScriptedSchedule::InputStartSchedule( inputdata_t &inputdata )
 		DevMsg( 2,  "aiscripted_schedule - no schedule or state has been set!\n" );
 	}
 	
-	// DVS TODO: Is the NPC already playing the script?
+	// A path corner may trigger this same schedule again on the way out.
+	if ( m_bDidFireOnce && !( m_spawnflags & SF_SCRIPT_REPEATABLE ) )
+		return;
+
+	m_hActivator = inputdata.pActivator;
 	SetThink( &CAI_ScriptedSchedule::ScriptThink );
 	SetNextThink( gpGlobals->curtime );
 }
