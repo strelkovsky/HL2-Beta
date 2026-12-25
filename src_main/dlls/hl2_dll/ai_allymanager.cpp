@@ -11,6 +11,8 @@
 
 #define MAX_ALLIES	10
 
+static ConVar ai_ally_manager_debug( "ai_ally_manager_debug", "0" );
+
 class CAI_AllyManager : public CBaseEntity
 {
 	DECLARE_CLASS( CAI_AllyManager, CBaseEntity );
@@ -114,19 +116,37 @@ void CAI_AllyManager::WatchCounts()
 void CAI_AllyManager::CountAllies( int *pTotal, int *pMedics )
 {
 	(*pTotal) = (*pMedics) = 0;
-			
-	CAI_BaseNPC **	ppAIs 	= g_AI_Manager.AccessAIs();
-	int 			nAIs 	= g_AI_Manager.NumAIs();
+	CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+	if ( gpGlobals->maxClients != 1 || !player )
+		return;
 
-	for ( int i = 0; i < nAIs; i++ )
+	CAI_BaseNPC **ais = g_AI_Manager.AccessAIs();
+	for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
 	{
-		if ( ppAIs[i]->IsAlive() && ppAIs[i]->IsPlayerAlly() )
+		CAI_BaseNPC *npc = ais[i];
+		if ( !npc->IsAlive() || !npc->IsPlayerAlly() || npc->Classify() == CLASS_PLAYER_ALLY_VITAL ||
+			npc->HasSpawnFlags( SF_CITIZEN_NOT_COMMANDABLE ) || npc->IRelationType( player ) != D_LI )
+			continue;
+
+		// In this branch orders and follow targets also identify active squad members.
+		const Vector delta = npc->GetAbsOrigin() - player->GetAbsOrigin();
+		if ( !npc->CanBeSelected() && !UTIL_FindClientInPVS( npc->edict() ) &&
+			( delta.LengthSqr() > 150 * 12 || fabsf( delta.z ) > 192 ) )
+			continue;
+
+		if ( FClassnameIs( npc, "npc_citizen" ) )
 		{
-			(*pTotal)++;
-			if( FClassnameIs( ppAIs[i], "npc_citizen" ) && ppAIs[i]->HasSpawnFlags( SF_CITIZEN_MEDIC ) )
-				(*pMedics)++;
+			if ( npc->IsInAScript() || npc->GetState() == NPC_STATE_SCRIPT || npc->GetState() == NPC_STATE_PRONE ||
+				npc->IsCurSchedule( SCHED_FORCED_GO ) || npc->IsCurSchedule( SCHED_FORCED_GO_RUN ) )
+				continue;
+			if ( npc->HasSpawnFlags( SF_CITIZEN_MEDIC ) )
+				++*pMedics;
 		}
+		++*pTotal;
 	}
+
+	if ( ai_ally_manager_debug.GetBool() )
+		DevMsg( "Ally manager counts %d allies, %d of which are medics\n", *pTotal, *pMedics );
 }
 
 //-----------------------------------------------------------------------------
