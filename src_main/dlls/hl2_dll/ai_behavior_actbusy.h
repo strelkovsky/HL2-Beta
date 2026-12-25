@@ -21,6 +21,7 @@ public:
  void Disable();
  bool ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint );
  bool IsMovingToBusy() const { return m_bMoving; }
+ bool IsHoldingPose() const { return m_bBusy && m_bAddedFly && !m_bExiting; }
  bool IsEnabled() const { return m_bEnabled; }
  bool HasHint() const { return m_hHint != NULL; }
  void ConfigureForcedAction( Activity movement, string_t moveSequence, float maxTime, bool teleport );

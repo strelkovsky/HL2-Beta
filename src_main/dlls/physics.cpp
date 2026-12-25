@@ -34,6 +34,9 @@
 #include "tier0/vprof.h"
 #include "engine/IStaticPropMgr.h"
 #include "physics_prop_ragdoll.h"
+#ifdef HL2_DLL
+#include "hl2_dll/ai_behavior_actbusy.h"
+#endif
 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -651,6 +654,23 @@ penetrateevent_t &CCollisionEvent::FindOrAddPenetrateEvent( CBaseEntity *pEntity
 }
 
 
+#ifdef HL2_DLL
+// Seated actors can straddle fixed furniture with their standing shadow hull.
+// Neither body can be pushed apart until the pose ends or the prop is released.
+static bool IsFixedPoseContact( CBaseEntity *actor, CBaseEntity *prop, IPhysicsObject *body )
+{
+	if ( prop->GetMoveType() != MOVETYPE_VPHYSICS || body->IsMoveable() ||
+		 actor->GetMoveType() != MOVETYPE_STEP || !(actor->GetFlags() & FL_FLY) )
+		return false;
+
+	CAI_BaseNPC *npc = actor->MyNPCPointer();
+	if ( !npc || !npc->IsAlive() || npc->GetAbsVelocity().LengthSqr() > 1.0f )
+		return false;
+	CAI_ActBusyBehavior *busy = dynamic_cast<CAI_ActBusyBehavior *>( npc->GetRunningBehavior() );
+	return busy && busy->IsHoldingPose();
+}
+#endif
+
 int CCollisionEvent::ShouldSolvePenetration( IPhysicsObject *pObj0, IPhysicsObject *pObj1, void *pGameData0, void *pGameData1, float dt )
 {
 	// solve it yourself here and return 0, or have the default implementation do it
@@ -659,6 +679,11 @@ int CCollisionEvent::ShouldSolvePenetration( IPhysicsObject *pObj0, IPhysicsObje
 	// During restore the game entities can still be under construction.
 	if ( !pEntity0 || !pEntity1 || !g_PhysicsHook.ShouldSimulate() || pEntity0 == pEntity1 )
 		return 1;
+
+#ifdef HL2_DLL
+	if ( IsFixedPoseContact( pEntity0, pEntity1, pObj1 ) || IsFixedPoseContact( pEntity1, pEntity0, pObj0 ) )
+		return 0;
+#endif
 
 	if ( pEntity0 > pEntity1 )
 	{
