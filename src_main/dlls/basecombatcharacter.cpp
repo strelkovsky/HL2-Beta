@@ -57,6 +57,7 @@ BEGIN_DATADESC( CBaseCombatCharacter )
 	DEFINE_FIELD( CBaseCombatCharacter, m_flFractionalBoost, FIELD_FLOAT ),
 #endif
 
+	DEFINE_FIELD( CBaseCombatCharacter, m_flDamageAccumulator, FIELD_FLOAT ),
 	DEFINE_FIELD( CBaseCombatCharacter, m_flNextAttack, FIELD_TIME ),
 	DEFINE_FIELD( CBaseCombatCharacter, m_eHull, FIELD_INTEGER ),
 	DEFINE_FIELD( CBaseCombatCharacter, m_bloodColor, FIELD_INTEGER ),
@@ -359,6 +360,7 @@ bool CBaseCombatCharacter::HandleInteraction( int interactionType, void *data, C
 //-----------------------------------------------------------------------------
 CBaseCombatCharacter::CBaseCombatCharacter( void )
 {
+	m_flDamageAccumulator = 0.0f;
 #ifdef _DEBUG
 	// necessary since in debug, we initialize vectors to NAN for debugging
 	m_HackedGunPos.Init();
@@ -1349,7 +1351,25 @@ int CBaseCombatCharacter::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	// do the damage
 	if ( m_takedamage != DAMAGE_EVENTS_ONLY )
 	{
-		m_iHealth -= info.GetDamage();
+		// Separate the fractional amount of damage from the whole
+		float flFractionalDamage = info.GetDamage() - floor( info.GetDamage() );
+		float flIntegerDamage = info.GetDamage() - flFractionalDamage;
+
+		// Add fractional damage to the accumulator
+		m_flDamageAccumulator += flFractionalDamage;
+
+		// If the accumulator is holding a full point of damage, move that point
+		// of damage into the damage we're about to inflict.
+		if( m_flDamageAccumulator >= 1.0 )
+		{
+			flIntegerDamage += 1.0;
+			m_flDamageAccumulator -= 1.0;
+		}
+
+		if ( flIntegerDamage <= 0 )
+			return 0;
+
+		m_iHealth -= flIntegerDamage;
 	}
 
 	return 1;

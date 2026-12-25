@@ -727,9 +727,7 @@ void CBasePlayer::DamageEffect(float flDamage, int fDamageType)
 	etc are implemented with subsequent calls to OnTakeDamage using DMG_GENERIC.
 */
 
-#define ARMOR_RATIO	 0.2	// Armor Takes 80% of the damage
-#define ARMOR_BONUS  0.5	// Each Point of Armor is work 1/x points of health
-
+static ConVar old_armor( "player_old_armor", "0" );
 
 int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 {
@@ -762,8 +760,8 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		return 0;
 	}
 
-	flBonus = ARMOR_BONUS;
-	flRatio = ARMOR_RATIO;
+	flBonus = old_armor.GetBool() ? 0.5f : 1.0f;
+	flRatio = 0.2f;
 
 	if ( ( info.GetDamageType() & DMG_BLAST ) && g_pGameRules->IsMultiplayer() )
 	{
@@ -787,7 +785,7 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 	m_lastDamageAmount = info.GetDamage();
 
 	// Armor. 
-	if (m_ArmorValue && !(info.GetDamageType() & (DMG_FALL | DMG_DROWN)) )// armor doesn't protect against fall or drown damage!
+	if (info.GetDamage() > 0.0f && m_ArmorValue && !(info.GetDamageType() & (DMG_FALL | DMG_DROWN | DMG_POISON | DMG_RADIATION)) )
 	{
 		float flNew = info.GetDamage() * flRatio;
 
@@ -795,23 +793,33 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 
 		flArmor = (info.GetDamage() - flNew) * flBonus;
 
+		if( !old_armor.GetBool() )
+		{
+			if( flArmor < 1.0 )
+			{
+				flArmor = 1.0;
+			}
+		}
+
 		// Does this use more armor than we have?
 		if (flArmor > m_ArmorValue)
 		{
 			flArmor = m_ArmorValue;
 			flArmor *= (1/flBonus);
 			flNew = info.GetDamage() - flArmor;
+			m_DmgSave = m_ArmorValue;
 			m_ArmorValue = 0;
 		}
 		else
+		{
+			m_DmgSave = flArmor;
 			m_ArmorValue -= flArmor;
-		
+		}
+
 		info.SetDamage( flNew );
 	}
 
-	// this cast to INT is critical!!! If a player ends up with 0.5 health, the engine will get that
-	// as an int (zero) and think the player is dead! (this will incite a clientside screentilt, etc)
-	info.SetDamage( (int)info.GetDamage() );
+	// Let the combat character accumulate fractional health damage.
 	fTookDamage = BaseClass::OnTakeDamage( info );
 
 	if ( fTookDamage )

@@ -390,6 +390,7 @@ private:
 
 
 	// attack/damage
+	float				m_flDamageAccumulator;
 	int					m_LastHitGroup;		// the last body region that took damage
 	float				m_impactEnergyScale;// scale the amount of energy used to calculate damage this ent takes due to physics
 	
