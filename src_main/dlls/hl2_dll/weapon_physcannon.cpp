@@ -1263,6 +1263,12 @@ void CWeaponPhysCannon::ItemPostFrame()
 	if ( pOwner == NULL )
 		return;
 
+	// Viewmodel effects do not cross a level transition with the weapon.
+	// Rebuild the persistent state on its first active frame, after the
+	// player and viewmodel have been restored. Never replay a launch.
+	if ( !m_pEndSprites[0] || !m_pEndSprites[1] || !m_pCenterSprite || !m_pBlastSprite )
+		DoEffect( m_bActive ? EFFECT_HOLDING : ( m_bOpen ? EFFECT_READY : EFFECT_CLOSED ) );
+
 	//Check for object in pickup range
 	if ( m_bActive == false )
 	{
@@ -1300,6 +1306,8 @@ void CWeaponPhysCannon::ItemPostFrame()
 	//FIXME: Make this a property of the CSprite class!
 	for ( int i = 0; i < 2; i++ )
 	{
+		if ( !m_pEndSprites[i] )
+			continue;
 		m_pEndSprites[i]->SetBrightness( random->RandomInt( 200, 255 ) );
 		m_pEndSprites[i]->SetScale( random->RandomFloat( 0.15, 0.2 ) );
 	}
@@ -1639,6 +1647,10 @@ void CWeaponPhysCannon::StartEffects( void )
 //-----------------------------------------------------------------------------
 void CWeaponPhysCannon::DoEffect( int effectType, Vector *pos )
 {
+	CBasePlayer *owner = ToBasePlayer( GetOwner() );
+	if ( !owner || !owner->GetViewModel() )
+		return;
+
 	StartEffects();
 
 	switch( effectType )
