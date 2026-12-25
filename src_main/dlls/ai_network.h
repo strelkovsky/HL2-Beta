@@ -97,7 +97,7 @@ public:
 
 	static int		FindBSSmallest(CBitString *bitString, float *float_array, int array_size); 
 
-	int				NearestNodeToNPCAtPoint( CAI_BaseNPC* pNPC, const Vector &vecOrigin, INearestNodeFilter *route = NULL );
+	int				NearestNodeToNPCAtPoint( CAI_BaseNPC* pNPC, const Vector &vecOrigin, INearestNodeFilter *route = NULL, bool checkVisibility = true );
 	int				NearestNodeToPoint(const Vector &vPosition);
 	
 	int				NumNodes() const 	{ return m_iNumNodes; }

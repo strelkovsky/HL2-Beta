@@ -15,6 +15,7 @@
 #include "imdl44modelinfo.h"
 #include "ai_hull.h"
 #include "ai_node.h"
+#include "ai_network.h"
 #include "ai_motor.h"
 #include "ai_moveprobe.h"
 #include "ai_navigator.h"
@@ -89,6 +90,32 @@ void CAI_BaseNPC::ForceSelectedGoRandom(void)
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+// An embedded path_corner has no line of sight to any node. Approach
+// it from nearby ground, then let SetGoal validate the full route.
+static void AdjustEmbeddedCorner( CAI_BaseNPC *npc, AI_NavGoal_t &goal )
+{
+	trace_t tr;
+	AI_TraceLine( goal.dest, goal.dest + Vector( 0, 0, 1 ), MASK_NPCSOLID_BRUSHONLY, npc, COLLISION_GROUP_NONE, &tr );
+	if ( !tr.startsolid || !tr.DidHitWorld() || tr.hitbox <= 0 )
+		return;
+
+	CAI_Network *network = npc->GetNavigator()->GetNetwork();
+	int node = network->NearestNodeToNPCAtPoint( npc, goal.dest, NULL, false );
+	if ( node == NO_NODE )
+		return;
+
+	AIMoveTrace_t move;
+	npc->GetMoveProbe()->MoveLimit( NAV_GROUND, network->GetNodePosition( npc->GetHullType(), node ),
+		goal.dest, MASK_NPCSOLID_BRUSHONLY, NULL, false, &move );
+	if ( ( move.vEndPosition - goal.dest ).Length() < npc->GetHullWidth() * 3.0f &&
+		 npc->GetMoveProbe()->CheckStandPosition( move.vEndPosition, MASK_NPCSOLID_BRUSHONLY ) )
+	{
+		goal.dest = move.vEndPosition;
+		goal.tolerance = AIN_DEF_TOLERANCE;
+	}
+}
+
+//-----------------------------------------------------------------------------
 bool CAI_BaseNPC::ScheduledMoveToGoalEntity( int scheduleType, CBaseEntity *pGoalEntity, Activity movementActivity )
 {
 	// A template maker can assign a route before the NPC's first think.
@@ -106,7 +133,10 @@ bool CAI_BaseNPC::ScheduledMoveToGoalEntity( int scheduleType, CBaseEntity *pGoa
 	AI_NavGoal_t goal(pGoalEntity->GetAbsOrigin(), movementActivity, 128, AIN_YAW_TO_DEST);
 
 	TranslateEnemyChasePosition( pGoalEntity, goal.dest, goal.tolerance );
-	
+
+	if ( GetNavType() == NAV_GROUND && FClassnameIs( pGoalEntity, "path_corner" ) )
+		AdjustEmbeddedCorner( this, goal );
+
 	return GetNavigator()->SetGoal( goal );
 }
 
