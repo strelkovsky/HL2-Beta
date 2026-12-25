@@ -5348,12 +5348,19 @@ void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 			break;
 		}
 
-	// SE2007 handles the shared NPC reload event here. NPCs refill their
-	// weapon clip at the animation event rather than consuming player ammo.
+	// Older sequences combine both events. Retail sequences can play the
+	// sound early and keep the weapon empty until the magazine is in place.
+	case EVENT_WEAPON_RELOAD_SOUND:
+		if ( GetActiveWeapon() )
+			GetActiveWeapon()->WeaponSound( RELOAD_NPC );
+		break;
+
 	case EVENT_WEAPON_RELOAD:
+	case EVENT_WEAPON_RELOAD_FILL_CLIP:
 		if ( GetActiveWeapon() )
 		{
-			GetActiveWeapon()->WeaponSound( RELOAD_NPC );
+			if ( pEvent->event == EVENT_WEAPON_RELOAD )
+				GetActiveWeapon()->WeaponSound( RELOAD_NPC );
 			GetActiveWeapon()->m_iClip1 = GetActiveWeapon()->GetMaxClip1();
 			ClearCondition( COND_LOW_PRIMARY_AMMO );
 			ClearCondition( COND_NO_PRIMARY_AMMO );
