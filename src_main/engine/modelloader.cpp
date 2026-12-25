@@ -3089,6 +3089,9 @@ void CModelLoader::Map_UnloadModel( model_t *mod )
 		DispInfo_DeleteArray( mod->brush.hDispInfos );
 		mod->brush.hDispInfos = NULL;
 	}
+	// The model can be reused before the renderer loads the next map's
+	// displacements. Material teardown must not walk the previous array.
+	mod->brush.numDispInfos = 0;
 
 	// Model loader loads world model materials, unload them here
 	for( int texinfoID = 0; texinfoID < mod->brush.numtexinfo; texinfoID++ )
