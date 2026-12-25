@@ -112,6 +112,21 @@ def sound_entries(game, archives, events, ambient):
             for event, block in blocks(read(key)):
                 if event in missing or (event in candidates and "music" not in key):
                     added.setdefault(event, block)
+    # The sinking car in d3_c17_06a references a cue omitted from the retail
+    # scripts. Use the loop and volume from d1_canals.util_toxic_slime, with
+    # the same channel and attenuation as the nearby streetwar.slimegurgle cues.
+    loop = b"streetwar.slimeloop01"
+    if loop in candidates and loop not in added:
+        added[loop] = b'\r\n'.join((
+            b'"streetwar.slimeloop01"',
+            b'{',
+            b'    "channel"    "CHAN_STATIC"',
+            b'    "volume"     "0.2"',
+            b'    "pitch"      "PITCH_NORM"',
+            b'    "soundlevel" "SNDLVL_80dB"',
+            b'    "wave"       "ambient/levels/canals/toxic_slime_loop1.wav"',
+            b'}',
+        ))
     unresolved = missing - added.keys()
     if unresolved:
         raise ValueError(f"Missing retail sound events {sorted(unresolved)}")
