@@ -23,6 +23,8 @@
 #define	SF_CITIZEN_MEDIC			(1 << 17)
 #define SF_CITIZEN_AMMORESUPPLIER (1 << 19)
 #define SF_CITIZEN_RANDOM_HEAD		(1 << 18)
+#define SF_CITIZEN_RANDOM_HEAD_MALE (1 << 22)
+#define SF_CITIZEN_RANDOM_HEAD_FEMALE (1 << 23)
 #define SF_CITIZEN_NOT_COMMANDABLE (1 << 20)
 #define SF_CITIZEN_FOLLOW			65536	//follow the player as soon as I spawn.
 
@@ -146,7 +148,7 @@ public:
 	int m_iAmmoAmount;
 	float m_flAllyHealTime;
 
-	static int m_nextHead;
+	int m_iCitizenType;
 
 	static bool gm_bFindingTurretCover;
 

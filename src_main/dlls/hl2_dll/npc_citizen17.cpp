@@ -155,6 +155,7 @@ void CitizenGunshipResponse( bool killed )
 //---------------------------------------------------------
 
 BEGIN_DATADESC( CNPC_Citizen )
+	DEFINE_KEYFIELD( CNPC_Citizen, m_iCitizenType, FIELD_INTEGER, "citizentype" ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadiness, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadinessSensitivity, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadinessLockedUntil, FIELD_TIME ),
@@ -217,6 +218,52 @@ void CNPC_Citizen::InputGiveWeapon( inputdata_t &inputdata )
 	Weapon_Equip( weapon );
 }
 
+static ConVar npc_citizen_dont_precache_all( "npc_citizen_dont_precache_all", "0" );
+
+enum { CT_DEFAULT, CT_DOWNTRODDEN, CT_REFUGEE, CT_REBEL, CT_UNIQUE };
+
+static const char *const citizenHeads[] =
+{
+	"male_01.mdl", "male_02.mdl", "female_01.mdl", "male_03.mdl", "female_02.mdl",
+	"male_04.mdl", "female_03.mdl", "male_05.mdl", "female_04.mdl", "male_06.mdl",
+	"female_06.mdl", "male_07.mdl", "female_07.mdl", "male_08.mdl", "male_09.mdl"
+};
+
+static int CitizenTypeForMap( int type )
+{
+	if ( type >= CT_DOWNTRODDEN && type <= CT_UNIQUE )
+		return type;
+
+	const char *map = STRING( gpGlobals->mapname );
+	if ( Q_stristr( map, "canals" ) || Q_stristr( map, "town" ) || Q_stristr( map, "coast" ) )
+		return CT_REFUGEE;
+	return Q_stristr( map, "c17" ) ? CT_REBEL : CT_DOWNTRODDEN;
+}
+
+static const char *CitizenModel( int type, bool medic, const char *head )
+{
+	const char *group = type == CT_REBEL ? ( medic ? "group03m" : "group03" ) :
+		( type == CT_REFUGEE ? "group02" : "group01" );
+	return UTIL_VarArgs( "models/humans/%s/%s", group, head );
+}
+
+static int CitizenHeadIndex( string_t model )
+{
+	if ( !model )
+		return -1;
+	const char *name = STRING( model );
+	const char *head = name;
+	for ( const char *s = name; *s; ++s )
+	{
+		if ( *s == '/' || *s == '\\' )
+			head = s + 1;
+	}
+	for ( int i = 0; i < ARRAYSIZE( citizenHeads ); ++i )
+		if ( !Q_stricmp( head, citizenHeads[i] ) )
+			return i;
+	return -1;
+}
+
 void CNPC_Citizen::Precache( void )
 {
 	if( !GetModelName() )
@@ -227,6 +274,17 @@ void CNPC_Citizen::Precache( void )
 		SetModelName( MAKE_STRING( "models/Humans/group01/male_01.mdl" ) );
 	}
 
+	// Template makers can choose a different head long after level load.
+	const int type = CitizenTypeForMap( m_iCitizenType );
+	if ( type != CT_UNIQUE && !npc_citizen_dont_precache_all.GetBool() )
+	{
+		for ( int i = 0; i < ARRAYSIZE( citizenHeads ); ++i )
+		{
+			engine->PrecacheModel( CitizenModel( type, false, citizenHeads[i] ) );
+			if ( type == CT_REBEL )
+				engine->PrecacheModel( CitizenModel( type, true, citizenHeads[i] ) );
+		}
+	}
 	engine->PrecacheModel( STRING( GetModelName() ) );
 
 	BaseClass::Precache();
@@ -257,49 +315,61 @@ string_t CNPC_Citizen::GetModelName( void ) const
 
 
 //-----------------------------------------------------------------------------
-// Not really random. Runs in a circuit.
+// Prefer the least represented faces among the citizens already in the level.
 //-----------------------------------------------------------------------------
 void CNPC_Citizen::SelectCitizenModel()
 {
-	if( HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD ) )
+	m_iCitizenType = CitizenTypeForMap( m_iCitizenType );
+	if ( m_iCitizenType == CT_UNIQUE )
+		return;
+
+	int head = CitizenHeadIndex( GetModelName() );
+	const int randomFlags = SF_CITIZEN_RANDOM_HEAD | SF_CITIZEN_RANDOM_HEAD_MALE | SF_CITIZEN_RANDOM_HEAD_FEMALE;
+	if ( HasSpawnFlags( randomFlags ) || !GetModelName() )
 	{
-		switch( m_nextHead )
+		const char gender = HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_MALE ) ? 'm' :
+			( HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_FEMALE ) ? 'f' : 0 );
+		RemoveSpawnFlags( randomFlags );
+		if ( HasSpawnFlags( SF_NPC_START_EFFICIENT ) )
 		{
-		case 0:
-			SetModelName(MAKE_STRING("models/humans/group01/male_01.mdl"));
-			break;
-		case 1:
-			SetModelName(MAKE_STRING("models/humans/group01/male_02.mdl"));
-			break;
-		case 2:
-			SetModelName(MAKE_STRING("models/humans/group01/male_03.mdl"));
-			break;
-		case 3:
-			SetModelName(MAKE_STRING("models/humans/group01/male_07.mdl"));
-			break;
-		case 4:
-			SetModelName(MAKE_STRING("models/humans/group01/male_08.mdl"));
-			break;
-		case 5:
-			SetModelName(MAKE_STRING("models/humans/group01/male_09.mdl"));
-			break;
+			SetModelName( MAKE_STRING( "models/humans/group01/male_cheaple.mdl" ) );
+			return;
 		}
 
-		m_nextHead++;
-
-		if( m_nextHead > 5 )
+		int counts[ARRAYSIZE( citizenHeads )] = { 0 };
+		CAI_BaseNPC **ais = g_AI_Manager.AccessAIs();
+		for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
 		{
-			m_nextHead = 0;
+			if ( ais[i] != this && FClassnameIs( ais[i], "npc_citizen" ) )
+			{
+				int used = CitizenHeadIndex( ais[i]->GetModelName() );
+				if ( used >= 0 )
+					++counts[used];
+			}
 		}
+
+		int candidates[ARRAYSIZE( citizenHeads )], count = 0;
+		int least = g_AI_Manager.NumAIs() + 1;
+		for ( int i = 0; i < ARRAYSIZE( citizenHeads ); ++i )
+		{
+			if ( gender && citizenHeads[i][0] != gender )
+				continue;
+			if ( counts[i] < least )
+			{
+				least = counts[i];
+				count = 0;
+			}
+			if ( counts[i] == least )
+				candidates[count++] = i;
+		}
+		head = candidates[random->RandomInt( 0, count - 1 )];
 	}
+
+	// Leave special models such as Odessa and the low-detail civilians intact.
+	if ( head >= 0 )
+		SetModelName( AllocPooledString( CitizenModel( m_iCitizenType, HasSpawnFlags( SF_CITIZEN_MEDIC ), citizenHeads[head] ) ) );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//
-//
-//-----------------------------------------------------------------------------
-int CNPC_Citizen::m_nextHead = 0;
 void CNPC_Citizen::Spawn( void )
 {
 	m_flReadinessSensitivity = random->RandomFloat( 0.7f, 1.3f );
@@ -310,10 +380,8 @@ void CNPC_Citizen::Spawn( void )
 
 	SetModel( STRING( GetModelName() ) );
 
-	if( m_spawnflags & SF_CITIZEN_MEDIC )
-	{
-		m_nSkin = 1;
-	}
+	if ( HasSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ) )
+		m_nSkin = 2;
 
 	SetHullType(HULL_HUMAN);
 	SetHullSizeNormal();
