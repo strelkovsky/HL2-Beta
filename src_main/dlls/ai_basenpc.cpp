@@ -392,6 +392,19 @@ void CAI_BaseNPC::Event_Killed( const CTakeDamageInfo &info )
 
 bool CAI_BaseNPC::PassesDamageFilter( const CTakeDamageInfo &info )
 {
+	// Orange Box checks the attacker's disposition. Map relationships
+	// can be one-way, especially for reprogrammed floor turrets.
+	CBaseEntity *attacker = info.GetAttacker();
+	if ( ( CapabilitiesGet() & bits_CAP_FRIENDLY_DMG_IMMUNE ) && attacker && attacker != this )
+	{
+		CBaseCombatCharacter *character = attacker->MyCombatCharacterPointer();
+		if ( character ? character->IRelationType( this ) == D_LI : attacker->GetServerVehicle() != NULL )
+		{
+			m_fNoDamageDecal = true;
+			return false;
+		}
+	}
+
 	if ( !BaseClass::PassesDamageFilter( info ) )
 	{
 		m_fNoDamageDecal = true;

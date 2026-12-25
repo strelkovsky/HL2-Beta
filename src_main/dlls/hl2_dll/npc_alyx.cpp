@@ -78,6 +78,7 @@ static const int ALYX_HEALTH = 80;
 void CNPC_Alyx::OnRestore()
 {
 	BaseClass::OnRestore();
+	CapabilitiesAdd( bits_CAP_FRIENDLY_DMG_IMMUNE );
 
 	// Carry the remaining health fraction across saves made with the old spawn value.
 	if ( IsAlive() && GetMaxHealth() == 30 )
@@ -109,6 +110,7 @@ void CNPC_Alyx :: Spawn()
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_DOORS_GROUP | bits_CAP_DUCK | bits_CAP_SQUAD );
 	CapabilitiesAdd( bits_CAP_ANIMATEDFACE | bits_CAP_TURN_HEAD | bits_CAP_USE_WEAPONS );
 	CapabilitiesAdd( bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
+	CapabilitiesAdd( bits_CAP_FRIENDLY_DMG_IMMUNE );
 
 	NPCInit();
 

@@ -92,7 +92,7 @@ enum Capability_t
 	bits_CAP_STRAFE					= 0x00400000, // strafe ( walk/run sideways)
 	bits_CAP_ANIMATEDFACE			= 0x00800000, // has animated eyes/face
 	//bits_CAP_SIDESTEP				= 0x01000000,	// assumes both left and right!
-	//bits_CAP_BACKSTEP				= 0x02000000,	// assumes both for and back!
+	bits_CAP_FRIENDLY_DMG_IMMUNE	= 0x02000000, // immune to damage from friendly attackers
 	bits_CAP_SQUAD					= 0x04000000, // can form squads
 	bits_CAP_DUCK					= 0x08000000, // cover and reload ducking
 	bits_CAP_NO_HIT_PLAYER			= 0x10000000, // don't hit players
