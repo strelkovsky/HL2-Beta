@@ -27,6 +27,7 @@ const char *GetMassEquivalent(float flMass);
 
 
 #define	SF_RAGDOLLPROP_DEBRIS		0x0004
+#define SF_RAGDOLLPROP_STARTASLEEP	0x10000
 
 LINK_ENTITY_TO_CLASS( physics_prop_ragdoll, CRagdollProp );
 LINK_ENTITY_TO_CLASS( prop_ragdoll, CRagdollProp );
@@ -64,6 +65,9 @@ void CRagdollProp::Spawn( void )
 
 	matrix3x4_t pBoneToWorld[MAXSTUDIOBONES];
 	BaseClass::SetupBones( pBoneToWorld, BONE_USED_BY_ANYTHING ); // FIXME: shouldn't this be a subset of the bones
+	// The bone matrices now hold the world-space spawn pose.
+	SetAbsAngles( vec3_angle );
+	m_allAsleep = HasSpawnFlags( SF_RAGDOLLPROP_STARTASLEEP );
 	int collisionGroup = (m_spawnflags & SF_RAGDOLLPROP_DEBRIS) ? COLLISION_GROUP_DEBRIS : COLLISION_GROUP_NONE;
 	InitRagdoll( vec3_origin, 0, vec3_origin, pBoneToWorld, pBoneToWorld, 0, collisionGroup, true );
 
@@ -76,6 +80,8 @@ void CRagdollProp::OnSave()
 {
 	// save this for bone reference
 	m_savedListCount = m_ragdoll.listCount;
+	// A sleeping constraint group no longer gets VPhysicsUpdate callbacks.
+	m_allAsleep = m_savedListCount > 0 && RagdollIsAsleep( m_ragdoll );
 	VPhysicsSetObject( NULL );
 	BaseClass::OnSave();
 	VPhysicsSetObject( m_ragdoll.listCount ? m_ragdoll.list[0].pObject : NULL );
@@ -233,6 +239,13 @@ void CRagdollProp::InitRagdoll( const Vector &forceVector, int forceBone, const 
 	if ( activateRagdoll )
 	{
 		RagdollActivate( m_ragdoll );
+		// Activating the constraints wakes every part, including bodies which
+		// were resting in contact with map geometry when the game was saved.
+		if ( m_allAsleep )
+		{
+			for ( int i = 0; i < m_ragdoll.listCount; ++i )
+				m_ragdoll.list[i].pObject->Sleep();
+		}
 	}
 
 	for ( int i = 0; i < m_ragdoll.listCount; i++ )
