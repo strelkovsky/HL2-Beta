@@ -118,6 +118,33 @@ void CItem::Spawn( void )
 	Relink();
 }
 
+// Physics pickups can fall through the world. Discard these before their
+// coordinates overflow the network baseline, including in older saves.
+static bool ItemOutsideWorld( const Vector &origin )
+{
+	for ( int i = 0; i < 3; ++i )
+	{
+		if ( origin[i] < MIN_COORD_INTEGER || origin[i] > MAX_COORD_INTEGER )
+			return true;
+	}
+	return false;
+}
+
+int CItem::Restore( IRestore &restore )
+{
+	int result = BaseClass::Restore( restore );
+	if ( !GetMoveParent() && GetMoveType() == MOVETYPE_VPHYSICS && ItemOutsideWorld( GetLocalOrigin() ) )
+		UTIL_Remove( this );
+	return result;
+}
+
+void CItem::VPhysicsUpdate( IPhysicsObject *pPhysics )
+{
+	BaseClass::VPhysicsUpdate( pPhysics );
+	if ( !GetMoveParent() && GetMoveType() == MOVETYPE_VPHYSICS && ItemOutsideWorld( GetAbsOrigin() ) )
+		UTIL_Remove( this );
+}
+
 extern int gEvilImpulse101;
 
 

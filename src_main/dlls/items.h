@@ -21,6 +21,8 @@ public:
 	DECLARE_CLASS( CItem, CBaseAnimating );
 
 	void	Spawn( void );
+	virtual int Restore( IRestore &restore );
+	virtual void VPhysicsUpdate( IPhysicsObject *pPhysics );
 	CBaseEntity*	Respawn( void );
 	void	ItemTouch( CBaseEntity *pOther );
 	void	Materialize( void );
