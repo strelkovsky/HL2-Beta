@@ -482,6 +482,11 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 		(aiMove0 && aiMove1) )
 		return 0;
 
+	// Two shadow controllers already have their motion resolved by game code.
+	// VPhysics cannot separate them (e.g. a broadcast actor and its screen).
+	if ( pObj0->GetShadowController() && pObj1->GetShadowController() )
+		return 0;
+
 	// Like Orange Box, reject contacts while the entity is already non-solid
 	// but its physics body still exists during removal or restore.
 	if ( (solid0 == SOLID_NONE) || (solid1 == SOLID_NONE) )
