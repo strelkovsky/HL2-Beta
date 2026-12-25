@@ -76,7 +76,6 @@ public:
 	virtual void		CheatImpulseCommands( int iImpulse );
 	virtual bool		ShouldTransmit( const edict_t *recipient, const void *pvs, int clientArea );
 	virtual void		PlayerRunCommand( CUserCmd *ucmd, IMoveHelper *moveHelper);
-	virtual void		ItemPostFrame( void );
 	virtual void		PlayerUse ( void );
 	virtual void		UpdateClientData( void );
 
@@ -107,16 +106,6 @@ public:
 	virtual bool		SuitPower_AddDevice( const CSuitPowerDevice &device );
 	virtual bool		SuitPower_RemoveDevice( const CSuitPowerDevice &device );
 	virtual bool		SuitPower_ShouldRecharge( void ) { return m_bitsActiveDevices == 0x00000000 && m_HL2Local.m_flSuitPower < 100; }
-
-	// Commander Mode for controller NPCs
-	bool SelectNPC( CAI_BaseNPC *pNPC );
-	int	 SelectAllAllies();
-	bool IsInCommanderMode() { return m_fCommanderMode; }
-	void SetCommanderMode( bool set );
-	void CancelCommanderMode() { UnselectAllNPCs(); SetCommanderMode( false ); }
-	void UnselectAllNPCs();
-	void CommanderExecute();
-
 
 	// Sprint Device
 	virtual	void		StartSprinting( void );
@@ -170,12 +159,14 @@ protected:
 	virtual void		UpdateWeaponPosture( void );
 
 private:
-	bool				CommanderExecuteOne( CAI_BaseNPC *pNpc, const trace_t &trace );
+	void				CommanderUpdate();
+	void				CommanderExecute( bool recall );
+	bool				CommanderFindGoal( Vector &goal );
 
 	bool				m_fIsSprinting;
 	bool				m_fIsWalking;
-	bool				m_fCommanderMode;
-	int					m_iNumSelectedNPCs;
+	bool				m_bPendingSquadOrder;
+	float				m_flLastSquadCommand;
 
 	Vector				m_vecMissPositions[16];
 	int					m_nNumMissPositions;

@@ -32,7 +32,8 @@ extern ConVar sk_battery;
 extern ConVar weapon_showproficiency;
 extern proficiencyinfo_t g_WeaponProficiencyTable[];
 
-ConVar max_command_dist( "player_max_command_dist", "1024" );
+ConVar player_squad_double_tap_time( "player_squad_double_tap_time", "0.25" );
+ConVar player_squad_transient_commands( "player_squad_transient_commands", "1", FCVAR_REPLICATED );
 
 // This switches between the single primary weapon, and multiple weapons with buckets approach (jdw)
 #define	HL2_SINGLE_PRIMARY_WEAPON_MODE	0
@@ -63,8 +64,6 @@ BEGIN_DATADESC( CHL2_Player )
 	DEFINE_FIELD( CHL2_Player, m_nControlClass, FIELD_INTEGER ),
 	DEFINE_FIELD( CHL2_Player, m_fIsSprinting, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CHL2_Player, m_fIsWalking, FIELD_BOOLEAN ),
-	DEFINE_FIELD( CHL2_Player, m_fCommanderMode, FIELD_BOOLEAN ),
-	DEFINE_FIELD( CHL2_Player, m_iNumSelectedNPCs, FIELD_INTEGER ),
 	DEFINE_AUTO_ARRAY( CHL2_Player, m_vecMissPositions, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CHL2_Player, m_nNumMissPositions, FIELD_INTEGER ),
 
@@ -109,6 +108,7 @@ void CHL2_Player::Precache( void )
 //-----------------------------------------------------------------------------
 void CHL2_Player::PreThink(void)
 {
+	CommanderUpdate();
 	// Derive this from the restored use handle, including in older saves.
 	m_HL2Local.m_bControllingTank = m_hUseEntity && m_hUseEntity->ClassMatches( "func_tank*" );
 
@@ -485,7 +485,7 @@ void CHL2_Player::Spawn(void)
 
 	SuitPower_SetCharge( 100 );
 
-	m_iNumSelectedNPCs = 0;
+	m_bPendingSquadOrder = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -583,334 +583,84 @@ CHL2_Player::~CHL2_Player( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Add this NPC to the NPC's that are about to receive an order.
-// Input  : *pNPC - 
-// Output : Returns true on success, false on failure.
-//-----------------------------------------------------------------------------
-bool CHL2_Player::SelectNPC( CAI_BaseNPC *pNPC )
-{
-	if ( pNPC->IsSelected() )
-	{
-		// Unselect
-		pNPC->PlayerSelect( false );
-		m_iNumSelectedNPCs--;
-		return false;
-	}
-
-	if( !pNPC->IsPlayerAlly() || !pNPC->CanBeSelected() )
-	{
-		return false;
-	}
-
-	// Select
-	pNPC->PlayerSelect( true );
-	m_iNumSelectedNPCs++;
-
-	return true;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : set - 
-//-----------------------------------------------------------------------------
-void CHL2_Player::SetCommanderMode( bool set )
-{
-	m_fCommanderMode = set;
-
-	if( set )
-	{
-		ShowViewModel(false);
-	}
-	else
-	{
-		ShowViewModel(true);
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//
-// bHandled - indicates whether to continue delivering this order to
-// all allies. Allows us to stop delivering certain types of orders once we find
-// a suitable candidate. (like picking up a single weapon. We don't wish for
-// all allies to respond and try to pick up one weapon).
-//----------------------------------------------------------------------------- 
-bool CHL2_Player::CommanderExecuteOne( CAI_BaseNPC *pNpc, const trace_t &trace )
-{
-	if ( trace.m_pEnt && !trace.DidHitWorld() )
-	{
-		return pNpc->TargetOrder( trace.m_pEnt );
-	}
-	else if ( pNpc->IsSelected() )
-	{
-		pNpc->MoveOrder( trace.endpos );
-	}
-	
-	return true;
-}
-
-void CHL2_Player::CommanderExecute()
-{
-	int i;
-	trace_t tr;
-	Vector vecTarget;
-
-	Vector forward;
-	EyeVectors( &forward );
-	
-	//---------------------------------
-	
-	UTIL_TraceLine( EyePosition(), EyePosition() + forward * MAX_COORD_RANGE, MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
-	
-	if ( tr.DidHitWorld() )
-	{
-		vecTarget = tr.endpos;
-
-		// Back up from whatever we hit so that there's enough space at the 
-		// target location for a bounding box.
-		vecTarget -= forward * 48;
-
-		// Now trace down. 
-		UTIL_TraceLine( vecTarget, vecTarget - Vector( 0, 0, 512 ), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
-
-		if( tr.fraction == 1.0 )
-		{
-			CancelCommanderMode();
-			return;
-		}
-	}
-
-	//---------------------------------
-	// If the trace hits an NPC, send all ally NPCs a "target" order. Always
-	// goes to targeted one first
-	CAI_BaseNPC * pTargetNpc = (tr.m_pEnt) ? tr.m_pEnt->MyNPCPointer() : NULL;
-	
-	bool bHandled = false;
-	if( pTargetNpc )
-	{
-		bHandled = !CommanderExecuteOne( pTargetNpc, tr );
-	}
-	
-	CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
-	int nAIs = g_AI_Manager.NumAIs();
-
-	for ( i = 0; !bHandled && i < nAIs; i++ )
-	{
-		if ( ppAIs[i] != pTargetNpc && ppAIs[i]->IsPlayerAlly() )
-		{
-			bHandled = !CommanderExecuteOne( ppAIs[i], tr );
-		}
-		Assert( nAIs == g_AI_Manager.NumAIs() ); // not coded to support mutating set of NPCs
-	}
-
-	//---------------------------------
-	for ( i = 0; i < nAIs; i++ )
-	{
-		if ( ppAIs[i]->IsPlayerAlly() )
-		{
-			ppAIs[i]->PlayerSelect( false );
-		}
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CHL2_Player::ItemPostFrame( void )
-{
-	if( IsInCommanderMode() )
-	{
-		if( m_nButtons & IN_ATTACK )
-		{
-			// Debounce the button
-			m_nButtons &= ~IN_ATTACK;
-
-			// Prevent weapon firing for a bit
-			m_flNextAttack = gpGlobals->curtime + 0.2;
-
-			CommanderExecute();
-
-			SetCommanderMode( false );
-		}
-
-		if( m_nButtons & IN_ATTACK2 )
-		{
-			// Debounce the button
-			m_nButtons &= ~IN_ATTACK2;
-
-			// Prevent weapon firing for a bit
-			CBaseCombatWeapon *pWeapon = GetActiveWeapon();
-			if( pWeapon )
-			{
-				pWeapon->m_flNextPrimaryAttack = gpGlobals->curtime + 0.2;
-				pWeapon->m_flNextSecondaryAttack = gpGlobals->curtime + 0.2;
-			}
-
-			CancelCommanderMode();
-			SetCommanderMode( false );
-		}
-	}
-
-	BaseClass::ItemPostFrame();
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CHL2_Player::UnselectAllNPCs()
-{
-	CBaseEntity *pEnt = gEntList.FirstEnt();
-
-	while( pEnt )
-	{
-		CAI_BaseNPC *pNPC;
-		pNPC = pEnt->MyNPCPointer();
-
-		if( pNPC && pNPC->IsSelected() )
-		{
-			pNPC->PlayerSelect( false );
-		}
-
-		pEnt = gEntList.NextEnt( pEnt );
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Select everyone in the map (right now) who claims to be an ally.
-//			so long as they're visible and fairly nearby.
-//-----------------------------------------------------------------------------
-int CHL2_Player::SelectAllAllies()
-{
-	CBaseEntity *pEnt = gEntList.FirstEnt();
-	int count = 0;
-
-	while( pEnt )
-	{
-		CAI_BaseNPC *pNPC;
-
-		pNPC = pEnt->MyNPCPointer();
-
-		if( pNPC && pNPC->IsAlive() && pNPC->IsPlayerAlly() )
-		{
-#if 0
-			float flDist = ( GetAbsOrigin() - pNPC->GetAbsOrigin() ).Length();
-
-			if( flDist <= max_command_dist.GetFloat() )
-			{
-				SelectNPC( pNPC );
-				count++;
-			}
-#endif
-			// No distance checks right now.
-			SelectNPC( pNPC );
-			count++;
-		}
-
-		pEnt = gEntList.NextEnt( pEnt );
-	}
-
-	return count;
-}
-
-//-----------------------------------------------------------------------------
-// Enter/exit commander mode, manage ally selection.
-//-----------------------------------------------------------------------------
+// Squad orders are queued briefly so a second tap recalls the squad without
+// issuing a move order first. Do not retain input timing across save loads.
 void CHL2_Player::CommanderMode()
 {
-	if( IsInCommanderMode() )
+	if ( m_bPendingSquadOrder && gpGlobals->realtime - m_flLastSquadCommand < player_squad_double_tap_time.GetFloat() )
 	{
-		// select or deselect an NPC
-		CBaseEntity *pEntity = FindEntityForward( this );
-		CAI_BaseNPC *pNPC;
-
-		if( pEntity )
-		{
-			pNPC = pEntity->MyNPCPointer();
-		}
-		else
-		{
-#if 0
-			// Command all selected ents to follow player.
-			CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
-			int nAIs = g_AI_Manager.NumAIs();
-
-			for ( int i = 0; i < nAIs; i++ )
-			{
-				if ( ppAIs[i]->IsPlayerAlly() )
-				{
-					ppAIs[i]->TargetOrder( this );
-					ppAIs[i]->PlayerSelect( false );
-				}
-				Assert( nAIs == g_AI_Manager.NumAIs() );
-			}
-			CancelCommanderMode();
-#endif
-			return;
-		}
-
-		if( pNPC )
-		{
-			float flDist;
-			flDist = ( GetAbsOrigin() - pNPC->GetAbsOrigin() ).Length();
-
-			if( flDist <= max_command_dist.GetFloat() )
-			{
-				SelectNPC( pNPC );
-			}
-		}
-
-		if( m_iNumSelectedNPCs < 1 )
-		{
-			// Drop out of command mode if we unselect our last guy.
-			SetCommanderMode( false );
-		}
+		m_bPendingSquadOrder = false;
+		CommanderExecute( true );
+		return;
 	}
-	else
+
+	m_bPendingSquadOrder = true;
+	m_flLastSquadCommand = gpGlobals->realtime;
+}
+
+void CHL2_Player::CommanderUpdate()
+{
+	if ( m_bPendingSquadOrder && gpGlobals->realtime - m_flLastSquadCommand >= player_squad_double_tap_time.GetFloat() )
 	{
-		SetCommanderMode( true );
-
-		// Select a single NPC if we're pointed at him. 
-		// Otherwise, select all of my allies.
-		CBaseEntity *pEntity = FindEntityForward( this );
-		CAI_BaseNPC *pNPC;
-
-		if( pEntity )
-		{
-			// Select a single NPC.
-			pNPC = pEntity->MyNPCPointer();
-			if( pNPC )
-			{
-/*
-				float flDist;
-				flDist = ( GetAbsOrigin() - pNPC->GetAbsOrigin() ).Length();
-				if( flDist <= max_command_dist.GetFloat() )
-				{
-					// We know this guy's visible, cause the trace hit him.
-					// but make sure he's not too far away.
-					SelectNPC( pNPC );
-				}
-				else
-				{
-					SetCommanderMode( false );
-				}
-*/
-				SelectNPC( pNPC );
-				return;
-			}
-		}
-
-		// Select all allies
-		if( !SelectAllAllies() )
-		{
-			SetCommanderMode( false );
-		}
+		m_bPendingSquadOrder = false;
+		CommanderExecute( false );
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : iImpulse - 
-//-----------------------------------------------------------------------------
+bool CHL2_Player::CommanderFindGoal( Vector &goal )
+{
+	Vector forward;
+	EyeVectors( &forward );
+	trace_t tr;
+	UTIL_TraceLine( EyePosition(), EyePosition() + forward * MAX_COORD_RANGE, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	if ( tr.fraction == 1.0f || tr.startsolid || ( tr.surface.flags & SURF_SKY ) )
+		return false;
+
+	// Allow space for a human hull when pointing at a wall or prop.
+	Vector point = tr.endpos;
+	UTIL_TraceHull( point + tr.plane.normal * 24, point - Vector( 0, 0, 8192 ),
+		Vector( -16, -16, 0 ), Vector( 16, 16, 0 ), MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr );
+	if ( tr.fraction == 1.0f || tr.startsolid )
+		return false;
+	goal = tr.endpos;
+	return true;
+}
+
+void CHL2_Player::CommanderExecute( bool recall )
+{
+	if ( !IsAlive() )
+		return;
+
+	CUtlVector<EHANDLE> allies;
+	CAI_BaseNPC **npcs = g_AI_Manager.AccessAIs();
+	for ( int i = 0; i < g_AI_Manager.NumAIs(); ++i )
+	{
+		CAI_BaseNPC *npc = npcs[i];
+		if ( npc->IsAlive() && npc->IsPlayerAlly() && npc->CanBeSelected() )
+			allies.AddToTail( EHANDLE( npc ) );
+	}
+	if ( !allies.Count() )
+		return;
+
+	if ( !player_squad_transient_commands.GetBool() && allies[0]->MyNPCPointer()->GetCommandGoal() != vec3_invalid )
+		recall = true;
+
+	Vector goal;
+	if ( !recall && !CommanderFindGoal( goal ) )
+		return;
+
+	for ( int i = 0; i < allies.Count(); ++i )
+	{
+		CAI_BaseNPC *npc = allies[i] ? allies[i]->MyNPCPointer() : NULL;
+		if ( !npc )
+			continue;
+		if ( recall )
+			npc->TargetOrder( this );
+		else
+			npc->MoveOrder( goal );
+	}
+}
+
 void CHL2_Player::CheatImpulseCommands( int iImpulse )
 {
 	switch( iImpulse )

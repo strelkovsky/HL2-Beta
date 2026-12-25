@@ -23,6 +23,7 @@
 #define	SF_CITIZEN_MEDIC			(1 << 17)
 #define SF_CITIZEN_AMMORESUPPLIER (1 << 19)
 #define SF_CITIZEN_RANDOM_HEAD		(1 << 18)
+#define SF_CITIZEN_NOT_COMMANDABLE (1 << 20)
 #define SF_CITIZEN_FOLLOW			65536	//follow the player as soon as I spawn.
 
 #define CITIZEN_AE_HEAL 1
@@ -89,7 +90,9 @@ public:
 	bool ShouldHealTarget( CBaseEntity *pTarget, bool bActiveUse = false );
 	int ObjectCaps( void ) { return UsableNPCObjectCaps( BaseClass::ObjectCaps() ); }
 
-	virtual bool CanBeSelected() { return true; }
+	virtual bool CanBeSelected();
+	bool ShouldAlwaysThink();
+	void InputSetCommandable( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_NOT_COMMANDABLE ); }
 	virtual bool TargetOrder( CBaseEntity *pTarget );
 	virtual void MoveOrder( const Vector &vecDest );
 
@@ -192,6 +195,8 @@ public:
 
 	
 	COutputEvent m_OnPlayerUse;
+	COutputEvent m_OnStationOrder;
+	COutputEvent m_OnFollowOrder;
 
 	CAI_ActBusyBehavior m_ActBusyBehavior;
 	CAI_AssaultBehavior		m_AssaultBehavior;

@@ -38,7 +38,6 @@ static ConVar sk_citizen_giveammo_player_delay( "sk_citizen_giveammo_player_dela
 
 static AI_StandoffParams_t AI_DEFAULT_CITIZEN_STANDOFF_PARAMS = { AIHCR_MOVE_ON_COVER, true, 1.5, 2.5, 1, 3, 25 };
 
-extern ConVar max_command_dist;
 
 
 ConVar	ai_debug_medic					( "ai_debug_medic",					"0");
@@ -185,6 +184,9 @@ BEGIN_DATADESC( CNPC_Citizen )
 //	DEFINE_FIELD( CNPC_Citizen, m_StandoffBehavior, FIELD_EMBEDDED ),
 
 	DEFINE_OUTPUT( CNPC_Citizen, m_OnPlayerUse, "OnPlayerUse" ),
+	DEFINE_OUTPUT( CNPC_Citizen, m_OnStationOrder, "OnStationOrder" ),
+	DEFINE_OUTPUT( CNPC_Citizen, m_OnFollowOrder, "OnFollowOrder" ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "SetCommandable", InputSetCommandable ),
 	DEFINE_USEFUNC( CNPC_Citizen, Use ),
 	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_STRING, "GiveWeapon", InputGiveWeapon ),
 
@@ -1450,8 +1452,23 @@ bool CNPC_Citizen::FInAimCone( const Vector &vecSpot )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Turn off following before processing a move order.
+// Player orders apply to active followers and map-assigned squad members.
 //-----------------------------------------------------------------------------
+bool CNPC_Citizen::CanBeSelected()
+{
+	if ( HasSpawnFlags( SF_CITIZEN_NOT_COMMANDABLE ) || IsInAScript() || GetState() == NPC_STATE_SCRIPT )
+		return false;
+
+	CBaseEntity *leader = m_FollowBehavior.GetFollowTarget();
+	return ( leader && leader->IsPlayer() ) || GetCommandGoal() != vec3_invalid ||
+		( m_SquadName != NULL_STRING && !Q_stricmp( STRING( m_SquadName ), "player_squad" ) );
+}
+
+bool CNPC_Citizen::ShouldAlwaysThink()
+{
+	return BaseClass::ShouldAlwaysThink() || CanBeSelected();
+}
+
 void CNPC_Citizen::MoveOrder( const Vector &vecDest )
 {
 	if( m_StandoffBehavior.IsRunning() )
@@ -1466,22 +1483,14 @@ void CNPC_Citizen::MoveOrder( const Vector &vecDest )
 		ClearSchedule();
 	}
 
-#if 0
-	float flDist = ( GetAbsOrigin() - UTIL_PlayerByIndex( 1 )->GetAbsOrigin() ).Length();
-	if( flDist >= max_command_dist.GetFloat() )
-	{
-		// Turn down the orders, too far away.
-		NDebugOverlay::EntityBounds(255, 0, 0, 0 ,0.5);
-		return;
-	}
-#endif 0
-
 	if( m_FollowBehavior.GetFollowTarget() )
 	{
 		m_FollowBehavior.SetFollowTarget( NULL );
 	}
 
+	m_OnStationOrder.FireOutput( this, this );
 	BaseClass::MoveOrder( vecDest );
+	ClearSchedule();
 }
 
 //-----------------------------------------------------------------------------
@@ -1491,7 +1500,21 @@ void CNPC_Citizen::MoveOrder( const Vector &vecDest )
 //-----------------------------------------------------------------------------
 bool CNPC_Citizen::TargetOrder( CBaseEntity *pTarget )
 {
-// Forget about any move orders
+	if ( pTarget && pTarget->IsPlayer() )
+	{
+		if ( m_FollowBehavior.GetFollowTarget() != pTarget || GetCommandGoal() != vec3_invalid )
+		{
+			ClearCommandGoal();
+			m_StandoffBehavior.ClearStandoffGoalPosition();
+			m_AssaultBehavior.Disable();
+			m_FollowBehavior.SetFollowTarget( pTarget );
+			ClearSchedule();
+			m_OnFollowOrder.FireOutput( this, this );
+		}
+		return true;
+	}
+
+	// Forget about any move orders
 	SetCommandGoal( vec3_invalid );
 
 	if( m_StandoffBehavior.IsRunning() )
@@ -1576,24 +1599,6 @@ bool CNPC_Citizen::TargetOrder( CBaseEntity *pTarget )
 		{
 			// Target NPC is always called first, so just adopt that guys disposition
 			m_FollowBehavior.SetFollowTarget( pTargetFollow->GetFollowTarget() );
-		}
-	}
-	else if( pTarget->IsPlayer() && IsSelected() )
-	{
-		// Toggle follow!
-		if( m_FollowBehavior.GetFollowTarget() )
-		{
-			// Turn follow off!
-			Speak( TLK_UNUSE );
-			m_FollowBehavior.SetFollowTarget( NULL );
-		}
-		else
-		{
-			// Turn follow on!
-			m_AssaultBehavior.Disable();
-
-			Speak( TLK_USE );
-			m_FollowBehavior.SetFollowTarget( UTIL_PlayerByIndex( 1 ) );
 		}
 	}
 
