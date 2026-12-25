@@ -397,6 +397,18 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 		return 1;
 	}
 
+	// World constraints disable a pair of entities in Orange Box. Our filter
+	// stores individual bodies, including separate bodies for static props.
+	if ( g_PhysWorldObject )
+	{
+		if ( pObj0 != g_PhysWorldObject && pEntity0 == g_PhysWorldObject->GetGameData() &&
+			 !physenv->ShouldCollide( g_PhysWorldObject, pObj1 ) )
+			return 0;
+		if ( pObj1 != g_PhysWorldObject && pEntity1 == g_PhysWorldObject->GetGameData() &&
+			 !physenv->ShouldCollide( g_PhysWorldObject, pObj0 ) )
+			return 0;
+	}
+
 	// objects that are both constrained to the world don't collide with each other
 	if ( (gameFlags0 & gameFlags1) & FVPHYSICS_CONSTRAINT_STATIC )
 	{

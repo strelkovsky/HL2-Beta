@@ -188,6 +188,7 @@ public:
 
 	void Deactivate()
 	{
+		m_bTurnedOff = true;
 		m_pConstraint->Deactivate();
 		ClearStaticFlag( m_pConstraint->GetReferenceObject() );
 		ClearStaticFlag( m_pConstraint->GetAttachedObject() );
@@ -255,6 +256,8 @@ public:
 protected:	
 	void GetConstraintObjects( hl_constraint_info_t &info );
 	bool ActivateConstraint( void );
+	void DisablePairCollisions();
+	bool m_bTurnedOff;
 	virtual IPhysicsConstraint *CreateConstraint( IPhysicsConstraintGroup *pGroup, const hl_constraint_info_t &info ) = 0;
 
 	IPhysicsConstraint	*m_pConstraint;
@@ -274,6 +277,7 @@ protected:
 BEGIN_DATADESC( CPhysConstraint )
 
 	DEFINE_PHYSPTR( CPhysConstraint, m_pConstraint ),
+	DEFINE_FIELD( CPhysConstraint, m_bTurnedOff, FIELD_BOOLEAN ),
 
 	DEFINE_KEYFIELD( CPhysConstraint, m_nameSystem, FIELD_STRING, "constraintsystem" ),
 	DEFINE_KEYFIELD( CPhysConstraint, m_nameAttach1, FIELD_STRING, "attach1" ),
@@ -379,12 +383,15 @@ void CPhysConstraint::Activate( void )
 {
 	BaseClass::Activate();
 
-	if ( !m_pConstraint )
+	if ( m_pConstraint )
 	{
-		if ( !ActivateConstraint() )
-		{
-			UTIL_Remove(this);
-		}
+		// The constraint is serialized, but the physics pair filter is not.
+		if ( !m_bTurnedOff )
+			DisablePairCollisions();
+	}
+	else if ( !ActivateConstraint() )
+	{
+		UTIL_Remove(this);
 	}
 }
 
@@ -412,12 +419,6 @@ bool CPhysConstraint::ActivateConstraint( void )
 	if ( m_pConstraint )
 	{
 		// already have a constraint, don't make a new one
-		info.pObjects[0] = m_pConstraint->GetReferenceObject();
-		info.pObjects[1] = m_pConstraint->GetAttachedObject();
-		if ( m_spawnflags & SF_CONSTRAINT_DISABLE_COLLISION )
-		{
-			physenv->DisableCollisions( info.pObjects[0], info.pObjects[1] );
-		}
 		m_pConstraint->Activate();
 	}
 	else
@@ -443,12 +444,26 @@ bool CPhysConstraint::ActivateConstraint( void )
 		}
 	}
 
-	if ( m_spawnflags & SF_CONSTRAINT_DISABLE_COLLISION )
-	{
-		physenv->DisableCollisions( info.pObjects[0], info.pObjects[1] );
-	}
-
+	m_bTurnedOff = false;
+	DisablePairCollisions();
 	return true;
+}
+
+void CPhysConstraint::DisablePairCollisions()
+{
+	if ( !HasSpawnFlags( SF_CONSTRAINT_DISABLE_COLLISION ) )
+		return;
+	IPhysicsObject *ref = m_pConstraint->GetReferenceObject();
+	IPhysicsObject *attached = m_pConstraint->GetAttachedObject();
+	if ( !ref || !attached )
+		return;
+
+	physenv->DisableCollisions( ref, attached );
+	// Like PhysRecheckObjectPair, discard contacts created before the hinge.
+	if ( !ref->IsStatic() )
+		ref->RecheckCollisionFilter();
+	if ( !attached->IsStatic() )
+		attached->RecheckCollisionFilter();
 }
 
 void CPhysConstraint::NotifySystemEvent( CBaseEntity *pNotify, notify_system_event_t eventType, const notify_system_event_params_t &params )
