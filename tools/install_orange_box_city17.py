@@ -150,19 +150,56 @@ def dialogue(game, archives, waves):
     return files
 
 
+def repair_effects(game, archives):
+    # These events already exist in the manifest but reference obsolete WAVs.
+    # Patch the source entries in place. Duplicate names are ignored by the engine.
+    replacements = {
+        "sounds.txt": {
+            b"breakable.computer": "game_sounds_physics.txt",
+            b"breakable.spark": "game_sounds_physics.txt",
+            b"basecombatweapon.weapondrop": "game_sounds.txt",
+        },
+        "game_sounds_player.txt": {
+            b"hl2player.flashlighton": "game_sounds_player.txt",
+            b"hl2player.flashlightoff": "game_sounds_player.txt",
+        },
+    }
+    _, scripts = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
+    files, waves = {}, set()
+    for name, entries in replacements.items():
+        dest = "scripts/" + name
+        data = (game / dest).read_bytes()
+        local = dict(blocks(data))
+        for event, src in entries.items():
+            retail = dict(blocks(scripts("scripts/" + src)))[event]
+            if event not in local or data.count(local[event]) != 1:
+                raise ValueError(f"Missing or ambiguous {event!r} in {dest}")
+            data = data.replace(local[event], retail)
+            for wave in re.findall(rb'"wave"\s+"([^"]+)"', retail, re.I):
+                waves.add("sound/" + wave.decode().lower())
+        files[dest] = data
+    return files, waves
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path)
     parser.add_argument("--backup", required=True, type=Path)
     parser.add_argument("--build-root", type=Path, default=Path(__file__).resolve().parents[1] / "build")
-    parser.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
-    parser.add_argument("--medics-only", action="store_true", help="Install only the Group03m model sets")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--effects-only", action="store_true", help="Repair legacy sound events and WAVs")
+    mode.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
+    mode.add_argument("--medics-only", action="store_true", help="Install only the Group03m model sets")
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
-    if not args.scripts_only:
-        install(medic_models(archives), game, args.backup)
     if args.medics_only:
+        install(medic_models(archives), game, args.backup)
+        return
+    effects, effect_waves = repair_effects(game, archives)
+    if args.effects_only:
+        effects.update(dialogue(game, archives, effect_waves))
+        install(effects, game, args.backup)
         return
     files, events, ambient = city_scenes(game, archives)
     # Mine sounds are emitted from code, so scene scanning cannot find them.
@@ -178,7 +215,10 @@ def main():
     ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
+    files.update(effects)
+    waves.update(effect_waves)
     if not args.scripts_only:
+        files.update(medic_models(archives))
         files.update(dialogue(game, archives, waves))
     print(f"Checked {len(events)} sound events and {len(waves)} sound paths")
     install(files, game, args.backup)
