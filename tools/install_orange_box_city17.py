@@ -1,4 +1,4 @@
-"""Install retail City 17 scene files, dialogue and sound cues for the local BSPs."""
+"""Install retail City 17 medic models, scenes, dialogue and sound cues."""
 import argparse
 import re
 import struct
@@ -29,6 +29,30 @@ def archive_reader(path, prefix):
         return data
 
     return names, read
+
+
+def medic_models(archives):
+    # Shared 2007 only contains three companion files for male_09. Use
+    # complete sets from the base archive and verify the shared overrides.
+    folder = "models/humans/group03m/"
+    _, read = archive_reader(archives / "source models.gcf", "hl2/" + folder)
+    _, shared = archive_reader(archives / "source 2007 shared models.gcf", "hl2/" + folder)
+    heads = [f"male_{i:02}" for i in range(1, 10)]
+    heads += [f"female_{i:02}" for i in (1, 2, 3, 4, 6, 7)]
+    offsets = {".mdl": 8, ".vvd": 8, ".phy": 12, ".dx80.vtx": 16, ".dx90.vtx": 16, ".sw.vtx": 16}
+    files = {}
+    for head in heads:
+        checksums = set()
+        for suffix, offset in offsets.items():
+            key = folder + head + suffix
+            data = shared(key) or read(key)
+            if not data or len(data) < offset + 4:
+                raise ValueError(f"Missing or incomplete model file {key}")
+            checksums.add(data[offset:offset + 4])
+            files[key] = data
+        if len(checksums) != 1:
+            raise ValueError(f"Mismatched model files for {head}")
+    return files
 
 
 def city_scenes(game, archives):
@@ -132,9 +156,14 @@ def main():
     parser.add_argument("--backup", required=True, type=Path)
     parser.add_argument("--build-root", type=Path, default=Path(__file__).resolve().parents[1] / "build")
     parser.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
+    parser.add_argument("--medics-only", action="store_true", help="Install only the Group03m model sets")
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
+    if not args.scripts_only:
+        install(medic_models(archives), game, args.backup)
+    if args.medics_only:
+        return
     files, events, ambient = city_scenes(game, archives)
     # Mine sounds are emitted from code, so scene scanning cannot find them.
     events.update(b"npc_combinemine." + cue for cue in (
