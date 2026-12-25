@@ -91,7 +91,9 @@ def sound_entries(game, archives, events, ambient):
     events.update(added)
     waves = set()
     for event in events:
-        for wav in re.findall(rb'"wave"\s+"([^"]+)"', existing[event], re.I):
+        # Several retail random sound lists contain commented-out takes.
+        active = re.sub(rb"//[^\r\n]*", b"", existing[event])
+        for wav in re.findall(rb'"wave"\s+"([^"]+)"', active, re.I):
             key = wav.decode().lower().replace("\\", "/").lstrip("#*!?^<>@()~+")
             for gender in ("male", "female"):
                 waves.add("sound/" + key.replace("$gender", gender))
@@ -137,6 +139,10 @@ def main():
     # Mine sounds are emitted from code, so scene scanning cannot find them.
     events.update(b"npc_combinemine." + cue for cue in (
         b"hop", b"flipover", b"turnon", b"turnoff", b"openhooks", b"closehooks", b"activeloop",
+    ))
+    events.update(b"npc_sscanner." + cue for cue in (
+        b"gib", b"shoot", b"alert", b"die", b"combat", b"idle", b"pain",
+        b"takephoto", b"attackflash", b"flyloop", b"deploymine",
     ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
