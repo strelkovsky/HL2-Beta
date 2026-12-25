@@ -120,6 +120,8 @@ void CNPC_Alyx :: Spawn()
 //=========================================================
 void CNPC_Alyx :: Precache()
 {
+	// The behavior host also rebuilds Alyx's follow group after loading.
+	BaseClass::Precache();
 	engine->PrecacheModel( "models/alyx.mdl" );
 }	
 
