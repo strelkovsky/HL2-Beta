@@ -213,6 +213,10 @@ def main():
     events.update(b"npc_combinedropship." + cue for cue in (
         b"rotorloop", b"nearrotorloop", b"fireloop", b"ongroundrotorloop", b"descendingwarningloop",
     ))
+    # The checkpoint gate plays these events from model animations, not BSP outputs.
+    events.update(b"doors.combinegate_citizen_" + cue for cue in (
+        b"unlock1", b"move1", b"stop1", b"stop2",
+    ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     files.update(effects)
