@@ -42,6 +42,7 @@ public:
 	void	GatherConditions( void );
 	void	PrescheduleThink( void );
 	Class_T Classify( void );
+	bool HandleNamedModelEvent( const char *name, animevent_t *pEvent ) override;
 	void	HandleAnimEvent( animevent_t *pEvent );
 	int		RangeAttack1Conditions ( float flDot, float flDist );
 	int		OnTakeDamage_Alive( const CTakeDamageInfo &info );
@@ -62,6 +63,11 @@ public:
 	DECLARE_DATADESC();
 
 protected:
+	bool m_bCommittedToJump;		// Whether we have 'locked in' to jump at our enemy.
+	Vector m_vecCommittedJumpPos;	// The position of our enemy when we locked in our jump attack.
+
+	bool m_bMidJump;
+	float m_flIgnoreWorldCollisionTime;
 	bool	m_bHidden;
 	bool	m_bCrawlFromCanister;
 	int		m_nJumpFromCanisterDir;
@@ -193,9 +199,6 @@ private:
 
 	void JumpFlinch( const Vector *pvecAwayFromPos );
 	void Panic( float flDuration );
-
-	bool m_bCommittedToJump;		// Whether we have 'locked in' to jump at our enemy.
-	Vector m_vecCommittedJumpPos;	// The position of our enemy when we locked in our jump attack.
 
 	bool m_bPanicState;
 	float m_flPanicStopTime;

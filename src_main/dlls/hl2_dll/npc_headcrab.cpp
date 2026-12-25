@@ -137,6 +137,10 @@ BEGIN_DATADESC( CBaseHeadcrab )
 	DEFINE_THINKFUNC( CBaseHeadcrab, EliminateRollAndPitch ),
 
 	// m_nGibCount - don't save
+	DEFINE_FIELD( CBaseHeadcrab, m_bCommittedToJump, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBaseHeadcrab, m_vecCommittedJumpPos, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CBaseHeadcrab, m_bMidJump, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBaseHeadcrab, m_flIgnoreWorldCollisionTime, FIELD_TIME ),
 	DEFINE_FIELD( CBaseHeadcrab, m_bHidden, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseHeadcrab, m_flTimeDrown, FIELD_TIME ),
 	DEFINE_FIELD( CBaseHeadcrab, m_flNextFlinchTime, FIELD_TIME ),
@@ -233,8 +237,9 @@ float CBaseHeadcrab::MaxYawSpeed( void )
 void CBaseHeadcrab::JumpAttack( bool bRandomJump, const Vector &vecPos, bool bThrown )
 {
 	SetTouch( &CBaseHeadcrab::LeapTouch );
-
-	RemoveFlag( FL_ONGROUND );
+	SetGroundEntity( NULL );
+	m_bMidJump = true;
+	m_flIgnoreWorldCollisionTime = gpGlobals->curtime + 0.5f;
 
 	//
 	// Take him off ground so engine doesn't instantly reset FL_ONGROUND.
@@ -331,6 +336,28 @@ void CBaseHeadcrab::JumpAttack( bool bRandomJump, const Vector &vecPos, bool bTh
 }
 
 
+bool CBaseHeadcrab::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
+{
+	// Orange Box models store named events. Keep the legacy event path for
+	// older sequences and for the poison headcrab's specialized handlers.
+	animevent_t event = *pEvent;
+	if ( !Q_stricmp( name, "AE_HEADCRAB_JUMPATTACK" ) )
+		event.event = HC_AE_JUMPATTACK;
+	else if ( !Q_stricmp( name, "AE_HEADCRAB_JUMP_TELEGRAPH" ) )
+		event.event = HC_AE_JUMP_TELEGRAPH;
+	else if ( !Q_stricmp( name, "AE_POISONHEADCRAB_FOOTSTEP" ) )
+		event.event = HC_POISON_AE_FOOTSTEP;
+	else if ( !Q_stricmp( name, "AE_POISONHEADCRAB_THREAT_SOUND" ) )
+		event.event = HC_POISON_AE_THREAT_SOUND;
+	else if ( !Q_stricmp( name, "AE_POISONHEADCRAB_FLINCH_HOP" ) )
+		event.event = HC_POISON_AE_FLINCH_HOP;
+	else
+		return BaseClass::HandleNamedModelEvent( name, pEvent );
+
+	HandleAnimEvent( &event );
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Catches the monster-specific messages that occur when tagged
 //			animation frames are played.
@@ -340,23 +367,22 @@ void CBaseHeadcrab::HandleAnimEvent( animevent_t *pEvent )
 {
 	switch ( pEvent->event )
 	{
-		case HC_AE_JUMPATTACK:
-			if ( GetTask() && GetTask()->iTask == TASK_HEADCRAB_JUMP_FROM_CANISTER )
-				break;
-		{
-			CBaseEntity *pEnemy = GetEnemy();
-			if ( pEnemy )
-			{
-				// Jump at my enemy's eyes.
-				JumpAttack( false, pEnemy->EyePosition() );
-			}
-			else
-			{
-				// Jump hop, don't care where.
-				JumpAttack( true );
-			}
+		case HC_AE_JUMP_TELEGRAPH:
+			AlertSound();
+			m_bCommittedToJump = GetEnemy() != NULL;
+			if ( m_bCommittedToJump )
+				m_vecCommittedJumpPos = GetEnemy()->EyePosition();
 			break;
-		}
+
+		case HC_AE_JUMPATTACK:
+			if ( m_bMidJump || ( GetTask() && GetTask()->iTask == TASK_HEADCRAB_JUMP_FROM_CANISTER ) )
+				break;
+			if ( GetEnemy() )
+				JumpAttack( false, m_bCommittedToJump ? m_vecCommittedJumpPos : GetEnemy()->EyePosition() );
+			else
+				JumpAttack( true );
+			m_bCommittedToJump = false;
+			break;
 
 		default:
 		{
@@ -469,6 +495,8 @@ void CBaseHeadcrab::RunTask( const Task_t *pTask )
 			if ( IsActivityFinished() )
 			{
 				TaskComplete();
+				m_bMidJump = false;
+				m_bCommittedToJump = false;
 				SetTouch( NULL );
 				SetIdealActivity( ACT_IDLE );
 			}
@@ -489,15 +517,9 @@ void CBaseHeadcrab::RunTask( const Task_t *pTask )
 //-----------------------------------------------------------------------------
 void CBaseHeadcrab::LeapTouch( CBaseEntity *pOther )
 {
-	if ( pOther->Classify() == Classify() )
+	if ( IRelationType( pOther ) == D_HT )
 	{
-		return;
-	}
-
-	// Don't hit if back on ground
-	if ( !( GetFlags() & FL_ONGROUND ) )
-	{
-		if ( pOther->m_takedamage != DAMAGE_NO )
+		if ( !(GetFlags() & FL_ONGROUND) && pOther->m_takedamage != DAMAGE_NO )
 		{
 			BiteSound();
 			TouchDamage( pOther );
@@ -507,13 +529,16 @@ void CBaseHeadcrab::LeapTouch( CBaseEntity *pOther )
 			ImpactSound();
 		}
 	}
-	else
+	else if ( !(GetFlags() & FL_ONGROUND) )
 	{
-		ImpactSound();
+		// Triggers and early contact with the launch surface must not cancel the bite.
+		if ( !pOther->IsSolid() || gpGlobals->curtime < m_flIgnoreWorldCollisionTime )
+			return;
 	}
 
+	m_bMidJump = false;
 	SetTouch( NULL );
-	SetThink ( &CAI_BaseNPC::CallNPCThink );
+	SetThink( &CAI_BaseNPC::CallNPCThink );
 }
 
 
@@ -1763,8 +1788,6 @@ BEGIN_DATADESC( CBlackHeadcrab )
 	DEFINE_FIELD( CBlackHeadcrab, m_flPanicStopTime, FIELD_TIME ),
 	DEFINE_FIELD( CBlackHeadcrab, m_flNextNPCThink, FIELD_TIME ),
 
-	//DEFINE_FIELD( CBlackHeadcrab, m_bCommittedToJump, FIELD_BOOLEAN ),
-	//DEFINE_FIELD( CBlackHeadcrab, m_vecCommittedJumpPos, FIELD_POSITION_VECTOR ),
 
 	DEFINE_THINKFUNC( CBlackHeadcrab, ThrowThink ),
 
