@@ -1178,6 +1178,10 @@ public:
 	//---------------------------------
 	// Inputs
 	//---------------------------------
+	// Map-driven scenes can span several NPC schedules.
+	bool IsInAScript() const { return m_bInAScript; }
+	void InputStartScripting( inputdata_t & ) { m_bInAScript = true; }
+	void InputStopScripting( inputdata_t & ) { m_bInAScript = false; }
 	void InputWake( inputdata_t &inputdata ) { Wake(); }
 	void InputIgnoreDangerSounds( inputdata_t &inputdata );
 	void InputSetRelationship( inputdata_t &inputdata );
@@ -1229,6 +1233,7 @@ public:
 	SleepState_t		m_SleepState;
 	float				m_flWakeRadius;
 	bool				m_bWakeSquad;
+	bool				m_bInAScript;
 	COutputEvent		m_OnWake;
 	COutputEvent		m_OnDamaged;
 	COutputEvent		m_OnDeath;

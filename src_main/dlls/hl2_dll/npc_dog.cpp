@@ -130,10 +130,6 @@ protected:
 	CAI_FollowBehavior		m_FollowBehavior;
 
 	bool	m_bBoneFollowersActive;
-	bool	m_bInAScript;
-
-	void InputStartScripting( inputdata_t & ) { m_bInAScript = true; }
-	void InputStopScripting( inputdata_t & ) { m_bInAScript = false; }
 
 
 protected:
@@ -145,9 +141,8 @@ LINK_ENTITY_TO_CLASS( npc_dog, CNPC_Dog );
 
 BEGIN_DATADESC( CNPC_Dog )
 
+	// Also read the inherited flag from the original save block for older saves.
 	DEFINE_FIELD( CNPC_Dog, m_bInAScript, FIELD_BOOLEAN ),
-	DEFINE_INPUTFUNC( CNPC_Dog, FIELD_VOID, "StartScripting", InputStartScripting ),
-	DEFINE_INPUTFUNC( CNPC_Dog, FIELD_VOID, "StopScripting", InputStopScripting ),
 	DEFINE_FIELD( CNPC_Dog, m_flNextSwat, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Dog, m_flTimeToCatch, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Dog, m_flTimeToPull, FIELD_TIME ),

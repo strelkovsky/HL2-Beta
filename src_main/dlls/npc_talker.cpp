@@ -39,10 +39,9 @@ BEGIN_DATADESC( CNPCSimpleTalker )
 END_DATADESC()
 
 BEGIN_DATADESC( CAI_PlayerAlly )
+	// Also read the inherited flag from the original save block for older saves.
 	DEFINE_FIELD( CAI_PlayerAlly, m_bInAScript, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_PlayerAlly, m_bCanSpeakWhileScripting, FIELD_BOOLEAN ),
-	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "StartScripting", InputStartScripting ),
-	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "StopScripting", InputStopScripting ),
 	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "EnableSpeakWhileScripting", InputEnableSpeakWhileScripting ),
 	DEFINE_INPUTFUNC( CAI_PlayerAlly, FIELD_VOID, "DisableSpeakWhileScripting", InputDisableSpeakWhileScripting ),
 

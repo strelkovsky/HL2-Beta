@@ -6882,6 +6882,9 @@ BEGIN_DATADESC( CAI_BaseNPC )
 	DEFINE_KEYFIELD( CAI_BaseNPC, m_flWakeRadius, FIELD_FLOAT, "wakeradius" ),
 	DEFINE_KEYFIELD( CAI_BaseNPC, m_bWakeSquad, FIELD_BOOLEAN, "wakesquad" ),
 	DEFINE_OUTPUT( CAI_BaseNPC, m_OnWake, "OnWake" ),
+	DEFINE_FIELD( CAI_BaseNPC, m_bInAScript, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "StartScripting", InputStartScripting ),
+	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "StopScripting", InputStopScripting ),
 	DEFINE_INPUTFUNC( CAI_BaseNPC, FIELD_VOID, "Wake", InputWake ),
 	DEFINE_KEYFIELD(CAI_BaseNPC,m_SquadName,				FIELD_STRING, "squadname" ),
     DEFINE_FIELD( CAI_BaseNPC,	m_iMySquadSlot,				FIELD_INTEGER ),
@@ -7641,6 +7644,10 @@ bool CAI_BaseNPC::CineCleanup()
 
 void CAI_BaseNPC::TestPlayerPushing( CBaseEntity *pPlayer )
 {
+	// Do not turn away from a scene target when the player bumps into us.
+	if ( IsInAScript() )
+		return;
+
 	// Heuristic for determining if the player is pushing me away
 	float speed = fabs(pPlayer->GetAbsVelocity().x) + fabs(pPlayer->GetAbsVelocity().y);
 	if ( speed > 50 )
