@@ -114,7 +114,7 @@ typedef CFixedBitString<MAX_CONDITIONS> CAI_ScheduleBits;
 #define SF_NPC_TEMPLATE					( 1 << 11 )	// This NPC will be used as a template by an npc_maker -- do not spawn.
 //										( 1 << 12 )	
 //										( 1 << 13 )	
-//										( 1 << 14 )	
+#define SF_NPC_NO_PLAYER_PUSHAWAY		( 1 << 14 )
 //										( 1 << 15 )	
 // !! Flags above ( 1 << 15 )	 are reserved for NPC sub-classes
 

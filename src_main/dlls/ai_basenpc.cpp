@@ -42,6 +42,7 @@
 #include "basegrenade_shared.h"
 #include "ammodef.h"
 #include "player.h"
+#include "in_buttons.h"
 #include "sceneentity.h"
 #include "ndebugoverlay.h"
 #include "mathlib.h"
@@ -7722,19 +7723,17 @@ bool CAI_BaseNPC::CineCleanup()
 
 //-----------------------------------------------------------------------------
 
-void CAI_BaseNPC::TestPlayerPushing( CBaseEntity *pPlayer )
+void CAI_BaseNPC::TestPlayerPushing( CBaseEntity *pEntity )
 {
-	// Do not turn away from a scene target when the player bumps into us.
-	if ( IsInAScript() )
+	CBasePlayer *pPlayer = ToBasePlayer( pEntity );
+	if ( !pPlayer || ( pPlayer->GetFlags() & FL_NOTARGET ) || IsInAScript() ||
+		 HasSpawnFlags( SF_NPC_NO_PLAYER_PUSHAWAY ) )
 		return;
 
-	// Heuristic for determining if the player is pushing me away
-	float speed = fabs(pPlayer->GetAbsVelocity().x) + fabs(pPlayer->GetAbsVelocity().y);
-	if ( speed > 50 )
-	{
+	// At a wall or stair landing the player can be pushing with zero velocity.
+	if ( ( pPlayer->m_nButtons & ( IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT ) ) ||
+		 pPlayer->GetAbsVelocity().AsVector2D().LengthSqr() > 50 * 50 )
 		SetCondition( COND_PLAYER_PUSHING );
-		GetMotor()->SetIdealYawToTarget( pPlayer->GetLocalOrigin() ); // kind of intrusive.
-	}
 }
 
 //-----------------------------------------------------------------------------
