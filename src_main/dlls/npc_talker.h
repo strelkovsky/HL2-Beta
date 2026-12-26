@@ -93,6 +93,10 @@
 
 class CAI_SpeechFilter;
 
+// Barney is a direct CAI_BaseActor subclass in existing saves.
+void RegenerateVitalAllyHealth( CAI_BaseActor &ally, float &lastRegen, float &accumulator );
+bool ShouldCapVitalAllyDamage( CAI_BaseActor &ally, const CTakeDamageInfo &info );
+
 class CAI_PlayerAlly : public CAI_BaseActor
 {
 protected:

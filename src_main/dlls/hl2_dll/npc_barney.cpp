@@ -17,6 +17,7 @@
 #include "AI_Motor.h"
 #include "ai_behavior.h"
 #include "ai_baseactor.h"
+#include "npc_talker.h"
 #include "ai_behavior_lead.h"
 #include "ai_behavior_follow.h"
 #include "ai_behavior_standoff.h"
@@ -86,6 +87,8 @@ public:
 	bool	CreateBehaviors();
 	void	Precache( void );
 	void	Spawn( void );
+	void	OnRestore();
+	int		OnTakeDamage_Alive( const CTakeDamageInfo &info );
 	Class_T Classify( void );
 	int		GetSoundInterests ( void );
 
@@ -127,6 +130,8 @@ public:
 
 	// How long have I had no groundspeed?
 	float	m_flStandStillTime;
+	float	m_flTimeLastRegen;
+	float	m_flHealthAccumulator;
 
 	int		m_cVisiblePolice;
 	int		m_cVisibleCitizens;
@@ -173,6 +178,8 @@ BEGIN_DATADESC( CNPC_Barney )
 #endif
 
 	DEFINE_FIELD( CNPC_Barney, m_flStandStillTime, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_Barney, m_flTimeLastRegen, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_Barney, m_flHealthAccumulator, FIELD_FLOAT ),
 	// DEFINE_FIELD( CNPC_Barney, m_cVisiblePolice, FIELD_INTEGER ) //recalc'd each think
 	// DEFINE_FIELD( CNPC_Barney, m_cVisibleCitizens, FIELD_INTEGER ) //recalc'd each think
 
@@ -202,6 +209,34 @@ void CNPC_Barney::Precache( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+static const int BARNEY_HEALTH = 80;
+static const int BARNEY_ALLY_CAPS = bits_CAP_NO_HIT_PLAYER | bits_CAP_FRIENDLY_DMG_IMMUNE;
+
+void CNPC_Barney::OnRestore()
+{
+	BaseClass::OnRestore();
+	CapabilitiesAdd( BARNEY_ALLY_CAPS );
+
+	// Preserve the damage fraction in saves made with the original skill files.
+	const int oldMax = 35;
+	if ( IsAlive() && GetMaxHealth() == oldMax )
+	{
+		SetHealth( ( GetHealth() * BARNEY_HEALTH + oldMax / 2 ) / oldMax );
+		SetMaxHealth( BARNEY_HEALTH );
+	}
+}
+
+int CNPC_Barney::OnTakeDamage_Alive( const CTakeDamageInfo &info )
+{
+	if ( ShouldCapVitalAllyDamage( *this, info ) )
+	{
+		CTakeDamageInfo capped( info );
+		capped.SetDamage( GetMaxHealth() * 0.25f );
+		return BaseClass::OnTakeDamage_Alive( capped );
+	}
+	return BaseClass::OnTakeDamage_Alive( info );
+}
+
 void CNPC_Barney::Spawn( void )
 {
 	Precache();
@@ -215,7 +250,7 @@ void CNPC_Barney::Spawn( void )
 	AddSolidFlags( FSOLID_NOT_STANDABLE );
 	SetMoveType( MOVETYPE_STEP );
 	SetBloodColor( BLOOD_COLOR_RED );
-	m_iHealth			= sk_barney_health.GetFloat();
+	m_iHealth			= BARNEY_HEALTH;
 	m_flFieldOfView		= 0.2;
 	m_NPCState		= NPC_STATE_NONE;
 
@@ -224,6 +259,7 @@ void CNPC_Barney::Spawn( void )
 	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE );
 	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
 	CapabilitiesAdd( bits_CAP_DUCK | bits_CAP_DOORS_GROUP );
+	CapabilitiesAdd( BARNEY_ALLY_CAPS );
 
 	m_flStandStillTime	= -1;
 #if 0
@@ -405,6 +441,7 @@ int CNPC_Barney::TranslateSchedule( int scheduleType )
 void CNPC_Barney::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
+	RegenerateVitalAllyHealth( *this, m_flTimeLastRegen, m_flHealthAccumulator );
 	
 	// How long have I been standing still? 
 	if ( m_flGroundSpeed == 0.0 )

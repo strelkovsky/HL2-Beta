@@ -900,6 +900,37 @@ void CAI_PlayerAlly::SetAnswerQuestion( CAI_PlayerAlly *pSpeaker )
 	SetSpeechTarget( (CAI_BaseNPC *)pSpeaker );
 }
 
+void RegenerateVitalAllyHealth( CAI_BaseActor &ally, float &lastRegen, float &accumulator )
+{
+	if ( ally.Classify() == CLASS_PLAYER_ALLY_VITAL && ally.IsAlive() )
+	{
+		float elapsed = gpGlobals->curtime - lastRegen;
+		float interval = sk_ally_regen_time.GetFloat();
+		if ( ally.GetHealth() < ally.GetMaxHealth() && lastRegen > 0 && elapsed > 0 && interval > 0 )
+		{
+			float scale = g_iSkillLevel == SKILL_HARD ? 0.5f : ( g_iSkillLevel == SKILL_EASY ? 1.5f : 1.0f );
+			accumulator += elapsed * scale / interval;
+			if ( accumulator >= 1.0f )
+			{
+				if ( accumulator > ally.GetMaxHealth() )
+					accumulator = (float)ally.GetMaxHealth();
+				int points = (int)accumulator;
+				accumulator -= points;
+				ally.TakeHealth( points, DMG_GENERIC );
+			}
+		}
+		lastRegen = gpGlobals->curtime;
+	}
+}
+
+bool ShouldCapVitalAllyDamage( CAI_BaseActor &ally, const CTakeDamageInfo &info )
+{
+	// Preserve scripted health changes and crushing damage.
+	return ally.Classify() == CLASS_PLAYER_ALLY_VITAL && info.GetDamageType() != DMG_GENERIC &&
+		!( info.GetDamageType() & DMG_CRUSH ) && ally.GetMaxHealth() > 0 &&
+		info.GetDamage() > ally.GetMaxHealth() * 0.25f;
+}
+
 int CAI_PlayerAlly::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
 	// if player damaged this entity, have other friends talk about it.
@@ -915,10 +946,7 @@ int CAI_PlayerAlly::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			pTalkNPC->SetSchedule( SCHED_TALKER_IDLE_STOP_SHOOTING );
 		}
 	}
-	// Preserve scripted health changes and crushing damage.
-	if ( Classify() == CLASS_PLAYER_ALLY_VITAL && info.GetDamageType() != DMG_GENERIC &&
-		!( info.GetDamageType() & DMG_CRUSH ) && GetMaxHealth() > 0 &&
-		info.GetDamage() > GetMaxHealth() * 0.25f )
+	if ( ShouldCapVitalAllyDamage( *this, info ) )
 	{
 		CTakeDamageInfo capped( info );
 		capped.SetDamage( GetMaxHealth() * 0.25f );
@@ -1045,25 +1073,7 @@ void CAI_PlayerAlly::PrescheduleThink( void )
 {
 	BaseClass::PrescheduleThink();
 	
-	if ( Classify() == CLASS_PLAYER_ALLY_VITAL && IsAlive() )
-	{
-		float elapsed = gpGlobals->curtime - m_flTimeLastRegen;
-		float interval = sk_ally_regen_time.GetFloat();
-		if ( GetHealth() < GetMaxHealth() && m_flTimeLastRegen > 0 && elapsed > 0 && interval > 0 )
-		{
-			float scale = g_iSkillLevel == SKILL_HARD ? 0.5f : ( g_iSkillLevel == SKILL_EASY ? 1.5f : 1.0f );
-			m_flHealthAccumulator += elapsed * scale / interval;
-			if ( m_flHealthAccumulator >= 1.0f )
-			{
-				if ( m_flHealthAccumulator > GetMaxHealth() )
-					m_flHealthAccumulator = (float)GetMaxHealth();
-				int points = (int)m_flHealthAccumulator;
-				m_flHealthAccumulator -= points;
-				TakeHealth( points, DMG_GENERIC );
-			}
-		}
-		m_flTimeLastRegen = gpGlobals->curtime;
-	}
+	RegenerateVitalAllyHealth( *this, m_flTimeLastRegen, m_flHealthAccumulator );
 
 	GetExpresser()->SpeakMonolog();
 }
