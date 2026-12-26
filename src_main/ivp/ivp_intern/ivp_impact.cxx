@@ -1212,7 +1212,12 @@ extern bool g_fDeferDeleteMindist;
 // actions perform the impact of two real (!) objects with all !!! side effects
 // #+# simplify, move synchronize and revive to do_impact_of_two_objects
 void IVP_Mindist::do_impact(){
+	// Reviving a body can invalidate the contact currently being processed.
+	// Keep the deferred deletion local to this impact, including nested revivals.
+	IVP_Mindist *previousMindist = g_pCurrentMindist;
+	bool previousDeferred = g_fDeferDeleteMindist;
 	g_pCurrentMindist = this;
+	g_fDeferDeleteMindist = false;
     IVP_Environment *env;
     env=get_environment();
     
@@ -1228,11 +1233,11 @@ void IVP_Mindist::do_impact(){
 	obj->revive_object_for_simulation();
     }
 
-	g_pCurrentMindist = NULL;
-	if (g_fDeferDeleteMindist)
+	bool deleteCurrent = g_fDeferDeleteMindist;
+	g_pCurrentMindist = previousMindist;
+	g_fDeferDeleteMindist = previousDeferred;
+	if (deleteCurrent)
 	{
-		// BUGBUG: someone changed a collision filter and didn't tell us!
-		IVP_ASSERT(0);
 		delete this;
 		return;
 	}
