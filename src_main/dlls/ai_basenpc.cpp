@@ -6606,9 +6606,14 @@ bool CAI_BaseNPC::ChooseEnemy ( void )
 
 	if ( !fEnemyWentNull )
 	{
-		// SCHED_FAIL can wait outside the PVS longer than enemy memory
-		// lasts. Reconsider a forgotten target before querying its position.
-		const bool forgotEnemy = pInitialEnemy && IsCurSchedule( SCHED_FAIL, false ) &&
+		// Failed schedules and ambushes can outlast enemy memory. An ambush
+		// waits for a visible hostile, so it can forget a stale target without
+		// leaving cover. Keep the enemy locked during scripted waits.
+		const Task_t *task = GetTask();
+		const bool waitingForHostile = task && task->iTask == TASK_WAIT_INDEFINITE &&
+			GetCurSchedule()->HasInterrupt( COND_SEE_HATE );
+		const bool forgotEnemy = pInitialEnemy &&
+			( IsCurSchedule( SCHED_FAIL, false ) || waitingForHostile ) &&
 			!GetEnemies()->HasMemory( pInitialEnemy );
 		if ( !forgotEnemy && !fHaveCondNewEnemy && !( fHaveCondLostEnemy && fEnemyEluded ) )
 		{
