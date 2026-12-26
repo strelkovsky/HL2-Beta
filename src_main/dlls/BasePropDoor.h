@@ -64,8 +64,8 @@ protected:
 
 	void DoorOpen();
 	void DoorClose();
-	void MoveLinkedDoors( bool bOpen );
-	void OpenLeaf();
+	void MoveLinkedDoors( bool bOpen, CBaseEntity *pOpenAwayFrom = NULL );
+	void OpenLeaf( CBaseEntity *pOpenAwayFrom );
 	void CloseLeaf();
 	void DoorOpened();
 	void DoorClosed();
@@ -75,7 +75,7 @@ protected:
 	void Lock();
 	void Unlock();
 
-	virtual void BeginOpening() = 0;
+	virtual void BeginOpening( CBaseEntity *pOpenAwayFrom ) = 0;
 	virtual void BeginClosing() = 0;
 
 	virtual void SetDoorOpen() = 0;
@@ -93,6 +93,8 @@ protected:
 	void InputClose(inputdata_t &inputdata);
 	void InputLock(inputdata_t &inputdata);
 	void InputOpen(inputdata_t &inputdata);
+	void InputOpenAwayFrom( inputdata_t &inputdata );
+	void OpenIfUnlocked( CBaseEntity *pActivator, CBaseEntity *pOpenAwayFrom );
 	void InputToggle(inputdata_t &inputdata);
 	void InputUnlock(inputdata_t &inputdata);
 

@@ -2058,6 +2058,7 @@ BEGIN_DATADESC(CBasePropDoor)
 	DEFINE_FIELD(CBasePropDoor, m_eDoorState, FIELD_INTEGER),
 
 	DEFINE_INPUTFUNC(CBasePropDoor, FIELD_VOID, "Open", InputOpen),
+	DEFINE_INPUTFUNC(CBasePropDoor, FIELD_STRING, "OpenAwayFrom", InputOpenAwayFrom ),
 	DEFINE_INPUTFUNC(CBasePropDoor, FIELD_VOID, "Close", InputClose),
 	DEFINE_INPUTFUNC(CBasePropDoor, FIELD_VOID, "Toggle", InputToggle),
 	DEFINE_INPUTFUNC(CBasePropDoor, FIELD_VOID, "Lock", InputLock),
@@ -2282,6 +2283,19 @@ void CBasePropDoor::InputLock(inputdata_t &inputdata)
 //-----------------------------------------------------------------------------
 void CBasePropDoor::InputOpen(inputdata_t &inputdata)
 {
+	OpenIfUnlocked( inputdata.pActivator, NULL );
+}
+
+void CBasePropDoor::InputOpenAwayFrom( inputdata_t &inputdata )
+{
+	const char *name = inputdata.value.String();
+	CBaseEntity *target = !Q_stricmp( name, "!caller" ) ? inputdata.pCaller :
+		gEntList.FindEntityByName( NULL, name, inputdata.pActivator );
+	OpenIfUnlocked( inputdata.pActivator, target );
+}
+
+void CBasePropDoor::OpenIfUnlocked( CBaseEntity *pActivator, CBaseEntity *pOpenAwayFrom )
+{
 	// I'm locked, can't open
 	if (m_bLocked)
 		return; 
@@ -2290,8 +2304,9 @@ void CBasePropDoor::InputOpen(inputdata_t &inputdata)
 	{	
 		// Play door unlock sounds.
 		PlayLockSounds(this, &m_ls, false, false);
-		m_OnOpen.FireOutput(inputdata.pActivator, this);
-		DoorOpen();
+		m_hActivator = pActivator;
+		m_OnOpen.FireOutput( pActivator, this );
+		MoveLinkedDoors( true, pOpenAwayFrom );
 	}
 }
 
@@ -2373,12 +2388,12 @@ bool CBasePropDoor::DoorActivate()
 //-----------------------------------------------------------------------------
 void CBasePropDoor::DoorOpen()
 {
-	MoveLinkedDoors( true );
+	MoveLinkedDoors( true, m_hActivator );
 }
 
 // Resolve linked leaves at use time so doors brought across a changelevel
 // also find their partners, including when restoring an older save.
-void CBasePropDoor::MoveLinkedDoors( bool bOpen )
+void CBasePropDoor::MoveLinkedDoors( bool bOpen, CBaseEntity *pOpenAwayFrom )
 {
 	CBaseEntity *pEntity = NULL;
 	do
@@ -2393,7 +2408,7 @@ void CBasePropDoor::MoveLinkedDoors( bool bOpen )
 			if ( !pDoor->IsDoorOpen() && !pDoor->IsDoorOpening() && !pDoor->m_bLocked )
 			{
 				pDoor->m_hActivator = m_hActivator;
-				pDoor->OpenLeaf();
+				pDoor->OpenLeaf( pOpenAwayFrom );
 			}
 		}
 		else if ( !pDoor->IsDoorClosed() && !pDoor->IsDoorClosing() )
@@ -2403,7 +2418,7 @@ void CBasePropDoor::MoveLinkedDoors( bool bOpen )
 	} while ( pEntity && GetEntityName() != NULL_STRING );
 }
 
-void CBasePropDoor::OpenLeaf()
+void CBasePropDoor::OpenLeaf( CBaseEntity *pOpenAwayFrom )
 {
 	UpdateAreaPortals(true);
 
@@ -2422,7 +2437,7 @@ void CBasePropDoor::OpenLeaf()
 	m_eDoorState = DOOR_STATE_OPENING;
 	
 	SetMoveDone(&CBasePropDoor::DoorOpened);
-	BeginOpening();
+	BeginOpening( pOpenAwayFrom );
 	m_OnOpen.FireOutput(this, this);
 }
 
@@ -2686,7 +2701,7 @@ class CPropDoorRotating : public CBasePropDoor
 
 	void MoveDone();
 
-	void BeginOpening();
+	void BeginOpening( CBaseEntity *pOpenAwayFrom );
 	void BeginClosing();
 
 	void SetDoorOpen();
@@ -2862,14 +2877,14 @@ void CPropDoorRotating::AngularMove(const QAngle &vecDestAngle, float flSpeed)
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CPropDoorRotating::BeginOpening()
+void CPropDoorRotating::BeginOpening( CBaseEntity *pOpenAwayFrom )
 {
 	bool bBackward = m_iOpenDirection == OPEN_BACKWARD;
-	if ( m_iOpenDirection == OPEN_BOTH_WAYS && m_hActivator )
+	if ( m_iOpenDirection == OPEN_BOTH_WAYS && pOpenAwayFrom )
 	{
 		Vector forward;
 		AngleVectors( GetAbsAngles(), &forward );
-		bBackward = DotProduct( forward, m_hActivator->GetAbsOrigin() - GetAbsOrigin() ) > 0;
+		bBackward = DotProduct( forward, pOpenAwayFrom->GetAbsOrigin() - GetAbsOrigin() ) > 0;
 	}
 
 	const QAngle open = bBackward ? m_angRotationClosed + ( m_angRotationClosed - m_angRotationOpen ) : m_angRotationOpen;
