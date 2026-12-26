@@ -11,6 +11,7 @@
 #endif
 
 #include "baseanimating.h"
+#include "physics_bone_follower.h"
 
 // Phys prop spawnflags
 #define SF_PHYSPROP_START_ASLEEP				0x0001
@@ -139,6 +140,8 @@ public:
 	void	Spawn( void );
 	bool	CreateVPhysics( void );
 	void	AnimThink( void );
+	void	OnRestore() override;
+	void	UpdateOnRemove() override;
 	void	PropSetSequence( int nSequence );
 
 	// Input handlers
@@ -159,6 +162,11 @@ public:
 	float				m_flNextRandAnim;
 	float				m_flMinRandAnimTime;
 	float				m_flMaxRandAnimTime;
+
+private:
+	bool	CreateBoneFollowers();
+	CBoneFollowerManager m_boneFollowers;
+	bool	m_bUsingFollowers;
 };
 
 //-----------------------------------------------------------------------------

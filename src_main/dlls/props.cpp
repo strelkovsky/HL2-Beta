@@ -877,6 +877,7 @@ LINK_ENTITY_TO_CLASS( prop_dynamic, CDynamicProp );
 LINK_ENTITY_TO_CLASS( prop_dynamic_override, CDynamicProp );	
 
 BEGIN_DATADESC( CDynamicProp )
+	DEFINE_FIELD( CDynamicProp, m_bUsingFollowers, FIELD_BOOLEAN ),
 
 	DEFINE_KEYFIELD( CDynamicProp, m_iszDefaultAnim, FIELD_STRING, "DefaultAnim" ),
 	DEFINE_INPUTFUNC( CDynamicProp, FIELD_STRING, "SetDefaultAnimation", InputSetDefaultAnimation ),
@@ -908,7 +909,7 @@ IMPLEMENT_SERVERCLASS_ST(CDynamicProp, DT_DynamicProp)
 END_SEND_TABLE()
 
 
-CDynamicProp::CDynamicProp()
+CDynamicProp::CDynamicProp() : m_bUsingFollowers( false )
 {
 	m_bStartDisabled = false;
 	UseClientSideAnimation();
@@ -959,9 +960,74 @@ void CDynamicProp::Spawn( )
 //------------------------------------------------------------------------------
 // Purpose:
 //------------------------------------------------------------------------------
+bool CDynamicProp::CreateBoneFollowers()
+{
+	if ( m_boneFollowers.GetBoneFollower( 0 ) )
+		return true;
+	if ( !GetModel() || GetSolid() != SOLID_VPHYSICS ||
+		( !m_bUsingFollowers && (GetSolidFlags() & FSOLID_NOT_SOLID) ) )
+		return false;
+
+	const char *text = modelinfo->GetModelKeyValueText( GetModel() );
+	if ( !text || !Q_stristr( text, "bone_followers" ) )
+		return false;
+
+	KeyValues *data = new KeyValues( "" );
+	CUtlVector<const char *> bones;
+	if ( data->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), text ) )
+	{
+		KeyValues *section = data->FindKey( "bone_followers" );
+		for ( KeyValues *kv = section ? section->GetFirstSubKey() : NULL; kv; kv = kv->GetNextKey() )
+		{
+			const char *name = kv->GetString();
+			if ( name && *name )
+				bones.AddToTail( name );
+		}
+	}
+	if ( bones.Count() )
+		m_boneFollowers.InitBoneFollowers( this, bones.Count(), bones.Base() );
+	data->deleteThis();
+
+	// Keep the static body if even one required shape could not be built.
+	if ( !bones.Count() ) return false;
+	for ( int i = 0; i < bones.Count(); ++i )
+	{
+		if ( !m_boneFollowers.GetBoneFollower( i )->hFollower )
+		{
+			m_boneFollowers.DestroyBoneFollowers();
+			return false;
+		}
+	}
+	VPhysicsDestroyObject();
+	m_bUsingFollowers = true;
+	AddSolidFlags( FSOLID_NOT_SOLID );
+	Relink();
+	return true;
+}
+
+void CDynamicProp::OnRestore()
+{
+	BaseClass::OnRestore();
+	// Followers have FCAP_DONT_SAVE. Recreate them in the saved pose and
+	// replace the fixed body restored from pre-follower saves.
+	if ( !CreateBoneFollowers() && m_bUsingFollowers )
+	{
+		m_bUsingFollowers = false;
+		RemoveSolidFlags( FSOLID_NOT_SOLID );
+		if ( !VPhysicsGetObject() ) VPhysicsInitStatic();
+		Relink();
+	}
+}
+
+void CDynamicProp::UpdateOnRemove()
+{
+	m_boneFollowers.DestroyBoneFollowers();
+	BaseClass::UpdateOnRemove();
+}
+
 bool CDynamicProp::CreateVPhysics( void )
 {
-	if ( GetSolid() != SOLID_NONE )
+	if ( GetSolid() != SOLID_NONE && !CreateBoneFollowers() )
 	{
 		VPhysicsInitStatic();
 	}
@@ -986,6 +1052,7 @@ void CDynamicProp::AnimThink( void )
 	}
 
 	StudioFrameAdvance();
+	m_boneFollowers.UpdateBoneFollowers();
 	DispatchAnimEvents(this);
 
 	if ( IsSequenceFinished() && !SequenceLoops() )
