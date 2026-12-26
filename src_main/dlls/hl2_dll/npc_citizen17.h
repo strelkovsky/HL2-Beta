@@ -58,6 +58,7 @@ public:
 
 	void StartTask( const Task_t *pTask );
 	void RunTask( const Task_t *pTask );
+	virtual void TaskFail( AI_TaskFailureCode_t code );
 
 	int OnTakeDamage_Alive( const CTakeDamageInfo &info );
 

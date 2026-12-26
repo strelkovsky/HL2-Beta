@@ -47,12 +47,14 @@ ConVar	ai_debug_medic					( "ai_debug_medic",					"0");
 
 ConVar	sk_citizen_heal_any_delay		( "sk_citizen_heal_any_delay",		"8");
 ConVar	sk_citizen_heal_player			( "sk_citizen_heal_player",			"25");
-ConVar	sk_citizen_heal_player_delay	( "sk_citizen_heal_player_delay",	"30");
+ConVar	sk_citizen_heal_player_delay	( "sk_citizen_heal_player_delay",	"25");
 ConVar	sk_citizen_heal_player_min_pct	( "sk_citizen_heal_player_min_pct",	"0.60");
 ConVar	sk_citizen_heal_ally			( "sk_citizen_heal_ally",			"30");
 ConVar	sk_citizen_heal_ally_delay		( "sk_citizen_heal_ally_delay",		"20");
 ConVar	sk_citizen_heal_ally_min_pct	( "sk_citizen_heal_ally_min_pct",	"0.90");
-const float HEAL_RANGE = 15*12;
+ConVar sk_citizen_heal_player_min_forced( "sk_citizen_heal_player_min_forced", "10" );
+const float HEAL_RANGE = 30*12;
+const float HEAL_TARGET_RANGE = 120;
 
 //=========================================================
 // Citizen activities
@@ -587,37 +589,40 @@ bool CNPC_Citizen::CanHeal( void )
 	return true;
 }
 
+// The player can request a partially recharged kit. Automatic heals wait for a full one.
+static float AvailablePlayerHeal( float fullAt )
+{
+	const float delay = sk_citizen_heal_player_delay.GetFloat();
+	const float amount = sk_citizen_heal_player.GetFloat();
+	if ( delay <= 0 || fullAt <= gpGlobals->curtime )
+		return amount;
+	return max( 0.0f, amount * ( 1.0f - ( fullAt - gpGlobals->curtime ) / delay ) );
+}
+
 bool CNPC_Citizen::ShouldHealTarget( CBaseEntity *pTarget, bool bActiveUse )
 {
-	if ( pTarget )
+	if ( !pTarget || !pTarget->IsAlive() || IRelationType( pTarget ) != D_LI )
+		return false;
+
+	if ( pTarget->IsPlayer() && SupplyAmmoType( ToBasePlayer( pTarget ) ) >= 0 )
+		return true;
+	if ( !HasSpawnFlags( SF_CITIZEN_MEDIC ) || pTarget->m_iHealth >= pTarget->m_iMaxHealth )
+		return false;
+	if ( !bActiveUse && GetCommandGoal() != vec3_invalid &&
+		 ( pTarget->GetAbsOrigin() - GetAbsOrigin() ).Length() >= HEAL_TARGET_RANGE )
+		return false;
+
+	if ( pTarget->IsPlayer() )
 	{
-		if ( pTarget->IsPlayer() )
-		{
-			if ( SupplyAmmoType( ToBasePlayer(pTarget) ) >= 0 && IRelationType( pTarget ) == D_LI )
-				return true;
-			if ( m_flPlayerHealTime > gpGlobals->curtime)
-			{
-				if ( ai_debug_medic.GetBool() )
-					Msg( this, AIMF_IGNORE_SELECTED, "Medic %f sec to heal player\n", gpGlobals->curtime - m_flPlayerHealTime );
-				return false;
-			}
-		}
-		else
-		{
-			if ( m_flAllyHealTime > gpGlobals->curtime)
-			{
-				if ( ai_debug_medic.GetBool() )
-					Msg( this, AIMF_IGNORE_SELECTED, "Medic %f sec to heal player\n", gpGlobals->curtime - m_flPlayerHealTime );
-				return false;
-			}
-		}
-		
-		if ( !HasSpawnFlags(SF_CITIZEN_MEDIC) ) return false;
-		float requiredHealthPct = ( pTarget->IsPlayer() ) ? sk_citizen_heal_player_min_pct.GetFloat() : sk_citizen_heal_ally_min_pct.GetFloat();
-		int requiredHealth = pTarget->m_iMaxHealth * requiredHealthPct;
-		return ( ( bActiveUse || pTarget->m_iHealth <= requiredHealth ) && IRelationType( pTarget ) == D_LI );
+		const int missing = pTarget->m_iMaxHealth - pTarget->m_iHealth;
+		if ( bActiveUse )
+			return min( float( missing ), AvailablePlayerHeal( m_flPlayerHealTime ) ) >= sk_citizen_heal_player_min_forced.GetFloat();
+		return m_flPlayerHealTime <= gpGlobals->curtime && missing >= sk_citizen_heal_player.GetFloat();
 	}
-	return false;
+
+	// The retail citizen AI uses the 60% threshold for injured squadmates.
+	return m_flAllyHealTime <= gpGlobals->curtime &&
+		   pTarget->m_iHealth <= pTarget->m_iMaxHealth * sk_citizen_heal_player_min_pct.GetFloat();
 }
 
 void CNPC_Citizen::Heal( void )
@@ -626,10 +631,10 @@ void CNPC_Citizen::Heal( void )
 		  return;
 
 	CBaseEntity *pTarget = GetTarget();
-	if ( !pTarget ) return;
+	if ( !pTarget || !pTarget->IsAlive() ) return;
 
 	Vector target = pTarget->GetAbsOrigin() - GetAbsOrigin();
-	if ( target.Length() > 100 )
+	if ( target.Length() > HEAL_TARGET_RANGE * 2 )
 		return;
 
 	m_flHealTime = gpGlobals->curtime + sk_citizen_heal_any_delay.GetFloat();
@@ -637,23 +642,20 @@ void CNPC_Citizen::Heal( void )
 	int ammo = SupplyAmmoType( player );
 	if ( ammo >= 0 && player->GiveAmmo( m_iAmmoAmount, ammo, false ) > 0 )
 		m_flPlayerGiveAmmoTime = gpGlobals->curtime + sk_citizen_giveammo_player_delay.GetFloat();
-	if ( !HasSpawnFlags(SF_CITIZEN_MEDIC) || (player && m_flPlayerHealTime > gpGlobals->curtime) )
+	if ( !HasSpawnFlags( SF_CITIZEN_MEDIC ) || pTarget->m_iHealth >= pTarget->m_iMaxHealth )
 		return;
-	if ( pTarget->IsPlayer() )
-	{
-		pTarget->TakeHealth( sk_citizen_heal_player.GetFloat(), DMG_GENERIC );
-		m_flPlayerHealTime = gpGlobals->curtime + sk_citizen_heal_player_delay.GetFloat();
-		if ( ai_debug_medic.GetBool() )
-			Msg( this, AIMF_IGNORE_SELECTED, "Medic healing player for %d points at %f, next at %f\n", sk_citizen_heal_player.GetInt(), gpGlobals->curtime, m_flPlayerHealTime );
-	}
-	else
-	{
-		pTarget->TakeHealth( sk_citizen_heal_ally.GetFloat(), DMG_GENERIC );
-		pTarget->RemoveAllDecals();
-		m_flAllyHealTime = gpGlobals->curtime + sk_citizen_heal_ally_delay.GetFloat();
-		if ( ai_debug_medic.GetBool() )
-			Msg( this, AIMF_IGNORE_SELECTED, "Medic healing ally NPC for %d points at %f, next at %f\n", sk_citizen_heal_player.GetInt(), gpGlobals->curtime, m_flAllyHealTime );
-	}
+
+	const int amount = player ? RoundFloatToInt( AvailablePlayerHeal( m_flPlayerHealTime ) ) : sk_citizen_heal_ally.GetInt();
+	if ( amount <= 0 || ( player && m_flPlayerHealTime > gpGlobals->curtime &&
+		 amount < sk_citizen_heal_player_min_forced.GetFloat() ) )
+		return;
+
+	float &nextHeal = player ? m_flPlayerHealTime : m_flAllyHealTime;
+	nextHeal = gpGlobals->curtime + ( player ? sk_citizen_heal_player_delay.GetFloat() : sk_citizen_heal_ally_delay.GetFloat() );
+	pTarget->TakeHealth( amount, DMG_GENERIC );
+	pTarget->RemoveAllDecals();
+	if ( ai_debug_medic.GetBool() )
+		Msg( this, AIMF_IGNORE_SELECTED, "Medic healing %s for %d points at %f, next at %f\n", player ? "player" : "ally", amount, gpGlobals->curtime, nextHeal );
 }
 
 
@@ -1303,8 +1305,26 @@ void CNPC_Citizen::StartTask( const Task_t *pTask )
 
 //---------------------------------------------------------
 //---------------------------------------------------------
+void CNPC_Citizen::TaskFail( AI_TaskFailureCode_t code )
+{
+	// Let the squad move out of the way before attempting the same approach again.
+	if ( IsCurSchedule( SCHED_CITIZEN_HEAL ) && GetTarget() && HasSpawnFlags( SF_CITIZEN_MEDIC ) )
+	{
+		float &nextHeal = GetTarget()->IsPlayer() ? m_flPlayerHealTime : m_flAllyHealTime;
+		nextHeal = max( nextHeal, gpGlobals->curtime + sk_citizen_heal_ally_delay.GetFloat() );
+	}
+	BaseClass::TaskFail( code );
+}
+
 void CNPC_Citizen::RunTask( const Task_t *pTask )
 {
+	const bool bMovingToHeal = pTask->iTask == TASK_MOVE_TO_TARGET_RANGE && IsCurSchedule( SCHED_CITIZEN_HEAL );
+	if ( ( bMovingToHeal || pTask->iTask == TASK_CIT_HEAL ) && ( !GetTarget() || !GetTarget()->IsAlive() ) )
+	{
+		TaskFail( FAIL_NO_TARGET );
+		return;
+	}
+
 	switch( pTask->iTask )
 	{
 		case TASK_CIT_SIT_ON_TRAIN:
@@ -1337,7 +1357,7 @@ void CNPC_Citizen::RunTask( const Task_t *pTask )
 			}
 			else
 			{
-				if ( ( GetTarget()->GetAbsOrigin() - GetAbsOrigin() ).Length() > HEAL_RANGE/2 )
+				if ( ( GetTarget()->GetAbsOrigin() - GetAbsOrigin() ).Length2D() > HEAL_RANGE/2 )
 					TaskComplete();
 
 				GetMotor()->SetIdealYawToTargetAndUpdate( GetTarget()->GetAbsOrigin() );
@@ -1424,7 +1444,8 @@ void CNPC_Citizen::BuildScheduleTestBits( void )
 		SetCustomInterruptCondition( COND_PLAYER_PUSHING );
 	}
 
-	if ( ConditionInterruptsCurSchedule( COND_GIVE_WAY ) )
+	if ( !IsInAScript() && !IsCurSchedule( SCHED_RELOAD, false ) &&
+		 ( ConditionInterruptsCurSchedule( COND_GIVE_WAY ) || IsCurSchedule( SCHED_TALKER_IDLE_SPEAK_WAIT ) ) )
 	{
 		SetCustomInterruptCondition( COND_CIT_PLAYERHEALREQUEST );
 	}
@@ -1784,7 +1805,8 @@ void CNPC_Citizen::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE 
 	if ( pActivator && pActivator->IsPlayer() )
 	{
 		m_OnPlayerUse.FireOutput( pActivator, pCaller );
-		SetCondition( COND_CIT_PLAYERHEALREQUEST );
+		if ( CanHeal() && ShouldHealTarget( pActivator, true ) )
+			SetCondition( COND_CIT_PLAYERHEALREQUEST );
 	}
 }
 
@@ -1979,6 +2001,7 @@ AI_BEGIN_CUSTOM_NPC( npc_citizen, CNPC_Citizen )
 		"	Tasks"
 		"		TASK_GET_PATH_TO_TARGET				0"
 		"		TASK_MOVE_TO_TARGET_RANGE			50"
+		"		TASK_STOP_MOVING					0"
 		"		TASK_FACE_IDEAL						0"
 //		"		TASK_SAY_HEAL						0"
 //		"		TASK_PLAY_SEQUENCE_FACE_TARGET		ACTIVITY:ACT_ARM"
