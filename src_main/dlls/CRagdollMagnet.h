@@ -15,7 +15,6 @@
 class CRagdollMagnet : public CPointEntity
 {
 public:
-	void Spawn( void );
 	DECLARE_CLASS( CRagdollMagnet, CPointEntity );
 	DECLARE_DATADESC();
 

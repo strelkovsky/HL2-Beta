@@ -23,25 +23,6 @@ END_DATADESC()
 
 //-----------------------------------------------------------------------------
 // Purpose: 
-//-----------------------------------------------------------------------------
-void CRagdollMagnet::Spawn( void )
-{
-	if( IsBarMagnet() )
-	{
-		if( m_axis.z != GetAbsOrigin().z )
-		{
-			Msg("************\n");
-			Msg("Error! Both ends of ragdoll magnet must have the same Z value!");
-			Msg("See Wedge\n");
-			Msg("************\n");
-		}
-	}
-
-	BaseClass::Spawn();
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
 // Input  : &inputdata - 
 //-----------------------------------------------------------------------------
 void CRagdollMagnet::InputEnable( inputdata_t &inputdata )
@@ -127,38 +108,14 @@ CRagdollMagnet *CRagdollMagnet::FindBestMagnet( CBaseEntity *pNPC )
 //-----------------------------------------------------------------------------
 Vector CRagdollMagnet::GetForceVector( CBaseEntity *pNPC )
 {
-	if( IsBarMagnet() )
-	{
-		CPlane axis;
-		Vector vecAxis = GetAxisVector();
-		Vector vecUp( 0, 0, 128 );
-		Vector vecRight;
+	const Vector center = pNPC->WorldSpaceCenter();
+	Vector target = GetAbsOrigin();
+	if ( IsBarMagnet() )
+		CalcClosestPointOnLineSegment( center, GetAbsOrigin(), m_axis, target );
 
-		// Need to get a vector that's right-hand to m_axis
-		CrossProduct( vecAxis, vecUp, vecRight );
-
-		VectorNormalize( vecRight );
-
-		axis.InitializePlane( vecRight, GetAbsOrigin() );
-		
-		if( axis.PointInFront( pNPC->WorldSpaceCenter() ) ) 
-		{
-			return vecRight * -m_force;
-		}
-		else
-		{
-			return vecRight * m_force;
-		}
-	}
-	else
-	{
-		Vector vecForce;
-
-		vecForce = GetAbsOrigin() - pNPC->WorldSpaceCenter();
-		VectorNormalize( vecForce );
-
-		return vecForce * m_force;
-	}
+	Vector force = target - center;
+	VectorNormalize( force );
+	return force * m_force;
 }
 
 //-----------------------------------------------------------------------------
@@ -195,19 +152,10 @@ float CRagdollMagnet::DistToPoint( const Vector &vecPoint )
 			// This point is between the two caps, so calculate the distance
 			// of vecPoint from the axis of the bar magnet
 			CPlane axis;
-			Vector vecUp( 0, 0, 128 );
-			Vector vecRight;
-
-			// Horizontal and Vertical distances.
+			Vector vecRight, vecUp;
+			VectorVectors( vecAxis, vecRight, vecUp );
 			float hDist, vDist;
 
-			// Need to get a vector that's right-hand to m_axis
-			CrossProduct( vecAxis, vecUp, vecRight );
-
-			VectorNormalize( vecRight );
-			VectorNormalize( vecUp );
-
-			// Set up the plane to measure horizontal dist.
 			axis.InitializePlane( vecRight, GetAbsOrigin() );
 			hDist = fabs( axis.PointDist( vecPoint ) );
 
