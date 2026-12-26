@@ -1552,6 +1552,7 @@
     <ClCompile Include=".\hl2_hud\c_weapon__stubs_hl2.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_crossbow.cpp" />
     <ClCompile Include=".\hl2_hud\c_prop_combine_ball.cpp" />
+    <ClCompile Include=".\hl2_hud\c_citadel_effects.cpp" />
     <ClCompile Include=".\c_stickybolt.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_gravitygun.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_sticklauncher.cpp" />
@@ -2319,6 +2320,7 @@
     <ClCompile Include=".\particlemgr.cpp" />
     <ClCompile Include=".\particles_ez.cpp" />
     <ClCompile Include=".\particles_simple.cpp" />
+    <ClCompile Include=".\particles_attractor.cpp" />
     <ClCompile Include=".\physics.cpp" />
     <ClCompile Include=".\physics_main_client.cpp" />
     <ClCompile Include="..\game_shared\physics_main_shared.cpp" />
