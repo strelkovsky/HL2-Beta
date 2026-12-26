@@ -224,7 +224,8 @@ bool CAI_ScriptConditions::EvalActorSeeTarget( const EvalArgs_t &args )
 
 bool CAI_ScriptConditions::EvalPlayerActorProximity( const EvalArgs_t &args )
 {
-	return m_PlayerActorProxTester.Check( args.pPlayer, args.pActor );
+	// Conditions without an actor can still test the player against a target.
+	return !args.pActor || m_PlayerActorProxTester.Check( args.pPlayer, args.pActor );
 }
 
 //-----------------------------------------------------------------------------
@@ -240,7 +241,7 @@ bool CAI_ScriptConditions::EvalPlayerTargetProximity( const EvalArgs_t &args )
 
 bool CAI_ScriptConditions::EvalActorTargetProximity( const EvalArgs_t &args )
 {
-	return ( !args.pTarget || 
+	return ( !args.pTarget || !args.pActor ||
 			 m_ActorTargetProxTester.Check( args.pActor, args.pTarget ) );
 }
 
@@ -248,7 +249,7 @@ bool CAI_ScriptConditions::EvalActorTargetProximity( const EvalArgs_t &args )
 
 bool CAI_ScriptConditions::EvalPlayerActorLook( const EvalArgs_t &args )
 {
-	return IsInFOV( args.pPlayer, args.pActor, m_flPlayerActorFOV, m_bPlayerActorFOVTrueCone );
+	return !args.pActor || IsInFOV( args.pPlayer, args.pActor, m_flPlayerActorFOV, m_bPlayerActorFOVTrueCone );
 }
 
 //-----------------------------------------------------------------------------
@@ -268,7 +269,7 @@ bool CAI_ScriptConditions::EvalPlayerActorLOS( const EvalArgs_t &args )
 		return true;
 	}
 
-	return PlayerHasLineOfSight( args.pPlayer, args.pActor, m_fPlayerActorLOS == TS_FALSE );
+	return !args.pActor || PlayerHasLineOfSight( args.pPlayer, args.pActor, m_fPlayerActorLOS == TS_FALSE );
 }
 
 //-----------------------------------------------------------------------------
