@@ -324,6 +324,7 @@
     <ClInclude Include=".\npc_Talker.h" />
     <ClCompile Include=".\hl2_dll\npc_turret_ceiling.cpp" />
     <ClCompile Include=".\hl2_dll\npc_turret_floor.cpp" />
+    <ClCompile Include=".\hl2_dll\npc_turret_ground.cpp" />
     <ClCompile Include=".\hl2_dll\npc_vehicledriver.cpp" />
     <ClCompile Include=".\hl2_dll\npc_Vortigaunt.cpp" />
     <ClInclude Include=".\hl2_dll\npc_Vortigaunt.h" />
