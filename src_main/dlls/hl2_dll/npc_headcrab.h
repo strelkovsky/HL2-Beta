@@ -57,7 +57,6 @@ public:
 
 	bool			HandleInteraction(int interactionType, void *data, CBaseCombatCharacter* sourceEnt);
 
-	int				m_nGibCount;
 
 	DEFINE_CUSTOM_AI;
 	DECLARE_DATADESC();

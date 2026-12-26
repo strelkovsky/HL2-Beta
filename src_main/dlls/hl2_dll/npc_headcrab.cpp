@@ -20,7 +20,6 @@
 #include "SoundEnt.h"
 #include "npc_headcrab.h"
 #include "ai_hint.h"
-#include "gib.h"
 #include "AI_Interactions.h"
 #include "ndebugoverlay.h"
 #include "vstdlib/random.h"
@@ -29,9 +28,6 @@
 #include "world.h"
 
 #define CRAB_ATTN_IDLE				(float)1.5
-#define HEADCRAB_GUTS_GIB_COUNT		1
-#define HEADCRAB_LEGS_GIB_COUNT		3
-#define HEADCRAB_ALL_GIB_COUNT		5
 
 #define HEADCRAB_MAX_JUMP_DIST		256
 
@@ -136,7 +132,6 @@ BEGIN_DATADESC( CBaseHeadcrab )
 	DEFINE_FIELD( CBaseHeadcrab, m_hCanisterJumpHint, FIELD_EHANDLE ),
 	DEFINE_THINKFUNC( CBaseHeadcrab, EliminateRollAndPitch ),
 
-	// m_nGibCount - don't save
 	DEFINE_FIELD( CBaseHeadcrab, m_bCommittedToJump, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseHeadcrab, m_vecCommittedJumpPos, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CBaseHeadcrab, m_bMidJump, FIELD_BOOLEAN ),
@@ -415,7 +410,6 @@ void CBaseHeadcrab::Spawn( void )
 	SetBloodColor( BLOOD_COLOR_GREEN );
 	m_flFieldOfView		= 0.5;
 	m_NPCState			= NPC_STATE_NONE;
-	m_nGibCount			= HEADCRAB_ALL_GIB_COUNT;
 
 	// Are we starting hidden?
 	if ( m_spawnflags & SF_HEADCRAB_START_HIDDEN )
@@ -973,10 +967,7 @@ bool CBaseHeadcrab::CorpseGib( const CTakeDamageInfo &info )
 {
 	EmitSound( "NPC_HeadCrab.Gib" );	
 
-	// Throw headcrab guts 
-	CGib::SpawnSpecificGibs( this, m_nGibCount, 300, 400, "models/gibs/hc_gibs.mdl");
-
-	return true;
+	return BaseClass::CorpseGib( info );
 }
 
 //------------------------------------------------------------------------------
@@ -1004,9 +995,6 @@ void CBaseHeadcrab::Touch( CBaseEntity *pOther )
 				info.SetDamagePosition( tr.endpos );
 
 				Event_Gibbed( info );
-
-				// Throw headcrab guts 
-				CGib::SpawnSpecificGibs( this, HEADCRAB_GUTS_GIB_COUNT, 300, 400, "models/gibs/hc_gibs.mdl");
 			}
 		
 		}
@@ -1207,14 +1195,11 @@ bool CBaseHeadcrab::HandleInteraction(int interactionType, void *data, CBaseComb
 	}
 	else if (interactionType ==	g_interactionVortigauntStompHit)
 	{
-		// Gib the existing guy, but only with legs and guts
-		m_nGibCount = HEADCRAB_LEGS_GIB_COUNT;
 		OnTakeDamage ( CTakeDamageInfo( sourceEnt, sourceEnt, m_iHealth, DMG_CRUSH|DMG_ALWAYSGIB ) );
 		
 		// Create dead headcrab in its place
 		CBaseHeadcrab *pEntity = (CBaseHeadcrab*) CreateEntityByName( "npc_headcrab" );
 		pEntity->Spawn();
-		pEntity->SetModel( "models/HC_squashed01.mdl" );
 		pEntity->SetLocalOrigin( GetLocalOrigin() );
 		pEntity->SetLocalAngles( GetLocalAngles() );
 		pEntity->m_NPCState = NPC_STATE_DEAD;
@@ -1226,9 +1211,6 @@ bool CBaseHeadcrab::HandleInteraction(int interactionType, void *data, CBaseComb
 	{
 		m_IdealNPCState = NPC_STATE_PRONE;
 		UTIL_SetOrigin( this, GetLocalOrigin() + Vector( 0 , 0 , 1 ));
-
-		// Throw headcrab guts 
-		CGib::SpawnSpecificGibs( this, HEADCRAB_GUTS_GIB_COUNT, 300, 400, "models/gibs/hc_gibs.mdl");
 
 		trace_t tr;
 		Vector vHitDir = GetLocalOrigin() - sourceEnt->GetLocalOrigin();
@@ -1257,8 +1239,6 @@ Activity CHeadcrab::NPC_TranslateActivity( Activity activity )
 void CHeadcrab::Precache( void )
 {
 	engine->PrecacheModel( "models/headcrabclassic.mdl" );
-	engine->PrecacheModel( "models/hc_squashed01.mdl" );
-	engine->PrecacheModel( "models/gibs/hc_gibs.mdl" );
 
 	BaseClass::Precache();
 }
@@ -1329,8 +1309,6 @@ END_DATADESC()
 void CFastHeadcrab::Precache( void )
 {
 	engine->PrecacheModel( "models/headcrab.mdl" );
-	engine->PrecacheModel( "models/hc_squashed01.mdl" );
-	engine->PrecacheModel( "models/gibs/hc_gibs.mdl" );
 
 	BaseClass::Precache();
 }
@@ -1841,8 +1819,6 @@ void CBlackHeadcrab::Spawn( void )
 void CBlackHeadcrab::Precache( void )
 {
 	engine->PrecacheModel( "models/headcrabblack.mdl" );
-	engine->PrecacheModel( "models/hc_squashed01.mdl" );
-	engine->PrecacheModel( "models/gibs/hc_gibs.mdl" );
 
 	BaseClass::Precache();
 }
