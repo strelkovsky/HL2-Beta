@@ -2241,11 +2241,17 @@ bool CGameMovement::LadderMove( void )
 			{
 				// Entering from the top must pass the ladder axis before descent;
 				// otherwise the upper platform blocks downward movement.
-				Vector relative=mv->m_vecOrigin-usable->Bottom(); relative.z=0;
-				const float align=DotProduct(relative,mountNormal);
-				const float desired=mountSide<0 ? -5.0f : 5.0f;
-				if (align>desired+0.5f) mv->m_vecVelocity=-mountNormal*90.0f;
-				else mv->m_vecVelocity.z=up ? MAX_CLIMB_SPEED : -MAX_CLIMB_SPEED;
+				// Mount on the ladder axis. Even a small offset toward the player
+				// can put the hull under the lip of an intermediate floor.
+				Vector axis = usable->Bottom();
+				axis.z = mv->m_vecOrigin.z;
+				trace_t mount;
+				TracePlayerBBox( mv->m_vecOrigin, axis, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, mount );
+				const float travel = distance * mount.fraction;
+				if ( !mount.startsolid && travel > 0.1f && gpGlobals->frametime > 0 )
+					mv->m_vecVelocity = toward * min( 90.0f, travel / gpGlobals->frametime );
+				else
+					mv->m_vecVelocity.z = up ? MAX_CLIMB_SPEED : -MAX_CLIMB_SPEED;
 			}
 			return true;
 		}
