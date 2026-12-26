@@ -99,6 +99,12 @@ ConVar	showhitlocation( "showhitlocation", "0" );
 extern ConVar game_speeds;
 
 // Shoot trajectory
+#ifdef HL2_DLL
+ConVar ai_reaction_delay_idle( "ai_reaction_delay_idle", "0.3" );
+ConVar ai_reaction_delay_alert( "ai_reaction_delay_alert", "0.1" );
+ConVar ai_spread_cone_focus_time( "ai_spread_cone_focus_time", "0.6" );
+ConVar ai_spread_defocused_cone_multiplier( "ai_spread_defocused_cone_multiplier", "3.0" );
+#endif
 ConVar	ai_lead_time( "ai_lead_time","0.09" );
 ConVar	ai_shot_stats( "ai_shot_stats", "0" );
 ConVar	ai_shot_stats_term( "ai_shot_stats_term", "300" );
@@ -3345,7 +3351,16 @@ bool CAI_BaseNPC::UpdateEnemyMemory( CBaseEntity *pEnemy, const Vector &position
 		{
 			FoundEnemySound();
 		}
-		bool result = GetEnemies()->UpdateMemory(GetNavigator()->GetNetwork(), pEnemy, position);
+		float reactionDelay = 0.0f;
+#ifdef HL2_DLL
+		// Only first-hand acquisition incurs a reaction delay. Squad reports are immediate.
+		if ( firstHand && pEnemy && Classify() != CLASS_HEADCRAB && Classify() != CLASS_ZOMBIE )
+		{
+			const bool alert = m_NPCState == NPC_STATE_ALERT || m_NPCState == NPC_STATE_COMBAT;
+			reactionDelay = alert ? ai_reaction_delay_alert.GetFloat() : ai_reaction_delay_idle.GetFloat();
+		}
+#endif
+		bool result = GetEnemies()->UpdateMemory( GetNavigator()->GetNetwork(), pEnemy, position, firstHand, reactionDelay );
 		if ( firstHand && pEnemy && m_pSquad )
 		{
 			m_pSquad->UpdateEnemyMemory( this, pEnemy, position );
@@ -4882,7 +4897,7 @@ CBaseEntity *CAI_BaseNPC::BestEnemy ( void )
 	{
 		CBaseEntity *pEnemy = pEMemory->hEnemy;
 
-		if (!pEnemy || !pEnemy->IsAlive())
+		if ( !pEnemy || !pEnemy->IsAlive() || pEMemory->timeValidEnemy > gpGlobals->curtime )
 			continue;
 		
 		// UNDONE: Move relationship checks into IsValidEnemy?
@@ -6132,6 +6147,23 @@ void CAI_BaseNPC::CollectShotStats( const Vector &vecShootOrigin, const Vector &
 }
 
 #ifdef HL2_DLL
+Vector CAI_BaseNPC::GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget )
+{
+	Vector spread = BaseClass::GetAttackAccuracy( pWeapon, pTarget );
+	const AI_EnemyInfo_t *memory = pTarget ? GetEnemies()->Find( pTarget ) : NULL;
+	const float focusTime = ai_spread_cone_focus_time.GetFloat();
+	const float multiplier = ai_spread_defocused_cone_multiplier.GetFloat();
+	if ( memory && focusTime > 0.0f && multiplier > 1.0f )
+	{
+		float elapsed = gpGlobals->curtime - memory->timeValidEnemy;
+		if ( elapsed < 0.0f )
+			elapsed = 0.0f;
+		if ( elapsed < focusTime )
+			spread *= 1.0f + ( multiplier - 1.0f ) * ( 1.0f - elapsed / focusTime );
+	}
+	return spread;
+}
+
 //-----------------------------------------------------------------------------
 // Similar to calling GetShootEnemyDir, but returns the exact trajectory to 
 // fire the bullet along, after calculating for target speed, location, 

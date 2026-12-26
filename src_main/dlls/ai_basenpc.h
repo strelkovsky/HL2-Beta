@@ -1154,6 +1154,7 @@ public:
 
 	virtual Vector		GetShootEnemyDir( const Vector &shootOrigin );
 #ifdef HL2_DLL
+	virtual Vector		GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget = NULL );
 	virtual Vector		GetActualShootTrajectory( const Vector &shootOrigin );
 #endif //HL2_DLL
 	virtual void		CollectShotStats( const Vector &vecShootOrigin, const Vector &vecShootDir );

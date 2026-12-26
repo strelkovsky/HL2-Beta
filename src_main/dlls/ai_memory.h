@@ -28,6 +28,7 @@ struct AI_EnemyInfo_t
 	EHANDLE			hEnemy;				// Pointer to the enemy
 
 	Vector			vLastKnownLocation;
+	float			timeValidEnemy;		// Earliest time this enemy can be selected
 	float			flLastTimeSeen;		// Last time enemy was seen
 	bool			bDangerMemory;		// Memory of danger position w/o Enemy pointer
 	bool			bEludedMe;			// True if enemy not at last known location 
@@ -53,7 +54,7 @@ public:
 	AI_EnemyInfo_t *Find( CBaseEntity *pEntity, bool bTryDangerMemory = false );
 
 	void			RefreshMemories(void);
-	bool			UpdateMemory( CAI_Network* pAINet, CBaseEntity *enemy, const Vector &vPosition, bool firstHand = true );
+	bool			UpdateMemory( CAI_Network* pAINet, CBaseEntity *enemy, const Vector &vPosition, bool firstHand = true, float reactionDelay = 0.0f );
 
 	bool			HasMemory( CBaseEntity *enemy );
 	void			ClearMemory( CBaseEntity *enemy );

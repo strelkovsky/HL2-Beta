@@ -26,6 +26,7 @@ AI_EnemyInfo_t::AI_EnemyInfo_t(void)
 {
 	hEnemy				= NULL;
 	vLastKnownLocation	= vec3_origin;
+	timeValidEnemy		= 0;
 }
 
  
@@ -115,6 +116,7 @@ END_DATADESC()
 BEGIN_SIMPLE_DATADESC( AI_EnemyInfo_t )
 	DEFINE_FIELD( AI_EnemyInfo_t, vLastKnownLocation, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( AI_EnemyInfo_t, hEnemy, 			FIELD_EHANDLE ),
+	DEFINE_FIELD( AI_EnemyInfo_t, timeValidEnemy, FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, flLastTimeSeen, 	FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bDangerMemory, 		FIELD_BOOLEAN ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bEludedMe, 			FIELD_BOOLEAN ),
@@ -222,7 +224,7 @@ void CAI_Enemies::RefreshMemories(void)
 // Purpose:	Updates information about our enemies
 // Output : Returns true if new enemy, false if already know of enemy
 //-----------------------------------------------------------------------------
-bool CAI_Enemies::UpdateMemory(CAI_Network* pAINet, CBaseEntity *pEnemy, const Vector &vPosition, bool firstHand )
+bool CAI_Enemies::UpdateMemory(CAI_Network* pAINet, CBaseEntity *pEnemy, const Vector &vPosition, bool firstHand, float reactionDelay )
 {
 	AI_EnemyInfo_t *pMemory = Find( pEnemy );
 	// -------------------------------------------
@@ -248,6 +250,7 @@ bool CAI_Enemies::UpdateMemory(CAI_Network* pAINet, CBaseEntity *pEnemy, const V
 	AI_EnemyInfo_t *pAddMemory = new AI_EnemyInfo_t;
 	pAddMemory->vLastKnownLocation = vPosition;
 
+	pAddMemory->timeValidEnemy = gpGlobals->curtime + reactionDelay;
 	pAddMemory->flLastTimeSeen = gpGlobals->curtime;
 	pAddMemory->bEludedMe = false;
 
