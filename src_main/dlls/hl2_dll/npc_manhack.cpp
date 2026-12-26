@@ -437,73 +437,45 @@ int	CNPC_Manhack::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	}
 	else if (info.GetDamageType() & DMG_CLUB)
 	{
-		// Being hit by a club means a couple of things:
-		//
-		//		-I'm going to be knocked away from the person that clubbed me.
-		//		 if fudging this vector a little bit could help me slam into a physics object,
-		//		 then make that adjustment. This is a simple heuristic. The manhack will be
-		//		 directed towards the physics object that is closest to g_vecAttackDir
-		//
-		//		-Take only 50% damage from club attacks. This makes crowbar duels last longer.
-		
-		// tdInfo.ScaleDamage( 0.5 ); Disabled for E3 2003 (SJB)
+		// Direct melee hits (e.g. a Combine kick) bypass TraceAttack, so the
+		// global attack direction may be zero or left over from another hit.
+		Vector attackDir = info.GetDamageForce();
+		if ( attackDir == vec3_origin && info.GetAttacker() )
+			attackDir = WorldSpaceCenter() - info.GetAttacker()->WorldSpaceCenter();
+		VectorNormalize( attackDir );
 
-#define MANHACK_PHYS_SEARCH_SIZE 25
-
-		CBaseEntity *pList[ MANHACK_PHYS_SEARCH_SIZE ];
-		Vector vecDelta( 256, 256, 128 );
-
-		int count = UTIL_EntitiesInBox( pList, MANHACK_PHYS_SEARCH_SIZE, GetAbsOrigin() - vecDelta, GetAbsOrigin() + vecDelta, 0 );
-
-		Vector			vecBestDir = g_vecAttackDir;
-		float			flBestDot = 0.90;
-		IPhysicsObject	*pPhysObj;
-
-		int i;
-		for( i = 0 ; i < count ; i++ )
+		// Look for a light physics object ahead of the blade, as in Orange Box.
+		const float radius = 128.0f;
+		Vector center = GetAbsOrigin() + attackDir * radius;
+		Vector delta( radius, radius, radius );
+		CBaseEntity *objects[64];
+		int count = UTIL_EntitiesInBox( objects, ARRAYSIZE( objects ), center - delta, center + delta, 0 );
+		Vector bestDir = attackDir;
+		float bestDot = 0.90f;
+		for ( int i = 0; i < count; ++i )
 		{
-			pPhysObj = pList[ i ]->VPhysicsGetObject();
-
-			if( !pPhysObj || pPhysObj->GetMass() > 200 )
-			{
-				// Not physics.
+			IPhysicsObject *body = objects[i]->VPhysicsGetObject();
+			if ( !body || body->GetMass() > 200 || objects[i] == this )
 				continue;
-			}
 
-			Vector center = pList[ i ]->WorldSpaceCenter();
-
-			Vector vecDirToObject;
-			VectorSubtract( center, WorldSpaceCenter(), vecDirToObject );
-			VectorNormalize( vecDirToObject );
-
-			float flDot;
-
-			flDot = DotProduct( g_vecAttackDir, vecDirToObject );
-			
-
-			if( flDot > flBestDot )
+			Vector toObject = objects[i]->WorldSpaceCenter() - WorldSpaceCenter();
+			VectorNormalize( toObject );
+			float dot = DotProduct( attackDir, toObject );
+			if ( dot > bestDot )
 			{
-				flBestDot = flDot;
-				vecBestDir = vecDirToObject;
+				bestDot = dot;
+				bestDir = toObject;
 			}
 		}
 
-		tdInfo.SetDamageForce( vecBestDir * info.GetDamage() * 200 );
+		tdInfo.SetDamageForce( bestDir * info.GetDamage() * 200 );
+		if ( tdInfo.GetDamageForce() != vec3_origin )
+			VPhysicsTakeDamage( tdInfo );
 
-		// FIXME: shouldn't this happen in a base class?  Anyway to prevent it from happening twice?
-		// Msg("hit");
-		VPhysicsTakeDamage( tdInfo );
-
-		// SetCurrentVelocity( 650 * vecBestDir * info.GetDamage() );
-
-		// m_vForceVelocity = 650 * vecBestDir * info.GetDamage();
-		m_flBladeSpeed = 10.0;
-
-		EmitSound( "NPC_Manhack.Bat" );	
-
-		// tdInfo.SetDamage( 1.0 );
-
-		// Also indicate that the last time we took damage, we were clubbed.
+		m_vForceVelocity = bestDir * info.GetDamage() * 0.5f;
+		m_flBladeSpeed = 10.0f;
+		m_flEngineStallTime = gpGlobals->curtime + 0.5f;
+		EmitSound( "NPC_Manhack.Bat" );
 		m_bWasClubbed = true;
 	}
 	else
