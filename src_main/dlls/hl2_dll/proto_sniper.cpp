@@ -478,7 +478,7 @@ void CProtoSniper::LaserOn( const Vector &vecTarget, const Vector &vecDeviance )
 {
 	if (!m_pBeam)
 	{
-		m_pBeam = CBeam::BeamCreate( "sprites/laserbeam.vmt", 0.3 );
+		m_pBeam = CBeam::BeamCreate( "effects/bluelaser1.vmt", 1.0f );
 		m_pBeam->SetColor( 0, 100, 255 );
 	}
 	else
@@ -504,11 +504,16 @@ void CProtoSniper::LaserOn( const Vector &vecTarget, const Vector &vecDeviance )
 	vecInitialAim.y += random->RandomFloat( -vecDeviance.y, vecDeviance.y );
 	vecInitialAim.z += random->RandomFloat( -vecDeviance.z, vecDeviance.z );
 	
-	m_pBeam->PointsInit( GetBulletOrigin(), vecInitialAim );
-	m_pBeam->SetBrightness( 75 );
+	// The halo belongs at the point being painted, at the wide end of the beam.
+	m_pBeam->PointsInit( vecInitialAim, GetBulletOrigin() );
+	m_pBeam->SetBrightness( 255 );
 	m_pBeam->SetNoise( 0 );
-	m_pBeam->SetWidth( 2.0 );
-	m_pBeam->SetScrollRate( 4 );
+	m_pBeam->SetWidth( 1.0f );
+	m_pBeam->SetEndWidth( 0 );
+	m_pBeam->SetScrollRate( 0 );
+	m_pBeam->SetFadeLength( 0 );
+	m_pBeam->SetHaloTexture( sHaloSprite );
+	m_pBeam->SetHaloScale( 4 );
 
 
 	m_vecPaintStart = vecInitialAim;
@@ -643,7 +648,8 @@ void CProtoSniper::PaintTarget( const Vector &vecTarget, float flPaintTime )
 
 	UTIL_TraceLine( vecStart, vecStart + vecCurrentDir * 8192, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 
-	m_pBeam->SetEndPos( tr.endpos );
+	m_pBeam->SetStartPos( tr.endpos );
+	m_pBeam->SetEndPos( vecStart );
 	m_pBeam->RelinkBeam();
 
 	m_vecPaintCursor = tr.endpos;
@@ -727,9 +733,9 @@ void CProtoSniper::Precache( void )
 {
 	PRECACHE_SOUND_ARRAY(pProtoSniperSounds);
 	engine->PrecacheModel("models/combine_soldier.mdl");
-	sHaloSprite = engine->PrecacheModel("sprites/blueflare1.vmt");
+	sHaloSprite = engine->PrecacheModel("sprites/light_glow03.vmt");
 	sFlashSprite = engine->PrecacheModel( "sprites/muzzleflash1.vmt" );
-	engine->PrecacheModel("sprites/laserbeam.vmt");	
+	engine->PrecacheModel("effects/bluelaser1.vmt");
 
 	UTIL_PrecacheOther( "sniperbullet" );
 
