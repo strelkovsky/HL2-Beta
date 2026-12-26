@@ -23,6 +23,7 @@
 #include "weapon_physcannon.h"
 #include "prop_combine_ball.h"
 #include "physobj.h"
+#include "hierarchy.h"
 #include "physics_saverestore.h"
 
 ConVar	g_debug_physcannon( "g_debug_physcannon", "0" );
@@ -1125,7 +1126,9 @@ void CWeaponPhysCannon::FindObject( void )
 
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
-		CBaseEntity *pEntity = tr.m_pEnt;
+		// The trace can hit a decorative child of the physical object.
+		// Match Orange Box FindObject for both nearby grabs and distant pulls.
+		CBaseEntity *pEntity = GetHighestParent( tr.m_pEnt );
 		if ( !CanGrabTurret( pEntity, pPlayer ) )
 			return;
 
