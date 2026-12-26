@@ -1175,6 +1175,7 @@ private:
 
 	bool		m_OtherAppInitializing;
 	bool		m_DisplayLost;
+	bool		m_bQueuedDeviceLost;
 	bool		m_IsResizing;
 	bool		m_SoftwareTL;
 
@@ -1354,7 +1355,7 @@ IDirect3D* D3D()
 // Constructor, destructor
 //-----------------------------------------------------------------------------
 CShaderAPIDX8::CShaderAPIDX8() : 
-	m_pD3D(0), m_pD3DDevice(0), m_Textures( 32 ), m_DisplayLost(false),
+	m_pD3D(0), m_pD3DDevice(0), m_Textures( 32 ), m_DisplayLost(false), m_bQueuedDeviceLost(false),
 	m_CurrStack(-1), m_ModifyTextureIdx(-1), m_pRenderMesh(0), m_OtherAppInitializing(false),
 	m_IsResizing(false), m_CurrentFrame(0), m_CachedAmbientLightCube(STATE_CHANGED),
 	m_InSelectionMode(false), m_SelectionMinZ(FLT_MAX), m_SelectionMaxZ(FLT_MIN),
@@ -2342,6 +2343,7 @@ bool CShaderAPIDX8::CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode
 
 	m_HWnd = (HWND)hwnd;
 	m_DisplayLost = false;
+	m_bQueuedDeviceLost = false;
 	m_ModeFlags = flags;
 	m_SoftwareTL = (flags & MATERIAL_VIDEO_MODE_SOFTWARE_TL) != 0;
 
@@ -4067,18 +4069,25 @@ void CShaderAPIDX8::ForceHardwareSync( void )
 		BOOL bDummy;
 		HRESULT hr;
 		
-		// FIXME: Could install a callback into the materialsystem to do something while waiting for
-		// the frame to finish (update sound, etc.)
+		// Defer recovery until the scene has ended. The query belongs to
+		// the device and must not be reissued once the device has been lost.
+		const double start = Plat_FloatTime();
 		do
 		{
 			hr = m_pFrameSyncQueryObject->GetData( &bDummy, sizeof( bDummy ), D3DGETDATA_FLUSH );
-		} while( hr == S_FALSE );
+			if ( hr == S_FALSE && Plat_FloatTime() - start >= 3.0 )
+				return;
+		} while ( hr == S_FALSE );
 
-		
-		// FIXME: Need to check for hr==D3DERR_DEVICELOST here.
-		Assert( hr != D3DERR_DEVICELOST );
+		if ( hr == S_OK )
+			hr = m_pFrameSyncQueryObject->Issue( D3DISSUE_END );
+
+		if ( hr == D3DERR_DEVICELOST )
+		{
+			m_bQueuedDeviceLost = true;
+			return;
+		}
 		Assert( hr == S_OK );
-		m_pFrameSyncQueryObject->Issue( D3DISSUE_END );
 	} 
 	else if( m_DeviceSupportsCreateQuery == 0 )	// (need to ensure device was created with a lockable back buffer)
 	{
@@ -4260,6 +4269,14 @@ void CShaderAPIDX8::CheckDeviceLost()
 	// the scene...
 	RECORD_COMMAND( DX8_TEST_COOPERATIVE_LEVEL, 0 );
 	HRESULT hr = m_pD3DDevice->TestCooperativeLevel();
+	if ( m_bQueuedDeviceLost )
+	{
+		// A loss observed by the frame query or Present can be transient.
+		// Even if the device is available again, rebuild its resources.
+		if ( hr == D3D_OK )
+			hr = D3DERR_DEVICENOTRESET;
+		m_bQueuedDeviceLost = false;
+	}
 	switch(hr)
 	{
 	case D3DERR_DEVICELOST:
@@ -4366,6 +4383,7 @@ void CShaderAPIDX8::SwapBuffers( )
 		m_pD3DDevice->EndScene();
 	}
 
+	HRESULT presentResult;
 	if ((m_IsResizing) || (m_ViewHWnd != m_HWnd))
 	{
 		RECT destRect;
@@ -4381,14 +4399,17 @@ void CShaderAPIDX8::SwapBuffers( )
 		RECORD_STRUCT( &srcRect, sizeof(srcRect) ); 
 		RECORD_STRUCT( &destRect, sizeof(destRect) ); 
 
-		m_pD3DDevice->Present( &srcRect, &destRect, m_ViewHWnd, 0 );
+		presentResult = m_pD3DDevice->Present( &srcRect, &destRect, m_ViewHWnd, 0 );
     }
 	else
 	{
 		RECORD_COMMAND( DX8_PRESENT, 0 );
 
-		m_pD3DDevice->Present( 0, 0, 0, 0 );
+		presentResult = m_pD3DDevice->Present( 0, 0, 0, 0 );
 	}
+
+	if ( presentResult == D3DERR_DEVICELOST )
+		m_bQueuedDeviceLost = true;
 
 	DiscardVertexBuffers();
 
