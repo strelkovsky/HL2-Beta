@@ -532,7 +532,9 @@ IPhysicsObject *PhysCreateWorld_Shared( CBaseEntity *pWorld, vcollide_t *pWorldC
 		{
 			solid.params = defaultParams;
 			pParse->ParseSolid( &solid, &g_SolidSetup );
-			if ( solid.index < 0 || solid.index >= pWorldCollide->solidCount )
+			// Solid zero was already created above as the primary world body.
+			if ( solid.index <= 0 || solid.index >= pWorldCollide->solidCount ||
+				 !pWorldCollide->solids[solid.index] )
 				continue;
 			solid.params.enableCollisions = true;
 			solid.params.pGameData = static_cast<void *>(pWorld);
