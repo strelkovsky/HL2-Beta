@@ -381,6 +381,11 @@ CCollisionEvent::CCollisionEvent()
 
 int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1, void *pGameData0, void *pGameData1 )
 {
+	// Cancelling a scripted sequence can recheck contacts during level teardown.
+	// Queued physics bodies can already have outlived their game entities.
+	if ( gEntList.IsClearingEntities() )
+		return 0;
+
 	CBaseEntity *pEntity0 = static_cast<CBaseEntity *>(pGameData0);
 	CBaseEntity *pEntity1 = static_cast<CBaseEntity *>(pGameData1);
 
