@@ -13,6 +13,8 @@
 #include "entitylist.h"
 #include "customentity.h"
 #include "physobj.h"
+#include "entitymapdata.h"
+#include "mapentities.h"
 #include "hierarchy.h"
 #include "game.h"
 #include "ndebugoverlay.h"
@@ -43,6 +45,7 @@ class CPhysicsSpring : public CBaseEntity
 public:
 	CPhysicsSpring();
 	~CPhysicsSpring();
+	int Restore( IRestore &restore );
 
 	void	Spawn( void );
 	void	Activate( void );
@@ -64,6 +67,7 @@ public:
 private:	
 	IPhysicsSpring		*m_pSpring;
 	bool			m_isLocal;
+	bool			m_bRestoring;
 
 	// These are "template" values used to construct the spring.  After creation, they are not needed
 	float			m_tempConstant;
@@ -119,6 +123,7 @@ CPhysicsSpring::CPhysicsSpring( void )
 	m_tempDamping = 2.0;
 	m_tempRelativeDamping = 0.01;
 	m_isLocal = false;
+	m_bRestoring = false;
 	m_teleportTick = 0xFFFFFFFF;
 }
 
@@ -279,6 +284,52 @@ void CPhysicsSpring::GetSpringObjectConnections( string_t nameStart, string_t na
 }
 
 
+// Old saves recreated moving brushes without registering their physics pointers.
+// The saved spring still has its ordered world anchors from map spawn. Binding
+// them relative to the *current* brush positions makes the load sag on every save.
+static bool GetSpringBrushOrigin( IPhysicsObject *pObject, Vector &origin )
+{
+	CBaseEntity *pEntity = pObject ? static_cast<CBaseEntity *>(pObject->GetGameData()) : NULL;
+	// Only linear brushes with map-space axes can use an origin offset alone.
+	if ( !pEntity || !pEntity->GetModelName() ||
+		!( FClassnameIs( pEntity, "func_physbox" ) || FClassnameIs( pEntity, "func_door" ) ||
+		   FClassnameIs( pEntity, "func_movelinear" ) ) )
+		return false;
+
+	const char *model = STRING( pEntity->GetModelName() );
+	if ( model[0] != '*' )
+		return false;
+
+	const char *data = engine->GetMapEntitiesString();
+	char token[MAPKEY_MAXLENGTH];
+	while ( data && (data = engine->COM_ParseFile( const_cast<char *>(data), token )) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		if ( block.ExtractValue( "model", token ) && !Q_stricmp( token, model ) )
+		{
+			if ( block.ExtractValue( "angles", token ) )
+			{
+				Vector angles;
+				UTIL_StringToVector( angles.Base(), token );
+				if ( angles != vec3_origin )
+					return false;
+			}
+			if ( !block.ExtractValue( "origin", token ) )
+				return false;
+			UTIL_StringToVector( origin.Base(), token );
+			return true;
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+	return false;
+}
+
+int CPhysicsSpring::Restore( IRestore &restore )
+{
+	m_bRestoring = true;
+	return BaseClass::Restore( restore );
+}
+
 void CPhysicsSpring::Activate( void )
 {
 	BaseClass::Activate();
@@ -300,7 +351,10 @@ void CPhysicsSpring::Activate( void )
 		}
 
 		// if m_end is not closer to pEnd than m_start, swap
-		if ( !PointIsNearer( pEnd, m_end, m_start ) )
+		Vector startOrigin, endOrigin;
+		const bool recover = m_bRestoring && GetSpringBrushOrigin( pStart, startOrigin ) &&
+			GetSpringBrushOrigin( pEnd, endOrigin );
+		if ( !recover && !PointIsNearer( pEnd, m_end, m_start ) )
 		{
 			Vector tmpVec = m_start;
 			m_start = m_end;
@@ -315,9 +369,19 @@ void CPhysicsSpring::Activate( void )
 		spring.relativeDamping = m_tempRelativeDamping;
 		spring.startPosition = m_start;
 		spring.endPosition = m_end;
-		spring.useLocalPositions = false;
+		spring.useLocalPositions = recover;
+		if ( recover )
+		{
+			spring.startPosition -= startOrigin;
+			spring.endPosition -= endOrigin;
+		}
 		spring.onlyStretch = HasSpawnFlags( SF_SPRING_ONLYSTRETCH );
 		m_pSpring = physenv->CreateSpring( pStart, pEnd, &spring );
+		if ( recover && m_pSpring )
+		{
+			pStart->Wake();
+			pEnd->Wake();
+		}
 	}
 }
 
