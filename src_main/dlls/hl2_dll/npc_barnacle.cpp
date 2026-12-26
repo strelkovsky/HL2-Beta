@@ -864,7 +864,7 @@ void CNPC_Barnacle::Event_Killed( const CTakeDamageInfo &info )
 		// We're swallowing a body. Make it stick inside us.
 		m_hTongueTip->SetAbsVelocity( vec3_origin );
 
-		m_hRagdoll->StopFollowingEntity();
+		DetachAttachedRagdoll( m_hRagdoll );
 		m_hRagdoll->SetMoveType( MOVETYPE_VPHYSICS );
 		m_hRagdoll->SetAbsOrigin( m_hTongueTip->GetAbsOrigin() );
 		m_hRagdoll->RemoveSolidFlags( FSOLID_NOT_SOLID );

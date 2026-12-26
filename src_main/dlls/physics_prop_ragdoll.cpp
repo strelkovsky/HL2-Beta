@@ -602,14 +602,17 @@ public:
 
 	CRagdollPropAttached()
 	{
+		m_pAttachConstraint = NULL;
 		m_bShouldDetach = false;
 	}
 
 	~CRagdollPropAttached()
 	{
-		physenv->DestroyConstraint( m_pAttachConstraint );
-		m_pAttachConstraint = NULL;
+		if ( m_pAttachConstraint )
+			physenv->DestroyConstraint( m_pAttachConstraint );
 	}
+
+	void OnRestore() override;
 
 	void InitRagdollAttached( IPhysicsObject *pAttached, const Vector &forceVector, int forceBone, matrix3x4_t *pPrevBones, matrix3x4_t *pBoneToWorld, float dt, int collisionGroup, CBaseAnimating *pFollow, int boneIndexRoot, const Vector &boneLocalOrigin, int parentBoneAttach, const Vector &worldAttachOrigin );
 	void DetachOnNextUpdate();
@@ -620,6 +623,8 @@ public:
 
 private:
 	void Detach();
+	void AttachToBody( CBaseEntity *pFollow, IPhysicsObject *pAttached, IPhysicsObject *pRefObject,
+		const Vector &boneLocalOrigin, const Vector &attachmentPointRagdollSpace );
 	CNetworkVar( int, m_boneIndexAttached );
 	CNetworkVar( int, m_ragdollAttachedObjectIndex );
 	CNetworkVector( m_attachmentPointBoneSpace );
@@ -708,6 +713,30 @@ CBaseEntity *CreateServerRagdoll( CBaseAnimating *pAnimating, int forceBone, con
 	return pRagdoll;
 }
 
+void CRagdollPropAttached::OnRestore()
+{
+	// Old saves used FollowEntity, which forbids switching back to VPhysics.
+	// Keep the parent link, but let the ragdoll drive its own bones.
+	m_fEffects &= ~EF_BONEMERGE;
+	BaseClass::OnRestore();
+
+	// Ragdoll bodies are rebuilt from their saved pose, so the constraint
+	// needs the new body pointer and the original local attachment points.
+	CBaseEntity *parent = GetMoveParent();
+	if ( !parent || m_bShouldDetach )
+		return;
+
+	const int index = m_ragdollAttachedObjectIndex;
+	if ( index < 0 || index >= m_ragdoll.listCount || !parent->VPhysicsGetObject() )
+	{
+		Detach();
+		return;
+	}
+
+	AttachToBody( parent, parent->VPhysicsGetObject(), m_ragdoll.list[index].pObject,
+		m_attachmentPointBoneSpace, m_attachmentPointRagdollSpace );
+}
+
 void CRagdollPropAttached::DetachOnNextUpdate()
 {
 	m_bShouldDetach = true;
@@ -725,11 +754,13 @@ void CRagdollPropAttached::VPhysicsUpdate( IPhysicsObject *pPhysics )
 
 void CRagdollPropAttached::Detach()
 {
-	StopFollowingEntity();
+	SetParent( NULL );
 	SetOwnerEntity( NULL );
 	SetAbsAngles( vec3_angle );
 	SetMoveType( MOVETYPE_VPHYSICS );
-	physenv->DestroyConstraint( m_pAttachConstraint );
+	RemoveSolidFlags( FSOLID_NOT_SOLID );
+	if ( m_pAttachConstraint )
+		physenv->DestroyConstraint( m_pAttachConstraint );
 	m_pAttachConstraint = NULL;
 
 	// Go non-solid
@@ -751,6 +782,21 @@ void CRagdollPropAttached::InitRagdollAttached( IPhysicsObject *pAttached, const
 	Vector attachmentPointRagdollSpace;
 	pRefObject->WorldToLocal( attachmentPointRagdollSpace, worldAttachOrigin );
 
+	AttachToBody( pFollow, pAttached, pRefObject, boneLocalOrigin, attachmentPointRagdollSpace );
+	SetParent( pFollow );
+	SetOwnerEntity( pFollow );
+	RagdollActivate( m_ragdoll );
+	Relink();
+
+	m_boneIndexAttached = boneIndexRoot;
+	m_ragdollAttachedObjectIndex = ragdollAttachedIndex;
+	m_attachmentPointBoneSpace = boneLocalOrigin;
+	m_attachmentPointRagdollSpace = attachmentPointRagdollSpace;
+}
+
+void CRagdollPropAttached::AttachToBody( CBaseEntity *pFollow, IPhysicsObject *pAttached, IPhysicsObject *pRefObject,
+	const Vector &boneLocalOrigin, const Vector &attachmentPointRagdollSpace )
+{
 	constraint_ragdollparams_t constraint;
 	constraint.Defaults();
 	matrix3x4_t tmp, worldToAttached, worldToReference, constraintToWorld;
@@ -778,19 +824,6 @@ void CRagdollPropAttached::InitRagdollAttached( IPhysicsObject *pAttached, const
 
 	DisableCollisions( pAttached );
 	m_pAttachConstraint = physenv->CreateRagdollConstraint( pRefObject, pAttached, m_ragdoll.pGroup, constraint );
-
-	FollowEntity( pFollow );
-	SetOwnerEntity( pFollow );
-	RagdollActivate( m_ragdoll );
-
-	Relink();
-	m_boneIndexAttached = boneIndexRoot;
-	m_ragdollAttachedObjectIndex = ragdollAttachedIndex;
-	m_attachmentPointBoneSpace = boneLocalOrigin;
-	
-	Vector vTemp;
-	MatrixGetColumn( constraint.constraintToReference, 3, vTemp );
-	m_attachmentPointRagdollSpace = vTemp;
 }
 
 CRagdollProp *CreateServerRagdollAttached( CBaseAnimating *pAnimating, const Vector &vecForce, int forceBone, int collisionGroup, IPhysicsObject *pAttached, CBaseAnimating *pParentEntity, int boneAttach, const Vector &originAttached, int parentBoneAttach, const Vector &boneOrigin )
