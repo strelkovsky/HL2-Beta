@@ -513,6 +513,8 @@ public:
 	void InputUse( inputdata_t &inputdata );
 	void InputKill( inputdata_t &inputdata );
 	void InputKillHierarchy( inputdata_t &inputdata );
+	void InputEnableShadow( inputdata_t &inputdata );
+	void InputDisableShadow( inputdata_t &inputdata );
 	void InputSetDamageFilter( inputdata_t &inputdata );
 	void InputDispatchEffect( inputdata_t &inputdata );
 	void InputAddContext( inputdata_t &inputdata );

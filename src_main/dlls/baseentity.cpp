@@ -1584,6 +1584,8 @@ BEGIN_DATADESC_NO_BASE( CBaseEntity )
 
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Kill", InputKill ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "KillHierarchy", InputKillHierarchy ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "EnableShadow", InputEnableShadow ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "DisableShadow", InputDisableShadow ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Use", InputUse ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_INTEGER, "Alpha", InputAlpha ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_COLOR32, "Color", InputColor ),
@@ -3218,6 +3220,16 @@ void CBaseEntity::InputKillHierarchy( inputdata_t &inputdata )
 		child->InputKillHierarchy( inputdata );
 	}
 	InputKill( inputdata );
+}
+
+void CBaseEntity::InputEnableShadow( inputdata_t &inputdata )
+{
+	m_fEffects &= ~EF_NOSHADOW;
+}
+
+void CBaseEntity::InputDisableShadow( inputdata_t &inputdata )
+{
+	m_fEffects |= EF_NOSHADOW;
 }
 
 void CBaseEntity::InputKill( inputdata_t &inputdata )
