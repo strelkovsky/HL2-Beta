@@ -9,6 +9,10 @@
 #include "networkstringtableitem.h"
 #include "inetworkstringtableserver.h"
 #include "networkstringtablecontainerserver.h"
+#ifndef SWDS
+#include "inetworkstringtableclient.h"
+#include "networkstringtablecontainerclient.h"
+#endif
 #include "utlvector.h"
 #include "eiface.h"
 #include "server.h"
@@ -86,6 +90,18 @@ void CNetworkStringTableServer::DataChanged( int stringNumber, CNetworkStringTab
 	item->SetTickCount( host_tickcount );
 }
 
+// Local precaches can grow between a snapshot and its acknowledgement.
+// The tick only describes changes to existing rows. Always append the
+// missing suffix in index order before the client consumes entity data.
+static int LocalMirrorCount( client_t *client, TABLEID id, int count )
+{
+#ifndef SWDS
+	if ( client->m_bUsedLocalNetworkBackdoor )
+		return networkStringTableContainerClient->GetNumStrings( id );
+#endif
+	return count;
+}
+
 void CNetworkStringTableServer::CheckDirectUpdate( client_t *client )
 {
 	if ( !client->m_bUsedLocalNetworkBackdoor )
@@ -95,16 +111,12 @@ void CNetworkStringTableServer::CheckDirectUpdate( client_t *client )
 	int client_ack = client->GetMaxAckTickCount();
 
 	int count = GetNumStrings();
+	const int mirrorCount = LocalMirrorCount( client, GetTableId(), count );
 	for ( int i = 0; i < count; i++ )
 	{
 		CNetworkStringTableItem *p = GetItem( i );
 
-		// Hasn't changed since signons created, don't send update
-		if ( !p->GetTickCount() )
-			continue;
-
-		// Client is up to date
-		if ( p->GetTickCount() <= client_ack )
+		if ( i < mirrorCount && ( !p->GetTickCount() || p->GetTickCount() <= client_ack ) )
 			continue;
 
 #ifndef SWDS
@@ -133,16 +145,12 @@ bool CNetworkStringTableServer::NeedsUpdate( client_t *client )
 	int client_ack = client->GetMaxAckTickCount();
 
 	int count = GetNumStrings();
+	const int mirrorCount = LocalMirrorCount( client, GetTableId(), count );
 	for ( int i = 0; i < count; i++ )
 	{
 		CNetworkStringTableItem *p = GetItem( i );
 
-		// Hasn't changed since signons created, don't send update
-		if ( !p->GetTickCount() )
-			continue;
-
-		// Client is up to date
-		if ( p->GetTickCount() <= client_ack )
+		if ( i < mirrorCount && ( !p->GetTickCount() || p->GetTickCount() <= client_ack ) )
 			continue;
 
 #ifndef SWDS
