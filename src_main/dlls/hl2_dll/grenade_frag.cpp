@@ -22,6 +22,7 @@ public:
 	void			Spawn( void );
 	void			Precache( void );
 	bool			CreateVPhysics( void );
+	void			VPhysicsUpdate( IPhysicsObject *pPhysics );
 	void			SetTimer( float timer );
 	void			SetVelocity( const Vector &velocity, const AngularImpulse &angVelocity );
 	void			TakeDamage( const CTakeDamageInfo &inputInfo );
@@ -55,6 +56,39 @@ bool CGrenadeFrag::CreateVPhysics()
 	return true;
 }
 
+
+void CGrenadeFrag::VPhysicsUpdate( IPhysicsObject *pPhysics )
+{
+	// A fast grenade can cross a thin BSP floor between physics updates.
+	// Only correct an actual crossing, leaving ordinary VPhysics contacts alone.
+	const Vector start = GetAbsOrigin();
+	Vector end;
+	QAngle angles;
+	pPhysics->GetPosition( &end, &angles );
+	if ( IsFinite( end.x ) && IsFinite( end.y ) && IsFinite( end.z ) && end != start )
+	{
+		trace_t tr;
+		CTraceFilterWorldOnly world;
+		UTIL_TraceLine( start, end, MASK_SOLID, &world, &tr );
+		if ( !tr.startsolid && tr.fraction < 1.0f )
+		{
+			Vector velocity;
+			AngularImpulse spin;
+			pPhysics->GetVelocity( &velocity, &spin );
+			const float approach = DotProduct( velocity, tr.plane.normal );
+			if ( approach < 0.0f )
+			{
+				// Orange Box frag grenade restitution and angular damping.
+				velocity -= tr.plane.normal * ( 2.0f * approach );
+				velocity *= 0.2f;
+				spin *= -0.5f;
+				pPhysics->SetPosition( tr.endpos + tr.plane.normal * 2.0f, angles, true );
+				pPhysics->SetVelocity( &velocity, &spin );
+			}
+		}
+	}
+	BaseClass::VPhysicsUpdate( pPhysics );
+}
 
 void CGrenadeFrag::Precache( void )
 {
