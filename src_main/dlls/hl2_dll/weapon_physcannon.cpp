@@ -21,6 +21,7 @@
 #include "sprite.h"
 #include "util.h"
 #include "weapon_physcannon.h"
+#include "prop_combine_ball.h"
 #include "physobj.h"
 #include "physics_saverestore.h"
 
@@ -772,6 +773,35 @@ void CWeaponPhysCannon::PrimaryFireEffect( void )
 // This mode is a toggle. Primary fire one time to pick up a physics object.
 // With an object held, click primary fire again to drop object.
 //-----------------------------------------------------------------------------
+static ConVar physcannon_cone( "physcannon_cone", "0.97" );
+static ConVar physcannon_punt_cone( "physcannon_punt_cone", "0.997" );
+
+// Field balls move between simulation ticks. Match the physcannon cone
+// selection while keeping the direct trace and occluding geometry first.
+static void FindFieldBall( CBasePlayer *player, const Vector &start, const Vector &forward,
+	float length, float cone, trace_t &tr )
+{
+	if ( tr.m_pEnt && tr.m_pEnt->entindex() != 0 ) return;
+	CBaseEntity *list[256];
+	float nearest = physcannon_tracelength.GetFloat();
+	const Vector extent( nearest, nearest, nearest );
+	int count = UTIL_EntitiesInBox( list, ARRAYSIZE( list ), start - extent, start + extent, 0 );
+	for ( int i = 0; i < count; ++i )
+	{
+		if ( !IsCombineBallInField( list[i] ) ) continue;
+		Vector delta = list[i]->WorldSpaceCenter() - start;
+		float dist = VectorNormalize( delta );
+		if ( dist >= nearest || DotProduct( delta, forward ) <= cone ) continue;
+		trace_t sight;
+		UTIL_TraceLine( start, list[i]->WorldSpaceCenter(), MASK_SHOT, player, COLLISION_GROUP_NONE, &sight );
+		if ( sight.DidHit() && sight.m_pEnt != list[i] ) continue;
+		nearest = dist;
+		tr = sight;
+		tr.m_pEnt = list[i];
+		tr.fraction = dist / length;
+	}
+}
+
 void CWeaponPhysCannon::PrimaryAttack( void )
 {
 	if( m_flNextPrimaryAttack > gpGlobals->curtime )
@@ -806,12 +836,21 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 
 		trace_t tr;
 		UTIL_TraceHull( start, end, -Vector(8,8,8), Vector(8,8,8), MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
+		FindFieldBall( pOwner, start, forward, physcannon_tracelength.GetFloat(), physcannon_punt_cone.GetFloat(), tr );
 
 		//See if we hit something
 		if ( tr.fraction != 1 && tr.m_pEnt )
 		{
 			CBaseEntity *pEntity = tr.m_pEnt;
 
+			if ( IsCombineBallInField( pEntity ) )
+			{
+				PuntCombineBall( pEntity, pOwner, forward );
+				DoEffect( EFFECT_LAUNCH, &tr.endpos );
+				PrimaryFireEffect();
+				SendWeaponAnim( ACT_VM_SECONDARYATTACK );
+				return;
+			}
 			if( pEntity->GetMoveType() != MOVETYPE_VPHYSICS )
 			{
 				if ( pEntity->m_takedamage != DAMAGE_NO )
@@ -1082,6 +1121,7 @@ void CWeaponPhysCannon::FindObject( void )
 	UTIL_TraceLine( start, end, MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
 	if ( !tr.m_pEnt || tr.m_pEnt->entindex() == 0 )
 		UTIL_TraceHull( start, end, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
+	FindFieldBall( pPlayer, start, forward, testLength, physcannon_cone.GetFloat(), tr );
 
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
@@ -1403,6 +1443,9 @@ void CWeaponPhysCannon::LaunchObject( const Vector &vecDir, float flForce )
 //-----------------------------------------------------------------------------
 bool CWeaponPhysCannon::CanPickupObject( CBaseEntity *pTarget )
 {
+	if ( IsCombineBallInField( pTarget ) )
+		return true;
+
 	// An armed hopper unlocks its motion in OnPhysGunPickup. Hand pickup
 	// still goes through the normal movable-object check.
 	if ( pTarget && ( FClassnameIs( pTarget, "combine_mine" ) ||

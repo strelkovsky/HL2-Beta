@@ -68,6 +68,7 @@ private:
 	// start flags
 	bool m_bStartDark;
 	bool m_bDisplayTitle;
+	bool m_bHasBallSpawners;
 };
 
 

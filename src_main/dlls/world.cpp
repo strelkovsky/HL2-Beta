@@ -23,6 +23,9 @@
 #include "basetempentity.h"
 #include "measure_section.h"
 #include "world.h"
+#ifdef HL2_DLL
+#include "hl2_dll/prop_combine_ball.h"
+#endif
 #include "mempool.h"
 #include "igamesystem.h"
 #include "engine/IEngineSound.h"
@@ -198,6 +201,7 @@ bool CDecal::KeyValue( const char *szKeyName, const char *szValue )
 LINK_ENTITY_TO_CLASS( worldspawn, CWorld );
 
 BEGIN_DATADESC( CWorld )
+	DEFINE_FIELD( CWorld, m_bHasBallSpawners, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( CWorld, m_flWaveHeight, FIELD_FLOAT ),
 
@@ -351,6 +355,7 @@ void CWorld::RegisterSharedActivities( void )
 
 void CWorld::Spawn( void )
 {
+	m_bHasBallSpawners = true;
 	SetLocalOrigin( vec3_origin );
 	SetLocalAngles( vec3_angle );
 	// NOTE:  SHOULD NEVER BE ANYTHING OTHER THAN 1!!!
@@ -367,6 +372,15 @@ void CWorld::Spawn( void )
 void CWorld::Activate( void )
 {
 	BaseClass::Activate();
+#ifdef HL2_DLL
+	// A missing class on old builds left no saved entity to receive Enable.
+	// Store the migration in the world so a later Kill stays permanent.
+	if ( !m_bHasBallSpawners )
+	{
+		m_bHasBallSpawners = true;
+		RestoreLegacyBallSpawners();
+	}
+#endif
 
 	ConVar const *cheats = cvar->FindVar( "sv_cheats" );
 
