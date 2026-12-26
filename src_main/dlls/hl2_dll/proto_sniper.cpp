@@ -711,27 +711,12 @@ LINK_ENTITY_TO_CLASS( npc_sniper, CProtoSniper );
 LINK_ENTITY_TO_CLASS( proto_sniper, CProtoSniper );
 LINK_ENTITY_TO_CLASS( sniperbullet, CSniperBullet );
 
-
-//---------------------------------------------------------
-// Sounds
-//---------------------------------------------------------
-const char *pProtoSniperSounds[] = 
-{
-	"npc/sniper/sniper1.wav",
-	"npc/sniper/echo1.wav",
-	"npc/sniper/sniper2.wav",
-	"npc/sniper/reload1.wav",
-};
-
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//
-//
-//-----------------------------------------------------------------------------
 void CProtoSniper::Precache( void )
 {
-	PRECACHE_SOUND_ARRAY(pProtoSniperSounds);
+	PrecacheScriptSound( "NPC_Sniper.FireBullet" );
+	PrecacheScriptSound( "NPC_Sniper.SonicBoom" );
+	PrecacheScriptSound( "NPC_Sniper.Reload" );
+	PrecacheScriptSound( "NPC_Sniper.Die" );
 	engine->PrecacheModel("models/combine_soldier.mdl");
 	sHaloSprite = engine->PrecacheModel("sprites/light_glow03.vmt");
 	sFlashSprite = engine->PrecacheModel( "sprites/muzzleflash1.vmt" );
@@ -1030,6 +1015,7 @@ void CProtoSniper::Event_Killed( const CTakeDamageInfo &info )
 	}
 
 	m_OnDeath.FireOutput( info.GetAttacker(), this );
+	EmitSound( "NPC_Sniper.Die" );
 
 	LaserOff();
 
@@ -1406,7 +1392,7 @@ bool CProtoSniper::FireBullet( const Vector &vecTarget, bool fDirectShot )
 	pBullet->SetOwnerEntity( this );
 
 	CPASAttenuationFilter filternoatten( this, ATTN_NONE );
-	EmitSound( filternoatten, entindex(), CHAN_VOICE, pProtoSniperSounds[ 1 ], 0.8, ATTN_NONE );
+	EmitSound( filternoatten, entindex(), "NPC_Sniper.FireBullet" );
 
 	CPVSFilter filter( vecBulletOrigin );
 	te->Sprite( filter, 0.0, &vecBulletOrigin, sFlashSprite, 0.3, 255 );
@@ -1535,7 +1521,7 @@ void CProtoSniper::StartTask( const Task_t *pTask )
 	case TASK_RELOAD:
 		{
 			CPASAttenuationFilter filter( this );
-			EmitSound( filter, entindex(), CHAN_WEAPON, pProtoSniperSounds[ 3 ], 1.0, ATTN_NORM );
+			EmitSound( filter, entindex(), "NPC_Sniper.Reload" );
 			m_fWeaponLoaded = true;
 			TaskComplete();
 		}
@@ -2425,7 +2411,7 @@ void CSniperBullet::Think( void )
 	{
 		// See if it's time to make the sonic boom.
 		CPASAttenuationFilter filter( this, ATTN_NONE );
-		EmitSound( filter, entindex(), CHAN_WEAPON, pProtoSniperSounds[ 0 ], 1.0, ATTN_NONE );
+		EmitSound( filter, entindex(), "NPC_Sniper.SonicBoom" );
 
 		if( GetOwnerEntity() )
 		{

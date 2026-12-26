@@ -265,6 +265,9 @@ def main():
     events.update(b"headcrabcanister." + cue for cue in (
         b"launchsound", b"incomingsound", b"explosion", b"afterlanding", b"skyboxexplosion", b"open",
     ))
+    events.update(b"npc_sniper." + cue for cue in (
+        b"firebullet", b"sonicboom", b"reload", b"die",
+    ))
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     files.update(effects)
