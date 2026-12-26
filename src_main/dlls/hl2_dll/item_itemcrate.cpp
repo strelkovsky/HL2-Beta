@@ -29,6 +29,7 @@ public:
 
 	void Precache( void );
 	void Spawn( void );
+	virtual void OnRestore();
 
 	virtual int	ObjectCaps() { return BaseClass::ObjectCaps(); };
 
@@ -109,6 +110,14 @@ void CItem_ItemCrate::Precache( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CItem_ItemCrate::OnRestore()
+{
+	// Legacy saves also stored the base prop name in CBaseEntity.
+	if ( FClassnameIs( this, "prop_physics" ) )
+		SetClassname( "item_item_crate" );
+	BaseClass::OnRestore();
+}
+
 void CItem_ItemCrate::Spawn( void )
 { 
 	if ( g_pGameRules->IsAllowedToSpawn( this ) == false )

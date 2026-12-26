@@ -2074,6 +2074,42 @@ static typedescription_t gEntityTableDescription[] =
 	DEFINE_FIELD( entitytable_t, landmarkModelSpace, FIELD_VECTOR ),
 };
 
+#if !defined( CLIENT_DLL )
+// Before physics props preserved derived names, a crate's table entry said
+// prop_physics even though its final datamap still contained the drops.
+// Only trust a real field-set header inside this entity, never the model.
+static const char *SavedPropClass( IRestore &restore, const entitytable_t &info )
+{
+	const char *name = STRING( info.classname );
+#ifdef HL2_DLL
+	if ( !FStrEq( name, "prop_physics" ) || info.location < 0 || info.size <= 0 || info.location > INT_MAX - info.size )
+		return name;
+
+	const int savedPos = restore.GetReadPos();
+	int pos = info.location;
+	int remaining = info.size;
+	const int headerSize = sizeof( SaveRestoreRecordHeader_t );
+	while ( remaining >= headerSize )
+	{
+		restore.SetReadPos( pos );
+		SaveRestoreRecordHeader_t header;
+		restore.ReadHeader( &header );
+		if ( header.size > remaining - headerSize )
+			break;
+		if ( header.size == sizeof(int) && FStrEq( restore.StringFromHeaderSymbol( header.symbol ), "CItem_ItemCrate" ) )
+		{
+			name = "item_item_crate";
+			break;
+		}
+		pos += headerSize + header.size;
+		remaining -= headerSize + header.size;
+	}
+	restore.SetReadPos( savedPos );
+#endif
+	return name;
+}
+#endif
+
 class CEntitiySaveRestoreBlockHandler : public ISaveRestoreBlockHandler
 {
 public:
@@ -2263,7 +2299,7 @@ public:
 				{
 					// Older saves contain a new copy of these runtime helpers per load.
 					// Skip them before allocating edicts, even when the save is full.
-					const char *name = STRING( pEntInfo->classname );
+					const char *name = SavedPropClass( *pRestore, *pEntInfo );
 					if ( FStrEq( name, "ai_network" ) || FStrEq( name, "player_manager" ) || FStrEq( name, "spotlight_end" ) )
 						pent = NULL;
 					else
@@ -2895,6 +2931,7 @@ int CreateEntityTransitionList( CSaveRestoreData *pSaveData, int levelMask )
 	entitytable_t *pEntInfo;
 
 	movedCount = 0;
+	CRestore classReader( pSaveData );
 	CUtlVector<int> checkList;
 
 	// Create entity list
@@ -2927,7 +2964,7 @@ int CreateEntityTransitionList( CSaveRestoreData *pSaveData, int levelMask )
 				}
 				else if ( active )
 				{
-					pent = CreateEntityByName( STRING(pEntInfo->classname) );
+					pent = CreateEntityByName( SavedPropClass( classReader, *pEntInfo ) );
 				}
 			}
 			else
