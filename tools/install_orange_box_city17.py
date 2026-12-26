@@ -152,8 +152,8 @@ def sound_entries(game, archives, events, ambient):
             for event, block in blocks(path.read_bytes()):
                 existing.setdefault(event, block)
     names, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
-    # The sniper building entrance uses a named cue from level_sounds_music.
-    events.update(ambient & {b"song30"})
+    # The sniper building and Nexus atrium use named cues from level_sounds_music.
+    events.update(ambient & {b"song27", b"song30"})
     missing = events - existing.keys()
     # Only import new ambient sound definitions shipped by retail. Existing
     # scripts can point at different WAVs. Leave raw filenames and music alone.
@@ -194,6 +194,8 @@ def sound_entries(game, archives, events, ambient):
             key = wav.decode().lower().replace("\\", "/").lstrip("#*!?^<>@()~+")
             for gender in ("male", "female"):
                 waves.add("sound/" + key.replace("$gender", gender))
+    # The engine already mounts this track from the local ob_content search path.
+    waves.discard("sound/music/hl2_song27_trainstation2.mp3")
     return {
         manifest: register(data, b"precache_file", supplement.encode()),
         "scripts/" + supplement: b"\r\n\r\n".join(added.values()) + b"\r\n",
