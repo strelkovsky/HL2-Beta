@@ -404,6 +404,9 @@ void CTexture::Init( int w, int h, ImageFormat fmt, int iFlags, int iFrameCount 
 {
 	Assert( iFrameCount > 0 );
 
+	// Release the old frames while their count and allocation flag are still valid.
+	ReleaseTextureIDs();
+
 	// Note these are the *desired* values
 	m_nMappingWidth = w;
 	m_nMappingHeight = h;
@@ -416,7 +419,6 @@ void CTexture::Init( int w, int h, ImageFormat fmt, int iFlags, int iFrameCount 
 	m_nActualWidth = m_nActualHeight = 0;
 	m_nActualMipCount = 0;
 
-	ReleaseTextureIDs();
 	AssignTextureIDs( );
 }
 
