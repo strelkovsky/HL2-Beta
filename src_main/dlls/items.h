@@ -21,6 +21,10 @@ public:
 	DECLARE_CLASS( CItem, CBaseAnimating );
 
 	void	Spawn( void );
+#ifdef HL2_DLL
+	virtual int ObjectCaps( void );
+	virtual void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+#endif
 	virtual int Restore( IRestore &restore );
 	virtual void VPhysicsUpdate( IPhysicsObject *pPhysics );
 	CBaseEntity*	Respawn( void );

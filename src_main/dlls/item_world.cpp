@@ -145,6 +145,23 @@ void CItem::VPhysicsUpdate( IPhysicsObject *pPhysics )
 		UTIL_Remove( this );
 }
 
+#ifdef HL2_DLL
+int CItem::ObjectCaps( void )
+{
+	int caps = BaseClass::ObjectCaps();
+	if ( GetMoveType() == MOVETYPE_VPHYSICS && VPhysicsGetObject() )
+		caps |= FCAP_IMPULSE_USE;
+	return caps;
+}
+
+void CItem::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	CBasePlayer *pPlayer = ToBasePlayer( pActivator );
+	if ( pPlayer && pPlayer->GetGroundEntity() != this && pPlayer->CanPickupObject( this, 35, 128 ) )
+		pPlayer->PickupObject( this );
+}
+#endif
+
 extern int gEvilImpulse101;
 
 
