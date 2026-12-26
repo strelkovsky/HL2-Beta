@@ -13,6 +13,12 @@
 
 #include "convar.h"
 
+#if defined( HL2_DLL ) || defined( HL2_CLIENT_DLL )
+#define DEFAULT_WORLD_GRAVITY 600
+#else
+#define DEFAULT_WORLD_GRAVITY 800
+#endif
+
 extern ConVar sv_gravity;
 extern ConVar sv_stopspeed;
 extern ConVar sv_noclipaccelerate;

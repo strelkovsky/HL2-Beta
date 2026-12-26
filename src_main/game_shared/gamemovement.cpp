@@ -1781,21 +1781,14 @@ void CGameMovement::CheckJumpButton( void )
 
 	// Acclerate upward
 	// If we are ducking...
+	// Keep the existing 45-unit jump for this movement code, which lacks the
+	// automatic hull lift of Orange Box duck jumps. Custom gravity still changes height.
+	const float jumpSpeed = flGroundFactor * sqrtf( 2.0f * DEFAULT_WORLD_GRAVITY * 45.0f );
 	float startz = mv->m_vecVelocity[2];
-	if ( (  player->m_Local.m_bDucking ) || (  player->GetFlags() & FL_DUCKING ) )
-	{
-		// d = 0.5 * g * t^2		- distance traveled with linear accel
-		// t = sqrt(2.0 * 45 / g)	- how long to fall 45 units
-		// v = g * t				- velocity at the end (just invert it to jump up that high)
-		// v = g * sqrt(2.0 * 45 / g )
-		// v^2 = g * g * 2.0 * 45 / g
-		// v = sqrt( g * 2.0 * 45 )
-		mv->m_vecVelocity[2] = flGroundFactor * sqrt(2 * 800 * 45.0);  // 2 * gravity * height
-	}
+	if ( player->m_Local.m_bDucking || ( player->GetFlags() & FL_DUCKING ) )
+		mv->m_vecVelocity[2] = jumpSpeed;
 	else
-	{
-		mv->m_vecVelocity[2] += flGroundFactor * sqrt(2 * 800 * 45.0);  // 2 * gravity * height
-	}
+		mv->m_vecVelocity[2] += jumpSpeed;
 	FinishGravity();
 
 	mv->m_outWishVel.z += mv->m_vecVelocity[2] - startz;

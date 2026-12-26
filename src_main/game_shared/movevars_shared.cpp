@@ -7,8 +7,11 @@
 #include "cbase.h"
 #include "movevars_shared.h"
 
+#define GRAVITY_STRING_IMPL( value ) #value
+#define GRAVITY_STRING( value ) GRAVITY_STRING_IMPL( value )
+
 // some cvars used by player movement system
-ConVar	sv_gravity		( "sv_gravity","800", FCVAR_SERVER | FCVAR_REPLICATED, "World gravity." );
+ConVar	sv_gravity		( "sv_gravity", GRAVITY_STRING( DEFAULT_WORLD_GRAVITY ), FCVAR_SERVER | FCVAR_REPLICATED, "World gravity." );
 ConVar	sv_stopspeed	( "sv_stopspeed","100", FCVAR_SERVER | FCVAR_REPLICATED, "Minimum stopping speed when on ground." );
 ConVar	sv_noclipaccelerate( "sv_noclipaccelerate", "5", FCVAR_SERVER | FCVAR_ARCHIVE | FCVAR_REPLICATED);
 ConVar	sv_noclipspeed( "sv_noclipspeed", "2000", FCVAR_ARCHIVE | FCVAR_SERVER | FCVAR_REPLICATED);
