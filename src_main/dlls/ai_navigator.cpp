@@ -1237,7 +1237,25 @@ bool CAI_Navigator::MoveUpdateWaypoint( AIMoveResult_t *pResult )
 	if ( bIsGoal && GetNavType() == NAV_GROUND && GetOuter()->GetState() == NPC_STATE_SCRIPT &&
 		 GetGoalTolerance() > tolerance && GetGoalTolerance() <= 2.0f &&
 		 fabsf( GetLocalOrigin().z - pCurWaypoint->GetPos().z ) <= GetOuter()->StepHeight() )
+	{
 		tolerance = GetGoalTolerance();
+		// Paired scripted actors can block each other's steering just short
+		// of their marks. Let TASK_PLANT_ON_SCRIPT finish only a clear,
+		// supported final step, never a shortcut through a wall or a peer.
+		CBaseEntity *target = GetOuter()->GetTarget();
+		if ( waypointDist > tolerance && waypointDist <= GetHullWidth() * 0.25f &&
+			target && target->ClassMatches( "scripted_sequence" ) &&
+			( target->GetAbsOrigin() - pCurWaypoint->GetPos() ).Length2D() <= tolerance )
+		{
+			AIMoveTrace_t step;
+			GetMoveProbe()->MoveLimit( NAV_GROUND, GetLocalOrigin(), target->GetAbsOrigin(),
+				MASK_NPCSOLID, target, &step );
+			if ( !IsMoveBlocked( step ) &&
+				( step.vEndPosition - target->GetAbsOrigin() ).Length2D() <= tolerance &&
+				fabsf( step.vEndPosition.z - target->GetAbsOrigin().z ) <= GetOuter()->StepHeight() )
+				tolerance = waypointDist;
+		}
+	}
 
 	bool fHit = false;
 
