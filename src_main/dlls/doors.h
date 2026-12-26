@@ -68,7 +68,7 @@ public:
 		return flags;
 	};
 
-	bool	ShouldSavePhysics()	{ return false; }
+	bool	ShouldSavePhysics();
 	
 	DECLARE_DATADESC();
 

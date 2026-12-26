@@ -252,6 +252,13 @@ void CBaseDoor::Spawn()
 }
  
 //-----------------------------------------------------------------------------
+// Keep the shadow object available to springs and constraints during restore.
+// Water rebuilds its fluid controller in CreateVPhysics instead.
+bool CBaseDoor::ShouldSavePhysics()
+{
+	return !FClassnameIs( this, "func_water" );
+}
+
 bool CBaseDoor::CreateVPhysics( )
 {
 	if ( !FClassnameIs( this, "func_water" ) )

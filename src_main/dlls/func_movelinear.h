@@ -36,7 +36,7 @@ public:
 	void InputClose( inputdata_t &inputdata );
 	void InputSetPosition( inputdata_t &inputdata );
 
-	bool	ShouldSavePhysics()	{ return false; }
+	bool	ShouldSavePhysics();
 	
 	DECLARE_DATADESC();
 

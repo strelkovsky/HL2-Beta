@@ -96,6 +96,11 @@ void CFuncMoveLinear::Spawn( void )
 }
 
 //------------------------------------------------------------------------------
+bool CFuncMoveLinear::ShouldSavePhysics()
+{
+	return !FClassnameIs( this, "func_water_analog" );
+}
+
 bool CFuncMoveLinear::CreateVPhysics( void )
 {
 	if ( !IsSolidFlagSet( FSOLID_NOT_SOLID ) )
