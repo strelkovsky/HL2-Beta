@@ -119,6 +119,8 @@ def sound_entries(game, archives, events, ambient):
             for event, block in blocks(path.read_bytes()):
                 existing.setdefault(event, block)
     names, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
+    # The sniper building entrance uses a named cue from level_sounds_music.
+    events.update(ambient & {b"song30"})
     missing = events - existing.keys()
     # Only import new ambient sound definitions shipped by retail. Existing
     # scripts can point at different WAVs. Leave raw filenames and music alone.
@@ -170,7 +172,7 @@ def dialogue(game, archives, waves):
     _, sound = archive_reader(archives / "source sounds.gcf", "hl2/sound/")
     files = {}
     for key in sorted(waves):
-        if ".." in key.split("/") or ":" in key or not key.endswith(".wav"):
+        if ".." in key.split("/") or ":" in key or not (key.endswith(".wav") or key == "sound/music/hl2_song30.mp3"):
             raise ValueError(key)
         if key.startswith("sound/vo/"):
             data = russian(key)
