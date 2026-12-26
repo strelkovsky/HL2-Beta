@@ -314,6 +314,7 @@ public:
 
 	// Query if the current goal is active, meaning the navigator has a path in can progress on
 	bool				IsGoalActive() const;
+	float				GetStepDownMultiplier() const;
 
 	// Update the goal position to reflect current conditions
 	bool 				RefindPathToGoal( bool fSignalTaskStatus = true );
@@ -413,6 +414,7 @@ protected:
 	
 	virtual void OnNewGoal();
 	virtual void OnNavComplete();
+			bool TryStepDown( CBaseEntity *pBlocker, float distClear, AIMoveResult_t *pResult );
 			void OnNavFailed();
 			void OnNavFailed( AI_TaskFailureCode_t code );
 			void OnNavFailed( const char *pszGeneralFailText );
@@ -533,6 +535,7 @@ protected: // made protected while animation transition details worked out, priv
 	float				m_flTimeLastAvoidanceTriangulate;
 	bool				m_fPeerMoveWait;
 	EHANDLE				m_hPeerWaitingOn;
+	EHANDLE				m_hBigStepGroundEnt;
 	CSimTimer 			m_PeerWaitMoveTimer;
 	CSimTimer			m_PeerWaitClearTimer;
 

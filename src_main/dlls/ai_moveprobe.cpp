@@ -12,6 +12,7 @@
 #include "ai_moveprobe.h"
 
 #include "ai_basenpc.h"
+#include "ai_navigator.h"
 #include "ai_nav_property.h"
 #include "modelentities.h"
 #include "ai_routedist.h"
@@ -216,21 +217,23 @@ CBaseEntity *CAI_MoveProbe::CheckStep( const Vector &vecStart, const Vector &vec
 	// The ground is only valid if it's within a step height of the original position
 	Assert( VectorsAreEqual( trace.endpos, stepEnd, 1e-3 ) );
 	stepStart = stepEnd; 
-	stepEnd.z = vecStart.z - StepHeight() - MOVE_HEIGHT_EPSILON;
+	stepEnd.z = vecStart.z - StepHeight() * GetOuter()->GetNavigator()->GetStepDownMultiplier() - MOVE_HEIGHT_EPSILON;
 
 	TraceHull( stepStart, stepEnd, collisionMask, &trace );
 
-	// in empty space, lie and say we hit the world
+	CBaseEntity *pGround = const_cast<CAI_MoveProbe *>( this )->GetOuter()->GetGroundEntity();
+	// Let the navigator distinguish a drop from the current support
+	// from a ledge in the world.
 	if (trace.fraction == 1.0f)
 	{
 		Assert( *pVecResult == vecStart );
-		return GetContainingEntity( INDEXENT(0) );
+		return pGround ? pGround : GetContainingEntity( INDEXENT(0) );
 	}
 
 	// Checks to see if the thing we're on is a *type* of thing we
 	// are capable of standing on
 	CBaseEntity *pFloor = trace.m_pEnt;
-	if (!CanStandOn( pFloor ))
+	if ( pFloor != pGround && !CanStandOn( pFloor ) )
 	{
 		Assert( *pVecResult == vecStart );
 		return pFloor;
@@ -821,7 +824,7 @@ bool CAI_MoveProbe::CheckStandPosition( const Vector &vecStart, unsigned int col
 
 	// this should assume the model is already standing
 	Vector vecUp	= Vector( vecStart.x, vecStart.y, vecStart.z + 0.1 );
-	Vector vecDown	= Vector( vecStart.x, vecStart.y, vecStart.z - StepHeight() );
+	Vector vecDown	= Vector( vecStart.x, vecStart.y, vecStart.z - StepHeight() * GetOuter()->GetNavigator()->GetStepDownMultiplier() );
 
 	// check a half sized box centered around the foot
 	const Vector &vHullMins = WorldAlignMins();
@@ -914,7 +917,7 @@ bool CAI_MoveProbe::IterativeFloorPoint( const Vector &vecStart, unsigned int co
 {
 	// Used by the movement code, it guarantees we don't move outside a step
 	// height from our current position
-	return FloorPoint( vecStart, collisionMask, StepHeight(), -(12*60), pVecResult );
+	return FloorPoint( vecStart, collisionMask, StepHeight() * GetOuter()->GetNavigator()->GetStepDownMultiplier(), -(12*60), pVecResult );
 }
 
 //-----------------------------------------------------------------------------

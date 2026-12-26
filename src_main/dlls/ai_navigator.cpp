@@ -26,6 +26,7 @@
 #include "ai_localnavigator.h"
 #include "ai_moveprobe.h"
 #include "BasePropDoor.h"
+#include "props.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -797,6 +798,7 @@ void CAI_Navigator::OnNavFailed( const char *pszGeneralFailText )
 
 void CAI_Navigator::ResetCalculations()
 {
+	m_hBigStepGroundEnt = NULL;
 	m_hPeerWaitingOn = NULL;
 	m_PeerWaitMoveTimer.Force();
 	m_PeerWaitClearTimer.Force();
@@ -945,6 +947,28 @@ void CAI_Navigator::MoveCalcBaseGoal( AILocalMoveGoal_t *pMoveGoal )
 
 //-----------------------------------------------------------------------------
 
+// Retry a short blocked move with a longer downward probe only while
+// standing on the object that prevented the normal step.
+bool CAI_Navigator::TryStepDown( CBaseEntity *pBlocker, float distClear, AIMoveResult_t *pResult )
+{
+	if ( m_hBigStepGroundEnt || !pBlocker || distClear >= GetHullWidth() ||
+		 pBlocker != GetOuter()->GetGroundEntity() ||
+		 !( pBlocker->IsPlayer() || dynamic_cast<CPhysicsProp *>( pBlocker ) ) )
+		return false;
+
+	m_hBigStepGroundEnt = pBlocker;
+	*pResult = AIMR_CHANGE_TYPE;
+	return true;
+}
+
+float CAI_Navigator::GetStepDownMultiplier() const
+{
+	if ( !m_hBigStepGroundEnt )
+		return 1.0f;
+
+	return m_hBigStepGroundEnt->IsPlayer() ? 10.0f : 2.6f;
+}
+
 bool CAI_Navigator::OnObstructionPreSteer( AILocalMoveGoal_t *pMoveGoal, float distClear, AIMoveResult_t *pResult )
 {
 	bool fShouldAttemptHit = false;
@@ -1013,7 +1037,7 @@ bool CAI_Navigator::OnObstructionPreSteer( AILocalMoveGoal_t *pMoveGoal, float d
 		return true;
 	}
 
-	return false;
+	return TryStepDown( pMoveGoal->directTrace.pObstruction, distClear, pResult );
 }
 
 //-----------------------------------------------------------------------------
@@ -1270,6 +1294,9 @@ bool CAI_Navigator::OnMoveExecuteFailed( const AILocalMoveGoal_t &move, const AI
 		DebugNoteMovementFailureIfBlocked( *pResult );
 		return true;
 	}
+
+	if ( TryStepDown( trace.pObstruction, trace.flTotalDist - trace.flDistObstructed, pResult ) )
+		return true;
 
 	if ( fMotorResult == AIM_PARTIAL_HIT_TARGET )
 	{
@@ -1548,6 +1575,8 @@ void CAI_Navigator::Move( float flInterval )
 						break;
 
 					case NAV_GROUND:
+						if ( m_hBigStepGroundEnt && m_hBigStepGroundEnt != GetOuter()->GetGroundEntity() )
+							m_hBigStepGroundEnt = NULL;
 						// Finish the jump before dispatching to any MoveNormal override.
 						moveResult = GetNavType() == NAV_JUMP ? MoveJump() : MoveNormal();
 						break;
