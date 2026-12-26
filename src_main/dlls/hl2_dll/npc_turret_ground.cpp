@@ -36,7 +36,6 @@ LINK_ENTITY_TO_CLASS( npc_turret_ground, CNPC_GroundTurret );
 // Save/Restore
 //---------------------------------------------------------
 BEGIN_DATADESC( CNPC_GroundTurret )
-	DEFINE_FIELD( CNPC_GroundTurret, m_iAmmoType,		FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_GroundTurret, m_pSmoke,			FIELD_CLASSPTR ),
 	DEFINE_FIELD( CNPC_GroundTurret, m_vecSpread,		FIELD_VECTOR ),
 	DEFINE_FIELD( CNPC_GroundTurret, m_bEnabled,		FIELD_BOOLEAN ),
@@ -64,6 +63,9 @@ END_DATADESC()
 //-----------------------------------------------------------------------------
 void CNPC_GroundTurret::Precache( void )
 {
+	// The pistol uses MediumRound here. Resolve the local index on restore too.
+	m_iAmmoType = GetAmmoDef()->Index( "MediumRound" );
+
 	// The retail model has only this custom idle, including when restored.
 	ADD_CUSTOM_ACTIVITY( CNPC_GroundTurret, ACT_GROUND_TURRET_CLOSED_IDLE );
 	engine->PrecacheModel( GROUNDTURRET_BEAM_SPRITE );
@@ -96,8 +98,6 @@ void CNPC_GroundTurret::Spawn( void )
 	CapabilitiesClear();
 
 	NPCInit();
-
-	m_iAmmoType = GetAmmoDef()->Index( "PISTOL" );
 
 	m_pSmoke = NULL;
 
