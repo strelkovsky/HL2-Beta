@@ -87,6 +87,8 @@ public:
 
 	void InputIgnite( inputdata_t &inputdata );
 	void InputBreak( inputdata_t &inputdata );
+	void UpdateHealth( int newHealth, CBaseEntity *pActivator );
+	void FireHealthChanged( CBaseEntity *pActivator );
 	void InputAddHealth( inputdata_t &inputdata );
 	void InputRemoveHealth( inputdata_t &inputdata );
 	void InputSetHealth( inputdata_t &inputdata );
@@ -97,7 +99,8 @@ public:
 
 	COutputEvent	m_OnIgnite;
 	COutputEvent	m_OnBreak;
-	COutputInt		m_OnHealthChanged;
+	COutputFloat	m_OnHealthChanged;
+	COutputEvent	m_OnTakeDamage;
 
 	float			m_impactEnergyScale;
 

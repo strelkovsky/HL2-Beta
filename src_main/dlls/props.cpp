@@ -506,6 +506,7 @@ BEGIN_DATADESC( CBreakableProp )
 	// Outputs
 	DEFINE_OUTPUT( CBreakableProp, m_OnBreak, "OnBreak" ),
 	DEFINE_OUTPUT( CBreakableProp, m_OnHealthChanged, "OnHealthChanged" ),
+	DEFINE_OUTPUT( CBreakableProp, m_OnTakeDamage, "OnTakeDamage" ),
 
 	// Function Pointers
 	DEFINE_FUNCTION( CBreakableProp, FadeOut ),
@@ -527,6 +528,7 @@ void CBreakableProp::Spawn()
 	BaseClass::Spawn();
 
 	// Setup takedamage based upon the health we parsed earlier
+	SetMaxHealth( GetHealth() > 0 ? GetHealth() : 1 );
 	if ( m_iHealth == 0 )
 	{
 		m_takedamage = DAMAGE_EVENTS_ONLY;
@@ -581,6 +583,10 @@ void CBreakableProp::InputIgnite( inputdata_t &inputdata )
 void CBreakableProp::OnRestore()
 {
 	BaseClass::OnRestore();
+
+	// Older saves have no record of the prop's starting health.
+	if ( GetMaxHealth() <= 0 )
+		SetMaxHealth( GetHealth() > 0 ? GetHealth() : 1 );
 
 	// Older saves contain zeroes for model-defined effects. Do not replay
 	// Spawn or reload health, modifiers or other mutable prop state.
@@ -690,7 +696,8 @@ int CBreakableProp::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 	}
 
 	int ret = BaseClass::OnTakeDamage( info );
-	m_OnHealthChanged.Set( m_iHealth, info.GetAttacker(), this );
+	FireHealthChanged( info.GetAttacker() );
+	m_OnTakeDamage.FireOutput( info.GetAttacker(), this );
 
 	return ret;
 }
@@ -725,55 +732,34 @@ void CBreakableProp::InputBreak( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CBreakableProp::InputAddHealth( inputdata_t &inputdata )
 {
-	// Orange Box only fires OnHealthChanged when the value changes.
-	if ( inputdata.value.Int() == 0 )
-		return;
-
-	m_iHealth += inputdata.value.Int();
-	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
-
-	if ( m_iHealth <= 0 )
-	{
-		Break( inputdata.pActivator, NULL );
-	}
+	UpdateHealth( GetHealth() + inputdata.value.Int(), inputdata.pActivator );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Input handler for removing health from the breakable.
-// Input  : Integer health points to remove.
-//-----------------------------------------------------------------------------
 void CBreakableProp::InputRemoveHealth( inputdata_t &inputdata )
 {
-	// Orange Box only fires OnHealthChanged when the value changes.
-	if ( inputdata.value.Int() == 0 )
-		return;
-
-	m_iHealth -= inputdata.value.Int();
-	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
-
-	if ( m_iHealth <= 0 )
-	{
-		Break( inputdata.pActivator, NULL );
-	}
+	UpdateHealth( GetHealth() - inputdata.value.Int(), inputdata.pActivator );
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Input handler for setting the breakable's health.
-//-----------------------------------------------------------------------------
 void CBreakableProp::InputSetHealth( inputdata_t &inputdata )
 {
-	// Orange Box only fires OnHealthChanged when the value changes.
-	if ( inputdata.value.Int() == m_iHealth )
+	UpdateHealth( inputdata.value.Int(), inputdata.pActivator );
+}
+
+void CBreakableProp::FireHealthChanged( CBaseEntity *pActivator )
+{
+	float ratio = (float)GetHealth() / ( GetMaxHealth() > 0 ? GetMaxHealth() : 1 );
+	m_OnHealthChanged.Set( clamp( ratio, 0.0f, 1.0f ), pActivator, this );
+}
+
+void CBreakableProp::UpdateHealth( int newHealth, CBaseEntity *pActivator )
+{
+	if ( newHealth == GetHealth() )
 		return;
 
-	m_iHealth = inputdata.value.Int();
-	m_OnHealthChanged.Set( m_iHealth, inputdata.pActivator, this );
-
-	if ( m_iHealth <= 0 )
-	{
-		Break( inputdata.pActivator, NULL );
-	}
+	SetHealth( newHealth );
+	FireHealthChanged( pActivator );
+	if ( newHealth <= 0 )
+		Break( pActivator, NULL );
 }
 
 void CBreakableProp::StartFadeOut( float delay )
