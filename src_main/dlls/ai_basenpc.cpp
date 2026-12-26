@@ -4443,7 +4443,7 @@ void CAI_BaseNPC::InitRelationshipTable(void)
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CAI_BaseNPC::AddRelationship( const char *pszRelationship, CBaseEntity *pActivator )
+void CAI_BaseNPC::AddRelationship( const char *pszRelationship, CBaseEntity *pActivator, bool restorePlayerOnly )
 {
 	// Parse the keyvalue data
 	char parseString[1000];
@@ -4493,16 +4493,26 @@ void CAI_BaseNPC::AddRelationship( const char *pszRelationship, CBaseEntity *pAc
 		char *priorityString	= strtok(NULL," ");
 		int	priority = ( priorityString ) ? atoi(priorityString) : DEF_RELATIONSHIP_PRIORITY;
 
-		// Try to get pointer to an entity of this name
-		CBaseEntity *entity = gEntList.FindEntityByName( NULL, entityString, NULL );
-		if (entity)
+		// Map NPCs may initialize before the player edict exists.
+		const bool playerToken = !stricmp( "!player", entityString );
+		if ( restorePlayerOnly && !playerToken )
 		{
-			AddEntityRelationship(entity, disposition, priority );
+			entityString = strtok( NULL, " " );
+			continue;
+		}
+
+		CBaseEntity *entity = gEntList.FindEntityByName( NULL, entityString, pActivator );
+		if ( entity )
+		{
+			do
+			{
+				AddEntityRelationship( entity, disposition, priority );
+				entity = gEntList.FindEntityByName( entity, entityString, pActivator );
+			} while ( entity );
 		}
 		else
 		{
-			// Need special condition for player as we can only have one
-			if (!stricmp("player",entityString))
+			if ( playerToken || !stricmp( "player", entityString ) )
 			{
 				AddClassRelationship( CLASS_PLAYER, disposition, priority );
 			}
@@ -7124,6 +7134,15 @@ void CAI_BaseNPC::DiscardScheduleState()
 
 void CAI_BaseNPC::OnRestore()
 {
+	// Old saves lost !player at level startup. Preserve any relationship
+	// subsequently assigned by map I/O, including a class-wide override.
+	if ( m_RelationshipString != NULL_STRING && Q_stristr( STRING( m_RelationshipString ), "!player" ) )
+	{
+		CBasePlayer *player = UTIL_PlayerByIndex( 1 );
+		if ( player && !FindEntityRelationship( player, false ) )
+			AddRelationship( STRING( m_RelationshipString ), NULL, true );
+	}
+
 	if ( m_bDoPostRestoreRefindPath )
 	{
 		if ( !GetNavigator()->RefindPathToGoal( false ) )

@@ -1069,7 +1069,7 @@ public:
 	//-----------------------------------------------------
 
 	void				InitRelationshipTable( void );
-	void				AddRelationship( const char *pszRelationship, CBaseEntity *pActivator );
+	void				AddRelationship( const char *pszRelationship, CBaseEntity *pActivator, bool restorePlayerOnly = false );
 
 	void				NPCUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
