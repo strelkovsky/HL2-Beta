@@ -887,7 +887,7 @@ void CProtoSniper::InputSweepGroupRandomly( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 Class_T	CProtoSniper::Classify( void )
 {
-	return	CLASS_COMBINE;
+	return m_fEnabled ? CLASS_PROTOSNIPER : CLASS_NONE;
 }
 
 
