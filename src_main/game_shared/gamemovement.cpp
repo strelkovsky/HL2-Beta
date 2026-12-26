@@ -2156,29 +2156,65 @@ bool CGameMovement::LadderMove( void )
 			const bool down=mountSide>0 ? back : forward;
 			Vector mountNormal=player->m_vecLadderNormal; mountNormal.z=0;
 
-			// A roof can obstruct the hull before its origin reaches the upper
-			// endpoint. Use a nearby authored exit, with the same destination
-			// clearance and facing checks as the retail ladder.
-			if (up && mountSide>0 && usable->Top().z-mv->m_vecOrigin.z<=100.0f)
+			// Prefer a map dismount to a step in the mount direction. A roof
+			// may also stop the hull short of the end of the ladder.
+			if ( up && mountSide > 0 && usable->Top().z - mv->m_vecOrigin.z <= 100.0f )
 			{
+				const bool atTop = mv->m_vecOrigin.z >= usable->Top().z - 8.0f;
 				trace_t upward;
-				TracePlayerBBox(mv->m_vecOrigin,mv->m_vecOrigin+Vector(0,0,2),MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,upward);
-				if (upward.fraction<1.0f || upward.startsolid)
+				TracePlayerBBox( mv->m_vecOrigin, mv->m_vecOrigin + Vector( 0, 0, 2 ),
+					MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, upward );
+				if ( atTop || upward.fraction < 1.0f || upward.startsolid )
 				{
-					float bestDot=0.5f; Vector best; bool found=false;
-					for (int i=0;i<CCompatLadderDismount::s_dismounts.Count();++i)
+					float bestDot = 0.5f;
+					Vector best;
+					bool found = false;
+					bool nearby = false;
+					for ( int i = 0; i < CCompatLadderDismount::s_dismounts.Count(); ++i )
 					{
-						CCompatLadderDismount *spot=CCompatLadderDismount::s_dismounts[i];
-						if (!spot) continue;
-						Vector dest=spot->Position()+Vector(0,0,1);
-						if (fabs(dest.z-usable->Top().z)>16.0f || (dest-usable->Top()).LengthSqr()>128.0f*128.0f || (dest-mv->m_vecOrigin).LengthSqr()>100.0f*100.0f) continue;
-						Vector direction=dest-mv->m_vecOrigin; direction.z=0; VectorNormalize(direction);
-						float dot=DotProduct(direction,m_vecForward); if (dot<bestDot) continue;
-						trace_t fit; TracePlayerBBox(dest,dest,MASK_PLAYERSOLID,COLLISION_GROUP_PLAYER_MOVEMENT,fit);
-						if (fit.startsolid || fit.allsolid) continue;
-						bestDot=dot; best=dest; found=true;
+						CCompatLadderDismount *spot = CCompatLadderDismount::s_dismounts[i];
+						if ( !spot )
+							continue;
+
+						// Orange Box searches a 100-unit sphere, not a narrow Z band.
+						Vector pos = spot->Position();
+						if ( ( pos - usable->Top() ).LengthSqr() > 100.0f * 100.0f ||
+							( pos - mv->m_vecOrigin ).LengthSqr() > 100.0f * 100.0f ||
+							( pos - usable->Bottom() ).LengthSqr() < ( pos - usable->Top() ).LengthSqr() )
+							continue;
+
+						nearby = true;
+						Vector direction = pos - mv->m_vecOrigin;
+						direction.z = 0;
+						VectorNormalize( direction );
+						float dot = DotProduct( direction, m_vecForward );
+						if ( dot < bestDot )
+							continue;
+
+						Vector dest = pos + Vector( 0, 0, 1 );
+						trace_t fit;
+						TracePlayerBBox( dest, dest, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, fit );
+						if ( fit.startsolid || fit.allsolid )
+							continue;
+
+						bestDot = dot;
+						best = dest;
+						found = true;
 					}
-					if (found) { player->m_vecLadderDismount=best; player->m_bLadderDismount=true; player->AddSolidFlags(FSOLID_NOT_SOLID); mv->m_vecVelocity.Init(); return true; }
+					if ( found )
+					{
+						player->m_vecLadderDismount = best;
+						player->m_bLadderDismount = true;
+						player->AddSolidFlags( FSOLID_NOT_SOLID );
+						mv->m_vecVelocity.Init();
+						return true;
+					}
+					if ( atTop && nearby )
+					{
+						// Stay on the ladder until the player faces a clear exit.
+						mv->m_vecVelocity.Init();
+						return true;
+					}
 				}
 			}
 
