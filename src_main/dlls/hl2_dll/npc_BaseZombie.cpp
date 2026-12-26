@@ -258,7 +258,7 @@ bool CNPC_BaseZombie::FindNearestPhysicsObject( int iMaxMass )
 	{
 		pPhysObj = pList[ i ]->VPhysicsGetObject();
 
-		if( !pPhysObj || pPhysObj->GetMass() > iMaxMass || !pPhysObj->IsAsleep() )
+		if( !pPhysObj || !pPhysObj->IsMoveable() || pPhysObj->GetMass() > iMaxMass || !pPhysObj->IsAsleep() )
 		{
 			continue;
 		}
@@ -888,17 +888,13 @@ void CNPC_BaseZombie::HandleAnimEvent( animevent_t *pEvent )
 			{
 				Vector v;
 				CBaseEntity *pPhysicsEntity = m_hPhysicsEnt;
-				if( !pPhysicsEntity )
-				{
-					Msg( "**Zombie: Missing my physics ent!!" );
-					return;
-				}
-				
-				IPhysicsObject *pPhysObj = pPhysicsEntity->VPhysicsGetObject();
+				IPhysicsObject *pPhysObj = pPhysicsEntity ? pPhysicsEntity->VPhysicsGetObject() : NULL;
 
-				if( !pPhysObj )
+				// A prop can be removed or frozen between selection and the swat event.
+				if ( !pPhysObj || !pPhysObj->IsMoveable() )
 				{
-					Msg( "**Zombie: No Physics Object for physics Ent!" );
+					m_hPhysicsEnt = NULL;
+					m_flNextSwatScan = gpGlobals->curtime + ZOMBIE_SWAT_DELAY;
 					return;
 				}
 
