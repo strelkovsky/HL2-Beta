@@ -10,6 +10,7 @@
 
 #include "ai_goalentity.h"
 #include "ai_navigator.h"
+#include "ai_route.h"
 #include "ai_speech.h"
 #include "player.h"
 
@@ -118,6 +119,43 @@ bool CAI_LeadBehavior::SetGoal( const AI_LeadArgs_t &args )
 
 //-------------------------------------
 
+bool CAI_LeadBehavior::PlayerIsAhead( const Vector &playerPos )
+{
+	// A player can reach the destination while we are still retrieving them.
+	// Never project onto the retrieve path, which leads to the player.
+	const Vector toGoal = playerPos - m_goal;
+	if ( fabs( toGoal.z ) < 64 && toGoal.Length2D() <= 64 )
+		return true;
+
+	if ( GetOuter()->GetCurSchedule() != GetSchedule( SCHED_LEAD_PLAYER ) )
+		return false;
+
+	// As in Orange Box, project onto the remaining route, preferring the closest
+	// floor when two segments overlap in the horizontal plane.
+	Vector prev = GetAbsOrigin();
+	Vector nearest = prev;
+	float bestDist = FLT_MAX;
+	float bestHeight = FLT_MAX;
+	for ( const AI_Waypoint_t *wp = GetNavigator()->GetPath()->GetCurWaypoint(); wp; wp = wp->GetNext() )
+	{
+		Vector point;
+		CalcClosestPointOnLineSegment( playerPos, prev, wp->GetPos(), point );
+		prev = wp->GetPos();
+		const Vector delta = point - playerPos;
+		const float dist = delta.x * delta.x + delta.y * delta.y;
+		const float height = fabs( delta.z );
+		if ( dist < bestDist || ( dist == bestDist && height < bestHeight ) )
+		{
+			nearest = point;
+			bestDist = dist;
+			bestHeight = height;
+		}
+	}
+	return ( nearest - GetAbsOrigin() ).LengthSqr() > 32 * 32;
+}
+
+//-------------------------------------
+
 void CAI_LeadBehavior::GatherConditions( void )
 {
 	BaseClass::GatherConditions();
@@ -138,7 +176,14 @@ void CAI_LeadBehavior::GatherConditions( void )
 			else
 				ClearCondition( COND_LEAD_FOLLOWER_VERY_CLOSE );
 
-			if( flFollowerDist > m_flLeadDistance * 4 )
+			const bool bLagging = flFollowerDist > m_flLeadDistance * 4;
+			const bool bAhead = PlayerIsAhead( pFollower->GetAbsOrigin() );
+			if ( bAhead )
+				SetCondition( COND_LEAD_FOLLOWER_AHEAD );
+			else
+				ClearCondition( COND_LEAD_FOLLOWER_AHEAD );
+
+			if ( bLagging && !bAhead )
 			{
 				SetCondition( COND_LEAD_FOLLOWER_LAGGING );
 				ClearCondition( COND_LEAD_FOLLOWER_NOT_LAGGING );
@@ -177,6 +222,7 @@ void CAI_LeadBehavior::GatherConditions( void )
 			if ( !( m_flags & AILF_NO_DEF_SUCCESS ) )
 			{
 				if( HasCondition( COND_LEAD_FOLLOWER_VERY_CLOSE )	&&
+					fabs( GetAbsOrigin().z - m_goal.z ) < 64 &&
 					(GetAbsOrigin() - m_goal).Length2D() <= 64 )
 				{
 
@@ -367,6 +413,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 	DECLARE_CONDITION( COND_LEAD_FOLLOWER_NOT_LAGGING )
 	DECLARE_CONDITION( COND_LEAD_FOLLOWER_VERY_CLOSE )
 	DECLARE_CONDITION( COND_LEAD_SUCCESS )
+	DECLARE_CONDITION( COND_LEAD_FOLLOWER_AHEAD )
 
 	//---------------------------------
 	//
@@ -393,6 +440,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 		"		"
 		"	Interrupts"
 		"		COND_LEAD_FOLLOWER_VERY_CLOSE"
+		"		COND_LEAD_FOLLOWER_AHEAD"
 	)
 
 	//-------------------------------------
@@ -408,6 +456,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 		"		COND_LEAD_FOLLOWER_LOST"
 		"		COND_LEAD_FOLLOWER_LAGGING"
 		"		COND_LEAD_FOLLOWER_VERY_CLOSE"
+		"		COND_LEAD_FOLLOWER_AHEAD"
 	)
 
 	//---------------------------------
@@ -477,6 +526,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_LeadBehavior )
 		""
 		"	Interrupts"
 		"		COND_LEAD_FOLLOWER_VERY_CLOSE"
+		"		COND_LEAD_FOLLOWER_AHEAD"
 		"		COND_LEAD_FOLLOWER_LOST"
 	)
 

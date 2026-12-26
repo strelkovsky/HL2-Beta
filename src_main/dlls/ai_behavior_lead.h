@@ -130,12 +130,14 @@ public:
 		COND_LEAD_FOLLOWER_NOT_LAGGING,
 		COND_LEAD_FOLLOWER_VERY_CLOSE,
 		COND_LEAD_SUCCESS,
+		COND_LEAD_FOLLOWER_AHEAD,
 		NEXT_CONDITION
 
 	};
 	
 private:
 
+	bool PlayerIsAhead( const Vector &playerPos );
 	void GatherConditions();
 	virtual int SelectSchedule();
 	virtual void StartTask( const Task_t *pTask );
