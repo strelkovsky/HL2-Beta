@@ -1205,11 +1205,14 @@ public:
 
 	bool EntityPassesFilter( CBaseEntity *pOther );
 	bool ForceVPhysicsCollide( CBaseEntity *pEntity );
+	void InputEnable( inputdata_t &inputdata );
+	void InputDisable( inputdata_t &inputdata );
 
 private:
 
 	string_t						m_iFilterName;
 	CHandle<CBaseFilter>			m_hFilter;
+	bool							m_bDisabled;
 };
 
 // Global Savedata for base trigger
@@ -1218,6 +1221,9 @@ BEGIN_DATADESC( CFuncVPhysicsClip )
 	// Keyfields
 	DEFINE_KEYFIELD( CFuncVPhysicsClip, m_iFilterName,	FIELD_STRING,	"filtername" ),
 	DEFINE_FIELD( CFuncVPhysicsClip, m_hFilter,	FIELD_EHANDLE ),
+	DEFINE_KEYFIELD( CFuncVPhysicsClip, m_bDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_INPUTFUNC( CFuncVPhysicsClip, FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( CFuncVPhysicsClip, FIELD_VOID, "Disable", InputDisable ),
 
 END_DATADESC()
 
@@ -1240,8 +1246,10 @@ void CFuncVPhysicsClip::Spawn( void )
 
 bool CFuncVPhysicsClip::CreateVPhysics( void )
 {
-	VPhysicsInitStatic();
-	return true;
+	IPhysicsObject *pObject = VPhysicsInitStatic();
+	if ( pObject )
+		pObject->EnableCollisions( !m_bDisabled );
+	return pObject != NULL;
 }
 
 
@@ -1259,12 +1267,31 @@ bool CFuncVPhysicsClip::EntityPassesFilter( CBaseEntity *pOther )
 {
 	CBaseFilter* pFilter = (CBaseFilter*)(m_hFilter.Get());
 
-	return pFilter ? pFilter->PassesFilter(pOther) : false;
+	if ( pFilter )
+		return pFilter->PassesFilter( pOther );
+
+	// Unfiltered clips stop movable physics objects, but leave the player free.
+	IPhysicsObject *pObject = pOther->VPhysicsGetObject();
+	return pOther->GetMoveType() == MOVETYPE_VPHYSICS && pObject && pObject->IsMoveable();
 }
 
 
 bool CFuncVPhysicsClip::ForceVPhysicsCollide( CBaseEntity *pEntity )
 {
-	return EntityPassesFilter(pEntity);
+	return !m_bDisabled && EntityPassesFilter( pEntity );
+}
+
+void CFuncVPhysicsClip::InputEnable( inputdata_t &inputdata )
+{
+	m_bDisabled = false;
+	if ( VPhysicsGetObject() )
+		VPhysicsGetObject()->EnableCollisions( true );
+}
+
+void CFuncVPhysicsClip::InputDisable( inputdata_t &inputdata )
+{
+	m_bDisabled = true;
+	if ( VPhysicsGetObject() )
+		VPhysicsGetObject()->EnableCollisions( false );
 }
 
