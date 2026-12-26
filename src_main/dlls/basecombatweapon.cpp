@@ -524,6 +524,17 @@ void OnBaseCombatWeaponDestroyed( CBaseCombatWeapon *pWeapon )
 	g_WeaponList.RemoveWeapon( pWeapon );
 }
 
+void CBaseCombatWeapon::ReserveForNPC( CBaseEntity *npc, float seconds )
+{
+	m_hPickupNPC = npc;
+	m_flPickupReservedUntil = gpGlobals->curtime + seconds;
+}
+
+bool CBaseCombatWeapon::ReservedForOtherNPC( CBaseEntity *npc ) const
+{
+	return m_flPickupReservedUntil > gpGlobals->curtime && m_hPickupNPC && m_hPickupNPC.Get() != npc;
+}
+
 int CBaseCombatWeapon::GetAvailableWeaponsInBox( CBaseCombatWeapon **pList, int listMax, const Vector &mins, const Vector &maxs )
 {
 	// linear search all weapons

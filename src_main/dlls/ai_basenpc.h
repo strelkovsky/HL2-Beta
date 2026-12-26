@@ -100,6 +100,8 @@ typedef CFixedBitString<MAX_CONDITIONS> CAI_ScheduleBits;
 // Spawn flags
 //-------------------------------------
 
+#define WEAPON_SEARCH_DELTA Vector( 540, 540, 100 )
+
 #define SF_NPC_WAIT_TILL_SEEN			( 1 << 0  )	// spawnflag that makes npcs wait until player can see them before attacking.
 #define SF_NPC_GAG						( 1 << 1  )	// no idle noises from this npc
 #define SF_NPC_FALL_TO_GROUND			( 1 << 2  )	// used my NPC_Maker

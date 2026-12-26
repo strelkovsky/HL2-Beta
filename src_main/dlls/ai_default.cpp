@@ -517,15 +517,16 @@ AI_DEFINE_SCHEDULE
 	SCHED_NEW_WEAPON,
 
 	"	Tasks"
-	"		TASK_STOP_MOVING			0"
-	"		TASK_GET_PATH_TO_TARGET		0"
-	"		TASK_SET_TOLERANCE_DISTANCE	5"
-	"		TASK_WEAPON_RUN_PATH		0"
-	"		TASK_FACE_TARGET			0"
-	"		TASK_WEAPON_PICKUP			0"
-	"		TASK_WAIT					0.5"
-	""
+	"		TASK_STOP_MOVING				0"
+	"		TASK_SET_TOLERANCE_DISTANCE		5"
+	"		TASK_GET_PATH_TO_TARGET			0"
+	"		TASK_WEAPON_RUN_PATH			0"
+	"		TASK_STOP_MOVING				0"
+	"		TASK_FACE_TARGET				0"
+	"		TASK_WEAPON_PICKUP				0"
+	"		TASK_WAIT						1"
 	"	Interrupts"
+	"		COND_HEAR_DANGER"
 );
 
 //===============================================

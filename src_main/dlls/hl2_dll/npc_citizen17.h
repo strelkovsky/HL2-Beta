@@ -110,6 +110,8 @@ public:
 
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void InputGiveWeapon( inputdata_t &inputdata );
+	void InputEnableWeaponPickup( inputdata_t &data ) { m_bDontPickupWeapons = false; }
+	void InputDisableWeaponPickup( inputdata_t &data ) { m_bDontPickupWeapons = true; }
 	void InputSetMedicOn( inputdata_t &data ) { AddSpawnFlags( SF_CITIZEN_MEDIC ); }
 	void InputSetMedicOff( inputdata_t &data ) { RemoveSpawnFlags( SF_CITIZEN_MEDIC ); }
 	void InputSetAmmoResupplierOn( inputdata_t &data ) { AddSpawnFlags( SF_CITIZEN_AMMORESUPPLIER ); }
@@ -149,6 +151,7 @@ public:
 	float m_flAllyHealTime;
 
 	int m_iCitizenType;
+	bool m_bDontPickupWeapons;
 
 	static bool gm_bFindingTurretCover;
 

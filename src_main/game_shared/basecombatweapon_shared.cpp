@@ -618,6 +618,8 @@ void CBaseCombatWeapon::Equip( CBaseCombatCharacter *pOwner )
 	SetThink( NULL );
 #if !defined( CLIENT_DLL )
 	ReleaseSpawnConstraint();
+	m_hPickupNPC = NULL;
+	m_flPickupReservedUntil = 0;
 	// Picked-up drops no longer belong to the world cleanup pool.
 	SetRemoveable( false );
 	UTIL_Relink( this );
@@ -1768,6 +1770,8 @@ BEGIN_DATADESC( CBaseCombatWeapon )
 	//	DEFINE_FIELD( CBaseCombatWeapon, m_iWorldModelIndex, FIELD_INTEGER ),
 	//  DEFINE_FIELD( CBaseCombatWeapon, m_hWeaponFileInfo, ???? ),
 	DEFINE_PHYSPTR( CBaseCombatWeapon, m_pConstraint ),
+	DEFINE_FIELD( CBaseCombatWeapon, m_hPickupNPC, FIELD_EHANDLE ),
+	DEFINE_FIELD( CBaseCombatWeapon, m_flPickupReservedUntil, FIELD_TIME ),
 	DEFINE_INPUTFUNC( CBaseCombatWeapon, FIELD_VOID, "ConstraintBroken", InputConstraintBroken ),
 
 	// Just to quiet classcheck.. this field exists only on the client

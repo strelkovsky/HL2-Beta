@@ -3165,7 +3165,7 @@ bool CAI_BaseNPC::Weapon_IsBetterAvailable()
 		if ( m_flNextWeaponSearchTime < gpGlobals->curtime )
 		{
 			m_flNextWeaponSearchTime = gpGlobals->curtime + 2;
-			if (!GetActiveWeapon() && Weapon_FindUsable(Vector(300,300,100)))
+			if (!GetActiveWeapon() && Weapon_FindUsable( WEAPON_SEARCH_DELTA ))
 				return true;
 		}
 	}

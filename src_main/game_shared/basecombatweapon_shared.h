@@ -251,6 +251,10 @@ public:
 	virtual void			CheckRespawn( void );					// see if this weapon should respawn after being picked up
 	CBaseEntity				*Respawn ( void );						// copy a weapon
 
+	bool IsConstrained() const { return m_pConstraint != NULL; }
+	void ReserveForNPC( CBaseEntity *npc, float seconds );
+	bool ReservedForOtherNPC( CBaseEntity *npc ) const;
+
 	static int				GetAvailableWeaponsInBox( CBaseCombatWeapon **pList, int listMax, const Vector &mins, const Vector &maxs );
 
 	// Weapon dropping / destruction
@@ -391,6 +395,8 @@ private:
 
 	// Server only
 #if !defined( CLIENT_DLL )
+	EHANDLE m_hPickupNPC;
+	float m_flPickupReservedUntil;
 	void ReleaseSpawnConstraint();
 	void InputConstraintBroken( inputdata_t &inputdata );
 

@@ -1667,6 +1667,38 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			{
 				TaskFail(FAIL_NO_TARGET);
 			}
+			else if ( IsCurSchedule( SCHED_NEW_WEAPON ) )
+			{
+				CBaseCombatWeapon *weapon = dynamic_cast<CBaseCombatWeapon *>( m_hTargetEnt.Get() );
+				if ( !weapon || weapon->GetOwner() )
+				{
+					TaskFail( FAIL_WEAPON_NO_FIND );
+					break;
+				}
+
+				// For a wall rack, approach the nearby floor node instead of the gun itself.
+				Vector goalPos = weapon->GetAbsOrigin();
+				CAI_Network *network = GetNavigator()->GetNetwork();
+				int node = network->NearestNodeToNPCAtPoint( this, goalPos, NULL, false );
+				if ( node == NO_NODE )
+				{
+					weapon->ReserveForNPC( weapon, 15 );
+					TaskFail( FAIL_NO_ROUTE );
+					break;
+				}
+				const Vector nodePos = network->GetNode( node )->GetPosition( GetHullType() );
+				float height = fabsf( nodePos.z - goalPos.z );
+				if ( height > 72 || ( height >= 16 && ( nodePos - goalPos ).Length2D() > 64 ) )
+				{
+					weapon->ReserveForNPC( weapon, 30 );
+					TaskFail( FAIL_NO_ROUTE );
+					break;
+				}
+				AI_NavGoal_t goal( height >= 16 ? nodePos : goalPos );
+				goal.pTarget = weapon;
+				if ( !GetNavigator()->SetGoal( goal ) )
+					weapon->ReserveForNPC( weapon, 15 );
+			}
 			else if ( IsCurSchedule( SCHED_SCENE_WALK ) )
 			{
 				// Use the scene mark as a single navigation target, as in Orange Box.
@@ -2172,7 +2204,13 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 
 	case TASK_WEAPON_PICKUP:
 		{
-			SetIdealActivity( ACT_PICKUP_GROUND );
+			CBaseCombatWeapon *weapon = dynamic_cast<CBaseCombatWeapon *>( GetTarget() );
+			if ( !weapon || weapon->GetOwner() || ( weapon->GetAbsOrigin() - GetAbsOrigin() ).Length2D() > 80 )
+			{
+				TaskFail( FAIL_WEAPON_NO_FIND );
+				break;
+			}
+			SetIdealActivity( Weapon_IsOnGround( weapon ) ? ACT_PICKUP_GROUND : ACT_PICKUP_RACK );
 		}
 		break;
 
@@ -2742,21 +2780,13 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 		break;
 
 	case TASK_WEAPON_PICKUP:
+		// The animation event equips the weapon. It may have been taken or removed meanwhile.
+		if ( IsActivityFinished() )
 		{
-			if ( IsActivityFinished() )
-			{
-				CBaseCombatWeapon	 *pWeapon = dynamic_cast<CBaseCombatWeapon *>(	(CBaseEntity *)m_hTargetEnt);
-				CBaseCombatCharacter *pOwner  = pWeapon->GetOwner();
-				if ( !pOwner )
-				{
-					TaskComplete();
-				}
-				else
-				{
-					TaskFail(FAIL_WEAPON_OWNED);
-				}
-			}
-			break;
+			if ( GetActiveWeapon() && GetActiveWeapon() == GetTarget() )
+				TaskComplete();
+			else
+				TaskFail( FAIL_WEAPON_NO_FIND );
 		}
 		break;
 

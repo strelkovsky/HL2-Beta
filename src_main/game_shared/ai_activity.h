@@ -392,6 +392,7 @@ typedef enum
 	// Append Orange Box activities without renumbering existing shared activities.
 	ACT_VM_PULLBACK_HIGH,
 	ACT_VM_PULLBACK_LOW,
+	ACT_PICKUP_RACK,
 
 	LAST_SHARED_ACTIVITY,
 } Activity;

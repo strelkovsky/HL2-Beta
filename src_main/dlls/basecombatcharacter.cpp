@@ -1198,6 +1198,8 @@ bool CBaseCombatCharacter::Weapon_CanUse( CBaseCombatWeapon *pWeapon )
 {
 	acttable_t *pTable		= pWeapon->ActivityList();
 	int			actCount	= pWeapon->ActivityListCount();
+	if ( actCount < 1 )
+		return false;
 
 	for ( int i = 0; i < actCount; i++, pTable++ )
 	{
@@ -1679,6 +1681,11 @@ Vector CBaseCombatCharacter::Weapon_ShootPosition( )
 // Input  : &range - 
 // Output : CBaseEntity
 //-----------------------------------------------------------------------------
+bool CBaseCombatCharacter::Weapon_IsOnGround( CBaseCombatWeapon *weapon )
+{
+	return !weapon->IsConstrained() && fabsf( weapon->WorldSpaceCenter().z - GetAbsOrigin().z ) < 12.0f;
+}
+
 CBaseEntity *CBaseCombatCharacter::Weapon_FindUsable( const Vector &range )
 {
 	CBaseCombatWeapon *weaponList[64];
@@ -1699,43 +1706,24 @@ CBaseEntity *CBaseCombatCharacter::Weapon_FindUsable( const Vector &range )
 		Assert(pWeapon);
 		pWeapon->GetVelocity( &velocity, NULL );
 
-		if ( velocity.LengthSqr() > 1 || !Weapon_CanUse(pWeapon) )
+		if ( velocity.LengthSqr() > 1 || pWeapon->ReservedForOtherNPC( this ) || pWeapon->IsMarkedForDeletion() ||
+			 !( pWeapon->CapabilitiesGet() & bits_CAP_WEAPON_RANGE_ATTACK1 ) || !Weapon_CanUse( pWeapon ) )
 			continue;
 
-		float fCurDist = (pWeapon->GetLocalOrigin() - GetLocalOrigin()).Length();
+		float fCurDist = ( pWeapon->GetAbsOrigin() - GetAbsOrigin() ).LengthSqr();
+		if ( pBestWeapon && fCurDist > fBestDist )
+			continue;
 
-		if ( pBestWeapon )
+		// A rack is against a wall. Only loose weapons require room to stand over them.
+		if ( Weapon_IsOnGround( pWeapon ) )
 		{
-			// UNDONE: Better heuristic needed here
-			//			Need to pick by power of weapons
-			//			Don't want to pick a weapon right next to a NPC!
-
-			// choose the last range attack weapon you find or the first available other weapon
-			if ( ! (pWeapon->CapabilitiesGet() & bits_CAP_RANGE_ATTACK_GROUP) )
-			{
+			trace_t tr;
+			const Vector pos = pWeapon->GetAbsOrigin();
+			UTIL_TraceEntity( this, pos, pos + Vector( 0, 0, 1 ), MASK_SOLID, pWeapon, COLLISION_GROUP_NONE, &tr );
+			if ( tr.startsolid || tr.fraction < 1.0f )
 				continue;
-			}
-			// Don't pick the weapon if its further away
-			else if (fCurDist > fBestDist) 
-			{
-				continue;
-			}
 		}
-
-		// Make sure this weapon is reachable by tracing out a human sized hull
-		// just above the weapon.  If not reject
-		trace_t tr;
-		Vector	vAboveWeapon = pWeapon->GetAbsOrigin();
-		Vector	vAboveWeapon2 = pWeapon->GetAbsOrigin();
-
-		// Take vertical size of the hull into account;
-		float	vertOffset = 0.5*(WorldAlignMaxs().z - WorldAlignMins().z);
-		vAboveWeapon.z  += + vertOffset;
-		vAboveWeapon2.z += + vertOffset + 1.0;
-
-		UTIL_TraceEntity( this, vAboveWeapon, vAboveWeapon2, MASK_SOLID, pWeapon, COLLISION_GROUP_NONE, &tr );
-
-		if ( tr.startsolid || (tr.fraction < 1.0) )
+		if ( !FVisible( pWeapon ) )
 			continue;
 
 		fBestDist   = fCurDist;

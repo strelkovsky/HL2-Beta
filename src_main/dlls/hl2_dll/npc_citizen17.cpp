@@ -156,6 +156,9 @@ void CitizenGunshipResponse( bool killed )
 
 BEGIN_DATADESC( CNPC_Citizen )
 	DEFINE_KEYFIELD( CNPC_Citizen, m_iCitizenType, FIELD_INTEGER, "citizentype" ),
+	DEFINE_KEYFIELD( CNPC_Citizen, m_bDontPickupWeapons, FIELD_BOOLEAN, "DontPickupWeapons" ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "EnableWeaponPickup", InputEnableWeaponPickup ),
+	DEFINE_INPUTFUNC( CNPC_Citizen, FIELD_VOID, "DisableWeaponPickup", InputDisableWeaponPickup ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadiness, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadinessSensitivity, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Citizen, m_flReadinessLockedUntil, FIELD_TIME ),
@@ -770,6 +773,19 @@ int CNPC_Citizen::SelectSchedule ( void )
 	
 	bool bHaveCommandGoal = (GetCommandGoal() != vec3_invalid);
 	
+	if ( HasCondition( COND_BETTER_WEAPON_AVAILABLE ) && !m_bDontPickupWeapons &&
+		 !IsInAScript() && !GetActiveWeapon() && !bHaveCommandGoal )
+	{
+		CBaseCombatWeapon *weapon = dynamic_cast<CBaseCombatWeapon *>( Weapon_FindUsable( WEAPON_SEARCH_DELTA ) );
+		if ( weapon )
+		{
+			m_flNextWeaponSearchTime = gpGlobals->curtime + 10;
+			weapon->ReserveForNPC( this, 10 );
+			SetTarget( weapon );
+			return SCHED_NEW_WEAPON;
+		}
+	}
+
 	int schedule = SelectHealSchedule();
 	if ( schedule != SCHED_NONE )
 		return schedule;
@@ -800,17 +816,6 @@ int CNPC_Citizen::SelectSchedule ( void )
 			break;
 
 		case NPC_STATE_COMBAT:
-
-/*
-			// If I have an enemy and I'nt scared of him make sure I have a weapon
-			if (GetEnemy() )//&& IRelationType( GetEnemy() ) != D_FR)
-			{
-				if ( !GetActiveWeapon() && !HasCondition( COND_TASK_FAILED ) && HasCondition(COND_BETTER_WEAPON_AVAILABLE) )
-				{
-					return SCHED_NEW_WEAPON;
-				}
-			}
-*/
 
 			if ( HasCondition ( COND_NO_PRIMARY_AMMO ) )
 			{
@@ -888,6 +893,13 @@ int CNPC_Citizen::TranslateSchedule( int scheduleType )
 void CNPC_Citizen::GatherConditions( void )
 {
 	BaseClass::GatherConditions();
+
+	ClearCondition( COND_BETTER_WEAPON_AVAILABLE );
+	if ( m_iCitizenType == CT_REBEL && !m_bDontPickupWeapons && !IsInAScript() &&
+		 GetCommandGoal() == vec3_invalid && !m_AssaultBehavior.IsRunning() &&
+		 m_NPCState != NPC_STATE_SCRIPT && !IsCurSchedule( SCHED_NEW_WEAPON ) &&
+		 !GetActiveWeapon() && Weapon_IsBetterAvailable() )
+		SetCondition( COND_BETTER_WEAPON_AVAILABLE );
 
 	if( gpGlobals->curtime > m_flStopManhackFlinch )
 	{
@@ -1394,6 +1406,9 @@ bool CNPC_Citizen::PassesDamageFilter( const CTakeDamageInfo &info )
 void CNPC_Citizen::BuildScheduleTestBits( void )
 {
 	BaseClass::BuildScheduleTestBits();
+
+	if ( !IsInAScript() && !IsCurSchedule( SCHED_NEW_WEAPON ) && !GetActiveWeapon() )
+		SetCustomInterruptCondition( COND_BETTER_WEAPON_AVAILABLE );
 
 	if ( IsCurSchedule(SCHED_RANGE_ATTACK1) )
 	{
