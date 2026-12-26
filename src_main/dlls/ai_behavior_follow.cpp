@@ -874,17 +874,6 @@ bool CAI_FollowBehavior::FValidateHintType( CAI_Hint *pHint )
 
 //-------------------------------------
 
-bool CAI_FollowBehavior::IsValidEnemy(CBaseEntity *pEnemy)
-{
-	if ( !BaseClass::IsValidEnemy( pEnemy ) )
-		return false;
-	if ( gpGlobals->curtime - GetOuter()->GetEnemies()->LastTimeSeen( pEnemy ) > 5.0 )
-		return false;
-	return true;
-}
-
-//-------------------------------------
-
 bool CAI_FollowBehavior::ShouldAlwaysThink()
 {
 	return true;

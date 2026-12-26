@@ -67,7 +67,6 @@ private:
 	virtual bool	IsCurTaskContinuousMove();
 	virtual bool	FValidateHintType( CAI_Hint *pHint );
 	
-	bool			IsValidEnemy(CBaseEntity *pEnemy);
 	bool			ShouldAlwaysThink();
 
 	int 			SelectScheduleManagePosition();
