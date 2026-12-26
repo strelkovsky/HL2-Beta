@@ -4519,8 +4519,8 @@ void CAI_BaseNPC::AddRelationship( const char *pszRelationship, CBaseEntity *pAc
 			// Otherwise try to create one too see if a valid classname and get class type
 			else
 			{
-				// HACKHACK:
-				CBaseEntity *pEntity = CreateEntityByName( entityString );
+				// A targetname can refer to an optional ally that was never spawned.
+				CBaseEntity *pEntity = CanCreateEntityClass( entityString ) ? CreateEntityByName( entityString ) : NULL;
 				if (pEntity)
 				{
 					AddClassRelationship( pEntity->Classify(), disposition, priority );
@@ -4528,7 +4528,7 @@ void CAI_BaseNPC::AddRelationship( const char *pszRelationship, CBaseEntity *pAc
 				}
 				else
 				{
-					Warning( "***ERROR***\nCouldn't set relationship to unknown entity or class (%s)!\n", entityString );
+					DevWarning( "Couldn't set relationship to unknown entity or class (%s)!\n", entityString );
 				}
 			}
 		}

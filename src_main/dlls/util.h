@@ -91,9 +91,15 @@ public:
 	virtual void InstallFactory( IEntityFactory *pFactory, const char *pClassName ) = 0;
 	virtual IServerNetworkable *Create( const char *pClassName ) = 0;
 	virtual void Destroy( const char *pClassName, IServerNetworkable *pNetworkable ) = 0;
+	virtual IEntityFactory *FindFactory( const char *pClassName ) = 0;
 };
 
 IEntityFactoryDictionary *EntityFactoryDictionary();
+
+inline bool CanCreateEntityClass( const char *pClassName )
+{
+	return EntityFactoryDictionary()->FindFactory( pClassName ) != NULL;
+}
 
 class IEntityFactory
 {

@@ -60,9 +60,9 @@ public:
 	virtual IServerNetworkable *Create( const char *pClassName );
 	virtual void Destroy( const char *pClassName, IServerNetworkable *pNetworkable );
 
-private:
-	IEntityFactory *FindFactory( const char *pClassName );
+	virtual IEntityFactory *FindFactory( const char *pClassName );
 
+private:
 	CUtlDict< IEntityFactory *, unsigned short > m_Factories;
 };
 
