@@ -12,6 +12,7 @@
 #include "AI_Schedule.h"
 #include "AI_Hull.h"
 #include "AI_Navigator.h"
+#include "ai_motor.h"
 #include "ai_moveprobe.h"
 #include "AI_Memory.h"
 #include "bitstring.h"
@@ -100,7 +101,7 @@ enum
 enum
 {
 	COND_HEADCRAB_IN_WATER = LAST_SHARED_CONDITION,
-	COND_HEADCRAB_ON_NPC,	// The headcrab is on an NPC's head!!
+	COND_HEADCRAB_ON_NPC,	// Standing on a character or a held object.
 	COND_HEADCRAB_BARNACLED,
 	COND_HEADCRAB_UNHIDE,
 };
@@ -474,6 +475,10 @@ void CBaseHeadcrab::RunTask( const Task_t *pTask )
 			{
 				TaskComplete();
 			}
+			else
+			{
+				GetMotor()->SetIdealYawToTargetAndUpdate( GetAbsOrigin() + GetAbsVelocity() );
+			}
 			break;
 
 		case TASK_HEADCRAB_DROWN:
@@ -590,9 +595,12 @@ void CBaseHeadcrab::GatherConditions( void )
 		Forget( bits_MEMORY_FLINCHED );
 	}
 
-	// See if I've landed on an NPC!
+	// Characters and props held by the player cannot support a resting headcrab.
 	CBaseEntity *ground = GetGroundEntity();
-	if( ground && ( ground->MyNPCPointer() != NULL ) && GetFlags() & FL_ONGROUND )
+	IPhysicsObject *pGroundBody = ground ? ground->VPhysicsGetObject() : NULL;
+	if ( ( GetFlags() & FL_ONGROUND ) && ground &&
+		 ( ground->MyNPCPointer() || ground->IsPlayer() ||
+		   ( pGroundBody && ( pGroundBody->GetGameFlags() & FVPHYSICS_PLAYER_HELD ) ) ) )
 	{
 		SetCondition( COND_HEADCRAB_ON_NPC );
 	}
@@ -875,17 +883,22 @@ void CBaseHeadcrab::StartTask( const Task_t *pTask )
 			CBaseEntity *ground = GetGroundEntity();
 			if( ground )
 			{
-				// Jump behind the other NPC so I don't block their path.
-				Vector vecJumpDir; 
+				// Leap sideways even when the character underneath is facing a wall.
+				Vector vecJumpDir;
+				do
+				{
+					vecJumpDir.Init( random->RandomInt( -1, 1 ), random->RandomInt( -1, 1 ), 0 );
+				} while ( vecJumpDir.x == 0 && vecJumpDir.y == 0 );
+				VectorNormalize( vecJumpDir );
+				SetGroundEntity( NULL );
 
-				ground->GetVectors( &vecJumpDir, NULL, NULL );
+				const Vector raised = GetAbsOrigin() + Vector( 0, 0, 1 );
+				trace_t tr;
+				UTIL_TraceEntity( this, GetAbsOrigin(), raised, MASK_NPCSOLID, this, GetCollisionGroup(), &tr );
+				if ( !tr.startsolid && tr.fraction == 1.0f )
+					UTIL_SetOrigin( this, raised );
 
-				RemoveFlag( FL_ONGROUND );		
-				
-				// Bump up
-				UTIL_SetOrigin( this, GetLocalOrigin() + Vector( 0, 0 , 1 ) );
-				
-				SetAbsVelocity( vecJumpDir * -200 + Vector( 0, 0, 100 ) );
+				SetAbsVelocity( vecJumpDir * 200 + Vector( 0, 0, 200 ) );
 			}
 			else
 			{
