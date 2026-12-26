@@ -248,8 +248,9 @@ bool CNPC_Barney::CreateBehaviors()
 	AddBehavior( &m_ActBusyBehavior );
 	AddBehavior( &m_AssaultBehavior );
 	AddBehavior( &m_StandoffBehavior );
-	AddBehavior( &m_LeadBehavior );
+	// A scripted follow goal takes precedence once Barney has led the player to the gate.
 	AddBehavior( &m_FollowBehavior );
+	AddBehavior( &m_LeadBehavior );
 	
 	return BaseClass::CreateBehaviors();
 }
