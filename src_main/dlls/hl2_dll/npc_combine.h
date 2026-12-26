@@ -30,6 +30,7 @@ public:
 	static const char *pCombineSentences[];
 
 	void InputBeginRappel( inputdata_t &data );
+	void InputAssault( inputdata_t &data );
 	void Event_Killed( const CTakeDamageInfo &info );
 	void UpdateOnRemove();
 	void CutRappelLine();

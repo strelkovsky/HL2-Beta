@@ -119,6 +119,7 @@ BEGIN_DATADESC( CNPC_Combine )
 	DEFINE_FIELD( CNPC_Combine, m_bRappelling, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Combine, m_hRappelLine, FIELD_EHANDLE ),
 	DEFINE_INPUTFUNC( CNPC_Combine, FIELD_VOID, "BeginRappel", InputBeginRappel ),
+	DEFINE_INPUTFUNC( CNPC_Combine, FIELD_STRING, "Assault", InputAssault ),
 	DEFINE_OUTPUT( CNPC_Combine, m_OnRappelTouchdown, "OnRappelTouchdown" ),
 
 	DEFINE_FIELD( CNPC_Combine, m_nKickDamage, FIELD_INTEGER ),
@@ -317,6 +318,11 @@ Class_T	CNPC_Combine::Classify ( void )
 
 //=========================================================
 // Orange Box rappel behavior for soldiers spawned by a template maker.
+void CNPC_Combine::InputAssault( inputdata_t &data )
+{
+	m_AssaultBehavior.SetParameters( AllocPooledString( data.value.String() ), CUE_DONT_WAIT );
+}
+
 void CNPC_Combine::InputBeginRappel( inputdata_t &data )
 {
 	if ( !m_bWaitingToRappel || !IsAlive() )
