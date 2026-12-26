@@ -389,6 +389,10 @@ typedef enum
 	ACT_IDLE_SUITCASE,
 	ACT_WALK_SUITCASE,
 
+	// Append Orange Box activities without renumbering existing shared activities.
+	ACT_VM_PULLBACK_HIGH,
+	ACT_VM_PULLBACK_LOW,
+
 	LAST_SHARED_ACTIVITY,
 } Activity;
 

@@ -12,6 +12,8 @@
 #include "npcevent.h"
 #include "engine/IEngineSound.h"
 #include "items.h"
+#include "in_buttons.h"
+#include "baseviewmodel_shared.h"
 
 #define GRENADE_TIMER	3.0f //Seconds
 
@@ -39,10 +41,14 @@ public:
 	bool	Reload( void );
 
 private:
+	void	BeginThrow( int button, Activity activity );
+	void	CheckThrowPosition( CBasePlayer *pPlayer, const Vector &start, Vector &src );
 	void	ThrowGrenade( CBasePlayer *pPlayer );
 	void	RollGrenade( CBasePlayer *pPlayer );
 	void	LobGrenade( CBasePlayer *pPlayer );
 
+	int		m_iThrowButton;
+	bool	m_bDrawbackFinished;
 	bool	m_bRedraw;	//Draw the weapon again after throwing a grenade
 
 	DECLARE_DATADESC();
@@ -50,6 +56,8 @@ private:
 
 
 BEGIN_DATADESC( CWeaponFrag )
+	DEFINE_FIELD( CWeaponFrag, m_iThrowButton, FIELD_INTEGER ),
+	DEFINE_FIELD( CWeaponFrag, m_bDrawbackFinished, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponFrag, m_bRedraw, FIELD_BOOLEAN ),
 END_DATADESC()
 
@@ -76,8 +84,6 @@ void CWeaponFrag::Precache( void )
 	BaseClass::Precache();
 
 	UTIL_PrecacheOther( "npc_grenade_frag" );
-
-	m_bRedraw = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -87,6 +93,8 @@ bool CWeaponFrag::Deploy( void )
 {
 	m_bRedraw = false;
 
+	m_iThrowButton = 0;
+	m_bDrawbackFinished = false;
 	return BaseClass::Deploy();
 }
 
@@ -98,6 +106,8 @@ bool CWeaponFrag::Holster( void )
 {
 	m_bRedraw = false;
 
+	m_iThrowButton = 0;
+	m_bDrawbackFinished = false;
 	return BaseClass::Holster();
 }
 
@@ -109,27 +119,32 @@ bool CWeaponFrag::Holster( void )
 void CWeaponFrag::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator )
 {
 	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
-	switch( pEvent->event )
+	if ( !pOwner )
+		return;
+
+	switch ( pEvent->event )
 	{
-		case EVENT_WEAPON_THROW:
-			ThrowGrenade( pOwner );
-			DecrementAmmo( pOwner );
-			break;
-
-		case EVENT_WEAPON_THROW2:
-			RollGrenade( pOwner );
-			DecrementAmmo( pOwner );
-			break;
-
-		case EVENT_WEAPON_THROW3:
-			LobGrenade( pOwner );
-			DecrementAmmo( pOwner );
-			break;
-
-		default:
-			BaseClass::Operator_HandleAnimEvent( pEvent, pOperator );
-			break;
+	case EVENT_WEAPON_SEQUENCE_FINISHED:
+		m_bDrawbackFinished = m_iThrowButton != 0;
+		return;
+	case EVENT_WEAPON_THROW:
+		ThrowGrenade( pOwner );
+		EmitSound( "WeaponFrag.Throw" );
+		break;
+	case EVENT_WEAPON_THROW2:
+		RollGrenade( pOwner );
+		break;
+	case EVENT_WEAPON_THROW3:
+		LobGrenade( pOwner );
+		break;
+	default:
+		BaseClass::Operator_HandleAnimEvent( pEvent, pOperator );
+		return;
 	}
+
+	m_flNextPrimaryAttack = m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
+	m_flTimeWeaponIdle = FLT_MAX;
+	DecrementAmmo( pOwner );
 }
 
 //-----------------------------------------------------------------------------
@@ -158,71 +173,27 @@ bool CWeaponFrag::Reload( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CWeaponFrag::BeginThrow( int button, Activity activity )
+{
+	if ( m_bRedraw || m_iThrowButton || !HasPrimaryAmmo() || !ToBasePlayer( GetOwner() ) )
+		return;
+
+	m_iThrowButton = button;
+	m_bDrawbackFinished = false;
+	SendWeaponAnim( activity );
+	m_flTimeWeaponIdle = FLT_MAX;
+}
+
 void CWeaponFrag::SecondaryAttack( void )
 {
-	if ( m_bRedraw )
-		return;
-
-	CBaseCombatCharacter *pOwner  = GetOwner();
-
-	if ( pOwner == NULL )
-		return;
-
-	CBasePlayer *pPlayer = ToBasePlayer( pOwner );
-	
-	if ( pPlayer == NULL )
-		return;
-
-	//See if we're ducking
-	if ( pPlayer->GetFlags() & FL_DUCKING )
-	{
-		//Send the weapon animation
-		SendWeaponAnim( ACT_VM_SECONDARYATTACK );
-	}
-	else
-	{
-		//Send the weapon animation
-		SendWeaponAnim( ACT_VM_HAULBACK );
-	}
-
-	// Don't let weapon idle interfere in the middle of a throw!
-	m_flTimeWeaponIdle = gpGlobals->curtime + SequenceDuration();
-
-	m_flNextSecondaryAttack	= gpGlobals->curtime + SequenceDuration();
+	BeginThrow( IN_ATTACK2, ACT_VM_PULLBACK_LOW );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 void CWeaponFrag::PrimaryAttack( void )
 {
-	if ( m_bRedraw )
-		return;
-
-	CBaseCombatCharacter *pOwner  = GetOwner();
-	
-	if ( pOwner == NULL )
-	{ 
-		return;
-	}
-
-	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );;
-
-	if ( pPlayer == NULL )
-		return;
-
-	SendWeaponAnim( ACT_VM_THROW );
-	
-	// Don't let weapon idle interfere in the middle of a throw!
-	m_flTimeWeaponIdle = gpGlobals->curtime + SequenceDuration();
-
-	m_flNextPrimaryAttack	= gpGlobals->curtime + SequenceDuration();
+	BeginThrow( IN_ATTACK, ACT_VM_PULLBACK_HIGH );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pOwner - 
-//-----------------------------------------------------------------------------
 void CWeaponFrag::DecrementAmmo( CBaseCombatCharacter *pOwner )
 {
 	pOwner->RemoveAmmo( 1, m_iPrimaryAmmoType );
@@ -231,26 +202,54 @@ void CWeaponFrag::DecrementAmmo( CBaseCombatCharacter *pOwner )
 		pOwner->Weapon_Drop( this );
 		UTIL_Remove(this);
 	}
-
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 void CWeaponFrag::ItemPostFrame( void )
 {
-	BaseClass::ItemPostFrame();
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	if ( !pOwner )
+		return;
 
-	if ( m_bRedraw )
+	if ( m_iThrowButton )
 	{
-		Reload();
+		// The pin animation must reach event 3900 even for a quick click.
+		if ( m_bDrawbackFinished && !(pOwner->m_nButtons & m_iThrowButton) )
+		{
+			Activity throwActivity = ACT_VM_THROW;
+			if ( m_iThrowButton == IN_ATTACK2 )
+				throwActivity = (pOwner->m_nButtons & IN_DUCK) ? ACT_VM_SECONDARYATTACK : ACT_VM_HAULBACK;
+
+			m_iThrowButton = 0;
+			m_bDrawbackFinished = false;
+			SendWeaponAnim( throwActivity );
+			m_flNextPrimaryAttack = m_flNextSecondaryAttack = gpGlobals->curtime + SequenceDuration();
+		}
+		return;
+	}
+
+	BaseClass::ItemPostFrame();
+	if ( m_bRedraw && HasPrimaryAmmo() )
+	{
+		CBaseViewModel *view = pOwner->GetViewModel( m_nViewModelIndex );
+		if ( !view || view->IsSequenceFinished() )
+			Reload();
 	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *pPlayer - 
-//-----------------------------------------------------------------------------
+static const float GRENADE_RADIUS = 4.0f;
+
+void CWeaponFrag::CheckThrowPosition( CBasePlayer *pPlayer, const Vector &start, Vector &src )
+{
+	// Leave room for the grenade even when throwing flush against a wall.
+	const float size = GRENADE_RADIUS + 2.0f;
+	const Vector extent( size, size, size );
+	trace_t tr;
+	UTIL_TraceHull( start, src, -extent, extent, pPlayer->PhysicsSolidMaskForEntity(),
+		pPlayer, pPlayer->GetCollisionGroup(), &tr );
+	if ( tr.fraction < 1.0f || tr.startsolid )
+		src = tr.endpos;
+}
+
 void CWeaponFrag::ThrowGrenade( CBasePlayer *pPlayer )
 {
 	Vector	vecSrc = pPlayer->EyePosition();
@@ -259,10 +258,12 @@ void CWeaponFrag::ThrowGrenade( CBasePlayer *pPlayer )
 	pPlayer->EyeVectors( &vForward, &vRight, NULL );
 	vecSrc += vForward * 18.0f + vRight * 8.0f;
 
-//	vForward[0] += 0.1f;
+	CheckThrowPosition( pPlayer, pPlayer->EyePosition(), vecSrc );
 	vForward[2] += 0.1f;
 
-	Vector vecThrow = vForward * 1200 + pPlayer->GetAbsVelocity();
+	Vector vecThrow;
+	pPlayer->GetVelocity( &vecThrow, NULL );
+	vecThrow += vForward * 1200;
 	Fraggrenade_Create( vecSrc, vec3_angle, vecThrow, AngularImpulse(600,random->RandomInt(-1200,1200),0), pPlayer, GRENADE_TIMER );
 
 	m_bRedraw = true;
@@ -280,7 +281,10 @@ void CWeaponFrag::LobGrenade( CBasePlayer *pPlayer )
 	pPlayer->EyeVectors( &vForward, &vRight, NULL );
 	vecSrc += vForward * 18.0f + vRight * 8.0f + Vector( 0, 0, -8 );
 	
-	Vector vecThrow = vForward * 350 + pPlayer->GetAbsVelocity() + Vector( 0, 0, 50 );
+	CheckThrowPosition( pPlayer, pPlayer->EyePosition(), vecSrc );
+	Vector vecThrow;
+	pPlayer->GetVelocity( &vecThrow, NULL );
+	vecThrow += vForward * 350 + Vector( 0, 0, 50 );
 	Fraggrenade_Create( vecSrc, vec3_angle, vecThrow, AngularImpulse(200,random->RandomInt(-600,600),0), pPlayer, GRENADE_TIMER );
 
 	// Play throw sound
@@ -295,13 +299,11 @@ void CWeaponFrag::LobGrenade( CBasePlayer *pPlayer )
 //-----------------------------------------------------------------------------
 void CWeaponFrag::RollGrenade( CBasePlayer *pPlayer )
 {
-	// BUGBUG: Hardcoded grenade width of 4 - better not change the model :)
-	Vector vecSrc( pPlayer->WorldSpaceCenter().x, pPlayer->WorldSpaceCenter().y, pPlayer->GetAbsMins().z + 4 );
+	Vector vecSrc( pPlayer->WorldSpaceCenter().x, pPlayer->WorldSpaceCenter().y, pPlayer->GetAbsMins().z + GRENADE_RADIUS );
 	Vector vecFacing = pPlayer->BodyDirection2D( );
 	// no up/down direction
 	vecFacing.z = 0;
 	VectorNormalize( vecFacing );
-	vecSrc = vecSrc + (vecFacing * 18.0);
 	trace_t tr;
 	UTIL_TraceLine( vecSrc, vecSrc - Vector(0,0,16), MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_NONE, &tr );
 	if ( tr.fraction != 1.0 )
@@ -311,7 +313,11 @@ void CWeaponFrag::RollGrenade( CBasePlayer *pPlayer )
 		CrossProduct( vecFacing, tr.plane.normal, tangent );
 		CrossProduct( tr.plane.normal, tangent, vecFacing );
 	}
-	Vector vecThrow = vecFacing * 500 + pPlayer->GetAbsVelocity();
+	vecSrc += vecFacing * 18.0f;
+	CheckThrowPosition( pPlayer, pPlayer->WorldSpaceCenter(), vecSrc );
+	Vector vecThrow;
+	pPlayer->GetVelocity( &vecThrow, NULL );
+	vecThrow += vecFacing * 700.0f;
 	// put it on its side
 	QAngle orientation(0,pPlayer->GetLocalAngles().y,-90);
 	// roll it
