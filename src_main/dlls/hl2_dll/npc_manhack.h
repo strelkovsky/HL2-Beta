@@ -150,6 +150,8 @@ void			Ignite( float flFlameLifetime ) { return; }
 		float			m_flEngineStallTime;
 		bool			m_bGib;
 		float			m_flNextBurstTime;
+		EHANDLE			m_hPhysicsAttacker;
+		float			m_flLastPhysicsInfluenceTime;
 		float			m_flWaterSuspendTime;
 		int				m_nLastSpinSound;
 

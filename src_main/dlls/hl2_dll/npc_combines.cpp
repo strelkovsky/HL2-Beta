@@ -23,6 +23,7 @@
 #include "soundenvelope.h"
 
 ConVar	sk_combine_s_health( "sk_combine_s_health","0");
+ConVar	sk_combine_guard_health( "sk_combine_guard_health", "70" );
 ConVar	sk_combine_s_kick( "sk_combine_s_kick","0");
 
 //Whether or not the combine should spawn health on death

@@ -28,6 +28,7 @@
 #include "movevars_shared.h"
 #include "npcevent.h"
 #include "props.h"
+#include "func_break.h"
 #include "te_effect_dispatch.h"
 #include "ai_squadslot.h"
 #include "world.h"
@@ -124,6 +125,8 @@ BEGIN_DATADESC( CNPC_Manhack )
 
 	DEFINE_FIELD( CNPC_Manhack,	m_flNextEngineSoundTime,	FIELD_TIME),
 	DEFINE_FIELD( CNPC_Manhack,	m_flEngineStallTime,		FIELD_TIME),
+	DEFINE_FIELD( CNPC_Manhack, m_hPhysicsAttacker, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Manhack, m_flLastPhysicsInfluenceTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Manhack, m_flNextBurstTime,			FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Manhack, m_bGib,					FIELD_BOOLEAN),
 	DEFINE_FIELD( CNPC_Manhack, m_flWaterSuspendTime,		FIELD_TIME),
@@ -212,6 +215,8 @@ void CNPC_Manhack::OnPhysGunPickup( CBasePlayer *player )
 void CNPC_Manhack::OnPhysGunDrop( CBasePlayer *player, bool launched )
 {
 	SetOwnerEntity( NULL );
+	m_hPhysicsAttacker = launched ? player : NULL;
+	m_flLastPhysicsInfluenceTime = gpGlobals->curtime;
 	if ( launched )
 	{
 		SetNextThink( gpGlobals->curtime + 0.01f );
@@ -999,67 +1004,66 @@ void CNPC_Manhack::Splash( const Vector &vecSplashPos )
 //-----------------------------------------------------------------------------
 void CNPC_Manhack::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr )
 {
-	// Damage must be scaled by flInterval so framerate independent
+	if ( pHitEntity->m_takedamage == DAMAGE_NO || ( GetWaterLevel() > 0 && pHitEntity->IsPlayer() ) )
+		return;
+
 	const bool held = IsHeldByPhyscannon();
-	float flDamage = held ? 100.0f * flInterval : sk_manhack_melee_dmg.GetFloat() * flInterval;
+	// Credit the player for a thrown blade only during the initial impact.
+	const float smashTime = 0.35f;
+	CBaseEntity *attacker = held ? GetOwnerEntity() : NULL;
+	if ( !held && gpGlobals->curtime - m_flLastPhysicsInfluenceTime <= smashTime )
+		attacker = m_hPhysicsAttacker.Get();
 
-	if (flDamage < 1)
+	float damage = sk_manhack_melee_dmg.GetFloat() * flInterval;
+	if ( held )
+		damage = 100.0f * flInterval;
+	else if ( pHitEntity->IsPlayer() )
+		damage *= 2.0f;
+	else if ( pHitEntity->MyNPCPointer() && attacker )
 	{
-		flDamage = 1.0;
+		extern ConVar sk_combine_guard_health;
+		damage = sk_combine_guard_health.GetFloat();
 	}
-	
-	if( GetWaterLevel() > 0 && pHitEntity->IsPlayer() )
+	else if ( dynamic_cast<CBaseProp *>( pHitEntity ) || dynamic_cast<CBreakable *>( pHitEntity ) )
+		damage = pHitEntity->GetHealth();
+	else if ( FClassnameIs( pHitEntity, "npc_combine_s" ) && IRelationType( pHitEntity ) == D_HT )
+		damage *= 6.0f;
+
+	CTakeDamageInfo info( this, attacker ? attacker : this, max( damage, 1.0f ), DMG_SLASH );
+	Vector dir = tr.endpos - tr.startpos;
+	if ( dir == vec3_origin )
+		dir = pHitEntity->GetAbsOrigin() - GetAbsOrigin();
+	CalculateMeleeDamageForce( &info, dir, tr.endpos );
+	pHitEntity->TakeDamage( info );
+
+	if ( pHitEntity->BloodColor() == DONT_BLEED )
 	{
-		// Don't hurt the player if I'm in water
+		CEffectData data;
+		data.m_vOrigin = tr.endpos;
+		data.m_vAngles = GetAbsAngles();
+		Vector velocity = GetCurrentVelocity();
+		VectorNormalize( velocity );
+		data.m_vNormal = ( tr.plane.normal + velocity ) * 0.5f;
+		DispatchEffect( "ManhackSparks", data );
+		EmitSound( "NPC_Manhack.Grind" );
 	}
-	else if( pHitEntity->m_takedamage != DAMAGE_NO )
+	else
 	{
-		CTakeDamageInfo info( this, held && GetOwnerEntity() ? GetOwnerEntity() : this, flDamage, DMG_SLASH );
-		Vector dir = (tr.endpos - tr.startpos);
-		if ( dir == vec3_origin ) 
-			dir = tr.m_pEnt->GetAbsOrigin() - GetAbsOrigin();
-		CalculateMeleeDamageForce( &info, dir, tr.endpos );
-		pHitEntity->TakeDamage( info );
-
-		// Spawn some extra blood where we hit
-		SpawnBlood(tr.endpos, pHitEntity->BloodColor(), sk_manhack_melee_dmg.GetFloat()*flInterval);
-
+		SpawnBlood( tr.endpos, pHitEntity->BloodColor(), 6 );
 		EmitSound( "NPC_Manhack.Slice" );
-
-		// Pop back a little bit after hitting the player
-		//if( pHitEntity->IsPlayer() )
-		{
-			CEffectData data;
-
-			Vector vecDir = GetCurrentVelocity();
-			
-			vecDir.x *= -1.5;
-			vecDir.y *= -1.5;
-			vecDir.z *= -0.5;
-
-			if( vecDir.LengthSqr() < 100 * 100 )
-			{
-				// If the manhack isn't bouncing away from whatever he sliced, force it. 
-				vecDir = ( GetAbsOrigin() - pHitEntity->WorldSpaceCenter() );
-
-				VectorNormalize( vecDir );
-
-				vecDir *= 200;
-			}
-
-			SetCurrentVelocity( vecDir );
-	
-			/*
-			// random impact
-			m_vCurrentBanking.x += random->RandomFloat( -60, 60 );
-			m_vCurrentBanking.z += random->RandomFloat( -60, 60 );
-			m_fHeadYaw += random->RandomFloat( 30, 60 );
-			*/
-		}
-
-		// Also, delay speed bursts for a while!
-		m_flNextBurstTime = gpGlobals->curtime + 3.0;
 	}
+
+	if ( !pHitEntity->IsAlive() || !FClassnameIs( pHitEntity, "func_breakable_surf" ) )
+	{
+		Vector bounce = WorldSpaceCenter() - pHitEntity->WorldSpaceCenter();
+		VectorNormalize( bounce );
+		bounce *= 200.0f;
+		bounce.z = 0.0f;
+		if ( VPhysicsGetObject() )
+			VPhysicsGetObject()->ApplyForceOffset( bounce * 4, GetAbsOrigin() );
+		SetCurrentVelocity( bounce );
+	}
+	m_flNextBurstTime = gpGlobals->curtime + 2.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -1211,7 +1215,7 @@ void CNPC_Manhack::CheckCollisions(float flInterval)
 					COLLISION_GROUP_NONE,
 					&tr );
 
-	if (tr.fraction != 1.0 && tr.m_pEnt)
+	if ( ( tr.fraction != 1.0f || tr.startsolid ) && tr.m_pEnt )
 	{
 		PhysicsMarkEntitiesAsTouching( tr.m_pEnt, tr );
 		pHitEntity = tr.m_pEnt;
