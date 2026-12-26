@@ -373,6 +373,13 @@ void CNPC_Citizen::SelectCitizenModel()
 		SetModelName( AllocPooledString( CitizenModel( m_iCitizenType, HasSpawnFlags( SF_CITIZEN_MEDIC ), citizenHeads[head] ) ) );
 }
 
+void CNPC_Citizen::OnRestore()
+{
+	BaseClass::OnRestore();
+	// Older saves serialized citizens without the companion damage filter.
+	CapabilitiesAdd( bits_CAP_FRIENDLY_DMG_IMMUNE );
+}
+
 void CNPC_Citizen::Spawn( void )
 {
 	m_flReadinessSensitivity = random->RandomFloat( 0.7f, 1.3f );
@@ -400,7 +407,8 @@ void CNPC_Citizen::Spawn( void )
 	CapabilitiesClear();
 	CapabilitiesAdd( bits_CAP_SQUAD | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB );
 	CapabilitiesAdd( bits_CAP_ANIMATEDFACE | bits_CAP_TURN_HEAD );
-	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT | bits_CAP_NO_HIT_PLAYER );
+	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
+	CapabilitiesAdd( bits_CAP_NO_HIT_PLAYER | bits_CAP_FRIENDLY_DMG_IMMUNE );
 	CapabilitiesAdd( bits_CAP_DUCK | bits_CAP_DOORS_GROUP );
 
 	m_flStopManhackFlinch = -1;

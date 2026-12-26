@@ -42,6 +42,7 @@ public:
 	}
 	void	Precache( void );
 	void	Spawn( void );
+	virtual void OnRestore();
 	void	PostNPCInit( void );
 	Class_T Classify( void );
 	int		GetSoundInterests ( void );
