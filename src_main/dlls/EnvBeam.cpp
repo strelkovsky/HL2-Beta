@@ -8,7 +8,9 @@
 #include "cbase.h"
 #include "beam_shared.h"
 #include "customentity.h"
-#include "ndebugoverlay.h"
+#include "filters.h"
+#include "mapentities.h"
+#include "entitymapdata.h"
 
 enum Touch_t
 {
@@ -16,6 +18,7 @@ enum Touch_t
 	touch_player_only,
 	touch_npc_only,
 	touch_player_or_npc,
+	touch_player_or_npc_or_physicsprop,
 };
 
 class CEnvBeam : public CBeam
@@ -71,6 +74,10 @@ public:
 	float	m_radius;
 
 	Touch_t	m_TouchType;
+	string_t m_iFilterName;
+	CHandle<CBaseFilter> m_hFilter;
+	bool m_bHasTouchKeys;
+	void RestoreTouchFilterName();
 
 	COutputEvent	m_OnTouchedByEntity;
 };
@@ -93,6 +100,9 @@ BEGIN_DATADESC( CEnvBeam )
 	DEFINE_KEYFIELD( CEnvBeam, m_frameStart, FIELD_INTEGER, "framestart" ),
 	DEFINE_KEYFIELD( CEnvBeam, m_radius, FIELD_FLOAT, "Radius" ),
 	DEFINE_KEYFIELD( CEnvBeam, m_TouchType, FIELD_INTEGER, "TouchType" ),
+	DEFINE_KEYFIELD( CEnvBeam, m_iFilterName, FIELD_STRING, "filtername" ),
+	DEFINE_FIELD( CEnvBeam, m_hFilter, FIELD_EHANDLE ),
+	DEFINE_FIELD( CEnvBeam, m_bHasTouchKeys, FIELD_BOOLEAN ),
 
 	// Function Pointers
 	DEFINE_FUNCTION( CEnvBeam, StrikeThink ),
@@ -115,6 +125,7 @@ END_DATADESC()
 //-----------------------------------------------------------------------------
 void CEnvBeam::Spawn( void )
 {
+	m_bHasTouchKeys = true;
 	if ( !m_iszSpriteName )
 	{
 		SetThink( &CEnvBeam::SUB_Remove );
@@ -174,9 +185,41 @@ void CEnvBeam::Precache( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CEnvBeam::RestoreTouchFilterName()
+{
+	// Legacy saves kept the endpoints and outputs but dropped filtername.
+	if ( m_TouchType == touch_none || !GetEntityName() || !m_iszEndEntity )
+		return;
+
+	const char *data = engine->GetMapEntitiesString();
+	char token[MAPKEY_MAXLENGTH];
+	while ( data && ( data = engine->COM_ParseFile( const_cast<char *>(data), token ) ) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		char value[MAPKEY_MAXLENGTH];
+		if ( block.ExtractValue( "classname", value ) && !Q_stricmp( value, "env_beam" ) &&
+			 block.ExtractValue( "targetname", value ) && !Q_stricmp( value, STRING( GetEntityName() ) ) &&
+			 block.ExtractValue( "LightningEnd", value ) && !Q_stricmp( value, STRING( m_iszEndEntity ) ) )
+		{
+			if ( block.ExtractValue( "filtername", value ) )
+				m_iFilterName = AllocPooledString( value );
+			return;
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+}
+
 void CEnvBeam::Activate( void )
 {
 	BaseClass::Activate();
+
+	if ( !m_bHasTouchKeys )
+	{
+		RestoreTouchFilterName();
+		m_bHasTouchKeys = true;
+	}
+	if ( m_iFilterName != NULL_STRING )
+		m_hFilter = dynamic_cast<CBaseFilter *>( gEntList.FindEntityByName( NULL, m_iFilterName, NULL ) );
 
 	if ( ServerSide() )
 		BeamUpdateVars();
@@ -411,29 +454,24 @@ void CEnvBeam::Strike( void )
 }
 
 
-class CTraceFilterPlayersNPCs : public ITraceFilter
+class CBeamTouchTraceFilter : public ITraceFilter
 {
 public:
-	bool ShouldHitEntity( IHandleEntity *pServerEntity, int contentsMask )
+	explicit CBeamTouchTraceFilter( Touch_t type ) : m_type( type ) {}
+
+	virtual bool ShouldHitEntity( IHandleEntity *pServerEntity, int contentsMask )
 	{
 		CBaseEntity *pEntity = EntityFromEntityHandle( pServerEntity );
-		if ( pEntity )
-		{
-			if ( pEntity->IsPlayer() || pEntity->MyNPCPointer() )
-				return true;
-		}
+		return pEntity && ( pEntity->IsPlayer() || pEntity->MyNPCPointer() ||
+			( m_type == touch_player_or_npc_or_physicsprop && FClassnameIs( pEntity, "prop_physics" ) ) );
+	}
 
-		return false;
-	}
-	virtual TraceType_t	GetTraceType() const
-	{
-		return TRACE_ENTITIES_ONLY;
-	}
+	virtual TraceType_t GetTraceType() const { return TRACE_ENTITIES_ONLY; }
+
+private:
+	Touch_t m_type;
 };
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 void CEnvBeam::UpdateThink( void )
 {
 	// Apply damage every 1/10th of a second.
@@ -454,31 +492,16 @@ void CEnvBeam::UpdateThink( void )
 		trace_t tr;
 		Ray_t ray;
 		ray.Init( GetAbsStartPos(), GetAbsEndPos() );
-		CTraceFilterPlayersNPCs traceFilter;
+		CBeamTouchTraceFilter traceFilter( m_TouchType );
 		enginetrace->TraceRay( ray, MASK_SHOT, &traceFilter, &tr );
-
-		NDebugOverlay::Line( tr.startpos, tr.endpos, 255,0,0, false, 1.0 );
-
-		if( tr.fraction != 1.0 )
+		CBaseEntity *hit = tr.m_pEnt;
+		if ( tr.fraction != 1.0f && hit &&
+			 ( m_TouchType != touch_player_only || hit->IsPlayer() ) &&
+			 ( m_TouchType != touch_npc_only || hit->MyNPCPointer() ) &&
+			 ( !m_hFilter || m_hFilter->PassesFilter( hit ) ) )
 		{
-			// Touched some player or NPC!
-			if( m_TouchType == touch_player_only || m_TouchType == touch_player_or_npc )
-			{
-				if( tr.m_pEnt->IsPlayer() )
-				{
-					m_OnTouchedByEntity.FireOutput( tr.m_pEnt, this, 0 );
-					return;
-				}
-			}
-
-			if( m_TouchType == touch_npc_only || m_TouchType == touch_player_or_npc )
-			{
-				if( (CAI_BaseNPC *)tr.m_pEnt )
-				{
-					m_OnTouchedByEntity.FireOutput( tr.m_pEnt, this, 0 );
-					return;
-				}
-			}
+			m_OnTouchedByEntity.FireOutput( hit, this, 0 );
+			return;
 		}
 	}
 
