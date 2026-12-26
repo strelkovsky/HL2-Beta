@@ -1262,8 +1262,9 @@ void CPhysicsProp::Spawn( )
 	if ( IsMarkedForDeletion() )
 		return;
 
-	// Now condense all classnames to one
-	SetClassname( "prop_physics" );
+	// Restore creates entities by classname. Keep derived types such as item_item_crate.
+	if ( FClassnameIs( this, "prop_physics_override" ) )
+		SetClassname( "prop_physics" );
 
 	if ( HasSpawnFlags( SF_PHYSPROP_DEBRIS ) )
 	{
