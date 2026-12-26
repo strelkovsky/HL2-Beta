@@ -107,6 +107,8 @@ public:
 //-----------------------------------------------------------------------------
 
 BEGIN_SIMPLE_DATADESC( CAI_Enemies )
+	DEFINE_FIELD( CAI_Enemies, m_hLastKnownEnemy, FIELD_EHANDLE ),
+	DEFINE_FIELD( CAI_Enemies, m_vecDefaultLKP, FIELD_POSITION_VECTOR ),
 
 	DEFINE_CUSTOM_FIELD( CAI_Enemies, m_Map, &g_AI_MemoryListSaveRestoreOps ),
   	DEFINE_FIELD( CAI_Enemies,	m_flFreeKnowledgeDuration,		FIELD_FLOAT ),
@@ -128,6 +130,7 @@ END_DATADESC()
 CAI_Enemies::CAI_Enemies(void)
 {
 	m_flFreeKnowledgeDuration = AI_FREE_KNOWLEDGE_DURATION;
+	m_vecDefaultLKP = vec3_origin;
 	SetDefLessFunc( m_Map );
 }
 
@@ -189,7 +192,7 @@ AI_EnemyInfo_t *CAI_Enemies::Find( CBaseEntity *pEntity, bool bTryDangerMemory )
 
 const float ENEMY_DISCARD_TIME = 60;
 
-void CAI_Enemies::RefreshMemories(void)
+void CAI_Enemies::RefreshMemories( CBaseEntity *pCurrentEnemy )
 {
 	AI_PROFILE_SCOPE(CAI_Enemies_RefreshMemories);
 
@@ -208,6 +211,13 @@ void CAI_Enemies::RefreshMemories(void)
 			 ( pEnemy->MyNPCPointer() != NULL && pEnemy->MyNPCPointer()->GetState() == NPC_STATE_DEAD ) ||
 			 gpGlobals->curtime > pMemory->flLastTimeSeen + ENEMY_DISCARD_TIME )
 		{
+			// A non-interruptible task can still reference this target after it dies.
+			// Keep its position without keeping the enemy eligible for selection.
+			if ( pEnemy && pEnemy == pCurrentEnemy )
+			{
+				m_hLastKnownEnemy = pEnemy;
+				m_vecDefaultLKP = pMemory->vLastKnownLocation;
+			}
 			delete pMemory;
 			m_Map.RemoveAt(i);
 		}
@@ -303,13 +313,20 @@ void CAI_Enemies::MarkAsEluded( CBaseEntity *pEnemy )
 //-----------------------------------------------------------------------------
 const Vector &CAI_Enemies::LastKnownPosition( CBaseEntity *pEnemy )
 {
-	static Vector defPos;
 	AI_EnemyInfo_t *pMemory = Find( pEnemy, true );
 	if ( pMemory )
-		return pMemory->vLastKnownLocation;
+	{
+		m_hLastKnownEnemy = pMemory->hEnemy;
+		m_vecDefaultLKP = pMemory->vLastKnownLocation;
+		return m_vecDefaultLKP;
+	}
+
+	// Never substitute another enemy's position for a missing memory.
+	if ( pEnemy && m_hLastKnownEnemy.Get() == pEnemy )
+		return m_vecDefaultLKP;
 
 	DevWarning( 2,"Asking LastKnownPosition for enemy that's not in my memory!!\n");
-	return defPos;
+	return vec3_origin;
 }
 
 //-----------------------------------------------------------------------------

@@ -2920,7 +2920,7 @@ void CAI_BaseNPC::GatherConditions( void )
 
 			PerformSensing();
 
-			GetEnemies()->RefreshMemories();
+			GetEnemies()->RefreshMemories( GetEnemy() );
 			ChooseEnemy();
 		}
 		else

@@ -53,7 +53,7 @@ public:
 	AI_EnemyInfo_t *GetNext( AIEnemiesIter_t *pIter );
 	AI_EnemyInfo_t *Find( CBaseEntity *pEntity, bool bTryDangerMemory = false );
 
-	void			RefreshMemories(void);
+	void			RefreshMemories( CBaseEntity *pCurrentEnemy = NULL );
 	bool			UpdateMemory( CAI_Network* pAINet, CBaseEntity *enemy, const Vector &vPosition, bool firstHand = true, float reactionDelay = 0.0f );
 
 	bool			HasMemory( CBaseEntity *enemy );
@@ -73,6 +73,8 @@ public:
 
 private:
 	CMemMap m_Map;
+	EHANDLE m_hLastKnownEnemy;
+	Vector m_vecDefaultLKP;
 	float	m_flFreeKnowledgeDuration;
 };
 
