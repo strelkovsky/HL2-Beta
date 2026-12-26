@@ -18,6 +18,9 @@
 #include "player.h"
 #include "basecombatweapon.h"
 #include "basegrenade_shared.h"
+#include "grenade_frag.h"
+
+#define COMBINE_GRENADE_TIMER 3.5f
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
@@ -174,7 +177,7 @@ void CNPC_Combine::InputLookOn( inputdata_t &inputdata )
 void CNPC_Combine::Precache()
 {
 	engine->PrecacheModel("models/Weapons/w_grenade.mdl");
-	UTIL_PrecacheOther( "npc_handgrenade" );
+	UTIL_PrecacheOther( "npc_grenade_frag" );
 	if ( m_bWaitingToRappel )
 		PrecacheModel( "cable/cable.vmt" );
 
@@ -1665,27 +1668,41 @@ void CNPC_Combine::HandleAnimEvent( animevent_t *pEvent )
 			break;
 
 		case COMBINE_AE_GREN_TOSS:
+		case COMBINE_AE_GREN_DROP:
 		{
-			CBaseGrenade *pGrenade = (CBaseGrenade*)CreateNoSpawn( "npc_handgrenade", GetLocalOrigin() + Vector(0,0,60), vec3_angle, this );
-			pGrenade->m_flDetonateTime = gpGlobals->curtime + 3.5;
-			pGrenade->Spawn( );
-			pGrenade->SetOwner( this );
-			pGrenade->SetOwnerEntity( this );
+			Vector start;
+			if ( !GetAttachment( "lefthand", start ) )
+				start = Weapon_ShootPosition();
 
-			QAngle vecSpin;
+			const bool toss = pEvent->event == COMBINE_AE_GREN_TOSS;
+			AngularImpulse spin( 0, 0, 0 );
+			if ( toss )
+			{
+				spin.x = random->RandomFloat( -1000.0f, 1000.0f );
+				spin.y = random->RandomFloat( -1000.0f, 1000.0f );
+				spin.z = random->RandomFloat( -1000.0f, 1000.0f );
+			}
 
-			vecSpin.x = random->RandomFloat( -1000.0, 1000.0 );
-			vecSpin.y = random->RandomFloat( -1000.0, 1000.0 );
-			vecSpin.z = random->RandomFloat( -1000.0, 1000.0 );
+			Vector velocity = m_vecTossVelocity;
+			if ( toss && GetState() == NPC_STATE_SCRIPT )
+			{
+				// Scripted throws use the sequence facing, without a combat target.
+				Vector forward, up;
+				GetVectors( &forward, NULL, &up );
+				velocity = forward * 750.0f + up * 175.0f;
+			}
+			else
+			{
+				--m_iNumGrenades;
+			}
 
-			pGrenade->SetAbsVelocity( m_vecTossVelocity );
-			pGrenade->SetLocalAngularVelocity( vecSpin );
-
-			m_iNumGrenades--;
-
-			m_lastGrenadeCondition = COND_NONE;
-			ClearCondition( COND_CAN_RANGE_ATTACK2 );
-			m_flNextGrenadeCheck = gpGlobals->curtime + 6;// wait six seconds before even looking again to see if a grenade can be thrown.
+			Fraggrenade_Create( start, vec3_angle, velocity, spin, this, COMBINE_GRENADE_TIMER );
+			if ( toss )
+			{
+				m_lastGrenadeCondition = COND_NONE;
+				ClearCondition( COND_CAN_RANGE_ATTACK2 );
+				m_flNextGrenadeCheck = gpGlobals->curtime + 6.0f;
+			}
 		}
 		break;
 
@@ -1702,19 +1719,6 @@ void CNPC_Combine::HandleAnimEvent( animevent_t *pEvent )
 				m_flNextGrenadeCheck = gpGlobals->curtime + random->RandomFloat( 2, 5 );// wait a random amount of time before shooting again
 			else
 				m_flNextGrenadeCheck = gpGlobals->curtime + 6;// wait six seconds before even looking again to see if a grenade can be thrown.
-		}
-		break;
-
-		case COMBINE_AE_GREN_DROP:
-		{
-			CBaseGrenade *pGrenade = (CBaseGrenade*)CreateNoSpawn( "npc_handgrenade", Weapon_ShootPosition(), vec3_angle, this );
-			pGrenade->KeyValue( "velocity", m_vecTossVelocity );
-			pGrenade->m_flDetonateTime = gpGlobals->curtime + 3.5;
-			pGrenade->Spawn( );
-			pGrenade->SetOwner( this );
-			pGrenade->SetOwnerEntity( this );
-
-			m_iNumGrenades--;
 		}
 		break;
 

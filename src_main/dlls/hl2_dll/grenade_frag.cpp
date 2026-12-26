@@ -36,12 +36,16 @@ void CGrenadeFrag::Spawn( void )
 
 	SetModel( GRENADE_MODEL );
 
-	m_flDamage		= sk_plr_dmg_fraggrenade.GetFloat();
+	m_flDamage = ( GetOwnerEntity() && GetOwnerEntity()->IsPlayer() ) ?
+		sk_plr_dmg_fraggrenade.GetFloat() : sk_npc_dmg_fraggrenade.GetFloat();
 	m_DmgRadius		= sk_fraggrenade_radius.GetFloat();
 	m_takedamage	= DAMAGE_YES;
 	m_iHealth		= 1;
 
+	SetSize( -Vector(4,4,4), Vector(4,4,4) );
+	SetCollisionGroup( COLLISION_GROUP_WEAPON );
 	CreateVPhysics();
+	AddSolidFlags( FSOLID_NOT_STANDABLE );
 }
 
 bool CGrenadeFrag::CreateVPhysics()
