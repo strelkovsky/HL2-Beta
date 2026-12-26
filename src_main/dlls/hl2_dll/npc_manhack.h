@@ -54,6 +54,7 @@ class CNPC_Manhack : public CAI_BasePhysicsFlyingBot
 		void OnPhysGunDrop( CBasePlayer *player, bool launched ) override;
 		bool IsHeldByPhyscannon();
 
+		bool			ShouldGib( const CTakeDamageInfo &info ) { return m_bGib; }
 		bool			CorpseGib( const CTakeDamageInfo &info );
 		void			Ragdoll(void);
 		void			Event_Dying(void);
@@ -147,7 +148,7 @@ void			Ignite( float flFlameLifetime ) { return; }
 
 		float			m_flNextEngineSoundTime;
 		float			m_flEngineStallTime;
-		float			m_flIgnoreDamageTime;
+		bool			m_bGib;
 		float			m_flNextBurstTime;
 		float			m_flWaterSuspendTime;
 		int				m_nLastSpinSound;

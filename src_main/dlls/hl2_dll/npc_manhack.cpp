@@ -125,7 +125,7 @@ BEGIN_DATADESC( CNPC_Manhack )
 	DEFINE_FIELD( CNPC_Manhack,	m_flNextEngineSoundTime,	FIELD_TIME),
 	DEFINE_FIELD( CNPC_Manhack,	m_flEngineStallTime,		FIELD_TIME),
 	DEFINE_FIELD( CNPC_Manhack, m_flNextBurstTime,			FIELD_TIME ),
-	DEFINE_FIELD( CNPC_Manhack, m_flIgnoreDamageTime,		FIELD_TIME),
+	DEFINE_FIELD( CNPC_Manhack, m_bGib,					FIELD_BOOLEAN),
 	DEFINE_FIELD( CNPC_Manhack, m_flWaterSuspendTime,		FIELD_TIME),
 	DEFINE_FIELD( CNPC_Manhack, m_nLastSpinSound,			FIELD_INTEGER ),
 
@@ -353,17 +353,13 @@ void CNPC_Manhack::Event_Killed( const CTakeDamageInfo &info )
 		SoundInit();
 	}
 
-	if( m_bWasClubbed || random->RandomInt( 0, 1 ) == 0 )
-	{
-		// Always Gib if clubbed.
-		// Otherwise, 50% chance to gib.
-		CorpseGib( info );
-		CleanupOnDeath( info.GetAttacker() );
-	}
-	else
-	{
-		BaseClass::Event_Killed( info );
-	}
+	// Let the combat character dispatch death, gibs and owner notifications once.
+	m_bGib = ( info.GetDamageType() & ( DMG_CLUB | DMG_CRUSH | DMG_BLAST ) ) ||
+		random->RandomInt( 0, 1 ) != 0;
+	if ( !m_bGib )
+		KillSprites( 0.0f );
+
+	BaseClass::Event_Killed( info );
 }
 
 void CNPC_Manhack::HitPhysicsObject( CBaseEntity *pOther )
@@ -582,8 +578,13 @@ bool CNPC_Manhack::CorpseGib( const CTakeDamageInfo &info )
 
 	PropBreakableCreateAll( GetModelIndex(), NULL, GetAbsOrigin(), GetAbsAngles(), vecGibVelocity, vecGibAVelocity, 1.0, 60, COLLISION_GROUP_DEBRIS );
 
-	AddFlag( EF_NODRAW );
+	// Match RemoveDeferred in Orange Box, including the crash-touch path.
+	m_takedamage = DAMAGE_NO;
 	SetThink( &CBaseEntity::SUB_Remove );
+	SetNextThink( gpGlobals->curtime + 0.1f );
+	m_fEffects |= EF_NODRAW;
+	AddSolidFlags( FSOLID_NOT_SOLID );
+	SetMoveType( MOVETYPE_NONE );
 
 	return true;
 }
@@ -596,16 +597,10 @@ bool CNPC_Manhack::CorpseGib( const CTakeDamageInfo &info )
 //-----------------------------------------------------------------------------
 int	CNPC_Manhack::OnTakeDamage_Dying( const CTakeDamageInfo &info )
 {
-	// Ignore damage for the first 1 second of crashing behavior.
-	// If we don't do this, manhacks always just explode under 
-	// sustained fire.
-
-	VPhysicsTakeDamage( info );
-	
-	if( gpGlobals->curtime > m_flIgnoreDamageTime )
-	{
-		CorpseGib( info );
-	}
+	// Client ragdolls no longer have a server physics body. A blast can
+	// still reach the dying entity before its deferred removal.
+	if ( VPhysicsGetObject() )
+		VPhysicsTakeDamage( info );
 
 	return 0;
 }
