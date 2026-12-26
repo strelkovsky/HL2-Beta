@@ -180,6 +180,7 @@ bool CAI_BaseNPC::IsCurTaskContinuousMove()
 	if (pTask &&
 		(pTask->iTask != TASK_WAIT_FOR_MOVEMENT)    &&
 		(pTask->iTask != TASK_MOVE_TO_TARGET_RANGE) &&
+		(pTask->iTask != TASK_MOVE_TO_GOAL_RANGE) &&
 		(pTask->iTask != TASK_WEAPON_RUN_PATH))
 	{
 		return false;

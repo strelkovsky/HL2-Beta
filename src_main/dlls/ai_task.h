@@ -427,6 +427,7 @@ enum sharedtasks_e
 
 		// Add a specified amount of health to this NPC
 		TASK_ADD_HEALTH,
+		TASK_MOVE_TO_GOAL_RANGE,
 		
 		// ======================================
 		// IMPORTANT: This must be the last enum

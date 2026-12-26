@@ -590,6 +590,29 @@ bool CAI_BaseNPC::FindCoverPos( CBaseEntity *pEntity, Vector *pResult)
 	return true;
 }
 
+// A scene can replace the NPC's target while its navigation goal still tracks the player.
+static CBaseEntity *ResolveRangeTaskTarget( CAI_BaseNPC *pNPC, const Task_t *pTask )
+{
+	if ( pTask->iTask == TASK_MOVE_TO_GOAL_RANGE )
+	{
+		CAI_Navigator *pNav = pNPC->GetNavigator();
+		if ( pNav->GetGoalType() == GOALTYPE_NONE )
+		{
+			pNav->ClearGoal();
+			pNPC->TaskComplete();
+			return NULL;
+		}
+
+		if ( pNav->GetGoalTarget() )
+			return pNav->GetGoalTarget();
+	}
+
+	CBaseEntity *pTarget = pNPC->GetTarget();
+	if ( !pTarget )
+		pNPC->TaskFail( FAIL_NO_TARGET );
+	return pTarget;
+}
+
 //=========================================================
 // Start task - selects the correct activity and performs
 // any necessary calculations to start the next task on the
@@ -1109,12 +1132,12 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			break;
 		}
 	case TASK_MOVE_TO_TARGET_RANGE:
+	case TASK_MOVE_TO_GOAL_RANGE:
 		{
-			if ( m_hTargetEnt == NULL)
-			{
-				TaskFail(FAIL_NO_TARGET);
-			}
-			else if ( (m_hTargetEnt->GetAbsOrigin() - GetLocalOrigin()).Length() < 1 )
+			CBaseEntity *pTarget = ResolveRangeTaskTarget( this, pTask );
+			if ( !pTarget )
+				break;
+			if ( (pTarget->GetAbsOrigin() - GetLocalOrigin()).Length() < 1 )
 			{
 				TaskComplete();
 			}
@@ -2518,21 +2541,17 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 			break;
 		}
 	case TASK_MOVE_TO_TARGET_RANGE:
+	case TASK_MOVE_TO_GOAL_RANGE:
 		{
-			float distance;
-
-			if ( m_hTargetEnt == NULL )
+			CBaseEntity *pTarget = ResolveRangeTaskTarget( this, pTask );
+			if ( pTarget )
 			{
-				TaskFail(FAIL_NO_TARGET);
-			}
-			else
-			{
-				distance = ( GetNavigator()->GetGoalPos() - GetLocalOrigin() ).Length2D();
+				float distance = ( GetNavigator()->GetGoalPos() - GetLocalOrigin() ).Length2D();
 				// Re-evaluate when you think your finished, or the target has moved too far
-				if ( (distance < pTask->flTaskData) || (GetNavigator()->GetGoalPos() - m_hTargetEnt->GetAbsOrigin()).Length() > pTask->flTaskData * 0.5 )
+				if ( (distance < pTask->flTaskData) || (GetNavigator()->GetGoalPos() - pTarget->GetAbsOrigin()).Length() > pTask->flTaskData * 0.5 )
 				{
-					distance = ( m_hTargetEnt->GetAbsOrigin() - GetLocalOrigin() ).Length2D();
-					GetNavigator()->UpdateGoalPos( m_hTargetEnt->GetAbsOrigin() );
+					distance = ( pTarget->GetAbsOrigin() - GetLocalOrigin() ).Length2D();
+					GetNavigator()->UpdateGoalPos( pTarget->GetAbsOrigin() );
 				}
 
 				// Set the appropriate activity based on an overlapping range
