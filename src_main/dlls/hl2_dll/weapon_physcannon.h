@@ -110,6 +110,7 @@ protected:
 
 	bool	m_bOpen;
 	bool	m_bActive;
+	bool	m_bWaitForAttack2Release;
 
 	int		m_nChangeState;			//For delayed state change of elements
 	float	m_flCheckSuppressTime;	//Amount of time to suppress the checking for targets

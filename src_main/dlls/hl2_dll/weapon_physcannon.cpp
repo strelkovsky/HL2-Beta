@@ -605,6 +605,7 @@ BEGIN_DATADESC( CWeaponPhysCannon )
 
 	DEFINE_FIELD( CWeaponPhysCannon, m_bOpen, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponPhysCannon, m_bActive, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWeaponPhysCannon, m_bWaitForAttack2Release, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( CWeaponPhysCannon, m_nChangeState, FIELD_INTEGER ),
 	DEFINE_FIELD( CWeaponPhysCannon, m_flCheckSuppressTime, FIELD_TIME ),
@@ -649,6 +650,7 @@ enum
 //-----------------------------------------------------------------------------
 CWeaponPhysCannon::CWeaponPhysCannon( void )
 {
+	m_bWaitForAttack2Release = false;
 	m_flElementPosition		= 0.0f;
 	m_flElementDestination	= 0.0f;
 	m_bOpen					= false;
@@ -973,37 +975,36 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 void CWeaponPhysCannon::SecondaryAttack( void )
 {
 	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
-	
-	if ( pOwner == NULL )
+	if ( !pOwner || m_flNextSecondaryAttack > gpGlobals->curtime )
 		return;
 
-	if( m_bActive )
+	if ( m_bActive )
 	{
-		// Drop the held object
-		m_flNextPrimaryAttack = gpGlobals->curtime + 0.2;
+		if ( !( pOwner->m_afButtonPressed & IN_ATTACK2 ) )
+			return;
 		DetachObject();
-
 		DoEffect( EFFECT_READY );
-
-		SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+		m_flNextPrimaryAttack = gpGlobals->curtime + 0.5f;
 	}
 	else
 	{
+		// Keep pulling while the button is down, including when a moving
+		// combine ball only enters the pickup cone after the initial press.
 		FindObject();
-
-		if( m_bActive )
+		if ( !m_bActive )
 		{
-			WeaponSound( SPECIAL1 );
+			m_flNextSecondaryAttack = gpGlobals->curtime + 0.1f;
+			if ( pOwner->m_afButtonPressed & IN_ATTACK2 )
+				WeaponSound( EMPTY );
+			return;
 		}
-		else
-		{
-			WeaponSound( EMPTY );
-		}
-
-		m_flNextPrimaryAttack = gpGlobals->curtime + 0.5;
-		SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+		WeaponSound( SPECIAL1 );
 	}
-}	
+
+	m_bWaitForAttack2Release = true;
+	m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
+	SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -1359,11 +1360,12 @@ void CWeaponPhysCannon::ItemPostFrame()
 		}
 	}
 
-	if ( pOwner->m_afButtonPressed & IN_ATTACK2 )
-	{
+	if ( !( pOwner->m_nButtons & IN_ATTACK2 ) )
+		m_bWaitForAttack2Release = false;
+	else if ( !m_bWaitForAttack2Release )
 		SecondaryAttack();
-	}
-	else if ( pOwner->m_nButtons & IN_ATTACK )
+
+	if ( pOwner->m_nButtons & IN_ATTACK )
 	{
 		PrimaryAttack();
 	}
