@@ -22,6 +22,7 @@
 
 BEGIN_DATADESC( CAI_LeadBehavior )
 	DEFINE_FIELD( CAI_LeadBehavior, m_flags, FIELD_INTEGER ),
+	DEFINE_FIELD( CAI_LeadBehavior, m_bSpokeStart, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_requiredWeapon, FIELD_STRING ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_flLeadDistance, FIELD_FLOAT ),
 	DEFINE_FIELD( CAI_LeadBehavior, m_bRun, FIELD_BOOLEAN ),
@@ -85,6 +86,12 @@ void CAI_LeadBehavior::BeginScheduleSelection()
 	CAI_Expresser *pExpresser = GetOuter()->GetExpresser();
 	if ( pExpresser )
 		pExpresser->ClearSpokeConcept( CONCEPT_LEAD_ARRIVAL );
+
+	if ( !m_bSpokeStart )
+	{
+		m_bSpokeStart = true;
+		Speak( CONCEPT_LEAD_START );
+	}
 }
 
 //-------------------------------------
@@ -98,6 +105,7 @@ bool CAI_LeadBehavior::SetGoal( const AI_LeadArgs_t &args )
 		return false;
 
 	m_flags = args.flags;
+	m_bSpokeStart = false;
 	m_requiredWeapon = args.weapon;
 	m_flLeadDistance = args.flLeadDistance > 0 ? args.flLeadDistance : 64;
 	m_bRun = args.bRun;

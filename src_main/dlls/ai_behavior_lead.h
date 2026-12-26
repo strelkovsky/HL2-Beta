@@ -16,12 +16,12 @@
 
 typedef const char *AIConcept_t;
 
-// @TODO (toml 02-17-03): make these real
-#define CONCEPT_LEAD_ARRIVAL			"OD_ARRIVAL"
-#define CONCEPT_LEAD_SUCCESS			"OD_CHEESE"
+#define CONCEPT_LEAD_START               "TLK_LEAD_START"
+#define CONCEPT_LEAD_ARRIVAL			"TLK_LEAD_ARRIVAL"
+#define CONCEPT_LEAD_SUCCESS			"TLK_LEAD_SUCCESS"
 #define CONCEPT_LEAD_FAILURE			"lead_fail"
-#define CONCEPT_LEAD_COMING_BACK		"OD_STAYPUT"
-#define CONCEPT_LEAD_CATCHUP			"OD_CATCHUP"
+#define CONCEPT_LEAD_COMING_BACK		"TLK_LEAD_COMINGBACK"
+#define CONCEPT_LEAD_CATCHUP			"TLK_LEAD_CATCHUP"
 
 //-----------------------------------------------------------------------------
 // class CAI_LeadBehavior
@@ -83,6 +83,7 @@ public:
 		m_flags = 0;
 		m_flLeadDistance = 64;
 		m_bRun = false;
+		m_bSpokeStart = false;
 		ClearGoal();
 	}
 	
@@ -159,6 +160,7 @@ private:
 	float		m_flLeadDistance;
 	string_t	m_requiredWeapon;
 	bool		m_bRun;
+	bool		m_bSpokeStart;
 	EHANDLE		m_hSinkImplementor;
 	CAI_LeadBehaviorHandler *m_pSink;
 	

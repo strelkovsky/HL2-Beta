@@ -74,6 +74,33 @@ def canister_models(archives):
     return files
 
 
+def barney_lead_rules(game, archives):
+    """Replace the prototype response matching every Barney concept with retail lead rules."""
+    _, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/talker/")
+    root = "scripts/talker/response_rules.txt"
+    path = "scripts/talker/city17_barney_lead.txt"
+    include = b'#include "talker/city17_barney_lead.txt"'
+    data = (game / root).read_bytes()
+    data = re.sub(rb'(?im)^rule\s+"odell_lead_success"\s*\{[^{}]*\}', b'', data)
+    if include not in data:
+        data = data.rstrip() + b"\r\n" + include + b"\r\n"
+
+    retail = read(root)
+    barney = read("scripts/talker/npc_barney.txt")
+    lines = []
+    for name in (b"IsBarney", b"ConceptLeadStart", b"ConceptLeadComingBack",
+                 b"ConceptLeadCatchup", b"IsMap_d3_c17_09", b"IsMap_d3_c17_10b"):
+        pattern = rb'(?im)^criterion\s+"' + name + rb'"[^\r\n]*'
+        if not re.search(pattern, data):
+            match = re.search(pattern, retail + b"\n" + barney)
+            if not match:
+                raise ValueError(f"Missing retail criterion {name!r}")
+            lines.append(match[0].split(b"//")[0].rstrip())
+    rules = barney[barney.index(b"// Barney Leader speech"):]
+    lines.append(rules.replace(b"\r", b"").replace(b"\n", b"\r\n"))
+    return {root: data, path: b"\r\n".join(lines)}
+
+
 def city_scenes(game, archives):
     _, read = archive_reader(archives / "half-life 2 content.gcf", "hl2/scenes/")
     paths = set()
@@ -95,7 +122,9 @@ def city_scenes(game, archives):
             rb'"(scenes/[\w./-]+\.vcd)"', entities, re.I))
     if not paths:
         raise ValueError(f"No City 17 scenes found in {game}")
-    files = {}
+    files = barney_lead_rules(game, archives)
+    paths.update(key.decode().lower() for key in re.findall(
+        rb'"(scenes/[\w./-]+\.vcd)"', files["scripts/talker/city17_barney_lead.txt"], re.I))
     events = set()
     for key in sorted(paths):
         data = read(key)
