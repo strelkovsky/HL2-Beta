@@ -449,7 +449,7 @@ int CNPC_CombineCamera::OnTakeDamage(const CTakeDamageInfo &inputInfo)
 		ExplosionCreate(GetAbsOrigin(), GetLocalAngles(), this, 100, 100, false);
 		SetThink(&CNPC_CombineCamera::DeathThink);
 
-		StopSound("Alert");
+		StopSound("NPC_CombineCamera.Angry");
 
 		m_OnDamaged.FireOutput(info.GetInflictor(), this);
 
