@@ -2151,13 +2151,14 @@ bool CGameMovement::LadderMove( void )
 
 			// Prefer a map dismount to a step in the mount direction. A roof
 			// may also stop the hull short of the end of the ladder.
-			if ( up && mountSide > 0 && usable->Top().z - mv->m_vecOrigin.z <= 100.0f )
+			const bool useDismount = attached && ( mv->m_nButtons & IN_USE ) && !( mv->m_nOldButtons & IN_USE );
+			if ( useDismount || ( up && mountSide > 0 && usable->Top().z - mv->m_vecOrigin.z <= 100.0f ) )
 			{
 				const bool atTop = mv->m_vecOrigin.z >= usable->Top().z - 8.0f;
 				trace_t upward;
 				TracePlayerBBox( mv->m_vecOrigin, mv->m_vecOrigin + Vector( 0, 0, 2 ),
 					MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, upward );
-				if ( atTop || upward.fraction < 1.0f || upward.startsolid )
+				if ( useDismount || atTop || upward.fraction < 1.0f || upward.startsolid )
 				{
 					float bestDot = 0.5f;
 					Vector best;
@@ -2169,11 +2170,13 @@ bool CGameMovement::LadderMove( void )
 						if ( !spot )
 							continue;
 
-						// Orange Box searches a 100-unit sphere, not a narrow Z band.
+						// Use can select a landing partway up a multi-storey ladder.
+						// Automatic exits are restricted to the upper endpoint.
 						Vector pos = spot->Position();
-						if ( ( pos - usable->Top() ).LengthSqr() > 100.0f * 100.0f ||
-							( pos - mv->m_vecOrigin ).LengthSqr() > 100.0f * 100.0f ||
-							( pos - usable->Bottom() ).LengthSqr() < ( pos - usable->Top() ).LengthSqr() )
+						if ( ( pos - mv->m_vecOrigin ).LengthSqr() > 100.0f * 100.0f )
+							continue;
+						if ( !useDismount && ( ( pos - usable->Top() ).LengthSqr() > 100.0f * 100.0f ||
+							( pos - usable->Bottom() ).LengthSqr() < ( pos - usable->Top() ).LengthSqr() ) )
 							continue;
 
 						nearby = true;
