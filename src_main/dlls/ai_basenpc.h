@@ -699,6 +699,7 @@ private:
 	EHANDLE				m_hTargetEnt;	// the entity that the npc is trying to reach
 
 	CRandStopwatch		m_GiveUpOnDeadEnemyTimer;
+	CSimTimer			m_CheckOnGroundTimer;
 
 	float				m_flAcceptableTimeSeenEnemy;
 

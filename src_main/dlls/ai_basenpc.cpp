@@ -2502,9 +2502,13 @@ void CAI_BaseNPC::NPCThink( void )
 		// As in CheckOnGround, probe the feet without catching the ceiling.
 		if ( GetMoveType() == MOVETYPE_STEP && GetNavType() == NAV_GROUND &&
 			 ( GetFlags() & FL_ONGROUND ) && !( GetFlags() & ( FL_FLY | FL_SWIM ) ) &&
-			 !GetMoveParent() && !m_hCine && GetState() != NPC_STATE_SCRIPT &&
-			 GetGroundEntity() && GetGroundEntity()->entindex() != 0 )
+			 !GetMoveParent() && !IsCurSchedule( SCHED_WAIT_FOR_SCRIPT ) &&
+			 !( m_hCine && m_scriptState == SCRIPT_WAIT ) &&
+			 m_CheckOnGroundTimer.Expired() )
 		{
+			// Recheck even if the last support was the world. A scripted
+			// move may have stepped onto a physics object since then.
+			m_CheckOnGroundTimer.Set( 0.5f, false );
 			const Vector up( 0, 0, 0.1f );
 			trace_t tr;
 			GetMoveProbe()->TraceHull( GetAbsOrigin() + up, GetAbsOrigin() - Vector( 0, 0, 4 ),
