@@ -30,6 +30,12 @@ namespace StudioNativeDecal
         { source.position[axis]+=delta->position[axis]; source.normal[axis]+=delta->normal[axis]; }
         const float tangent[4]={1,0,0,1}; float transformedTangent[4]; RenderVertex result;
         if(!Studio44Transform::SkinVertex(source,tangent,bones,boneCount,result.position,result.normal,transformedTangent)) return false;
+        // Flex deltas and bone blending do not preserve unit length. Keep
+        // the mesh normal and the decal's offset independent of that scale.
+        const double x=result.normal[0], y=result.normal[1], z=result.normal[2];
+        const double length=std::sqrt(x*x+y*y+z*z);
+        if(length>0.0) for(int axis=0;axis<3;++axis)
+            result.normal[axis]=static_cast<float>(result.normal[axis]/length);
         if(boneCount>1) for(int axis=0;axis<3;++axis) result.position[axis]+=0.1f*result.normal[axis];
         result.uv[0]=stored.uv[0]; result.uv[1]=stored.uv[1]; out=result; return true;
     }

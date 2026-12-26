@@ -50,6 +50,15 @@ int main()
     blended.source.weights[0]=blended.source.weights[1]=0.5f;
     assert(StudioNativeDecal::TransformVertex(blended,NULL,twoBones,2,transformed));
     assert(std::fabs(transformed.position[0])<0.0001f && std::fabs(transformed.position[2]-0.1f)<0.0001f);
+    // Flexing and scaled bone matrices can both change normal length.
+    StudioMeshVertexDelta flex={}; flex.normal[2]=0.5f;
+    assert(StudioNativeDecal::TransformVertex(blended,&flex,twoBones,2,transformed));
+    assert(std::fabs(transformed.normal[2]-1.0f)<0.0001f);
+    assert(std::fabs(transformed.position[2]-0.1f)<0.0001f);
+    const float scaled[24]={1,0,0,0,0,1,0,0,0,0,2,0, 1,0,0,4,0,1,0,0,0,0,1,0};
+    assert(StudioNativeDecal::TransformVertex(blended,NULL,scaled,2,transformed));
+    assert(std::fabs(transformed.normal[2]-1.0f)<0.0001f);
+    assert(std::fabs(transformed.position[2]-0.1f)<0.0001f);
     blended.clipped=true;
     assert(StudioNativeDecal::TransformVertex(blended,&delta,twoBones,2,transformed));
     assert(std::fabs(transformed.position[1]+0.5f)<0.0001f);
