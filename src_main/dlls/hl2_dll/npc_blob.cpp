@@ -2,6 +2,9 @@
 #include "player.h"
 #include "ai_basenpc.h"
 #include "blob_shared.h"
+#include "soundent.h"
+#include "hl2_shareddefs.h"
+#include "movevars_shared.h"
 #include "tier0/memdbgon.h"
 
 // EP3 blob. Compact particle groups for the original Source network protocol.
@@ -14,13 +17,81 @@ static ConVar blob_tentacle_length("blob_tentacle_length","230");
 static ConVar blob_debug("blob_debug","0",FCVAR_CHEAT);
 static const unsigned int blobMask = MASK_SOLID_BRUSHONLY & ~CONTENTS_GRATE;
 
+// No EP3 skill.cfg ships with the prototype. Keep tuning local to the Blob.
+static ConVar sk_blob_spit_speed("sk_blob_spit_speed","600");
+extern ConVar sk_dmg_spit_grenade;
+static const float blobGravity = 450.f;
+static const float blobRange = 150*12.f;
+static const char *spitModels[] = {
+    "models/spitball_small.mdl", "models/spitball_medium.mdl", "models/spitball_large.mdl"
+};
+
+// The legacy bullsquid grenade does blast damage. EP3 uses direct acid hits,
+// with the poison component of the Orange Box worker projectile disabled.
+class CBlobSpit : public CBaseAnimating
+{
+    DECLARE_CLASS(CBlobSpit,CBaseAnimating);
+    DECLARE_DATADESC();
+public:
+    float m_damage;
+    void Spawn()
+    {
+        SetModel(spitModels[2]);
+        SetMoveType(MOVETYPE_FLYGRAVITY,MOVECOLLIDE_FLY_CUSTOM);
+        SetSolid(SOLID_BBOX);
+        SetCollisionGroup(HL2COLLISION_GROUP_SPIT);
+        UTIL_SetSize(this,vec3_origin,vec3_origin);
+        SetGravity(blobGravity / max(1.f,sv_gravity.GetFloat()));
+        SetTouch(&CBlobSpit::Impact);
+        SetThink(&CBaseEntity::SUB_Remove);
+        SetNextThink(gpGlobals->curtime+6);
+    }
+    void Impact(CBaseEntity *other)
+    {
+        if ( other==GetOwnerEntity() || other->GetCollisionGroup()==HL2COLLISION_GROUP_SPIT ||
+            other->IsSolidFlagSet(FSOLID_VOLUME_CONTENTS|FSOLID_TRIGGER) ) return;
+        SetTouch(NULL);
+        trace_t tr = GetTouchTrace();
+        if ( !(tr.surface.flags & SURF_SKY) )
+        {
+            if ( blob_debug.GetBool() ) Msg("Blob spit impact %s damage=%.2f\n",other->GetClassname(),
+                other->m_takedamage == DAMAGE_NO ? 0.f : m_damage);
+            if ( other->m_takedamage != DAMAGE_NO )
+            {
+                CBaseEntity *attacker = GetOwnerEntity();
+                other->TakeDamage(CTakeDamageInfo(this,attacker ? attacker : this,m_damage,DMG_ACID));
+            }
+            else UTIL_DecalTrace(&tr,"BeerSplash");
+            UTIL_BloodDrips(tr.endpos,tr.plane.normal,BLOOD_COLOR_YELLOW,5);
+            if ( m_damage >= sk_dmg_spit_grenade.GetFloat()*.5f )
+                EmitSound("Blob.SpitHit");
+        }
+        UTIL_Remove(this);
+    }
+};
+LINK_ENTITY_TO_CLASS(blob_spit,CBlobSpit);
+BEGIN_DATADESC(CBlobSpit)
+    DEFINE_FIELD(CBlobSpit,m_damage,FIELD_FLOAT),
+    DEFINE_FUNCTION(CBlobSpit,Impact),
+END_DATADESC()
+
 class CNPC_Blob : public CBaseEntity
 {
     DECLARE_CLASS(CNPC_Blob,CBaseEntity);
     DECLARE_SERVERCLASS();
     DECLARE_DATADESC();
 public:
-    void Precache() { PrecacheModel("models/crossbow_bolt.mdl"); }
+    void Precache()
+    {
+        PrecacheModel("models/crossbow_bolt.mdl");
+        for ( int i=0; i<ARRAYSIZE(spitModels); ++i ) PrecacheModel(spitModels[i]);
+        PrecacheScriptSound("Blob.Spit");
+        PrecacheScriptSound("Blob.SpitHit");
+    }
+    void Spit(Vector start,Vector target);
+    void InputEnableSpit(inputdata_t &data) { m_canSpit = data.value.Bool(); }
+    bool m_canSpit;
+    float m_nextSpit;
     void Spawn();
     void Simulate();
     void Flow(float dt, Vector goal, bool moving);
@@ -74,6 +145,9 @@ BEGIN_DATADESC(CNPC_Blob)
     DEFINE_FIELD(CNPC_Blob,m_merge,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_die,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_stun,FIELD_TIME),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableSpit",InputEnableSpit),
+    DEFINE_FIELD(CNPC_Blob,m_canSpit,FIELD_BOOLEAN),
+    DEFINE_FIELD(CNPC_Blob,m_nextSpit,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_sieve,FIELD_BOOLEAN),
     DEFINE_FUNCTION(CNPC_Blob,Simulate),
     DEFINE_INPUTFUNC(CNPC_Blob,FIELD_STRING,"TestSplit",InputTestSplit),
@@ -103,6 +177,8 @@ void CNPC_Blob::Spawn()
     m_arm.Init();
     m_last = gpGlobals->curtime;
     m_attack = m_last + .5f;
+    m_canSpit = true;
+    m_nextSpit = m_last+.85f;
     for ( int i=0; i<BLOB_POINTS; ++i ) m_points.GetForModify(i).Init();
     Shape(.2f,vec3_origin);
     SetThink(&CNPC_Blob::Simulate);
@@ -159,6 +235,7 @@ void CNPC_Blob::Split(const char *name)
     other->Activate();
     other->SetName(name && *name ? AllocPooledString(name) : GetEntityName());
     other->m_parent = this;
+    other->m_canSpit = m_canSpit;
     other->m_merge = m_merge = gpGlobals->curtime+2;
     other->m_stun = m_stun = gpGlobals->curtime+.7f;
     other->m_count = (m_count-1)/2;
@@ -208,10 +285,70 @@ void CNPC_Blob::Flow(float dt,Vector goal,bool moving)
     if ( !tr.startsolid ) UTIL_SetOrigin(this,tr.endpos);
     Vector pad(24,24,16);
     UTIL_TraceHull(GetAbsOrigin(),GetAbsOrigin(),-pad,pad,CONTENTS_GRATE,this,COLLISION_GROUP_NONE,&tr);
-    if ( tr.startsolid != m_sieve )
+    if ( (tr.startsolid != 0) != m_sieve )
     {
         m_sieve = tr.startsolid;
         Event(m_sieve ? "sieve enter" : "sieve exit");
+    }
+}
+
+void CNPC_Blob::Spit(Vector start,Vector target)
+{
+    float now = gpGlobals->curtime;
+    m_nextSpit = now+.25f;
+    if ( sk_blob_spit_speed.GetFloat()<=0 || sv_gravity.GetFloat()<=0 ) return;
+    if ( m_prey->IsPlayer() && (target-start).Length()>480 )
+    {
+        Vector facing;
+        static_cast<CBasePlayer *>(m_prey.Get())->EyeVectors(&facing);
+        if ( DotProduct(facing,start-target)>0 )
+            target = m_prey->EyePosition()+m_prey->GetAbsVelocity()*.5f;
+    }
+    target.z += random->RandomFloat(0,32);
+    // EP3 GetSpitVector: raise the apex under gravity, then try a faster,
+    // flatter arc if the first trajectory would hit the ceiling.
+    for ( int attempt=0; attempt<2; ++attempt )
+    {
+        float speed = max(1.f,sk_blob_spit_speed.GetFloat())*(attempt ? 1.5f : 1.f);
+        float flight = (target-start).Length()/speed;
+        if ( flight<.01f || flight>5.9f ) continue;
+        Vector toss = (target-start)/flight;
+        toss.z += blobGravity*flight*.5f;
+        Vector from = start;
+        int j;
+        for ( j=1; j<=8; ++j )
+        {
+            float t = flight*j/8.f;
+            Vector to = start+toss*t-Vector(0,0,.5f*blobGravity*t*t);
+            trace_t tr;
+            UTIL_TraceLine(from,to,MASK_SOLID_BRUSHONLY,this,COLLISION_GROUP_NONE,&tr);
+            if ( tr.startsolid || tr.fraction<1 ) break;
+            from = to;
+        }
+        if ( j<=8 ) continue;
+        CSoundEnt::InsertSound(SOUND_DANGER,target,180,flight,this);
+        float velocity = VectorNormalize(toss);
+        int fired = 0;
+        for ( int i=0; i<6; ++i )
+        {
+            CBlobSpit *drop = static_cast<CBlobSpit *>(CreateNoSpawn("blob_spit",start,vec3_angle,this));
+            if ( !drop || DispatchSpawn(drop)<0 ) break;
+            int size = i ? random->RandomInt(0,1) : 2;
+            if ( i ) drop->SetModel(spitModels[size]);
+            drop->m_damage = sk_dmg_spit_grenade.GetFloat()*(size==2 ? .5f : size==1 ? .25f : .125f);
+            Vector aim = toss;
+            if ( i ) aim += RandomVector(-.035f,.035f);
+            drop->SetAbsVelocity(aim*velocity);
+            drop->SetLocalAngularVelocity(QAngle(random->RandomFloat(-500,-250),
+                random->RandomFloat(-500,-250),random->RandomFloat(-500,-250)));
+            ++fired;
+        }
+        if ( !fired ) return;
+        EmitSound("Blob.Spit");
+        UTIL_BloodDrips(start,toss,BLOOD_COLOR_YELLOW,8);
+        if ( blob_debug.GetBool() ) Msg("Blob spit launched=%d flight=%.2f\n",fired,flight);
+        m_nextSpit = now+(m_count<=BLOB_BRAIN ? random->RandomFloat(.4f,.7f) : random->RandomFloat(.5f,1.f));
+        return;
     }
 }
 
@@ -227,7 +364,7 @@ void CNPC_Blob::Hunt(float dt)
         m_scan = now+.3f;
         CBaseEntity *p = NULL;
         float best = FLT_MAX;
-        while ( (p=gEntList.FindEntityInSphere(p,pos,850)) != NULL )
+        while ( (p=gEntList.FindEntityInSphere(p,pos,m_canSpit ? blobRange : 850.f)) != NULL )
         {
             if ( (!p->IsPlayer() && !p->MyNPCPointer()) || !p->IsAlive() || p->IsMarkedForDeletion() ||
                 p->GetFlags() & FL_NOTARGET || p->m_takedamage == DAMAGE_NO ) continue;
@@ -258,6 +395,14 @@ void CNPC_Blob::Hunt(float dt)
     float dist = dir.Length();
     bool attack = !join && m_prey && now >= m_stun && !m_sieve && dist < min(184.f,.8f*blob_tentacle_length.GetFloat());
     Vector arm = vec3_origin;
+    // Give the tentacle priority up close and leave a brief windup.
+    if ( !join && m_prey && !m_sieve && m_canSpit && sk_blob_spit_speed.GetFloat()>0 && now>=m_stun && now>=m_merge &&
+        dist<=blobRange && dist>(m_count<=BLOB_BRAIN ? 60.f : max(120.f,.8f*blob_tentacle_length.GetFloat())) )
+    {
+        if ( m_count>BLOB_BRAIN && now>=m_nextSpit-.35f && ClearPath(pos+Vector(0,0,60)) )
+            arm.z = 60*clamp((now-m_nextSpit+.35f)/.3f,0.f,1.f);
+        if ( now>=m_nextSpit ) Spit(pos+arm,goal);
+    }
     if ( attack && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
     {
         m_attack = now + max(.05f,blob_touch_damage_frequency.GetFloat());

@@ -79,3 +79,23 @@
     "channel" "CHAN_WEAPON"
     "wave" "ambient/fire/fire_small_loop1.wav"
 }
+"Blob.Spit"
+{
+    "channel" "CHAN_WEAPON"
+    "volume" "0.8"
+    "pitch" "95, 105"
+    "soundlevel" "SNDLVL_90db"
+    "rndwave"
+    {
+        "wave" "npc/antlion/antlion_shoot2.wav"
+        "wave" "npc/antlion/antlion_shoot3.wav"
+    }
+}
+"Blob.SpitHit"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.8"
+    "pitch" "145, 175"
+    "soundlevel" "SNDLVL_70db"
+    "wave" "npc/antlion/antlion_shoot1.wav"
+}

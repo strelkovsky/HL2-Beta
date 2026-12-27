@@ -171,14 +171,15 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void SpawnBlob()
+static void PlaceBlob(bool atCrosshair)
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
     if ( !range || !p || !p->IsAlive() ) return;
+    atCrosshair = atCrosshair || range->Field();
     Vector pos(155,0,-122);
     trace_t tr;
-    if ( range->Field() )
+    if ( atCrosshair )
     {
         Vector dir, start = p->Weapon_ShootPosition();
         p->EyeVectors(&dir);
@@ -203,7 +204,7 @@ static void SpawnBlob()
     if ( !blob ) return;
     blob->SetName(AllocPooledString("ep3_blob_test"));
     Msg("Range Blob ready\n");
-    if ( range->Field() ) return;
+    if ( atCrosshair ) return;
     Vector target(-52,0,-141);
     UTIL_TraceHull(target,target,Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
     if ( tr.startsolid ) return;
@@ -214,6 +215,10 @@ static void SpawnBlob()
     UTIL_SetOrigin(npc,target);
     if ( DispatchSpawn(npc)>=0 ) npc->Activate();
 }
+
+static void SpawnBlob() { PlaceBlob(false); }
+static void SpawnBlobHere() { PlaceBlob(true); }
+static ConCommand blobHere("ep3_blob_here",SpawnBlobHere,"Place a Blob on open ground under the crosshair.");
 
 static void SplitBlob()
 {

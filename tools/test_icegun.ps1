@@ -1,10 +1,10 @@
 # Default tests use qa_ice. -Ravenholm runs the installed mod without loading a user save.
-param([switch]$Range,[switch]$Ravenholm,[switch]$Blob)
+param([switch]$Range,[switch]$Ravenholm,[switch]$Blob,[ValidateSet("hl2","BlobNext")][string]$TestProfile="hl2")
 if ($Blob -and ($Range -or $Ravenholm)) { throw 'Run -Blob separately in the isolated profile.' }
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\build\qa_ice\game'
 $testLogs = Join-Path $PSScriptRoot '..\build\qa_ice'
-$profile = 'hl2'
+$profile = $TestProfile
 if ($Ravenholm) {
     $root = Join-Path $PSScriptRoot '..\build'
     $profile = 'EP3'
@@ -80,6 +80,12 @@ if ($Blob) {
         410='sk_plr_dmg_egon_wide 100';427='+attack';440='-attack'
     } 483 @('Loading game from SAVE\\blob_test_cling','Blob \d+ consumed',
         '(?s)Blob \d+ exposed hp=100 points=5.*Blob \d+ regenerated hp=400 points=30.*Blob \d+ removed hp=0')
+    Invoke-IceGunScenario '+map ep3_range' blobSpit @{
+        113='blob_debug 1';121='setang 10 0 0';130='ep3_blob_here';145='save blob_test_spit'
+    } 200 @('Blob spit launched=6','Blob spit impact player damage=2.50','Blob \d+ tentacle')
+    Invoke-IceGunScenario '+load blob_test_spit' blobSpitRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 178 @('Loading game from SAVE\\blob_test_spit','Blob spit impact player')
     return
 }
 
