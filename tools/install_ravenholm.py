@@ -153,6 +153,10 @@ def junction_warehouse(e, fields):
         e = e.replace(b'1059 -7412 -1532', b'1112 -7415 -1531')
         e = e.replace(b'0 225 0', b'0 205 0')
         e = re.sub(rb'"OnBeginSequence" "_scooter_break_valve_ss,[^"]*"\s*', b'', e)
+    elif name == b'broken_valve_prop':
+        # This is the cosmetic broken wheel parented to Scooter's hand.
+        # TurnOff hides it but a solid attachment blocks his own hull trace.
+        e = e.replace(b'"solid" "6"', b'"solid" "0"')
     elif name == b'break_valve_logic':
         e = e[:-1] + (b'"OnTrigger" "scooter_valve_idle_ss,BeginSequence,,0.6,1"\n'
                       b'"OnTrigger" "broken_valve_prop,TurnOff,,1.5,1"\n}')
