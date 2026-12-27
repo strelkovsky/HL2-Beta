@@ -1,0 +1,196 @@
+"""Install the three tested Ravenholm community maps from local archives. No scripts or binaries."""
+import argparse
+import io
+import re
+import struct
+import zipfile
+import zlib
+from pathlib import Path, PurePosixPath
+from ep3_leaves import legacy_leaves
+
+PROJECT = 'styleguide_ravenholm_01_2_fix'
+WORKSHOP = {'3119257422': 'gm_warren_spectors_ravenholm', '3437375356': 'unwelcome_company'}
+ALLOWED = {'.mdl','.vtx','.vvd','.phy','.vmt','.vtf'}
+
+def read_gma(path, name):
+    with path.open('rb') as f:
+        if f.read(5) != b'GMAD\x03':
+            raise ValueError('Expected GMA 3')
+        f.read(16)
+        def string():
+            s = bytearray()
+            while len(s) < 65536:
+                b = f.read(1)
+                if b == b'\0':
+                    return bytes(s)
+                if not b:
+                    break
+                s.extend(b)
+            raise ValueError('Bad GMA string')
+        while string():
+            pass
+        for _ in range(3):
+            string()
+        f.read(4)
+        offsets = {}
+        offset = 0
+        while struct.unpack('<I', f.read(4))[0]:
+            key = string().decode('utf-8')
+            size, crc = struct.unpack('<QI', f.read(12))
+            offsets[key] = (offset, size, crc)
+            offset += size
+        offset, size, crc = offsets[f'maps/{name}.bsp']
+        if size > 200_000_000:
+            raise ValueError('Unexpected map size')
+        f.seek(offset, 1)
+        data = f.read(size)
+        if len(data) != size or (crc and zlib.crc32(data) != crc):
+            raise ValueError('Incomplete GMA entry')
+        return data
+
+def legacy_cube(t):
+    # GMod VTF 7.5 stores six cubemap faces. The legacy loader strides past
+    # a seventh spheremap at each mip. The renderer samples the first six.
+    if t[:12] != b'VTF\0\x07\0\0\0\x05\0\0\0' or not struct.unpack_from('<I',t,20)[0] & 0x4000:
+        return t
+    offset,w,h = struct.unpack_from('<IHH',t,12)
+    fmt,mips = struct.unpack_from('<IB',t,52)
+    if t[80:84] != b'0\0\0\0' or offset not in (88,96) or fmt not in (3,15,24):
+        raise ValueError('Unrecognized 7.5 cubemap')
+    result = bytearray(t[:88])
+    struct.pack_into("<I",result,12,88)
+    struct.pack_into("<I",result,68,1)
+    struct.pack_into("<I",result,84,88)
+    result[8] = 4
+    for level in reversed(range(mips)):
+        x,y = max(w>>level,1),max(h>>level,1)
+        size = x*y*(8 if fmt==24 else 3) if fmt!=15 else ((x+3)//4)*((y+3)//4)*16
+        result.extend(t[offset:offset+6*size])
+        result.extend(t[offset:offset+size])
+        offset += 6*size
+    if offset != len(t):
+        raise ValueError('Truncated cubemap')
+    return bytes(result)
+
+def short_path(key):
+    return key.replace('models/temp_file_deletion/','models/uc/')
+
+def pak_assets(data, extra):
+    # Repack only map resources. Keep Project Beta overrides local to its BSP.
+    dst = io.BytesIO()
+    seen = set()
+    with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(dst,'w') as new:
+        for src in (original,extra):
+            if not src:
+                continue
+            # Keep complete Orange Box model families where GMod ships MDL 49.
+            use_base = {s[:-4].lower() for s in src.namelist() if s.endswith('.mdl')
+                        and struct.unpack_from('<I',src.read(s),4)[0] == 49}
+            for entry in src.infolist():
+                key = entry.filename.lower().replace('\\','/')
+                p = PurePosixPath(key)
+                if not key.startswith(('materials/','models/')) or p.suffix not in ALLOWED:
+                    continue
+                if '..' in p.parts or ':' in key or key in seen or len(key) >= 128:
+                    continue
+                if entry.file_size > 32_000_000:
+                    raise ValueError(key)
+                seen.add(key)
+                if key.startswith("models/") and key.split(".")[0] in use_base:
+                    continue
+                payload = src.read(entry)
+                new.writestr(short_path(key),legacy_cube(payload) if p.suffix=='.vtf' else payload)
+        if 'materials/cable/rope_back.vmt' not in seen:
+            new.writestr('materials/cable/rope_back.vmt',
+                b'Cable\n{\n "$basetexture" "cable/rope"\n "$bumpmap" "cable/cablenormalmap"\n "$vertexcolor" "1"\n "$nocull" "1"\n}\n')
+    return dst.getvalue()
+
+def convert(name,raw,extra=None):
+    if raw[:8] != b'VBSP\x14\0\0\0':
+        raise ValueError('Expected a BSP 20 release')
+    data = bytearray(raw)
+    def info(i):
+        o,n,v,flags = struct.unpack_from('<4I',data,8+16*i)
+        if o+n > len(raw) or flags:
+            raise ValueError(f'Unsupported lump {i}')
+        return o,n,v
+    def lump(i):
+        o,n,_ = info(i)
+        return raw[o:o+n]
+    def append(i,value):
+        data.extend(bytes(-len(data)%4))
+        struct.pack_into('<4I',data,8+16*i,len(data),len(value),0,0)
+        data.extend(value)
+    leaves = legacy_leaves(lump(10), info(10)[2], lump(52), lump(56))
+    game,size,_ = info(35)
+    for i in range(struct.unpack_from('<I',data,game)[0]):
+        index = game+4+i*16
+        tag,flags,v,pos,n = struct.unpack_from('<4sHHII',data,index)
+        if tag != b'prps':
+            continue
+        if flags or v not in (6,10) or not (game <= pos < pos+n <= game+size):
+            raise ValueError('Unsupported static props')
+        # Both maps use the pre-Orange Box prefix followed by extra lighting flags.
+        for j in range(struct.unpack_from('<I',data,pos)[0]):
+            off = pos+4+128*j
+            path = raw[off:off+128].split(b'\0')[0].decode('ascii')
+            data[off:off+128] = short_path(path).encode('ascii').ljust(128,b'\0')
+        at = pos+4+128*struct.unpack_from('<I',data,pos)[0]
+        at += 4+2*struct.unpack_from('<I',data,at)[0]
+        count = struct.unpack_from('<I',data,at)[0]
+        at += 4
+        stride = {6:64,10:72}[v]
+        if at+count*stride != pos+n:
+            raise ValueError('Unexpected static prop record layout')
+        for j in range(count):
+            offset = at+j*stride
+            data[at+j*60:at+j*60+60] = raw[offset:offset+60]
+        struct.pack_into('<H',data,index+6,5)
+        struct.pack_into('<I',data,index+12,at-pos+count*60)
+    ents = re.findall(rb'\{[^{}]*\}',lump(0))
+    if not ents or b'"worldspawn"' not in ents[0]:
+        raise ValueError('Missing worldspawn')
+    blocked = re.compile(rb'"classname"\s+"(?:point_(?:client|server)command|lua_run|trigger_changelevel|logic_autosave)"',re.I)
+    ents = [e.replace(b'models/temp_file_deletion/',b'models/uc/').replace(b'\x1b',b',') for e in ents if not blocked.search(e)]
+    ents[0] = ents[0].replace(b'"startdark" "1"',b'"startdark" "0"')
+    # A zero-height fire in Unwelcome Company feeds 0/0 into the old damage bounds.
+    ents = [e.replace(b'"firesize" "0"', b'"firesize" "1"') if b'"classname" "env_fire"' in e else e for e in ents]
+    # Use existing retail decal names and the representable spotlight width.
+    ents = [e.replace(b'"decals/soot_01"',b'"decals/scorch1"')
+             .replace(b'"decals/stain006"',b'"decals/decalstain006a"')
+             .replace(b'"spotlightwidth" "128"',b'"spotlightwidth" "102"')
+             .replace(b'"spotlightwidth" "500"',b'"spotlightwidth" "102"') for e in ents]
+    ents.append(b'{\n"classname" "ep3_range"\n"targetname" "ep3_field_kit"\n}')
+    assets = pak_assets(lump(40),extra)
+    o,n,_ = info(40)
+    if all(not info(i)[1] or sum(info(i)[:2]) <= o for i in range(64) if i!=40):
+        del data[o:]
+    for i in (51,52,55,56):
+        struct.pack_into('<4I',data,8+16*i,0,0,0,0)
+    append(10,leaves)
+    append(0,b'\n'.join(ents)+b'\n\0')
+    append(40,assets)
+    struct.pack_into('<I',data,4,19)
+    return data
+
+def install(dest,name,raw,extra=None):
+    result = convert(name,raw,extra)
+    output = dest/(name+'.bsp')
+    temp = output.with_suffix('.bsp.new')
+    temp.write_bytes(result)
+    temp.replace(output)
+    print(name,len(result))
+
+if __name__ == '__main__':
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--archives',type=Path,default=root/'build/qa_ice/ravenholm')
+    parser.add_argument('--dest',type=Path,default=root/'build/qa_ice/ravenholm/converted')
+    args = parser.parse_args()
+    args.dest.mkdir(exist_ok=True,parents=True)
+    for item,name in WORKSHOP.items():
+        path = args.archives/'steamcmd/steamapps/workshop/content/4000'/item
+        gma, = path.glob('*.gma')
+        install(args.dest,name,read_gma(gma,name))
+    with zipfile.ZipFile(args.archives/'projectbeta-136.archive') as z:
+        install(args.dest,PROJECT,z.read('maps/'+PROJECT+'.bsp'),z)
