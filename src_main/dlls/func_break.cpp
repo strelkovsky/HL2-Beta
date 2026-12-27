@@ -195,6 +195,20 @@ void CBreakable::Spawn( void )
 	CreateVPhysics();
 }
 
+#ifdef HL2_DLL
+static const char *BreakableModelGroup( Materials material )
+{
+	switch ( material )
+	{
+	case matWood: return "WoodChunks";
+	case matMetal: return "MetalChunks";
+	case matCinderBlock:
+	case matRocks: return "ConcreteChunks";
+	default: return NULL;
+	}
+}
+#endif
+
 //-----------------------------------------------------------------------------
 bool CBreakable::CreateVPhysics( void )
 {
@@ -289,8 +303,7 @@ void CBreakable::Precache( void )
 #ifdef HL2_DLL
 	// SE2007 selects individual debris models from propdata groups.
 	// Preserve map-specified custom gib models.
-	const char *pBreakGroup = m_Material == matWood ? "WoodChunks" :
-		m_Material == matMetal ? "MetalChunks" : NULL;
+	const char *pBreakGroup = BreakableModelGroup( m_Material );
 	if ( pBreakGroup && m_iszGibModel == NULL_STRING )
 	{
 		if ( PropData_PrecacheBreakableGroup( pBreakGroup ) )
@@ -795,7 +808,8 @@ void CBreakable::Die( void )
 	CPVSFilter filter2( vecSpot );
 
 #ifdef HL2_DLL
-	if ( ( m_Material == matWood || m_Material == matMetal ) && m_iszGibModel == NULL_STRING && m_idShard == -1 )
+	const char *pBreakGroup = BreakableModelGroup( m_Material );
+	if ( pBreakGroup && m_iszGibModel == NULL_STRING && m_idShard == -1 )
 	{
 		// Match SE2007's per-piece random selection from the propdata group.
 		const Vector size = EntitySpaceSize();
@@ -803,7 +817,7 @@ void CBreakable::Die( void )
 		count = clamp( count, 0, 100 );
 		for ( int i = 0; i < count; ++i )
 		{
-			const int modelIndex = PropData_RandomBreakableModelIndex( m_Material == matWood ? "WoodChunks" : "MetalChunks" );
+			const int modelIndex = PropData_RandomBreakableModelIndex( pBreakGroup );
 			if ( modelIndex > 0 )
 				te->BreakModel( filter2, 0.0, &vecSpot, &size, &vecVelocity, modelIndex, 100, 1, 2.5, cFlag );
 		}

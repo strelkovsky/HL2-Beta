@@ -55,6 +55,48 @@ def medic_models(archives):
     return files
 
 
+def concrete_chunks(game, archives):
+    """Merge only the retail concrete group into the project's prop definitions."""
+    key = "scripts/propdata.txt"
+    _, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/" + key)
+    group = re.compile(rb'"ConcreteChunks"\s*\{[^{}]*\}', re.I)
+    retail = group.search(read(key)).group()
+    local = (game / key).read_bytes()
+    if group.search(local):
+        local = group.sub(lambda _: retail, local, count=1)
+    else:
+        end = re.search(rb'(?m)^\t\}\s*\}\s*\Z', local)
+        if not end or b'"BreakableModels"' not in local:
+            raise ValueError("Cannot locate the end of BreakableModels in propdata.txt")
+        local = local[:end.start()] + b"\t\t" + retail + b"\r\n" + local[end.start():]
+
+    files = {key: local}
+    _, models = archive_reader(archives / "source models.gcf", "hl2/models/props_debris/")
+    _, materials = archive_reader(archives / "source materials.gcf", "hl2/materials/models/props_debris/")
+    offsets = {".mdl": 8, ".vvd": 8, ".phy": 12, ".dx80.vtx": 16, ".dx90.vtx": 16, ".sw.vtx": 16}
+    chunks = set(re.findall(rb'"(models[^"]+)\.mdl"', retail, re.I))
+    if not chunks:
+        raise ValueError("Empty ConcreteChunks in Orange Box")
+    for chunk in sorted(chunks):
+        stem = chunk.decode("ascii").lower().replace("\\", "/")
+        checksums = set()
+        for suffix, offset in offsets.items():
+            name = stem + suffix
+            data = models(name)
+            if not data or len(data) < offset + 4:
+                raise ValueError(f"Incomplete concrete model {name}")
+            checksums.add(data[offset:offset + 4])
+            files[name] = data
+        if len(checksums) != 1:
+            raise ValueError(f"Mismatched model files for {stem}")
+    for ext in (".vmt", ".vtf"):
+        name = "materials/models/props_debris/concretedebris_chunk01" + ext
+        files[name] = materials(name)
+        if not files[name]:
+            raise ValueError(f"Missing material {name}")
+    return files
+
+
 def canister_models(archives):
     prefix = "models/props_combine/headcrabcannister01"
     _, read = archive_reader(archives / "source models.gcf", "hl2/" + prefix)
@@ -285,9 +327,13 @@ def main():
     mode.add_argument("--effects-only", action="store_true", help="Repair legacy sound events and WAVs")
     mode.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
     mode.add_argument("--medics-only", action="store_true", help="Install only the Group03m model sets")
+    mode.add_argument("--concrete-only", action="store_true", help="Install concrete breakable models and material")
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
+    if args.concrete_only:
+        install(concrete_chunks(game, archives), game, args.backup)
+        return
     if args.medics_only:
         install(medic_models(archives), game, args.backup)
         return
@@ -330,6 +376,7 @@ def main():
     if not args.scripts_only:
         files.update(medic_models(archives))
         files.update(canister_models(archives))
+        files.update(concrete_chunks(game, archives))
         files.update(dialogue(game, archives, waves))
     print(f"Checked {len(events)} sound events and {len(waves)} sound paths")
     install(files, game, args.backup)
