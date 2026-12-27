@@ -7,6 +7,8 @@
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "ice_collision.h"
+#include "physics.h"
+#include "physics_shared.h"
 #include "ai_basenpc.h"
 #include "IEffects.h"
 #include "shake.h"
@@ -54,6 +56,10 @@ public:
     void Dissolve( const Vector &hit, bool shatter, float delay, CBaseEntity *attacker );
     void Decay();
     void CheckSupport();
+    void SyncBodies();
+    void OnRestore();
+    void VPhysicsDestroyObject();
+    IPhysicsObject *m_bodies[ICE_PAGE];
     int OnTakeDamage( const CTakeDamageInfo &info );
     int m_first;
     EHANDLE m_attacker;
@@ -90,6 +96,53 @@ BEGIN_DATADESC( CIceSculpture )
     DEFINE_AUTO_ARRAY( CIceSculpture, m_points, FIELD_VECTOR ),
     DEFINE_AUTO_ARRAY( CIceSculpture, m_health, FIELD_FLOAT ),
 END_DATADESC()
+
+// VPhysics props do not use the movement trace callback. Mirror the
+// live cells as static bodies sharing a single cached box shape. Pointers
+// belong to this physics environment only, never to the save file.
+void CIceSculpture::SyncBodies()
+{
+    const Vector extent(ICE_RADIUS,ICE_RADIUS,ICE_RADIUS);
+    objectparams_t params = g_PhysDefaultObjectParams;
+    params.pGameData = this;
+    params.pName = "ice_sculpture";
+    for ( int i = 0; i < m_used; ++i )
+    {
+        if ( !(m_live & (1<<i)) )
+        {
+            if ( m_bodies[i] )
+            {
+                m_bodies[i]->SetGameData( NULL );
+                physenv->DestroyObject( m_bodies[i] );
+                m_bodies[i] = NULL;
+            }
+        }
+        else if ( !m_bodies[i] )
+        {
+            CPhysCollide *box = physcollision->BBoxToCollide( -extent, extent );
+            m_bodies[i] = physenv->CreatePolyObjectStatic( box, 0, Point(i), vec3_angle, &params );
+        }
+    }
+}
+
+void CIceSculpture::VPhysicsDestroyObject()
+{
+    for ( int i = 0; i < ICE_PAGE; ++i )
+    {
+        if ( !m_bodies[i] ) continue;
+        m_bodies[i]->SetGameData( NULL );
+        physenv->DestroyObject( m_bodies[i] );
+        m_bodies[i] = NULL;
+    }
+    BaseClass::VPhysicsDestroyObject();
+}
+
+void CIceSculpture::OnRestore()
+{
+    BaseClass::OnRestore();
+    SyncBodies();
+    if ( icegun_debug.GetBool() ) Msg( "IceGun restored page stroke=%d slots=%d\n", m_stroke, m_used );
+}
 
 void CIceSculpture::Spawn()
 {
@@ -179,6 +232,7 @@ void CIceSculpture::Decay()
         }
         ++removed;
     }
+    SyncBodies();
     if ( !m_live )
     {
         if ( icegun_debug.GetBool() ) Msg( "IceGun page gone stroke=%d\n", m_stroke );
@@ -228,6 +282,7 @@ void CIceSculpture::CheckSupport()
         if ( p->m_live != reached[n] )
             g_pEffects->Sparks( p->GetAbsOrigin() );
         p->m_live = reached[n];
+        p->SyncBodies();
         if ( !p->m_live )
         {
             p->SetSolid( SOLID_NONE );
@@ -302,6 +357,7 @@ void CIceSculpture::Add( const Vector &pos )
         VectorMax( hi, WorldAlignMaxs(), hi );
     }
     UTIL_SetSize( this, lo, hi );
+    SyncBodies();
 }
 
 class CCryoDart : public CBaseAnimating
