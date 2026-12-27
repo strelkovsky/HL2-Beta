@@ -120,6 +120,28 @@ def pak_assets(data, extra, junction=False):
                 b'Cable\n{\n "$basetexture" "cable/rope"\n "$bumpmap" "cable/cablenormalmap"\n "$vertexcolor" "1"\n "$nocull" "1"\n}\n')
     return dst.getvalue()
 
+# No raven_m1 sound script ships with the prototype. Use local Orange Box
+# waves on these emitters only, retaining the original position and timing.
+JUNCTION_AMBIENCE = {
+    b'ravenholm.m1_indoor_generic': b'd1_town.ConcreteBuilding',
+    b'ravenholm.m1_outdoor_generic': b'd1_town.Street',
+    b'ravenholm.m1_outdoor_high': b'd1_town.Rooftop',
+}
+
+JUNCTION_SOUNDS = {
+    b'warehouse_door_move': b'doors/heavy_metal_move1.wav',
+    b'warehouse_door_stop': b'doors/heavy_metal_stop1.wav',
+    b'broke_valve': b'physics/metal/metal_box_break1.wav',
+    b'valve_placement': b'buttons/lever1.wav',
+    b'watertower_roll': b'physics/metal/metal_box_strain1.wav',
+    b'watertower_impactsound': b'physics/metal/metal_large_debris1.wav',
+    b'watertower_fall': b'physics/metal/metal_large_debris2.wav',
+    b'watertower_impacttruck': b'physics/metal/metal_sheet_impact_hard8.wav',
+    b'trainexplode': b'ambient/explosions/explode_5.wav',
+    b'place_fuse': b'buttons/lightswitch2.wav',
+}
+
+
 def junction_vehicles(ents):
     # Both point_templates keep their original names. The map lost its
     # vehicle keys and its custom suspension file is absent from the archive.
@@ -131,6 +153,17 @@ def junction_vehicles(ents):
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        if fields.get(b'classname') == b'env_soundscape':
+            key = fields.get(b'soundscape')
+            if key in JUNCTION_AMBIENCE:
+                e = e.replace(b'"soundscape" "' + key + b'"',
+                              b'"soundscape" "' + JUNCTION_AMBIENCE[key] + b'"')
+        if fields.get(b'classname') == b'ambient_generic':
+            key = fields.get(b'message', b'')
+            prefix = b'raven_m1.ravsnd_'
+            if key.startswith(prefix) and key[len(prefix):] in JUNCTION_SOUNDS:
+                e = e.replace(b'"message" "' + key + b'"',
+                              b'"message" "' + JUNCTION_SOUNDS[key[len(prefix):]] + b'"')
         if impulse and fields.get(b'filtername') == b'watertower2_filter' and fields.get(b'classname') == b'func_clip_vphysics':
             continue
         if impulse and name == b'watertower2_push_trigger':
