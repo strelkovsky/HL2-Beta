@@ -10,6 +10,10 @@ class CNPC_Blob : public CBaseEntity
     DECLARE_DATADESC();
 public:
     void Precache();
+    bool Chill(float amount);
+    CNetworkVar(float,m_frost);
+    float m_thaw, m_lastChill;
+    COutputEvent m_onFrozen, m_onUnfrozen;
     void Shake();
     void InputForceThroughPipe(inputdata_t &data);
     void FindPipe(Vector target);

@@ -130,6 +130,13 @@ if ($Blob) {
         113='blob_debug 1';125='ep3_blob_pipe';154='ent_fire ep3_pipe_out Disable'
         170='ent_fire ep3_pipe_out Enable';177='ep3_blob_pipe';207='ep3_blob'
     } 277 @('(?s)pipe enter.*pipe cancelled hp=400 points=30.*pipe enter.*sieve enter.*consumed','(?s)\A(?!.*pipe complete)')
+    Invoke-IceGunScenario '+map ep3_range' blobFrost @{
+        113='blob_debug 1';116='use weapon_icegun';120='setang 12 0 0';127='ep3_blob_spawner'
+        130='setang 8 0 0';135='+attack';174='-attack';177='ep3_blob_split';180='save ep3_frost'
+    } 260 @('(?s)frozen hp=300.*Saving game to SAVE\\ep3_frost.*thawed hp=300.*shake done','(?s)\A(?!.*(split hp|frozen.*tiny spawn.*thawed))')
+    Invoke-IceGunScenario '+load ep3_frost' blobFrostRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 180 @('Loading game from SAVE\\ep3_frost','(?s)thawed hp=300.*shake done')
     return
 }
 

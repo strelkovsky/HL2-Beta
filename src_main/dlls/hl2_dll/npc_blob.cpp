@@ -87,9 +87,15 @@ LINK_ENTITY_TO_CLASS(npc_blob_large,CNPC_Blob);
 IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
     SendPropArray(SendPropVector(SENDINFO_ARRAY(m_points),-1,SPROP_COORD),m_points),
     SendPropInt(SENDINFO(m_count),5,SPROP_UNSIGNED),
+    SendPropFloat(SENDINFO(m_frost),8,0,0.f,1.f),
 END_SEND_TABLE()
 
 BEGIN_DATADESC(CNPC_Blob)
+    DEFINE_FIELD(CNPC_Blob,m_frost,FIELD_FLOAT),
+    DEFINE_FIELD(CNPC_Blob,m_lastChill,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_thaw,FIELD_TIME),
+    DEFINE_OUTPUT(CNPC_Blob,m_onFrozen,"BlobFrozen"),
+    DEFINE_OUTPUT(CNPC_Blob,m_onUnfrozen,"BlobUnfrozen"),
     DEFINE_AUTO_ARRAY(CNPC_Blob,m_points,FIELD_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_count,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_brainMax,FIELD_INTEGER),
@@ -156,6 +162,7 @@ void CNPC_Blob::Precache()
 {
     PrecacheModel("models/crossbow_bolt.mdl");
     for ( int i=0; i<ARRAYSIZE(spitModels); ++i ) PrecacheModel(spitModels[i]);
+    PrecacheScriptSound("Weapon_IceGun.SculpturePreShatter");
     PrecacheScriptSound("Blob.Spit");
     PrecacheScriptSound("Blob.SpitHit");
 }
@@ -238,7 +245,7 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
 // group follows its sibling, and only after EP3's two second separation.
 void CNPC_Blob::Split(const char *name)
 {
-    if ( m_pipeMass || m_pipeIn || m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
+    if ( m_thaw || m_pipeMass || m_pipeIn || m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
     CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
     if ( !other ) return;
     other->m_blobType = m_blobType;
@@ -569,7 +576,7 @@ void CNPC_Blob::Hunt(float dt)
         m_seenUntil = now+3.f;
     }
     CNPC_Blob *parent = static_cast<CNPC_Blob *>(m_parent.Get());
-    bool join = parent && !parent->m_pipeMass && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
+    bool join = parent && !parent->m_thaw && !parent->m_pipeMass && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
     if ( join && (parent->GetAbsOrigin()-pos).Length() < 36 )
     {
         parent->m_limit = min(BLOB_POINTS,parent->m_limit+m_limit);
@@ -721,6 +728,20 @@ void CNPC_Blob::Shape(float dt,Vector reach)
     UTIL_SetSize(this,lo-pad,hi+pad);
 }
 
+// Ice coating on a fluid must preserve the particles and the original brain.
+bool CNPC_Blob::Chill(float amount)
+{
+    if ( m_die || m_pipeMass || m_limit<=1 || m_thaw || amount<=0 ) return false;
+    m_lastChill = gpGlobals->curtime;
+    m_frost = min(1.f,m_frost+amount);
+    if ( m_frost < 1.f ) return true;
+    m_thaw = m_lastChill+5.f;
+    m_cling = 0;
+    EmitSound("Weapon_IceGun.SculpturePreShatter");
+    Event("frozen");
+    m_onFrozen.FireOutput(this,this);
+    return false;
+}
 void CNPC_Blob::Simulate()
 {
     float now = gpGlobals->curtime;
@@ -734,6 +755,16 @@ void CNPC_Blob::Simulate()
         Shape(dt,vec3_origin);
         return;
     }
+    if ( m_thaw )
+    {
+        if ( now<m_thaw ) return;
+        m_thaw = 0;
+        m_frost = 0;
+        Event("thawed");
+        m_onUnfrozen.FireOutput(this,this);
+    }
+    else if ( m_frost>0 && now>=m_lastChill+.5f )
+        m_frost = max(0.f,m_frost-dt*.1f);
     if ( (m_pipeMass || m_pipeIn || m_pipeOut) && PipeThink(dt) ) return;
     if ( m_blobType==BLOB_TYPE_GENERIC && m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
     {

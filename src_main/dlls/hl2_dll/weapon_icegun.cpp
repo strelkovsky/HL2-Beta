@@ -8,6 +8,7 @@
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "ice_collision.h"
+#include "npc_blob.h"
 #include "ep3_flechette.h"
 #include "soundenvelope.h"
 #include "physics.h"
@@ -692,7 +693,7 @@ public:
     bool TouchRow( CBasePlayer *player, const Vector &pos, bool &overlap );
     EHANDLE m_lastGround;
     enum { IDLE, PROBE, EXTRUDE, FREEZE, MELT, RELEASE };
-    CHandle<CBaseAnimating> m_target;
+    EHANDLE m_target;
     CHandle<CBeam> m_beam;
     CSoundPatch *m_loop;
     bool m_growing;
@@ -1121,9 +1122,11 @@ void CWeaponIcegun::PrimaryAttack()
         trace_t tr;
         if ( m_target ) reach = (m_target->GetAbsOrigin()-start).Length() + 128.f;
         Vector ext(5,5,5);
-        UTIL_TraceHull( start, start + forward * reach, -ext, ext, MASK_NPCSOLID, player, COLLISION_GROUP_NONE, &tr );
+        CNPC_Blob *blob = dynamic_cast<CNPC_Blob *>(m_target.Get());
+        UTIL_TraceHull( start, start + forward * reach, -ext, ext, blob ? MASK_SHOT : MASK_NPCSOLID, player, COLLISION_GROUP_NONE, &tr );
+        float amount = icegun_sphere_freeze_amount.GetFloat();
         if ( !m_target || tr.m_pEnt != m_target.Get() ||
-             !CIceCoating::Apply( m_target, player, icegun_sphere_freeze_amount.GetFloat() ) )
+             !(blob ? blob->Chill(amount) : CIceCoating::Apply(static_cast<CBaseAnimating *>(m_target.Get()), player, amount)) )
         {
             StopSculpting();
             m_state = RELEASE;
@@ -1174,6 +1177,13 @@ void CWeaponIcegun::PrimaryAttack()
         {
             StopSculpting();
             m_state = RELEASE;
+            return;
+        }
+        CNPC_Blob *blob = dynamic_cast<CNPC_Blob *>(tr.m_pEnt);
+        if ( blob && blob->m_limit>1 )
+        {
+            m_target = blob;
+            m_state = FREEZE;
             return;
         }
         CBaseAnimating *target = dynamic_cast<CBaseAnimating *>( tr.m_pEnt );

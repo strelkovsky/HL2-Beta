@@ -11,8 +11,9 @@ class C_NPC_Blob : public C_BaseEntity
     DECLARE_CLASS(C_NPC_Blob,C_BaseEntity);
     DECLARE_CLIENTCLASS();
 public:
-    C_NPC_Blob() : m_count(0), m_previous(0), m_last(0), m_dirty(true) {}
+    C_NPC_Blob() : m_frost(0), m_count(0), m_previous(0), m_last(0), m_dirty(true) {}
     Vector m_points[BLOB_POINTS], m_smooth[BLOB_POINTS];
+    float m_frost;
     int m_count, m_previous;
     float m_last;
     bool m_dirty;
@@ -39,6 +40,7 @@ public:
 IMPLEMENT_CLIENTCLASS_DT(C_NPC_Blob,DT_EP3Blob,CNPC_Blob)
     RecvPropArray(RecvPropVector(RECVINFO(m_points[0])),m_points),
     RecvPropInt(RECVINFO(m_count)),
+    RecvPropFloat(RECVINFO(m_frost)),
 END_RECV_TABLE()
 
 int C_NPC_Blob::DrawModel(int flags)
@@ -100,9 +102,11 @@ int C_NPC_Blob::DrawModel(int flags)
             float k = .24f+.19f*DotProduct(v.normal,light)+.59f*edge*edge;
             float spec = 230*glint*glint;
             mb.Position3fv(pos.Base());
-            mb.Color4ub(min(255.f,red*(6+60*k+heat*(75+220*k))+spec+(305-150*acid)*glow),
-                        min(255.f,green*(21+220*k)*(1-.65f*heat)+spec+acid*64+145*glow*glow),
-                        min(255.f,blue*(42+216*k-48*glow+85*(1-red))*(1-.59f*heat-.46f*acid)+spec),255);
+            float r = min(255.f,red*(6+60*k+heat*(75+220*k))+spec+(305-150*acid)*glow);
+            float g = min(255.f,green*(21+220*k)*(1-.65f*heat)+spec+acid*64+145*glow*glow);
+            float b = min(255.f,blue*(42+216*k-48*glow+85*(1-red))*(1-.59f*heat-.46f*acid)+spec);
+            float ice = clamp(.4f+.55f*k+spec/255.f,0.f,1.f);
+            mb.Color4ub(r+(185*ice-r)*m_frost,g+(75+169*ice-g)*m_frost,b+(121+134*ice-b)*m_frost,255);
             mb.AdvanceVertex();
         }
         mb.End();
