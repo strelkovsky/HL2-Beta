@@ -192,6 +192,32 @@ def wave_paths(block):
             yield "sound/" + key.replace("$gender", gender)
 
 
+def streetwar_soundscapes(game, archives, scripts_only=False):
+    # The last Street War map references Citadel ambience, which in turn
+    # includes combat beds defined in the Street War script.
+    _, scripts = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
+    manifest = "scripts/soundscapes_manifest.txt"
+    files = {manifest: (game / manifest).read_bytes()}
+    waves = set()
+    for chapter in ("streetwar", "citadel"):
+        filename = f"soundscapes_{chapter}.txt"
+        key = "scripts/" + filename
+        data = scripts(key)
+        if not data:
+            raise FileNotFoundError(key)
+        files[key] = data
+        files[manifest] = register(files[manifest], b"file", filename.encode())
+        waves.update(wave_paths(data))
+    if not scripts_only:
+        _, read = archive_reader(archives / "source sounds.gcf", "hl2/sound/ambient/")
+        for wave in sorted(waves):
+            data = read(wave)
+            if not data:
+                raise FileNotFoundError(wave)
+            files[wave] = data
+    return files
+
+
 def sound_entries(game, archives, events, ambient):
     manifest = "scripts/game_sounds_manifest.txt"
     data = (game / manifest).read_bytes()
@@ -328,9 +354,13 @@ def main():
     mode.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
     mode.add_argument("--medics-only", action="store_true", help="Install only the Group03m model sets")
     mode.add_argument("--concrete-only", action="store_true", help="Install concrete breakable models and material")
+    mode.add_argument("--soundscapes-only", action="store_true", help="Install Street War and Citadel ambience")
     args = parser.parse_args()
     archives = args.installation / "steamapps"
     game = args.build_root / "hl2"
+    if args.soundscapes_only:
+        install(streetwar_soundscapes(game, archives), game, args.backup)
+        return
     if args.concrete_only:
         install(concrete_chunks(game, archives), game, args.backup)
         return
@@ -372,6 +402,7 @@ def main():
     scripts, waves = sound_entries(game, archives, events, ambient)
     files.update(scripts)
     files.update(effects)
+    files.update(streetwar_soundscapes(game, archives, args.scripts_only))
     waves.update(effect_waves)
     if not args.scripts_only:
         files.update(medic_models(archives))
