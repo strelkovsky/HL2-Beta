@@ -38,6 +38,7 @@
 #include "in_buttons.h"
 #include "steamjet.h"
 #include "physics_prop_ragdoll.h"
+#include "smoke_trail.h"
 #include "vehicle_base.h"
 
 ConVar sk_strider_health( "sk_strider_health", "0" );
@@ -635,7 +636,7 @@ public:
 	int		TranslateSchedule( int scheduleType );
 	float	MaxYawSpeed();
 	int		OnTakeDamage_Alive( const CTakeDamageInfo &info );
-	virtual bool BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector ) { return false; }
+	virtual bool BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector );
 
 	Vector	BodyTarget( const Vector &posSrc, bool bNoisy );
 	void	NPCThink();
@@ -1410,6 +1411,70 @@ void CNPC_Strider::TranslateEnemyChasePosition( CBaseEntity *pEnemy, Vector &cha
 // Purpose: 
 // Input  : *pVictim - 
 //-----------------------------------------------------------------------------
+bool CNPC_Strider::BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector )
+{
+	// A fallen Strider spans the road. Keep its physics on the server and
+	// let the player move through the wreckage.
+	CBaseEntity *pBody = CreateServerRagdoll( this, m_nForceBone, info, COLLISION_GROUP_DEBRIS );
+	if ( !pBody )
+		return BaseClass::BecomeRagdoll( info, forceVector );
+
+	CBasePlayer *pPlayer = UTIL_PlayerByIndex( 1 );
+	if ( pPlayer )
+	{
+		int count = 0;
+		CBaseEntity *pFurthest = NULL;
+		float furthestSq = -1.0f;
+		CBaseEntity *pOther = NULL;
+		while ( ( pOther = gEntList.FindEntityByClassname( pOther, "prop_ragdoll" ) ) != NULL )
+		{
+			if ( pOther == pBody || pOther->GetModelName() != GetModelName() ||
+				pOther->IsMarkedForDeletion() || pOther->m_nRenderMode != kRenderNormal )
+				continue;
+
+			++count;
+			const float distSq = ( pOther->GetAbsOrigin() - pPlayer->GetAbsOrigin() ).LengthSqr();
+			if ( distSq > furthestSq )
+			{
+				pFurthest = pOther;
+				furthestSq = distSq;
+			}
+		}
+
+		if ( count >= 2 && pFurthest )
+			pFurthest->SUB_StartFadeOut();
+	}
+
+	UTIL_ScreenShake( EyePosition(), 50, 150.0f, 1.0f, 1024, SHAKE_START );
+	const char *attachments[] = { "MiniGunBase", "vehicle_driver_eyes" };
+	for ( int i = 0; i < ARRAYSIZE( attachments ); ++i )
+	{
+		const int attachment = LookupAttachment( attachments[i] );
+		if ( attachment <= 0 )
+			continue;
+		SmokeTrail *pSmoke = SmokeTrail::CreateSmokeTrail();
+		if ( !pSmoke )
+			continue;
+
+		const float grey = i ? 0.5f : 0.45f;
+		pSmoke->m_SpawnRate = i ? 32 : 16;
+		pSmoke->m_Opacity = i ? 0.3f : 0.25f;
+		pSmoke->m_StartColor.Init( grey, grey, grey );
+		pSmoke->m_EndColor.Init( 0, 0, 0 );
+		pSmoke->m_ParticleLifetime = 3.0f;
+		pSmoke->m_StartSize = 16;
+		pSmoke->m_EndSize = 64;
+		pSmoke->m_SpawnRadius = 20;
+		pSmoke->m_MinSpeed = 8;
+		pSmoke->m_MaxSpeed = 64;
+		pSmoke->SetLifetime( 600.0f );
+		pSmoke->FollowEntity( pBody->entindex(), attachment );
+	}
+
+	UTIL_Remove( this );
+	return true;
+}
+
 void CNPC_Strider::Event_Killed( const CTakeDamageInfo &info )
 {
 	// no more riding on top
