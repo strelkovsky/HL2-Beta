@@ -142,6 +142,35 @@ JUNCTION_SOUNDS = {
 }
 
 
+def junction_warehouse(e, fields):
+    name = fields.get(b'targetname')
+    # The included EP2 VCD lacks the prototype's events. Keep the actual
+    # trigger_look and scripted reach, then let the relay start the wait.
+    if fields.get(b'hammerid') == b'1604344':
+        e = re.sub(rb'"OnTrigger" "_(?:test_valve|scooter_break_valve_ss),[^"]*"\s*', b'', e)
+    elif name == b'scooter_break_valve_ss':
+        # Reach from the walkable side of the pipe, not in front of its socket.
+        e = e.replace(b'1059 -7412 -1532', b'1112 -7415 -1531')
+        e = e.replace(b'0 225 0', b'0 205 0')
+        e = re.sub(rb'"OnBeginSequence" "_scooter_break_valve_ss,[^"]*"\s*', b'', e)
+    elif name == b'break_valve_logic':
+        e = e[:-1] + (b'"OnTrigger" "scooter_valve_idle_ss,BeginSequence,,0.6,1"\n'
+                      b'"OnTrigger" "broken_valve_prop,TurnOff,,1.5,1"\n}')
+    elif name == b'lcs_valve_start':
+        e = re.sub(rb'"OnCompletion" "scooter_valve_idle_ss,[^"]*"\s*', b'', e)
+    elif name == b'scooter_valve_idle_ss':
+        # Remain at the reach mark until the replacement wheel is mounted.
+        e = e.replace(b'"m_fMoveTo" "1"', b'"m_fMoveTo" "0"')
+        e = e.replace(b'citizen4_valve', b'idle_subtle')
+    elif name == b'scooter_valve_fixed_ss':
+        e = e.replace(b'citizen4_valve', b'idle_subtle')
+    elif name == b'scooter_valve_fixed_moveto_ss':
+        e = e.replace(b'1109.16 -7447.82 -1531', b'1140 -7312 -1531')
+    elif name == b'warehouse_valve_rotator':
+        e = e.replace(b'scooter_follows_to_exit_,Activate', b'scooter_follows_to_exit,Activate')
+    return e
+
+
 def junction_vehicles(ents):
     # Both point_templates keep their original names. The map lost its
     # vehicle keys and its custom suspension file is absent from the archive.
@@ -176,7 +205,7 @@ def junction_vehicles(ents):
         # The third wave supplies test_apc_exit via GotoPathCorner.
         if name == b'test_apc_path2' and not has_third:
             e = e.replace(b'"target" "test_apc_path3"', b'')
-        yield e
+        yield junction_warehouse(e, fields)
     if impulse:
         yield (b'{\n"classname" "env_physimpact"\n"targetname" "jp_tower_impact"\n'
                b'"origin" "-137 -1980 -448"\n"angles" "0 180 0"\n'
