@@ -47,3 +47,18 @@
     "pitch" "128"
     "wave" "npc/ministrider/hunter_flechette_preexplode1.wav"
 }
+"Weapon_Gluon.Start"
+{
+    "channel" "CHAN_WEAPON"
+    "wave" "weapons/physcannon/superphys_chargeup.wav"
+}
+"Weapon_Gluon.Run"
+{
+    "channel" "CHAN_STATIC"
+    "wave" "weapons/physcannon/energy_sing_loop4.wav"
+}
+"Weapon_Gluon.Off"
+{
+    "channel" "CHAN_WEAPON"
+    "wave" "weapons/physcannon/physcannon_drop.wav"
+}
