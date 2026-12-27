@@ -10,6 +10,7 @@
 #include "physics.h"
 #include "physics_shared.h"
 #include "ai_basenpc.h"
+#include "func_break.h"
 #include "IEffects.h"
 #include "shake.h"
 #include "gamerules.h"
@@ -24,6 +25,8 @@ static ConVar sk_plr_dmg_cryodart( "sk_plr_dmg_cryodart", "6" );
 
 static ConVar icegun_max_fixed_ice( "icegun_max_fixed_ice", "3000" );
 static ConVar icegun_sphere_health( "icegun_sphere_health", "15" );
+static ConVar icegun_ramming_speed( "icegun_ramming_speed", "300" );
+static ConVar icegun_ramming_force( "icegun_ramming_force", "1000" );
 static ConVar icegun_fixed_width( "icegun_fixed_width", "5" );
 static ConVar icegun_sphere_spacing( "icegun_sphere_spacing", "5" );
 static ConVar icegun_max_build_dist( "icegun_max_build_dist", "512" );
@@ -612,6 +615,7 @@ public:
     int IceCount() const;
     bool Surfing( CBasePlayer *player );
     int Recycle( int need );
+    bool TouchRow( CBasePlayer *player, const Vector &pos, bool &overlap );
     EHANDLE m_lastGround;
     enum { IDLE, PROBE, EXTRUDE, FREEZE, MELT, RELEASE };
     CHandle<CBaseAnimating> m_target;
@@ -840,6 +844,83 @@ static void TraceBrush( const Vector &start, const Vector &end, trace_t &tr )
     enginetrace->TraceRay( ray, MASK_SOLID_BRUSHONLY, &filter, &tr );
 }
 
+// Redirect an existing sculpture as a unit. Keep its page-local points
+// and collision objects intact and prepend its indices in recall order.
+bool CWeaponIcegun::TouchRow( CBasePlayer *player, const Vector &pos, bool &overlap )
+{
+    const Vector extent(ICE_RADIUS,ICE_RADIUS,ICE_RADIUS);
+    CBaseEntity *list[50];
+    int count = UTIL_EntitiesInBox( list, ARRAYSIZE(list), pos-extent, pos+extent, 0 );
+    const Vector velocity = player->GetAbsVelocity();
+    bool ram = velocity.Length() > icegun_ramming_speed.GetFloat() && Surfing(player);
+    float spacing = clamp(icegun_mindistsq.GetFloat(),0.f,196.f);
+    overlap = false;
+    for ( int i = 0; i < count; ++i )
+    {
+        CBaseEntity *e = list[i];
+        if ( e == player || !e->IsSolid() || e->IsMarkedForDeletion() ) continue;
+        CIceSculpture *ice = dynamic_cast<CIceSculpture *>(e);
+        if ( ice )
+        {
+            if ( ice->m_gun.Get() != this || !ice->m_live || ice->m_dying ) continue;
+            float best = FLT_MAX;
+            for ( int j = 0; j < ice->m_used; ++j )
+            {
+                if ( !(ice->m_live & (1<<j)) ) continue;
+                float dist = (ice->Point(j)-pos).LengthSqr();
+                if ( dist < best ) best = dist;
+            }
+            if ( ice->m_stroke != m_stroke && best <= 4*ICE_RADIUS*ICE_RADIUS )
+            {
+                int old = ice->m_stroke;
+                int length = 0;
+                for ( CIceSculpture *p = CIceSculpture::Next(NULL); p; p = CIceSculpture::Next(p) )
+                    if ( p->m_gun.Get() == this && p->m_stroke == old )
+                        length = max(length,p->m_first+p->m_used);
+                for ( CIceSculpture *p = CIceSculpture::Next(NULL); p; p = CIceSculpture::Next(p) )
+                {
+                    if ( p->m_gun.Get() != this || p->m_dying ) continue;
+                    if ( p->m_stroke == m_stroke ) p->m_first += length;
+                    else if ( p->m_stroke == old ) p->m_stroke = m_stroke;
+                }
+                m_count += length;
+                if ( icegun_debug.GetBool() ) Msg( "IceGun joined stroke %d to %d\n", old, m_stroke );
+            }
+            // Allow for sub-unit rounding at large map coordinates.
+            if ( best < spacing - 0.1f ) overlap = true;
+            continue;
+        }
+        CAI_BaseNPC *npc = e->MyNPCPointer();
+        if ( npc && npc->Classify() != CLASS_BULLSEYE )
+        {
+            if ( !npc->IsAlive() || player->IRelationType(npc) == D_LI || npc->IRelationType(player) == D_LI )
+                return false;
+            if ( ram && npc->VPhysicsGetObject() )
+            {
+                Vector force = velocity * icegun_ramming_force.GetFloat() * npc->VPhysicsGetObject()->GetMass();
+                npc->TakeDamage( CTakeDamageInfo(player,player,force,pos,npc->GetHealth(),DMG_VEHICLE) );
+            }
+            else
+            {
+                m_target = npc;
+                m_state = FREEZE;
+                return false;
+            }
+        }
+        else if ( ram && FClassnameIs(e,"func_breakable") )
+        {
+            CBreakable *b = dynamic_cast<CBreakable *>(e);
+            if ( b ) b->Break(player);
+        }
+        else if ( e->GetMoveType() == MOVETYPE_VPHYSICS && e->VPhysicsGetObject() && e->VPhysicsGetObject()->IsMoveable() )
+        {
+            CBaseAnimating *prop = dynamic_cast<CBaseAnimating *>(e);
+            if ( prop ) CIceCoating::Apply(prop,player,1.f);
+        }
+    }
+    return true;
+}
+
 bool CWeaponIcegun::AddRow( CBasePlayer *player, Vector center, const Vector &right, int &ammo, bool base )
 {
     int width = clamp( icegun_fixed_width.GetInt(), 1, 9 );
@@ -862,6 +943,9 @@ bool CWeaponIcegun::AddRow( CBasePlayer *player, Vector center, const Vector &ri
         trace_t tr;
         TraceBrush( center, pos, tr );
         if ( tr.startsolid || tr.fraction < 1 ) continue;
+        bool overlap;
+        if ( !TouchRow( player, pos, overlap ) ) return false;
+        if ( overlap && m_page ) { added = true; continue; }
         if ( !m_page || !m_page->m_live || m_page->m_dying || m_page->m_used == ICE_PAGE )
         {
             if ( gEntList.NumberOfEntities() >= MAX_EDICTS - 64 ) return added;
@@ -987,7 +1071,7 @@ void CWeaponIcegun::PrimaryAttack()
         ++m_stroke;
         m_count = 0;
         m_state = EXTRUDE;
-        if ( !AddRow( player, m_point, right, ammo, true ) )
+        if ( !AddRow( player, m_point, right, ammo, true ) && m_state != FREEZE )
         {
             StopSculpting();
             m_state = RELEASE;
