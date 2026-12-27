@@ -1,5 +1,6 @@
 #include "cbase.h"
 #include "player.h"
+#include "sprite.h"
 #include "basecombatweapon.h"
 #include "ai_basenpc.h"
 #include "tier0/memdbgon.h"
@@ -8,7 +9,7 @@
 static const char *s_equipment[] =
 {
     "weapon_icegun", "weapon_teleport", "weapon_proto1", "weapon_flechettegun",
-    "weapon_egon", "weapon_ep3_gauss", "weapon_pipebomblauncher", "weapon_flamethrower"
+    "weapon_egon", "weapon_ep3_gauss", "weapon_pipebomblauncher", "weapon_flamethrower", "weapon_weaponizer"
 };
 
 class CEP3Range : public CBaseEntity
@@ -35,9 +36,22 @@ public:
             SetNextThink(gpGlobals->curtime+0.2f);
             return;
         }
+        // Four scan points on the two supply benches. Their positions match make_ep3_range.py.
+        Source("ep3_src_fire", -608, 250,255,60,8);
+        Source("ep3_src_fuel", -752, 250,255,200,40);
+        Source("ep3_src_power",-608,-250,185,76,255);
+        Source("ep3_src_water",-752,-250,30,185,255);
         Equip(p,true);
         Targets();
         SetThink(NULL);
+    }
+    void Source(const char *name,int x,int y,int r,int g,int b)
+    {
+        CSprite *s = CSprite::SpriteCreate("sprites/glow01.vmt",Vector(x,y,62),false);
+        if ( !s ) return;
+        s->SetName(AllocPooledString(name));
+        s->SetTransparency(kRenderTransAdd,r,g,b,255,kRenderFxNone);
+        s->SetScale(1.0f);
     }
     void Equip(CBasePlayer *p,bool initial)
     {
