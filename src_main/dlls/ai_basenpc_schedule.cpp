@@ -2681,18 +2681,21 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 		{
 			AutoMovement( );
 
-			Vector vecEnemyLKP = GetEnemyLKP();
-
-			if ( ( pTask->iTask == TASK_RANGE_ATTACK1 || pTask->iTask == TASK_RELOAD ) && 
-				 ( CapabilitiesGet() & bits_CAP_AIM_GUN ) && 
-				 FInAimCone( vecEnemyLKP ) )
+			// Finish the animation without turning toward the world origin if the target is gone.
+			const Vector vecEnemyLKP = GetEnemy() ? GetEnemyLKP() : vec3_origin;
+			if ( vecEnemyLKP != vec3_origin )
 			{
-				// Arms will aim, so leave body yaw as is
-				GetMotor()->SetIdealYawAndUpdate( GetMotor()->GetIdealYaw(), AI_KEEP_YAW_SPEED );
-			}
-			else
-			{
-				GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP, AI_KEEP_YAW_SPEED );
+				if ( ( pTask->iTask == TASK_RANGE_ATTACK1 || pTask->iTask == TASK_RELOAD ) &&
+					 ( CapabilitiesGet() & bits_CAP_AIM_GUN ) &&
+					 FInAimCone( vecEnemyLKP ) )
+				{
+					// Arms will aim, so leave body yaw as is
+					GetMotor()->SetIdealYawAndUpdate( GetMotor()->GetIdealYaw(), AI_KEEP_YAW_SPEED );
+				}
+				else
+				{
+					GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP, AI_KEEP_YAW_SPEED );
+				}
 			}
 
 			if ( IsActivityFinished() )
