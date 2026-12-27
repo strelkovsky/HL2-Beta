@@ -47,6 +47,7 @@ STUB_WEAPON_CLASS( weapon_annabelle, WeaponAnnabelle, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_pistol, WeaponPistol, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_crossbow, WeaponCrossbow, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_icegun, WeaponIcegun, C_BaseHLCombatWeapon );
+STUB_WEAPON_CLASS( weapon_pipebomblauncher, WeaponPipeBombLauncher, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_ep3_gauss, WeaponEP3Gauss, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_egon, WeaponEgon, C_BaseHLCombatWeapon );
 STUB_WEAPON_CLASS( weapon_flechettegun, WeaponFlechetteGun, C_BaseHLCombatWeapon );
