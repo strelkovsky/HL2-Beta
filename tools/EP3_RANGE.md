@@ -18,6 +18,7 @@
 .\tools\build_ep3_range.ps1
 .\tools\build_ep3_models.ps1
 .\tools\install_ep3.ps1
+.\tools\test_ep3_guide.ps1
 .\tools\test_icegun.ps1 -Range
 .\tools\test_icegun.ps1 -Blob
 .\tools\test_icegun.ps1
