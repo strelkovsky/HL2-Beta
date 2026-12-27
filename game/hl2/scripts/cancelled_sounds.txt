@@ -62,3 +62,15 @@
     "channel" "CHAN_WEAPON"
     "wave" "weapons/physcannon/physcannon_drop.wav"
 }
+"Weapon_Proto1.Ping"
+{
+    "channel" "CHAN_ITEM"
+    "pitch" "70"
+    "wave" "buttons/blip1.wav"
+}
+"Weapon_Proto1.Echo"
+{
+    "channel" "CHAN_ITEM"
+    "pitch" "145"
+    "wave" "buttons/blip1.wav"
+}

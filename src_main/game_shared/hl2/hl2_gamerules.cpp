@@ -1423,6 +1423,7 @@ CAmmoDef *GetAmmoDef()
 		def.AddAmmoType("357", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_357", "sk_npc_dmg_357", "sk_max_357", BULLET_IMPULSE(800, 5000) );
 		def.AddAmmoType( "XBowBolt", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_crossbow", "sk_npc_dmg_crossbow", "sk_max_crossbow", BULLET_IMPULSE(800, 8000) );
 		def.AddAmmoType( "AR2AltFire", DMG_ENERGYBEAM, TRACER_NONE, NULL, NULL, "sk_max_ar2_altfire", 0 );
+		def.AddAmmoType( "ammo_proto1", DMG_DISSOLVE, TRACER_NONE, 0, 0, 30, 0 );
 	}
 
 	return &def;
