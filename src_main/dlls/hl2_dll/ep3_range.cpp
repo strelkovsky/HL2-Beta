@@ -4,6 +4,7 @@
 #include "sprite.h"
 #include "basecombatweapon.h"
 #include "ai_basenpc.h"
+#include "npc_blob.h"
 #include "tier0/memdbgon.h"
 
 // The loadout and test commands are scoped to this map entity.
@@ -171,7 +172,7 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBaseEntity *port=NULL)
+static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBaseEntity *port=NULL,bool nest=false)
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
@@ -216,6 +217,17 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBas
         blob->AcceptInput("ForceThroughPipe",p,port,pair,0);
         return;
     }
+    if ( nest )
+    {
+        CNPC_Blob *patient = static_cast<CNPC_Blob *>(blob);
+        if ( !patient->GrowNest() )
+        {
+            ClientPrint(p,HUD_PRINTCENTER,"Aim at a wider patch of level ground");
+            UTIL_Remove(patient);
+            return;
+        }
+        patient->TakeDamage(CTakeDamageInfo(p,p,patient->m_armorMax,DMG_GENERIC));
+    }
     if ( atCrosshair ) return;
     Vector target(-52,0,-141);
     UTIL_TraceHull(target,target,Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
@@ -237,6 +249,8 @@ static void SpawnPipeBlob()
     CBaseEntity *port = gEntList.FindEntityByName(NULL,"ep3_pipe_in",NULL);
     if ( port ) PlaceBlob(false,"0",false,port);
 }
+static void SpawnRegenerator() { PlaceBlob(true,"0",false,NULL,true); }
+static ConCommand blobNest("ep3_blob_regenerator",SpawnRegenerator,"Grow a nest and expose the test Blob brain.");
 static ConCommand blobPipe("ep3_blob_pipe",SpawnPipeBlob,"Send a Blob through the pipe by the range wall.");
 static void SpawnSpawner() { PlaceBlob(true,"3"); }
 static void SpawnTiny() { PlaceBlob(true,"0",true); }

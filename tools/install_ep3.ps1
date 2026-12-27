@@ -23,6 +23,7 @@ foreach ($source in "$qa\$Configuration\client.dll","$qa\$Configuration\server.d
         } catch { throw "Cannot update $target. Close EP3 before installation. $($_.Exception.Message)" }
     }
 }
+& "$PSScriptRoot\install_ep3_nest.ps1"
 $weapons = 'icegun','teleport','proto1','flechettegun','egon','ep3_gauss','pipebomblauncher','flamethrower','weaponizer'
 foreach ($name in 'v_icegun','v_weaponizer','w_icegun','w_weaponizer') {
     foreach ($extension in 'mdl','vvd','dx90.vtx','dx80.vtx','sw.vtx') {

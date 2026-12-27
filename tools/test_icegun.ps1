@@ -137,6 +137,16 @@ if ($Blob) {
     Invoke-IceGunScenario '+load ep3_frost' blobFrostRestore @{
         3='blob_debug 1';113='blob_debug 1'
     } 180 @('Loading game from SAVE\\ep3_frost','(?s)thawed hp=300.*shake done')
+    Invoke-IceGunScenario '+map ep3_range' blobNest @{
+        113='blob_debug 1';120='setang 12 0 0';127='ep3_blob_regenerator';163='save ep3_nest'
+    } 285 @('(?s)nest growing.*exposed hp=100.*Saving game to SAVE\\ep3_nest.*nest ready hp=100.*nest healed hp=400 points=30.*nest ready hp=100')
+    Invoke-IceGunScenario '+load ep3_nest' blobNestRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 216 @('Loading game from SAVE\\ep3_nest','(?s)nest ready hp=100.*nest healed hp=400 points=30.*nest ready hp=100')
+    Invoke-IceGunScenario '+map ep3_range' blobNestDestroy @{
+        113='blob_debug 1';116='use weapon_egon';118='sk_plr_dmg_egon_wide 100'
+        120='setang 12 0 0';127='ep3_blob_regenerator';129='setang 6 0 0';151='+attack';173='-attack'
+    } 220 @('nest destroyed','(?s)\A(?!.*nest (ready|healed))')
     return
 }
 

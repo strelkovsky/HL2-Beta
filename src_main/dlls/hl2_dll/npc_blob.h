@@ -10,6 +10,11 @@ class CNPC_Blob : public CBaseEntity
     DECLARE_DATADESC();
 public:
     void Precache();
+    bool GrowNest();
+    bool SeekNest(float dt);
+    void InputEnableSpawnRegenerators(inputdata_t &data) { m_growNests = data.value.Bool(); }
+    bool m_growNests;
+    float m_nextNest;
     bool Chill(float amount);
     CNetworkVar(float,m_frost);
     float m_thaw, m_lastChill;

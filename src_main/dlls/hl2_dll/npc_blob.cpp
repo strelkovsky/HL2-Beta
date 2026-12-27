@@ -18,7 +18,7 @@ static ConVar blob_regeneration_time("blob_regeneration_time","15",FCVAR_CHEAT);
 static ConVar blob_touch_damage("blob_touch_damage","4");
 static ConVar blob_touch_damage_frequency("blob_touch_damage_frequency","0.25");
 static ConVar blob_tentacle_length("blob_tentacle_length","230");
-static ConVar blob_debug("blob_debug","0",FCVAR_CHEAT);
+ConVar blob_debug("blob_debug","0",FCVAR_CHEAT);
 static const unsigned int blobMask = MASK_SOLID_BRUSHONLY & ~CONTENTS_GRATE;
 
 // No EP3 skill.cfg ships with the prototype. Keep tuning local to the Blob.
@@ -91,6 +91,9 @@ IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
 END_SEND_TABLE()
 
 BEGIN_DATADESC(CNPC_Blob)
+    DEFINE_FIELD(CNPC_Blob,m_growNests,FIELD_BOOLEAN),
+    DEFINE_FIELD(CNPC_Blob,m_nextNest,FIELD_TIME),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableSpawnRegenerators",InputEnableSpawnRegenerators),
     DEFINE_FIELD(CNPC_Blob,m_frost,FIELD_FLOAT),
     DEFINE_FIELD(CNPC_Blob,m_lastChill,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_thaw,FIELD_TIME),
@@ -161,6 +164,7 @@ void CNPC_Blob::Event(const char *event)
 void CNPC_Blob::Precache()
 {
     PrecacheModel("models/crossbow_bolt.mdl");
+    UTIL_PrecacheOther("blob_regenerator");
     for ( int i=0; i<ARRAYSIZE(spitModels); ++i ) PrecacheModel(spitModels[i]);
     PrecacheScriptSound("Weapon_IceGun.SculpturePreShatter");
     PrecacheScriptSound("Blob.Spit");
@@ -777,6 +781,18 @@ void CNPC_Blob::Simulate()
         else Flow(dt,GetAbsOrigin(),false);
         Shape(dt,vec3_origin);
         return;
+    }
+    if ( !m_parent && !m_sieve && m_wallNormal==vec3_origin && now>=m_stun )
+    {
+        if ( m_count<=BLOB_BRAIN )
+        {
+            if ( SeekNest(dt) ) return;
+        }
+        else if ( m_growNests && now>=m_nextNest )
+        {
+            m_nextNest = now+random->RandomFloat(10,15);
+            GrowNest();
+        }
     }
     Hunt(dt);
 }
