@@ -1,0 +1,107 @@
+#include "cbase.h"
+#include "player.h"
+#include "basecombatweapon.h"
+#include "ai_basenpc.h"
+#include "tier0/memdbgon.h"
+
+// The loadout and test commands are scoped to this map entity.
+static const char *s_equipment[] =
+{
+    "weapon_icegun", "weapon_teleport", "weapon_proto1", "weapon_flechettegun",
+    "weapon_egon", "weapon_ep3_gauss", "weapon_pipebomblauncher"
+};
+
+class CEP3Range : public CBaseEntity
+{
+    DECLARE_CLASS(CEP3Range,CBaseEntity);
+    DECLARE_DATADESC();
+public:
+    void Precache()
+    {
+        for ( int i=0; i<ARRAYSIZE(s_equipment); ++i ) UTIL_PrecacheOther(s_equipment[i]);
+        UTIL_PrecacheOther("npc_combine_s");
+    }
+    void Spawn()
+    {
+        Precache();
+        SetThink(&CEP3Range::Start);
+        SetNextThink(gpGlobals->curtime+0.25f);
+    }
+    void Start()
+    {
+        CBasePlayer *p = UTIL_PlayerByIndex(1);
+        if ( !p || !p->IsAlive() )
+        {
+            SetNextThink(gpGlobals->curtime+0.2f);
+            return;
+        }
+        Equip(p,true);
+        Targets();
+        SetThink(NULL);
+    }
+    void Equip(CBasePlayer *p,bool initial)
+    {
+        if ( !p || !p->IsAlive() ) return;
+        p->EquipSuit();
+        p->SetHealth(100);
+        p->SetArmorValue(100);
+        for ( int i=0; i<ARRAYSIZE(s_equipment); ++i )
+        {
+            if ( !p->Weapon_OwnsThisType(s_equipment[i]) ) p->GiveNamedItem(s_equipment[i]);
+            Msg("Range %s %s\n",s_equipment[i],p->Weapon_OwnsThisType(s_equipment[i]) ? "ready" : "missing");
+        }
+        p->GiveAmmo(150,"GaussEnergy");
+        p->GiveAmmo(3,"AR2_Grenade");
+        p->GiveAmmo(3,"ammo_proto1");
+        if ( initial )
+        {
+            CBaseCombatWeapon *w = p->Weapon_OwnsThisType("weapon_icegun");
+            if ( w ) p->Weapon_Switch(w);
+        }
+    }
+    void Targets()
+    {
+        for ( int i=0; i<ARRAYSIZE(m_targets); ++i )
+        {
+            if ( m_targets[i] && m_targets[i]->IsAlive() ) continue;
+            const Vector spawn[] = { Vector(104,535,8),Vector(675,526,8),Vector(580,-340,8) };
+            trace_t tr;
+            UTIL_TraceHull(spawn[i],spawn[i],Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
+            if ( tr.startsolid ) continue;
+            CBaseEntity *npc = CreateEntityByName("npc_combine_s");
+            if ( !npc ) continue;
+            npc->AddSpawnFlags(SF_NPC_WAIT_FOR_SCRIPT);
+            UTIL_SetOrigin(npc,spawn[i]);
+            npc->SetAbsAngles(QAngle(0,180,0));
+            if ( DispatchSpawn(npc) < 0 ) continue;
+            npc->Activate();
+            m_targets[i] = npc;
+            Msg("Range target %d ready\n",i+1);
+        }
+    }
+    EHANDLE m_targets[3];
+};
+
+LINK_ENTITY_TO_CLASS(ep3_range,CEP3Range);
+BEGIN_DATADESC(CEP3Range)
+    DEFINE_AUTO_ARRAY(CEP3Range,m_targets,FIELD_EHANDLE),
+    DEFINE_FUNCTION(CEP3Range,Start),
+END_DATADESC()
+
+static CEP3Range *GetRange()
+{
+    if ( !gpGlobals || !gpGlobals->mapname || Q_stricmp(STRING(gpGlobals->mapname),"ep3_range") ) return NULL;
+    return static_cast<CEP3Range *>(gEntList.FindEntityByClassname(NULL,"ep3_range"));
+}
+static void RefillRange()
+{
+    CEP3Range *range = GetRange();
+    if ( range ) range->Equip(UTIL_PlayerByIndex(1),false);
+}
+static void ResetTargets()
+{
+    CEP3Range *range = GetRange();
+    if ( range ) range->Targets();
+}
+static ConCommand refillRange("ep3_refill",RefillRange,"Resupply the EP3 range player.");
+static ConCommand resetTargets("ep3_targets",ResetTargets,"Replace destroyed EP3 range targets.");
