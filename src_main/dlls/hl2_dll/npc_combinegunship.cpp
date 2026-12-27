@@ -35,6 +35,7 @@ extern void CitizenGunshipResponse( bool killed );
 #include "effect_dispatch_data.h"
 #include "trains.h"
 #include "globals.h"
+#include "game.h"
 #include "physics_prop_ragdoll.h"
 #include "iservervehicle.h"
 #include "soundent.h"
@@ -55,6 +56,7 @@ ConVar flExhaustVolume( "hack_exhaustvolume", "1" );
 ConVar flStitchResetTime( "gunship_hide_time", "3" );
 ConVar flGunshipCrashDist("gunship_crashdist", "4000" );
 
+ConVar sk_gunship_health_increments( "sk_gunship_health_increments", "5" );
 ConVar flGunshipBurstSize("sk_gunship_burst_size", "15" );
 ConVar flGunshipBurstMiss("sk_gunship_burst_miss", "15" );
 ConVar flGunshipBurstMin("sk_gunship_burst_min", "800" );
@@ -410,6 +412,7 @@ public:
 	float m_flCrashDeadline;
 	COutputEvent m_OnCrashed;
 	COutputEvent	m_OnFourthDamage;
+	int				m_nDamageOutputsFired;
 
 	float	m_flNextGroundAttack;	// Time to wait before the next ground attack
 	bool	m_bIsGroundAttacking;	// Denotes that we are ground attacking
@@ -524,6 +527,7 @@ BEGIN_DATADESC( CNPC_CombineGunship )
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "DoGroundAttack", InputDoGroundAttack ),
 
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnFireCannon,		"OnFireCannon" ),
+	DEFINE_FIELD( CNPC_CombineGunship, m_nDamageOutputsFired, FIELD_INTEGER ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnFirstDamage,	"OnFirstDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnSecondDamage,	"OnSecondDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnThirdDamage,	"OnThirdDamage" ),
@@ -562,6 +566,7 @@ void CNPC_CombineGunship::Spawn( void )
 	SetHullSizeNormal();
 
 	m_iMaxHealth = m_iHealth = 100;
+	m_nDamageOutputsFired = 0;
 
 	m_flFieldOfView = -0.707; // 270 degrees
 
@@ -874,10 +879,12 @@ void CNPC_CombineGunship::DoCombat( void )
 			// If we're shooting at a missile, do it immediately!
 			if ( IsTargettingMissile() )
 			{
-				EmitSound( "NPC_CombineGunship.SeeMissile" );
-
-				m_flTimeNextAttack = gpGlobals->curtime + 0.5f;
-				m_iBurstSize = flGunshipBurstSize.GetFloat();
+				// Retail has no separate SeeMissile cue. Don't postpone an earlier shot.
+				if ( m_flTimeNextAttack > gpGlobals->curtime + 0.4f )
+				{
+					m_flTimeNextAttack = gpGlobals->curtime + 0.4f;
+					m_iBurstSize = flGunshipBurstSize.GetInt();
+				}
 			}
 
 			// Fade in angry sound, fade out patrol sound.
@@ -2397,39 +2404,32 @@ void CNPC_CombineGunship::TraceAttack( const CTakeDamageInfo &info, const Vector
 //------------------------------------------------------------------------------
 int	CNPC_CombineGunship::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 {
-	// Ignore mundane bullet damage.
-	if ( ( inputInfo.GetDamageType() & DMG_ARMOR_PIERCING ) == false )
+	// Our RPG applies a direct hit and a separate radius blast. Only count it once.
+	if ( !( inputInfo.GetDamageType() & DMG_ARMOR_PIERCING ) )
 		return 0;
 
-	// Only take blast damage
 	CTakeDamageInfo info = inputInfo;
-
-	// Make a pain sound
 	EmitSound( "NPC_CombineGunship.Pain" );
 
-	// Take a percentage of our health away
-	info.SetDamage( m_iMaxHealth / 5 );
-	
-	// Find out which "stage" we're at in our health
-	int healthIncrement = 5 - ( m_iHealth / ( m_iMaxHealth / 5 ) );
+	int hits = clamp( sk_gunship_health_increments.GetInt(), 1, m_iMaxHealth );
+	if ( g_iSkillLevel == SKILL_EASY )
+		hits = hits / 2 + hits % 2;
+	else if ( g_iSkillLevel == SKILL_HARD )
+		hits += hits / 2;
 
-	switch ( healthIncrement )
+	const float step = m_iMaxHealth / (float)hits;
+	info.SetDamage( step + 1.0f );
+
+	// Orange Box advances all remaining damage outputs on the second easy hit.
+	// Keep the cursor across saves and bound it even when there are more than four hits.
+	COutputEvent *outputs[] = { &m_OnFirstDamage, &m_OnSecondDamage, &m_OnThirdDamage, &m_OnFourthDamage };
+	int stage = (int)( hits - m_iHealth / step );
+	if ( g_iSkillLevel == SKILL_EASY && stage == 1 )
+		stage = ARRAYSIZE( outputs ) - 1;
+	while ( m_nDamageOutputsFired <= stage && m_nDamageOutputsFired < ARRAYSIZE( outputs ) )
 	{
-	case 0:
-		m_OnFirstDamage.FireOutput( this, this );
-		break;
-	
-	case 1:
-		m_OnSecondDamage.FireOutput( this, this );
-		break;
-	
-	case 2:
-		m_OnThirdDamage.FireOutput( this, this );
-		break;
-	
-	case 3:
-		m_OnFourthDamage.FireOutput( this, this );
-		break;
+		COutputEvent *output = outputs[m_nDamageOutputsFired++];
+		output->FireOutput( this, this );
 	}
 
 	if ( m_pSmokeTrail == NULL )
@@ -2459,7 +2459,8 @@ int	CNPC_CombineGunship::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 	Vector	damageDir = info.GetDamageForce();
 	VectorNormalize( damageDir );
 
-	ApplyAbsVelocityImpulse( damageDir * 400.0f );
+	if ( !m_bIsGroundAttacking )
+		ApplyAbsVelocityImpulse( damageDir * 200.0f );
 	
 	SetEnemy( info.GetAttacker() );
 
