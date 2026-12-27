@@ -1,5 +1,6 @@
 #include "cbase.h"
 #include "player.h"
+#include "baseviewmodel.h"
 #include "sprite.h"
 #include "basecombatweapon.h"
 #include "ai_basenpc.h"
@@ -127,5 +128,8 @@ static void RangeStatus()
     CBasePlayer *p = UTIL_PlayerByIndex(1);
     CBaseCombatWeapon *w = p ? p->GetActiveWeapon() : NULL;
     Msg("Range active %s\n",w ? w->GetClassname() : "none");
+    CBaseViewModel *view = p ? p->GetViewModel() : NULL;
+    if ( w && view && view->GetModelName() != NULL_STRING )
+        Msg("Range model %s sequence %d\n",STRING(view->GetModelName()),view->GetSequence());
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");

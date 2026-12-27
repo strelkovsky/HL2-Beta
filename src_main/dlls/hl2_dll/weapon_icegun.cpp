@@ -794,7 +794,7 @@ bool CWeaponIcegun::Reload()
     oldest->Dissolve( vec3_origin, false, 0, GetOwner() );
     m_nextReload = gpGlobals->curtime + 1.f;
     WeaponSound( RELOAD );
-    SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+    SendWeaponAnim( ACT_VM_RELOAD );
     return true;
 }
 
@@ -1115,6 +1115,7 @@ void CWeaponIcegun::PrimaryAttack()
         return;
     }
     int capacity = IceCapacity();
+    if ( HasWeaponIdleTimeElapsed() ) SendWeaponAnim( ACT_VM_PRIMARYATTACK );
     if ( m_state == FREEZE )
     {
         trace_t tr;

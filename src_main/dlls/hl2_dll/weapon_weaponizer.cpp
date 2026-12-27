@@ -1,6 +1,7 @@
 #include "cbase.h"
 #include "basehlcombatweapon.h"
 #include "player.h"
+#include "baseviewmodel.h"
 #include "in_buttons.h"
 #include "ammodef.h"
 #include "beam_shared.h"
@@ -58,7 +59,13 @@ void CWeaponWeaponizer::Ray(const Vector &start,const Vector &end,bool electric)
 {
     CBeam *beam = CBeam::BeamCreate("sprites/physbeam.vmt",electric ? 5 : 2);
     if ( !beam ) return;
-    beam->PointsInit(start,end);
+    CBasePlayer *p = ToBasePlayer(GetOwner());
+    if ( p && p->GetViewModel() )
+    {
+        beam->PointEntInit(end,p->GetViewModel());
+        beam->SetEndAttachment(1);
+    }
+    else beam->PointsInit(start,end);
     beam->SetColor(electric ? 164 : 70,electric ? 95 : 252,255);
     beam->SetNoise(electric ? 12 : 1);
     beam->SetBrightness(240);
@@ -113,7 +120,7 @@ void CWeaponWeaponizer::Scan(CBasePlayer *p)
     amount = clamp(amount+supply[type].amount,0,supply[type].capacity);
     Ray(start+Vector(0,0,-8),tr.endpos,false);
     EmitSound("Weapon_PhysCannon.Pickup");
-    SendWeaponAnim(ACT_VM_PRIMARYATTACK);
+    SendWeaponAnim(ACT_VM_FIDGET);
     if ( wzDebug.GetBool() ) Msg("Weaponizer scan %s %d\n",supply[type].label,amount);
 }
 
@@ -164,7 +171,10 @@ void CWeaponWeaponizer::Fire(CBasePlayer *p,bool secondary)
         interval = 0.45f;
         break;
     }
-    if ( interval >= 0.4f ) SendWeaponAnim(ACT_VM_SECONDARYATTACK);
+    // A continuous stream spans several server pulses per animation.
+    Activity shot = secondary ? ACT_VM_SECONDARYATTACK : ACT_VM_PRIMARYATTACK;
+    if ( interval >= 0.4f || GetActivity() != shot || HasWeaponIdleTimeElapsed() )
+        SendWeaponAnim(shot);
     amount -= cost;
     if ( secondary ) m_flNextSecondaryAttack = gpGlobals->curtime+interval;
     else m_flNextPrimaryAttack = gpGlobals->curtime+interval;

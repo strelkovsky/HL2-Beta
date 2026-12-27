@@ -141,6 +141,50 @@ def mesh_parts(world):
                 face.append((p, normal, uv))
             yield name, obj.location, face
         eval_obj.to_mesh_clear()
+def dress_view(key):
+    # Sight-side fittings are built in game LOD only. Do not write to the source blend.
+    def part(name, material, pos, size, angle=0):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=pos)
+        o = bpy.context.object
+        o.name = name
+        o.dimensions = size
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        o.rotation_euler.x = angle
+        o.data.materials.append(bpy.data.materials[material])
+    def disc(x, r, mat):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=r, depth=.028,
+            location=(x,0,1.305), rotation=(0,math.pi/2,0))
+        bpy.context.object.name = 'Gauge'
+        bpy.context.object.data.materials.append(bpy.data.materials[mat])
+    if key == 'icegun':
+        for obj in bpy.context.scene.objects:
+            if obj.name.startswith('Dewar collar') and obj.active_material.name == 'Petrol enamel':
+                obj.scale.y *= .89
+                obj.scale.x *= .89
+            if obj.name == 'Cryogenic vessel':
+                obj.scale.y *= .91
+                obj.scale.x *= .91
+        for x,r,mat in [(1.862,.223,'Brushed alloy'),(1.882,.19,'Rubber'),
+                        (1.902,.064,'Blue-black steel'),(1.925,.038,'Coolant')]:
+            disc(x,r,mat)
+        for j in range(13):
+            a = math.radians(218-21*j)
+            part('Gauge tick','Coolant' if j<10 else 'Signal orange',
+                 (1.906,.145*math.cos(a),1.305+.145*math.sin(a)),(.012,.046,.017),a)
+        part('Needle','Indicator',(1.919,.039,1.362),(.017,.132,.014),.97)
+    else:
+        bpy.data.objects.remove(bpy.context.scene.objects['Latch'], do_unlink=True)
+        part('Control panel','Blue-black steel',(1.22,0,1.118),(.87,.75,.07))
+        part('Display','Rubber',(1.22,0,1.16),(.74,.59,.024))
+        for i in range(7):
+            for j,mat in enumerate(('Fuel','Arc')):
+                part('Power meter',mat if i<6-2*j else 'Cast housing',
+                     (.936+.092*i,-.126+j*.252,1.178),(.059,.19,.018))
+        for side in (-1,1):
+            part('Edge protector','Blue-black steel',(.35,.461*side,1.034),(2.21,.074,.067))
+            for x in (-.58,.4,1.33):
+                part('Fastener','Brushed alloy',(x,.461*side,1.075),(.065,.068,.017))
+
 
 def export(key, world):
     cryo = key == 'icegun'
@@ -148,11 +192,13 @@ def export(key, world):
     folder = work / stem
     folder.mkdir(exist_ok=True)
     scale = 4.1 if world else 3.8
-    yaw = 0 if world else .113
+    yaw = 0 if world else .155
+    pitch = 0 if world else (.135 if cryo else .165)
     def direction(p):
+        p = Vector((p.x*math.cos(pitch)+p.z*math.sin(pitch),p.y,p.z*math.cos(pitch)-p.x*math.sin(pitch)))
         return Vector((p.y*math.cos(yaw)+p.x*math.sin(yaw),
                        p.y*math.sin(yaw)-p.x*math.cos(yaw), p.z))
-    origin = Vector((0,5.3,3.8) if world else (5.8,21.5,-7.75))
+    origin = Vector((0,5.3,3.8) if world else (6.10,25.25,-8.02 if cryo else -7.65))
     def point(p):
         return origin+scale*direction(Vector(p))
     bones = [('root', Vector((0,0,0))), ('muzzle', point((-3.28 if cryo else -2.52,0,.33))),
@@ -170,7 +216,7 @@ def export(key, world):
             return 1
         if name == 'Trigger':
             return 2
-        if name == 'Latch':
+        if name in ('Latch','Control panel','Display','Power meter'):
             return 3
         return 0
     if world:
@@ -261,5 +307,6 @@ def export(key, world):
 make_atlas()
 for key, stem in (('icegun','cryo01'),('weaponizer','mix02')):
     bpy.ops.wm.open_mainfile(filepath=str(work.parent/'art'/(stem+'.blend')),load_ui=False)
-    for world in (False,True):
-        export(key,world)
+    export(key,True)
+    dress_view(key)
+    export(key,False)
