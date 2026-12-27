@@ -7889,50 +7889,41 @@ bool CAI_BaseNPC::OnUpcomingPropDoor( AILocalMoveGoal_t *pMoveGoal,
 										float distClear,
 										AIMoveResult_t *pResult )
 {
-	if ( pMoveGoal->maxDist < distClear )
+	if ( ( pMoveGoal->flags & AILMG_TARGET_IS_GOAL ) && pMoveGoal->maxDist < distClear )
+		return false;
+	if ( pMoveGoal->maxDist + GetHullWidth() * 0.25f < distClear )
 		return false;
 
-	if (pDoor == m_hOpeningDoor)
+	// An interrupted route can leave the door handle set even though the
+	// waypoint was discarded. Only wait if the door actually started moving.
+	if ( pDoor == m_hOpeningDoor )
 	{
-		// We're in the process of opening the door, don't be blocked by it.
-		return false;
-	}
-
-	if (CapabilitiesGet() & bits_CAP_DOORS_GROUP)
-	{
-		AI_Waypoint_t *pOpenDoorRoute = NULL;
-
-		opendata_t opendata;
-		pDoor->GetNPCOpenData(this, opendata);
-		
-		// dvs: FIXME: local route might not be sufficient
-		pOpenDoorRoute = GetPathfinder()->BuildLocalRoute(
-			GetLocalOrigin(), 
-			opendata.vecStandPos,
-			NULL, 
-			bits_WP_TO_DOOR | bits_WP_DONT_SIMPLIFY, 
-			NO_NODE,
-			bits_BUILD_GROUND,
-			0.0);
-		
-		if ( !pOpenDoorRoute )
-			return true;
-
-		// Attach the door to the waypoint so we open it when we get there.
-		// dvs: FIXME: this is kind of bullshit, I need to find the exact waypoint to open the door
-		//		should I just walk the path until I find it?
-		pOpenDoorRoute->m_hData = pDoor;
-
-		if (GetNavigator()->GetPath()->PrependWaypoints( pOpenDoorRoute ))
+		if ( pDoor->IsNPCOpening( this ) )
 		{
-			m_hOpeningDoor = pDoor;
 			pMoveGoal->maxDist = distClear;
 			*pResult = AIMR_OK;
-				
-			return false;
+			return true;
 		}
+		m_hOpeningDoor = NULL;
 	}
 
+	if ( !( CapabilitiesGet() & bits_CAP_DOORS_GROUP ) || !pDoor->CanNPCOpen() )
+		return false;
+
+	opendata_t opendata;
+	pDoor->GetNPCOpenData( this, opendata );
+	AI_Waypoint_t *pRoute = GetPathfinder()->BuildLocalRoute(
+		GetLocalOrigin(), opendata.vecStandPos, NULL,
+		bits_WP_TO_DOOR | bits_WP_DONT_SIMPLIFY, NO_NODE,
+		bits_BUILD_GROUND | bits_BUILD_IGNORE_NPCS, 0.0f );
+	if ( !pRoute )
+		return false;
+
+	pRoute->m_hData = pDoor;
+	GetNavigator()->GetPath()->PrependWaypoints( pRoute );
+	m_hOpeningDoor = pDoor;
+	pMoveGoal->maxDist = distClear;
+	*pResult = AIMR_CHANGE_TYPE;
 	return true;
 }
 

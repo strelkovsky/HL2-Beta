@@ -2680,16 +2680,13 @@ void CBasePropDoor::EndBlocked(void)
 //-----------------------------------------------------------------------------
 bool CBasePropDoor::NPCOpenDoor(CAI_BaseNPC *pNPC)
 {
-	// dvs: TODO: use activator filter here
-	// dvs: TODO: outboard entity containing rules for whether door is operable?
-	if (IsDoorClosed() || IsDoorAjar())
-	{
-		// Remember who is opening us so we can notify them.
-		m_hOpeningNPC = pNPC;
-		m_hActivator = pNPC;
-		DoorOpen();
-	}
+	if ( !pNPC || !CanNPCOpen() )
+		return false;
 
+	// Remember who is opening us so we can notify them.
+	m_hOpeningNPC = pNPC;
+	m_hActivator = pNPC;
+	DoorOpen();
 	return true;
 }
 

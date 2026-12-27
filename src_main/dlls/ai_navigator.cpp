@@ -1329,10 +1329,30 @@ bool CAI_Navigator::OnMoveExecuteFailed( const AILocalMoveGoal_t &move, const AI
 	return true;
 }
 
+static bool OpenWaypointDoor( CAI_BaseNPC *pNPC, AI_Waypoint_t *pWaypoint )
+{
+	CBaseEntity *pEntity = pWaypoint->GetEHandleData();
+	CBasePropDoor *pDoor = dynamic_cast<CBasePropDoor *>( pEntity );
+	if ( !pDoor || !pDoor->NPCOpenDoor( pNPC ) )
+		return false;
+
+	pNPC->m_flMoveWaitFinished = gpGlobals->curtime + pDoor->GetOpenInterval();
+	return true;
+}
+
 //-----------------------------------------------------------------------------
 
 bool CAI_Navigator::OnMoveBlocked( AIMoveResult_t *pResult )
 {
+	// A squadmate can occupy the stand position beside the handle.
+	if ( *pResult == AIMR_BLOCKED_NPC && GetPath()->GetCurWaypoint() &&
+		 ( GetPath()->CurWaypointFlags() & bits_WP_TO_DOOR ) &&
+		 OpenWaypointDoor( GetOuter(), GetPath()->GetCurWaypoint() ) )
+	{
+		*pResult = AIMR_OK;
+		return true;
+	}
+
 	// Allow the NPC to override this behavior
 	if ( GetOuter()->OnMoveBlocked( pResult ))
 		return true;
@@ -1731,19 +1751,7 @@ void CAI_Navigator::AdvancePath()
 
 	if ( pCurWaypoint->Flags() & bits_WP_TO_DOOR )
 	{
-		// dvs: FIXME: all the door opening code should be in one place, either CAI_BaseNPC, CAI_Navigator, or CBasePropDoor
-		CBasePropDoor *pDoor = (CBasePropDoor *)(CBaseEntity *)pCurWaypoint->GetEHandleData();
-		if (pDoor != NULL)
-		{
-			pDoor->NPCOpenDoor(GetOuter());
-
-			// Wait for the door to finish opening before trying to move through the doorway.
-			GetOuter()->m_flMoveWaitFinished = gpGlobals->curtime + pDoor->GetOpenInterval();
-		}
-		else
-		{
-			DevMsg("%s trying to open a door that has been deleted!\n", GetOuter()->GetDebugName());
-		}
+		OpenWaypointDoor( GetOuter(), pCurWaypoint );
 	}
 
 	// If we've just passed a path_corner, advance m_pGoalEnt

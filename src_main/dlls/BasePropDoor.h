@@ -40,6 +40,8 @@ public:
 
 	// Interface for NPCs to query door operability.
 	virtual bool NPCOpenDoor(CAI_BaseNPC *pNPC);
+	bool CanNPCOpen() const { return !m_bLocked && ( m_eDoorState == DOOR_STATE_CLOSED || m_eDoorState == DOOR_STATE_AJAR ); }
+	bool IsNPCOpening( const CBaseEntity *pNPC ) const { return m_eDoorState == DOOR_STATE_OPENING && m_hActivator.Get() == pNPC; }
 	virtual void GetNPCOpenData(CAI_BaseNPC *pNPC, opendata_t &opendata) = 0;
 	virtual float GetOpenInterval(void) = 0;
 
