@@ -7,6 +7,9 @@
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "ice_collision.h"
+#include "IEffects.h"
+#include "shake.h"
+#include "gamerules.h"
 #include "tier0/memdbgon.h"
 
 static ConVar icegun_debug( "icegun_debug", "0" );
@@ -47,6 +50,14 @@ public:
         return TraceIce( ray, tr, GetAbsOrigin(), m_points.Base(), m_live );
     }
     void Add( const Vector &pos );
+    void Dissolve( const Vector &hit, bool shatter, float delay, CBaseEntity *attacker );
+    void Decay();
+    void CheckSupport();
+    int OnTakeDamage( const CTakeDamageInfo &info );
+    int m_first;
+    EHANDLE m_attacker;
+    bool m_dying, m_shatter;
+    float m_expiry[ICE_PAGE];
     Vector Point( int i ) const { return GetAbsOrigin() + m_points[i]; }
     int ObjectCaps() { return BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
 
@@ -64,6 +75,12 @@ IMPLEMENT_SERVERCLASS_ST( CIceSculpture, DT_IceSculpture )
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CIceSculpture )
+    DEFINE_FIELD( CIceSculpture, m_first, FIELD_INTEGER ),
+    DEFINE_FIELD( CIceSculpture, m_attacker, FIELD_EHANDLE ),
+    DEFINE_FIELD( CIceSculpture, m_dying, FIELD_BOOLEAN ),
+    DEFINE_FIELD( CIceSculpture, m_shatter, FIELD_BOOLEAN ),
+    DEFINE_AUTO_ARRAY( CIceSculpture, m_expiry, FIELD_TIME ),
+    DEFINE_FUNCTION( CIceSculpture, Decay ),
     DEFINE_FIELD( CIceSculpture, m_gun, FIELD_EHANDLE ),
     DEFINE_FIELD( CIceSculpture, m_stroke, FIELD_INTEGER ),
     DEFINE_FIELD( CIceSculpture, m_used, FIELD_INTEGER ),
@@ -80,8 +97,187 @@ void CIceSculpture::Spawn()
     SetModel( "models/crossbow_bolt.mdl" );
     SetMoveType( MOVETYPE_NONE );
     SetSolid( SOLID_CUSTOM );
+    m_takedamage = DAMAGE_YES;
+    SetHealth( 100 );
     for ( int i = 0; i < ICE_PAGE; ++i )
         m_points.GetForModify(i).Init();
+}
+
+static ConVar icegun_melt_sculptures( "icegun_melt_sculptures", "1" );
+static ConVar icegun_melt_delay( "icegun_melt_delay", "0.3" );
+static ConVar icegun_shatter_chain_reaction_speed( "icegun_shatter_chain_reaction_speed", "300" );
+static ConVar icegun_sphere_explode( "icegun_sphere_explode", "1" );
+static ConVar icegun_sphere_damage( "icegun_sphere_damage", "20" );
+static ConVar icegun_sphere_explode_radius( "icegun_sphere_explode_radius", "60" );
+static ConVar icegun_reload_melt_time( "icegun_reload_melt_time", "1.5" );
+static ConVar icegun_auto_reload( "icegun_auto_reload", "1" );
+static ConVar icegun_recycle_ice( "icegun_recycle_ice", "1" );
+static ConVar icegun_regen_ice( "icegun_regen_ice", "0" );
+static ConVar icegun_max_regen_ice( "icegun_max_regen_ice", "60" );
+static ConVar icegun_ice_regen_rate( "icegun_ice_regen_rate", "0.1" );
+static ConVar icegun_sphere_lifetime( "icegun_sphere_lifetime", "30" );
+
+static int IceCapacity()
+{
+    int limit = icegun_regen_ice.GetBool() ? icegun_max_regen_ice.GetInt() : icegun_max_fixed_ice.GetInt();
+    return clamp( limit, 1, 3000 );
+}
+
+void CIceSculpture::Dissolve( const Vector &hit, bool shatter, float delay, CBaseEntity *attacker )
+{
+    if ( m_dying ) return;
+    if ( icegun_debug.GetBool() )
+        Msg( "IceGun %s stroke=%d delay=%.2f\n", shatter ? "shatter" : "melt", m_stroke, delay );
+    float speed = max( 1.f, icegun_shatter_chain_reaction_speed.GetFloat() );
+    float dt = max( 0.f, icegun_reload_melt_time.GetFloat() ) / IceCapacity();
+    for ( CIceSculpture *p = Next(NULL); p; p = Next(p) )
+    {
+        if ( p->m_gun != m_gun || p->m_stroke != m_stroke || p->m_dying ) continue;
+        p->m_dying = true;
+        p->m_shatter = shatter;
+        p->m_attacker = attacker;
+        p->m_takedamage = DAMAGE_NO;
+        for ( int i = 0; i < p->m_used; ++i )
+        {
+            float t = shatter ? (p->Point(i)-hit).Length()/speed : (p->m_first+i)*dt;
+            p->m_expiry[i] = gpGlobals->curtime + delay + t;
+        }
+        p->SetThink( &CIceSculpture::Decay );
+        p->SetNextThink( gpGlobals->curtime + delay );
+    }
+}
+
+void CIceSculpture::Decay()
+{
+    float next = FLT_MAX;
+    int removed = 0;
+    for ( int i = 0; i < m_used; ++i )
+    {
+        if ( !(m_live & (1<<i)) || m_expiry[i] <= 0 ) continue;
+        if ( m_expiry[i] > gpGlobals->curtime )
+        {
+            next = min( next, m_expiry[i] );
+            continue;
+        }
+        m_live = m_live & ~(1<<i);
+        if ( m_shatter )
+        {
+            Vector pos = Point(i);
+            if ( !removed )
+            {
+                g_pEffects->Sparks( pos );
+                EmitSound( "Glass.Break" );
+                UTIL_ScreenShake( pos, 4.f, 100.f, 0.2f, 250.f, SHAKE_START );
+            }
+            if ( icegun_sphere_explode.GetBool() && icegun_sphere_damage.GetFloat() > 0 )
+            {
+                CBaseEntity *owner = m_attacker.Get() ? m_attacker.Get() : this;
+                RadiusDamage( CTakeDamageInfo( this, owner, icegun_sphere_damage.GetFloat(), DMG_BLAST ),
+                              pos, max(1.f,icegun_sphere_explode_radius.GetFloat()), CLASS_NONE );
+            }
+        }
+        ++removed;
+    }
+    if ( !m_live )
+    {
+        if ( icegun_debug.GetBool() ) Msg( "IceGun page gone stroke=%d\n", m_stroke );
+        SetSolid( SOLID_NONE );
+        UTIL_Remove( this );
+    }
+    else if ( next != FLT_MAX )
+        SetNextThink( next );
+}
+
+// Recompute support only when a cell is cut. Adjacent pages can share
+// anchors. An iterative flood also handles long, looping structures.
+void CIceSculpture::CheckSupport()
+{
+    CUtlVector<CIceSculpture *> pages;
+    CUtlVector<int> reached, queue;
+    for ( CIceSculpture *p = Next(NULL); p; p = Next(p) )
+    {
+        if ( p->m_gun != m_gun || p->m_stroke != m_stroke || p->m_dying ) continue;
+        int n = pages.AddToTail( p );
+        int seeds = p->m_live & p->m_roots;
+        reached.AddToTail( seeds );
+        for ( int i = 0; i < p->m_used; ++i )
+            if ( seeds & (1<<i) ) queue.AddToTail( n * ICE_PAGE + i );
+    }
+    for ( int k = 0; k < queue.Count(); ++k )
+    {
+        Vector pos = pages[queue[k]/ICE_PAGE]->Point(queue[k]%ICE_PAGE);
+        for ( int n = 0; n < pages.Count(); ++n )
+        {
+            CIceSculpture *p = pages[n];
+            if ( reached[n] == p->m_live ) continue;
+            Vector offset = pos - p->GetAbsOrigin();
+            if ( CalcDistanceToAABB( p->WorldAlignMins(), p->WorldAlignMaxs(), offset ) > 17 ) continue;
+            for ( int i = 0; i < p->m_used; ++i )
+            {
+                if ( !(p->m_live & (1<<i)) || (reached[n] & (1<<i)) ) continue;
+                if ( (p->Point(i)-pos).LengthSqr() > 4*ICE_RADIUS*ICE_RADIUS + 1 ) continue;
+                reached[n] |= (1<<i);
+                queue.AddToTail( n * ICE_PAGE + i );
+            }
+        }
+    }
+    for ( int n = 0; n < pages.Count(); ++n )
+    {
+        CIceSculpture *p = pages[n];
+        if ( p->m_live != reached[n] )
+            g_pEffects->Sparks( p->GetAbsOrigin() );
+        p->m_live = reached[n];
+        if ( !p->m_live )
+        {
+            p->SetSolid( SOLID_NONE );
+            UTIL_Remove( p );
+        }
+    }
+}
+
+int CIceSculpture::OnTakeDamage( const CTakeDamageInfo &info )
+{
+    if ( m_dying || !m_live ) return 0;
+    CBaseEntity *source = info.GetInflictor();
+    if ( source && ( FClassnameIs(source,"cryo_dart") ||
+        ((info.GetDamageType() & DMG_BLAST) && FClassnameIs(source,"flechette_projectile")) ) )
+    {
+        Dissolve( info.GetDamagePosition(), true, 0.5f, info.GetAttacker() );
+        return 1;
+    }
+    if ( source && FClassnameIs(source,"ice_sculpture") ) return 0;
+
+    float damage = info.GetDamage();
+    if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && !(info.GetDamageType() & DMG_BLAST) )
+        damage *= 9;
+    int broken = 0;
+    while ( damage > 0 && m_live && broken < 10 )
+    {
+        int index = -1;
+        float best = FLT_MAX;
+        for ( int i = 0; i < m_used; ++i )
+        {
+            if ( !(m_live & (1<<i)) ) continue;
+            float d = (Point(i) - info.GetDamagePosition()).LengthSqr();
+            if ( d < best ) { best = d; index = i; }
+        }
+        if ( index < 0 ) break;
+        float health = m_health[index];
+        m_health[index] -= damage;
+        damage -= health;
+        if ( m_health[index] <= 0 )
+        {
+            m_live = m_live & ~(1<<index);
+            ++broken;
+        }
+    }
+    if ( broken )
+    {
+        EmitSound( "Glass.Break" );
+        CheckSupport();
+        if ( icegun_debug.GetBool() ) Msg( "IceGun cut %d cells\n", broken );
+    }
+    return 1;
 }
 
 void CIceSculpture::Add( const Vector &pos )
@@ -89,6 +285,12 @@ void CIceSculpture::Add( const Vector &pos )
     const Vector extent( ICE_RADIUS, ICE_RADIUS, ICE_RADIUS );
     Vector local = pos - GetAbsOrigin();
     m_points.GetForModify(m_used) = local;
+    if ( icegun_regen_ice.GetBool() && icegun_sphere_lifetime.GetFloat() > 0 )
+    {
+        m_expiry[m_used] = gpGlobals->curtime + icegun_sphere_lifetime.GetFloat();
+        SetThink( &CIceSculpture::Decay );
+        if ( !m_used ) SetNextThink( m_expiry[0] );
+    }
     m_health[m_used] = max( 1.f, icegun_sphere_health.GetFloat() );
     m_live = m_live | (1 << m_used);
     ++m_used;
@@ -187,7 +389,9 @@ public:
     int m_state, m_stroke;
     float m_lastTime, m_range;
     Vector m_point, m_direction, m_normal, m_anchor;
-    bool Reload() { return false; }
+    bool Reload();
+    int m_count, m_reserve;
+    float m_nextReload, m_nextIce;
 private:
     float m_nextDart;
 };
@@ -197,6 +401,10 @@ PRECACHE_WEAPON_REGISTER( weapon_icegun );
 IMPLEMENT_SERVERCLASS_ST( CWeaponIcegun, DT_WeaponIcegun )
 END_SEND_TABLE()
 BEGIN_DATADESC( CWeaponIcegun )
+    DEFINE_FIELD( CWeaponIcegun, m_count, FIELD_INTEGER ),
+    DEFINE_FIELD( CWeaponIcegun, m_reserve, FIELD_INTEGER ),
+    DEFINE_FIELD( CWeaponIcegun, m_nextReload, FIELD_TIME ),
+    DEFINE_FIELD( CWeaponIcegun, m_nextIce, FIELD_TIME ),
     DEFINE_FIELD( CWeaponIcegun, m_page, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_beam, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_state, FIELD_INTEGER ),
@@ -213,6 +421,7 @@ END_DATADESC()
 void CWeaponIcegun::Precache()
 {
     BaseClass::Precache();
+    PrecacheScriptSound( "Glass.Break" );
     PrecacheModel( "models/crossbow_bolt.mdl" );
     PrecacheModel( "sprites/physbeam.vmt" );
 }
@@ -242,17 +451,43 @@ void CWeaponIcegun::SecondaryAttack()
         Msg( "IceGun fire darts=%d\n", (int)m_iClip2 );
 }
 
+bool CWeaponIcegun::Reload()
+{
+    if ( gpGlobals->curtime < m_nextReload || icegun_regen_ice.GetBool() )
+        return false;
+    CIceSculpture *oldest = NULL;
+    for ( CIceSculpture *p = CIceSculpture::Next(NULL); p; p = CIceSculpture::Next(p) )
+    {
+        if ( p->m_gun.Get() == this && !p->m_dying && p->m_live &&
+             (!oldest || p->m_stroke < oldest->m_stroke) )
+            oldest = p;
+    }
+    if ( !oldest ) return false;
+    StopSculpting();
+    oldest->Dissolve( vec3_origin, false, 0, GetOwner() );
+    m_nextReload = gpGlobals->curtime + 1.f;
+    WeaponSound( RELOAD );
+    SendWeaponAnim( ACT_VM_PRIMARYATTACK );
+    return true;
+}
+
 void CWeaponIcegun::ItemPostFrame()
 {
     CBasePlayer *player = ToBasePlayer( GetOwner() );
     if ( !player )
         return;
+    if ( (player->m_nButtons & IN_RELOAD) && Reload() ) return;
+    if ( icegun_regen_ice.GetBool() && m_reserve > 0 && gpGlobals->curtime >= m_nextIce && icegun_ice_regen_rate.GetFloat() > 0 )
+    {
+        --m_reserve;
+        m_nextIce = gpGlobals->curtime + icegun_ice_regen_rate.GetFloat();
+    }
     if ( player->m_nButtons & IN_ATTACK )
         PrimaryAttack();
     else if ( m_state != IDLE )
         StopSculpting();
-    int capacity = clamp( icegun_max_fixed_ice.GetInt(), 1, 3000 );
-    m_iClip1 = clamp( 100 - 100 * IceCount() / capacity, 0, 100 );
+    int capacity = IceCapacity();
+    m_iClip1 = clamp( 100 - 100 * (icegun_regen_ice.GetBool() ? m_reserve : IceCount()) / capacity, 0, 100 );
     int limit = clamp( icegun_max_cryodart.GetInt(), 0, 127 );
     if ( m_iClip2 > limit )
         m_iClip2 = limit;
@@ -351,12 +586,13 @@ bool CWeaponIcegun::AddRow( CBasePlayer *player, Vector center, const Vector &ri
         trace_t tr;
         TraceBrush( center, pos, tr );
         if ( tr.startsolid || tr.fraction < 1 ) continue;
-        if ( !m_page || m_page->m_used == ICE_PAGE )
+        if ( !m_page || !m_page->m_live || m_page->m_dying || m_page->m_used == ICE_PAGE )
         {
             if ( gEntList.NumberOfEntities() >= MAX_EDICTS - 64 ) return added;
             CIceSculpture *p = static_cast<CIceSculpture *>( CreateEntityByName("ice_sculpture") );
             if ( !p ) return added;
             p->m_stroke = m_stroke;
+            p->m_first = m_count;
             p->m_gun = this;
             UTIL_SetOrigin( p, pos );
             p->Spawn();
@@ -364,6 +600,12 @@ bool CWeaponIcegun::AddRow( CBasePlayer *player, Vector center, const Vector &ri
         }
         if ( base ) m_page->m_roots |= 1 << m_page->m_used;
         m_page->Add( pos );
+        ++m_count;
+        if ( icegun_regen_ice.GetBool() )
+        {
+            ++m_reserve;
+            m_nextIce = gpGlobals->curtime + icegun_ice_regen_rate.GetFloat();
+        }
         --ammo;
         added = true;
     }
@@ -392,8 +634,20 @@ void CWeaponIcegun::PrimaryAttack()
         SendWeaponAnim( ACT_VM_PRIMARYATTACK );
         return;
     }
-    int capacity = clamp( icegun_max_fixed_ice.GetInt(), 1, 3000 );
-    int ammo = capacity - IceCount();
+    int capacity = IceCapacity();
+    if ( m_state == MELT )
+    {
+        Beam( player, m_point );
+        if ( gpGlobals->curtime >= m_lastTime )
+        {
+            if ( m_page ) m_page->Dissolve( m_point, true, 0, player );
+            StopSculpting();
+            m_state = RELEASE;
+        }
+        return;
+    }
+    int cells = IceCount();
+    int ammo = min( 3000 - cells, capacity - (icegun_regen_ice.GetBool() ? m_reserve : cells) );
     float step = clamp( icegun_sphere_spacing.GetFloat(), 3.f, 7.f );
     if ( m_state == PROBE )
     {
@@ -405,6 +659,14 @@ void CWeaponIcegun::PrimaryAttack()
         m_range += travel * tr.fraction;
         Beam( player, m_point );
         if ( tr.fraction == 1 && m_range < max( reach, icegun_max_melt_dist.GetFloat() ) ) return;
+        CIceSculpture *ice = dynamic_cast<CIceSculpture *>( tr.m_pEnt );
+        if ( ice && icegun_melt_sculptures.GetBool() && m_range <= icegun_max_melt_dist.GetFloat() )
+        {
+            m_page = ice;
+            m_lastTime = gpGlobals->curtime + icegun_melt_delay.GetFloat();
+            m_state = MELT;
+            return;
+        }
         if ( tr.fraction == 1 || tr.startsolid || (tr.surface.flags & SURF_SKY) || m_range > reach )
         {
             StopSculpting();
@@ -416,6 +678,7 @@ void CWeaponIcegun::PrimaryAttack()
         m_anchor = m_point;
         m_range = (m_point - start).Length();
         ++m_stroke;
+        m_count = 0;
         m_state = EXTRUDE;
         if ( !AddRow( player, m_point, right, ammo, true ) )
         {
@@ -428,6 +691,11 @@ void CWeaponIcegun::PrimaryAttack()
     }
     if ( m_state != EXTRUDE ) return;
     bool surfing = dynamic_cast<CIceSculpture *>( player->GetGroundEntity() ) != NULL;
+    if ( ammo <= 0 )
+    {
+        if ( icegun_auto_reload.GetBool() && Reload() ) m_state = RELEASE;
+        return;
+    }
     if ( surfing )
     {
         float limit = max( 32.f, icegun_extrude_dist.GetFloat() );
