@@ -1,6 +1,6 @@
 # Default tests use qa_ice. -Ravenholm runs the installed mod without loading a user save.
-param([switch]$Range,[switch]$Ravenholm,[switch]$Blob,[ValidateSet("hl2","BlobNext")][string]$TestProfile="hl2")
-if ($Blob -and ($Range -or $Ravenholm)) { throw 'Run -Blob separately in the isolated profile.' }
+param([switch]$Range,[switch]$Ravenholm,[switch]$Blob,[switch]$BlobOrders,[ValidateSet("hl2","BlobNext")][string]$TestProfile="hl2")
+if (($Blob -or $BlobOrders) -and ($Range -or $Ravenholm)) { throw 'Run -Blob separately in the isolated profile.' }
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\build\qa_ice\game'
 $testLogs = Join-Path $PSScriptRoot '..\build\qa_ice'
@@ -79,7 +79,7 @@ if ($Ravenholm) {
     return
 }
 
-if ($Blob) {
+if ($Blob -or $BlobOrders) {
     Invoke-IceGunScenario '+map ep3_range' blob @{
         113='blob_debug 1';120='notarget';124='setpos -80 -248 60';126='setang 42 79 0'
         133='ep3_blob';168='save blob_test_cling';201='ep3_blob_split'
@@ -93,6 +93,29 @@ if ($Blob) {
         410='sk_plr_dmg_egon_wide 100';427='+attack';440='-attack'
     } 483 @('Loading game from SAVE\\blob_test_cling','Blob \d+ consumed',
         '(?s)Blob \d+ exposed hp=100 points=5.*Blob \d+ regenerated hp=400 points=30.*Blob \d+ removed hp=0')
+    Invoke-IceGunScenario '+map ep3_range' blobBrain @{
+        113='blob_debug 1';117='notarget';120='setang 22 0 0';125='blob_regeneration_time 2'
+        127='ep3_blob_brain';131='ent_fire ep3_blob_test EnableAutoRegeneration 0'
+        170='save ep3_core';186='ent_fire ep3_blob_test EnableAutoRegeneration 1'
+        201='ent_fire ep3_blob_test EnableTentacleAttack 0';204='ent_fire ep3_blob_test EnableLeap 1';208='notarget'
+    } 294 @('(?s)brain exposed hp=100 points=6.*auto regen disabled.*Saving game to SAVE\\ep3_core.*auto regen enabled hp=100.*brain hidden hp=400.*tentacle disabled.*leap enabled.*leap launch.*leap hit')
+    Invoke-IceGunScenario '+load ep3_core' blobBrainRestore @{
+        3='blob_debug 1';113='blob_debug 1';135='ent_fire ep3_blob_test RegenerateParticles 0.5'
+        141='ent_fire ep3_blob_test RegenerateParticles 1';151='ep3_blob_split'
+    } 223 @('Loading game from SAVE\\ep3_core','(?s)brain hidden hp=250 points=18.*regenerated hp=400 points=30.*split hp=200.*merged hp=400',
+        '(?s)\A(?!.*brain hidden.*brain hidden)')
+    Invoke-IceGunScenario '+map ep3_range' blobOrders @{
+        113='blob_debug 1';116='notarget';120='setang 20 20 0';127='ep3_blob_here'
+        131='setang 8.3 45 0';133='ep3_blob_order';154='save ep3_move'
+        198='setang 1.5 34.3 0';200='ep3_blob_order';211='save ep3_stalk'
+    } 278 @('(?s)order move.*Saving game to SAVE\\ep3_move.*order arrived.*order attack.*Saving game to SAVE\\ep3_stalk.*tentacle hp.*order hit.*cling')
+    Invoke-IceGunScenario '+load ep3_move' blobMoveRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 165 @('Loading game from SAVE\\ep3_move','order arrived')
+    Invoke-IceGunScenario '+load ep3_stalk' blobOrderRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 186 @('Loading game from SAVE\\ep3_stalk','(?s)tentacle hp.*order hit.*cling')
+    if ($BlobOrders) { return }
     Invoke-IceGunScenario '+map ep3_range' blobSpit @{
         113='blob_debug 1';121='setang 10 0 0';130='ep3_blob_here';145='save blob_test_spit'
     } 200 @('Blob spit launched=6','Blob spit impact player damage=2.50','Blob \d+ tentacle')
@@ -176,17 +199,6 @@ if ($Blob) {
         147='ep3_blob_mine';150='setang 21 0 0';155='+attack2';159='-attack2'
         167='setang 0 0 0';170='+attack';173='-attack'
     } 217 @('(?s)mine armed.*mine held.*mine launched.*mine pop','(?s)\A(?!.*mine burst)')
-    Invoke-IceGunScenario '+map ep3_range' blobBrain @{
-        113='blob_debug 1';117='notarget';120='setang 22 0 0';125='blob_regeneration_time 2'
-        127='ep3_blob_brain';131='ent_fire ep3_blob_test EnableAutoRegeneration 0'
-        170='save ep3_core';186='ent_fire ep3_blob_test EnableAutoRegeneration 1'
-        201='ent_fire ep3_blob_test EnableTentacleAttack 0';204='ent_fire ep3_blob_test EnableLeap 1';208='notarget'
-    } 294 @('(?s)brain exposed hp=100 points=6.*auto regen disabled.*Saving game to SAVE\\ep3_core.*auto regen enabled hp=100.*brain hidden hp=400.*tentacle disabled.*leap enabled.*leap launch.*leap hit')
-    Invoke-IceGunScenario '+load ep3_core' blobBrainRestore @{
-        3='blob_debug 1';113='blob_debug 1';135='ent_fire ep3_blob_test RegenerateParticles 0.5'
-        141='ent_fire ep3_blob_test RegenerateParticles 1';151='ep3_blob_split'
-    } 223 @('Loading game from SAVE\\ep3_core','(?s)brain hidden hp=250 points=18.*regenerated hp=400 points=30.*split hp=200.*merged hp=400',
-        '(?s)\A(?!.*brain hidden.*brain hidden)')
     return
 }
 

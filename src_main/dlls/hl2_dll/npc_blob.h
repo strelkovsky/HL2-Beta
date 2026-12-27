@@ -56,6 +56,15 @@ public:
     float m_seenUntil;
     void Shape(float dt, Vector reach);
     void Hunt(float dt);
+    void InputMoveToPosition(inputdata_t &data);
+    void InputTentacleAttackEntity(inputdata_t &data);
+    bool Order(Vector point,CBaseEntity *victim);
+    bool FollowOrder(float dt);
+    bool Strike(CBaseEntity *target,Vector goal,Vector &arm);
+    Vector m_orderPoint;
+    EHANDLE m_orderTarget;
+    float m_orderUntil;
+    bool m_orderAttack;
     void Leap(float dt);
     void EndLeap();
     int m_blobType;

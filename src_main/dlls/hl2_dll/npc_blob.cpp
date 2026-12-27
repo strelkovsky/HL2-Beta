@@ -92,6 +92,12 @@ IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
 END_SEND_TABLE()
 
 BEGIN_DATADESC(CNPC_Blob)
+    DEFINE_FIELD(CNPC_Blob,m_orderPoint,FIELD_POSITION_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_orderTarget,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_orderUntil,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_orderAttack,FIELD_BOOLEAN),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_STRING,"MoveToPosition",InputMoveToPosition),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_STRING,"TentacleAttackEntity",InputTentacleAttackEntity),
     DEFINE_KEYFIELD(CNPC_Blob,m_startBrain,FIELD_BOOLEAN,"startAsBrain"),
     DEFINE_KEYFIELD(CNPC_Blob,m_brainPoints,FIELD_INTEGER,"brainParticleCount"),
     DEFINE_KEYFIELD(CNPC_Blob,m_canMerge,FIELD_BOOLEAN,"canMerge"),
@@ -219,6 +225,7 @@ void CNPC_Blob::Spawn()
     m_speed.Init();
     m_wallNormal.Init();
     m_ledge.Init();
+    m_orderPoint.Init();
     m_seenPos.Init();
     m_arm.Init();
     m_last = gpGlobals->curtime;
@@ -638,6 +645,78 @@ void CNPC_Blob::Leap(float dt)
     }
 }
 
+void CNPC_Blob::InputMoveToPosition(inputdata_t &data)
+{
+    CBaseEntity *point = gEntList.FindEntityByName(NULL,data.value.String(),data.pActivator);
+    if ( point ) Order(point->GetAbsOrigin(),NULL);
+}
+
+void CNPC_Blob::InputTentacleAttackEntity(inputdata_t &data)
+{
+    CBaseEntity *victim = gEntList.FindEntityByName(NULL,data.value.String(),data.pActivator);
+    if ( victim ) Order(victim->WorldSpaceCenter(),victim);
+}
+
+bool CNPC_Blob::Order(Vector point,CBaseEntity *victim)
+{
+    if ( m_die || m_limit<=1 || m_pipeMass || m_pipeIn || m_parent || m_airborne || m_shakeCount ) return false;
+    if ( victim && (!m_canTentacle || m_count<16 || victim==this || victim->IsMarkedForDeletion() ||
+        !victim->IsAlive() || victim->m_takedamage!=DAMAGE_YES) ) return false;
+    if ( m_windup ) EndLeap();
+    m_prey = NULL;
+    m_cling = 0;
+    m_orderPoint = point;
+    m_orderAttack = victim!=NULL;
+    m_orderTarget = victim;
+    m_orderUntil = gpGlobals->curtime+max(6.f,(point-GetAbsOrigin()).Length()/70.f+3.f);
+    Event(victim ? "order attack" : "order move");
+    return true;
+}
+
+bool CNPC_Blob::Strike(CBaseEntity *target,Vector goal,Vector &arm)
+{
+    Vector dir = goal-GetAbsOrigin();
+    float f = clamp((gpGlobals->curtime-m_attack)*2.6f,0.f,1.f);
+    arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
+    if ( f<1 || (m_arm-dir).Length()>=22 ) return false;
+    m_attack = gpGlobals->curtime+1.5f;
+    CTakeDamageInfo hit(this,this,15,DMG_SLASH);
+    CalculateMeleeDamageForce(&hit,dir,goal,.2f);
+    target->TakeDamage(hit);
+    Event("tentacle");
+    return true;
+}
+
+bool CNPC_Blob::FollowOrder(float dt)
+{
+    float now = gpGlobals->curtime;
+    if ( !m_orderUntil ) return false;
+    CBaseEntity *victim = m_orderTarget;
+    if ( now>=m_orderUntil || (m_orderAttack && (!victim || !victim->IsAlive() ||
+        victim->IsMarkedForDeletion() || victim->m_takedamage!=DAMAGE_YES || !m_canTentacle || m_count<16)) )
+    {
+        m_orderUntil = 0;
+        m_orderTarget = NULL;
+        Event("order cancelled");
+        return false;
+    }
+    Vector goal = victim ? victim->WorldSpaceCenter() : m_orderPoint;
+    Vector offset = goal-GetAbsOrigin();
+    bool close = victim ? offset.Length()<min(184.f,.8f*blob_tentacle_length.GetFloat()) && ClearPath(goal)
+                        : offset.Length2D()<16 && fabsf(offset.z)<30;
+    Vector arm = vec3_origin;
+    if ( close && now>=m_stun && !m_sieve &&
+        (!victim || (now>=m_attack && Strike(victim,goal,arm))) )
+    {
+        m_orderUntil = 0;
+        m_orderTarget = NULL;
+        Event(victim ? "order hit" : "order arrived");
+    }
+    Flow(dt,goal,!close && now>=m_stun);
+    Shape(dt,arm);
+    return true;
+}
+
 void CNPC_Blob::Hunt(float dt)
 {
     float now = gpGlobals->curtime;
@@ -652,6 +731,7 @@ void CNPC_Blob::Hunt(float dt)
         }
         m_wallNormal.Init();
     }
+    if ( FollowOrder(dt) ) return;
     if ( m_prey && (!m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || (m_prey->GetFlags() & FL_NOTARGET)) )
         m_prey = NULL;
     if ( m_prey && !ClearPath(m_prey->WorldSpaceCenter()) )
@@ -752,18 +832,7 @@ void CNPC_Blob::Hunt(float dt)
         Event("contact");
     }
     if ( attack && m_canTentacle && dist > 53 && m_count >= 16 && now >= m_attack )
-    {
-        float f = clamp((now-m_attack)*2.6f,0.f,1.f);
-        arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
-        if ( f >= 1 && (m_arm-dir).Length() < 22 )
-        {
-            m_attack = now+1.5f;
-            CTakeDamageInfo hit(this,this,15,DMG_SLASH);
-            CalculateMeleeDamageForce(&hit,dir,goal,.2f);
-            m_prey->TakeDamage(hit);
-            Event("tentacle");
-        }
-    }
+        Strike(m_prey,goal,arm);
     if ( attack && m_canTentacle && m_count > m_brainPoints && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
     {
         arm = dir;
@@ -895,7 +964,7 @@ void CNPC_Blob::Simulate()
         Shape(dt,vec3_origin);
         return;
     }
-    if ( !m_parent && !m_sieve && m_wallNormal==vec3_origin && now>=m_stun )
+    if ( !m_orderUntil && !m_parent && !m_sieve && m_wallNormal==vec3_origin && now>=m_stun )
     {
         if ( m_count<=m_brainPoints )
         {

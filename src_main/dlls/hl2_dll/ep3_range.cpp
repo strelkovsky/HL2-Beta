@@ -272,6 +272,30 @@ static ConCommand blobLeaper("ep3_blob_leaper",SpawnLeaper,"Place a jumping Blob
 static ConCommand blobSpitter("ep3_blob_spitter",SpawnSpitter,"Place a ranged Blob on the ground.");
 static ConCommand blobHere("ep3_blob_here",SpawnBlobHere,"Place a Blob on open ground under the crosshair.");
 
+static void OrderBlob()
+{
+    if ( !GetRange() ) return;
+    CBasePlayer *player = UTIL_PlayerByIndex(1);
+    if ( !player || !player->IsAlive() ) return;
+    Vector start = player->Weapon_ShootPosition(), dir;
+    player->EyeVectors(&dir);
+    trace_t tr;
+    UTIL_TraceLine(start,start+dir*1800,MASK_SHOT,player,COLLISION_GROUP_NONE,&tr);
+    CBaseEntity *victim = tr.m_pEnt && tr.m_pEnt->MyNPCPointer() ? tr.m_pEnt : NULL;
+    if ( tr.fraction<1 && !tr.startsolid && (victim || tr.plane.normal.z>=.7f) )
+    {
+        CBaseEntity *p = NULL;
+        while ( (p=gEntList.FindEntityByName(p,"ep3_blob_test",NULL))!=NULL )
+        {
+            if ( !p->ClassMatches("npc_blob") || p->IsMarkedForDeletion() ) continue;
+            CNPC_Blob *blob = static_cast<CNPC_Blob *>(p);
+            if ( blob->Order(tr.endpos+Vector(0,0,18),victim) ) return;
+        }
+    }
+    ClientPrint(player,HUD_PRINTCENTER,"Aim at ground or a living NPC");
+}
+static ConCommand blobOrder("ep3_blob_order",OrderBlob,"Send a test Blob to the crosshair or order one tentacle strike on an NPC.");
+
 static void SplitBlob()
 {
     if ( !GetRange() ) return;
