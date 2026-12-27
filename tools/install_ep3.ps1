@@ -30,3 +30,11 @@ foreach ($name in 'client','server') {
     Copy-Item "$qa\$Configuration\$name.dll" "$mod\bin" -Force
 }
 Copy-Item "$PSScriptRoot\EP3.bat" $build -Force
+
+# Keep the isolated regression profile on the same assets and scripts as the playable mod.
+& "$PSScriptRoot\prepare_ep3_content.ps1"
+$testGame = "$qa\game\hl2"
+foreach ($kind in 'models','materials') {
+    Copy-Item "$mod\$kind\ep3\*" "$testGame\$kind\ep3" -Force
+}
+Copy-Item "$mod\scripts\weapon_icegun.txt","$mod\scripts\weapon_weaponizer.txt" "$testGame\scripts" -Force

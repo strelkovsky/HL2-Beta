@@ -64,6 +64,19 @@ if ($Range) {
         307='setang 0 90 0';310='+reload';315='-reload';321='+attack';324='-attack'
     } 345 @('Weaponizer scan Fire','Weaponizer scan Fuel','Flame fuel deposited','Flame ignition 1',
         'Weaponizer fire Electricity','Weaponizer fire Water','Weaponizer fire Concrete','Weaponizer fire Metal')
+    Invoke-IceGunScenario '+map ep3_range' models @{
+        120='ep3_status';134='setang 22 0 0';144='+attack';147='ep3_status';155='-attack'
+        163='+attack2';165='ep3_status';168='-attack2';179='+reload';182='ep3_status';187='-reload'
+        205='setang 0 0 0';212='use weapon_weaponizer';215='ep3_status';235='ep3_status'
+        247='setang 27 0 0';252='+reload';255='ep3_status';259='-reload'
+        272='setang 0 0 0';277='+attack';279='ep3_status';281='-attack'
+        295='setang 0 -106 0';301='+reload';306='-reload'
+        317='setang 18 0 0';323='+attack2';325='ep3_status';331='-attack2';349='ep3_status'
+    } 355 @('Range model models/ep3/v_icegun.mdl sequence 0',
+        'Range model models/ep3/v_icegun.mdl sequence 3','Range model models/ep3/v_icegun.mdl sequence 4',
+        'Range model models/ep3/v_icegun.mdl sequence 5','Range model models/ep3/v_weaponizer.mdl sequence 1',
+        'Range model models/ep3/v_weaponizer.mdl sequence 0','Range model models/ep3/v_weaponizer.mdl sequence 6',
+        'Range model models/ep3/v_weaponizer.mdl sequence 3','Range model models/ep3/v_weaponizer.mdl sequence 4')
     return
 }
 
