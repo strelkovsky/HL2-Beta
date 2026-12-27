@@ -149,6 +149,7 @@ public:
 
 						CAI_Hint( void );
 						~CAI_Hint( void );
+	virtual CBaseEntity *GetNextTarget( void );
 
 	static CAI_Hint		*FindHint( CAI_BaseNPC *pNPC, const Vector &position, CHintCriteria *pHintCriteria );
 	static CAI_Hint		*FindHint( CAI_BaseNPC *pNPC, CHintCriteria *pHintCriteria );

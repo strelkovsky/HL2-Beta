@@ -1744,7 +1744,21 @@ void CAI_Navigator::AdvancePath()
 	if ( pCurWaypoint->Flags() & bits_WP_TO_PATHCORNER )
 	{
 		CBaseEntity *pEntity = pCurWaypoint->hPathCorner;
-		if ( pEntity )
+		if ( pEntity && pEntity->ClassMatches( "ai_hint" ) )
+		{
+			// Hints have no InPass input. Expand one link ahead as in
+			// Orange Box, including when a patrol wraps back to its start.
+			AI_Waypoint_t *next = pCurWaypoint->GetNext();
+			if ( next && next->hPathCorner )
+			{
+				SetGoalEnt( next->hPathCorner );
+				GetPath()->Advance();
+				if ( !DoFindPath() )
+					OnNavFailed( FAIL_NO_ROUTE );
+				return;
+			}
+		}
+		else if ( pEntity )
 		{
 			variant_t emptyVariant;
 			pEntity->AcceptInput( "InPass", GetOuter(), pEntity, emptyVariant, 0 );
@@ -2547,13 +2561,14 @@ bool CAI_Navigator::DoFindPath( void )
 					lastWaypoint->hPathCorner = pPathCorner;
 
 					int count;
+					const int lookAhead = pPathCorner->ClassMatches( "ai_hint" ) ? 1 : MAX_PATHCORNER_NODES - 1;
 					pPathCorner = pPathCorner->GetNextTarget(); // first already accounted for in pathfind
 					if ( pPathCorner )
 					{
 						lastWaypoint->ModifyFlags( bits_WP_TO_GOAL, false );
 					}
 
-					for ( count = 0; count < MAX_PATHCORNER_NODES - 1 && pPathCorner; count++, pPathCorner = pPathCorner->GetNextTarget() )
+					for ( count = 0; count < lookAhead && pPathCorner; count++, pPathCorner = pPathCorner->GetNextTarget() )
 					{
 						// BRJ 10/4/02
 						// FIXME: I'm not certain about the navtype here

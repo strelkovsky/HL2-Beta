@@ -851,6 +851,22 @@ void CAI_Hint::DrawHintOverlays(float flDrawDuration)
 //  see if it's truly suitable ( e.g., in the same air/ground network of nodes? )
 // Output : C_AINode *
 //-----------------------------------------------------------------------------
+CBaseEntity *CAI_Hint::GetNextTarget( void )
+{
+	CBaseEntity *target = BaseClass::GetNextTarget();
+	if ( target || m_nTargetWCNodeID == NO_NODE )
+		return target;
+
+	// The editor ID table is discarded after graph initialization. Hints
+	// retain their Hammer IDs across save/restore, including unnamed links.
+	for ( CAI_Hint *hint = m_pAllHints; hint; hint = hint->m_pNextHint )
+	{
+		if ( hint != this && hint->m_nWCNodeID == m_nTargetWCNodeID && hint->m_nNodeID != NO_NODE )
+			return hint;
+	}
+	return NULL;
+}
+
 void CAI_Hint::OnRestore()
 {
 	BaseClass::OnRestore();
