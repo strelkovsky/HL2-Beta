@@ -386,8 +386,9 @@ void CBaseCombatWeapon::FallInit( void )
 				fixed.Defaults();
 				fixed.InitWithCurrentObjectState( pReferenceObject, pAttachedObject );
 				
-				fixed.constraint.forceLimit	= lbs2kg( 100 );
-				fixed.constraint.torqueLimit = lbs2kg( 20 );
+				// Match Orange Box so nearby impacts do not dislodge scripted pickups.
+				fixed.constraint.forceLimit	= lbs2kg( 10000 );
+				fixed.constraint.torqueLimit = lbs2kg( 10000 );
 
 				m_pConstraint = physenv->CreateFixedConstraint( pReferenceObject, pAttachedObject, NULL, fixed );
 
