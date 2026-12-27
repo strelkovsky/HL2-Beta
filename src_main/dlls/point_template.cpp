@@ -289,6 +289,19 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 			}
 		}
 	}
+	// Like Orange Box SpawnHierarchicalList, activate only after all siblings
+	// are available. A driver can precede its vehicle in the template.
+	for ( i = 0; i < iCount; ++i )
+	{
+		CBaseEntity *entity = (*pEntities)[i];
+		if ( entity && !entity->IsMarkedForDeletion() )
+			entity->Activate();
+	}
+	for ( i = iCount - 1; i >= 0; --i )
+	{
+		if ( !(*pEntities)[i] || (*pEntities)[i]->IsMarkedForDeletion() )
+			pEntities->Remove(i);
+	}
 	return true;
 }
 
