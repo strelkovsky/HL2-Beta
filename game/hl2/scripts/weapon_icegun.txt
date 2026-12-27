@@ -1,8 +1,8 @@
 WeaponData
 {
     "printname" "Ice Gun"
-    "viewmodel" "models/weapons/v_superphyscannon.mdl"
-    "playermodel" "models/weapons/w_Physics.mdl"
+    "viewmodel" "models/ep3/v_icegun.mdl"
+    "playermodel" "models/ep3/w_icegun.mdl"
     "anim_prefix" "gauss"
     "bucket" "0"
     "bucket_position" "2"

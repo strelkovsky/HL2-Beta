@@ -1,0 +1,32 @@
+param([ValidateSet("Debug","Release")][string]$Configuration = "Debug")
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path "$PSScriptRoot\..").Path
+$build = "$root\build"
+$qa = "$build\qa_ice"
+$mod = "$build\EP3"
+$assets = "$qa\modelbuild\content"
+if (!(Test-Path "$build\hl2.exe")) { throw "Missing base game" }
+foreach ($subdir in '','bin','cfg','maps','maps\graphs','models','models\ep3','materials','materials\ep3','scripts','resource','save','testscripts','screenshots') {
+    $dir = Join-Path $mod $subdir
+    if (!(Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    if ((Get-Item -LiteralPath $dir).LinkType) { throw "Unexpected shared folder $dir" }
+}
+$weapons = 'icegun','teleport','proto1','flechettegun','egon','ep3_gauss','pipebomblauncher','flamethrower','weaponizer'
+foreach ($name in 'v_icegun','v_weaponizer','w_icegun','w_weaponizer') {
+    foreach ($extension in 'mdl','vvd','dx90.vtx','dx80.vtx','sw.vtx') {
+        Copy-Item -LiteralPath "$assets\models\ep3\$name.$extension" -Destination "$mod\models\ep3" -Force
+    }
+}
+Copy-Item "$assets\materials\ep3\trim.vmt","$assets\materials\ep3\instrument.vmt","$assets\materials\ep3\instrument.vtf" -Destination "$mod\materials\ep3" -Force
+foreach ($key in $weapons) {
+    Copy-Item -LiteralPath "$root\game\hl2\scripts\weapon_$key.txt" -Destination "$mod\scripts" -Force
+}
+Copy-Item "$root\game\hl2\scripts\cancelled*.txt" "$mod\scripts" -Force
+Copy-Item "$root\src_main\cl_dll\hl2_hud\HudWeaponIcons.res" "$mod\resource" -Force
+Copy-Item "$qa\game\hl2\maps\ep3_range.bsp" "$mod\maps" -Force
+Copy-Item "$PSScriptRoot\ep3_range.cfg" "$mod\cfg" -Force
+Copy-Item "$build\hl2\bin\GameUI.dll" "$mod\bin" -Force
+foreach ($name in 'client','server') {
+    Copy-Item "$qa\$Configuration\$name.dll" "$mod\bin" -Force
+}
+Copy-Item "$PSScriptRoot\EP3.bat" $build -Force

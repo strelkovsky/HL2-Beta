@@ -1,8 +1,8 @@
 WeaponData
 {
     "printname" "Weaponizer"
-    "viewmodel" "models/weapons/v_superphyscannon.mdl"
-    "playermodel" "models/weapons/w_Physics.mdl"
+    "viewmodel" "models/ep3/v_weaponizer.mdl"
+    "playermodel" "models/ep3/w_weaponizer.mdl"
     "anim_prefix" "gauss"
     "bucket" "2"
     "bucket_position" "3"
