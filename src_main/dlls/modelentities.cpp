@@ -40,10 +40,13 @@ END_DATADESC()
 
 void CFuncBrush::Spawn( void )
 {
-	SetLocalAngles( vec3_angle );
+	// Spawn runs after parenting. Preserve the local rotation relative to
+	// the moving model, otherwise its clip brush rotates a second time.
+	if ( !GetMoveParent() )
+		SetLocalAngles( vec3_angle );
 	SetMoveType( MOVETYPE_PUSH );  // so it doesn't get pushed by anything
 
-	SetSolid( SOLID_BSP );
+	SetSolid( GetMoveParent() ? SOLID_VPHYSICS : SOLID_BSP );
 
 	if ( m_iSolidity == BRUSHSOLID_NEVER )
 	{

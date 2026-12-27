@@ -981,7 +981,11 @@ void CBaseEntity::PhysicsRigidChild( void )
 	// We have to do this regardless owing to hierarchy
 	if ( VPhysicsGetObject() )
 	{
-		VPhysicsGetObject()->UpdateShadow( GetAbsOrigin(), vec3_angle, true, gpGlobals->frametime );
+		// Only axis-aligned children ignore rotation. A train car's physics
+		// shadow must follow its world angles as well as its origin.
+		const int solidType = GetSolid();
+		const bool axisAligned = solidType == SOLID_BBOX || solidType == SOLID_NONE;
+		VPhysicsGetObject()->UpdateShadow( GetAbsOrigin(), axisAligned ? vec3_angle : GetAbsAngles(), true, gpGlobals->frametime );
 	}
 #endif
 
