@@ -15,6 +15,9 @@
 #include "basegrenade_shared.h"
 #include "soundent.h"
 #include "ai_basenpc.h"
+#include "npc_vehicledriver.h"
+#include "explode.h"
+#include "weapon_rpg.h"
 #include "ndebugoverlay.h"
 
 #define	COVER_TIME		( 15.0 )
@@ -54,6 +57,10 @@ public:
 //-----------------------------------------------------------------------------
 // A driveable vehicle with a gun that shoots wherever the driver looks.
 //-----------------------------------------------------------------------------
+extern ConVar apc_debug;
+extern ConVar sk_npc_dmg_ar2;
+static ConVar sk_apc_health("sk_apc_health","750");
+
 class CPropAPC : public CPropVehicleDriveable
 {
 	DECLARE_CLASS( CPropAPC, CPropVehicleDriveable );
@@ -76,6 +83,7 @@ public:
 
 	// Weaponry
 	const Vector	&GetPrimaryGunOrigin( void ) { return m_vecGunOrigin; }
+	void			AimNPCWeapon( const Vector &target ) { m_vecNPCTarget = target; }
 	void			AimPrimaryWeapon( Vector vecForward ) { m_vecGunAimForward = vecForward; }
 	void			AimSecondaryWeaponAt( Vector vecTarget ) { m_vecGrenadeTarget = vecTarget; }
 	float			PrimaryWeaponFireTime( void ) { return m_flCannonTime; }
@@ -84,6 +92,9 @@ public:
 private:
 
 	void	FireCannon( void );
+	void InputDestroy( inputdata_t &data );
+	COutputEvent m_OnDamaged, m_OnDamagedByPlayer, m_OnDeath;
+	void FireNPCWeapon( bool rocket );
 	void	FireGrenade( void );
 	void	UpdateHealth( void );
 
@@ -100,6 +111,8 @@ private:
 	Vector	m_vecGunOrigin;
 	Vector	m_vecGunAimForward;
 	Vector	m_vecGrenadeTarget;
+	Vector	m_vecNPCTarget;
+	int		m_nGunShots, m_nRockets;
 	bool	m_bLeftBarrel;
 	bool	m_bCoverBlown;		// if you fire on someone, it will blow your cover
 	int		m_APCHealth;
@@ -113,6 +126,10 @@ LINK_ENTITY_TO_CLASS( prop_vehicle_apc, CPropAPC );
 
 
 BEGIN_DATADESC( CPropAPC )
+	DEFINE_INPUTFUNC( CPropAPC, FIELD_VOID, "Destroy", InputDestroy ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDamaged, "OnDamaged" ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDamagedByPlayer, "OnDamagedByPlayer" ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDeath, "OnDeath" ),
 
 	DEFINE_FIELD( CPropAPC, m_flCannonTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flGrenadeTime, FIELD_TIME ),
@@ -124,6 +141,9 @@ BEGIN_DATADESC( CPropAPC )
 	DEFINE_FIELD( CPropAPC, m_vecGunOrigin, FIELD_VECTOR ),
 	DEFINE_FIELD( CPropAPC, m_vecGunAimForward, FIELD_VECTOR ),
 	DEFINE_FIELD( CPropAPC, m_vecGrenadeTarget, FIELD_VECTOR ),
+	DEFINE_FIELD( CPropAPC, m_vecNPCTarget, FIELD_VECTOR ),
+	DEFINE_FIELD( CPropAPC, m_nGunShots, FIELD_INTEGER ),
+	DEFINE_FIELD( CPropAPC, m_nRockets, FIELD_INTEGER ),
 	DEFINE_FIELD( CPropAPC, m_bLeftBarrel, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CPropAPC, m_bCoverBlown, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CPropAPC, m_APCHealth, FIELD_INTEGER ),
@@ -138,6 +158,7 @@ END_DATADESC()
 void CPropAPC::Spawn( void )
 {
 	BaseClass::Spawn();
+	m_iHealth = m_iMaxHealth = max(1,sk_apc_health.GetInt());
 	m_APCHealth = APC_MAX_HEALTH;
 	m_flCycle = 0;
 	m_iCannonBurstLeft = CANNON_BURST_SIZE;
@@ -153,6 +174,8 @@ void CPropAPC::Spawn( void )
 void CPropAPC::Precache( void )
 {
 	BaseClass::Precache();
+	PrecacheScriptSound( "Weapon_AR2.Single" );
+	UTIL_PrecacheOther( "rpg_missile" );
 }
 
 //-----------------------------------------------------------------------------
@@ -214,8 +237,33 @@ float CPropAPC::DamageModifier ( CTakeDamageInfo &info )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CPropAPC::InputDestroy( inputdata_t &data )
+{
+	if ( m_hNPCDriver )
+		OnTakeDamage( CTakeDamageInfo(this,this,m_iHealth,DMG_BLAST) );
+}
+
 int CPropAPC::OnTakeDamage( const CTakeDamageInfo &info )
 {
+	if ( m_hNPCDriver )
+	{
+		if ( m_iHealth <= 0 ) return 0;
+		CBaseEntity *attacker = info.GetAttacker();
+		m_OnDamaged.FireOutput(attacker,this);
+		if ( attacker && attacker->IsPlayer() ) m_OnDamagedByPlayer.FireOutput(attacker,this);
+		if ( !(info.GetDamageType() & DMG_BLAST) ) return 0;
+		m_iHealth = max(0,m_iHealth - (int)info.GetDamage());
+		if ( m_iHealth == 0 )
+		{
+			m_takedamage = DAMAGE_NO;
+			if ( apc_debug.GetBool() ) Msg("APC %s destroyed\n",GetDebugName());
+			m_OnDeath.FireOutput(attacker,this);
+			ExplosionCreate(WorldSpaceCenter(),GetAbsAngles(),this,100,200,true);
+			UTIL_Remove(m_hNPCDriver);
+			UTIL_Remove(this);
+		}
+		return 1;
+	}
 	CTakeDamageInfo DmgInfo = info;
 
 	if (DmgInfo.GetDamageType() & DMG_BLAST)
@@ -342,6 +390,13 @@ void CPropAPC::DriveVehicle( float flFrameTime, int iButtons, int iButtonsDown, 
 {
 	VectorTransform( Vector( 0, 42, 84 ), EntityToWorldTransform(), m_vecGunOrigin );
 
+	if ( m_hNPCDriver )
+	{
+		if ( iButtons & (IN_ATTACK|IN_ATTACK2) ) FireNPCWeapon((iButtons & IN_ATTACK2)!=0);
+		BaseClass::DriveVehicle( flFrameTime, iButtons, iButtonsDown, iButtonsReleased );
+		return;
+	}
+
 	if ( iButtons & IN_ATTACK )
 	{
 		FireCannon();
@@ -430,6 +485,54 @@ void CPropAPC::UpdateHealth( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CPropAPC::FireNPCWeapon( bool rocket )
+{
+	float now = gpGlobals->curtime;
+	if ( (rocket ? m_flGrenadeTime : m_flCannonTime)>now ) return;
+	const Vector &target = m_vecNPCTarget;
+	Vector src = m_vecGunOrigin;
+	QAngle angles;
+	if ( !rocket )
+	{
+		matrix3x4_t base;
+		int index = LookupAttachment("gun_base");
+		if ( index>0 && GetAttachment(index,base) )
+		{
+			Vector local;
+			VectorITransform(target,base,local);
+			VectorAngles(local,angles);
+			SetPoseParameter("vehicle_weapon_yaw",AngleNormalize(angles.y));
+			SetPoseParameter("vehicle_weapon_pitch",AngleNormalize(angles.x));
+		}
+	}
+	int muzzle = LookupAttachment(rocket ? "cannon_muzzle" : "muzzle");
+	if ( muzzle>0 ) GetAttachment(muzzle,src,angles);
+	Vector dir = target-src;
+	VectorNormalize(dir);
+	VectorAngles(dir,angles);
+	trace_t tr;
+	UTIL_TraceLine(src,target,MASK_SHOT,this,COLLISION_GROUP_NONE,&tr);
+	if ( tr.fraction<1 && (!tr.m_pEnt || !tr.m_pEnt->IsPlayer()) ) return;
+	if ( apc_debug.GetBool() ) Msg("APC %s fired %s attachment=%d\n",GetDebugName(),rocket?"rocket":"burst",muzzle);
+	if ( rocket )
+	{
+		CMissile *missile = CMissile::Create(src,angles,edict());
+		missile->DumbFire(50);
+		missile->SetAbsVelocity(dir*800);
+		m_nRockets = (m_nRockets+1)%5;
+		m_flGrenadeTime = now + (m_nRockets ? 1.5f : RandomFloat(3,4));
+	}
+	else
+	{
+		FireBullets(1,src,dir,VECTOR_CONE_8DEGREES,MAX_TRACE_LENGTH,GetAmmoDef()->Index("MediumRound"),
+			1,-1,-1,sk_npc_dmg_ar2.GetInt(),GetDriver());
+		g_pEffects->MuzzleFlash(src,angles,2.0f,MUZZLEFLASH_TYPE_DEFAULT);
+		EmitSound("Weapon_AR2.Single");
+		m_nGunShots = (m_nGunShots+1)%10;
+		m_flCannonTime = now + (m_nGunShots ? .075f : 2.0f);
+	}
+}
+
 void CPropAPC::FireCannon( void )
 {
 	if ( m_flCannonTime > gpGlobals->curtime )
@@ -544,11 +647,7 @@ void CPropAPC::EnterVehicle( CBasePlayer *pPlayer )
 //-----------------------------------------------------------------------------
 void CAPCFourWheelServerVehicle::NPC_AimPrimaryWeapon( Vector vecTarget )
 {
-	CPropAPC *pAPC = ((CPropAPC*)m_pVehicle);
-
-	Vector vecToTarget = ( vecTarget - pAPC->GetPrimaryGunOrigin() );
-	VectorNormalize( vecToTarget );
-	pAPC->AimPrimaryWeapon( vecToTarget );
+	static_cast<CPropAPC*>(m_pVehicle)->AimNPCWeapon(vecTarget);
 }
 
 //-----------------------------------------------------------------------------
@@ -556,9 +655,7 @@ void CAPCFourWheelServerVehicle::NPC_AimPrimaryWeapon( Vector vecTarget )
 //-----------------------------------------------------------------------------
 void CAPCFourWheelServerVehicle::NPC_AimSecondaryWeapon( Vector vecTarget )
 {
-	// Add some random noise
-	Vector vecOffset = vecTarget + RandomVector( -128, 128 );
-	((CPropAPC*)m_pVehicle)->AimSecondaryWeaponAt( vecOffset );
+	static_cast<CPropAPC*>(m_pVehicle)->AimNPCWeapon(vecTarget);
 }
 
 //-----------------------------------------------------------------------------
@@ -567,7 +664,7 @@ void CAPCFourWheelServerVehicle::NPC_AimSecondaryWeapon( Vector vecTarget )
 void CAPCFourWheelServerVehicle::Weapon_PrimaryRanges( float *flMinRange, float *flMaxRange )
 {
 	*flMinRange = 64;
-	*flMaxRange = 1024;
+	*flMaxRange = 1250;
 }
 
 //-----------------------------------------------------------------------------
@@ -575,8 +672,8 @@ void CAPCFourWheelServerVehicle::Weapon_PrimaryRanges( float *flMinRange, float 
 //-----------------------------------------------------------------------------
 void CAPCFourWheelServerVehicle::Weapon_SecondaryRanges( float *flMinRange, float *flMaxRange )
 {
-	*flMinRange = 128;
-	*flMaxRange = 2048;
+	*flMinRange = 1250;
+	*flMaxRange = 5500;
 }
 
 //-----------------------------------------------------------------------------
