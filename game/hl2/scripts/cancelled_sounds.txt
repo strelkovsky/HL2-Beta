@@ -74,3 +74,8 @@
     "pitch" "145"
     "wave" "buttons/blip1.wav"
 }
+"Weapon_FlameThrower.FireLoop"
+{
+    "channel" "CHAN_WEAPON"
+    "wave" "ambient/fire/fire_small_loop1.wav"
+}

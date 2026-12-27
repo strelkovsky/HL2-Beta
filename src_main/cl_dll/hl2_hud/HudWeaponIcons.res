@@ -10,6 +10,7 @@
 	"weapon_cubemap" { "icon" "b" "name" "#HL2_Cubemap" "weapon_small" "b" "ammo" "s" }
 	"weapon_frag" { "icon" "k" "name" "#HL2_Grenade" "weapon_small" "k" "ammo" "v" }
 	"weapon_icegun" { "icon" "m" "name" "Ice Gun" }
+	"weapon_flamethrower" { "icon" "m" "name" "Flamethrower" }
 	"weapon_teleport" { "icon" "m" "name" "Teleporter" }
 	"weapon_proto1" { "icon" "l" "name" "Proto 1" }
 	"weapon_pipebomblauncher" { "icon" "a" "name" "Pipe Bomb Launcher" }

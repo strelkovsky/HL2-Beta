@@ -8,7 +8,7 @@
 static const char *s_equipment[] =
 {
     "weapon_icegun", "weapon_teleport", "weapon_proto1", "weapon_flechettegun",
-    "weapon_egon", "weapon_ep3_gauss", "weapon_pipebomblauncher"
+    "weapon_egon", "weapon_ep3_gauss", "weapon_pipebomblauncher", "weapon_flamethrower"
 };
 
 class CEP3Range : public CBaseEntity
@@ -50,6 +50,7 @@ public:
             if ( !p->Weapon_OwnsThisType(s_equipment[i]) ) p->GiveNamedItem(s_equipment[i]);
             Msg("Range %s %s\n",s_equipment[i],p->Weapon_OwnsThisType(s_equipment[i]) ? "ready" : "missing");
         }
+        p->GiveAmmo(100,"Extinguisher");
         p->GiveAmmo(150,"GaussEnergy");
         p->GiveAmmo(3,"AR2_Grenade");
         p->GiveAmmo(3,"ammo_proto1");
