@@ -88,6 +88,7 @@ IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
     SendPropArray(SendPropVector(SENDINFO_ARRAY(m_points),-1,SPROP_COORD),m_points),
     SendPropInt(SENDINFO(m_count),5,SPROP_UNSIGNED),
     SendPropFloat(SENDINFO(m_frost),8,0,0.f,1.f),
+    SendPropFloat(SENDINFO(m_mineRadius),10,0,0.f,32.f),
 END_SEND_TABLE()
 
 BEGIN_DATADESC(CNPC_Blob)
@@ -396,6 +397,33 @@ void CNPC_Blob::Flow(float dt,Vector goal,bool moving)
         m_sieve = tr.startsolid;
         Event(m_sieve ? "sieve enter" : "sieve exit");
     }
+}
+
+void BlobAcidBurst(CBaseEntity *mine,float factor)
+{
+    Vector origin = mine->GetAbsOrigin();
+    int count = random->RandomInt(10,14);
+    int fired = 0;
+    for ( int i=0; i<count; ++i )
+    {
+        CBlobSpit *drop = static_cast<CBlobSpit *>(CBaseEntity::CreateNoSpawn("blob_spit",origin,vec3_angle,mine->GetOwnerEntity()));
+        if ( !drop || DispatchSpawn(drop)<0 ) break;
+        if ( mine->NameMatches("ep3_blob_test") ) drop->SetName(mine->GetEntityName());
+        int size = random->RandomInt(0,2);
+        drop->SetModel(spitModels[size]);
+        drop->m_damage = factor*sk_dmg_spit_grenade.GetFloat()*(size==2 ? .5f : size==1 ? .25f : .125f);
+        drop->SetGravity(300.f/max(1.f,sv_gravity.GetFloat()));
+        Vector dir = RandomVector(-1.f,1.f);
+        float z = fabsf(dir.z);
+        dir.z = 0;
+        VectorNormalize(dir);
+        dir.z = .3f+.7f*z;
+        drop->SetAbsVelocity(dir*300);
+        drop->SetLocalAngularVelocity(QAngle(random->RandomFloat(-500,-250),
+            random->RandomFloat(-500,-250),random->RandomFloat(-500,-250)));
+        ++fired;
+    }
+    if ( blob_debug.GetBool() ) Msg("Blob mine burst drops=%d t=%.2f\n",fired,gpGlobals->curtime);
 }
 
 void CNPC_Blob::Spit(Vector start,Vector target)

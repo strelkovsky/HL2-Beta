@@ -172,7 +172,8 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBaseEntity *port=NULL,bool nest=false)
+enum BlobEncounter { StandardBlob, TinyBlob, NestBlob, MineBlob };
+static void PlaceBlob(bool atCrosshair,const char *type="0",BlobEncounter encounter=StandardBlob,CBaseEntity *port=NULL)
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
@@ -202,7 +203,7 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBas
     }
     UTIL_TraceHull(pos,pos,Vector(-18,-18,-17),Vector(18,18,24),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
     if ( tr.startsolid ) return;
-    CBaseEntity *blob = CreateEntityByName(tiny ? "npc_blob_tiny" : "npc_blob");
+    CBaseEntity *blob = CreateEntityByName(encounter==MineBlob ? "blob_mine" : encounter==TinyBlob ? "npc_blob_tiny" : "npc_blob");
     if ( !blob ) return;
     UTIL_SetOrigin(blob,pos);
     blob->KeyValue("blobType",type);
@@ -217,7 +218,7 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBas
         blob->AcceptInput("ForceThroughPipe",p,port,pair,0);
         return;
     }
-    if ( nest )
+    if ( encounter==NestBlob )
     {
         CNPC_Blob *patient = static_cast<CNPC_Blob *>(blob);
         if ( !patient->GrowNest() )
@@ -247,13 +248,15 @@ static void SpawnPipeBlob()
     CEP3Range *range = GetRange();
     if ( !range || range->Field() ) return;
     CBaseEntity *port = gEntList.FindEntityByName(NULL,"ep3_pipe_in",NULL);
-    if ( port ) PlaceBlob(false,"0",false,port);
+    if ( port ) PlaceBlob(false,"0",StandardBlob,port);
 }
-static void SpawnRegenerator() { PlaceBlob(true,"0",false,NULL,true); }
+static void SpawnMine() { PlaceBlob(true,"0",MineBlob); }
+static ConCommand blobMine("ep3_blob_mine",SpawnMine,"Drop a sticky acid mine on the ground under the crosshair.");
+static void SpawnRegenerator() { PlaceBlob(true,"0",NestBlob); }
 static ConCommand blobNest("ep3_blob_regenerator",SpawnRegenerator,"Grow a nest and expose the test Blob brain.");
 static ConCommand blobPipe("ep3_blob_pipe",SpawnPipeBlob,"Send a Blob through the pipe by the range wall.");
 static void SpawnSpawner() { PlaceBlob(true,"3"); }
-static void SpawnTiny() { PlaceBlob(true,"0",true); }
+static void SpawnTiny() { PlaceBlob(true,"0",TinyBlob); }
 static ConCommand blobSpawner("ep3_blob_spawner",SpawnSpawner,"Place a Blob that shakes off hopping offspring.");
 static ConCommand blobTiny("ep3_blob_tiny",SpawnTiny,"Place one hopping Blob.");
 static void SpawnLeaper() { PlaceBlob(true,"1"); }

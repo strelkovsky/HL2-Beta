@@ -147,6 +147,22 @@ if ($Blob) {
         113='blob_debug 1';116='use weapon_egon';118='sk_plr_dmg_egon_wide 100'
         120='setang 12 0 0';127='ep3_blob_regenerator';129='setang 6 0 0';151='+attack';173='-attack'
     } 220 @('nest destroyed','(?s)\A(?!.*nest (ready|healed))')
+    Invoke-IceGunScenario '+map ep3_range' blobMine @{
+        113='blob_debug 1';120='setang 22 0 0';127='ep3_blob_mine';142='save ep3_mine'
+    } 222 @('(?s)mine spawn hp=5.*mine armed.*Saving game to SAVE\\ep3_mine.*mine burst drops=1[0-4]\b.*mine pop.*spit impact')
+    Invoke-IceGunScenario '+load ep3_mine' blobMineRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 180 @('Loading game from SAVE\\ep3_mine','(?s)mine burst drops=1[0-4]\b.*mine pop.*spit impact','(?s)\A(?!.*mine armed)')
+    Invoke-IceGunScenario '+map ep3_range' blobMineDefuse @{
+        113='blob_debug 1';115='use weapon_egon';120='setang 22 0 0';127='ep3_blob_mine'
+        134='setang 21 0 0';140='+attack';147='-attack';183='setang 27 0 0';187='ep3_blob_mine'
+        192='+forward';201='-forward'
+    } 238 @('(?s)mine armed.*mine pop hp=0.*mine armed.*mine acid.*mine pop','(?s)\A(?!.*mine burst)')
+    Invoke-IceGunScenario '+map ep3_range' blobMineLaunch @{
+        113='blob_debug 1';115='give weapon_physcannon';121='use weapon_physcannon';145='setang 22 0 0'
+        147='ep3_blob_mine';150='setang 21 0 0';155='+attack2';159='-attack2'
+        167='setang 0 0 0';170='+attack';173='-attack'
+    } 217 @('(?s)mine armed.*mine held.*mine launched.*mine pop','(?s)\A(?!.*mine burst)')
     return
 }
 

@@ -364,6 +364,7 @@
     <ClCompile Include=".\hl2_dll\npc_blob.cpp" />
     <ClCompile Include=".\hl2_dll\npc_blob_tiny.cpp" />
     <ClCompile Include=".\hl2_dll\blob_regenerator.cpp" />
+    <ClCompile Include=".\hl2_dll\blob_mine.cpp" />
     <ClCompile Include=".\hl2_dll\npc_blob_pipe.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_weaponizer.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_flamethrower.cpp" />

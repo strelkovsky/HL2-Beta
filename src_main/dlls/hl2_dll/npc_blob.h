@@ -17,6 +17,7 @@ public:
     float m_nextNest;
     bool Chill(float amount);
     CNetworkVar(float,m_frost);
+    CNetworkVar(float,m_mineRadius);
     float m_thaw, m_lastChill;
     COutputEvent m_onFrozen, m_onUnfrozen;
     void Shake();
@@ -72,3 +73,5 @@ public:
     float m_last, m_scan, m_attack, m_cling, m_regen, m_merge, m_die, m_stun;
     bool m_sieve;
 };
+
+void BlobAcidBurst(CBaseEntity *mine, float factor);
