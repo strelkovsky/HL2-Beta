@@ -11,7 +11,8 @@ if (!$CheckOnly -and (Get-Process hl2 -ErrorAction SilentlyContinue | Where-Obje
     throw 'The isolated game is in use.'
 }
 $files = @('bin\client.dll','bin\server.dll','bin\GameUI.dll','cfg\ep3_field.cfg','cfg\ep3_range.cfg',
-    'resource\HudWeaponIcons.res','maps\ep3_range.bsp','models\props_hive\nest_sm_flat.mdl',
+    'resource\HudWeaponIcons.res','resource\EP3Hints_english.txt','resource\EP3Hints_russian.txt',
+    'maps\ep3_range.bsp','models\props_hive\nest_sm_flat.mdl',
     'materials\models\props_hive\nest_sm_flat_albedo.vmt')
 foreach ($mask in 'scripts\cancelled*.txt','scripts\weapon_*.txt','models\ep3\*','materials\ep3\*',
     'models\props_hive\nest_sm_flat.*','materials\models\props_hive\nest_sm_flat_*') {

@@ -1,0 +1,15 @@
+"lang"
+{
+"Language" "english"
+"Tokens"
+{
+    "JPS_Office" "Break the boards blocking the office exit."
+    "JPS_Valve" "Turn the valve to shut off the steam."
+    "JPS_Wall" "Use explosives to breach the wall."
+    "JPS_Passage" "Go through the breach."
+    "JPS_Tower" "Bring down the water tower."
+    "JPS_Church" "Head to the church."
+    "JPS_Hint_USETouse" "Press %+use% to pick up or drop an object."
+    "JPS_Hint_SLAMHelp" "Place a charge and back away before detonating."
+}
+}

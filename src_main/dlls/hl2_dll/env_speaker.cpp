@@ -18,6 +18,8 @@
 #include "engine/IEngineSound.h"
 #include "ndebugoverlay.h"
 #include "soundscape.h"
+#include "filesystem.h"
+#include "recipientfilter.h"
 
 // ===================================================================================
 //
@@ -113,17 +115,59 @@ void CSpeaker::Precache( void )
 }
 
 
+// The Junction Point map ships the timers and concepts but lacks the
+// response file. Keep the original speaker logic if that file is installed.
+static const char *JunctionHint(const char *script,const char *conceptName)
+{
+    if ( !script || !conceptName || Q_stricmp(script,"scripts/talker/fall_map01_nags.txt") ||
+        Q_stricmp(STRING(gpGlobals->mapname),"styleguide_ravenholm_01_2_fix") || filesystem->FileExists(script) )
+        return NULL;
+    static const char *names[][2] = {
+        { "WarehouseOfficeNag", "JPS_Office" },
+        { "ValveNag", "JPS_Valve" },
+        { "SLAMNag", "JPS_Wall" },
+        { "PostSLAMNag", "JPS_Passage" },
+        { "WaterTowerNag", "JPS_Tower" },
+        { "PostWaterTowerNag", "JPS_Church" }
+    };
+    for ( int i=0; i<ARRAYSIZE(names); ++i )
+        if ( !Q_stricmp(conceptName,names[i][0]) ) return names[i][1];
+    return NULL;
+}
+
 void CSpeaker::Activate()
 {
 	BaseClass::Activate();
 
 	// This is done here, instead of in Spawn, for save/load to work
-	InstallCustomResponseSystem( STRING( m_iszRuleScriptFile ) );
+	if ( !JunctionHint(STRING(m_iszRuleScriptFile),STRING(m_iszConcept)) )
+		InstallCustomResponseSystem( STRING( m_iszRuleScriptFile ) );
+    // Trigger 2 in the missing introduction normally enables a 15 s timer.
+    // The existing office relay still turns the speaker off on board break.
+    else if ( NameMatches("warehouse_nags") && !filesystem->FileExists("scenes/m01/warehouse_office.vcd") )
+        SetNextThink(gpGlobals->curtime+15.f);
 }
 
 
 void CSpeaker::SpeakerThink( void )
 {
+    const char *hint = JunctionHint(STRING(m_iszRuleScriptFile),STRING(m_iszConcept));
+    if ( hint )
+    {
+        CBasePlayer *player = UTIL_PlayerByIndex(1);
+        if ( player && player->IsNetClient() )
+        {
+            CSingleUserRecipientFilter user(player);
+            user.MakeReliable();
+            UserMessageBegin(user,"KeyHintText");
+            WRITE_BYTE(1);
+            WRITE_STRING(hint);
+            MessageEnd();
+            DevMsg("Junction hint %s\n",hint);
+        }
+        SetNextThink(gpGlobals->curtime+random->RandomFloat(m_delayMin,m_delayMax));
+        return;
+    }
 	// Wait for the talking characters to finish first.
 	if ( !g_AITalkSemaphore.IsAvailable() )
 	{

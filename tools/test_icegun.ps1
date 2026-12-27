@@ -63,6 +63,19 @@ if ($Ravenholm) {
     Test-Field 'unwelcome_company' 'setang 36 270 0' 'setang 6 270 0' 'Metal'
     Test-Field 'gm_warren_spectors_ravenholm' 'setang 30 45 0' 'setang 50 0 0' 'Metal'
     Test-Field 'styleguide_ravenholm_01_2_fix' 'setang 45 0 0' 'setang 65 0 0' 'Concrete'
+    # Missing Junction Point voice rules. Let the first reminder fire naturally
+    # and break the actual boards. Exercise the later speakers independently.
+    if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {
+        Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionHints @{
+            116='use weapon_egon';121='setang 0 296.7 0';241='+attack';250='setang 6 296.7 0'
+            261='setang 13 296.7 0';272='-attack';276='ent_fire valve_nags TurnOn';284='ent_fire valve_nags TurnOff'
+            290='ent_fire slam_nags TurnOn';297='ent_fire slam_nags TurnOff';302='ent_fire post_slam_nags TurnOn'
+            310='ent_fire post_slam_nags TurnOff';316='ent_fire water_tower_nags TurnOn'
+            325='ent_fire water_tower_nags TurnOff';332='ent_fire post_water_tower_nags TurnOn'
+            340='ent_fire post_water_tower_nags TurnOff'
+        } 550 @('(?s)Junction hint JPS_Office.*JPS_Valve.*JPS_Wall.*JPS_Passage.*JPS_Tower.*JPS_Church',
+            '(?s)\A(?!.*(failed to load scripts/talker/fall_map01_nags|JPS_Office.*JPS_Office))')
+    }
     return
 }
 

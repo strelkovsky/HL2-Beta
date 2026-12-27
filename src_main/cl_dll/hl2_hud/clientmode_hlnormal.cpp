@@ -80,6 +80,9 @@ CHudViewport::CHudViewport(vgui::Panel *parent, const char *name) : BaseClass( p
 	const bool russianHints = !_stricmp( language, "russian" ) || CommandLine()->CheckParm( "-russian_voice" );
 	vgui::localize()->AddFile( vgui::filesystem(), russianHints ?
 		"resource/KeyHints_russian.txt" : "resource/KeyHints_english.txt" );
+	if ( CommandLine()->CheckParm( "-ep3range" ) )
+		vgui::localize()->AddFile( vgui::filesystem(), russianHints ?
+			"resource/EP3Hints_russian.txt" : "resource/EP3Hints_english.txt" );
 
 	// use a custom scheme for the hud
 	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/ClientScheme.res", "ViewPort");

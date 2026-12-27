@@ -35,6 +35,11 @@ foreach ($key in $weapons) {
     Copy-Item -LiteralPath "$root\game\hl2\scripts\weapon_$key.txt" -Destination "$mod\scripts" -Force
 }
 Copy-Item "$root\game\hl2\scripts\cancelled*.txt" "$mod\scripts" -Force
+foreach ($language in 'russian','english') {
+    $file = "EP3Hints_$language.txt"
+    $hints = [IO.File]::ReadAllText("$PSScriptRoot\$file",[Text.Encoding]::UTF8)
+    [IO.File]::WriteAllText("$mod\resource\$file",$hints,[Text.Encoding]::Unicode)
+}
 Copy-Item "$root\src_main\cl_dll\hl2_hud\HudWeaponIcons.res" "$mod\resource" -Force
 Copy-Item "$qa\game\hl2\maps\ep3_range.bsp" "$mod\maps" -Force
 Copy-Item "$PSScriptRoot\ep3_range.cfg","$PSScriptRoot\ep3_field.cfg" "$mod\cfg" -Force
