@@ -10,6 +10,7 @@
 	"weapon_cubemap" { "icon" "b" "name" "#HL2_Cubemap" "weapon_small" "b" "ammo" "s" }
 	"weapon_frag" { "icon" "k" "name" "#HL2_Grenade" "weapon_small" "k" "ammo" "v" }
 	"weapon_icegun" { "icon" "m" "name" "Ice Gun" }
+	"weapon_ep3_gauss" { "icon" "l" "name" "Tau Cannon" }
 	"weapon_egon" { "icon" "l" "name" "Gluon Gun" }
 	"weapon_flechettegun" { "icon" "a" "name" "Flechette Gun" }
 	"weapon_physcannon" { "icon" "m" "name" "#HL2_GravityGun" }
