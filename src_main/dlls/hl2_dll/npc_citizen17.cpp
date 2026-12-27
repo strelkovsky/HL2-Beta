@@ -5,6 +5,9 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "filesystem.h"
+#include "gameinterface.h"
+#include "vstdlib/icommandline.h"
 #include "AI_Default.h"
 #include "AI_Task.h"
 #include "AI_Schedule.h"
@@ -332,8 +335,20 @@ void CNPC_Citizen::SelectCitizenModel()
 	const int randomFlags = SF_CITIZEN_RANDOM_HEAD | SF_CITIZEN_RANDOM_HEAD_MALE | SF_CITIZEN_RANDOM_HEAD_FEMALE;
 	if ( HasSpawnFlags( randomFlags ) || !GetModelName() )
 	{
-		const char gender = HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_MALE ) ? 'm' :
+		char gender = HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_MALE ) ? 'm' :
 			( HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD_FEMALE ) ? 'f' : 0 );
+		// The Russian Orange Box male cue is only 1.36s for a 15.52s scene.
+		// Cast a female rebel only for this known pair of files. A repaired
+		// voice pack or an explicit gender keeps the normal casting rules.
+		if ( !gender && HasSpawnFlags( SF_CITIZEN_RANDOM_HEAD ) &&
+			 !Q_stricmp( STRING( gpGlobals->mapname ), "d3_c17_12" ) && NameMatches( "citizen" ) &&
+			 CommandLine()->FindParm( "-russian_voice" ) &&
+			 filesystem->Size( "sound/vo/Streetwar/nexus/male01/d3_c17_12_rockets.wav", "GAME" ) == 121784 &&
+			 filesystem->Size( "sound/vo/Streetwar/nexus/female01/d3_c17_12_rockets.wav", "GAME" ) == 1385603 )
+		{
+			gender = 'f';
+		}
+
 		RemoveSpawnFlags( randomFlags );
 		if ( HasSpawnFlags( SF_NPC_START_EFFICIENT ) )
 		{
