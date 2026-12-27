@@ -227,7 +227,7 @@ END_NETWORK_TABLE()
 					continue;
 
 				// radius damage can only be blocked by the world
-				vecSpot = pEntity->BodyTarget( vecSrc );
+				vecSpot = pEntity->BodyTarget( vecSrc, false );
 
  				CTraceFilterWorldAndPropsOnly traceFilter;
   				UTIL_TraceLine( vecSrc, vecSpot, CONTENTS_SOLID, &traceFilter, &tr );
@@ -252,7 +252,9 @@ END_NETWORK_TABLE()
 						if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && pEntity->MyNPCPointer() )
 							adjustedInfo.SetDamage( AdjustPlayerDamageInflicted( adjustedInfo.GetDamage() ) );
 
-						Vector dir = tr.endpos - vecSrc;
+						// Inside a hitbox the trace ends at the blast origin. Aim the
+						// impulse at the body so a direct hit still has a direction.
+						Vector dir = vecSpot - vecSrc;
 						VectorNormalize( dir );
 
 						// If we don't have a damage force, manufacture one
@@ -268,7 +270,7 @@ END_NETWORK_TABLE()
 							adjustedInfo.SetDamagePosition( vecSrc );
 						}
 
-						if (tr.fraction != 1.0)
+						if ( tr.fraction != 1.0 && tr.m_pEnt == pEntity )
 						{
 							ClearMultiDamage( );
 							pEntity->DispatchTraceAttack( adjustedInfo, dir, &tr );
