@@ -63,6 +63,22 @@ if ($Ravenholm) {
     Test-Field 'unwelcome_company' 'setang 36 270 0' 'setang 6 270 0' 'Metal'
     Test-Field 'gm_warren_spectors_ravenholm' 'setang 30 45 0' 'setang 50 0 0' 'Metal'
     Test-Field 'styleguide_ravenholm_01_2_fix' 'setang 45 0 0' 'setang 65 0 0' 'Concrete'
+    # Trigger the two original vehicle templates in an isolated map session.
+    # The first APC's exit must dispatch the second one without a direct order.
+    $corners = @('test_apc_path1','test_apc_path2','test_apc_exit')
+    $corners += 0,6,7,5,1,2,17,4,14,15,16,3 | ForEach-Object { "apc_track$_" }
+    $route = ($corners | ForEach-Object { "passed $_\b" }) -join '.*'
+    Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionConvoy @{
+        113='apc_debug 1';116='god';121='ent_fire apc_first_template ForceSpawn'
+        127='ent_fire test_apc_driver GotoPathCorner test_apc_path1'
+        133='noclip';136='setpos -600 -3220 -900';138='setang 29 350 0'
+        188='ent_fire test_apc_driver DisableFiring';202='ent_fire test_apc_driver EnableFiring'
+        206='ent_fire apc_template ForceSpawn';208='ent_fire test_apc_driver GotoPathCorner test_apc_exit'
+        244='notarget';257='setpos -910 -2300 -776';259='setang 52 149 0'
+        400='setpos -620 -2160 -744';402='setang -23 20 0'
+        597='ent_fire watertower2_legs_breakable Break'
+    } 712 @('APC test_apc fired burst attachment=[1-9]',
+        "(?s)$route.*APC church_assault_apc destroyed")
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
     if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {
