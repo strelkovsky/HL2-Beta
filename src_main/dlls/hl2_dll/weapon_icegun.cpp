@@ -740,6 +740,7 @@ void CWeaponIcegun::Precache()
     PrecacheModel( "models/crossbow_bolt.mdl" );
     PrecacheModel( EP3_DART_MODEL );
     PrecacheModel( EP3_DART_TRAIL );
+    PrecacheScriptSound( "Weapon_IceGun.CryoDartShoot" );
     PrecacheScriptSound( "Weapon_IceGun.Active" );
     PrecacheScriptSound( "Weapon_IceGun.Deactivate" );
     PrecacheScriptSound( "Weapon_IceGun.CryoDartHitBody" );

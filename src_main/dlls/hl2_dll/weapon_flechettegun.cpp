@@ -163,6 +163,7 @@ void CWeaponFlechetteGun::Precache()
     BaseClass::Precache();
     PrecacheModel(EP3_DART_MODEL);
     PrecacheModel(EP3_DART_TRAIL);
+    PrecacheScriptSound("NPC_Hunter.FlechetteShoot");
     PrecacheScriptSound("NPC_Hunter.FlechetteHitBody");
     PrecacheScriptSound("NPC_Hunter.FlechetteHitWorld");
     PrecacheScriptSound("NPC_Hunter.FlechettePreExplode");
