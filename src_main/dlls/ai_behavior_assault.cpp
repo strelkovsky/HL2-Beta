@@ -22,6 +22,8 @@ END_DATADESC();
 BEGIN_DATADESC( CAssaultPoint )
 	DEFINE_KEYFIELD( CAssaultPoint, m_AssaultHintGroup, FIELD_STRING, "assaultgroup" ),
 	DEFINE_KEYFIELD( CAssaultPoint, m_NextAssaultPointName, FIELD_STRING, "nextassaultpoint" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_bAllowDiversion, FIELD_BOOLEAN, "allowdiversion" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_flAllowDiversionRadius, FIELD_FLOAT, "allowdiversionradius" ),
 	DEFINE_KEYFIELD( CAssaultPoint, m_flAssaultTimeout, FIELD_FLOAT, "assaulttimeout" ),
 
 	DEFINE_OUTPUT( CAssaultPoint, m_OnArrival, "OnArrival" ),
@@ -32,6 +34,8 @@ LINK_ENTITY_TO_CLASS( assault_rallypoint, CRallyPoint );	// just a copy of info_
 LINK_ENTITY_TO_CLASS( assault_assaultpoint, CAssaultPoint ); // has its own class because it needs the entity I/O
 
 BEGIN_DATADESC( CAI_AssaultBehavior )
+	DEFINE_FIELD( CAI_AssaultBehavior, m_bDiverting, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_AssaultBehavior, m_flLastSawAnEnemyAt, FIELD_TIME ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_hAssaultPoint, FIELD_EHANDLE ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_hRallyPoint, FIELD_EHANDLE ),
 	DEFINE_EMBEDDED( CAI_AssaultBehavior, m_ShotRegulator ),
@@ -46,6 +50,8 @@ END_DATADESC();
 //-----------------------------------------------------------------------------
 CAI_AssaultBehavior::CAI_AssaultBehavior()
 {
+	m_bDiverting = false;
+	m_flLastSawAnEnemyAt = 0;
 	m_AssaultCue = CUE_NO_ASSAULT;
 
 	m_ShotRegulator.SetParameters( 2, 6, 0.3, 0.8 );
@@ -460,6 +466,8 @@ void CAI_AssaultBehavior::SetParameters( string_t rallypointname, AssaultCue_t a
 //-----------------------------------------------------------------------------
 void CAI_AssaultBehavior::InitializeBehavior()
 {
+	m_bDiverting = false;
+	m_flLastSawAnEnemyAt = 0;
 	// initialize the variables that track whether the NPC has reached (hit)
 	// his rally and assault points already. Be advised, having hit the point
 	// only means you have been to it at some point. Doesn't mean you're standing
@@ -558,7 +566,53 @@ bool CAI_AssaultBehavior::CanSelectSchedule()
 		return false;
 	}
 
+	// Orange Box lets a squad member break off an assault to engage an
+	// enemy, then rejoin the route once the diversion has ended.
+	if ( GetEnemy() )
+		m_flLastSawAnEnemyAt = gpGlobals->curtime;
+
+	if ( IsAllowedToDivert() )
+	{
+		m_bDiverting = true;
+		return false;
+	}
+	if ( m_bDiverting )
+	{
+		SetCondition( COND_PROVOKED );
+		m_bDiverting = false;
+	}
 	return true;
+}
+
+bool CAI_AssaultBehavior::IsAllowedToDivert()
+{
+	if ( !m_hAssaultPoint || !m_hAssaultPoint->m_bAllowDiversion )
+		return false;
+
+	const float radius = m_hAssaultPoint->m_flAllowDiversionRadius;
+	if ( radius != 0 && ( !m_bHitAssaultPoint || !GetEnemy() ||
+		( GetEnemy()->GetAbsOrigin() - m_hAssaultPoint->GetAbsOrigin() ).LengthSqr() > radius * radius ) )
+		return false;
+
+	return m_flLastSawAnEnemyAt > 0 && gpGlobals->curtime - m_flLastSawAnEnemyAt < 4.0f;
+}
+
+void CAI_AssaultBehavior::BuildScheduleTestBits()
+{
+	BaseClass::BuildScheduleTestBits();
+	if ( !IsAllowedToDivert() )
+		return;
+
+	CAI_Schedule *schedule = GetOuter()->GetCurSchedule();
+	if ( !schedule )
+		return;
+
+	const int id = GetClassScheduleIdSpace()->ScheduleGlobalToLocal( schedule->GetId() );
+	if ( id == SCHED_MOVE_TO_ASSAULT_POINT || id == SCHED_MOVE_TO_RALLY_POINT || id == SCHED_HOLD_RALLY_POINT )
+	{
+		GetOuter()->SetCustomInterruptCondition( COND_NEW_ENEMY );
+		GetOuter()->SetCustomInterruptCondition( COND_SEE_ENEMY );
+	}
 }
 
 //-----------------------------------------------------------------------------

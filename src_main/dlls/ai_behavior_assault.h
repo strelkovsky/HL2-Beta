@@ -68,6 +68,8 @@ public:
 	string_t		m_NextAssaultPointName;
 	COutputEvent	m_OnAssaultClear;
 	float			m_flAssaultTimeout;
+	bool			m_bAllowDiversion;
+	float			m_flAllowDiversionRadius;
 
 	COutputEvent	m_OnArrival;
 
@@ -89,6 +91,7 @@ public:
 	virtual void	BeginScheduleSelection();
 	virtual void	EndScheduleSelection();
 	virtual void	GatherConditions();
+	virtual void	BuildScheduleTestBits();
 
 	bool HasHitRallyPoint() { return m_bHitRallyPoint; }
 	bool HasHitAssaultPoint() { return m_bHitAssaultPoint; }
@@ -144,6 +147,9 @@ public:
 
 private:
 	virtual int		SelectSchedule();
+	bool			IsAllowedToDivert();
+	bool			m_bDiverting;
+	float			m_flLastSawAnEnemyAt;
 
 	CAI_ShotRegulator m_ShotRegulator;
 
