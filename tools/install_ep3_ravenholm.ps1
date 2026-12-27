@@ -29,3 +29,4 @@ foreach ($entry in $maps.GetEnumerator()) {
     [IO.File]::WriteAllText($file,$template.Replace('ep3_range',$entry.Value),[Text.Encoding]::ASCII)
     Write-Output $file
 }
+Copy-Item -LiteralPath "$PSScriptRoot\EP3_GUIDE.md" -Destination "$build\EP3_GUIDE.md" -Force
