@@ -610,6 +610,9 @@ public:
     void Beam( CBasePlayer *player, const Vector &end );
     bool AddRow( CBasePlayer *player, Vector center, const Vector &right, int &ammo, bool base );
     int IceCount() const;
+    bool Surfing( CBasePlayer *player );
+    int Recycle( int need );
+    EHANDLE m_lastGround;
     enum { IDLE, PROBE, EXTRUDE, FREEZE, MELT, RELEASE };
     CHandle<CBaseAnimating> m_target;
     CHandle<CBeam> m_beam;
@@ -629,6 +632,7 @@ PRECACHE_WEAPON_REGISTER( weapon_icegun );
 IMPLEMENT_SERVERCLASS_ST( CWeaponIcegun, DT_WeaponIcegun )
 END_SEND_TABLE()
 BEGIN_DATADESC( CWeaponIcegun )
+    DEFINE_FIELD( CWeaponIcegun, m_lastGround, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_count, FIELD_INTEGER ),
     DEFINE_FIELD( CWeaponIcegun, m_reserve, FIELD_INTEGER ),
     DEFINE_FIELD( CWeaponIcegun, m_nextReload, FIELD_TIME ),
@@ -786,6 +790,48 @@ int CWeaponIcegun::IceCount() const
     return total;
 }
 
+bool CWeaponIcegun::Surfing( CBasePlayer *player )
+{
+    CBaseEntity *ground = player->GetGroundEntity();
+    if ( ground ) m_lastGround = ground;
+    CIceSculpture *ice = dynamic_cast<CIceSculpture *>(m_lastGround.Get());
+    return ice && ice->m_live && !ice->m_dying && ice->m_gun.Get() == this &&
+        ( ice->m_stroke == m_stroke || (!ground && m_state == EXTRUDE) );
+}
+
+// Keep a tenth of the reservoir free by feeding the oldest end of the
+// bridge back into the gun. Do not recall the entire bridge under the player.
+int CWeaponIcegun::Recycle( int need )
+{
+    int freed = 0;
+    while ( freed < need )
+    {
+        CIceSculpture *old = NULL;
+        for ( CIceSculpture *p = CIceSculpture::Next(NULL); p; p = CIceSculpture::Next(p) )
+        {
+            if ( p->m_gun.Get() != this || !p->m_live || p->m_dying ) continue;
+            if ( !old || p->m_stroke < old->m_stroke ||
+                ( p->m_stroke == old->m_stroke && p->m_first < old->m_first ) )
+                old = p;
+        }
+        if ( !old ) break;
+        for ( int i = 0; i < old->m_used && freed < need; ++i )
+        {
+            if ( !(old->m_live & (1<<i)) ) continue;
+            old->m_live = old->m_live & ~(1<<i);
+            ++freed;
+        }
+        old->SyncBodies();
+        if ( !old->m_live )
+        {
+            old->SetSolid( SOLID_NONE );
+            UTIL_Remove( old );
+        }
+    }
+    if ( freed && icegun_debug.GetBool() ) Msg( "IceGun recycled %d cells\n", freed );
+    return freed;
+}
+
 static void TraceBrush( const Vector &start, const Vector &end, trace_t &tr )
 {
     Ray_t ray;
@@ -828,7 +874,14 @@ bool CWeaponIcegun::AddRow( CBasePlayer *player, Vector center, const Vector &ri
             p->Spawn();
             m_page = p;
         }
-        if ( base ) m_page->m_roots |= 1 << m_page->m_used;
+        // A bridge can be supported at both ends, including a second
+        // attachment to world geometry reached during extrusion.
+        const Vector pad(ICE_RADIUS,ICE_RADIUS,ICE_RADIUS);
+        Ray_t hull;
+        hull.Init( pos, pos, -pad, pad );
+        CTraceFilterWorldAndPropsOnly filter;
+        enginetrace->TraceRay( hull, MASK_SOLID_BRUSHONLY, &filter, &tr );
+        if ( base || tr.startsolid ) m_page->m_roots |= 1 << m_page->m_used;
         m_page->Add( pos );
         ++m_count;
         if ( icegun_regen_ice.GetBool() )
@@ -855,6 +908,7 @@ void CWeaponIcegun::PrimaryAttack()
     {
         // Sweep a moving probe rather than relying on touches from a tiny,
         // fast projectile. This also keeps probes alive across save/load.
+        m_lastGround = player->GetGroundEntity();
         m_point = start;
         m_direction = forward;
         m_lastTime = gpGlobals->curtime;
@@ -943,10 +997,26 @@ void CWeaponIcegun::PrimaryAttack()
         return;
     }
     if ( m_state != EXTRUDE ) return;
-    bool surfing = dynamic_cast<CIceSculpture *>( player->GetGroundEntity() ) != NULL;
+    if ( !m_page || !m_page->m_live || m_page->m_dying )
+    {
+        StopSculpting();
+        m_state = RELEASE;
+        return;
+    }
+    bool surfing = Surfing( player );
+    if ( !icegun_regen_ice.GetBool() && ammo < capacity * 0.1f )
+    {
+        if ( surfing && icegun_recycle_ice.GetBool() )
+            ammo += Recycle( max(1,capacity/10) - ammo );
+        else if ( icegun_auto_reload.GetBool() && Reload() )
+        {
+            m_state = RELEASE;
+            return;
+        }
+    }
     if ( ammo <= 0 )
     {
-        if ( icegun_auto_reload.GetBool() && Reload() ) m_state = RELEASE;
+        if ( !icegun_regen_ice.GetBool() && icegun_auto_reload.GetBool() && Reload() ) m_state = RELEASE;
         return;
     }
     if ( surfing )
