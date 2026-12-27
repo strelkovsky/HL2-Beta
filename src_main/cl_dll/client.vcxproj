@@ -1551,6 +1551,7 @@
     <ClCompile Include=".\hl2_hud\C_WaterLODControl.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon__stubs_hl2.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon_crossbow.cpp" />
+    <ClCompile Include=".\hl2_hud\c_ice_sculpture.cpp" />
     <ClCompile Include=".\hl2_hud\c_prop_combine_ball.cpp" />
     <ClCompile Include=".\hl2_hud\c_citadel_effects.cpp" />
     <ClCompile Include=".\c_stickybolt.cpp" />
