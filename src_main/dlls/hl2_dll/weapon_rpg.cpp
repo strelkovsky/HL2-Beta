@@ -16,12 +16,14 @@
 #include "explode.h"
 #include "util.h"
 #include "in_buttons.h"
+#include "ai_basenpc.h"
 #include "weapon_rpg.h"
 #include "shake.h"
 #include "te_effect_dispatch.h"
 #include "triggers.h"
 
 BEGIN_DATADESC( CMissile )
+	DEFINE_FIELD( CMissile, m_flGracePeriodEndsAt, FIELD_TIME ),
 
 	DEFINE_FIELD( CMissile, m_hOwner,			FIELD_EHANDLE ),
 	DEFINE_FIELD( CMissile, m_pRocketTrail,		FIELD_CLASSPTR ),
@@ -44,6 +46,7 @@ class CWeaponRPG;
 
 CMissile::CMissile()
 {
+	m_flGracePeriodEndsAt = 0;
 	m_bDumbFire = false;
 	m_flDamage = 0;
 	m_pRocketTrail = NULL;
@@ -280,7 +283,8 @@ void CMissile::IgniteThink( void )
 		CBasePlayer *pPlayer = ToBasePlayer( m_hOwner->GetOwner() );
 
 		color32 white = { 255,225,205,64 };
-		UTIL_ScreenFade( pPlayer, white, 0.1f, 0.0f, FFADE_IN );
+		if ( pPlayer )
+			UTIL_ScreenFade( pPlayer, white, 0.1f, 0.0f, FFADE_IN );
 	}
 
 	CreateSmokeTrail();
@@ -325,6 +329,12 @@ void CMissile::CreateSmokeTrail()
 //-----------------------------------------------------------------------------
 void CMissile::SeekThink( void )
 {
+	if ( m_flGracePeriodEndsAt && gpGlobals->curtime >= m_flGracePeriodEndsAt )
+	{
+		RemoveSolidFlags( FSOLID_NOT_SOLID );
+		m_flGracePeriodEndsAt = 0;
+	}
+
 	CBaseEntity	*pEnt		= NULL;
 	CBaseEntity	*pBestDot	= NULL;
 	float		flBestDist	= MAX_TRACE_LENGTH;
@@ -474,6 +484,76 @@ acttable_t	CWeaponRPG::m_acttable[] =
 };
 
 IMPLEMENT_ACTTABLE(CWeaponRPG);
+
+// Retail activities are registered by name when loading the shared human models.
+Activity CWeaponRPG::ActivityOverride( Activity baseAct )
+{
+	const char *name = NULL;
+	switch ( baseAct )
+	{
+	case ACT_RANGE_ATTACK1: name = "ACT_RANGE_ATTACK_RPG"; break;
+	case ACT_IDLE: name = "ACT_IDLE_RPG"; break;
+	case ACT_IDLE_ANGRY: name = "ACT_IDLE_ANGRY_RPG"; break;
+	case ACT_WALK: name = "ACT_WALK_RPG"; break;
+	case ACT_RUN: name = "ACT_RUN_RPG"; break;
+	case ACT_WALK_CROUCH: name = "ACT_WALK_CROUCH_RPG"; break;
+	case ACT_RUN_CROUCH: name = "ACT_RUN_CROUCH_RPG"; break;
+	case ACT_COVER_LOW: name = "ACT_COVER_LOW_RPG"; break;
+	}
+
+	CAI_BaseNPC *npc = GetOwner() ? GetOwner()->MyNPCPointer() : NULL;
+	if ( npc && name )
+	{
+		Activity act = (Activity)npc->LookupActivity( name );
+		if ( act > 0 && npc->HaveSequenceForActivity( act ) )
+			return act;
+	}
+	return BaseClass::ActivityOverride( baseAct );
+}
+
+void CWeaponRPG::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator )
+{
+	if ( pEvent->event != EVENT_WEAPON_SMG1 && pEvent->event != EVENT_WEAPON_MISSILE_FIRE )
+	{
+		BaseClass::Operator_HandleAnimEvent( pEvent, pOperator );
+		return;
+	}
+
+	if ( !pOperator || m_hMissile )
+		return;
+	CAI_BaseNPC *npc = pOperator->MyNPCPointer();
+	Vector muzzle = pOperator->Weapon_ShootPosition();
+	QAngle angles = pOperator->EyeAngles();
+	if ( npc )
+	{
+		Vector dir = npc->GetActualShootTrajectory( muzzle );
+		Vector attachment;
+		int index = LookupAttachment( "missile" );
+		if ( index > 0 && GetAttachment( index, attachment ) )
+		{
+			trace_t tr;
+			UTIL_TraceHull( attachment, attachment + dir * 120, Vector( -24, -24, -24 ),
+				Vector( 24, 24, 24 ), MASK_NPCSOLID, npc, COLLISION_GROUP_NONE, &tr );
+			if ( tr.fraction == 1.0f )
+				muzzle = attachment;
+		}
+		VectorAngles( dir, angles );
+	}
+
+	m_hMissile = CMissile::Create( muzzle, angles, pOperator->edict() );
+	m_hMissile->m_hOwner = this;
+	if ( npc )
+	{
+		m_hMissile->m_flGracePeriodEndsAt = gpGlobals->curtime + 0.5f;
+		m_hMissile->AddSolidFlags( FSOLID_NOT_SOLID );
+		m_bGuiding = false;
+		if ( m_hLaserDot )
+			m_hLaserDot->TurnOff();
+	}
+	pOperator->m_fEffects |= EF_MUZZLEFLASH;
+	WeaponSound( SINGLE_NPC );
+}
+
 
 CWeaponRPG::CWeaponRPG()
 {
@@ -792,8 +872,8 @@ void CWeaponRPG::CreateLaserPointer( void )
 void CWeaponRPG::NotifyRocketDied( void )
 {
 	m_hMissile = NULL;
-
-	Reload();
+	if ( GetOwner() && GetOwner()->IsPlayer() )
+		Reload();
 }
 
 //-----------------------------------------------------------------------------

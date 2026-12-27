@@ -45,6 +45,7 @@ public:
 	bool					m_bDumbFire;
 	float					m_flDamage;
 	float					m_flAugerTime;		// Amount of time to auger before blowing up anyway
+	float m_flGracePeriodEndsAt;
 	
 	DECLARE_DATADESC();
 };
@@ -130,39 +131,9 @@ public:
 		return cone;
 	}
 
-	void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator )
-	{
-		switch( pEvent->event )
-		{
+	Activity ActivityOverride( Activity baseAct );
+	void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 
-			case EVENT_WEAPON_MISSILE_FIRE:
-			{
-
-				CMissile *pMissile;
-				Vector vecOrigin;
-				Vector vecForward;
-
-				CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
-				Assert( pOwner );
-
-				pOwner->EyeVectors( &vecForward );
-
-				vecOrigin = GetOwner()->EyePosition();
-				vecOrigin = vecOrigin + vecForward * 32;
-
-				WeaponSound(SINGLE_NPC);
-				pMissile = CMissile::Create( vecOrigin, pOwner->EyeAngles(), GetOwner()->edict() );
-
-				pMissile->m_hOwner = NULL;
-
-				break;
-			}
-			default:
-				BaseClass::Operator_HandleAnimEvent( pEvent, pOperator );
-				break;
-		}
-	}
-	
 	DECLARE_ACTTABLE();
 	DECLARE_DATADESC();
 	
