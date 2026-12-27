@@ -104,6 +104,8 @@ enum StriderSchedules
 	SCHED_STRIDER_FLICKR,
 	SCHED_STRIDER_DIE,
 	SCHED_STRIDER_HUNT,
+	SCHED_STRIDER_CROUCH,
+	SCHED_STRIDER_STAND,
 };
 
 //==================================================
@@ -709,6 +711,12 @@ protected:
 public:
 	void	InputSetMinigunTime( inputdata_t &inputdata );
 	void	InputSetMinigunTarget( inputdata_t &inputdata );
+	void	InputCrouch( inputdata_t &inputdata );
+	void	InputCrouchInstantly( inputdata_t &inputdata );
+	void	InputStand( inputdata_t &inputdata );
+	void	RequestPosture( bool bCrouch, bool bFast );
+	bool	m_bCrouchLocked;
+	bool	m_bFastCrouch;
 	void	InputSetTargetPath( inputdata_t &inputdata );
 	void	InputClearTargetPath( inputdata_t &inputdata );
 	void	InputSetCannonTarget( inputdata_t &inputdata );
@@ -914,6 +922,8 @@ BEGIN_DATADESC( CNPC_Strider )
 	DEFINE_FIELD( CNPC_Strider, m_nextShootTime,		FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Strider, m_ragdollTime,			FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Strider, m_miniGunShootDuration, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_Strider, m_bCrouchLocked, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Strider, m_bFastCrouch, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Strider, m_aimYaw,				FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Strider, m_aimPitch,				FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Strider, m_blastHit,				FIELD_VECTOR ),
@@ -936,6 +946,9 @@ BEGIN_DATADESC( CNPC_Strider )
 	// inputs
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_FLOAT, "SetMinigunTime", InputSetMinigunTime ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetMinigunTarget", InputSetMinigunTarget ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "Crouch", InputCrouch ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "CrouchInstantly", InputCrouchInstantly ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "Stand", InputStand ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetTargetPath", InputSetTargetPath ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "ClearTargetPath", InputClearTargetPath ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetCannonTarget", InputSetCannonTarget ),
@@ -1240,6 +1253,35 @@ void CNPC_Strider::InputSetMinigunTarget( inputdata_t &inputdata )
 bool CNPC_Strider::InnateWeaponLOSCondition( const Vector &ownerPos, const Vector &targetPos, bool bSetConditions )
 {
 	return true;
+}
+
+void CNPC_Strider::RequestPosture( bool bCrouch, bool bFast )
+{
+	if ( !IsAlive() || LookupPoseParameter( "body_height" ) < 0 )
+		return;
+
+	m_bFastCrouch = bFast;
+	if ( m_bCrouchLocked == bCrouch )
+		return;
+
+	m_bCrouchLocked = bCrouch;
+	if ( m_NPCState != NPC_STATE_SCRIPT )
+		ClearSchedule();
+}
+
+void CNPC_Strider::InputCrouch( inputdata_t &inputdata )
+{
+	RequestPosture( true, false );
+}
+
+void CNPC_Strider::InputCrouchInstantly( inputdata_t &inputdata )
+{
+	RequestPosture( true, true );
+}
+
+void CNPC_Strider::InputStand( inputdata_t &inputdata )
+{
+	RequestPosture( false, false );
 }
 
 void CNPC_Strider::InputClearTargetPath( inputdata_t &inputdata )
@@ -1574,6 +1616,22 @@ void CNPC_Strider::RunTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_PLAY_SEQUENCE:
+		if ( pTask->flTaskData == ACT_CROUCH || pTask->flTaskData == ACT_STAND )
+		{
+			const bool bCrouch = pTask->flTaskData == ACT_CROUCH;
+			if ( bCrouch && m_bFastCrouch )
+				SetPlaybackRate( 10.0f );
+
+			// The transition sequences switch to the new posture halfway through.
+			if ( m_flCycle > 0.5f || IsSequenceFinished() )
+				SetPoseParameter( "body_height", bCrouch ? 200.0f : 490.0f );
+			if ( IsSequenceFinished() )
+				m_bFastCrouch = false;
+		}
+		BaseClass::RunTask( pTask );
+		break;
+
 	case TASK_STRIDER_FACE_CANNON_TARGET:
 		GetMotor()->UpdateYaw();
 		if ( FacingIdeal() )
@@ -1786,6 +1844,13 @@ int CNPC_Strider::SelectSchedule()
 	case NPC_STATE_DEAD:
 		return SCHED_STRIDER_DIE;
 	default:
+		if ( LookupPoseParameter( "body_height" ) >= 0 )
+		{
+			const bool bCrouched = GetPoseParameter( "body_height" ) < 245.0f;
+			if ( bCrouched != m_bCrouchLocked )
+				return m_bCrouchLocked ? SCHED_STRIDER_CROUCH : SCHED_STRIDER_STAND;
+		}
+
 		if ( !HasCondition( COND_NEW_ENEMY ) )
 		{
 			if ( m_hRagdoll.Get() && (gpGlobals->curtime > m_ragdollTime  || HasCondition( COND_STRIDER_DO_FLICK ) ) )
@@ -2370,6 +2435,25 @@ AI_BEGIN_CUSTOM_NPC( npc_strider, CNPC_Strider )
 	//=========================================================
 	// Resume the patrol after a combat or state change.
 	//=========================================================
+	DEFINE_SCHEDULE
+	(
+		SCHED_STRIDER_CROUCH,
+		" Tasks"
+		"   TASK_STOP_MOVING 0"
+		"   TASK_PLAY_SEQUENCE ACTIVITY:ACT_CROUCH"
+		" Interrupts"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_STRIDER_STAND,
+		" Tasks"
+		"   TASK_STOP_MOVING 0"
+		"   TASK_PLAY_SEQUENCE ACTIVITY:ACT_STAND"
+		"   TASK_SET_ACTIVITY ACTIVITY:ACT_IDLE"
+		" Interrupts"
+	)
+
 	DEFINE_SCHEDULE
 	(
 		SCHED_STRIDER_HUNT,
