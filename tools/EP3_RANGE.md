@@ -19,10 +19,13 @@
 .\tools\build_ep3_models.ps1
 .\tools\install_ep3.ps1
 .\tools\test_ep3_guide.ps1
-.\tools\test_icegun.ps1 -Range
-.\tools\test_icegun.ps1 -Blob
-.\tools\test_icegun.ps1
+.\tools\sync_ep3_test.ps1
+.\tools\test_icegun.ps1 -Range -TestProfile BlobNext
+.\tools\test_icegun.ps1 -Blob -TestProfile BlobNext
+.\tools\test_icegun.ps1 -TestProfile BlobNext
 ```
+
+Для установки гнезда нужны файлы модели и материалов `nest_sm_flat` из Orange Box в `build/qa_ice/game/ob_content`. Команда `sync_ep3_test.ps1` обновляет игровые DLL, скрипты, ресурсы EP3 и полигон в отдельном профиле `BlobNext` из установленного мода. Она оставляет сохранения и личные настройки на месте. Для сравнения без копирования добавьте `-CheckOnly`. Запускайте синхронизацию после установки, иначе она заменит ещё не установленные тестовые DLL предыдущей сборкой. Если вы не укажете `-TestProfile BlobNext`, тесты возьмут старый профиль `hl2`.
 
 VMF находится в `build/qa_ice/map`, а BSP в `build/qa_ice/game/hl2/maps`. Команды `ep3_status`, `ep3_refill` и `ep3_targets` работают на полигоне.
 
