@@ -333,7 +333,7 @@ void CMissile::SeekThink( void )
 	//Search for all dots relevant to us
 	while ( ( pEnt = gEntList.FindEntityByClassname( pEnt, "env_laserdot" ) ) != NULL )
 	{
-		if ( pEnt->m_fEffects & EF_NODRAW )
+		if ( ( pEnt->m_fEffects & EF_NODRAW ) || pEnt->GetOwnerEntity() != GetOwnerEntity() )
 			continue;
 
 		dotDist = (GetAbsOrigin() - pEnt->GetAbsOrigin()).Length();
@@ -356,7 +356,7 @@ void CMissile::SeekThink( void )
 
 		if ( pLaserTarget != NULL )
 		{
-			targetPos = pLaserTarget->WorldSpaceCenter();
+			targetPos = pLaserDot->GetChasePosition();
 		}
 		else
 		{
@@ -406,16 +406,13 @@ void CMissile::SeekThink( void )
 
 		Vector	vDir	= GetAbsVelocity();
 		float	flSpeed	= VectorNormalize( vDir );
-		float	flTimeToUse = gpGlobals->frametime;
-		Vector	vNewVelocity;
-
-		while ( flTimeToUse > 0.0f )
+		Vector vNewVelocity = vDir;
+		if ( gpGlobals->frametime > 0.0f )
 		{
-			vNewVelocity = ( RPG_HOMING_SPEED * vTargetDir ) + ( ( 1 - RPG_HOMING_SPEED ) * vDir );
-			flTimeToUse =- 0.1f;
+			vNewVelocity = RPG_HOMING_SPEED * vTargetDir + ( 1 - RPG_HOMING_SPEED ) * vDir;
+			if ( VectorNormalize( vNewVelocity ) < 1e-3f )
+				vNewVelocity = vDir;
 		}
-
-		VectorNormalize( vNewVelocity );
 
 		QAngle	finalAngles;
 		VectorAngles( vNewVelocity, finalAngles );
@@ -488,16 +485,6 @@ CWeaponRPG::CWeaponRPG()
 	m_fMinRange2		= 65;
 	m_fMaxRange1		= 200;
 	m_fMaxRange2		= 200;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CWeaponRPG::Spawn( void )
-{
-	BaseClass::Spawn();
-
-	CreateLaserPointer();
 }
 
 //-----------------------------------------------------------------------------
@@ -620,7 +607,6 @@ void CWeaponRPG::ItemPostFrame( void )
 		ToggleGuiding();
 	}
 
-	//Move the laser
 	UpdateLaserPosition();
 }
 
@@ -631,6 +617,7 @@ void CWeaponRPG::ItemPostFrame( void )
 Vector CWeaponRPG::GetLaserPosition( void )
 {
 	CreateLaserPointer();
+	UpdateLaserPosition();
 
 	if ( m_hLaserDot != NULL )
 		return m_hLaserDot->GetAbsOrigin();
@@ -680,12 +667,6 @@ void CWeaponRPG::StartGuiding( void )
 	WeaponSound(SPECIAL1);
 
 	m_bGuiding = true;
-
-	if ( m_hLaserDot != NULL )
-	{
-		m_hLaserDot->TurnOn();
-	}
-
 	UpdateLaserPosition();
 }
 
@@ -740,6 +721,19 @@ void CWeaponRPG::UpdateLaserPosition( void )
 		return;
 
 	//Move the laser dot, if active
+	// Older saves can have an equipped launcher without its transient dot.
+	if ( m_bGuiding && !m_bInitialStateUpdate )
+	{
+		CreateLaserPointer();
+		if ( m_hLaserDot )
+		{
+			if ( m_hLaserDot->GetOwnerEntity() != pPlayer )
+				m_hLaserDot->SetOwnerEntity( pPlayer );
+			if ( m_hLaserDot->m_fEffects & EF_NODRAW )
+				m_hLaserDot->TurnOn();
+		}
+	}
+
 	trace_t	tr;
 	Vector	muzzlePos = pPlayer->Weapon_ShootPosition();
 	
@@ -749,7 +743,7 @@ void CWeaponRPG::UpdateLaserPosition( void )
 	Vector	endPos = muzzlePos + ( forward * MAX_TRACE_LENGTH );
 
 	// Trace out for the endpoint
-	UTIL_TraceLine( muzzlePos, endPos, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+	UTIL_TraceLine( muzzlePos, endPos, MASK_SHOT & ~CONTENTS_WINDOW, pPlayer, COLLISION_GROUP_NONE, &tr );
 
 	// Move the laser sprite
 	if ( m_hLaserDot != NULL )
@@ -785,10 +779,11 @@ void CWeaponRPG::CreateLaserPointer( void )
 	if ( m_hLaserDot != NULL )
 		return;
 
-	m_hLaserDot = CLaserDot::Create( GetAbsOrigin(), this );
+	m_hLaserDot = CLaserDot::Create( GetAbsOrigin(), GetOwner() );
+	if ( !m_hLaserDot )
+		return;
 	m_hLaserDot->TurnOff();
 
-	UpdateLaserPosition();
 }
 
 //-----------------------------------------------------------------------------

@@ -95,7 +95,6 @@ public:
 
 	DECLARE_SERVERCLASS();
 
-	void	Spawn( void );
 	void	Precache( void );
 
 	void	PrimaryAttack( void );
