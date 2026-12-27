@@ -455,6 +455,7 @@ bool CSoundEmitterSystemBase::BaseInit()
 	// Add optional Orange Box definitions after the game manifest so
 	// existing game-specific definitions keep priority.
 	const char *extraManifests[] = {
+		"scripts/cancelled_sounds_manifest.txt",
 		"scripts/orange_box_ep1_sounds_manifest.txt",
 		"scripts/orange_box_hl2_trainstation_sounds_manifest.txt",
 	};

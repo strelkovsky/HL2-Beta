@@ -1,0 +1,49 @@
+// EP3 event names with Orange Box samples.
+"Weapon_IceGun.Active"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "100"
+    "wave" "weapons/physcannon/hold_loop.wav"
+}
+"Weapon_IceGun.Deactivate"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "125"
+    "wave" "weapons/physcannon/physcannon_claws_close.wav"
+}
+"Weapon_IceGun.CryoDartShoot"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "140"
+    "wave" "npc/ministrider/ministrider_fire1.wav"
+}
+"Weapon_IceGun.CryoDartHitWorld"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "127"
+    "wave" "npc/ministrider/flechette_impact_stick2.wav"
+}
+"Weapon_IceGun.CryoDartHitBody"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "120"
+    "wave" "npc/ministrider/flechette_flesh_impact1.wav"
+}
+"Weapon_IceGun.SculpturePreShatter"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.65"
+    "soundlevel" "SNDLVL_NORM"
+    "pitch" "128"
+    "wave" "npc/ministrider/hunter_flechette_preexplode1.wav"
+}

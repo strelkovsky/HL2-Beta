@@ -1,0 +1,5 @@
+game_sounds_manifest
+{
+    "declare_file" "scripts/npc_sounds_hunter.txt"
+    "declare_file" "scripts/cancelled_sounds.txt"
+}

@@ -8,6 +8,8 @@
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "ice_collision.h"
+#include "ep3_flechette.h"
+#include "soundenvelope.h"
 #include "physics.h"
 #include "physics_shared.h"
 #include "ai_basenpc.h"
@@ -442,8 +444,8 @@ END_DATADESC()
 
 void CCryoDart::Spawn()
 {
-    PrecacheModel( "models/crossbow_bolt.mdl" );
-    SetModel( "models/crossbow_bolt.mdl" );
+    SetModel( EP3_DART_MODEL );
+    AttachDartTrail( this, true );
     SetRenderColor( 100, 220, 255 );
     SetSolid( SOLID_BBOX );
     UTIL_SetSize( this, -Vector(1,1,1), Vector(1,1,1) );
@@ -459,6 +461,8 @@ void CCryoDart::DartTouch( CBaseEntity *other )
          other->IsSolidFlagSet( FSOLID_VOLUME_CONTENTS | FSOLID_TRIGGER ) )
         return;
     trace_t tr = GetTouchTrace();
+    if ( !(tr.surface.flags & SURF_SKY) )
+        EmitSound( other->MyNPCPointer() ? "Weapon_IceGun.CryoDartHitBody" : "Weapon_IceGun.CryoDartHitWorld" );
     if ( icegun_debug.GetBool() )
         Msg( "IceGun dart hit %s at %.0f %.0f %.0f\n", other->GetClassname(), tr.endpos.x, tr.endpos.y, tr.endpos.z );
     if ( other->m_takedamage != DAMAGE_NO )
@@ -690,6 +694,8 @@ public:
     enum { IDLE, PROBE, EXTRUDE, FREEZE, MELT, RELEASE };
     CHandle<CBaseAnimating> m_target;
     CHandle<CBeam> m_beam;
+    CSoundPatch *m_loop;
+    bool m_growing;
     CHandle<CIceSculpture> m_page;
     int m_state, m_stroke;
     float m_lastTime, m_range;
@@ -732,6 +738,13 @@ void CWeaponIcegun::Precache()
     BaseClass::Precache();
     PrecacheScriptSound( "Glass.Break" );
     PrecacheModel( "models/crossbow_bolt.mdl" );
+    PrecacheModel( EP3_DART_MODEL );
+    PrecacheModel( EP3_DART_TRAIL );
+    PrecacheScriptSound( "Weapon_IceGun.Active" );
+    PrecacheScriptSound( "Weapon_IceGun.Deactivate" );
+    PrecacheScriptSound( "Weapon_IceGun.CryoDartHitBody" );
+    PrecacheScriptSound( "Weapon_IceGun.CryoDartHitWorld" );
+    PrecacheScriptSound( "Weapon_IceGun.SculpturePreShatter" );
     PrecacheModel( "sprites/physbeam.vmt" );
 }
 
@@ -819,13 +832,28 @@ void CWeaponIcegun::ItemPostFrame()
 
 void CWeaponIcegun::Beam( CBasePlayer *player, const Vector &end )
 {
+    CSoundEnvelopeController &sound = CSoundEnvelopeController::GetController();
+    if ( !m_loop )
+    {
+        CPASAttenuationFilter filter(this);
+        m_loop = sound.SoundCreate( filter, entindex(), "Weapon_IceGun.Active" );
+        if ( m_loop ) sound.Play( m_loop, 0.8f, 90 );
+        m_growing = false;
+    }
+    bool growing = m_beam && (end - m_beam->GetAbsStartPos()).LengthSqr() > 1;
+    if ( m_loop && m_growing != growing )
+    {
+        m_growing = growing;
+        sound.SoundChangePitch( m_loop, growing ? 100 : 90, growing ? 0.1f : 1.5f );
+        sound.SoundChangeVolume( m_loop, growing ? 1.0f : 0.9f, growing ? 0.1f : 1.5f );
+    }
     if ( !m_beam && player->GetViewModel() )
     {
-        CBeam *beam = CBeam::BeamCreate( "sprites/physbeam.vmt", 2.4f );
+        CBeam *beam = CBeam::BeamCreate( "sprites/physbeam.vmt", 8.f );
         if ( !beam ) return;
         beam->PointEntInit( end, player->GetViewModel() );
         beam->SetEndAttachment( 1 );
-        beam->SetEndWidth( 0.9f );
+        beam->SetEndWidth( 3.f );
         beam->SetBrightness( 210 );
         beam->SetColor( 100, 220, 255 );
         beam->SetNoise( 1.5f );
@@ -840,6 +868,12 @@ void CWeaponIcegun::Beam( CBasePlayer *player, const Vector &end )
 
 void CWeaponIcegun::StopSculpting()
 {
+    if ( m_loop )
+    {
+        CSoundEnvelopeController::GetController().SoundDestroy( m_loop );
+        m_loop = NULL;
+        if ( GetOwner() && !IsMarkedForDeletion() ) EmitSound( "Weapon_IceGun.Deactivate" );
+    }
     if ( m_beam ) UTIL_Remove( m_beam );
     m_beam = NULL;
     m_target = NULL;
@@ -1130,6 +1164,7 @@ void CWeaponIcegun::PrimaryAttack()
         {
             m_page = ice;
             m_lastTime = gpGlobals->curtime + icegun_melt_delay.GetFloat();
+            EmitSound( "Weapon_IceGun.SculpturePreShatter" );
             m_state = MELT;
             return;
         }
