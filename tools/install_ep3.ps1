@@ -6,7 +6,7 @@ $qa = "$build\qa_ice"
 $mod = "$build\EP3"
 $assets = "$qa\modelbuild\content"
 if (!(Test-Path "$build\hl2.exe")) { throw "Missing base game" }
-foreach ($subdir in '','bin','cfg','maps','maps\graphs','models','models\ep3','materials','materials\ep3','scripts','resource','save','testscripts','screenshots') {
+foreach ($subdir in '','bin','cfg','maps','maps\graphs','sound','sound\ep3','models','models\ep3','materials','materials\ep3','scripts','resource','save','testscripts','screenshots') {
     $dir = Join-Path $mod $subdir
     if (!(Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     if ((Get-Item -LiteralPath $dir).LinkType) { throw "Unexpected shared folder $dir" }
@@ -35,6 +35,12 @@ foreach ($key in $weapons) {
     Copy-Item -LiteralPath "$root\game\hl2\scripts\weapon_$key.txt" -Destination "$mod\scripts" -Force
 }
 Copy-Item "$root\game\hl2\scripts\cancelled*.txt" "$mod\scripts" -Force
+# The keypad animation emits Buttons.snd27. Prefer its actual Orange Box wave
+# and keep an existing local lever sound usable on builds without the extract.
+$lever = @("$qa\game\ob_content\sound\buttons\lever7.wav","$build\hl2\sound\buttons\lever7.wav",
+           "$build\hl2\sound\buttons\lever8.wav") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (!$lever) { throw 'No lever sound for the Junction Point keypad' }
+Copy-Item -LiteralPath $lever -Destination "$mod\sound\ep3\keypad.wav" -Force
 foreach ($language in 'russian','english') {
     $file = "EP3Hints_$language.txt"
     $hints = [IO.File]::ReadAllText("$PSScriptRoot\$file",[Text.Encoding]::UTF8)

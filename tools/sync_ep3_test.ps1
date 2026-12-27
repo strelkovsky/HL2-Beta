@@ -12,7 +12,7 @@ if (!$CheckOnly -and (Get-Process hl2 -ErrorAction SilentlyContinue | Where-Obje
 }
 $files = @('bin\client.dll','bin\server.dll','bin\GameUI.dll','cfg\ep3_field.cfg','cfg\ep3_range.cfg',
     'resource\HudWeaponIcons.res','resource\EP3Hints_english.txt','resource\EP3Hints_russian.txt',
-    'maps\ep3_range.bsp','models\props_hive\nest_sm_flat.mdl',
+    'maps\ep3_range.bsp','sound\ep3\keypad.wav','models\props_hive\nest_sm_flat.mdl',
     'materials\models\props_hive\nest_sm_flat_albedo.vmt')
 foreach ($mask in 'scripts\cancelled*.txt','scripts\weapon_*.txt','models\ep3\*','materials\ep3\*',
     'models\props_hive\nest_sm_flat.*','materials\models\props_hive\nest_sm_flat_*') {
@@ -24,7 +24,7 @@ $files = @($files | Sort-Object -Unique)
 foreach ($file in $files) {
     if (!(Test-Path -LiteralPath "$source\$file" -PathType Leaf)) { throw "Missing installed EP3 file $file" }
 }
-foreach ($subdir in '','bin','cfg','maps','maps\graphs','models','models\ep3','models\props_hive',
+foreach ($subdir in '','bin','cfg','maps','maps\graphs','sound','sound\ep3','models','models\ep3','models\props_hive',
     'materials','materials\ep3','materials\models','materials\models\props_hive','scripts','resource','save','testscripts','screenshots') {
     $dir = Join-Path $dest $subdir
     if (!$CheckOnly -and !(Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }

@@ -99,3 +99,11 @@
     "soundlevel" "SNDLVL_70db"
     "wave" "npc/antlion/antlion_shoot1.wav"
 }
+"Buttons.snd27"
+{
+    "channel" "CHAN_STATIC"
+    "volume" "0.7"
+    "soundlevel" "SNDLVL_75dB"
+    "pitch" "100"
+    "wave" "ep3/keypad.wav"
+}
