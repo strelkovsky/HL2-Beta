@@ -153,7 +153,9 @@ CConceptHistoriesDataOps g_ConceptHistoriesSaveDataOps;
 BEGIN_SIMPLE_DATADESC( CAI_Expresser )
 	//									m_pSink		(reconnected on load)
 	DEFINE_CUSTOM_FIELD( CAI_Expresser,  m_ConceptHistories,	&g_ConceptHistoriesSaveDataOps ),
-	DEFINE_FIELD(		CAI_Expresser,	m_flStopTalkTime,		FIELD_FLOAT		),
+	// Use a new save key so old absolute timestamps cannot become long speech
+	// delays when restored with a different level time base.
+	DEFINE_FIELD(		CAI_Expresser,	m_flSpeechEndTime,		FIELD_TIME		),
 	DEFINE_FIELD(		CAI_Expresser,	m_voicePitch,			FIELD_INTEGER	),
 	DEFINE_AUTO_ARRAY(	CAI_Expresser,	m_szMonologSentence,	FIELD_CHARACTER	),
 	DEFINE_FIELD(		CAI_Expresser,	m_iMonologIndex,		FIELD_INTEGER	),
@@ -348,12 +350,12 @@ void CAI_Expresser::NoteSpeaking( float duration, float delay )
 	if ( duration <= 0 )
 	{
 		// no duration :( 
-		m_flStopTalkTime = gpGlobals->curtime + 3;
+		m_flSpeechEndTime = gpGlobals->curtime + 3;
 		duration = 0;
 	}
 	else
 	{
-		m_flStopTalkTime = gpGlobals->curtime + duration;
+		m_flSpeechEndTime = gpGlobals->curtime + duration;
 	}
 	g_AITalkSemaphore.Acquire( duration );
 }
@@ -362,7 +364,7 @@ void CAI_Expresser::NoteSpeaking( float duration, float delay )
 
 bool CAI_Expresser::IsSpeaking( void )
 {
-	return ( m_flStopTalkTime > gpGlobals->curtime );
+	return ( m_flSpeechEndTime > gpGlobals->curtime );
 }
 
 //-------------------------------------

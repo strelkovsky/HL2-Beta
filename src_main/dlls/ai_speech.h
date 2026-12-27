@@ -145,7 +145,7 @@ public:
 	CAI_Expresser( CAI_BaseNPC *pOuter = NULL )
 	 :	CAI_Component( pOuter ),
 	 	m_pSink( NULL ),
-	 	m_flStopTalkTime( 0 ),
+		m_flSpeechEndTime( 0 ),
 		m_voicePitch( 100 ),
 		m_iMonologIndex( 0 ),
 		m_fMonologSuspended( false )
@@ -170,8 +170,8 @@ public:
 	// --------------------------------
 	
 	bool IsSpeaking();
-	float GetTimeSpeechComplete() const 	{ return m_flStopTalkTime; }
-	void  BlockSpeechUntil( float time ) 	{ m_flStopTalkTime = time; }
+	float GetTimeSpeechComplete() const 	{ return m_flSpeechEndTime; }
+	void  BlockSpeechUntil( float time ) 	{ m_flSpeechEndTime = time; }
 
 	// --------------------------------
 	
@@ -237,7 +237,7 @@ private:
 	// Speaking states
 	//
 
-	float				m_flStopTalkTime;// when in the future that I'll be done saying this sentence.
+	float				m_flSpeechEndTime;// when in the future that I'll be done saying this sentence.
 	int					m_voicePitch;					// pitch of voice for this head
 	
 	// --------------------------------
