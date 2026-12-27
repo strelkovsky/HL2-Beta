@@ -171,7 +171,7 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void PlaceBlob(bool atCrosshair,const char *type="0")
+static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false)
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
@@ -200,7 +200,7 @@ static void PlaceBlob(bool atCrosshair,const char *type="0")
     }
     UTIL_TraceHull(pos,pos,Vector(-18,-18,-17),Vector(18,18,24),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
     if ( tr.startsolid ) return;
-    CBaseEntity *blob = CreateEntityByName("npc_blob");
+    CBaseEntity *blob = CreateEntityByName(tiny ? "npc_blob_tiny" : "npc_blob");
     if ( !blob ) return;
     UTIL_SetOrigin(blob,pos);
     blob->KeyValue("blobType",type);
@@ -222,6 +222,10 @@ static void PlaceBlob(bool atCrosshair,const char *type="0")
 
 static void SpawnBlob() { PlaceBlob(false); }
 static void SpawnBlobHere() { PlaceBlob(true); }
+static void SpawnSpawner() { PlaceBlob(true,"3"); }
+static void SpawnTiny() { PlaceBlob(true,"0",true); }
+static ConCommand blobSpawner("ep3_blob_spawner",SpawnSpawner,"Place a Blob that shakes off hopping offspring.");
+static ConCommand blobTiny("ep3_blob_tiny",SpawnTiny,"Place one hopping Blob.");
 static void SpawnLeaper() { PlaceBlob(true,"1"); }
 static void SpawnSpitter() { PlaceBlob(true,"2"); }
 static ConCommand blobLeaper("ep3_blob_leaper",SpawnLeaper,"Place a jumping Blob on the ground.");
@@ -234,6 +238,13 @@ static void SplitBlob()
     CBaseEntity *p = NULL;
     while ( (p=gEntList.FindEntityByName(p,"ep3_blob_test",NULL)) != NULL )
     {
+        if ( p->ClassMatches("npc_blob_tiny") && !p->GetOwnerEntity() )
+        {
+            variant_t delay;
+            delay.SetFloat(.1f);
+            p->AcceptInput("SplitOnce",NULL,NULL,delay,0);
+            break;
+        }
         if ( !p->ClassMatches("npc_blob") ) continue;
         variant_t value;
         value.SetString(AllocPooledString("ep3_blob_test"));

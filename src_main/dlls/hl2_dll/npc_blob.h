@@ -1,0 +1,56 @@
+#pragma once
+#include "blob_shared.h"
+
+enum { BLOB_TYPE_GENERIC, BLOB_TYPE_LEAPER, BLOB_TYPE_SPITTER, BLOB_TYPE_SPAWNER };
+
+class CNPC_Blob : public CBaseEntity
+{
+    DECLARE_CLASS(CNPC_Blob,CBaseEntity);
+    DECLARE_SERVERCLASS();
+    DECLARE_DATADESC();
+public:
+    void Precache();
+    void Shake();
+    void InputEnableShake(inputdata_t &data) { m_canShake = data.value.Bool(); }
+    int m_shakeCount;
+    float m_shakeAt;
+    bool m_fast, m_canShake;
+    COutputEvent m_onShaken;
+    void Spit(Vector start,Vector target);
+    void InputEnableSpit(inputdata_t &data) { m_canSpit = data.value.Bool(); }
+    bool m_canSpit;
+    float m_nextSpit;
+    void Spawn();
+    void Simulate();
+    void Flow(float dt, Vector goal, bool moving);
+    bool StartCrawl(const trace_t &wall,Vector goal);
+    void Crawl(float dt);
+    Vector m_wallNormal, m_ledge, m_seenPos;
+    float m_seenUntil;
+    void Shape(float dt, Vector reach);
+    void Hunt(float dt);
+    void Leap(float dt);
+    void EndLeap();
+    int m_blobType;
+    float m_windup, m_airborne, m_cooldown, m_collect;
+    Vector m_jumpTarget;
+    void Event(const char *event);
+    bool ClearPath(Vector end);
+    int OnTakeDamage(const CTakeDamageInfo &info);
+    void Split(const char *name);
+    void InputTestSplit(inputdata_t &data) { Split(data.value.String()); }
+    void InputRegenerate(inputdata_t &data) { Regenerate(data.value.Float()); }
+    void Regenerate(float fraction);
+    bool TestCollision(const Ray_t &ray,unsigned int mask,trace_t &tr)
+    {
+        return TraceBlob(ray,mask,tr,GetAbsOrigin(),m_points.Base(),m_count);
+    }
+
+    CNetworkArray(Vector,m_points,BLOB_POINTS);
+    CNetworkVar(int,m_count);
+    int m_limit, m_armorMax, m_brainMax;
+    EHANDLE m_prey, m_parent;
+    Vector m_speed, m_arm;
+    float m_last, m_scan, m_attack, m_cling, m_regen, m_merge, m_die, m_stun;
+    bool m_sieve;
+};

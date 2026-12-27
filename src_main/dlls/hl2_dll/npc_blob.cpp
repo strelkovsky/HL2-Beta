@@ -1,14 +1,14 @@
 #include "cbase.h"
 #include "player.h"
 #include "ai_basenpc.h"
-#include "blob_shared.h"
+#include "npc_blob.h"
 #include "soundent.h"
 #include "hl2_shareddefs.h"
 #include "movevars_shared.h"
 #include "tier0/memdbgon.h"
 
 // EP3 blob. Compact particle groups for the original Source network protocol.
-enum { BLOB_TYPE_GENERIC, BLOB_TYPE_LEAPER, BLOB_TYPE_SPITTER };
+static ConVar blob_spawner_health("blob_spawner_health","200");
 static ConVar blob_leaper_health("blob_leaper_health","200");
 static ConVar blob_leap_damage("blob_leap_damage","16");
 static ConVar blob_leap_velocity("blob_leap_velocity","350");
@@ -79,57 +79,6 @@ BEGIN_DATADESC(CBlobSpit)
     DEFINE_FUNCTION(CBlobSpit,Impact),
 END_DATADESC()
 
-class CNPC_Blob : public CBaseEntity
-{
-    DECLARE_CLASS(CNPC_Blob,CBaseEntity);
-    DECLARE_SERVERCLASS();
-    DECLARE_DATADESC();
-public:
-    void Precache()
-    {
-        PrecacheModel("models/crossbow_bolt.mdl");
-        for ( int i=0; i<ARRAYSIZE(spitModels); ++i ) PrecacheModel(spitModels[i]);
-        PrecacheScriptSound("Blob.Spit");
-        PrecacheScriptSound("Blob.SpitHit");
-    }
-    void Spit(Vector start,Vector target);
-    void InputEnableSpit(inputdata_t &data) { m_canSpit = data.value.Bool(); }
-    bool m_canSpit;
-    float m_nextSpit;
-    void Spawn();
-    void Simulate();
-    void Flow(float dt, Vector goal, bool moving);
-    bool StartCrawl(const trace_t &wall,Vector goal);
-    void Crawl(float dt);
-    Vector m_wallNormal, m_ledge, m_seenPos;
-    float m_seenUntil;
-    void Shape(float dt, Vector reach);
-    void Hunt(float dt);
-    void Leap(float dt);
-    void EndLeap();
-    int m_blobType;
-    float m_windup, m_airborne, m_cooldown, m_collect;
-    Vector m_jumpTarget;
-    void Event(const char *event);
-    bool ClearPath(Vector end);
-    int OnTakeDamage(const CTakeDamageInfo &info);
-    void Split(const char *name);
-    void InputTestSplit(inputdata_t &data) { Split(data.value.String()); }
-    void InputRegenerate(inputdata_t &data) { Regenerate(data.value.Float()); }
-    void Regenerate(float fraction);
-    bool TestCollision(const Ray_t &ray,unsigned int mask,trace_t &tr)
-    {
-        return TraceBlob(ray,mask,tr,GetAbsOrigin(),m_points.Base(),m_count);
-    }
-
-    CNetworkArray(Vector,m_points,BLOB_POINTS);
-    CNetworkVar(int,m_count);
-    int m_limit, m_armorMax, m_brainMax;
-    EHANDLE m_prey, m_parent;
-    Vector m_speed, m_arm;
-    float m_last, m_scan, m_attack, m_cling, m_regen, m_merge, m_die, m_stun;
-    bool m_sieve;
-};
 LINK_ENTITY_TO_CLASS(npc_blob,CNPC_Blob);
 LINK_ENTITY_TO_CLASS(npc_blob_small,CNPC_Blob);
 LINK_ENTITY_TO_CLASS(npc_blob_medium,CNPC_Blob);
@@ -150,6 +99,12 @@ BEGIN_DATADESC(CNPC_Blob)
     DEFINE_FIELD(CNPC_Blob,m_cooldown,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_collect,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_jumpTarget,FIELD_POSITION_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_shakeCount,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_shakeAt,FIELD_TIME),
+    DEFINE_KEYFIELD(CNPC_Blob,m_fast,FIELD_BOOLEAN,"shakeFastBlobs"),
+    DEFINE_FIELD(CNPC_Blob,m_canShake,FIELD_BOOLEAN),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableShakeBlobs",InputEnableShake),
+    DEFINE_OUTPUT(CNPC_Blob,m_onShaken,"OnBlobsShakenOff"),
     DEFINE_FIELD(CNPC_Blob,m_limit,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_armorMax,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_prey,FIELD_EHANDLE),
@@ -184,6 +139,14 @@ void CNPC_Blob::Event(const char *event)
             (int)m_count,GetAbsOrigin().x,GetAbsOrigin().y,GetAbsOrigin().z,gpGlobals->curtime);
 }
 
+void CNPC_Blob::Precache()
+{
+    PrecacheModel("models/crossbow_bolt.mdl");
+    for ( int i=0; i<ARRAYSIZE(spitModels); ++i ) PrecacheModel(spitModels[i]);
+    PrecacheScriptSound("Blob.Spit");
+    PrecacheScriptSound("Blob.SpitHit");
+}
+
 void CNPC_Blob::Spawn()
 {
     Precache();
@@ -192,9 +155,13 @@ void CNPC_Blob::Spawn()
     SetSolid(SOLID_CUSTOM);
     m_takedamage = DAMAGE_YES;
     m_limit = ClassMatches("npc_blob_small") ? 14 : ClassMatches("npc_blob_medium") ? 22 : BLOB_POINTS;
-    if ( m_blobType!=BLOB_TYPE_LEAPER && m_blobType!=BLOB_TYPE_SPITTER ) m_blobType = BLOB_TYPE_GENERIC;
+    if ( m_blobType<BLOB_TYPE_GENERIC || m_blobType>BLOB_TYPE_SPAWNER ) m_blobType = BLOB_TYPE_GENERIC;
     bool leaper = m_blobType==BLOB_TYPE_LEAPER;
-    m_armorMax = max(1,(leaper ? blob_leaper_health.GetInt() : blob_health.GetInt()) * m_limit / BLOB_POINTS);
+    bool spawner = m_blobType==BLOB_TYPE_SPAWNER;
+    int armor = spawner ? blob_spawner_health.GetInt() : leaper ? blob_leaper_health.GetInt() : blob_health.GetInt();
+    m_armorMax = max(1,armor*m_limit/BLOB_POINTS);
+    m_canShake = spawner;
+    if ( spawner ) SetRenderColor(153,255,153);
     m_jumpTarget.Init();
     if ( leaper ) SetRenderColor(255,208,208);
     if ( m_blobType==BLOB_TYPE_SPITTER ) SetRenderColor(135,180,255);
@@ -208,7 +175,7 @@ void CNPC_Blob::Spawn()
     m_arm.Init();
     m_last = gpGlobals->curtime;
     m_attack = m_last + .5f;
-    m_canSpit = !leaper;
+    m_canSpit = !leaper && !spawner;
     m_nextSpit = m_last+.85f;
     for ( int i=0; i<BLOB_POINTS; ++i ) m_points.GetForModify(i).Init();
     Shape(.2f,vec3_origin);
@@ -268,6 +235,9 @@ void CNPC_Blob::Split(const char *name)
     other->SetName(name && *name ? AllocPooledString(name) : GetEntityName());
     other->m_parent = this;
     other->m_canSpit = m_canSpit;
+    other->m_canShake = m_canShake;
+    other->m_fast = m_fast;
+    other->m_shakeAt = m_shakeAt;
     other->m_merge = m_merge = gpGlobals->curtime+2;
     other->m_stun = m_stun = gpGlobals->curtime+.7f;
     other->m_count = (m_count-1)/2;
@@ -601,6 +571,17 @@ void CNPC_Blob::Hunt(float dt)
     Vector goal = join ? parent->GetAbsOrigin() : m_prey ? m_prey->WorldSpaceCenter() : pos;
     Vector dir = goal-pos;
     float dist = dir.Length();
+    if ( m_canShake && !join && !m_sieve && now>=m_stun && now>=m_merge &&
+        ((m_prey && now>=m_shakeAt) || m_shakeCount>0) )
+    {
+        Shake();
+        if ( m_shakeCount>0 )
+        {
+            Flow(dt,pos,false);
+            Shape(dt,vec3_origin);
+            return;
+        }
+    }
     if ( m_blobType==BLOB_TYPE_LEAPER && !join && m_prey && !m_sieve &&
         now>=m_stun && now>=m_merge && now>=m_cooldown && m_speed.z==0 &&
         dist>53 && dist<=200 && blob_leap_velocity.GetFloat()>0 )
@@ -660,6 +641,7 @@ void CNPC_Blob::Hunt(float dt)
     }
     else m_cling = 0;
     bool pursue = m_prey && (!m_prey->IsPlayer() || dist>42);
+    if ( m_blobType==BLOB_TYPE_SPAWNER && dist<350 ) pursue = false;
     if ( m_blobType==BLOB_TYPE_SPITTER && m_canSpit && sk_blob_spit_speed.GetFloat()>0 && dist<=360 ) pursue = false;
     Flow(dt,goal,now>=m_stun && (join || pursue));
     Shape(dt,arm);
@@ -692,6 +674,7 @@ void CNPC_Blob::Shape(float dt,Vector reach)
             target -= m_speed*((m_airborne ? .026f : .06f)*(1-z));
             if ( m_windup ) target.z -= 5;
             if ( m_collect>now ) target.z *= .55f;
+            if ( m_shakeCount ) target += Vector(6*sinf(now*23+i),4*cosf(now*25+i),7*sinf(now*29+i));
             if ( m_cling ) target.z += (z+1)*14;
             if ( m_sieve )
             {

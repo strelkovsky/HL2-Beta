@@ -75,7 +75,8 @@ int C_NPC_Blob::DrawModel(int flags)
     float blue = GetRenderColor().b/255.f;
     float green = GetRenderColor().g/255.f;
     float red = GetRenderColor().r/255.f;
-    float heat = clamp((1-blue)*2.25f,0.f,1.f);
+    float heat = clamp((red-blue)*2.25f,0.f,1.f);
+    float acid = clamp((green-blue)*2.5f,0.f,1.f);
     Vector core(2*sinf(now*3),3*cosf(now*3),3+2*sinf(now*5));
     float pulse = 1+.17f*sinf(now*7);
     for ( int first=0; first<m_surface.mesh.Count(); first+=3072 )
@@ -90,7 +91,7 @@ int C_NPC_Blob::DrawModel(int flags)
             Vector pos = origin+v.pos;
             Vector d = v.pos-core;
             d -= eye*DotProduct(d,eye);
-            float glow = clamp(1-d.LengthSqr()/(235*pulse),0.f,1.f);
+            float glow = clamp(1-d.LengthSqr()/((m_count==1 ? 42.f : 235.f)*pulse),0.f,1.f);
             float edge = 1-fabsf(DotProduct(v.normal,eye));
             float glint = max(0.f,DotProduct(v.normal,halfAngle));
             glint *= glint;
@@ -99,9 +100,9 @@ int C_NPC_Blob::DrawModel(int flags)
             float k = .24f+.19f*DotProduct(v.normal,light)+.59f*edge*edge;
             float spec = 230*glint*glint;
             mb.Position3fv(pos.Base());
-            mb.Color4ub(min(255.f,red*(6+60*k+heat*(75+220*k))+spec+305*glow),
-                        min(255.f,green*(21+220*k)*(1-.65f*heat)+spec+145*glow*glow),
-                        min(255.f,blue*(42+216*k-48*glow+85*(1-red))*(1-.59f*heat)+spec),255);
+            mb.Color4ub(min(255.f,red*(6+60*k+heat*(75+220*k))+spec+(305-150*acid)*glow),
+                        min(255.f,green*(21+220*k)*(1-.65f*heat)+spec+acid*64+145*glow*glow),
+                        min(255.f,blue*(42+216*k-48*glow+85*(1-red))*(1-.59f*heat-.46f*acid)+spec),255);
             mb.AdvanceVertex();
         }
         mb.End();

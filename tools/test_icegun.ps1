@@ -108,6 +108,15 @@ if ($Blob) {
     Invoke-IceGunScenario '+map ep3_range' blobSpitter @{
         113='blob_debug 1';121='setang 10 0 0';130='ep3_blob_spitter'
     } 227 @('(?s)Blob spit launched=6.*Blob spit impact player.*Blob spit launched=6','(?s)\A(?!.*Blob \d+ (tentacle|leap|cling))')
+    Invoke-IceGunScenario '+map ep3_range' blobSpawner @{
+        113='blob_debug 1';120='setang 12 0 0';127='ep3_blob_spawner';147='save ep3_shaking'
+    } 224 @('(?s)shake windup hp=300.*tiny spawn.*tiny spawn.*tiny spawn.*shake done.*tiny hop.*tiny acid.*tiny pop')
+    Invoke-IceGunScenario '+load ep3_shaking' blobShakeRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 172 @('Loading game from SAVE\\ep3_shaking','(?s)tiny spawn.*shake done.*tiny acid')
+    Invoke-IceGunScenario '+map ep3_range' blobTiny @{
+        113='blob_debug 1';120='setang 12 0 0';127='ep3_blob_tiny';129='ep3_blob_split'
+    } 210 @('(?s)tiny spawn hp=1.*tiny split.*tiny acid.*tiny pop.*tiny acid.*tiny pop')
     return
 }
 

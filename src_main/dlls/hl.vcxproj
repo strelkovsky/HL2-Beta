@@ -362,6 +362,7 @@
     <ClCompile Include=".\hl2_dll\weapon_crossbow.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_icegun.cpp" />
     <ClCompile Include=".\hl2_dll\npc_blob.cpp" />
+    <ClCompile Include=".\hl2_dll\npc_blob_tiny.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_weaponizer.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_flamethrower.cpp" />
     <ClCompile Include=".\hl2_dll\ep3_range.cpp" />
