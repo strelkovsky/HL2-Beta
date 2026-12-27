@@ -171,7 +171,7 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false)
+static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false,CBaseEntity *port=NULL)
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
@@ -179,7 +179,8 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false)
     atCrosshair = atCrosshair || range->Field();
     Vector pos(155,0,-122);
     trace_t tr;
-    if ( atCrosshair )
+    if ( port ) pos = port->GetAbsOrigin()+Vector(0,125,-25);
+    else if ( atCrosshair )
     {
         Vector dir, start = p->Weapon_ShootPosition();
         p->EyeVectors(&dir);
@@ -208,6 +209,13 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false)
     blob->Activate();
     blob->SetName(AllocPooledString("ep3_blob_test"));
     Msg("Range Blob ready\n");
+    if ( port )
+    {
+        variant_t pair;
+        pair.SetString(AllocPooledString("ep3_pipe_in ep3_pipe_out"));
+        blob->AcceptInput("ForceThroughPipe",p,port,pair,0);
+        return;
+    }
     if ( atCrosshair ) return;
     Vector target(-52,0,-141);
     UTIL_TraceHull(target,target,Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
@@ -222,6 +230,14 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",bool tiny=false)
 
 static void SpawnBlob() { PlaceBlob(false); }
 static void SpawnBlobHere() { PlaceBlob(true); }
+static void SpawnPipeBlob()
+{
+    CEP3Range *range = GetRange();
+    if ( !range || range->Field() ) return;
+    CBaseEntity *port = gEntList.FindEntityByName(NULL,"ep3_pipe_in",NULL);
+    if ( port ) PlaceBlob(false,"0",false,port);
+}
+static ConCommand blobPipe("ep3_blob_pipe",SpawnPipeBlob,"Send a Blob through the pipe by the range wall.");
 static void SpawnSpawner() { PlaceBlob(true,"3"); }
 static void SpawnTiny() { PlaceBlob(true,"0",true); }
 static ConCommand blobSpawner("ep3_blob_spawner",SpawnSpawner,"Place a Blob that shakes off hopping offspring.");

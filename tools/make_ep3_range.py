@@ -123,6 +123,44 @@ for x,y in [(-380,-484),(-352,-568),(-380,484),(-352,568)]:
 for y in (-380,380):
     props(-470,y,20,'props_debris/concrete_chunk02a')
     props(-390,y,24,'props_junk/metal_paintcan001a')
+# Blob transfer line along the south wall. The opening faces north.
+# Use convex 12-sided detail brushes so the pipes do not split the room's visleaves.
+pipe_solids = []
+def tube(axis, a, b, x, y, radius, mat):
+    from math import cos, sin, tau
+    def ring(d):
+        result = []
+        for n in range(12):
+            u,v = round(radius*cos(n*tau/12)),round(radius*sin(n*tau/12))
+            result.append((d,y+u,46+v) if axis==0 else (x+v,d,46+u))
+        return result
+    low,high = ring(a),ring(b)
+    def face(p,q,r,uv):
+        u,v = [('0 1 0','0 0 -1'),('1 0 0','0 0 -1'),('1 0 0','0 1 0')][uv]
+        return block('side',id=next(ids),plane=' '.join('('+pt(t)+')' for t in (p,q,r)),
+            material=mat,uaxis=f'[{u} 0] 0.25',vaxis=f'[{v} 0] 0.25',rotation=0,lightmapscale=12,smoothing_groups=0)
+    sides = face(low[0],low[3],low[6],axis)+face(high[6],high[3],high[0],axis)
+    for n in range(12):
+        j = (n+1)%12
+        uv = 2 if abs(low[j][2]-low[n][2])<abs(low[j][1-axis]-low[n][1-axis]) else 1-axis
+        sides += face(low[n],high[n],high[j],uv)
+    pipe_solids.append(block('solid',sides,id=next(ids)))
+pipe_mat='metal/metalpipe001a'
+tube(0,-752,-40,0,-700,30,pipe_mat)
+for x in range(-691,-90,100):
+    tube(0,x,x+9,0,-700,34,deck)
+    box(x,-722,0,x+9,-678,24,metal,group=pipe_solids)
+for x,name,dest,color,rgb in [(-720,'ep3_pipe_in','ep3_pipe_out',trim,'255 170 82 110'),
+                              (-72,'ep3_pipe_out','ep3_pipe_in',blue,'72 185 255 110')]:
+    tube(1,-700,-630,x,0,33,pipe_mat)
+    tube(1,-650,-643,x,0,37,deck)
+    tube(1,-638,-626,x,0,39,color)
+    tube(1,-626,-624,x,0,30,'tools/toolsblack')
+    for s in (-1,1):
+        box(x+s*34-2,-627,43,x+s*34+2,-623,49,metal,group=pipe_solids)
+    light(x,-560,114,rgb)
+    entity('func_pipe_entrance',(x,-599,46),angles='0 90 0',targetname=name,target=dest,flowrate=15)
+ents.append(block('entity',''.join(pipe_solids),id=next(ids),classname='func_detail'))
 # Start and restock area.
 for y in (-276,256):
     box(-884,y,0,-560,y+20,76,metal)

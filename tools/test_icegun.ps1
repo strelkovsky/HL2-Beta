@@ -117,6 +117,19 @@ if ($Blob) {
     Invoke-IceGunScenario '+map ep3_range' blobTiny @{
         113='blob_debug 1';120='setang 12 0 0';127='ep3_blob_tiny';129='ep3_blob_split'
     } 210 @('(?s)tiny spawn hp=1.*tiny split.*tiny acid.*tiny pop.*tiny acid.*tiny pop')
+    Invoke-IceGunScenario '+map ep3_range' blobPipe @{
+        113='blob_debug 1';125='ep3_blob_pipe';166='save ep3_pipe_test'
+    } 218 @('(?s)pipe forced.*pipe enter.*pipe first arrival.*Saving game to SAVE\\ep3_pipe_test.*pipe drained.*pipe complete hp=400 points=30')
+    Invoke-IceGunScenario '+load ep3_pipe_test' blobPipeRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 153 @('Loading game from SAVE\\ep3_pipe_test','(?s)pipe drained.*pipe complete hp=400 points=30')
+    Invoke-IceGunScenario '+map ep3_range' blobShortcut @{
+        113='blob_debug 1';117='setpos -84 -433 4';119='setang 5.8 180 0';127='ep3_blob_here'
+    } 233 @('(?s)pipe shortcut.*pipe enter.*pipe complete hp=400 points=30.*tentacle')
+    Invoke-IceGunScenario '+map ep3_range' blobPipeCancel @{
+        113='blob_debug 1';125='ep3_blob_pipe';154='ent_fire ep3_pipe_out Disable'
+        170='ent_fire ep3_pipe_out Enable';177='ep3_blob_pipe';207='ep3_blob'
+    } 277 @('(?s)pipe enter.*pipe cancelled hp=400 points=30.*pipe enter.*sieve enter.*consumed','(?s)\A(?!.*pipe complete)')
     return
 }
 

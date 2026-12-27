@@ -11,6 +11,15 @@ class CNPC_Blob : public CBaseEntity
 public:
     void Precache();
     void Shake();
+    void InputForceThroughPipe(inputdata_t &data);
+    void FindPipe(Vector target);
+    bool PipeThink(float dt);
+    void EndPipe(bool success);
+    void UpdateOnRemove();
+    EHANDLE m_pipeIn, m_pipeOut, m_tail;
+    int m_pipeMass;
+    float m_pipeStart, m_pipeDelay, m_pipeInterval, m_outInterval, m_pipeScan, m_approachUntil;
+    Vector m_entry, m_outlet;
     void InputEnableShake(inputdata_t &data) { m_canShake = data.value.Bool(); }
     int m_shakeCount;
     float m_shakeAt;

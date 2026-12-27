@@ -99,6 +99,19 @@ BEGIN_DATADESC(CNPC_Blob)
     DEFINE_FIELD(CNPC_Blob,m_cooldown,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_collect,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_jumpTarget,FIELD_POSITION_VECTOR),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_STRING,"ForceThroughPipe",InputForceThroughPipe),
+    DEFINE_FIELD(CNPC_Blob,m_pipeIn,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_pipeOut,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_tail,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_pipeMass,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_pipeStart,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_pipeDelay,FIELD_FLOAT),
+    DEFINE_FIELD(CNPC_Blob,m_pipeInterval,FIELD_FLOAT),
+    DEFINE_FIELD(CNPC_Blob,m_outInterval,FIELD_FLOAT),
+    DEFINE_FIELD(CNPC_Blob,m_pipeScan,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_approachUntil,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_entry,FIELD_POSITION_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_outlet,FIELD_POSITION_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_shakeCount,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_shakeAt,FIELD_TIME),
     DEFINE_KEYFIELD(CNPC_Blob,m_fast,FIELD_BOOLEAN,"shakeFastBlobs"),
@@ -186,7 +199,7 @@ void CNPC_Blob::Spawn()
 
 void CNPC_Blob::Regenerate(float fraction)
 {
-    if ( m_die || fraction <= 0 ) return;
+    if ( m_pipeMass || m_die || fraction <= 0 ) return;
     int brain = m_brainMax;
     SetHealth(min(brain+m_armorMax,GetHealth()+int(m_armorMax*min(1.f,fraction)+.5f)));
     m_count = min(m_limit,(int)m_count+(int)((m_limit-BLOB_BRAIN)*min(1.f,fraction)+.5f));
@@ -225,7 +238,7 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
 // group follows its sibling, and only after EP3's two second separation.
 void CNPC_Blob::Split(const char *name)
 {
-    if ( m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
+    if ( m_pipeMass || m_pipeIn || m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
     CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
     if ( !other ) return;
     other->m_blobType = m_blobType;
@@ -556,7 +569,7 @@ void CNPC_Blob::Hunt(float dt)
         m_seenUntil = now+3.f;
     }
     CNPC_Blob *parent = static_cast<CNPC_Blob *>(m_parent.Get());
-    bool join = parent && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
+    bool join = parent && !parent->m_pipeMass && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
     if ( join && (parent->GetAbsOrigin()-pos).Length() < 36 )
     {
         parent->m_limit = min(BLOB_POINTS,parent->m_limit+m_limit);
@@ -571,6 +584,11 @@ void CNPC_Blob::Hunt(float dt)
     Vector goal = join ? parent->GetAbsOrigin() : m_prey ? m_prey->WorldSpaceCenter() : pos;
     Vector dir = goal-pos;
     float dist = dir.Length();
+    if ( !join && !m_parent && m_prey && now>=m_pipeScan && now>=m_merge && !m_shakeCount )
+    {
+        FindPipe(goal);
+        if ( m_pipeIn ) return;
+    }
     if ( m_canShake && !join && !m_sieve && now>=m_stun && now>=m_merge &&
         ((m_prey && now>=m_shakeAt) || m_shakeCount>0) )
     {
@@ -716,6 +734,7 @@ void CNPC_Blob::Simulate()
         Shape(dt,vec3_origin);
         return;
     }
+    if ( (m_pipeMass || m_pipeIn || m_pipeOut) && PipeThink(dt) ) return;
     if ( m_blobType==BLOB_TYPE_GENERIC && m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
     {
         m_regen = 0;
