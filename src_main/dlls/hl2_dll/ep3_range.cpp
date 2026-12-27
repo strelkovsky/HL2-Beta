@@ -172,7 +172,7 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-enum BlobEncounter { StandardBlob, TinyBlob, NestBlob, MineBlob };
+enum BlobEncounter { StandardBlob, TinyBlob, NestBlob, MineBlob, BrainBlob };
 static void PlaceBlob(bool atCrosshair,const char *type="0",BlobEncounter encounter=StandardBlob,CBaseEntity *port=NULL)
 {
     CEP3Range *range = GetRange();
@@ -207,6 +207,11 @@ static void PlaceBlob(bool atCrosshair,const char *type="0",BlobEncounter encoun
     if ( !blob ) return;
     UTIL_SetOrigin(blob,pos);
     blob->KeyValue("blobType",type);
+    if ( encounter==BrainBlob )
+    {
+        blob->KeyValue("startAsBrain","1");
+        blob->KeyValue("brainParticleCount","6");
+    }
     if ( DispatchSpawn(blob)<0 ) return;
     blob->Activate();
     blob->SetName(AllocPooledString("ep3_blob_test"));
@@ -250,6 +255,8 @@ static void SpawnPipeBlob()
     CBaseEntity *port = gEntList.FindEntityByName(NULL,"ep3_pipe_in",NULL);
     if ( port ) PlaceBlob(false,"0",StandardBlob,port);
 }
+static void SpawnBrain() { PlaceBlob(true,"0",BrainBlob); }
+static ConCommand blobBrain("ep3_blob_brain",SpawnBrain,"Place the exposed core of a Blob without its shell.");
 static void SpawnMine() { PlaceBlob(true,"0",MineBlob); }
 static ConCommand blobMine("ep3_blob_mine",SpawnMine,"Drop a sticky acid mine on the ground under the crosshair.");
 static void SpawnRegenerator() { PlaceBlob(true,"0",NestBlob); }

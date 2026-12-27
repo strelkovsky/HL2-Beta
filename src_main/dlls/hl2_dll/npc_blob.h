@@ -9,10 +9,18 @@ class CNPC_Blob : public CBaseEntity
     DECLARE_SERVERCLASS();
     DECLARE_DATADESC();
 public:
+    CNPC_Blob() : m_brainPoints(BLOB_BRAIN), m_canMerge(true) {}
     void Precache();
+    int m_brainPoints;
+    bool m_startBrain, m_canMerge, m_canRegenerate, m_canLeap, m_canTentacle;
+    COutputEvent m_onSplit, m_onExposed, m_onHidden, m_onThreeQuarters;
+    void InputEnableAutoRegeneration(inputdata_t &data);
+    void InputEnableTentacle(inputdata_t &data);
+    void InputEnableLeap(inputdata_t &data);
+    void CheckArmor(int previousHP);
     bool GrowNest();
     bool SeekNest(float dt);
-    void InputEnableSpawnRegenerators(inputdata_t &data) { m_growNests = data.value.Bool(); }
+    void InputEnableSpawnRegenerators(inputdata_t &data) { if ( m_blobType==BLOB_TYPE_GENERIC ) m_growNests = data.value.Bool(); }
     bool m_growNests;
     float m_nextNest;
     bool Chill(float amount);
@@ -30,13 +38,13 @@ public:
     int m_pipeMass;
     float m_pipeStart, m_pipeDelay, m_pipeInterval, m_outInterval, m_pipeScan, m_approachUntil;
     Vector m_entry, m_outlet;
-    void InputEnableShake(inputdata_t &data) { m_canShake = data.value.Bool(); }
+    void InputEnableShake(inputdata_t &data) { if ( m_blobType==BLOB_TYPE_GENERIC ) m_canShake = data.value.Bool(); }
     int m_shakeCount;
     float m_shakeAt;
     bool m_fast, m_canShake;
     COutputEvent m_onShaken;
     void Spit(Vector start,Vector target);
-    void InputEnableSpit(inputdata_t &data) { m_canSpit = data.value.Bool(); }
+    void InputEnableSpit(inputdata_t &data) { if ( m_blobType==BLOB_TYPE_GENERIC ) m_canSpit = data.value.Bool(); }
     bool m_canSpit;
     float m_nextSpit;
     void Spawn();

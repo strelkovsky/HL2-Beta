@@ -176,6 +176,17 @@ if ($Blob) {
         147='ep3_blob_mine';150='setang 21 0 0';155='+attack2';159='-attack2'
         167='setang 0 0 0';170='+attack';173='-attack'
     } 217 @('(?s)mine armed.*mine held.*mine launched.*mine pop','(?s)\A(?!.*mine burst)')
+    Invoke-IceGunScenario '+map ep3_range' blobBrain @{
+        113='blob_debug 1';117='notarget';120='setang 22 0 0';125='blob_regeneration_time 2'
+        127='ep3_blob_brain';131='ent_fire ep3_blob_test EnableAutoRegeneration 0'
+        170='save ep3_core';186='ent_fire ep3_blob_test EnableAutoRegeneration 1'
+        201='ent_fire ep3_blob_test EnableTentacleAttack 0';204='ent_fire ep3_blob_test EnableLeap 1';208='notarget'
+    } 294 @('(?s)brain exposed hp=100 points=6.*auto regen disabled.*Saving game to SAVE\\ep3_core.*auto regen enabled hp=100.*brain hidden hp=400.*tentacle disabled.*leap enabled.*leap launch.*leap hit')
+    Invoke-IceGunScenario '+load ep3_core' blobBrainRestore @{
+        3='blob_debug 1';113='blob_debug 1';135='ent_fire ep3_blob_test RegenerateParticles 0.5'
+        141='ent_fire ep3_blob_test RegenerateParticles 1';151='ep3_blob_split'
+    } 223 @('Loading game from SAVE\\ep3_core','(?s)brain hidden hp=250 points=18.*regenerated hp=400 points=30.*split hp=200.*merged hp=400',
+        '(?s)\A(?!.*brain hidden.*brain hidden)')
     return
 }
 

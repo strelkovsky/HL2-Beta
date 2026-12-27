@@ -92,6 +92,19 @@ IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
 END_SEND_TABLE()
 
 BEGIN_DATADESC(CNPC_Blob)
+    DEFINE_KEYFIELD(CNPC_Blob,m_startBrain,FIELD_BOOLEAN,"startAsBrain"),
+    DEFINE_KEYFIELD(CNPC_Blob,m_brainPoints,FIELD_INTEGER,"brainParticleCount"),
+    DEFINE_KEYFIELD(CNPC_Blob,m_canMerge,FIELD_BOOLEAN,"canMerge"),
+    DEFINE_FIELD(CNPC_Blob,m_canRegenerate,FIELD_BOOLEAN),
+    DEFINE_FIELD(CNPC_Blob,m_canLeap,FIELD_BOOLEAN),
+    DEFINE_FIELD(CNPC_Blob,m_canTentacle,FIELD_BOOLEAN),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableAutoRegeneration",InputEnableAutoRegeneration),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableTentacleAttack",InputEnableTentacle),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableLeap",InputEnableLeap),
+    DEFINE_OUTPUT(CNPC_Blob,m_onSplit,"BlobSplit"),
+    DEFINE_OUTPUT(CNPC_Blob,m_onExposed,"OnBrainExposed"),
+    DEFINE_OUTPUT(CNPC_Blob,m_onHidden,"OnBrainHidden"),
+    DEFINE_OUTPUT(CNPC_Blob,m_onThreeQuarters,"OnThreeQuartersArmor"),
     DEFINE_FIELD(CNPC_Blob,m_growNests,FIELD_BOOLEAN),
     DEFINE_FIELD(CNPC_Blob,m_nextNest,FIELD_TIME),
     DEFINE_INPUTFUNC(CNPC_Blob,FIELD_BOOLEAN,"EnableSpawnRegenerators",InputEnableSpawnRegenerators),
@@ -186,6 +199,10 @@ void CNPC_Blob::Spawn()
     int armor = spawner ? blob_spawner_health.GetInt() : leaper ? blob_leaper_health.GetInt() : blob_health.GetInt();
     m_armorMax = max(1,armor*m_limit/BLOB_POINTS);
     m_canShake = spawner;
+    m_canLeap = leaper;
+    m_canTentacle = m_blobType==BLOB_TYPE_GENERIC;
+    m_canRegenerate = m_blobType==BLOB_TYPE_GENERIC;
+    m_brainPoints = clamp(m_brainPoints,1,m_limit-1);
     if ( spawner ) SetRenderColor(153,255,153);
     m_jumpTarget.Init();
     if ( leaper ) SetRenderColor(255,208,208);
@@ -193,6 +210,12 @@ void CNPC_Blob::Spawn()
     m_brainMax = max(1,blob_brain_health.GetInt());
     SetHealth(m_brainMax + m_armorMax);
     m_count = m_limit;
+    if ( m_startBrain )
+    {
+        SetHealth(m_brainMax);
+        m_count = m_brainPoints;
+        m_regen = gpGlobals->curtime+max(.1f,blob_regeneration_time.GetFloat());
+    }
     m_speed.Init();
     m_wallNormal.Init();
     m_ledge.Init();
@@ -207,14 +230,62 @@ void CNPC_Blob::Spawn()
     SetThink(&CNPC_Blob::Simulate);
     SetNextThink(m_last+.05f);
     Event("spawn");
+    if ( m_startBrain ) CheckArmor(m_brainMax+1);
+}
+
+void CNPC_Blob::InputEnableAutoRegeneration(inputdata_t &data)
+{
+    if ( m_blobType!=BLOB_TYPE_GENERIC || m_limit<=1 ) return;
+    m_canRegenerate = data.value.Bool();
+    Event(m_canRegenerate ? "auto regen enabled" : "auto regen disabled");
+}
+
+void CNPC_Blob::InputEnableTentacle(inputdata_t &data)
+{
+    if ( m_blobType!=BLOB_TYPE_GENERIC || m_limit<=1 ) return;
+    m_canTentacle = data.value.Bool();
+    if ( !m_canTentacle ) m_cling = 0;
+    Event(m_canTentacle ? "tentacle enabled" : "tentacle disabled");
+}
+
+void CNPC_Blob::InputEnableLeap(inputdata_t &data)
+{
+    if ( m_blobType!=BLOB_TYPE_GENERIC || m_limit<=1 ) return;
+    m_canLeap = data.value.Bool();
+    if ( !m_canLeap && m_windup ) EndLeap();
+    Event(m_canLeap ? "leap enabled" : "leap disabled");
+}
+
+void CNPC_Blob::CheckArmor(int previousHP)
+{
+    float threshold = m_armorMax*.75f;
+    if ( previousHP-m_brainMax>=threshold && GetHealth()-m_brainMax<threshold )
+    {
+        Event("armor below 75 percent");
+        m_onThreeQuarters.FireOutput(this,this);
+    }
+    if ( GetHealth()<=0 ) return;
+    if ( previousHP>m_brainMax && GetHealth()<=m_brainMax )
+    {
+        Event("brain exposed");
+        m_onExposed.FireOutput(this,this);
+    }
+    else if ( previousHP<=m_brainMax && GetHealth()>m_brainMax )
+    {
+        Event("brain hidden");
+        m_onHidden.FireOutput(this,this);
+    }
 }
 
 void CNPC_Blob::Regenerate(float fraction)
 {
-    if ( m_pipeMass || m_die || fraction <= 0 ) return;
+    if ( m_pipeMass || m_die || m_limit<=1 || fraction <= 0 ) return;
+    int previousHP = GetHealth();
     int brain = m_brainMax;
     SetHealth(min(brain+m_armorMax,GetHealth()+int(m_armorMax*min(1.f,fraction)+.5f)));
-    m_count = min(m_limit,(int)m_count+(int)((m_limit-BLOB_BRAIN)*min(1.f,fraction)+.5f));
+    m_count = min(m_limit,(int)m_count+(int)((m_limit-m_brainPoints)*min(1.f,fraction)+.5f));
+    if ( GetHealth()>brain ) m_count = max((int)m_count,m_brainPoints+1);
+    CheckArmor(previousHP);
     Event("regenerated");
 }
 
@@ -223,13 +294,16 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
     int type = info.GetDamageType();
     if ( m_die || type == DMG_CRUSH || type == DMG_ACID || info.GetDamage() <= 0 ) return 0;
     int brain = m_brainMax;
+    int previousHP = GetHealth();
     float damage = info.GetDamage();
     if ( type & DMG_BLAST ) damage = max(damage,float(GetHealth()-brain));
     if ( type & DMG_BUCKSHOT ) damage *= GetHealth() > brain ? .25f : .5f;
     SetHealth(max(0,GetHealth()-max(1,int(damage+.5f))));
     if ( GetHealth() <= m_brainMax ) m_cling = 0;
     m_regen = gpGlobals->curtime + max(.1f,blob_regeneration_time.GetFloat());
-    m_count = BLOB_BRAIN+(m_limit-BLOB_BRAIN)*clamp(GetHealth()-brain,0,m_armorMax)/max(1,m_armorMax);
+    m_count = m_brainPoints+(m_limit-m_brainPoints)*clamp(GetHealth()-brain,0,m_armorMax)/max(1,m_armorMax);
+    if ( GetHealth()>brain ) m_count = max((int)m_count,m_brainPoints+1);
+    CheckArmor(previousHP);
     if ( !GetHealth() )
     {
         m_takedamage = DAMAGE_NO;
@@ -250,7 +324,7 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
 // group follows its sibling, and only after EP3's two second separation.
 void CNPC_Blob::Split(const char *name)
 {
-    if ( m_thaw || m_pipeMass || m_pipeIn || m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
+    if ( m_thaw || m_pipeMass || m_pipeIn || m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*m_brainPoints+2 || GetHealth()<2 ) return;
     CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
     if ( !other ) return;
     other->m_blobType = m_blobType;
@@ -258,7 +332,14 @@ void CNPC_Blob::Split(const char *name)
     if ( DispatchSpawn(other)<0 ) return;
     other->Activate();
     other->SetName(name && *name ? AllocPooledString(name) : GetEntityName());
-    other->m_parent = this;
+    other->m_canMerge = m_canMerge;
+    if ( m_canMerge ) other->m_parent = this;
+    other->m_canRegenerate = m_canRegenerate;
+    other->m_canLeap = m_canLeap;
+    other->m_canTentacle = m_canTentacle;
+    other->m_brainPoints = m_brainPoints;
+    other->m_growNests = m_growNests;
+    other->m_nextNest = m_nextNest;
     other->m_canSpit = m_canSpit;
     other->m_canShake = m_canShake;
     other->m_fast = m_fast;
@@ -279,6 +360,7 @@ void CNPC_Blob::Split(const char *name)
     m_speed.Init(0,-210,90);
     m_cling = 0;
     Event("split");
+    m_onSplit.FireOutput(this,other);
 }
 
 bool CNPC_Blob::ClearPath(Vector end)
@@ -481,7 +563,7 @@ void CNPC_Blob::Spit(Vector start,Vector target)
         EmitSound("Blob.Spit");
         UTIL_BloodDrips(start,toss,BLOOD_COLOR_YELLOW,8);
         if ( blob_debug.GetBool() ) Msg("Blob spit launched=%d flight=%.2f\n",fired,flight);
-        m_nextSpit = now+(m_count<=BLOB_BRAIN ? random->RandomFloat(.4f,.7f) : random->RandomFloat(.5f,1.f));
+        m_nextSpit = now+(m_count<=m_brainPoints ? random->RandomFloat(.4f,.7f) : random->RandomFloat(.5f,1.f));
         return;
     }
 }
@@ -495,7 +577,8 @@ void CNPC_Blob::EndLeap()
     m_collect = gpGlobals->curtime+2;
     m_attack = m_collect;
     m_speed.Init();
-    SetRenderColor(255,208,208);
+    int cool = m_blobType==BLOB_TYPE_LEAPER ? 208 : 255;
+    SetRenderColor(255,cool,cool);
     Event("leap end");
 }
 
@@ -544,7 +627,7 @@ void CNPC_Blob::Leap(float dt)
     if ( tr.fraction<1 || tr.startsolid || now>=m_airborne )
     {
         CBaseEntity *hit = tr.m_pEnt;
-        if ( hit && (hit->IsPlayer() || hit->MyNPCPointer()) && hit->IsAlive() && m_count>BLOB_BRAIN )
+        if ( hit && (hit->IsPlayer() || hit->MyNPCPointer()) && hit->IsAlive() && m_count>m_brainPoints )
         {
             CTakeDamageInfo damage(this,this,max(0.f,blob_leap_damage.GetFloat()),DMG_ACID);
             CalculateMeleeDamageForce(&damage,m_speed,hit->WorldSpaceCenter());
@@ -611,11 +694,13 @@ void CNPC_Blob::Hunt(float dt)
     bool join = parent && !parent->m_thaw && !parent->m_pipeMass && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
     if ( join && (parent->GetAbsOrigin()-pos).Length() < 36 )
     {
+        bool exposed = parent->GetHealth()<=parent->m_brainMax;
         parent->m_limit = min(BLOB_POINTS,parent->m_limit+m_limit);
         parent->m_armorMax += m_armorMax;
         parent->m_brainMax += m_brainMax;
         parent->m_count = min(parent->m_limit,parent->m_count+m_count);
         parent->SetHealth(parent->GetHealth()+GetHealth());
+        if ( exposed ) parent->CheckArmor(parent->m_brainMax);
         parent->Event("merged");
         UTIL_Remove(this);
         return;
@@ -639,7 +724,7 @@ void CNPC_Blob::Hunt(float dt)
             return;
         }
     }
-    if ( m_blobType==BLOB_TYPE_LEAPER && !join && m_prey && !m_sieve &&
+    if ( m_canLeap && (m_count>m_brainPoints || m_blobType==BLOB_TYPE_LEAPER) && !join && m_prey && !m_sieve &&
         now>=m_stun && now>=m_merge && now>=m_cooldown && m_speed.z==0 &&
         dist>53 && dist<=200 && blob_leap_velocity.GetFloat()>0 )
     {
@@ -654,19 +739,19 @@ void CNPC_Blob::Hunt(float dt)
     Vector arm = vec3_origin;
     // Give the tentacle priority up close and leave a brief windup.
     if ( !join && m_prey && !m_sieve && m_canSpit && sk_blob_spit_speed.GetFloat()>0 && now>=m_stun && now>=m_merge &&
-        dist<=blobRange && dist>(m_count<=BLOB_BRAIN ? 60.f : m_blobType==BLOB_TYPE_SPITTER ? 120.f : max(120.f,.8f*blob_tentacle_length.GetFloat())) )
+        dist<=blobRange && dist>(m_count<=m_brainPoints ? 60.f : m_blobType==BLOB_TYPE_SPITTER ? 120.f : max(120.f,.8f*blob_tentacle_length.GetFloat())) )
     {
-        if ( m_count>BLOB_BRAIN && now>=m_nextSpit-.35f && ClearPath(pos+Vector(0,0,60)) )
+        if ( m_count>m_brainPoints && now>=m_nextSpit-.35f && ClearPath(pos+Vector(0,0,60)) )
             arm.z = 60*clamp((now-m_nextSpit+.35f)/.3f,0.f,1.f);
         if ( now>=m_nextSpit ) Spit(pos+arm,goal);
     }
-    if ( attack && m_count>BLOB_BRAIN && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
+    if ( attack && m_count>m_brainPoints && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
     {
         m_attack = now + max(.05f,blob_touch_damage_frequency.GetFloat());
         m_prey->TakeDamage(CTakeDamageInfo(this,this,max(0.f,blob_touch_damage.GetFloat()),DMG_ACID));
         Event("contact");
     }
-    if ( attack && m_blobType==BLOB_TYPE_GENERIC && dist > 53 && m_count >= 16 && now >= m_attack )
+    if ( attack && m_canTentacle && dist > 53 && m_count >= 16 && now >= m_attack )
     {
         float f = clamp((now-m_attack)*2.6f,0.f,1.f);
         arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
@@ -679,7 +764,7 @@ void CNPC_Blob::Hunt(float dt)
             Event("tentacle");
         }
     }
-    if ( attack && m_blobType==BLOB_TYPE_GENERIC && m_count > BLOB_BRAIN && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
+    if ( attack && m_canTentacle && m_count > m_brainPoints && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
     {
         arm = dir;
         if ( !m_cling ) { m_cling = now+1.75f; Event("cling"); }
@@ -783,7 +868,7 @@ void CNPC_Blob::Simulate()
     if ( m_die )
     {
         if ( now>=m_die ) { Event("removed"); UTIL_Remove(this); return; }
-        m_count = max(1,(int)ceilf((m_die-now)*BLOB_BRAIN/1.5f));
+        m_count = max(1,(int)ceilf((m_die-now)*m_brainPoints/1.5f));
         Shape(dt,vec3_origin);
         return;
     }
@@ -798,7 +883,7 @@ void CNPC_Blob::Simulate()
     else if ( m_frost>0 && now>=m_lastChill+.5f )
         m_frost = max(0.f,m_frost-dt*.1f);
     if ( (m_pipeMass || m_pipeIn || m_pipeOut) && PipeThink(dt) ) return;
-    if ( m_blobType==BLOB_TYPE_GENERIC && m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
+    if ( m_canRegenerate && m_regen && now>=m_regen && m_count <= m_brainPoints )
     {
         m_regen = 0;
         Regenerate(1);
@@ -812,7 +897,7 @@ void CNPC_Blob::Simulate()
     }
     if ( !m_parent && !m_sieve && m_wallNormal==vec3_origin && now>=m_stun )
     {
-        if ( m_count<=BLOB_BRAIN )
+        if ( m_count<=m_brainPoints )
         {
             if ( SeekNest(dt) ) return;
         }
