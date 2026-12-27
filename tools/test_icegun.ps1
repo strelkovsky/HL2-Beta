@@ -118,10 +118,18 @@ if ($Ravenholm) {
         1480='setang 10 90 0'
         # Crouch under the shutter and step into the yard.
         1510='+duck';1520='+forward';1540='-forward';1544='-duck'
-        1570='setang 20 180 0';1595='setang 20 0 0'
-    } 1646 @('(?s)valve_lookat_trigger: scooter_break_valve_ss.BeginSequence.*new_valve.Use.*warehouse_valve_rotator.Unlock.*new_valve.Kill',
+        # Jump slightly right onto the broken catwalk. Picking up the
+        # pistol starts the train and spawns the soldiers by the tracks.
+        1570='setang 22 75 0';1583='+speed';1584='+forward';1587='+jump'
+        1588='+duck';1591='-jump';1595='-forward';1596='-speed';1598='-duck'
+        # Walk back over the near lip in case the blast carried us past the pistol.
+        1604='setang 28 -104 0';1607='+forward';1615='-forward'
+        1622='setang 9 68 0';1755='setang 8 103 0'
+    } 1855 @('(?s)valve_lookat_trigger: scooter_break_valve_ss.BeginSequence.*new_valve.Use.*warehouse_valve_rotator.Unlock.*new_valve.Kill',
         '(?s)warehouse_valve_rotator.Use.*steam_hurt.Disable.*scooter_works_keypad.BeginSequence.*warehouse_inside_door.Open.*Junction hint JPS_Exit.*assault_wave_1_spawn.Enable',
         'input : trainyard_combat_soundscape.Enable',
+        '(?s)output: \(weapon_pistol,\) -> \(trainyard_train1,StartForward.*trainyard_train1.StartForward\(\).*combine_train_maker.Enable\(\).*trainyard_train1_path7.InPass\(\).*input trainyard_train1_path7: traincar1.DisableMotion\(\)',
+        '(?s)\A(?!.*weapon_pistol\.ConstraintBroken\(\))',
         '(?s)\A(?!.*(No such sound raven_m1|Can.t find soundscape: ravenholm.m1|scooter: unknown scripted sequence|Junction hint JPS_Office|Assertion Failed))')
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
