@@ -187,9 +187,19 @@ def junction_vehicles(ents):
     # The archive has the brush tank but no impulse entity to knock it
     # towards the street when the legs break.
     impulse = not any(b'"targetname" "watertower2_physexplosion"' in e for e in ents)
+    # At slower tick rates the original pickup timer freezes the freight
+    # car while the locomotive is still pushing it past the third node.
+    freeze = b'"OnPlayerPickup" "traincar1,DisableMotion,,4.6,-1"'
+    end = b'trainyard_train1_path7'
+    defer_freeze = (any(freeze in e for e in ents) and
+                    any(b'"targetname" "' + end + b'"' in e for e in ents))
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        if defer_freeze and freeze in e:
+            e = e.replace(freeze, b'')
+        if defer_freeze and name == end:
+            e = e[:-1] + b'"OnPass" "traincar1,DisableMotion,,0.5,1"\n}'
         if fields.get(b'classname') == b'env_soundscape':
             key = fields.get(b'soundscape')
             if key in JUNCTION_AMBIENCE:
