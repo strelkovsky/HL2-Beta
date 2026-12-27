@@ -3,6 +3,7 @@
 #include "basehlcombatweapon.h"
 #include "player.h"
 #include "in_buttons.h"
+#include "movevars_shared.h"
 #include "baseviewmodel.h"
 #include "beam_shared.h"
 #include "vstdlib/random.h"
@@ -33,6 +34,8 @@ static ConVar icegun_max_build_dist( "icegun_max_build_dist", "512" );
 static ConVar icegun_max_melt_dist( "icegun_max_melt_dist", "2048" );
 static ConVar icegun_min_eye_dist( "icegun_min_eye_dist", "20" );
 static ConVar icegun_ice_fire_rate( "icegun_ice_fire_rate", "0.02" );
+static ConVar ice_probe_gravity( "ice_probe_gravity", "0" );
+static ConVar icegun_autoramp( "icegun_autoramp", "0" );
 static ConVar ice_probe_velocity( "ice_probe_velocity", "4000" );
 static ConVar icegun_extrude_spherical( "icegun_extrude_spherical", "1" );
 static ConVar icegun_extrude_dist( "icegun_extrude_dist", "128" );
@@ -668,6 +671,13 @@ public:
     void SecondaryAttack();
     void PrimaryAttack();
     void StopSculpting();
+    void InputOnSculptureVaporized( inputdata_t & )
+    {
+        if ( m_state == IDLE ) return;
+        StopSculpting();
+        m_state = RELEASE;
+    }
+    float m_probeFall;
     void UpdateOnRemove();
     bool Holster( CBaseCombatWeapon *next );
     void Beam( CBasePlayer *player, const Vector &end );
@@ -696,6 +706,8 @@ PRECACHE_WEAPON_REGISTER( weapon_icegun );
 IMPLEMENT_SERVERCLASS_ST( CWeaponIcegun, DT_WeaponIcegun )
 END_SEND_TABLE()
 BEGIN_DATADESC( CWeaponIcegun )
+    DEFINE_INPUTFUNC( CWeaponIcegun, FIELD_VOID, "OnSculptureVaporized", InputOnSculptureVaporized ),
+    DEFINE_FIELD( CWeaponIcegun, m_probeFall, FIELD_FLOAT ),
     DEFINE_FIELD( CWeaponIcegun, m_lastGround, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_count, FIELD_INTEGER ),
     DEFINE_FIELD( CWeaponIcegun, m_reserve, FIELD_INTEGER ),
@@ -760,7 +772,11 @@ bool CWeaponIcegun::Reload()
             oldest = p;
     }
     if ( !oldest ) return false;
-    StopSculpting();
+    if ( oldest->m_stroke == m_stroke && m_state == EXTRUDE )
+    {
+        StopSculpting();
+        m_state = RELEASE;
+    }
     oldest->Dissolve( vec3_origin, false, 0, GetOwner() );
     m_nextReload = gpGlobals->curtime + 1.f;
     WeaponSound( RELOAD );
@@ -1055,6 +1071,7 @@ void CWeaponIcegun::PrimaryAttack()
         m_lastGround = player->GetGroundEntity();
         m_point = start;
         m_direction = forward;
+        m_probeFall = 0;
         m_lastTime = gpGlobals->curtime;
         m_range = 0;
         m_state = PROBE;
@@ -1066,6 +1083,7 @@ void CWeaponIcegun::PrimaryAttack()
     if ( m_state == FREEZE )
     {
         trace_t tr;
+        if ( m_target ) reach = (m_target->GetAbsOrigin()-start).Length() + 128.f;
         Vector ext(5,5,5);
         UTIL_TraceHull( start, start + forward * reach, -ext, ext, MASK_NPCSOLID, player, COLLISION_GROUP_NONE, &tr );
         if ( !m_target || tr.m_pEnt != m_target.Get() ||
@@ -1094,12 +1112,17 @@ void CWeaponIcegun::PrimaryAttack()
     float step = clamp( icegun_sphere_spacing.GetFloat(), 3.f, 7.f );
     if ( m_state == PROBE )
     {
-        float travel = min( 4096.f, max( 1.f, ice_probe_velocity.GetFloat() ) * (gpGlobals->curtime - m_lastTime) );
+        float dt = max(0.f,gpGlobals->curtime - m_lastTime);
+        float speed = clamp(ice_probe_velocity.GetFloat(),1.f,64000.f);
+        Vector stepDelta = m_direction * min(4096.f,speed*dt);
+        float gravity = ice_probe_gravity.GetFloat() * sv_gravity.GetFloat();
+        stepDelta.z -= (m_probeFall + 0.5f * gravity * dt) * dt;
+        m_probeFall += gravity * dt;
         m_lastTime = gpGlobals->curtime;
         trace_t tr;
-        UTIL_TraceLine( m_point, m_point + m_direction * travel, MASK_SHOT, player, COLLISION_GROUP_NONE, &tr );
+        UTIL_TraceLine( m_point, m_point + stepDelta, MASK_SHOT, player, COLLISION_GROUP_NONE, &tr );
         m_point = tr.endpos;
-        m_range += travel * tr.fraction;
+        m_range += stepDelta.Length() * tr.fraction;
         Beam( player, m_point );
         if ( tr.fraction == 1 && m_range < max( reach, icegun_max_melt_dist.GetFloat() ) ) return;
         CIceSculpture *ice = dynamic_cast<CIceSculpture *>( tr.m_pEnt );
@@ -1131,6 +1154,13 @@ void CWeaponIcegun::PrimaryAttack()
         ++m_stroke;
         m_count = 0;
         m_state = EXTRUDE;
+        if ( ammo <= 0 )
+        {
+            if ( !icegun_auto_reload.GetBool() || !Reload() ) WeaponSound(EMPTY);
+            StopSculpting();
+            m_state = RELEASE;
+            return;
+        }
         if ( !AddRow( player, m_point, right, ammo, true ) && m_state != FREEZE )
         {
             StopSculpting();
@@ -1175,6 +1205,16 @@ void CWeaponIcegun::PrimaryAttack()
         float denom = DotProduct( m_direction, forward );
         if ( denom < 0.1f ) return;
         target = start + forward * clamp( DotProduct(m_anchor-start,m_direction)/denom, 0.f, reach );
+        if ( icegun_autoramp.GetBool() && (player->m_nButtons & IN_FORWARD) && m_normal.z > 0.8f )
+        {
+            Vector delta = target - m_point;
+            float distance = VectorNormalize(delta);
+            delta += forward;
+            delta.z = 0;
+            VectorNormalize(delta);
+            delta.z = 0.3f;
+            target = m_point + distance * delta;
+        }
     }
     if ( surfing )
     {
