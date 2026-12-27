@@ -36,7 +36,8 @@ function Invoke-IceGunScenario($level, $name, $events, $frames, $checks) {
         '-nosound -russian_voice -condebug -shader stdshader_dx9.dll +fps_max 150 ' +
         "+host_framerate 15 +developer 1 +con_notifytime 0 $level -TestScript icegun.txt"
     $process = Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $arguments -WindowStyle Hidden -PassThru
-    if (!$process.WaitForExit(90000)) {
+    $timeout = if ($frames -gt 1000) { 190000 } else { 90000 }
+    if (!$process.WaitForExit($timeout)) {
         $process.Kill()
         throw "$name timed out"
     }
@@ -79,6 +80,49 @@ if ($Ravenholm) {
         597='ent_fire watertower2_legs_breakable Break'
     } 712 @('APC test_apc fired burst attachment=[1-9]',
         "(?s)$route.*APC church_assault_apc destroyed")
+    # Follow the normal player route without cheats for movement or forced map inputs.
+    Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionWarehouse @{
+        # Leave the boarded office and descend to the warehouse floor.
+        110='developer 2';116='use weapon_egon';125='setang 0 296.7 0';154='+attack'
+        163='setang 6 296.7 0';174='setang 13 296.7 0';185='-attack';197='setang 0 296.7 0'
+        199='+forward';232='-forward';240='setang 8 180 0';246='+forward'
+        299='-forward'
+        # Turn towards the valve and wait for Scooter to remove the broken wheel.
+        310='setang 8 0 0';313='+forward';333='-forward';337='setang 6 238 0'
+        # Open the storeroom door and enter.
+        491='setang 8 153 0';496='+forward';515='-forward';524='setang 13 145 0'
+        530='+forward';538='-forward';547='setang 14 112 0';552='+use'
+        555='-use';584='setang 4 105 0';588='+forward';597='-forward'
+        616='setang 15 0 0'
+        # Take the wheel and back out before turning through the doorway.
+        636='setang 17 13 0';640='+forward';645='-forward';655='setang 43 9 0'
+        662='+use';665='-use';681='setang 20 4 0';684='+back'
+        689='-back';694='setang 10 335 0';699='setang 9 300 0';704='setang 10 270 0'
+        713='+forward';722='-forward';730='setang 8 300 0'
+        # Carry it around the cage.
+        761='setang 0 332 0';765='setang 0 350 0';767='+forward';791='-forward'
+        800='setang 3 315 0';807='setang 3 270 0';813='+forward';831='-forward'
+        837='setang 3 227 0';855='setang 2 194 0'
+        # Fit the wheel and operate the valve.
+        888='setang 0 220 0';894='setang 0 245 0';900='+forward';904='-forward'
+        906='setang 3 270 0';908='setang 0 267 0';932='setang 6 260 0';940='setang 13 246 0'
+        965='+use';970='-use'
+        # Cross the floor and go up the stairs.
+        1020='setang 8 90 0';1025='+forward';1045='-forward';1050='setang 4 180 0'
+        1055='+forward';1076='-forward';1080='setang 0 90 0';1090='+forward'
+        1100='-forward';1105='setang -10 180 0';1115='+forward';1140='-forward'
+        1150='setang 4 45 0'
+        # Walk to the keypad and wait for Scooter.
+        1195='setang 0 90 0';1200='+forward';1207='-forward';1214='setang 6 0 0'
+        1217='+forward';1245='-forward';1254='setang 9 90 0';1278='setang 10 180 0'
+        1480='setang 10 90 0'
+        # Crouch under the shutter and step into the yard.
+        1510='+duck';1520='+forward';1540='-forward';1544='-duck'
+        1570='setang 20 180 0';1595='setang 20 0 0'
+    } 1646 @('(?s)valve_lookat_trigger: scooter_break_valve_ss.BeginSequence.*new_valve.Use.*warehouse_valve_rotator.Unlock.*new_valve.Kill',
+        '(?s)warehouse_valve_rotator.Use.*steam_hurt.Disable.*scooter_works_keypad.BeginSequence.*warehouse_inside_door.Open.*Junction hint JPS_Exit.*assault_wave_1_spawn.Enable',
+        'input : trainyard_combat_soundscape.Enable',
+        '(?s)\A(?!.*(No such sound raven_m1|Can.t find soundscape: ravenholm.m1|scooter: unknown scripted sequence|Junction hint JPS_Office|Assertion Failed))')
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
     if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {
