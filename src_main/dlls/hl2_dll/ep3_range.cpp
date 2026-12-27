@@ -18,10 +18,11 @@ class CEP3Range : public CBaseEntity
     DECLARE_CLASS(CEP3Range,CBaseEntity);
     DECLARE_DATADESC();
 public:
+    bool Field() { return NameMatches("ep3_field_kit"); }
     void Precache()
     {
         for ( int i=0; i<ARRAYSIZE(s_equipment); ++i ) UTIL_PrecacheOther(s_equipment[i]);
-        UTIL_PrecacheOther("npc_combine_s");
+        UTIL_PrecacheOther(Field() ? "npc_zombie" : "npc_combine_s");
     }
     void Spawn()
     {
@@ -35,6 +36,12 @@ public:
         if ( !p || !p->IsAlive() )
         {
             SetNextThink(gpGlobals->curtime+0.2f);
+            return;
+        }
+        if ( Field() )
+        {
+            Equip(p,true);
+            SetThink(NULL);
             return;
         }
         // Four scan points on the two supply benches. Their positions match make_ep3_range.py.
@@ -77,6 +84,34 @@ public:
     }
     void Targets()
     {
+        if ( Field() )
+        {
+            // Reserve F8 for an optional live target. Never alter the original NPCs.
+            CBasePlayer *p = UTIL_PlayerByIndex(1);
+            if ( !p || !p->IsAlive() || (m_targets[0] && m_targets[0]->IsAlive()) ) return;
+            Vector start = p->Weapon_ShootPosition();
+            Vector dir;
+            p->EyeVectors(&dir);
+            trace_t tr;
+            UTIL_TraceLine(start,start+dir*900,MASK_NPCSOLID,p,COLLISION_GROUP_NONE,&tr);
+            if ( tr.fraction >= 1 || tr.plane.normal.z < .7f || (tr.endpos-start).Length() < 96 )
+            {
+                ClientPrint(p,HUD_PRINTCENTER,"Aim at clear ground a few steps away");
+                return;
+            }
+            Vector pos = tr.endpos+Vector(0,0,2);
+            UTIL_TraceHull(pos,pos,Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
+            if ( tr.startsolid ) return;
+            CBaseEntity *npc = CreateEntityByName("npc_zombie");
+            if ( !npc ) return;
+            UTIL_SetOrigin(npc,pos);
+            npc->SetAbsAngles(QAngle(0,p->EyeAngles().y+180,0));
+            if ( DispatchSpawn(npc) < 0 ) return;
+            npc->Activate();
+            m_targets[0] = npc;
+            Msg("Range field target ready\n");
+            return;
+        }
         for ( int i=0; i<ARRAYSIZE(m_targets); ++i )
         {
             if ( m_targets[i] && m_targets[i]->IsAlive() ) continue;
@@ -106,7 +141,7 @@ END_DATADESC()
 
 static CEP3Range *GetRange()
 {
-    if ( !gpGlobals || !gpGlobals->mapname || Q_stricmp(STRING(gpGlobals->mapname),"ep3_range") ) return NULL;
+    if ( !gpGlobals || !gpGlobals->mapname ) return NULL;
     return static_cast<CEP3Range *>(gEntList.FindEntityByClassname(NULL,"ep3_range"));
 }
 static void RefillRange()

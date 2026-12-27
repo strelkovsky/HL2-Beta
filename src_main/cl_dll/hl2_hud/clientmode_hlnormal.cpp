@@ -219,8 +219,15 @@ void ClientModeHLNormal::LevelInit( const char *newmap )
     BaseClass::LevelInit( newmap );
     // The launcher opts in only for the separate range profile. Startup rereads
     // config.cfg after stuffcmds, which otherwise clears the extra bindings.
-    if ( newmap && !Q_stricmp(newmap,"ep3_range") && CommandLine()->CheckParm("-ep3range") )
-        engine->ClientCmd("exec ep3_range.cfg\n");
+    if ( newmap && CommandLine()->CheckParm("-ep3range") )
+    {
+        if ( !Q_stricmp(newmap,"ep3_range") )
+            engine->ClientCmd("exec ep3_range.cfg\n");
+        else if ( !Q_stricmp(newmap,"gm_warren_spectors_ravenholm") ||
+                  !Q_stricmp(newmap,"unwelcome_company") ||
+                  !Q_stricmp(newmap,"styleguide_ravenholm_01_2_fix") )
+            engine->ClientCmd("exec ep3_field.cfg\n");
+    }
 
 	m_pViewport->GetAnimationController()->StartAnimationSequence("LevelInit");
 	m_pViewport->Enable();
