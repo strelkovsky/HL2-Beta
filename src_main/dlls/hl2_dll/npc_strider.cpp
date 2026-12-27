@@ -1009,13 +1009,6 @@ void CNPC_Strider::Spawn( void )
 	NPCInit();
 	InitStandingHeight();
 
-	CBaseCombatWeapon *pWeapon = Weapon_Create( "weapon_immolator" );
-	if ( pWeapon )
-	{
-		Weapon_Equip( pWeapon );
-		pWeapon->m_fEffects |= EF_NODRAW;
-	}
-
 	EnableServerIK();
 
 	m_BodyTargetBone = -1;
