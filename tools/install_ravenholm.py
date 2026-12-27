@@ -170,6 +170,10 @@ def junction_warehouse(e, fields):
         e = e.replace(b'citizen4_valve', b'idle_subtle')
     elif name == b'scooter_valve_fixed_moveto_ss':
         e = e.replace(b'1109.16 -7447.82 -1531', b'1140 -7312 -1531')
+    elif name == b'scooter_works_keypad':
+        # The shutter only rises 50 units. Use the existing exit trigger to
+        # silence the reminder as soon as the player ducks through it.
+        e = e[:-1] + b'"OnEndSequence" "warehouse_exit_nags,TurnOn,,1.8,1"\n}'
     elif name == b'warehouse_valve_rotator':
         e = e.replace(b'scooter_follows_to_exit_,Activate', b'scooter_follows_to_exit,Activate')
     return e
@@ -210,6 +214,10 @@ def junction_vehicles(ents):
         if name == b'test_apc_path2' and not has_third:
             e = e.replace(b'"target" "test_apc_path3"', b'')
         yield junction_warehouse(e, fields)
+    if not any(b'"targetname" "warehouse_exit_nags"' in e for e in ents):
+        yield (b'{\n"classname" "env_speaker"\n"targetname" "warehouse_exit_nags"\n'
+               b'"origin" "820 -6850 -1360"\n"rulescript" "scripts/talker/fall_map01_nags.txt"\n'
+               b'"spawnflags" "1"\n"concept" "WarehouseExitNag"\n"delaymin" "15"\n"delaymax" "20"\n}')
     if impulse:
         yield (b'{\n"classname" "env_physimpact"\n"targetname" "jp_tower_impact"\n'
                b'"origin" "-137 -1980 -448"\n"angles" "0 180 0"\n'

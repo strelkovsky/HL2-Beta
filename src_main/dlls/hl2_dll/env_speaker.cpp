@@ -75,6 +75,8 @@ BEGIN_DATADESC( CSpeaker )
 END_DATADESC()
 
 
+static const char *JunctionHint(const char *script,const char *conceptName);
+
 void CSpeaker::Spawn( void )
 {
 	const char *soundfile = (const char *)STRING( m_iszRuleScriptFile );
@@ -102,6 +104,11 @@ void CSpeaker::Spawn( void )
 	// allow on/off switching via 'use' function.
 
 	Precache( );
+    // Only schedule the missing intro on a fresh spawn. Activate also runs
+    // after restore, when the office may already be behind the player.
+    if ( NameMatches("warehouse_nags") && JunctionHint(STRING(m_iszRuleScriptFile),STRING(m_iszConcept)) &&
+         !filesystem->FileExists("scenes/m01/warehouse_office.vcd") )
+        SetNextThink(gpGlobals->curtime+15.f);
 }
 
 
@@ -125,6 +132,7 @@ static const char *JunctionHint(const char *script,const char *conceptName)
     static const char *names[][2] = {
         { "WarehouseOfficeNag", "JPS_Office" },
         { "ValveNag", "JPS_Valve" },
+        { "WarehouseExitNag", "JPS_Exit" },
         { "SLAMNag", "JPS_Wall" },
         { "PostSLAMNag", "JPS_Passage" },
         { "WaterTowerNag", "JPS_Tower" },
@@ -142,10 +150,7 @@ void CSpeaker::Activate()
 	// This is done here, instead of in Spawn, for save/load to work
 	if ( !JunctionHint(STRING(m_iszRuleScriptFile),STRING(m_iszConcept)) )
 		InstallCustomResponseSystem( STRING( m_iszRuleScriptFile ) );
-    // Trigger 2 in the missing introduction normally enables a 15 s timer.
-    // The existing office relay still turns the speaker off on board break.
-    else if ( NameMatches("warehouse_nags") && !filesystem->FileExists("scenes/m01/warehouse_office.vcd") )
-        SetNextThink(gpGlobals->curtime+15.f);
+
 }
 
 

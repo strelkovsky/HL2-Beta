@@ -4,7 +4,8 @@
 "Tokens"
 {
     "JPS_Office" "Break the boards blocking the office exit."
-    "JPS_Valve" "Turn the valve to shut off the steam."
+    "JPS_Valve" "Find the red wheel in the storeroom and bring it to the pipe."
+    "JPS_Exit" "Crouch and go under the shutter."
     "JPS_Wall" "Use explosives to breach the wall."
     "JPS_Passage" "Go through the breach."
     "JPS_Tower" "Bring down the water tower."
