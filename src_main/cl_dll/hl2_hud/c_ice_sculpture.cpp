@@ -14,7 +14,7 @@ class C_IceSculpture : public C_BaseEntity
     DECLARE_CLASS( C_IceSculpture, C_BaseEntity );
     DECLARE_CLIENTCLASS();
 public:
-    C_IceSculpture() : m_dirty(true), m_live(0) { s_pages.AddToTail(this); }
+    C_IceSculpture() : m_dirty(true), m_live(0), m_falling(false) { s_pages.AddToTail(this); }
     ~C_IceSculpture()
     {
         s_pages.FindAndRemove(this);
@@ -22,6 +22,7 @@ public:
     }
     bool Near( const C_IceSculpture *p ) const
     {
+        if ( m_falling || p->m_falling ) return p == this;
         const Vector pad(40,40,40);
         return IsBoxIntersectingBox( GetAbsOrigin()+WorldAlignMins()-pad, GetAbsOrigin()+WorldAlignMaxs()+pad,
             p->GetAbsOrigin()+p->WorldAlignMins(), p->GetAbsOrigin()+p->WorldAlignMaxs() );
@@ -43,6 +44,7 @@ public:
     void OnDataChanged( DataUpdateType_t type )
     {
         BaseClass::OnDataChanged( type );
+        if ( m_falling && type != DATA_UPDATE_CREATED ) return;
         m_dirty = true;
         InvalidateNeighbours();
     }
@@ -54,10 +56,12 @@ public:
     int DrawModel( int flags );
     Vector m_points[ICE_PAGE];
     int m_live;
+    bool m_falling;
 };
 
 IMPLEMENT_CLIENTCLASS_DT( C_IceSculpture, DT_IceSculpture, CIceSculpture )
     RecvPropArray( RecvPropVector( RECVINFO( m_points[0] ) ), m_points ),
+    RecvPropInt( RECVINFO( m_falling ) ),
     RecvPropInt( RECVINFO( m_live ) ),
 END_RECV_TABLE()
 

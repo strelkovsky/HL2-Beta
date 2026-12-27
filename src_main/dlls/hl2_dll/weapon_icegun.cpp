@@ -59,6 +59,14 @@ public:
     void Dissolve( const Vector &hit, bool shatter, float delay, CBaseEntity *attacker );
     void Decay();
     void CheckSupport();
+    void DropChunk( int mask );
+    void VPhysicsUpdate( IPhysicsObject *body )
+    {
+        BaseClass::VPhysicsUpdate(body);
+        if ( icegun_debug.GetInt() > 1 && m_falling )
+            Msg( "IceGun falling id=%d z=%.1f\n", entindex(), GetAbsOrigin().z );
+    }
+    CNetworkVar( bool, m_falling );
     void SyncBodies();
     void OnRestore();
     void VPhysicsDestroyObject();
@@ -81,10 +89,12 @@ public:
 LINK_ENTITY_TO_CLASS( ice_sculpture, CIceSculpture );
 IMPLEMENT_SERVERCLASS_ST( CIceSculpture, DT_IceSculpture )
     SendPropArray( SendPropVector( SENDINFO_ARRAY( m_points ), -1, SPROP_COORD ), m_points ),
+    SendPropBool( SENDINFO( m_falling ) ),
     SendPropInt( SENDINFO( m_live ), ICE_PAGE, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CIceSculpture )
+    DEFINE_FIELD( CIceSculpture, m_falling, FIELD_BOOLEAN ),
     DEFINE_FIELD( CIceSculpture, m_first, FIELD_INTEGER ),
     DEFINE_FIELD( CIceSculpture, m_attacker, FIELD_EHANDLE ),
     DEFINE_FIELD( CIceSculpture, m_dying, FIELD_BOOLEAN ),
@@ -105,6 +115,7 @@ END_DATADESC()
 // belong to this physics environment only, never to the save file.
 void CIceSculpture::SyncBodies()
 {
+    if ( m_falling ) return;
     const Vector extent(ICE_RADIUS,ICE_RADIUS,ICE_RADIUS);
     objectparams_t params = g_PhysDefaultObjectParams;
     params.pGameData = this;
@@ -248,6 +259,55 @@ void CIceSculpture::Decay()
 
 // Recompute support only when a cell is cut. Adjacent pages can share
 // anchors. An iterative flood also handles long, looping structures.
+// Detached ice is short-lived debris. Keep the surface points on each
+// page and give the chunk a single dynamic hull in place of its static cells.
+void CIceSculpture::DropChunk( int mask )
+{
+    const Vector extent(ICE_RADIUS,ICE_RADIUS,ICE_RADIUS);
+    int count = 0;
+    Vector lo(FLT_MAX,FLT_MAX,FLT_MAX), hi = -lo;
+    for ( int i = 0; i < m_used; ++i )
+    {
+        if ( !(mask & (1<<i)) ) continue;
+        ++count;
+        VectorMin( lo, Point(i)-extent, lo );
+        VectorMax( hi, Point(i)+extent, hi );
+    }
+    if ( count <= 2 || gEntList.NumberOfEntities() >= MAX_EDICTS - 64 ) return;
+    CIceSculpture *p = static_cast<CIceSculpture *>( CreateEntityByName("ice_sculpture") );
+    if ( !p ) return;
+    Vector center = (hi+lo)*0.5f;
+    UTIL_SetOrigin( p, center );
+    p->Spawn();
+    p->m_falling = true;
+    p->m_dying = true;
+    p->m_takedamage = DAMAGE_NO;
+    p->m_live = mask;
+    p->m_used = m_used;
+    for ( int i = 0; i < m_used; ++i )
+        if ( mask & (1<<i) ) p->m_points.GetForModify(i) = Point(i) - center;
+    p->SetCollisionGroup( COLLISION_GROUP_DEBRIS );
+    p->SetSolid( SOLID_BBOX );
+    UTIL_SetSize( p, lo-center, hi-center );
+    // Ice cells overlap, so the outside visual bounds of neighboring
+    // chunks interpenetrate. Inset the physics hull before waking it.
+    Vector half = hi-center-Vector(6,6,6);
+    IPhysicsObject *body = PhysModelCreateBox( p, -half, half, center, false );
+    if ( !body ) { UTIL_Remove(p); return; }
+    p->VPhysicsSetObject( body );
+    p->SetMoveType( MOVETYPE_VPHYSICS );
+    body->EnableMotion( true );
+    body->EnableGravity( true );
+    body->SetMass( count * 0.6f );
+    body->SetInertia( Vector(1.e6f,1.e6f,1.e6f) );
+    Vector velocity(0,0,-24);
+    body->SetVelocity(&velocity,NULL);
+    body->Wake();
+    p->SetThink( &CBaseEntity::SUB_Remove );
+    p->SetNextThink( gpGlobals->curtime + 10.f );
+    if ( icegun_debug.GetBool() ) Msg( "IceGun dropped chunk cells=%d z=%.1f\n", count, center.z );
+}
+
 void CIceSculpture::CheckSupport()
 {
     CUtlVector<CIceSculpture *> pages;
@@ -282,10 +342,10 @@ void CIceSculpture::CheckSupport()
     for ( int n = 0; n < pages.Count(); ++n )
     {
         CIceSculpture *p = pages[n];
-        if ( p->m_live != reached[n] )
-            g_pEffects->Sparks( p->GetAbsOrigin() );
+        int detached = p->m_live & ~reached[n];
         p->m_live = reached[n];
         p->SyncBodies();
+        if ( detached ) p->DropChunk( detached );
         if ( !p->m_live )
         {
             p->SetSolid( SOLID_NONE );
@@ -1043,7 +1103,7 @@ void CWeaponIcegun::PrimaryAttack()
         Beam( player, m_point );
         if ( tr.fraction == 1 && m_range < max( reach, icegun_max_melt_dist.GetFloat() ) ) return;
         CIceSculpture *ice = dynamic_cast<CIceSculpture *>( tr.m_pEnt );
-        if ( ice && icegun_melt_sculptures.GetBool() && m_range <= icegun_max_melt_dist.GetFloat() )
+        if ( ice && !ice->m_falling && icegun_melt_sculptures.GetBool() && m_range <= icegun_max_melt_dist.GetFloat() )
         {
             m_page = ice;
             m_lastTime = gpGlobals->curtime + icegun_melt_delay.GetFloat();
