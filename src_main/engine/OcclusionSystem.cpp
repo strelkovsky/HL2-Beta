@@ -781,12 +781,6 @@ private:
 		const Edge_t *m_pEdge;
 	};
 
-	struct EdgeCrossingInfo_t
-	{
-		Edge_t *m_pFirstCrossing;
-		Edge_t *m_pLastCrossing;
-	};
-
 	typedef CUtlVector<Edge_t> EdgeList_t;
 	 
 private:
@@ -831,7 +825,7 @@ private:
 	void ReduceActiveEdgeList( CWingedEdgeList &newEdgeList, float flMinY, float flMaxY );
 
 	// Discovers the first edge crossing discontinuity
-	float LocateEdgeCrossingDiscontinuity( float flNextY, EdgeCrossingInfo_t *pInfo );
+	float LocateEdgeCrossingDiscontinuity( float flNextY, float flPrevY, int &nCount, Edge_t **ppCrossings );
 
 	// Generates a list of surfaces on the current scan line
 	void UpdateCurrentSurfaceZValues( float x, float y );
@@ -846,7 +840,7 @@ private:
 	void AdvanceActiveEdgeList( float flNextY );
 
 	void IntroduceNewActiveEdges( float y );
-	void ReorderActiveEdgeList( const EdgeCrossingInfo_t &info );
+	void ReorderActiveEdgeList( int nCount, Edge_t **ppCrossings );
 
 	// Debugging spew
 	void SpewActiveEdgeList( float y, bool bHex = false );
@@ -1533,16 +1527,15 @@ void CEdgeList::ReduceActiveEdgeList( CWingedEdgeList &wingedEdgeList, float flM
 //-----------------------------------------------------------------------------
 // Discovers the first edge crossing discontinuity
 //-----------------------------------------------------------------------------
-float CEdgeList::LocateEdgeCrossingDiscontinuity( float flNextY, EdgeCrossingInfo_t *pInfo )
+float CEdgeList::LocateEdgeCrossingDiscontinuity( float flNextY, float flPrevY, int &nCount, Edge_t **ppCrossings )
 {
+	nCount = 0;
 	float flCurrX = -FLT_MAX;
 	float flNextX = -FLT_MAX;
 	float flCurrY = flNextY;
 
-	Vector2D vecDelta, vecIntersection;
-	
-	pInfo->m_pFirstCrossing = NULL;
-	pInfo->m_pLastCrossing = NULL;
+	Vector2D vecDelta;
+
 	Edge_t *pCurEdge;
 	for ( pCurEdge = FirstActiveEdge(); !AtListEnd(pCurEdge); flCurrX = flNextX, pCurEdge = pCurEdge->m_pNextActiveEdge )
 	{
@@ -1582,23 +1575,29 @@ float CEdgeList::LocateEdgeCrossingDiscontinuity( float flNextY, EdgeCrossingInf
 		Vector2DSubtract( pCurEdge->m_vecPosition.AsVector2D(), pPrevEdge->m_vecPosition.AsVector2D(), vecDelta );
 		float flNumerator = - vecDelta.x + pCurEdge->m_flDxDy * vecDelta.y;
 		float t = flNumerator * flDenominator;
-		float flYCrossing = pPrevEdge->m_vecPosition.y + t;
-		
-		// Precision errors...
+		// Round to the same precision as the stored scanline before comparing
+		// on x87. A crossing at an endpoint is handled when that edge leaves.
+		const volatile float roundedY = pPrevEdge->m_vecPosition.y + t;
+		float flYCrossing = roundedY;
 		if ( flYCrossing >= flNextY )
 			continue;
 
-		flNextX = pPrevEdge->m_vecPosition.x + t * pPrevEdge->m_flDxDy;
-		pInfo->m_pLastCrossing = pCurEdge;
+		if ( flYCrossing < flPrevY )
+		{
+			flYCrossing = flPrevY;
+		}
 
-		// This check is necessary to deal with the case where more than 2 edges meet at the same point
+		// If we advanced in Y, then reset the edge crossings
 		if ( flCurrY != flYCrossing )
 		{
-			pInfo->m_pFirstCrossing = pPrevEdge;
 			flCurrY	= flYCrossing;
+			nCount = 0;
 		}
-	}
 
+		Assert( nCount < ActualEdgeCount() );
+		flNextX = pPrevEdge->m_vecPosition.x + t * pPrevEdge->m_flDxDy;
+		ppCrossings[nCount++] = pCurEdge;
+	}
 	return flCurrY;
 }
 
@@ -1647,33 +1646,57 @@ void CEdgeList::AdvanceActiveEdgeList( float flCurrY )
 //-----------------------------------------------------------------------------
 // Reorders the active edge list based on where edge crossings occur
 //-----------------------------------------------------------------------------
-void CEdgeList::ReorderActiveEdgeList( const EdgeCrossingInfo_t &info )
+void CEdgeList::ReorderActiveEdgeList( int nCount, Edge_t **ppCrossings )
 {
-	// Re-order the list where the edge crossing occurred.
-	// For all edges that passed through the exact same point, we need only
-	// reverse the order of those edges. At the same time, slam the X value of each
-	// crossing edge to reduce precision errors
-	Edge_t *pFirstCrossing = info.m_pFirstCrossing;
-	Edge_t *pLastCrossing = info.m_pLastCrossing;
-
-	// First, bring shared (or nearly shared) edges into the crossing list...
-	while( pFirstCrossing->m_pPrevActiveEdge->m_flX == pFirstCrossing->m_flX )
+	int nCurCrossing = 0;
+	while ( nCurCrossing < nCount )
 	{
-		pFirstCrossing = pFirstCrossing->m_pPrevActiveEdge;
+		// Re-order the list where the edge crossing occurred.
+		// For all edges that passed through the exact same point, we need only
+		// reverse the order of those edges. At the same time, slam the X value of each
+		// crossing edge to reduce precision errors
+
+		Edge_t *pCurCrossing = ppCrossings[nCurCrossing++];
+		Edge_t *pFirstCrossing = pCurCrossing->m_pPrevActiveEdge;
+
+		// First, bring shared (or nearly shared) edges into the crossing list...
+		while ( pFirstCrossing->m_pPrevActiveEdge->m_flX == pFirstCrossing->m_flX )
+		{
+			pFirstCrossing = pFirstCrossing->m_pPrevActiveEdge;
+		}
+
+		// Find the last crossing...
+		Edge_t *pLastCrossing = pCurCrossing->m_pNextActiveEdge;
+		Edge_t *pPrevCrossing = pCurCrossing;
+		while ( true )
+		{
+			if ( (nCurCrossing < nCount) && (pLastCrossing == ppCrossings[nCurCrossing]) )
+			{
+				pPrevCrossing = pLastCrossing;
+				pLastCrossing = pLastCrossing->m_pNextActiveEdge;
+				++nCurCrossing;
+				continue;
+			}
+
+			if ( pPrevCrossing->m_flX != pLastCrossing->m_flX )
+				break;
+
+			pLastCrossing = pLastCrossing->m_pNextActiveEdge;
+		}
+
+		// This should always be true, since there's always an edge at FLT_MAX.
+		Assert( pLastCrossing );
+
+		// Slam all x values to be the same to avoid precision errors...
+		// This guarantees that this crossing at least will occur
+		float flXCrossing = pFirstCrossing->m_flX;
+		for ( Edge_t *pCrossing = pFirstCrossing->m_pNextActiveEdge; pCrossing != pLastCrossing; pCrossing = pCrossing->m_pNextActiveEdge )
+		{
+			pCrossing->m_flX = flXCrossing;
+		}
 	}
 
-	// Slam all x values to be the same to avoid precision errors...
-	// This guarantees that this crossing at least will occur
-	float flXCrossing = pFirstCrossing->m_flX;
-	float flLastXCrossing = pLastCrossing->m_flX;
-	pLastCrossing->m_flX = flXCrossing;
-	while( pLastCrossing->m_pNextActiveEdge->m_flX == flLastXCrossing )
-	{
-		pLastCrossing = pLastCrossing->m_pNextActiveEdge;
-		pLastCrossing->m_flX = flXCrossing;
-	}
-
-	// Now re-insert everything to take into account other edges which may well have 
+	// Now re-insert everything to take into account other edges which may well have
 	// crossed on this line
 	Edge_t *pEdge;
 	Edge_t *pNextEdge;
@@ -1751,7 +1774,9 @@ void CEdgeList::ReduceActiveList( CWingedEdgeList &newEdgeList )
 		newEdgeList.AddSurface( m_Surfaces[i].m_Plane );
 	}
 
-	EdgeCrossingInfo_t edgeCrossingInfo;
+	// Each active edge can cross its predecessor at most once per scan.
+	Edge_t **pEdgeCrossings = (Edge_t**)stackalloc( nEdgeCount * sizeof(Edge_t*) );
+	int nEdgeCrossingCount = 0;
 	ReduceInfo_t *pBuf[2];
 	pBuf[0] = (ReduceInfo_t*)stackalloc( nEdgeCount * sizeof(ReduceInfo_t) );
 	pBuf[1] = (ReduceInfo_t*)stackalloc( nEdgeCount * sizeof(ReduceInfo_t) );
@@ -1772,7 +1797,7 @@ void CEdgeList::ReduceActiveList( CWingedEdgeList &newEdgeList )
 	while( !bDone )
 	{
 		// Don't immediately progress to the next discontinuity if there are edge crossings.
-		float flNextY = LocateEdgeCrossingDiscontinuity( NextDiscontinuity(), &edgeCrossingInfo );
+		float flNextY = LocateEdgeCrossingDiscontinuity( NextDiscontinuity(), flPrevY, nEdgeCrossingCount, pEdgeCrossings );
 
 #ifdef  DEBUG_OCCLUSION_SYSTEM
 		if ( s_bSpew )
@@ -1801,7 +1826,7 @@ void CEdgeList::ReduceActiveList( CWingedEdgeList &newEdgeList )
 		AdvanceActiveEdgeList( flNextY );
 
 		// If we had an edge crossing, re-order the edges. Otherwise introduce new active edges
-		if ( edgeCrossingInfo.m_pFirstCrossing == NULL )
+		if ( nEdgeCrossingCount == 0 )
 		{
 			IntroduceNewActiveEdges( flNextY );
 
@@ -1811,7 +1836,7 @@ void CEdgeList::ReduceActiveList( CWingedEdgeList &newEdgeList )
 		}
 		else
 		{
-			ReorderActiveEdgeList( edgeCrossingInfo );
+			ReorderActiveEdgeList( nEdgeCrossingCount, pEdgeCrossings );
 			
 			// The next edge in y will also present a discontinuity
 			if ( m_nCurrentEdgeIndex < nEdgeCount )
