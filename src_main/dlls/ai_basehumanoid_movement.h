@@ -27,13 +27,7 @@ public:
 	CAI_HumanoidNavigator( CAI_BaseHumanoid *pOuter )
 	 :	BaseClass( pOuter )
 	{
-		m_bResetActivity = false;
 	}
-
-protected:
-	AIMoveResult_t MoveNormal();
-	void SetActivity( Activity NewActivity );
-	bool m_bResetActivity;
 };
 
 //-----------------------------------------------------------------------------

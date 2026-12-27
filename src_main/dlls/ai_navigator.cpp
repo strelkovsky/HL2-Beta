@@ -1428,7 +1428,12 @@ AIMoveResult_t CAI_Navigator::MoveNormal()
 	if ( GetIdealSpeed() <= 0.0f )
 	{
 		if ( GetActivity() == ACT_TRANSITION )
+		{
+			// Animation advances next think. Retrying in this move loop would
+			// exhaust its iteration limit and discard a valid route.
+			GetMotor()->SetMoveInterval( 0 );
 			return AIMR_OK;
+		}
 		Msg( "%s moving with speed <= 0 (%s)\n", GetEntClassname(), GetOuter()->GetSequenceName( GetSequence() ) );
 	}
 			
