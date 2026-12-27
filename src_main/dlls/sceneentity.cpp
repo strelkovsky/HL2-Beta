@@ -22,6 +22,7 @@
 #include "ai_speech.h"
 #include "engine/IEngineSound.h"
 #include "ai_navigator.h"
+#include "activitylist.h"
 #include "ai_motor.h"
 #include "saverestore_utlvector.h"
 #include "igamesystem.h"
@@ -262,7 +263,7 @@ public:
 	virtual void			DispatchStartGesture( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchEndGesture( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual void			DispatchProcessLookAt( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions );
-	virtual void			DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, const char *parameters );
+	virtual void			DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event );
 	virtual	void			DispatchStartSpeak( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event, soundlevel_t iSoundlevel );
 	virtual void			DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions );
 	virtual bool			AllowsSceneFacing() const { return true; }
@@ -1039,7 +1040,36 @@ void CSceneEntity::DispatchProcessLookAt( CChoreoScene *scene, CBaseFlex *actor,
 // Input  : *actor - 
 //			*parameters - 
 //-----------------------------------------------------------------------------
-void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, const char *parameters )
+// Orange Box MOVETO accepts a movement mode, an activity, or a sequence
+// name in the first token of the event's second parameter.
+static Activity SceneMoveActivity( CAI_BaseNPC *npc, const char *options )
+{
+	if ( !options || !*options )
+		return ACT_WALK;
+
+	char name[256];
+	Q_strncpy( name, options, sizeof( name ) );
+	name[strcspn( name, " \t" )] = 0;
+	if ( !Q_stricmp( name, "Walk" ) )
+		return ACT_WALK;
+	if ( !Q_stricmp( name, "Run" ) )
+		return ACT_RUN;
+	if ( !Q_stricmp( name, "CrouchWalk" ) )
+		return ACT_WALK_CROUCH;
+
+	Activity activity = (Activity)ActivityList_IndexForName( name );
+	if ( activity != ACT_INVALID )
+		return activity;
+
+	const int sequence = npc->LookupSequence( name );
+	if ( sequence < 0 || npc->GetSequenceGroundSpeed( sequence ) <= 0 )
+		return ACT_WALK;
+
+	npc->m_iszSceneCustomMoveSeq = AllocPooledString( name );
+	return ACT_SCRIPT_CUSTOM_MOVE;
+}
+
+void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event )
 {
 	// FIXME:  How to save/restore moveto state?
 	if ( m_bRestoring )
@@ -1053,7 +1083,7 @@ void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, c
 		// ProcessEvent retries this move when the sequence releases the actor.
 		if ( npc->m_hCine || npc->m_NPCState == NPC_STATE_SCRIPT )
 			return;
-		CBaseEntity *pTarget = FindNamedEntity( parameters, actor );
+		CBaseEntity *pTarget = FindNamedEntity( event->GetParameters(), actor );
 		if (pTarget)
 		{
 			// UNDONE: This should probably use ScheduledMoveToGoalEntity or ScheduledMoveToGoalPosition
@@ -1062,6 +1092,7 @@ void CSceneEntity::DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, c
 			// npc->SetMoveType( MOVETYPE_STEP ); // E3 Hack
 			npc->SetTarget(pTarget);
 			npc->SetSchedule( SCHED_SCENE_WALK );
+			npc->GetNavigator()->SetMovementActivity( SceneMoveActivity( npc, event->GetParameters2() ) );
 			npc->m_flMoveWaitFinished = gpGlobals->curtime;
 		}
 	}
@@ -1437,7 +1468,7 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		{
 			// Moveto is edge triggered
 			// FIXME:  Correct?
-			DispatchStartMoveTo( scene, pActor, event->GetParameters() );
+			DispatchStartMoveTo( scene, pActor, event );
 		}
 		break;
 	case CChoreoEvent::FACE:
@@ -1784,7 +1815,7 @@ void CSceneEntity::ProcessEvent( float currenttime, CChoreoScene *scene, CChoreo
 			CAI_BaseNPC *npc = pActor ? pActor->MyNPCPointer() : NULL;
 			CBaseEntity *target = pActor ? FindNamedEntity( event->GetParameters(), pActor ) : NULL;
 			if ( npc && target && !npc->m_hCine && npc->m_NPCState != NPC_STATE_SCRIPT && npc->GetTarget() != target )
-				DispatchStartMoveTo( scene, pActor, event->GetParameters() );
+				DispatchStartMoveTo( scene, pActor, event );
 		}
 		break;
 	case CChoreoEvent::FACE:
@@ -2278,7 +2309,7 @@ public:
 	virtual CBaseFlex		*FindNamedActor( const char *name );
 	virtual CBaseEntity		*FindNamedEntity( const char *name );
 
-	virtual void			DispatchStartMoveTo( CBaseFlex *actor, const char *parameters ) { /* suppress */ };
+	virtual void			DispatchStartMoveTo( CChoreoScene *scene, CBaseFlex *actor, CChoreoEvent *event ) { /* suppress */ };
 	virtual void			DispatchStartFace( CChoreoScene *scene, CBaseFlex *actor, CBaseEntity *actor2, float flIntensity, const char *szOptions ) { /* suppress */ };
 	virtual bool			AllowsSceneFacing() const { return false; }
 	virtual void			DispatchStartSequence( CBaseFlex *actor, const char *parameters ) { /* suppress */ };

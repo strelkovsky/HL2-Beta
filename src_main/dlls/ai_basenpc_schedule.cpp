@@ -1725,7 +1725,11 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			else if ( IsCurSchedule( SCHED_SCENE_WALK ) )
 			{
 				// Use the scene mark as a single navigation target, as in Orange Box.
-				AI_NavGoal_t goal( GOALTYPE_TARGETENT, ACT_WALK, GetHullWidth() * 0.5f, AIN_UPDATE_TARGET_POS );
+				Activity move = GetNavigator()->GetMovementActivity();
+				// Old saves may still have the default path activity.
+				if ( move == ACT_INVALID || move == ACT_RESET || move == ACT_IDLE )
+					move = ACT_WALK;
+				AI_NavGoal_t goal( GOALTYPE_TARGETENT, move, GetHullWidth() * 0.5f, AIN_UPDATE_TARGET_POS );
 				GetNavigator()->SetGoal( goal, AIN_CLEAR_TARGET );
 			}
 			else
@@ -1900,6 +1904,14 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 
 	case TASK_WALK_PATH:
 		{
+			// MOVETO has already selected its locomotion when setting the goal.
+			if ( IsCurSchedule( SCHED_SCENE_WALK ) && GetNavigator()->GetMovementActivity() != ACT_WALK )
+			{
+				Forget( bits_MEMORY_INCOVER );
+				TaskComplete();
+				break;
+			}
+
 			bool bIsFlying = (GetMoveType() == MOVETYPE_FLY) || (GetMoveType() == MOVETYPE_FLYGRAVITY);
 			if ( bIsFlying && ( TranslateActivity( ACT_FLY ) != ACT_INVALID) )
 			{
