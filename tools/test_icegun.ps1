@@ -1,5 +1,6 @@
 # Run only against the isolated CancelledEpisodes game directory.
 # The separate save, log and test script stay under build\qa_ice.
+param([switch]$Range)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\build\qa_ice\game'
 $game = Join-Path $root 'hl2'
@@ -36,6 +37,34 @@ function Invoke-IceGunScenario($level, $name, $events, $frames, $checks) {
         if ($output -notmatch $pattern) { throw "$name missing expected result $pattern" }
     }
     Write-Output "PASS $name"
+}
+
+if ($Range) {
+    $weapons = 'icegun','teleport','proto1','flechettegun','egon','ep3_gauss','pipebomblauncher','flamethrower','weaponizer'
+    $checks = @('Range target 3 ready','Teleport launch','Teleport landed')
+    $events = @{
+        118='teleport_debug 1';122='ep3_refill';123='ep3_targets'
+        349='use weapon_teleport';373='setang -10 0 0';378='+attack';380='-attack'
+    }
+    for ($i=0; $i -lt $weapons.Count; $i++) {
+        $events[128+24*$i] = "use weapon_$($weapons[$i])"
+        $events[147+24*$i] = 'ep3_status'
+        $checks += "Range active weapon_$($weapons[$i])\b"
+    }
+    Invoke-IceGunScenario '+map ep3_range' range $events 427 $checks
+    Invoke-IceGunScenario '+map ep3_range' streams @{
+        122='weaponizer_debug 1';125='ep3_stream_debug 1';128='use weapon_weaponizer'
+        149='setang 0 74 0';154='+reload';159='-reload'
+        166='setang 0 106 0';168='+alt1';173='-alt1'
+        181='setang 23 0 0';185='+attack2';190='-attack2';196='+attack';202='-attack'
+        217='setang 0 -74 0';220='+reload';225='-reload'
+        235='setang 0 -106 0';238='+reload';244='-reload'
+        251='setang 23 0 0';253='+attack';257='-attack';260='+attack2';265='-attack2'
+        282='setang 24 30 0';285='+reload';290='-reload';295='+attack';298='-attack'
+        307='setang 0 90 0';310='+reload';315='-reload';321='+attack';324='-attack'
+    } 345 @('Weaponizer scan Fire','Weaponizer scan Fuel','Flame fuel deposited','Flame ignition 1',
+        'Weaponizer fire Electricity','Weaponizer fire Water','Weaponizer fire Concrete','Weaponizer fire Metal')
+    return
 }
 
 $give = @{127='give weapon_icegun';131='use weapon_icegun'}

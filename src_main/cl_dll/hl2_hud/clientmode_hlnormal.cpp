@@ -216,7 +216,11 @@ void ClientModeHLNormal::CreateMove( float flFrameTime, float flInputSampleTime,
 
 void ClientModeHLNormal::LevelInit( const char *newmap )
 {
-	BaseClass::LevelInit( newmap );
+    BaseClass::LevelInit( newmap );
+    // The launcher opts in only for the separate range profile. Startup rereads
+    // config.cfg after stuffcmds, which otherwise clears the extra bindings.
+    if ( newmap && !Q_stricmp(newmap,"ep3_range") && CommandLine()->CheckParm("-ep3range") )
+        engine->ClientCmd("exec ep3_range.cfg\n");
 
 	m_pViewport->GetAnimationController()->StartAnimationSequence("LevelInit");
 	m_pViewport->Enable();

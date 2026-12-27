@@ -120,3 +120,12 @@ static void ResetTargets()
 }
 static ConCommand refillRange("ep3_refill",RefillRange,"Resupply the EP3 range player.");
 static ConCommand resetTargets("ep3_targets",ResetTargets,"Replace destroyed EP3 range targets.");
+
+static void RangeStatus()
+{
+    if ( !GetRange() ) return;
+    CBasePlayer *p = UTIL_PlayerByIndex(1);
+    CBaseCombatWeapon *w = p ? p->GetActiveWeapon() : NULL;
+    Msg("Range active %s\n",w ? w->GetClassname() : "none");
+}
+static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
