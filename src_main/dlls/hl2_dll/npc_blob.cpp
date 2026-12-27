@@ -8,6 +8,10 @@
 #include "tier0/memdbgon.h"
 
 // EP3 blob. Compact particle groups for the original Source network protocol.
+enum { BLOB_TYPE_GENERIC, BLOB_TYPE_LEAPER, BLOB_TYPE_SPITTER };
+static ConVar blob_leaper_health("blob_leaper_health","200");
+static ConVar blob_leap_damage("blob_leap_damage","16");
+static ConVar blob_leap_velocity("blob_leap_velocity","350");
 static ConVar blob_health("blob_health","300");
 static ConVar blob_brain_health("blob_brain_health","100");
 static ConVar blob_regeneration_time("blob_regeneration_time","15",FCVAR_CHEAT);
@@ -101,6 +105,11 @@ public:
     float m_seenUntil;
     void Shape(float dt, Vector reach);
     void Hunt(float dt);
+    void Leap(float dt);
+    void EndLeap();
+    int m_blobType;
+    float m_windup, m_airborne, m_cooldown, m_collect;
+    Vector m_jumpTarget;
     void Event(const char *event);
     bool ClearPath(Vector end);
     int OnTakeDamage(const CTakeDamageInfo &info);
@@ -135,6 +144,12 @@ BEGIN_DATADESC(CNPC_Blob)
     DEFINE_AUTO_ARRAY(CNPC_Blob,m_points,FIELD_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_count,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_brainMax,FIELD_INTEGER),
+    DEFINE_KEYFIELD(CNPC_Blob,m_blobType,FIELD_INTEGER,"blobType"),
+    DEFINE_FIELD(CNPC_Blob,m_windup,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_airborne,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_cooldown,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_collect,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_jumpTarget,FIELD_POSITION_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_limit,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_armorMax,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_prey,FIELD_EHANDLE),
@@ -177,7 +192,12 @@ void CNPC_Blob::Spawn()
     SetSolid(SOLID_CUSTOM);
     m_takedamage = DAMAGE_YES;
     m_limit = ClassMatches("npc_blob_small") ? 14 : ClassMatches("npc_blob_medium") ? 22 : BLOB_POINTS;
-    m_armorMax = max(1,blob_health.GetInt() * m_limit / BLOB_POINTS);
+    if ( m_blobType!=BLOB_TYPE_LEAPER && m_blobType!=BLOB_TYPE_SPITTER ) m_blobType = BLOB_TYPE_GENERIC;
+    bool leaper = m_blobType==BLOB_TYPE_LEAPER;
+    m_armorMax = max(1,(leaper ? blob_leaper_health.GetInt() : blob_health.GetInt()) * m_limit / BLOB_POINTS);
+    m_jumpTarget.Init();
+    if ( leaper ) SetRenderColor(255,208,208);
+    if ( m_blobType==BLOB_TYPE_SPITTER ) SetRenderColor(135,180,255);
     m_brainMax = max(1,blob_brain_health.GetInt());
     SetHealth(m_brainMax + m_armorMax);
     m_count = m_limit;
@@ -188,7 +208,7 @@ void CNPC_Blob::Spawn()
     m_arm.Init();
     m_last = gpGlobals->curtime;
     m_attack = m_last + .5f;
-    m_canSpit = true;
+    m_canSpit = !leaper;
     m_nextSpit = m_last+.85f;
     for ( int i=0; i<BLOB_POINTS; ++i ) m_points.GetForModify(i).Init();
     Shape(.2f,vec3_origin);
@@ -241,6 +261,7 @@ void CNPC_Blob::Split(const char *name)
     if ( m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
     CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
     if ( !other ) return;
+    other->m_blobType = m_blobType;
     UTIL_SetOrigin(other,GetAbsOrigin());
     if ( DispatchSpawn(other)<0 ) return;
     other->Activate();
@@ -443,6 +464,75 @@ void CNPC_Blob::Spit(Vector start,Vector target)
     }
 }
 
+// SCHED_BLOB_LEAP: contract for 1.7 seconds, one damaging flight, then
+// collect the dispersed group for two seconds before resuming pursuit.
+void CNPC_Blob::EndLeap()
+{
+    m_airborne = m_windup = 0;
+    m_cooldown = gpGlobals->curtime+random->RandomFloat(5,7);
+    m_collect = gpGlobals->curtime+2;
+    m_attack = m_collect;
+    m_speed.Init();
+    SetRenderColor(255,208,208);
+    Event("leap end");
+}
+
+void CNPC_Blob::Leap(float dt)
+{
+    float now = gpGlobals->curtime;
+    Vector pos = GetAbsOrigin();
+    if ( now<m_stun )
+    {
+        EndLeap();
+        return;
+    }
+    if ( m_windup )
+    {
+        if ( !m_prey || !m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || (m_prey->GetFlags() & FL_NOTARGET) )
+        {
+            EndLeap();
+            return;
+        }
+        Vector target = m_prey->WorldSpaceCenter();
+        if ( ClearPath(target) ) m_jumpTarget = target;
+        float charge = clamp(1.f-(m_windup-now)/1.7f,0.f,1.f);
+        SetRenderColor(255,208-66*charge,208-66*charge);
+        if ( now<m_windup ) return;
+        m_windup = 0;
+        m_airborne = now+.5f;
+        Vector delta = m_jumpTarget-pos;
+        float travel = clamp(delta.Length2D()/max(1.f,blob_leap_velocity.GetFloat()),.23f,.5f);
+        m_speed = delta/travel;
+        if ( m_speed.Length()>blob_leap_velocity.GetFloat() )
+        {
+            VectorNormalize(m_speed);
+            m_speed *= max(1.f,blob_leap_velocity.GetFloat());
+        }
+        m_speed.z += 300.f*travel;
+        Event("leap launch");
+    }
+    // Integrate only the airborne portion of the last tick, including after load.
+    dt = min(dt,max(.001f,m_airborne-now+dt));
+    Vector end = pos+m_speed*dt-Vector(0,0,300.f*dt*dt);
+    m_speed.z -= 600.f*dt;
+    trace_t tr;
+    Vector extent(13,13,18);
+    UTIL_TraceHull(pos,end,-extent,extent,MASK_NPCSOLID & ~CONTENTS_GRATE,this,COLLISION_GROUP_NONE,&tr);
+    if ( !tr.startsolid ) UTIL_SetOrigin(this,tr.endpos);
+    if ( tr.fraction<1 || tr.startsolid || now>=m_airborne )
+    {
+        CBaseEntity *hit = tr.m_pEnt;
+        if ( hit && (hit->IsPlayer() || hit->MyNPCPointer()) && hit->IsAlive() && m_count>BLOB_BRAIN )
+        {
+            CTakeDamageInfo damage(this,this,max(0.f,blob_leap_damage.GetFloat()),DMG_ACID);
+            CalculateMeleeDamageForce(&damage,m_speed,hit->WorldSpaceCenter());
+            hit->TakeDamage(damage);
+            Event("leap hit");
+        }
+        EndLeap();
+    }
+}
+
 void CNPC_Blob::Hunt(float dt)
 {
     float now = gpGlobals->curtime;
@@ -511,23 +601,34 @@ void CNPC_Blob::Hunt(float dt)
     Vector goal = join ? parent->GetAbsOrigin() : m_prey ? m_prey->WorldSpaceCenter() : pos;
     Vector dir = goal-pos;
     float dist = dir.Length();
+    if ( m_blobType==BLOB_TYPE_LEAPER && !join && m_prey && !m_sieve &&
+        now>=m_stun && now>=m_merge && now>=m_cooldown && m_speed.z==0 &&
+        dist>53 && dist<=200 && blob_leap_velocity.GetFloat()>0 )
+    {
+        m_speed.Init();
+        m_jumpTarget = goal;
+        m_windup = now+1.7f;
+        Event("leap windup");
+        Shape(dt,vec3_origin);
+        return;
+    }
     bool attack = !join && m_prey && now >= m_stun && !m_sieve && dist < min(184.f,.8f*blob_tentacle_length.GetFloat());
     Vector arm = vec3_origin;
     // Give the tentacle priority up close and leave a brief windup.
     if ( !join && m_prey && !m_sieve && m_canSpit && sk_blob_spit_speed.GetFloat()>0 && now>=m_stun && now>=m_merge &&
-        dist<=blobRange && dist>(m_count<=BLOB_BRAIN ? 60.f : max(120.f,.8f*blob_tentacle_length.GetFloat())) )
+        dist<=blobRange && dist>(m_count<=BLOB_BRAIN ? 60.f : m_blobType==BLOB_TYPE_SPITTER ? 120.f : max(120.f,.8f*blob_tentacle_length.GetFloat())) )
     {
         if ( m_count>BLOB_BRAIN && now>=m_nextSpit-.35f && ClearPath(pos+Vector(0,0,60)) )
             arm.z = 60*clamp((now-m_nextSpit+.35f)/.3f,0.f,1.f);
         if ( now>=m_nextSpit ) Spit(pos+arm,goal);
     }
-    if ( attack && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
+    if ( attack && m_count>BLOB_BRAIN && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
     {
         m_attack = now + max(.05f,blob_touch_damage_frequency.GetFloat());
         m_prey->TakeDamage(CTakeDamageInfo(this,this,max(0.f,blob_touch_damage.GetFloat()),DMG_ACID));
         Event("contact");
     }
-    if ( attack && dist > 53 && m_count >= 16 && now >= m_attack )
+    if ( attack && m_blobType==BLOB_TYPE_GENERIC && dist > 53 && m_count >= 16 && now >= m_attack )
     {
         float f = clamp((now-m_attack)*2.6f,0.f,1.f);
         arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
@@ -540,7 +641,7 @@ void CNPC_Blob::Hunt(float dt)
             Event("tentacle");
         }
     }
-    if ( attack && m_count > BLOB_BRAIN && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
+    if ( attack && m_blobType==BLOB_TYPE_GENERIC && m_count > BLOB_BRAIN && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
     {
         arm = dir;
         if ( !m_cling ) { m_cling = now+1.75f; Event("cling"); }
@@ -558,7 +659,9 @@ void CNPC_Blob::Hunt(float dt)
         }
     }
     else m_cling = 0;
-    Flow(dt,goal,now>=m_stun && (join || (m_prey && (!m_prey->IsPlayer() || dist>42))));
+    bool pursue = m_prey && (!m_prey->IsPlayer() || dist>42);
+    if ( m_blobType==BLOB_TYPE_SPITTER && m_canSpit && sk_blob_spit_speed.GetFloat()>0 && dist<=360 ) pursue = false;
+    Flow(dt,goal,now>=m_stun && (join || pursue));
     Shape(dt,arm);
 }
 
@@ -569,6 +672,8 @@ void CNPC_Blob::Shape(float dt,Vector reach)
     int fingers = min(m_count/2,(int)ceilf(m_arm.Length()/13.f));
     int body = m_count-fingers;
     float r = sqrtf((float)m_count)*4.7f;
+    if ( m_windup ) r *= .52f+.48f*clamp((m_windup-now)/1.7f,0.f,1.f);
+    if ( m_collect>now ) r *= 1.f+.42f*clamp((m_collect-now)*.5f,0.f,1.f);
     Vector lo(0,0,0), hi(0,0,0);
     for ( int i=0; i<m_count; ++i )
     {
@@ -584,7 +689,9 @@ void CNPC_Blob::Shape(float dt,Vector reach)
             float z = 2.f*(i+.5f)/body-1;
             float span = r*sqrtf(1-z*z)*(1+.12f*sinf(now*4+i));
             target.Init(span*cosf(a),span*sinf(a),z*r*.74f+3*sinf(now*5+i));
-            target -= m_speed*(.06f*(1-z));
+            target -= m_speed*((m_airborne ? .026f : .06f)*(1-z));
+            if ( m_windup ) target.z -= 5;
+            if ( m_collect>now ) target.z *= .55f;
             if ( m_cling ) target.z += (z+1)*14;
             if ( m_sieve )
             {
@@ -626,10 +733,17 @@ void CNPC_Blob::Simulate()
         Shape(dt,vec3_origin);
         return;
     }
-    if ( m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
+    if ( m_blobType==BLOB_TYPE_GENERIC && m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
     {
         m_regen = 0;
         Regenerate(1);
+    }
+    if ( m_windup || m_airborne || m_collect>now )
+    {
+        if ( m_windup || m_airborne ) Leap(dt);
+        else Flow(dt,GetAbsOrigin(),false);
+        Shape(dt,vec3_origin);
+        return;
     }
     Hunt(dt);
 }

@@ -96,6 +96,18 @@ if ($Blob) {
     Invoke-IceGunScenario '+map ep3_range' blobRail @{
         113='blob_debug 1';117='setpos -52 -271 4';127='ep3_blob'
     } 276 @('Blob \d+ player','Blob spit launched','(?s)\A(?!.*Blob \d+ (wall start|contact))')
+    Invoke-IceGunScenario '+map ep3_range' blobLeaper @{
+        113='blob_debug 1';120='setang 22 0 0';127='ep3_blob_leaper';147='save ep3_leap_windup'
+    } 191 @('(?s)leap windup hp=300.*Saving game to SAVE\\ep3_leap_windup.*leap launch.*leap hit.*leap end')
+    Invoke-IceGunScenario '+load ep3_leap_windup' blobLeapRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 158 @('Loading game from SAVE\\ep3_leap_windup','(?s)leap launch.*leap hit.*leap end')
+    Invoke-IceGunScenario '+map ep3_range' blobDodge @{
+        113='blob_debug 1';120='setang 22 0 0';127='ep3_blob_leaper';151='+moveright';162='-moveright'
+    } 195 @('(?s)leap launch.*leap end','(?s)\A(?!.*leap hit)')
+    Invoke-IceGunScenario '+map ep3_range' blobSpitter @{
+        113='blob_debug 1';121='setang 10 0 0';130='ep3_blob_spitter'
+    } 227 @('(?s)Blob spit launched=6.*Blob spit impact player.*Blob spit launched=6','(?s)\A(?!.*Blob \d+ (tentacle|leap|cling))')
     return
 }
 

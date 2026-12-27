@@ -171,7 +171,7 @@ static void RangeStatus()
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
 
-static void PlaceBlob(bool atCrosshair)
+static void PlaceBlob(bool atCrosshair,const char *type="0")
 {
     CEP3Range *range = GetRange();
     CBasePlayer *p = UTIL_PlayerByIndex(1);
@@ -200,8 +200,12 @@ static void PlaceBlob(bool atCrosshair)
     }
     UTIL_TraceHull(pos,pos,Vector(-18,-18,-17),Vector(18,18,24),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
     if ( tr.startsolid ) return;
-    CBaseEntity *blob = CBaseEntity::Create("npc_blob",pos,vec3_angle);
+    CBaseEntity *blob = CreateEntityByName("npc_blob");
     if ( !blob ) return;
+    UTIL_SetOrigin(blob,pos);
+    blob->KeyValue("blobType",type);
+    if ( DispatchSpawn(blob)<0 ) return;
+    blob->Activate();
     blob->SetName(AllocPooledString("ep3_blob_test"));
     Msg("Range Blob ready\n");
     if ( atCrosshair ) return;
@@ -218,6 +222,10 @@ static void PlaceBlob(bool atCrosshair)
 
 static void SpawnBlob() { PlaceBlob(false); }
 static void SpawnBlobHere() { PlaceBlob(true); }
+static void SpawnLeaper() { PlaceBlob(true,"1"); }
+static void SpawnSpitter() { PlaceBlob(true,"2"); }
+static ConCommand blobLeaper("ep3_blob_leaper",SpawnLeaper,"Place a jumping Blob on the ground.");
+static ConCommand blobSpitter("ep3_blob_spitter",SpawnSpitter,"Place a ranged Blob on the ground.");
 static ConCommand blobHere("ep3_blob_here",SpawnBlobHere,"Place a Blob on open ground under the crosshair.");
 
 static void SplitBlob()

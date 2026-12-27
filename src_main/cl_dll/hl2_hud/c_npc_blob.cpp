@@ -71,6 +71,11 @@ int C_NPC_Blob::DrawModel(int flags)
     VectorNormalize(eye);
     Vector light(-.33f,-.41f,.85f), halfAngle = light+eye;
     VectorNormalize(halfAngle);
+    // EP3 UpdateBaseColor and the red pre-leap warning use the existing render colour.
+    float blue = GetRenderColor().b/255.f;
+    float green = GetRenderColor().g/255.f;
+    float red = GetRenderColor().r/255.f;
+    float heat = clamp((1-blue)*2.25f,0.f,1.f);
     Vector core(2*sinf(now*3),3*cosf(now*3),3+2*sinf(now*5));
     float pulse = 1+.17f*sinf(now*7);
     for ( int first=0; first<m_surface.mesh.Count(); first+=3072 )
@@ -94,9 +99,9 @@ int C_NPC_Blob::DrawModel(int flags)
             float k = .24f+.19f*DotProduct(v.normal,light)+.59f*edge*edge;
             float spec = 230*glint*glint;
             mb.Position3fv(pos.Base());
-            mb.Color4ub(min(255.f,6+60*k+spec+305*glow),
-                        min(255.f,21+220*k+spec+100*glow*glow),
-                        min(255.f,42+216*k+spec-48*glow),255);
+            mb.Color4ub(min(255.f,red*(6+60*k+heat*(75+220*k))+spec+305*glow),
+                        min(255.f,green*(21+220*k)*(1-.65f*heat)+spec+145*glow*glow),
+                        min(255.f,blue*(42+216*k-48*glow+85*(1-red))*(1-.59f*heat)+spec),255);
             mb.AdvanceVertex();
         }
         mb.End();
