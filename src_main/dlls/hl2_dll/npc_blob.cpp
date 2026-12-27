@@ -1,0 +1,348 @@
+#include "cbase.h"
+#include "player.h"
+#include "ai_basenpc.h"
+#include "blob_shared.h"
+#include "tier0/memdbgon.h"
+
+// EP3 blob. Compact particle groups for the original Source network protocol.
+static ConVar blob_health("blob_health","300");
+static ConVar blob_brain_health("blob_brain_health","100");
+static ConVar blob_regeneration_time("blob_regeneration_time","15",FCVAR_CHEAT);
+static ConVar blob_tentacle_length("blob_tentacle_length","230");
+static ConVar blob_debug("blob_debug","0",FCVAR_CHEAT);
+static const unsigned int blobMask = MASK_SOLID_BRUSHONLY & ~CONTENTS_GRATE;
+
+class CNPC_Blob : public CBaseEntity
+{
+    DECLARE_CLASS(CNPC_Blob,CBaseEntity);
+    DECLARE_SERVERCLASS();
+    DECLARE_DATADESC();
+public:
+    void Precache() { PrecacheModel("models/crossbow_bolt.mdl"); }
+    void Spawn();
+    void Simulate();
+    void Flow(float dt, Vector goal, bool moving);
+    void Shape(float dt, Vector reach);
+    void Hunt(float dt);
+    void Event(const char *event);
+    bool ClearPath(Vector end);
+    int OnTakeDamage(const CTakeDamageInfo &info);
+    void Split(const char *name);
+    void InputTestSplit(inputdata_t &data) { Split(data.value.String()); }
+    void InputRegenerate(inputdata_t &data) { Regenerate(data.value.Float()); }
+    void Regenerate(float fraction);
+    bool TestCollision(const Ray_t &ray,unsigned int mask,trace_t &tr)
+    {
+        return TraceBlob(ray,mask,tr,GetAbsOrigin(),m_points.Base(),m_count);
+    }
+
+    CNetworkArray(Vector,m_points,BLOB_POINTS);
+    CNetworkVar(int,m_count);
+    int m_limit, m_armorMax;
+    EHANDLE m_prey, m_parent;
+    Vector m_speed, m_arm;
+    float m_last, m_scan, m_attack, m_cling, m_regen, m_merge, m_die, m_stun;
+    bool m_sieve;
+};
+LINK_ENTITY_TO_CLASS(npc_blob,CNPC_Blob);
+LINK_ENTITY_TO_CLASS(npc_blob_small,CNPC_Blob);
+LINK_ENTITY_TO_CLASS(npc_blob_medium,CNPC_Blob);
+LINK_ENTITY_TO_CLASS(npc_blob_large,CNPC_Blob);
+
+IMPLEMENT_SERVERCLASS_ST(CNPC_Blob,DT_EP3Blob)
+    SendPropArray(SendPropVector(SENDINFO_ARRAY(m_points),-1,SPROP_COORD),m_points),
+    SendPropInt(SENDINFO(m_count),5,SPROP_UNSIGNED),
+END_SEND_TABLE()
+
+BEGIN_DATADESC(CNPC_Blob)
+    DEFINE_AUTO_ARRAY(CNPC_Blob,m_points,FIELD_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_count,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_limit,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_armorMax,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_prey,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_parent,FIELD_EHANDLE),
+    DEFINE_FIELD(CNPC_Blob,m_speed,FIELD_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_arm,FIELD_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_last,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_scan,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_attack,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_cling,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_regen,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_merge,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_die,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_stun,FIELD_TIME),
+    DEFINE_FIELD(CNPC_Blob,m_sieve,FIELD_BOOLEAN),
+    DEFINE_FUNCTION(CNPC_Blob,Simulate),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_STRING,"TestSplit",InputTestSplit),
+    DEFINE_INPUTFUNC(CNPC_Blob,FIELD_FLOAT,"RegenerateParticles",InputRegenerate),
+END_DATADESC()
+
+void CNPC_Blob::Event(const char *event)
+{
+    if ( blob_debug.GetBool() )
+        Msg("Blob %d %s hp=%d points=%d pos=%.0f %.0f %.0f t=%.2f\n",entindex(),event,GetHealth(),
+            (int)m_count,GetAbsOrigin().x,GetAbsOrigin().y,GetAbsOrigin().z,gpGlobals->curtime);
+}
+
+void CNPC_Blob::Spawn()
+{
+    Precache();
+    SetModel("models/crossbow_bolt.mdl");
+    SetMoveType(MOVETYPE_NONE);
+    SetSolid(SOLID_CUSTOM);
+    m_takedamage = DAMAGE_YES;
+    m_limit = ClassMatches("npc_blob_small") ? 14 : ClassMatches("npc_blob_medium") ? 22 : BLOB_POINTS;
+    m_armorMax = max(1,blob_health.GetInt()) * m_limit / BLOB_POINTS;
+    SetHealth(max(1,blob_brain_health.GetInt()) + m_armorMax);
+    m_count = m_limit;
+    m_speed.Init();
+    m_arm.Init();
+    m_last = gpGlobals->curtime;
+    m_attack = m_last + .5f;
+    for ( int i=0; i<BLOB_POINTS; ++i ) m_points.GetForModify(i).Init();
+    Shape(.2f,vec3_origin);
+    SetThink(&CNPC_Blob::Simulate);
+    SetNextThink(m_last+.05f);
+    Event("spawn");
+}
+
+void CNPC_Blob::Regenerate(float fraction)
+{
+    if ( m_die || fraction <= 0 ) return;
+    int brain = max(1,blob_brain_health.GetInt());
+    SetHealth(min(brain+m_armorMax,GetHealth()+int(m_armorMax*min(1.f,fraction)+.5f)));
+    m_count = min(m_limit,(int)m_count+(int)((m_limit-BLOB_BRAIN)*min(1.f,fraction)+.5f));
+    Event("regenerated");
+}
+
+int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
+{
+    int type = info.GetDamageType();
+    if ( m_die || type == DMG_CRUSH || type == DMG_ACID || info.GetDamage() <= 0 ) return 0;
+    int brain = max(1,blob_brain_health.GetInt());
+    float damage = info.GetDamage();
+    if ( type & DMG_BLAST ) damage = max(damage,float(GetHealth()-brain));
+    if ( type & DMG_BUCKSHOT ) damage *= GetHealth() > brain ? .25f : .5f;
+    SetHealth(max(0,GetHealth()-max(1,int(damage+.5f))));
+    m_regen = gpGlobals->curtime + max(.1f,blob_regeneration_time.GetFloat());
+    m_count = BLOB_BRAIN+(m_limit-BLOB_BRAIN)*clamp(GetHealth()-brain,0,m_armorMax)/max(1,m_armorMax);
+    if ( !GetHealth() )
+    {
+        m_takedamage = DAMAGE_NO;
+        SetSolid(SOLID_NONE);
+        m_die = gpGlobals->curtime+1.5f;
+        m_prey = NULL;
+        Event("dying");
+    }
+    else
+    {
+        if ( type & (DMG_BLAST|DMG_BURN) ) m_stun = gpGlobals->curtime+.7f;
+        Event(GetHealth() <= brain ? "exposed" : "hit");
+    }
+    return 1;
+}
+
+// A split shares the existing health and particle budget. Only the smaller
+// group follows its sibling, and only after EP3's two second separation.
+void CNPC_Blob::Split(const char *name)
+{
+    if ( m_die || m_parent || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
+    CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
+    if ( !other ) return;
+    UTIL_SetOrigin(other,GetAbsOrigin());
+    if ( DispatchSpawn(other)<0 ) return;
+    other->Activate();
+    other->SetName(name && *name ? AllocPooledString(name) : GetEntityName());
+    other->m_parent = this;
+    other->m_merge = m_merge = gpGlobals->curtime+2;
+    other->m_stun = m_stun = gpGlobals->curtime+.7f;
+    other->m_count = (m_count-1)/2;
+    m_count = m_count-other->m_count;
+    other->m_limit = other->m_count;
+    other->m_armorMax = m_armorMax/2;
+    m_armorMax -= other->m_armorMax;
+    m_limit -= other->m_limit;
+    other->SetHealth(GetHealth()/2);
+    SetHealth(GetHealth()-other->GetHealth());
+    other->m_speed.Init(0,210,90);
+    m_speed.Init(0,-210,90);
+    m_cling = 0;
+    Event("split");
+}
+
+bool CNPC_Blob::ClearPath(Vector end)
+{
+    trace_t tr;
+    UTIL_TraceLine(GetAbsOrigin(),end,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    return tr.fraction == 1 && !tr.startsolid;
+}
+
+void CNPC_Blob::Flow(float dt,Vector goal,bool moving)
+{
+    Vector pos = GetAbsOrigin(), dir = goal-pos;
+    dir.z = 0;
+    float dist = VectorNormalize(dir);
+    float speed = moving ? min(104.f,dist*4.f) : 0;
+    float rate = min(1.f,dt*(gpGlobals->curtime < m_stun ? 2.f : 7.f));
+    m_speed.x += (dir.x*speed-m_speed.x)*rate;
+    m_speed.y += (dir.y*speed-m_speed.y)*rate;
+    m_speed.z = max(-460.f,m_speed.z-dt*600);
+    Vector delta = m_speed*dt;
+    Vector lo(-9,-9,-18), hi(9,9,9);
+    trace_t tr;
+    // Step up for stairs, then settle to the floor. Never bypass solid walls.
+    Vector step(0,0,18);
+    UTIL_TraceHull(pos,pos+step,lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    Vector start = tr.endpos;
+    UTIL_TraceHull(start,start+Vector(delta.x,delta.y,0),lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    Vector to = tr.endpos;
+    UTIL_TraceHull(to,Vector(to.x,to.y,pos.z+delta.z),lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.fraction < 1 ) m_speed.z = 0;
+    if ( !tr.startsolid ) UTIL_SetOrigin(this,tr.endpos);
+    Vector pad(24,24,16);
+    UTIL_TraceHull(GetAbsOrigin(),GetAbsOrigin(),-pad,pad,CONTENTS_GRATE,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid != m_sieve )
+    {
+        m_sieve = tr.startsolid;
+        Event(m_sieve ? "sieve enter" : "sieve exit");
+    }
+}
+
+void CNPC_Blob::Hunt(float dt)
+{
+    float now = gpGlobals->curtime;
+    Vector pos = GetAbsOrigin();
+    if ( m_prey && (!m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || !ClearPath(m_prey->WorldSpaceCenter())) )
+        m_prey = NULL;
+    if ( !m_prey && now >= m_scan )
+    {
+        m_cling = 0;
+        m_scan = now+.3f;
+        CBaseEntity *p = NULL;
+        float best = FLT_MAX;
+        while ( (p=gEntList.FindEntityInSphere(p,pos,850)) != NULL )
+        {
+            if ( (!p->IsPlayer() && !p->MyNPCPointer()) || !p->IsAlive() || p->IsMarkedForDeletion() ||
+                p->GetFlags() & FL_NOTARGET || p->m_takedamage == DAMAGE_NO ) continue;
+            float score = (p->WorldSpaceCenter()-pos).Length()+(p->IsPlayer() ? 128.f : 0.f);
+            if ( score < best && ClearPath(p->WorldSpaceCenter()) )
+            {
+                m_prey = p;
+                best = score;
+            }
+        }
+        if ( m_prey ) Event(m_prey->GetClassname());
+    }
+    CNPC_Blob *parent = static_cast<CNPC_Blob *>(m_parent.Get());
+    bool join = parent && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
+    if ( join && (parent->GetAbsOrigin()-pos).Length() < 36 )
+    {
+        parent->m_limit = min(BLOB_POINTS,parent->m_limit+m_limit);
+        parent->m_armorMax += m_armorMax;
+        parent->m_count = min(parent->m_limit,parent->m_count+m_count);
+        parent->SetHealth(parent->GetHealth()+GetHealth());
+        parent->Event("merged");
+        UTIL_Remove(this);
+        return;
+    }
+    Vector goal = join ? parent->GetAbsOrigin() : m_prey ? m_prey->WorldSpaceCenter() : pos;
+    Vector dir = goal-pos;
+    float dist = dir.Length();
+    bool attack = !join && m_prey && now >= m_stun && !m_sieve && dist < min(184.f,.8f*blob_tentacle_length.GetFloat());
+    Vector arm = vec3_origin;
+    if ( attack && m_count >= 16 && now >= m_attack )
+    {
+        float f = clamp((now-m_attack)*2.6f,0.f,1.f);
+        arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
+        if ( f >= 1 && (m_arm-dir).Length() < 22 )
+        {
+            m_attack = now+1.5f;
+            m_prey->TakeDamage(CTakeDamageInfo(this,this,15,DMG_SLASH));
+            Event("tentacle");
+        }
+    }
+    if ( attack && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
+    {
+        arm = dir;
+        if ( !m_cling ) { m_cling = now+1.75f; Event("cling"); }
+        if ( now >= m_cling )
+        {
+            CBaseEntity *victim = m_prey;
+            m_prey = NULL;
+            m_cling = 0;
+            victim->TakeDamage(CTakeDamageInfo(this,this,max(100,victim->GetHealth()*2),DMG_ALWAYSGIB|DMG_SLASH));
+            if ( !victim->IsAlive() || victim->IsMarkedForDeletion() )
+            {
+                Regenerate(.35f);
+                Event("consumed");
+            }
+        }
+    }
+    else m_cling = 0;
+    Flow(dt,goal,now>=m_stun && (join || (m_prey && (!m_prey->IsPlayer() || dist>54))));
+    Shape(dt,arm);
+}
+
+void CNPC_Blob::Shape(float dt,Vector reach)
+{
+    float now = gpGlobals->curtime;
+    m_arm += (reach-m_arm)*min(1.f,dt*13);
+    int fingers = min(m_count/2,(int)ceilf(m_arm.Length()/13.f));
+    int body = m_count-fingers;
+    float r = sqrtf((float)m_count)*4.7f;
+    Vector lo(0,0,0), hi(0,0,0);
+    for ( int i=0; i<m_count; ++i )
+    {
+        float a = i*2.399963f+now*.85f;
+        Vector target;
+        if ( i >= body )
+        {
+            float t = float(i-body+1)/fingers;
+            target = m_arm*t + Vector(0,0,11*sinf(t*3.14159f));
+        }
+        else
+        {
+            float z = 2.f*(i+.5f)/body-1;
+            float span = r*sqrtf(1-z*z)*(1+.12f*sinf(now*4+i));
+            target.Init(span*cosf(a),span*sinf(a),z*r*.74f+3*sinf(now*5+i));
+            target -= m_speed*(.06f*(1-z));
+            if ( m_cling ) target.z += (z+1)*14;
+            if ( m_sieve )
+            {
+                Vector axis(m_speed.x,m_speed.y,0);
+                VectorNormalize(axis);
+                target = axis*DotProduct(target,axis)*1.75f+.45f*target;
+                target.z += (i%3-1)*11;
+            }
+            if ( m_die ) { target.z = -16; target *= 1.35f; }
+            target.z = max(-11.f,target.z);
+        }
+        Vector &v = m_points.GetForModify(i);
+        v += (target-v)*min(1.f,dt*(i>=body ? 16.f : 8.f));
+        VectorMin(lo,v,lo);
+        VectorMax(hi,v,hi);
+    }
+    Vector pad(18,18,18);
+    UTIL_SetSize(this,lo-pad,hi+pad);
+}
+
+void CNPC_Blob::Simulate()
+{
+    float now = gpGlobals->curtime;
+    float dt = clamp(now-m_last,.001f,.12f);
+    m_last = now;
+    SetNextThink(now+.05f);
+    if ( m_die )
+    {
+        if ( now>=m_die ) { Event("removed"); UTIL_Remove(this); return; }
+        m_count = max(1,(int)ceilf((m_die-now)*BLOB_BRAIN/1.5f));
+        Shape(dt,vec3_origin);
+        return;
+    }
+    if ( m_regen && now>=m_regen && m_count <= BLOB_BRAIN )
+    {
+        m_regen = 0;
+        Regenerate(1);
+    }
+    Hunt(dt);
+}
