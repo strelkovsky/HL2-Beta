@@ -95,6 +95,10 @@ public:
     void Spawn();
     void Simulate();
     void Flow(float dt, Vector goal, bool moving);
+    bool StartCrawl(const trace_t &wall,Vector goal);
+    void Crawl(float dt);
+    Vector m_wallNormal, m_ledge, m_seenPos;
+    float m_seenUntil;
     void Shape(float dt, Vector reach);
     void Hunt(float dt);
     void Event(const char *event);
@@ -136,6 +140,10 @@ BEGIN_DATADESC(CNPC_Blob)
     DEFINE_FIELD(CNPC_Blob,m_prey,FIELD_EHANDLE),
     DEFINE_FIELD(CNPC_Blob,m_parent,FIELD_EHANDLE),
     DEFINE_FIELD(CNPC_Blob,m_speed,FIELD_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_wallNormal,FIELD_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_ledge,FIELD_POSITION_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_seenPos,FIELD_POSITION_VECTOR),
+    DEFINE_FIELD(CNPC_Blob,m_seenUntil,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_arm,FIELD_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_last,FIELD_TIME),
     DEFINE_FIELD(CNPC_Blob,m_scan,FIELD_TIME),
@@ -174,6 +182,9 @@ void CNPC_Blob::Spawn()
     SetHealth(m_brainMax + m_armorMax);
     m_count = m_limit;
     m_speed.Init();
+    m_wallNormal.Init();
+    m_ledge.Init();
+    m_seenPos.Init();
     m_arm.Init();
     m_last = gpGlobals->curtime;
     m_attack = m_last + .5f;
@@ -261,6 +272,85 @@ bool CNPC_Blob::ClearPath(Vector end)
     return tr.fraction == 1 && !tr.startsolid;
 }
 
+// With no NAV_CRAWL links in retail maps, build a short climb only when
+// the last visible goal lies above a reachable lip. Sweep the entire hull
+// up the near side and across the top before committing to either move.
+static const Vector blobMins(-9,-9,-18), blobMaxs(9,9,9);
+
+bool CNPC_Blob::StartCrawl(const trace_t &wall,Vector goal)
+{
+    Vector pos = GetAbsOrigin();
+    if ( wall.startsolid || fabsf(wall.plane.normal.z)>.1f || goal.z<pos.z+30 ||
+         DotProduct(goal-pos,wall.plane.normal)>-10 || m_sieve ) return false;
+    Vector normal = wall.plane.normal;
+    normal.z = 0;
+    VectorNormalize(normal);
+    Vector above = pos;
+    above.z = goal.z+6;
+    trace_t tr;
+    UTIL_TraceHull(pos,above,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid || tr.fraction<1 ) return false;
+    Vector over = above-normal*32;
+    UTIL_TraceHull(above,over,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid || tr.fraction<1 ) return false;
+    Vector below = over;
+    below.z = pos.z;
+    UTIL_TraceHull(over,below,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid || tr.fraction==1 || tr.plane.normal.z<.7f || tr.endpos.z<=pos.z+18 ) return false;
+    // A clear landing is not sufficient if there is an overhang at the rim.
+    Vector landing = tr.endpos+Vector(0,0,2);
+    Vector lip = pos;
+    lip.z = landing.z;
+    UTIL_TraceHull(lip,landing,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid || tr.fraction<1 ) return false;
+    m_ledge = landing;
+    m_wallNormal = normal;
+    m_speed.Init();
+    m_arm.Init();
+    m_cling = 0;
+    Event("wall start");
+    return true;
+}
+
+void CNPC_Blob::Crawl(float dt)
+{
+    Vector pos = GetAbsOrigin();
+    bool vertical = pos.z<m_ledge.z-.1f;
+    Vector delta = vertical ? Vector(0,0,m_ledge.z-pos.z) : m_ledge-pos;
+    float left = VectorNormalize(delta);
+    float advance = min(104.f*dt,left);
+    trace_t tr;
+    if ( vertical && left>20 )
+    {
+        // Detach if the supporting brush moved away under us.
+        UTIL_TraceHull(pos,pos-m_wallNormal*18,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+        if ( tr.fraction==1 || tr.startsolid )
+        {
+            m_wallNormal.Init();
+            m_speed.Init();
+            Event("wall detached");
+            return;
+        }
+    }
+    UTIL_TraceHull(pos,pos+delta*advance,blobMins,blobMaxs,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid || tr.fraction<1 )
+    {
+        m_wallNormal.Init();
+        m_speed.Init();
+        Event("wall blocked");
+        return;
+    }
+    m_speed = delta*(advance/dt);
+    UTIL_SetOrigin(this,tr.endpos);
+    if ( !vertical && advance>=left )
+    {
+        m_wallNormal.Init();
+        m_speed.Init();
+        m_scan = gpGlobals->curtime;
+        Event("wall landed");
+    }
+}
+
 void CNPC_Blob::Flow(float dt,Vector goal,bool moving)
 {
     Vector pos = GetAbsOrigin(), dir = goal-pos;
@@ -272,13 +362,14 @@ void CNPC_Blob::Flow(float dt,Vector goal,bool moving)
     m_speed.y += (dir.y*speed-m_speed.y)*rate;
     m_speed.z = max(-460.f,m_speed.z-dt*600);
     Vector delta = m_speed*dt;
-    Vector lo(-9,-9,-18), hi(9,9,9);
+    const Vector &lo = blobMins, &hi = blobMaxs;
     trace_t tr;
     // Step up for stairs, then settle to the floor. Never bypass solid walls.
     Vector step(0,0,18);
     UTIL_TraceHull(pos,pos+step,lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
     Vector start = tr.endpos;
     UTIL_TraceHull(start,start+Vector(delta.x,delta.y,0),lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
+    if ( moving && tr.fraction<1 && StartCrawl(tr,goal) ) return;
     Vector to = tr.endpos;
     UTIL_TraceHull(to,Vector(to.x,to.y,pos.z+delta.z),lo,hi,blobMask,this,COLLISION_GROUP_NONE,&tr);
     if ( tr.fraction < 1 ) m_speed.z = 0;
@@ -356,8 +447,30 @@ void CNPC_Blob::Hunt(float dt)
 {
     float now = gpGlobals->curtime;
     Vector pos = GetAbsOrigin();
-    if ( m_prey && (!m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || !ClearPath(m_prey->WorldSpaceCenter())) )
+    if ( m_wallNormal != vec3_origin )
+    {
+        if ( now>=m_stun )
+        {
+            Crawl(dt);
+            Shape(dt,vec3_origin);
+            return;
+        }
+        m_wallNormal.Init();
+    }
+    if ( m_prey && (!m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || (m_prey->GetFlags() & FL_NOTARGET)) )
         m_prey = NULL;
+    if ( m_prey && !ClearPath(m_prey->WorldSpaceCenter()) )
+    {
+        if ( now<m_seenUntil && m_seenPos.z>pos.z+30 )
+        {
+            // Chase a remembered waypoint, never aim attacks through cover.
+            m_cling = 0;
+            Flow(dt,m_seenPos,now>=m_stun);
+            Shape(dt,vec3_origin);
+            return;
+        }
+        m_prey = NULL;
+    }
     if ( !m_prey ) m_cling = 0;
     if ( !m_prey && now >= m_scan )
     {
@@ -376,6 +489,11 @@ void CNPC_Blob::Hunt(float dt)
             }
         }
         if ( m_prey ) Event(m_prey->GetClassname());
+    }
+    if ( m_prey )
+    {
+        m_seenPos = m_prey->WorldSpaceCenter();
+        m_seenUntil = now+3.f;
     }
     CNPC_Blob *parent = static_cast<CNPC_Blob *>(m_parent.Get());
     bool join = parent && !parent->m_die && now >= m_merge && ClearPath(parent->GetAbsOrigin());
@@ -476,7 +594,15 @@ void CNPC_Blob::Shape(float dt,Vector reach)
                 target.z += (i%3-1)*11;
             }
             if ( m_die ) { target.z = -16; target *= 1.35f; }
-            target.z = max(-11.f,target.z);
+            if ( m_wallNormal!=vec3_origin && !m_die && m_ledge.z-GetAbsOrigin().z>2 )
+            {
+                // Flatten the gel against its contact plane and stretch it
+                // along the direction of travel instead of clipping the wall.
+                float depth = DotProduct(target,m_wallNormal);
+                target += m_wallNormal*(max(1.f,9.f+depth*.42f)-depth);
+                target.z *= 1.55f;
+            }
+            else target.z = max(-11.f,target.z);
         }
         Vector &v = m_points.GetForModify(i);
         v += (target-v)*min(1.f,dt*(i>=body ? 16.f : 8.f));

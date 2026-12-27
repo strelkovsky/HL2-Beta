@@ -86,6 +86,16 @@ if ($Blob) {
     Invoke-IceGunScenario '+load blob_test_spit' blobSpitRestore @{
         3='blob_debug 1';113='blob_debug 1'
     } 178 @('Loading game from SAVE\\blob_test_spit','Blob spit impact player')
+    Invoke-IceGunScenario '+map ep3_range' blobWall @{
+        113='blob_debug 1';117='setpos 250 0 8';127='ep3_blob';230='save blob_test_wall'
+    } 276 @('(?s)Blob \d+ wall start.*Saving game to SAVE\\blob_test_wall.*Blob \d+ wall landed.*Blob \d+ contact')
+    Invoke-IceGunScenario '+load blob_test_wall' blobWallRestore @{
+        3='blob_debug 1';113='blob_debug 1'
+    } 164 @('Loading game from SAVE\\blob_test_wall','Blob \d+ wall landed','Blob \d+ contact')
+    # The rail over the south lip blocks the same maneuver.
+    Invoke-IceGunScenario '+map ep3_range' blobRail @{
+        113='blob_debug 1';117='setpos -52 -271 4';127='ep3_blob'
+    } 276 @('Blob \d+ player','Blob spit launched','(?s)\A(?!.*Blob \d+ (wall start|contact))')
     return
 }
 
