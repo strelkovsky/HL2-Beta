@@ -26,7 +26,6 @@
 #include "AI_SquadSlot.h"
 #include "entitylist.h"
 #include "npc_citizen17.h"
-#include "steamjet.h"
 #include "gib.h"
 #include "smoke_trail.h"
 #include "spotlightend.h"
@@ -59,7 +58,6 @@
 #define SCANNER_SPOTLIGHT_FLY_HEIGHT	200
 #define SCANNER_NOSPOTLIGHT_FLY_HEIGHT	60
 
-#define SCANNER_GAS_DAMAGE_DIST			500
 #define SCANNER_FLASH_MIN_DIST			900		// How far does flash effect enemy
 #define SCANNER_FLASH_MAX_DIST			1200	// How far does flash effect enemy
 #define	SCANNER_FLASH_MAX_VALUE			240		// How bright is maximum flash
@@ -352,16 +350,12 @@ protected:
 	//  Attacks
 	// ---------------------
 	SmokeTrail*			m_pSmokeTrail;
-	Vector				m_vGasDirection;
 
 	bool				m_bNoLight;	//FIXME: E3 Hack
 
 	void				AttackPreFlash(void);
 	void				AttackFlash(void);
 	void				AttackFlashBlind(void);
-	void				AttackPreGas(void);
-	void				AttackGas(void);
-	void				AttackGasDamage(void);
 	void				AttackDivebomb(void);
 	void				AttackDivebombCollide(float flInterval);
 
@@ -401,7 +395,6 @@ BEGIN_DATADESC( CNPC_CScanner )
 	DEFINE_FIELD( CNPC_CScanner, m_fNextFlySoundTime,		FIELD_TIME ),
 	DEFINE_FIELD( CNPC_CScanner, m_nFlyMode,				FIELD_INTEGER ),
 	DEFINE_FIELD( CNPC_CScanner, m_pSmokeTrail,				FIELD_CLASSPTR ),
-	DEFINE_FIELD( CNPC_CScanner, m_vGasDirection,			FIELD_VECTOR ),
 
 	DEFINE_KEYFIELD( CNPC_CScanner, m_flSpotlightMaxLength,	FIELD_FLOAT,	"SpotlightLength"),
 	DEFINE_KEYFIELD( CNPC_CScanner, m_flSpotlightGoalWidth,	FIELD_FLOAT,	"SpotlightWidth"),
@@ -428,7 +421,6 @@ CNPC_CScanner::CNPC_CScanner()
 	m_vSpotlightDir.Init();
 	m_vSpotlightAngVelocity.Init();
 	m_vCurrentBanking.Init();
-	m_vGasDirection.Init();
 #endif
 
 	m_pEngineSound = NULL;
@@ -1467,25 +1459,15 @@ void CNPC_CScanner::RunTask( const Task_t *pTask )
 			}
 			break;
 		}
+		// Old saves may resume a gas attack. Keep the task IDs and finish it
+		// without spawning a jet or inflicting nerve gas damage.
 		case TASK_SCANNER_ATTACK_PRE_GAS:
-		{
-			if (gpGlobals->curtime > m_flWaitFinished)
-			{
-				m_pEyeFlash->SetBrightness( 200 );
-				TaskComplete();
-			}
-			break;
-		}
 		case TASK_SCANNER_ATTACK_GAS:
-		{
-			if (gpGlobals->curtime > m_flWaitFinished)
-			{
+			if ( m_pEyeFlash )
 				m_pEyeFlash->SetBrightness( 0 );
-				AttackGasDamage();
-				TaskComplete();
-			}
+			TaskComplete();
 			break;
-		}
+
 		default:
 		{
 			BaseClass::RunTask(pTask);
@@ -1576,14 +1558,9 @@ int CNPC_CScanner::SelectSchedule(void)
 		{
 			if (HasCondition( COND_CAN_MELEE_ATTACK1 ))
 			{ 
-				if (random->RandomInt(0,1))
-				{
+				if ( random->RandomInt( 0, 1 ) )
 					return SCHED_SCANNER_ATTACK_FLASH;
-				}
-				else
-				{
-					return SCHED_SCANNER_ATTACK_GAS;
-				}
+				return SCHED_SCANNER_CHASE_ENEMY;
 			}
 			else
 			{
@@ -2062,7 +2039,6 @@ void CNPC_CScanner::Spawn(void)
 	SetNoiseMod( random->RandomFloat( -3, 3 ), random->RandomFloat( -3, 3 ), random->RandomFloat( -3, 3 ) );
 	m_fHeadYaw				= 0;
 	m_pSmokeTrail			= NULL;
-	m_vGasDirection			= m_vSpotlightDir;
 	m_flSpotlightCurLength	= m_flSpotlightMaxLength;
 
 	// set flight speed
@@ -2122,20 +2098,6 @@ void CNPC_CScanner::AttackPreFlash(void)
 	{
 		m_pEyeFlash->SetBrightness( 0 );
 	}
-}
-
-//------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
-//------------------------------------------------------------------------------
-void CNPC_CScanner::AttackPreGas(void)
-{
-	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
-
-	m_pEyeFlash->SetScale( 0.5 );
-	m_pEyeFlash->SetBrightness( 255 );
-	m_pEyeFlash->SetColor(234,191,17);
 }
 
 //------------------------------------------------------------------------------
@@ -2214,83 +2176,6 @@ void CNPC_CScanner::AttackFlashBlind(void)
 	m_fNextSpotlightTime	= gpGlobals->curtime + 1.0;
 }
 
-
-//------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
-//------------------------------------------------------------------------------
-void CNPC_CScanner::AttackGas(void)
-{
-	if (GetEnemy())
-	{
-		EmitSound( "NPC_CScanner.AttackGas" );
-
-		CSteamJet *pJet= (CSteamJet *)CreateEntityByName("env_steamjet");
-		pJet->Spawn();
-		pJet->SetLocalOrigin( GetLocalOrigin() );
-		pJet->m_bEmit		= true;
-		pJet->m_SpreadSpeed	= 30;
-		pJet->m_Speed		= 400;
-		pJet->m_StartSize	= 5;
-		pJet->m_EndSize		= 100;
-		pJet->m_JetLength	= 700;
-		//pJet->m_Color		= Vector(110/255.0,82/255.0,9/255.0); // Mustard gas orange
-		pJet->SetRenderColor( 110, 82, 9, 255 );
-		//NOTENOTE: Set pJet->m_clrRender->a here for translucency
-
-		pJet->SetParent(this);
-		pJet->SetLifetime(1.0);
-
-		Vector	vEnemyPos	= GetEnemy()->EyePosition() + GetEnemy()->GetAbsVelocity();
-		m_vGasDirection		= GetLocalOrigin() - vEnemyPos;
-
-		QAngle angles;
-		VectorAngles(m_vGasDirection, angles );
-		angles.y += 90;
-
-		pJet->SetLocalAngles( angles );
-
-		float fAttackDelay		= random->RandomInt(SCANNER_ATTACK_MIN_DELAY,SCANNER_ATTACK_MAX_DELAY);
-		m_flNextAttack			= gpGlobals->curtime + fAttackDelay;
-		m_fNextSpotlightTime	= gpGlobals->curtime + 1.0;
-	}
-}
-
-//------------------------------------------------------------------------------
-// Purpose :
-// Input   :
-// Output  :
-//------------------------------------------------------------------------------
-void CNPC_CScanner::AttackGasDamage(void)
-{
-	// Note: Don't use CheckTraceHullAttack as other scanners get in the way
-	if (GetEnemy() == NULL)
-	{
-		return;
-	}
-
-	float fEnemyDist = (GetEnemy()->GetLocalOrigin() - GetLocalOrigin()).Length();
-	if (fEnemyDist > SCANNER_GAS_DAMAGE_DIST)
-	{
-		return;
-	}
-
-	Vector	vEnemyDir	= GetLocalOrigin() - GetEnemy()->GetLocalOrigin();
-	Vector gasDir = m_vGasDirection;
-	VectorNormalize(vEnemyDir);
-	VectorNormalize(gasDir);
-	float	dotPr		= DotProduct(vEnemyDir,gasDir);
-	if (dotPr > 0.90)
-	{
-		GetEnemy()->TakeDamage( CTakeDamageInfo( this, this, sk_scanner_dmg_gas.GetFloat(), DMG_NERVEGAS ) );
-	}
-
-	if (GetEnemy()->GetFlags() & FL_CLIENT)
-	{
-		GetEnemy()->ViewPunch(QAngle(random->RandomInt(-10,10), 0, random->RandomInt(-10,10)));
-	}
-}
 
 //------------------------------------------------------------------------------
 // Purpose :
@@ -2477,25 +2362,15 @@ void CNPC_CScanner::StartTask( const Task_t *pTask )
 			break;
 		}
 
+		// Old saves may resume a gas attack. Keep the task IDs and finish it
+		// without spawning a jet or inflicting nerve gas damage.
 		case TASK_SCANNER_ATTACK_PRE_GAS:
-		{
-			if (m_pEyeFlash)
-			{
-				m_pEyeFlash->SetBrightness( 150 );
-				AttackPreGas();
-				m_flWaitFinished = gpGlobals->curtime + 0.2;
-			}
-			break;
-		}
-
 		case TASK_SCANNER_ATTACK_GAS:
-		{
-			AttackGas();
-			// Damage occurs slightly later, so player can avoid it
-			m_flWaitFinished = gpGlobals->curtime + 0.65;
+			if ( m_pEyeFlash )
+				m_pEyeFlash->SetBrightness( 0 );
+			TaskComplete();
 			break;
-		}
-		// Override to go to inspect target position whether or not is an entity
+
 		case TASK_GET_PATH_TO_TARGET:
 		{
 			if (!HaveInspectTarget())
