@@ -1,9 +1,18 @@
-# Run only against the isolated CancelledEpisodes game directory.
-# The separate save, log and test script stay under build\qa_ice.
-param([switch]$Range)
+# Default tests use qa_ice. -Ravenholm runs the installed mod without loading a user save.
+param([switch]$Range,[switch]$Ravenholm)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\build\qa_ice\game'
-$game = Join-Path $root 'hl2'
+$testLogs = Join-Path $PSScriptRoot '..\build\qa_ice'
+$profile = 'hl2'
+if ($Ravenholm) {
+    $root = Join-Path $PSScriptRoot '..\build'
+    $profile = 'EP3'
+    $gameExe = (Resolve-Path "$root\hl2.exe").Path
+    if (Get-Process hl2 -ErrorAction SilentlyContinue | Where-Object { !$_.HasExited -and $_.Path -eq $gameExe }) {
+        throw 'Close the running game before starting Ravenholm tests.'
+    }
+}
+$game = Join-Path $root $profile
 $exe = Join-Path $root 'hl2.exe'
 foreach ($file in $exe, "$game\bin\client.dll", "$game\bin\server.dll", "$game\scripts\weapon_icegun.txt") {
     if (!(Test-Path -LiteralPath $file)) { throw "Missing Ice Gun test runtime file $file" }
@@ -12,7 +21,7 @@ foreach ($file in $exe, "$game\bin\client.dll", "$game\bin\server.dll", "$game\s
 function Invoke-IceGunScenario($level, $name, $events, $frames, $checks) {
     $log = "$game\console.log"
     if (Test-Path $log) {
-        Move-Item -LiteralPath $log -Destination "$root\..\previous-$name.log" -Force
+        Move-Item -LiteralPath $log -Destination "$testLogs\previous-$name.log" -Force
     }
     $lines = @('developer 1','con_notifytime 0','cl_mouseenable 0','host_framerate 15',
         'Test_RunFrame','sv_cheats 1','icegun_debug 1')
@@ -22,7 +31,7 @@ function Invoke-IceGunScenario($level, $name, $events, $frames, $checks) {
     }
     $lines += @('echo ICEGUN_TEST_COMPLETE','quit')
     [IO.File]::WriteAllLines("$game\testscripts\icegun.txt",$lines,[Text.Encoding]::ASCII)
-    $arguments = '-game hl2 -novid -backgroundtest -nomouse -windowed -w 640 -h 400 ' +
+    $arguments = "-game $profile -ep3range " + '-novid -backgroundtest -nomouse -windowed -w 640 -h 400 ' +
         '-nosound -russian_voice -condebug -shader stdshader_dx9.dll +fps_max 150 ' +
         "+host_framerate 15 +developer 1 +con_notifytime 0 $level -TestScript icegun.txt"
     $process = Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -32,11 +41,28 @@ function Invoke-IceGunScenario($level, $name, $events, $frames, $checks) {
     }
     if ($process.ExitCode -ne 0) { throw "$name exited with code $($process.ExitCode)" }
     $output = Get-Content -LiteralPath $log -Raw
-    Copy-Item $log "$root\..\icegun-$name.log" -Force
+    Copy-Item $log "$testLogs\icegun-$name.log" -Force
     foreach ($pattern in @('ICEGUN_TEST_COMPLETE') + $checks) {
         if ($output -notmatch $pattern) { throw "$name missing expected result $pattern" }
     }
     Write-Output "PASS $name"
+}
+
+if ($Ravenholm) {
+    function Test-Field($map,$iceAim,$scanAim,$material) {
+        Invoke-IceGunScenario "+map $map" $map @{
+            114='weaponizer_debug 1';120='status';123='ep3_status'
+            136=$iceAim;141='+attack';147='ep3_status';153='-attack';163='+attack2';165='-attack2'
+            171='use weapon_weaponizer';194='ep3_status';195=$scanAim;201='+reload';205='ep3_status'
+            207='-reload';216='+attack';218='ep3_status';220='-attack';225='ep3_refill';233='ep3_status'
+        } 254 @("map\s+:\s+$map\b",'Range model models/ep3/v_icegun.mdl sequence 3',
+            'IceGun dart hit ice_sculpture','IceGun shatter','Range model models/ep3/v_weaponizer.mdl sequence 6',
+            "Weaponizer scan $material 8","Weaponizer fire $material 7")
+    }
+    Test-Field 'unwelcome_company' 'setang 36 270 0' 'setang 6 270 0' 'Metal'
+    Test-Field 'gm_warren_spectors_ravenholm' 'setang 30 45 0' 'setang 50 0 0' 'Metal'
+    Test-Field 'styleguide_ravenholm_01_2_fix' 'setang 45 0 0' 'setang 65 0 0' 'Concrete'
+    return
 }
 
 if ($Range) {
