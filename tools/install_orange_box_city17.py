@@ -141,6 +141,15 @@ def city_scenes(game, archives):
     return files, events, ambient
 
 
+def wave_paths(block):
+    # Several retail random sound lists contain commented-out takes.
+    active = re.sub(rb"//[^\r\n]*", b"", block)
+    for wav in re.findall(rb'"wave"\s+"([^"]+)"', active, re.I):
+        key = wav.decode().lower().replace("\\", "/").lstrip("#*!?^<>@()~+")
+        for gender in ("male", "female"):
+            yield "sound/" + key.replace("$gender", gender)
+
+
 def sound_entries(game, archives, events, ambient):
     manifest = "scripts/game_sounds_manifest.txt"
     data = (game / manifest).read_bytes()
@@ -152,7 +161,7 @@ def sound_entries(game, archives, events, ambient):
             for event, block in blocks(path.read_bytes()):
                 existing.setdefault(event, block)
     names, read = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
-    # The sniper building and Nexus atrium use named cues from level_sounds_music.
+    # Preserve the existing fallback for installations without a mounted script.
     events.update(ambient & {b"song27", b"song30"})
     missing = events - existing.keys()
     # Only import new ambient sound definitions shipped by retail. Existing
@@ -161,6 +170,21 @@ def sound_entries(game, archives, events, ambient):
                   if not key.startswith(b"song") and b"music" not in key
                   and not key.endswith((b".wav", b".mp3"))}
     added = {}
+    # Use the same named ambient cues as the retail manifest, but only when
+    # their audio is already available through the local game search paths.
+    mounted = game.parent / "ob_content"
+    music = mounted / "scripts/level_sounds_music.txt"
+    mounted_waves = set()
+    if music.is_file():
+        for event, block in blocks(music.read_bytes()):
+            if event not in ambient or event in existing:
+                continue
+            paths = set(wave_paths(block))
+            if paths and all(path.startswith("sound/music/") and ".." not in path.split("/")
+                             and any((root / path).is_file() for root in (game, mounted))
+                             for path in paths):
+                added[event] = block
+                mounted_waves.update(paths)
     for key in sorted(names):
         if "sounds" in key and key.endswith(".txt"):
             for event, block in blocks(read(key)):
@@ -188,12 +212,8 @@ def sound_entries(game, archives, events, ambient):
     events.update(added)
     waves = set()
     for event in events:
-        # Several retail random sound lists contain commented-out takes.
-        active = re.sub(rb"//[^\r\n]*", b"", existing[event])
-        for wav in re.findall(rb'"wave"\s+"([^"]+)"', active, re.I):
-            key = wav.decode().lower().replace("\\", "/").lstrip("#*!?^<>@()~+")
-            for gender in ("male", "female"):
-                waves.add("sound/" + key.replace("$gender", gender))
+        waves.update(wave_paths(existing[event]))
+    waves.difference_update(mounted_waves)
     # The engine already mounts this track from the local ob_content search path.
     waves.discard("sound/music/hl2_song27_trainstation2.mp3")
     return {
