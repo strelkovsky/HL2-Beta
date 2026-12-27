@@ -7,6 +7,7 @@
 #include "beam_shared.h"
 #include "vstdlib/random.h"
 #include "ice_collision.h"
+#include "ai_basenpc.h"
 #include "IEffects.h"
 #include "shake.h"
 #include "gamerules.h"
@@ -367,6 +368,176 @@ void CCryoDart::DartTouch( CBaseEntity *other )
     SetNextThink( gpGlobals->curtime + max( 0.1f, cryodart_fade_time.GetFloat() ) );
 }
 
+// EP3 used CBaseAnimating::Freeze and a server statue. Keep temporary
+// frost on a separate saved entity so unmodified HL2 actors need no new
+// network fields. A completed freeze replaces the victim in its last pose.
+static ConVar icegun_sphere_freeze_amount( "icegun_sphere_freeze_amount", "0.05" );
+
+class CIceStatue : public CBaseAnimating
+{
+    DECLARE_CLASS( CIceStatue, CBaseAnimating );
+    DECLARE_DATADESC();
+public:
+    void Capture( CAI_BaseNPC *npc )
+    {
+        UTIL_SetOrigin( this, npc->GetAbsOrigin() );
+        SetAbsAngles( npc->GetAbsAngles() );
+        SetModel( STRING( npc->GetModelName() ) );
+        ResetSequence( npc->GetSequence() );
+        m_flCycle = npc->m_flCycle;
+        m_nSkin = npc->m_nSkin;
+        m_nBody = npc->m_nBody;
+        for ( int i = 0; i < NUM_POSEPAREMETERS; ++i )
+            SetPoseParameter( i, npc->GetPoseParameter(i) );
+        SetPlaybackRate( 0 );
+        SetRenderColor( 90, 193, 255 );
+        SetSolid( SOLID_BBOX );
+        UTIL_SetSize( this, npc->WorldAlignMins(), npc->WorldAlignMaxs() );
+        m_takedamage = DAMAGE_YES;
+        SetHealth( max(1,icegun_sphere_health.GetInt()) );
+        SetThink( &CBaseEntity::SUB_Remove );
+        SetNextThink( gpGlobals->curtime + max(1.f,icegun_sphere_lifetime.GetFloat()) );
+    }
+    int OnTakeDamage( const CTakeDamageInfo &info )
+    {
+        SetHealth( GetHealth() - max( 1, (int)info.GetDamage() ) );
+        if ( GetHealth() <= 0 || (info.GetInflictor() && FClassnameIs(info.GetInflictor(),"cryo_dart")) )
+        {
+            m_takedamage = DAMAGE_NO;
+            EmitSound( "Glass.Break" );
+            g_pEffects->Sparks( WorldSpaceCenter() );
+            SetSolid( SOLID_NONE );
+            UTIL_Remove( this );
+            if ( icegun_debug.GetBool() ) Msg( "IceGun statue shattered\n" );
+        }
+        return 1;
+    }
+};
+LINK_ENTITY_TO_CLASS( ice_statue, CIceStatue );
+BEGIN_DATADESC( CIceStatue )
+END_DATADESC()
+
+class CIceCoating : public CBaseEntity
+{
+    DECLARE_CLASS( CIceCoating, CBaseEntity );
+    DECLARE_DATADESC();
+public:
+    CHandle<CBaseAnimating> m_target;
+    float m_frost, m_lastHit, m_rate;
+    int m_color;
+    bool m_locked;
+    int ObjectCaps() { return BaseClass::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+    void Paint()
+    {
+        if ( !m_target ) return;
+        float k = m_frost;
+        m_target->SetRenderColor( (m_color & 255)*(1-k) + 60*k, ((m_color>>8)&255)*(1-k) + 182*k,
+                                  ((m_color>>16)&255)*(1-k) + 255*k );
+        if ( m_target->MyNPCPointer() && m_target->IsAlive() )
+            m_target->SetPlaybackRate( m_rate * (1.f - 0.9f*k) );
+    }
+    void Unlock()
+    {
+        if ( m_locked && m_target && m_target->VPhysicsGetObject() )
+        {
+            m_target->VPhysicsGetObject()->EnableMotion( true );
+            m_target->VPhysicsGetObject()->Wake();
+        }
+        m_locked = false;
+    }
+    void UpdateOnRemove()
+    {
+        Unlock();
+        m_frost = 0;
+        Paint();
+        BaseClass::UpdateOnRemove();
+    }
+    void Thaw()
+    {
+        if ( !m_target || (m_target->MyNPCPointer() && !m_target->IsAlive()) )
+        {
+            UTIL_Remove( this );
+            return;
+        }
+        if ( gpGlobals->curtime > m_lastHit + 0.15f )
+        {
+            m_frost = max(0.f, m_frost - 0.01f);
+            if ( m_frost < 0.5f ) Unlock();
+            Paint();
+        }
+        if ( m_frost <= 0 ) UTIL_Remove( this );
+        else SetNextThink( gpGlobals->curtime + 0.1f );
+    }
+    static bool Apply( CBaseAnimating *target, CBasePlayer *player, float amount )
+    {
+        CAI_BaseNPC *npc = target->MyNPCPointer();
+        if ( npc && ( !npc->IsAlive() || player->IRelationType(npc) == D_LI || npc->IRelationType(player) == D_LI ) )
+        {
+            if ( icegun_debug.GetBool() ) Msg( "IceGun ignored friendly or dead %s\n", target->GetClassname() );
+            return false;
+        }
+        CIceCoating *p = NULL;
+        while ( (p = static_cast<CIceCoating *>(gEntList.FindEntityByClassname(p,"ice_coating"))) != NULL )
+            if ( p->m_target.Get() == target ) break;
+        if ( !p )
+        {
+            p = static_cast<CIceCoating *>(CreateEntityByName("ice_coating"));
+            if ( !p ) return false;
+            p->m_target = target;
+            p->m_rate = target->GetPlaybackRate();
+            color32 color = target->GetRenderColor();
+            p->m_color = color.r | (color.g<<8) | (color.b<<16);
+            p->SetThink( &CIceCoating::Thaw );
+            p->SetNextThink( gpGlobals->curtime + 0.1f );
+        }
+        p->m_lastHit = gpGlobals->curtime;
+        p->m_frost = clamp( p->m_frost + amount, 0.f, 1.f );
+        p->Paint();
+        if ( icegun_debug.GetBool() )
+            Msg( "IceGun frost %s %.2f\n", target->GetClassname(), p->m_frost );
+        if ( npc && p->m_frost > 0.5f )
+            npc->SetNextAttack( max( npc->GetNextAttack(), gpGlobals->curtime + 0.2f ) );
+        if ( p->m_frost < 1 ) return true;
+        if ( !npc )
+        {
+            IPhysicsObject *body = target->VPhysicsGetObject();
+            if ( body && body->IsMoveable() )
+            {
+                body->EnableMotion( false );
+                p->m_locked = true;
+                if ( icegun_debug.GetBool() ) Msg( "IceGun prop locked\n" );
+            }
+            return true;
+        }
+        if ( npc->m_takedamage != DAMAGE_YES || !npc->CanBecomeRagdoll() ) return false;
+        CIceStatue *statue = static_cast<CIceStatue *>(CreateEntityByName("ice_statue"));
+        if ( !statue ) return false;
+        statue->Capture( npc );
+        statue->SetSolid( SOLID_NONE );
+        npc->TakeDamage( CTakeDamageInfo( player, player, 1000.f, DMG_REMOVENORAGDOLL | DMG_PHYSGUN ) );
+        if ( npc->IsAlive() )
+            UTIL_Remove( statue );
+        else
+        {
+            statue->SetSolid( SOLID_BBOX );
+            if ( icegun_debug.GetBool() ) Msg( "IceGun statue formed\n" );
+        }
+        UTIL_Remove( p );
+        return false;
+    }
+};
+
+LINK_ENTITY_TO_CLASS( ice_coating, CIceCoating );
+BEGIN_DATADESC( CIceCoating )
+    DEFINE_FIELD( CIceCoating, m_target, FIELD_EHANDLE ),
+    DEFINE_FIELD( CIceCoating, m_frost, FIELD_FLOAT ),
+    DEFINE_FIELD( CIceCoating, m_lastHit, FIELD_TIME ),
+    DEFINE_FIELD( CIceCoating, m_rate, FIELD_FLOAT ),
+    DEFINE_FIELD( CIceCoating, m_color, FIELD_INTEGER ),
+    DEFINE_FIELD( CIceCoating, m_locked, FIELD_BOOLEAN ),
+    DEFINE_FUNCTION( CIceCoating, Thaw ),
+END_DATADESC()
+
 class CWeaponIcegun : public CBaseHLCombatWeapon
 {
     DECLARE_CLASS( CWeaponIcegun, CBaseHLCombatWeapon );
@@ -384,6 +555,7 @@ public:
     bool AddRow( CBasePlayer *player, Vector center, const Vector &right, int &ammo, bool base );
     int IceCount() const;
     enum { IDLE, PROBE, EXTRUDE, FREEZE, MELT, RELEASE };
+    CHandle<CBaseAnimating> m_target;
     CHandle<CBeam> m_beam;
     CHandle<CIceSculpture> m_page;
     int m_state, m_stroke;
@@ -406,6 +578,7 @@ BEGIN_DATADESC( CWeaponIcegun )
     DEFINE_FIELD( CWeaponIcegun, m_nextReload, FIELD_TIME ),
     DEFINE_FIELD( CWeaponIcegun, m_nextIce, FIELD_TIME ),
     DEFINE_FIELD( CWeaponIcegun, m_page, FIELD_EHANDLE ),
+    DEFINE_FIELD( CWeaponIcegun, m_target, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_beam, FIELD_EHANDLE ),
     DEFINE_FIELD( CWeaponIcegun, m_state, FIELD_INTEGER ),
     DEFINE_FIELD( CWeaponIcegun, m_stroke, FIELD_INTEGER ),
@@ -529,6 +702,7 @@ void CWeaponIcegun::StopSculpting()
 {
     if ( m_beam ) UTIL_Remove( m_beam );
     m_beam = NULL;
+    m_target = NULL;
     m_page = NULL;
     m_state = IDLE;
 }
@@ -635,6 +809,21 @@ void CWeaponIcegun::PrimaryAttack()
         return;
     }
     int capacity = IceCapacity();
+    if ( m_state == FREEZE )
+    {
+        trace_t tr;
+        Vector ext(5,5,5);
+        UTIL_TraceHull( start, start + forward * reach, -ext, ext, MASK_NPCSOLID, player, COLLISION_GROUP_NONE, &tr );
+        if ( !m_target || tr.m_pEnt != m_target.Get() ||
+             !CIceCoating::Apply( m_target, player, icegun_sphere_freeze_amount.GetFloat() ) )
+        {
+            StopSculpting();
+            m_state = RELEASE;
+            return;
+        }
+        Beam( player, tr.endpos );
+        return;
+    }
     if ( m_state == MELT )
     {
         Beam( player, m_point );
@@ -671,6 +860,14 @@ void CWeaponIcegun::PrimaryAttack()
         {
             StopSculpting();
             m_state = RELEASE;
+            return;
+        }
+        CBaseAnimating *target = dynamic_cast<CBaseAnimating *>( tr.m_pEnt );
+        if ( target && (target->MyNPCPointer() ||
+             (target->GetMoveType() == MOVETYPE_VPHYSICS && target->VPhysicsGetObject() && target->VPhysicsGetObject()->IsMoveable())) )
+        {
+            m_target = target;
+            m_state = FREEZE;
             return;
         }
         m_normal = tr.plane.normal;

@@ -925,7 +925,8 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 				return;
 			}
 		}
-		BecomeRagdoll( info, forceVector );
+		if ( !(info.GetDamageType() & DMG_REMOVENORAGDOLL) )
+			BecomeRagdoll( info, forceVector );
 	}
 }
 
