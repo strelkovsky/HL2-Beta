@@ -1,5 +1,6 @@
 # Default tests use qa_ice. -Ravenholm runs the installed mod without loading a user save.
-param([switch]$Range,[switch]$Ravenholm)
+param([switch]$Range,[switch]$Ravenholm,[switch]$Blob)
+if ($Blob -and ($Range -or $Ravenholm)) { throw 'Run -Blob separately in the isolated profile.' }
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\build\qa_ice\game'
 $testLogs = Join-Path $PSScriptRoot '..\build\qa_ice'
@@ -62,6 +63,23 @@ if ($Ravenholm) {
     Test-Field 'unwelcome_company' 'setang 36 270 0' 'setang 6 270 0' 'Metal'
     Test-Field 'gm_warren_spectors_ravenholm' 'setang 30 45 0' 'setang 50 0 0' 'Metal'
     Test-Field 'styleguide_ravenholm_01_2_fix' 'setang 45 0 0' 'setang 65 0 0' 'Concrete'
+    return
+}
+
+if ($Blob) {
+    Invoke-IceGunScenario '+map ep3_range' blob @{
+        113='blob_debug 1';120='notarget';124='setpos -80 -248 60';126='setang 42 79 0'
+        133='ep3_blob';168='save blob_test_cling';201='ep3_blob_split'
+    } 271 @('Range Blob ready','Blob \d+ tentacle','Blob \d+ sieve enter','Blob \d+ sieve exit',
+        'Blob \d+ cling','Blob \d+ consumed','Blob \d+ split hp=200 points=16','Blob \d+ merged hp=400 points=30')
+    # Save while the prey is enveloped. Use a single 300 damage Egon pulse
+    # to expose the core, wait out the normal 15 seconds, then finish it.
+    Invoke-IceGunScenario '+load blob_test_cling' blobRestore @{
+        3='blob_debug 1';113='blob_debug 1';125='setpos -52 -160 -138';126='setang 16 90 0'
+        130='use weapon_egon';150='sk_plr_dmg_egon_wide 300';167='+attack';170='-attack'
+        410='sk_plr_dmg_egon_wide 100';427='+attack';440='-attack'
+    } 483 @('Loading game from SAVE\\blob_test_cling','Blob \d+ consumed',
+        '(?s)Blob \d+ exposed hp=100 points=5.*Blob \d+ regenerated hp=400 points=30.*Blob \d+ removed hp=0')
     return
 }
 
