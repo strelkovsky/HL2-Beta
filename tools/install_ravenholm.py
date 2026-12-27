@@ -75,11 +75,26 @@ def legacy_cube(t):
 def short_path(key):
     return key.replace('models/temp_file_deletion/','models/uc/')
 
-def pak_assets(data, extra):
+def junction_apc_script():
+    # The prototype's custom tuning was not included. Keep the low gear
+    # needed on the church hill and limit speed through the switchback.
+    path = Path(__file__).resolve().parents[1]/'build/hl2/scripts/vehicles/apc_npc.txt'
+    data = path.read_bytes()
+    for key, value in ((b'horsepower', b'750'), (b'maxspeed', b'17')):
+        data, count = re.subn(rb'(?im)^([ \t]*"' + key + rb'"\s+)"[^"]+"',
+                              rb'\g<1>"' + value + b'"', data)
+        if count != 1:
+            raise ValueError(f'Unexpected {key} in {path}')
+    return data
+
+
+def pak_assets(data, extra, junction=False):
     # Repack only map resources. Keep Project Beta overrides local to its BSP.
     dst = io.BytesIO()
     seen = set()
     with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(dst,'w') as new:
+        if junction:
+            new.writestr('scripts/vehicles/ravenholm_apc_npc.txt', junction_apc_script())
         for src in (original,extra):
             if not src:
                 continue
@@ -110,17 +125,29 @@ def junction_vehicles(ents):
     # vehicle keys and its custom suspension file is absent from the archive.
     pairs = {b'test_apc_driver': b'test_apc', b'church_assault_apc_driver': b'church_assault_apc'}
     has_third = any(b'"targetname" "test_apc_path3"' in e for e in ents)
+    # The archive has the brush tank but no impulse entity to knock it
+    # towards the street when the legs break.
+    impulse = not any(b'"targetname" "watertower2_physexplosion"' in e for e in ents)
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        if impulse and fields.get(b'filtername') == b'watertower2_filter' and fields.get(b'classname') == b'func_clip_vphysics':
+            continue
+        if impulse and name == b'watertower2_push_trigger':
+            # Avoid pinning the surviving brush tank against the far rail.
+            e = e.replace(b'"speed" "4000"', b'"speed" "1"')
+        if impulse and name == b'watertower2_legs_breakable':
+            e = e.replace(b'watertower2_physexplosion,Explode,,0.1,', b'jp_tower_impact,Impact,,0.15,')
         if fields.get(b'classname') == b'npc_apcdriver' and name in pairs and not fields.get(b'vehicle'):
             e = e[:-1] + b'"vehicle" "' + pairs[name] + b'"\n}'
-        if fields.get(b'classname') == b'prop_vehicle_apc' and name in pairs.values():
-            e = e.replace(b'scripts/vehicles/ravenholm_apc_npc.txt', b'scripts/vehicles/apc_npc.txt')
         # The third wave supplies test_apc_exit via GotoPathCorner.
         if name == b'test_apc_path2' and not has_third:
             e = e.replace(b'"target" "test_apc_path3"', b'')
         yield e
+    if impulse:
+        yield (b'{\n"classname" "env_physimpact"\n"targetname" "jp_tower_impact"\n'
+               b'"origin" "-137 -1980 -448"\n"angles" "0 180 0"\n'
+               b'"spawnflags" "15"\n"magnitude" "155"\n}')
 
 
 def convert(name,raw,extra=None):
@@ -170,6 +197,8 @@ def convert(name,raw,extra=None):
         raise ValueError('Missing worldspawn')
     if name == PROJECT:
         ents = list(junction_vehicles(ents))
+        if b'"worldspawn"' not in ents[0]:
+            raise ValueError('Junction worldspawn must remain the first entity')
     blocked = re.compile(rb'"classname"\s+"(?:point_(?:client|server)command|lua_run|trigger_changelevel|logic_autosave)"',re.I)
     ents = [e.replace(b'models/temp_file_deletion/',b'models/uc/').replace(b'\x1b',b',') for e in ents if not blocked.search(e)]
     ents[0] = ents[0].replace(b'"startdark" "1"',b'"startdark" "0"')
@@ -181,7 +210,7 @@ def convert(name,raw,extra=None):
              .replace(b'"spotlightwidth" "128"',b'"spotlightwidth" "102"')
              .replace(b'"spotlightwidth" "500"',b'"spotlightwidth" "102"') for e in ents]
     ents.append(b'{\n"classname" "ep3_range"\n"targetname" "ep3_field_kit"\n}')
-    assets = pak_assets(lump(40),extra)
+    assets = pak_assets(lump(40),extra,name == PROJECT)
     o,n,_ = info(40)
     if all(not info(i)[1] or sum(info(i)[:2]) <= o for i in range(64) if i!=40):
         del data[o:]
