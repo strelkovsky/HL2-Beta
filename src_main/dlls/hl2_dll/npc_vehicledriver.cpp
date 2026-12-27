@@ -166,8 +166,7 @@ void CNPC_VehicleDriver::Activate( void )
 	}
 
 	m_pVehicleInterface = m_hVehicleEntity->GetServerVehicle();
-	Assert( m_pVehicleInterface );
-	if ( !m_pVehicleInterface->NPC_CanDrive() )
+	if ( !m_pVehicleInterface || !m_pVehicleInterface->NPC_CanDrive() )
 	{
 		Warning( "npc_vehicledriver %s doesn't know how to drive vehicle %s.\n", STRING(GetEntityName()), STRING(m_hVehicleEntity->GetEntityName()) );
 		UTIL_Remove( this );
@@ -196,7 +195,7 @@ void CNPC_VehicleDriver::OnRestore()
 void CNPC_VehicleDriver::UpdateOnRemove( void )
 {
 	// Leave our vehicle
-	if ( m_pVehicleInterface )
+	if ( m_hVehicleEntity && m_pVehicleInterface && m_hVehicleEntity->GetServerVehicle()==m_pVehicleInterface )
 	{
 		m_pVehicleInterface->NPC_SetDriver( NULL );
 	}

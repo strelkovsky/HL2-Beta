@@ -298,7 +298,7 @@ void CPropAPC::Think( void )
 	{
 		SetNextThink( gpGlobals->curtime );
 	}
-	else if ( !m_bInitialHandbrake )	// after initial timer expires, set the handbrake
+	else if ( !m_bInitialHandbrake && !m_hNPCDriver )	// after initial timer expires, set the handbrake
 	{
 		m_bInitialHandbrake = true;
 		m_VehiclePhysics.SetHandbrake( true );

@@ -105,6 +105,24 @@ def pak_assets(data, extra):
                 b'Cable\n{\n "$basetexture" "cable/rope"\n "$bumpmap" "cable/cablenormalmap"\n "$vertexcolor" "1"\n "$nocull" "1"\n}\n')
     return dst.getvalue()
 
+def junction_vehicles(ents):
+    # Both point_templates keep their original names. The map lost its
+    # vehicle keys and its custom suspension file is absent from the archive.
+    pairs = {b'test_apc_driver': b'test_apc', b'church_assault_apc_driver': b'church_assault_apc'}
+    has_third = any(b'"targetname" "test_apc_path3"' in e for e in ents)
+    for e in ents:
+        fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
+        name = fields.get(b'targetname')
+        if fields.get(b'classname') == b'npc_apcdriver' and name in pairs and not fields.get(b'vehicle'):
+            e = e[:-1] + b'"vehicle" "' + pairs[name] + b'"\n}'
+        if fields.get(b'classname') == b'prop_vehicle_apc' and name in pairs.values():
+            e = e.replace(b'scripts/vehicles/ravenholm_apc_npc.txt', b'scripts/vehicles/apc_npc.txt')
+        # The third wave supplies test_apc_exit via GotoPathCorner.
+        if name == b'test_apc_path2' and not has_third:
+            e = e.replace(b'"target" "test_apc_path3"', b'')
+        yield e
+
+
 def convert(name,raw,extra=None):
     if raw[:8] != b'VBSP\x14\0\0\0':
         raise ValueError('Expected a BSP 20 release')
@@ -150,6 +168,8 @@ def convert(name,raw,extra=None):
     ents = re.findall(rb'\{[^{}]*\}',lump(0))
     if not ents or b'"worldspawn"' not in ents[0]:
         raise ValueError('Missing worldspawn')
+    if name == PROJECT:
+        ents = list(junction_vehicles(ents))
     blocked = re.compile(rb'"classname"\s+"(?:point_(?:client|server)command|lua_run|trigger_changelevel|logic_autosave)"',re.I)
     ents = [e.replace(b'models/temp_file_deletion/',b'models/uc/').replace(b'\x1b',b',') for e in ents if not blocked.search(e)]
     ents[0] = ents[0].replace(b'"startdark" "1"',b'"startdark" "0"')
