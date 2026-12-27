@@ -23,6 +23,15 @@ public:
 	void Precache( void );
 	void Think( void );
 	void WriteAudioParamsTo( audioparams_t &audio );
+	void InputEnable( inputdata_t & ) { m_bDisabled = false; }
+	void InputDisable( inputdata_t & ) { m_bDisabled = true; m_flRange = 0; }
+	void InputToggleEnabled( inputdata_t &data )
+	{
+		if ( m_bDisabled ) InputEnable(data);
+		else InputDisable(data);
+	}
+	bool m_bDisabled;
+	COutputEvent m_OnPlay;
 	bool InRangeOfPlayer( CBasePlayer *pPlayer );
 	void DrawDebugGeometryOverlays( void );
 

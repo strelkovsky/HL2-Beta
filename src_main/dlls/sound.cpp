@@ -987,6 +987,11 @@ static CSoundscapeSystem g_SoundscapeSystem;
 LINK_ENTITY_TO_CLASS( env_soundscape, CEnvSoundscape );
 
 BEGIN_DATADESC( CEnvSoundscape )
+	DEFINE_KEYFIELD( CEnvSoundscape, m_bDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "Disable", InputDisable ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "ToggleEnabled", InputToggleEnabled ),
+	DEFINE_OUTPUT( CEnvSoundscape, m_OnPlay, "OnPlay" ),
 
 	DEFINE_KEYFIELD( CEnvSoundscape, m_flRadius, FIELD_FLOAT, "radius" ),
 	DEFINE_FIELD( CEnvSoundscape, m_flRange, FIELD_FLOAT ),
@@ -1006,6 +1011,7 @@ END_DATADESC()
 
 CEnvSoundscape::CEnvSoundscape()
 {
+	m_bDisabled = false;
 	m_soundscapeIndex = -1;
 }
 
@@ -1081,6 +1087,11 @@ void CEnvSoundscape::WriteAudioParamsTo( audioparams_t &audio )
 // CONSIDER: if player in water state, autoset and underwater soundscape? 
 void CEnvSoundscape::Think( void )
 {
+	if ( m_bDisabled )
+	{
+		SetNextThink( gpGlobals->curtime + 0.25f );
+		return;
+	}
 	// get pointer to client if visible; UTIL_FindClientInPVS will
 	// cycle through visible clients on consecutive calls.
 
@@ -1118,10 +1129,11 @@ void CEnvSoundscape::Think( void )
 	// for current player sound. the closest entity to player wins.
 	else if ( InRangeOfPlayer( pPlayer ) )
 	{
-		if ( !pCurrent || pCurrent->m_flRange == 0 || pCurrent->m_flRange > m_flRange ) 
+		if ( !pCurrent || pCurrent->m_bDisabled || pCurrent->m_flRange == 0 || pCurrent->m_flRange > m_flRange )
 		{
 			// new entity is closer to player, so it wins.
 			WriteAudioParamsTo( audio );
+			m_OnPlay.FireOutput( this, this );
 		}
 	} 
 }
