@@ -9,6 +9,7 @@
 	"weapon_crowbar" { "icon" "c" "name" "#HL2_Crowbar" "ammo" "c" }
 	"weapon_cubemap" { "icon" "b" "name" "#HL2_Cubemap" "weapon_small" "b" "ammo" "s" }
 	"weapon_frag" { "icon" "k" "name" "#HL2_Grenade" "weapon_small" "k" "ammo" "v" }
+	"weapon_icegun" { "icon" "m" "name" "Ice Gun" }
 	"weapon_physcannon" { "icon" "m" "name" "#HL2_GravityGun" }
 	"weapon_physgun" { "icon" "m" "name" "#HL2_Physgun" }
 	"weapon_pistol" { "icon" "d" "name" "#HL2_Pistol" "weapon_small" "d" "ammo" "p" }

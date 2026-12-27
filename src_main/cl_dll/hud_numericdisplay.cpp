@@ -98,6 +98,13 @@ void CHudNumericDisplay::PaintNumbers(HFont font, int xpos, int ypos, int value)
 		xpos += charWidth;
 	}
 
+	// Secondary magazines can contain more than one digit (Ice Gun).
+	int width = 0;
+	for (wchar_t *ch = unicode; *ch; ++ch)
+		width += surface()->GetCharacterWidth(font, *ch);
+	if (xpos + width > GetWide())
+		xpos = max(0, GetWide() - width - 2);
+
 	surface()->DrawSetTextPos(xpos, ypos);
 	for (wchar_t *ch = unicode; *ch != 0; ch++)
 	{

@@ -74,7 +74,8 @@ void CHudAmmo::OnThink()
 {
 	C_BaseCombatWeapon *wpn = GetActiveWeapon();
 	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
-	if (!wpn || !player || !wpn->UsesPrimaryAmmo())
+	bool ice = wpn && !Q_stricmp( wpn->GetWpnData().szClassName, "weapon_icegun" );
+	if (!wpn || !player || (!ice && !wpn->UsesPrimaryAmmo()))
 	{
 		SetPaintEnabled(false);
 		SetPaintBackgroundEnabled(false);
@@ -98,7 +99,7 @@ void CHudAmmo::OnThink()
 	else
 	{
 		// we use clip ammo, so the second ammo is the total ammo
-		ammo2 = player->GetAmmoCount(wpn->GetPrimaryAmmoType());
+		ammo2 = ice ? 0 : player->GetAmmoCount(wpn->GetPrimaryAmmoType());
 	}
 
 	if (wpn == m_hCurrentActiveWeapon)
@@ -114,7 +115,8 @@ void CHudAmmo::OnThink()
 		SetAmmo2(ammo2, false);
 
 		// update whether or not we show the total ammo display
-		if (wpn->UsesClipsForAmmo1())
+		SetLabelText( ice ? L"ICE %" : HudLocalize( "#Valve_Hud_AMMO", L"AMMO" ) );
+		if (!ice && wpn->UsesClipsForAmmo1())
 		{
 			SetShouldDisplaySecondaryValue(true);
 			g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("WeaponUsesClips");
@@ -261,7 +263,10 @@ protected:
 			SetPaintBackgroundEnabled(true);
 		}
 
-		if (wpn->UsesSecondaryAmmo())
+		bool ice = !Q_stricmp( wpn->GetWpnData().szClassName, "weapon_icegun" );
+		if (ice)
+			SetAmmo( wpn->Clip2() );
+		else if (wpn->UsesSecondaryAmmo())
 		{
 			SetAmmo(player->GetAmmoCount(wpn->GetSecondaryAmmoType()));
 		}
@@ -275,7 +280,7 @@ protected:
 				restored = true;
 			}
 
-			if ( wpn->UsesSecondaryAmmo() )
+			if ( ice || wpn->UsesSecondaryAmmo() )
 			{
 				// we've changed to a weapon that uses secondary ammo
 				g_pClientMode->GetViewportAnimationController()->StartAnimationSequence(
