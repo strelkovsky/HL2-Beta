@@ -6,6 +6,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "game.h"
 #include "AI_Task.h"
 #include "AI_Default.h"
 #include "AI_Schedule.h"
@@ -40,6 +41,12 @@
 #include "vehicle_base.h"
 
 ConVar sk_strider_health( "sk_strider_health", "0" );
+ConVar sk_strider_num_missiles1( "sk_strider_num_missiles1", "5" );
+ConVar sk_strider_num_missiles2( "sk_strider_num_missiles2", "7" );
+ConVar sk_strider_num_missiles3( "sk_strider_num_missiles3", "7" );
+
+#define SF_STRIDER_TAKE_MINIMAL_DAMAGE_FROM_NPCS 0x20000
+
 ConVar npc_strider_height_adj("npc_strider_height_adj", "0" );
 
 ConVar npc_strider_shake_ropes_radius( "npc_strider_shake_ropes_radius", "1200" );
@@ -1855,17 +1862,36 @@ int CNPC_Strider::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 		return BaseClass::OnTakeDamage_Alive( info );
 	}
 
-	if ( !(info.GetDamageType() & DMG_BLAST) )
+	if ( !( info.GetDamageType() & DMG_BLAST ) || info.GetMaxDamage() <= 50 )
 		return 0;
 
-	if ( !info.GetInflictor() )
+	const Vector headPos = BodyTarget( info.GetDamagePosition(), false );
+	if ( CalcDistanceToAABB( WorldAlignMins(), WorldAlignMaxs(), info.GetDamagePosition() - headPos ) >= 200 )
 		return 0;
 
-	if ( info.GetMaxDamage() < 50 )
-		return 0;
+	CBaseEntity *pAttacker = info.GetAttacker();
+	int damage = HasSpawnFlags( SF_STRIDER_TAKE_MINIMAL_DAMAGE_FROM_NPCS ) ? 1 : 20;
+	if ( pAttacker && pAttacker->IsPlayer() )
+	{
+		int missiles = sk_strider_num_missiles2.GetInt();
+		if ( g_iSkillLevel == SKILL_EASY )
+			missiles = sk_strider_num_missiles1.GetInt();
+		else if ( g_iSkillLevel == SKILL_HARD )
+			missiles = sk_strider_num_missiles3.GetInt();
 
-	// UNDONE: Take this kind of damage (large explosion?)
-	return 0;
+		damage = max( 1, GetMaxHealth() / max( 1, missiles ) );
+		Remember( bits_MEMORY_PROVOKED );
+		UpdateEnemyMemory( pAttacker, pAttacker->GetAbsOrigin() );
+	}
+
+	m_iHealth -= damage;
+	m_OnDamaged.FireOutput( pAttacker, this );
+	if ( m_iHealth <= GetMaxHealth() / 2 )
+		m_OnHalfHealth.FireOutput( this, this );
+
+	RestartGesture( ACT_GESTURE_SMALL_FLINCH );
+	m_miniGun.StopShootingForSeconds( this, 1.1f );
+	return damage;
 }
 
 Vector CNPC_Strider::BodyTarget( const Vector &posSrc, bool bNoisy )
@@ -2290,7 +2316,7 @@ void CNPC_Strider::TraceAttack( const CTakeDamageInfo &inputInfo, const Vector &
 	{
 		ricochetBullets = m_isHatchOpen ? false : true;
 	}
-	else if ( info.GetAttacker()->IsPlayer() )
+	else if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() )
 	{
 		if ( !HasMemory( bits_MEMORY_PROVOKED ) )
 		{
