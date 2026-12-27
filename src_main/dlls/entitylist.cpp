@@ -148,6 +148,15 @@ void CGlobalEntityList::RemoveListenerEntity( IEntityListener *pListener )
 	m_entityListeners.FindAndRemove( pListener );
 }
 
+void CGlobalEntityList::NotifySpawn( CBaseEntity *pEntity )
+{
+	// A listener can unsubscribe when it finds the NPC it was waiting for.
+	for ( int i = m_entityListeners.Count() - 1; i >= 0; --i )
+	{
+		m_entityListeners[i]->OnEntitySpawned( pEntity );
+	}
+}
+
 void CGlobalEntityList::Clear( void )
 {
 	m_bClearingEntities = true;

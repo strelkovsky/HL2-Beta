@@ -1649,6 +1649,7 @@ int DispatchSpawn( CBaseEntity *pEntity )
 		}
 		// just relink everyone after they spawn!
 		pEntity->Relink();
+		gEntList.NotifySpawn( pEntity );
 	}
 
 	return 0;

@@ -391,6 +391,30 @@ void CAI_ScriptConditions::EvaluationThink()
 
 //-----------------------------------------------------------------------------
 
+void CAI_ScriptConditions::SetWaitingForActor( bool bWait )
+{
+	if ( m_bWaitingForActor == bWait )
+		return;
+
+	m_bWaitingForActor = bWait;
+	if ( bWait )
+		gEntList.AddListenerEntity( &m_ActorListener );
+	else
+		gEntList.RemoveListenerEntity( &m_ActorListener );
+}
+
+void CAI_ScriptConditions::UpdateOnRemove()
+{
+	SetWaitingForActor( false );
+	BaseClass::UpdateOnRemove();
+}
+
+void CAI_ScriptConditions::ActorListener_t::OnEntitySpawned( CBaseEntity *pEntity )
+{
+	if ( pEntity->MyNPCPointer() && pEntity->NameMatches( STRING( m_pOwner->m_Actor ) ) )
+		m_pOwner->Enable();
+}
+
 void CAI_ScriptConditions::Enable( void )
 {
 	m_hActor = gEntList.FindEntityByName( NULL, m_Actor, NULL );
@@ -398,11 +422,15 @@ void CAI_ScriptConditions::Enable( void )
 	
 	if ( m_Actor != NULL_STRING && !m_hActor.Get() )
 	{
-		Msg( "Warning: Spawning AI script conditions associated with an non-existant NPC\n" );
-		Disable();
+		// A template maker may spawn the actor after the map sends Enable.
+		// Keep the request across saves, but start the timeout only on spawn.
+		SetThink( NULL );
+		m_fDisabled = false;
+		SetWaitingForActor( true );
 		return;
 	}
 
+	SetWaitingForActor( false );
 	if ( m_hActor && !m_hActor->MyNPCPointer() )
 	{
 		Warning( "Script condition warning: warning actor is not an NPC\n" );
@@ -429,6 +457,7 @@ void CAI_ScriptConditions::Enable( void )
 
 void CAI_ScriptConditions::Disable( void )
 {
+	SetWaitingForActor( false );
 	SetThink( NULL );
 
 	m_fDisabled = true;

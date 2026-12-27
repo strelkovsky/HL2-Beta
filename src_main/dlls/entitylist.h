@@ -56,6 +56,7 @@ public:
 	// add a class that gets notified of entity events
 	void AddListenerEntity( IEntityListener *pListener );
 	void RemoveListenerEntity( IEntityListener *pListener );
+	void NotifySpawn( CBaseEntity *pEntity );
 
 	void ReportEntityFlagsChanged( CBaseEntity *pEntity, unsigned int flagsOld, unsigned int flagsNow );
 
@@ -289,6 +290,7 @@ class IEntityListener
 public:
 	virtual void OnEntityCreated( CBaseEntity *pEntity ) = 0;
 	virtual void OnEntityDeleted( CBaseEntity *pEntity ) = 0;
+	virtual void OnEntitySpawned( CBaseEntity *pEntity ) {}
 };
 
 // singleton

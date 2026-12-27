@@ -10,6 +10,7 @@
 
 #include "baseentity.h"
 #include "entityoutput.h"
+#include "entitylist.h"
 #include "simtimer.h"
 #include "ai_npcstate.h"
 
@@ -86,11 +87,26 @@ public:
 		m_flMaxTimeout( 0 )
 	{
 		m_hActor = NULL;
+		m_ActorListener.m_pOwner = this;
+		m_bWaitingForActor = false;
 	}
 
 private:
 	void Spawn();
 	void Activate();
+	virtual void UpdateOnRemove();
+	// Keep the entity's member pointers compatible with the save/restore table.
+	struct ActorListener_t : public IEntityListener
+	{
+		CAI_ScriptConditions *m_pOwner;
+		virtual void OnEntityCreated( CBaseEntity *pEntity ) {}
+		virtual void OnEntityDeleted( CBaseEntity *pEntity ) {}
+		virtual void OnEntitySpawned( CBaseEntity *pEntity );
+	} m_ActorListener;
+
+	void SetWaitingForActor( bool bWait );
+	bool m_bWaitingForActor; // Transient listener registration, rebuilt by Activate.
+
 	
 	void EvaluationThink();
 	
