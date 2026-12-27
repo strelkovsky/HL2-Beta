@@ -8,6 +8,8 @@
 static ConVar blob_health("blob_health","300");
 static ConVar blob_brain_health("blob_brain_health","100");
 static ConVar blob_regeneration_time("blob_regeneration_time","15",FCVAR_CHEAT);
+static ConVar blob_touch_damage("blob_touch_damage","4");
+static ConVar blob_touch_damage_frequency("blob_touch_damage_frequency","0.25");
 static ConVar blob_tentacle_length("blob_tentacle_length","230");
 static ConVar blob_debug("blob_debug","0",FCVAR_CHEAT);
 static const unsigned int blobMask = MASK_SOLID_BRUSHONLY & ~CONTENTS_GRATE;
@@ -38,7 +40,7 @@ public:
 
     CNetworkArray(Vector,m_points,BLOB_POINTS);
     CNetworkVar(int,m_count);
-    int m_limit, m_armorMax;
+    int m_limit, m_armorMax, m_brainMax;
     EHANDLE m_prey, m_parent;
     Vector m_speed, m_arm;
     float m_last, m_scan, m_attack, m_cling, m_regen, m_merge, m_die, m_stun;
@@ -57,6 +59,7 @@ END_SEND_TABLE()
 BEGIN_DATADESC(CNPC_Blob)
     DEFINE_AUTO_ARRAY(CNPC_Blob,m_points,FIELD_VECTOR),
     DEFINE_FIELD(CNPC_Blob,m_count,FIELD_INTEGER),
+    DEFINE_FIELD(CNPC_Blob,m_brainMax,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_limit,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_armorMax,FIELD_INTEGER),
     DEFINE_FIELD(CNPC_Blob,m_prey,FIELD_EHANDLE),
@@ -92,8 +95,9 @@ void CNPC_Blob::Spawn()
     SetSolid(SOLID_CUSTOM);
     m_takedamage = DAMAGE_YES;
     m_limit = ClassMatches("npc_blob_small") ? 14 : ClassMatches("npc_blob_medium") ? 22 : BLOB_POINTS;
-    m_armorMax = max(1,blob_health.GetInt()) * m_limit / BLOB_POINTS;
-    SetHealth(max(1,blob_brain_health.GetInt()) + m_armorMax);
+    m_armorMax = max(1,blob_health.GetInt() * m_limit / BLOB_POINTS);
+    m_brainMax = max(1,blob_brain_health.GetInt());
+    SetHealth(m_brainMax + m_armorMax);
     m_count = m_limit;
     m_speed.Init();
     m_arm.Init();
@@ -109,7 +113,7 @@ void CNPC_Blob::Spawn()
 void CNPC_Blob::Regenerate(float fraction)
 {
     if ( m_die || fraction <= 0 ) return;
-    int brain = max(1,blob_brain_health.GetInt());
+    int brain = m_brainMax;
     SetHealth(min(brain+m_armorMax,GetHealth()+int(m_armorMax*min(1.f,fraction)+.5f)));
     m_count = min(m_limit,(int)m_count+(int)((m_limit-BLOB_BRAIN)*min(1.f,fraction)+.5f));
     Event("regenerated");
@@ -119,11 +123,12 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
 {
     int type = info.GetDamageType();
     if ( m_die || type == DMG_CRUSH || type == DMG_ACID || info.GetDamage() <= 0 ) return 0;
-    int brain = max(1,blob_brain_health.GetInt());
+    int brain = m_brainMax;
     float damage = info.GetDamage();
     if ( type & DMG_BLAST ) damage = max(damage,float(GetHealth()-brain));
     if ( type & DMG_BUCKSHOT ) damage *= GetHealth() > brain ? .25f : .5f;
     SetHealth(max(0,GetHealth()-max(1,int(damage+.5f))));
+    if ( GetHealth() <= m_brainMax ) m_cling = 0;
     m_regen = gpGlobals->curtime + max(.1f,blob_regeneration_time.GetFloat());
     m_count = BLOB_BRAIN+(m_limit-BLOB_BRAIN)*clamp(GetHealth()-brain,0,m_armorMax)/max(1,m_armorMax);
     if ( !GetHealth() )
@@ -146,7 +151,7 @@ int CNPC_Blob::OnTakeDamage(const CTakeDamageInfo &info)
 // group follows its sibling, and only after EP3's two second separation.
 void CNPC_Blob::Split(const char *name)
 {
-    if ( m_die || m_parent || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
+    if ( m_die || m_parent || gpGlobals->curtime < m_merge || m_brainMax<2 || m_armorMax<2 || m_count < 2*BLOB_BRAIN+2 || GetHealth()<2 ) return;
     CNPC_Blob *other = static_cast<CNPC_Blob *>(CreateEntityByName("npc_blob"));
     if ( !other ) return;
     UTIL_SetOrigin(other,GetAbsOrigin());
@@ -159,6 +164,8 @@ void CNPC_Blob::Split(const char *name)
     other->m_count = (m_count-1)/2;
     m_count = m_count-other->m_count;
     other->m_limit = other->m_count;
+    other->m_brainMax = m_brainMax/2;
+    m_brainMax -= other->m_brainMax;
     other->m_armorMax = m_armorMax/2;
     m_armorMax -= other->m_armorMax;
     m_limit -= other->m_limit;
@@ -214,9 +221,9 @@ void CNPC_Blob::Hunt(float dt)
     Vector pos = GetAbsOrigin();
     if ( m_prey && (!m_prey->IsAlive() || m_prey->IsMarkedForDeletion() || !ClearPath(m_prey->WorldSpaceCenter())) )
         m_prey = NULL;
+    if ( !m_prey ) m_cling = 0;
     if ( !m_prey && now >= m_scan )
     {
-        m_cling = 0;
         m_scan = now+.3f;
         CBaseEntity *p = NULL;
         float best = FLT_MAX;
@@ -239,6 +246,7 @@ void CNPC_Blob::Hunt(float dt)
     {
         parent->m_limit = min(BLOB_POINTS,parent->m_limit+m_limit);
         parent->m_armorMax += m_armorMax;
+        parent->m_brainMax += m_brainMax;
         parent->m_count = min(parent->m_limit,parent->m_count+m_count);
         parent->SetHealth(parent->GetHealth()+GetHealth());
         parent->Event("merged");
@@ -250,18 +258,26 @@ void CNPC_Blob::Hunt(float dt)
     float dist = dir.Length();
     bool attack = !join && m_prey && now >= m_stun && !m_sieve && dist < min(184.f,.8f*blob_tentacle_length.GetFloat());
     Vector arm = vec3_origin;
-    if ( attack && m_count >= 16 && now >= m_attack )
+    if ( attack && dist <= 53 && m_prey->IsPlayer() && now >= m_attack )
+    {
+        m_attack = now + max(.05f,blob_touch_damage_frequency.GetFloat());
+        m_prey->TakeDamage(CTakeDamageInfo(this,this,max(0.f,blob_touch_damage.GetFloat()),DMG_ACID));
+        Event("contact");
+    }
+    if ( attack && dist > 53 && m_count >= 16 && now >= m_attack )
     {
         float f = clamp((now-m_attack)*2.6f,0.f,1.f);
         arm = dir*f + Vector(0,0,22*sinf(f*3.14159f));
         if ( f >= 1 && (m_arm-dir).Length() < 22 )
         {
             m_attack = now+1.5f;
-            m_prey->TakeDamage(CTakeDamageInfo(this,this,15,DMG_SLASH));
+            CTakeDamageInfo hit(this,this,15,DMG_SLASH);
+            CalculateMeleeDamageForce(&hit,dir,goal,.2f);
+            m_prey->TakeDamage(hit);
             Event("tentacle");
         }
     }
-    if ( attack && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
+    if ( attack && m_count > BLOB_BRAIN && dist < 53 && m_prey && !m_prey->IsPlayer() && m_prey->IsAlive() )
     {
         arm = dir;
         if ( !m_cling ) { m_cling = now+1.75f; Event("cling"); }
@@ -270,7 +286,7 @@ void CNPC_Blob::Hunt(float dt)
             CBaseEntity *victim = m_prey;
             m_prey = NULL;
             m_cling = 0;
-            victim->TakeDamage(CTakeDamageInfo(this,this,max(100,victim->GetHealth()*2),DMG_ALWAYSGIB|DMG_SLASH));
+            victim->TakeDamage(CTakeDamageInfo(this,this,max(100,victim->GetHealth()*2),DMG_PHYSGUN|DMG_REMOVENORAGDOLL));
             if ( !victim->IsAlive() || victim->IsMarkedForDeletion() )
             {
                 Regenerate(.35f);
@@ -279,7 +295,7 @@ void CNPC_Blob::Hunt(float dt)
         }
     }
     else m_cling = 0;
-    Flow(dt,goal,now>=m_stun && (join || (m_prey && (!m_prey->IsPlayer() || dist>54))));
+    Flow(dt,goal,now>=m_stun && (join || (m_prey && (!m_prey->IsPlayer() || dist>42))));
     Shape(dt,arm);
 }
 

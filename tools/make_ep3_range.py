@@ -63,6 +63,17 @@ for y in (-768,224):
     box(-224,y,-144,224,y+544,0)
 for i in range(8):
     box(-224+16*i,-216,-144,-208+16*i,216,-16*(i+1),deck)
+# Bullet-permeable grate in the lower lane, clear of the bridge and stairs.
+grille = []
+for y in range(-112,113,16):
+    box(28,y-1,-144,31,y+1,-46,'metal/metalgrate001a',group=grille)
+for z in range(-136,-46,16):
+    box(31,-116,z,33,116,z+2,'metal/metalgrate001a',group=grille)
+ents.append(block('entity',''.join(grille),id=next(ids),classname='func_detail'))
+for y in (-122,116):
+    box(26,y,-144,34,y+6,-42,metal)
+box(26,-116,-46,34,116,-42,trim)
+light(104,72,-32,'158 211 255 170')
 for x in (-240,224):
     box(x,-224,0,x+16,224,2,trim)
 for y in (-252,228):

@@ -22,7 +22,9 @@ public:
     void Precache()
     {
         for ( int i=0; i<ARRAYSIZE(s_equipment); ++i ) UTIL_PrecacheOther(s_equipment[i]);
-        UTIL_PrecacheOther(Field() ? "npc_zombie" : "npc_combine_s");
+        UTIL_PrecacheOther("npc_blob");
+        UTIL_PrecacheOther("npc_zombie");
+        if ( !Field() ) UTIL_PrecacheOther("npc_combine_s");
     }
     void Spawn()
     {
@@ -168,3 +170,63 @@ static void RangeStatus()
         Msg("Range model %s sequence %d\n",STRING(view->GetModelName()),view->GetSequence());
 }
 static ConCommand rangeStatus("ep3_status",RangeStatus,"Show the selected EP3 range weapon.");
+
+static void SpawnBlob()
+{
+    CEP3Range *range = GetRange();
+    CBasePlayer *p = UTIL_PlayerByIndex(1);
+    if ( !range || !p || !p->IsAlive() ) return;
+    Vector pos(155,0,-122);
+    trace_t tr;
+    if ( range->Field() )
+    {
+        Vector dir, start = p->Weapon_ShootPosition();
+        p->EyeVectors(&dir);
+        UTIL_TraceLine(start,start+dir*900,MASK_NPCSOLID,p,COLLISION_GROUP_NONE,&tr);
+        if ( tr.fraction >= 1 || tr.plane.normal.z < .7f || (tr.endpos-start).Length() < 96 )
+        {
+            ClientPrint(p,HUD_PRINTCENTER,"Aim at clear ground a few steps away");
+            return;
+        }
+        pos = tr.endpos+Vector(0,0,20);
+    }
+    // Reset only the test subjects, never a map-authored NPC.
+    CBaseEntity *old = NULL;
+    while ( (old=gEntList.FindEntityByName(old,"ep3_blob_test",NULL)) != NULL )
+    {
+        old->SetSolid(SOLID_NONE);
+        UTIL_Remove(old);
+    }
+    UTIL_TraceHull(pos,pos,Vector(-18,-18,-17),Vector(18,18,24),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid ) return;
+    CBaseEntity *blob = CBaseEntity::Create("npc_blob",pos,vec3_angle);
+    if ( !blob ) return;
+    blob->SetName(AllocPooledString("ep3_blob_test"));
+    Msg("Range Blob ready\n");
+    if ( range->Field() ) return;
+    Vector target(-52,0,-141);
+    UTIL_TraceHull(target,target,Vector(-18,-18,0),Vector(18,18,76),MASK_NPCSOLID,NULL,COLLISION_GROUP_NONE,&tr);
+    if ( tr.startsolid ) return;
+    CBaseEntity *npc = CreateEntityByName("npc_zombie");
+    if ( !npc ) return;
+    npc->SetName(AllocPooledString("ep3_blob_test"));
+    npc->AddSpawnFlags(SF_NPC_WAIT_FOR_SCRIPT);
+    UTIL_SetOrigin(npc,target);
+    if ( DispatchSpawn(npc)>=0 ) npc->Activate();
+}
+
+static void SplitBlob()
+{
+    if ( !GetRange() ) return;
+    CBaseEntity *p = NULL;
+    while ( (p=gEntList.FindEntityByName(p,"ep3_blob_test",NULL)) != NULL )
+    {
+        if ( !p->ClassMatches("npc_blob") ) continue;
+        variant_t value;
+        value.SetString(AllocPooledString("ep3_blob_test"));
+        p->AcceptInput("TestSplit",NULL,NULL,value,0);
+        break;
+    }
+}
+static ConCommand spawnBlob("ep3_blob",SpawnBlob,"Start the grate encounter or place a blob on the ground.");
+static ConCommand splitBlob("ep3_blob_split",SplitBlob,"Split the test blob.");
