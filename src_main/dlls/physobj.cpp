@@ -852,6 +852,7 @@ void CPhysExplosion::Explode( CBaseEntity *pActivator )
 // CPhysImpact
 //==================================================
 
+#define bitsPHYSIMPACT_IGNORE_NORMAL 0x00000008
 #define	bitsPHYSIMPACT_NOFALLOFF		0x00000001
 #define	bitsPHYSIMPACT_INFINITE_LENGTH	0x00000002
 #define	bitsPHYSIMPACT_IGNORE_MASS		0x00000004
@@ -879,17 +880,8 @@ END_DATADESC()
 void CPhysImpact::Activate( void )
 {
 	BaseClass::Activate();
-	
-	//If we have a direction target, setup to point at it
-	if ( m_directionEntityName != NULL_STRING )
-	{
-		PointAtEntity();
-	}
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 void CPhysImpact::Spawn( void )
 {
 	SetMoveType( MOVETYPE_NONE );
@@ -927,6 +919,7 @@ void CPhysImpact::InputImpact( inputdata_t &inputdata )
 	Vector	dir;
 	trace_t	trace;
 
+	PointAtEntity();
 	AngleVectors( GetAbsAngles(), &dir );
 	
 	//Setup our trace information
@@ -941,7 +934,9 @@ void CPhysImpact::InputImpact( inputdata_t &inputdata )
 	{
 		CBaseEntity	*pEnt = trace.m_pEnt;
 	
+		if ( !pEnt ) return;
 		IPhysicsObject *pPhysics = pEnt->VPhysicsGetObject();
+		DevMsg(2,"PhysImpact %s hit %s startsolid=%d dir=%.2f %.2f %.2f\n", GetDebugName(),pEnt->GetDebugName(),trace.startsolid,dir.x,dir.y,dir.z);
 		//If the entity is valid, hit it
 		if ( ( pEnt != NULL  ) && ( pPhysics != NULL ) )
 		{
@@ -954,7 +949,10 @@ void CPhysImpact::InputImpact( inputdata_t &inputdata )
 				damage *= pPhysics->GetMass();
 			}
 
-			pPhysics->ApplyForceOffset( -damage * trace.plane.normal * phys_pushscale.GetFloat(), trace.endpos );
+			// A trace starting inside the object has no usable surface normal.
+			if ( !trace.startsolid && !HasSpawnFlags( bitsPHYSIMPACT_IGNORE_NORMAL ) )
+				dir = -trace.plane.normal;
+			pPhysics->ApplyForceOffset( damage * dir * phys_pushscale.GetFloat(), trace.endpos );
 		}
 	}
 }
