@@ -125,6 +125,7 @@ public:
 	void					Shutdown( void );
 	bool					LoadGame( const char *pName );
 	bool					LoadGameNoScreen(const char *pName);
+	bool					SaveFileExists( const char *pName );
 	int						SaveGame( const char *pszSlot, const char *pszComment );
 	char					*GetSaveDir(void);
 	void					ClearSaveDir( void );
@@ -626,7 +627,12 @@ bool CSaveRestore::CalcSaveGameName( const char *pName, char *output, int output
 	if (!pName || !pName[0])
 		return false;
 
-	Q_snprintf( output, outputStringLength, "%s%s", GetSaveDir(), pName );
+	const char *pDir = GetSaveDir();
+	const int extensionLength = strrchr( pName, '.' ) ? 0 : 4;
+	if ( Q_strlen( pDir ) + Q_strlen( pName ) + extensionLength >= outputStringLength )
+		return false;
+
+	Q_snprintf( output, outputStringLength, "%s%s", pDir, pName );
 	COM_DefaultExtension( output, ".sav", outputStringLength );
 	COM_FixSlashes( output );
 
@@ -638,6 +644,12 @@ bool CSaveRestore::CalcSaveGameName( const char *pName, char *output, int output
 // Input  : *pName - 
 // Output : int
 //-----------------------------------------------------------------------------
+bool CSaveRestore::SaveFileExists( const char *pName )
+{
+	char name[256];
+	return CalcSaveGameName( pName, name, sizeof( name ) ) && g_pFileSystem->FileExists( name );
+}
+
 bool CSaveRestore::LoadGame( const char *pName )
 {
 	FileHandle_t	pFile;
@@ -666,7 +678,7 @@ bool CSaveRestore::LoadGame( const char *pName )
 
 	if ( !validload )
 	{
-		Host_Disconnect();
+		Con_Printf( "Invalid save file %s.\n", name );
 		return false;
 	}
 
@@ -1880,13 +1892,14 @@ void Host_Loadgame_f (void)
 		return;
 	}
 
-	HostState_LoadGame( Cmd_Argv(1) );
-#if 0
-	if ( !saverestore->LoadGame( Cmd_Argv(1) ) )
+	const char *pName = Cmd_Argv( 1 );
+	if ( !saverestore->SaveFileExists( pName ) )
 	{
-		Con_Printf("Error loading saved game\n" );
+		Con_Printf( "Can't load '%s', file missing!\n", pName );
+		return;
 	}
-#endif
+
+	HostState_LoadGame( pName );
 }
 
 CON_COMMAND_AUTOCOMPLETEFILE( load, Host_Loadgame_f, "Load a saved game.", "save", sav );

@@ -30,6 +30,7 @@ public:
 	virtual void					Shutdown( void ) = 0;
 	virtual bool					LoadGame( const char *pName ) = 0;
 	virtual bool					LoadGameNoScreen(const char *pName) = 0;
+	virtual bool					SaveFileExists( const char *pName ) = 0;
 	virtual int						SaveGame( const char *pszSlot, const char *pszComment ) = 0;
 	virtual char					*GetSaveDir(void) = 0;
 	virtual void					ClearSaveDir( void ) = 0;

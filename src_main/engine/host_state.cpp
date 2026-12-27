@@ -250,6 +250,7 @@ void CHostState::State_LoadGame()
 	}
 #endif
 	// load game failed
+	SCR_EndLoadingPlaque();
 	GameShutdown();
 	// run the server at the console
 	SetState( HS_RUN, true );

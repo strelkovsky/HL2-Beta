@@ -457,7 +457,7 @@ void Host_Reload_f (void)
 	// Otherwise, restart the starting game map
 #ifndef SWDS
 	pSaveName = saverestore->FindRecentSave( name, sizeof( name ) );
-	if ( pSaveName )
+	if ( pSaveName && saverestore->SaveFileExists( pSaveName ) )
 	{
 		HostState_LoadGame( pSaveName );
 	}
