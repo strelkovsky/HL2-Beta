@@ -296,8 +296,8 @@ public:
 	// ------------------------------
 	Vector			m_vSpotlightTargetPos;
 	Vector			m_vSpotlightCurrentPos;
-	CBeam*			m_pSpotlight;
-	CSpotlightEnd*	m_pSpotlightTarget;
+	CHandle<CBeam>		m_pSpotlight;
+	CHandle<CSpotlightEnd> m_hSpotlightTarget;
 	Vector			m_vSpotlightDir;
 	Vector			m_vSpotlightAngVelocity;
 	float			m_flSpotlightCurLength;
@@ -391,8 +391,8 @@ BEGIN_DATADESC( CNPC_CScanner )
 	DEFINE_FIELD( CNPC_CScanner, m_pEyeFlash,				FIELD_CLASSPTR ),
 	DEFINE_FIELD( CNPC_CScanner, m_vSpotlightTargetPos,		FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CNPC_CScanner, m_vSpotlightCurrentPos,	FIELD_POSITION_VECTOR ),
-	DEFINE_FIELD( CNPC_CScanner, m_pSpotlight,				FIELD_CLASSPTR ),
-	DEFINE_FIELD( CNPC_CScanner, m_pSpotlightTarget,		FIELD_CLASSPTR ),
+	// Retain the old field name to discard orphan beams from pre-fix saves.
+	DEFINE_FIELD( CNPC_CScanner, m_pSpotlight,				FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_CScanner, m_vSpotlightDir,			FIELD_VECTOR ),
 	DEFINE_FIELD( CNPC_CScanner, m_vSpotlightAngVelocity,	FIELD_VECTOR ),
 	DEFINE_FIELD( CNPC_CScanner, m_flSpotlightCurLength,	FIELD_FLOAT ),
@@ -977,9 +977,9 @@ CBaseEntity* CNPC_CScanner::BestInspectTarget(void)
 	// otherwise search from my position
 	Vector	vSearchOrigin;
 	float	fSearchDist;
-	if (m_pSpotlightTarget != NULL)
+	if (m_hSpotlightTarget != NULL)
 	{
-		vSearchOrigin	= m_pSpotlightTarget->GetLocalOrigin();
+		vSearchOrigin	= m_hSpotlightTarget->GetLocalOrigin();
 		fSearchDist		= SCANNER_CIT_INSPECT_GROUND_DIST;
 	}
 	else
@@ -1298,9 +1298,9 @@ void CNPC_CScanner::PrescheduleThink(void)
 	ClearCondition( COND_SCANNER_SPOT_ON_TARGET );
 
 	if ( GetEnemy()			==	NULL				&&
-		 m_pSpotlightTarget != NULL					&&
+		 m_hSpotlightTarget != NULL					&&
 		 HaveInspectTarget()						&& 
-		 m_pSpotlightTarget->GetAbsVelocity().Length() < 25 )
+		 m_hSpotlightTarget->GetAbsVelocity().Length() < 25 )
 	{
 		// If I have a target entity, check my spotlight against the
 		// actual position of the entity
@@ -1682,14 +1682,13 @@ int CNPC_CScanner::SelectSchedule(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::SpotlightDestroy(void)
 {
-	if (m_pSpotlight)
-	{
-		UTIL_RemoveImmediate(m_pSpotlight);
-		m_pSpotlight = NULL;
-		
-		UTIL_RemoveImmediate(m_pSpotlightTarget);
-		m_pSpotlightTarget = NULL;
-	}
+	if ( m_pSpotlight )
+		UTIL_Remove( m_pSpotlight );
+	if ( m_hSpotlightTarget )
+		UTIL_Remove( m_hSpotlightTarget );
+
+	m_pSpotlight = NULL;
+	m_hSpotlightTarget = NULL;
 }
 
 
@@ -1741,17 +1740,26 @@ void CNPC_CScanner::SpotlightCreate(void)
 	AI_TraceLine ( GetAbsOrigin(), GetAbsOrigin() + m_vSpotlightDir * 2024, 
 		MASK_OPAQUE, this, COLLISION_GROUP_NONE, &tr);
 
-	m_pSpotlightTarget				= (CSpotlightEnd*)CreateEntityByName( "spotlight_end" );
-	m_pSpotlightTarget->Spawn();
-	m_pSpotlightTarget->SetLocalOrigin( tr.endpos );
-	m_pSpotlightTarget->SetOwnerEntity( this );
+	m_hSpotlightTarget				= (CSpotlightEnd*)CreateEntityByName( "spotlight_end" );
+	if ( !m_hSpotlightTarget )
+		return;
+	m_hSpotlightTarget->Spawn();
+	m_hSpotlightTarget->SetLocalOrigin( tr.endpos );
+	m_hSpotlightTarget->SetOwnerEntity( this );
 
 	// Using the same color as the beam...
-	m_pSpotlightTarget->SetRenderColor( 255, 255, 255 );
-	m_pSpotlightTarget->m_Radius = m_flSpotlightMaxLength;
-	UTIL_Relink(m_pSpotlightTarget);
+	m_hSpotlightTarget->SetRenderColor( 255, 255, 255 );
+	m_hSpotlightTarget->m_Radius = m_flSpotlightMaxLength;
+	UTIL_Relink(m_hSpotlightTarget);
 
 	m_pSpotlight = CBeam::BeamCreate( "sprites/spotlight.vmt", 2.0 );
+	if ( !m_pSpotlight )
+	{
+		SpotlightDestroy();
+		return;
+	}
+	// spotlight_end is FCAP_DONT_SAVE. Recreate both parts together on load.
+	m_pSpotlight->AddSpawnFlags( SF_BEAM_TEMPORARY );
 	m_pSpotlight->SetColor( 255, 255, 255 ); 
 	m_pSpotlight->SetHaloTexture(m_nHaloSprite);
 	m_pSpotlight->SetHaloScale(40);
@@ -1759,7 +1767,7 @@ void CNPC_CScanner::SpotlightCreate(void)
 	m_pSpotlight->SetBeamFlags(FBEAM_SHADEOUT);
 	m_pSpotlight->SetBrightness( 80 );
 	m_pSpotlight->SetNoise( 0 );
-	m_pSpotlight->EntsInit( this, m_pSpotlightTarget );
+	m_pSpotlight->EntsInit( this, m_hSpotlightTarget );
 
 	// attach to light
 	m_pSpotlight->SetStartAttachment( SCANNER_ATTACHMENT_LIGHT );
@@ -1848,7 +1856,7 @@ Vector CNPC_CScanner::SpotlightCurrentPos(void)
 	//  so sclae the turn rate based on its distance
 	//  from the beam source
 	// -------------------------------------------------
-	float	fBeamDist		= (m_pSpotlightTarget->GetLocalOrigin() - GetLocalOrigin()).Length();
+	float	fBeamDist		= (m_hSpotlightTarget->GetLocalOrigin() - GetLocalOrigin()).Length();
 
 	float	fBeamTurnRate	= atan(50/fBeamDist);
 	Vector  vNewAngVelocity = fBeamTurnRate * (vTargetDir - m_vSpotlightDir);
@@ -1894,41 +1902,20 @@ Vector CNPC_CScanner::SpotlightCurrentPos(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::SpotlightUpdate(void)
 {
-	//FIXME: JDW - E3 Hack
-	if ( m_bNoLight )
+	if ( m_bNoLight || ( m_nFlyMode != SCANNER_FLY_SPOT && m_nFlyMode != SCANNER_FLY_PATROL ) )
 	{
-		if ( m_pSpotlight )
-		{
-			SpotlightDestroy();
-		}
-
+		SpotlightDestroy();
 		return;
 	}
 
-	if (m_nFlyMode != SCANNER_FLY_SPOT		&&
-		m_nFlyMode != SCANNER_FLY_PATROL	)
+	if ( !m_pSpotlight || !m_hSpotlightTarget )
 	{
-		if (m_pSpotlight)
-		{	
-			SpotlightDestroy();
-		}
-		return;
-	}
-	// ---------------------------------------------------
-	//  If I don't have a spotlight attempt to create one
-	// ---------------------------------------------------
-	if (!m_pSpotlight)
-	{
+		SpotlightDestroy();
 		SpotlightCreate();
-	}
-	if (!m_pSpotlight)
-	{
-		return;
+		if ( !m_pSpotlight || !m_hSpotlightTarget )
+			return;
 	}
 
-	// -------------------------------------------
-	//  Calculate the new homing target position
-	// --------------------------------------------
 	m_vSpotlightCurrentPos = SpotlightCurrentPos();
 
 	// ------------------------------------------------------------------
@@ -1950,7 +1937,7 @@ void CNPC_CScanner::SpotlightUpdate(void)
 	// --------------------------------------------------------------
 	//  Update spotlight target velocity
 	// --------------------------------------------------------------
-	Vector vTargetDir  = (m_vSpotlightCurrentPos - m_pSpotlightTarget->GetLocalOrigin());
+	Vector vTargetDir  = (m_vSpotlightCurrentPos - m_hSpotlightTarget->GetLocalOrigin());
 	float  vTargetDist = vTargetDir.Length();
 
 	Vector vecNewVelocity = vTargetDir;
@@ -1963,31 +1950,31 @@ void CNPC_CScanner::SpotlightUpdate(void)
 	{
 		VectorNormalize(vecNewVelocity);
 		vecNewVelocity *= 200;
-		m_pSpotlightTarget->SetLocalOrigin( m_vSpotlightCurrentPos );
+		m_hSpotlightTarget->SetLocalOrigin( m_vSpotlightCurrentPos );
 	}
-	m_pSpotlightTarget->SetAbsVelocity( vecNewVelocity );
+	m_hSpotlightTarget->SetAbsVelocity( vecNewVelocity );
 
-	m_pSpotlightTarget->m_vSpotlightOrg = GetAbsOrigin();
+	m_hSpotlightTarget->m_vSpotlightOrg = GetAbsOrigin();
 
 	// Avoid sudden change in where beam fades out when cross disconinuities
-	m_pSpotlightTarget->m_vSpotlightDir = m_pSpotlightTarget->GetLocalOrigin() - m_pSpotlightTarget->m_vSpotlightOrg;
-	float flBeamLength	= VectorNormalize( m_pSpotlightTarget->m_vSpotlightDir.GetForModify() );
+	m_hSpotlightTarget->m_vSpotlightDir = m_hSpotlightTarget->GetLocalOrigin() - m_hSpotlightTarget->m_vSpotlightOrg;
+	float flBeamLength	= VectorNormalize( m_hSpotlightTarget->m_vSpotlightDir.GetForModify() );
 	m_flSpotlightCurLength = (0.80*m_flSpotlightCurLength) + (0.2*flBeamLength);
 
 	// Fade out spotlight end if past max length.  
 	if (m_flSpotlightCurLength > 2*m_flSpotlightMaxLength)
 	{
-		m_pSpotlightTarget->SetRenderColorA( 0 );
+		m_hSpotlightTarget->SetRenderColorA( 0 );
 		m_pSpotlight->SetFadeLength(m_flSpotlightMaxLength);
 	}
 	else if (m_flSpotlightCurLength > m_flSpotlightMaxLength)		
 	{
-		m_pSpotlightTarget->SetRenderColorA( (1-((m_flSpotlightCurLength-m_flSpotlightMaxLength)/m_flSpotlightMaxLength)) );
+		m_hSpotlightTarget->SetRenderColorA( (1-((m_flSpotlightCurLength-m_flSpotlightMaxLength)/m_flSpotlightMaxLength)) );
 		m_pSpotlight->SetFadeLength(m_flSpotlightMaxLength);
 	}
 	else
 	{
-		m_pSpotlightTarget->SetRenderColorA( 1.0 );
+		m_hSpotlightTarget->SetRenderColorA( 1.0 );
 		m_pSpotlight->SetFadeLength(m_flSpotlightCurLength);
 	}
 
@@ -1998,11 +1985,11 @@ void CNPC_CScanner::SpotlightUpdate(void)
 	// Adjust width of light on the end.  
 	if ( FBitSet (m_spawnflags, SF_CSCANNER_NO_DYNAMIC_LIGHT) )
 	{
-		m_pSpotlightTarget->m_flLightScale = 0.0;
+		m_hSpotlightTarget->m_flLightScale = 0.0;
 	}
 	else
 	{
-		m_pSpotlightTarget->m_flLightScale = flNewWidth;
+		m_hSpotlightTarget->m_flLightScale = flNewWidth;
 	}
 }
 
@@ -2061,7 +2048,7 @@ void CNPC_CScanner::Spawn(void)
 	m_vSpotlightCurrentPos	= vec3_origin;
 
 	m_pSpotlight			= NULL;
-	m_pSpotlightTarget		= NULL;
+	m_hSpotlightTarget		= NULL;
 
 	AngleVectors( GetLocalAngles(), &m_vSpotlightDir );
 	m_vSpotlightAngVelocity = vec3_origin;
