@@ -890,27 +890,48 @@ static ConVar physcannon_punt_cone( "physcannon_punt_cone", "0.997" );
 
 // Field balls move between simulation ticks. Match the physcannon cone
 // selection while keeping the direct trace and occluding geometry first.
-static void FindFieldBall( CBasePlayer *player, const Vector &start, const Vector &forward,
-	float length, float cone, trace_t &tr )
+static ConVar physcannon_ball_cone( "physcannon_ball_cone", "0.997" );
+
+// Keep the fraction relative to the original trace. The secondary trace
+// extends four times farther than the direct pickup radius.
+void CWeaponPhysCannon::FindCannonTarget( CBasePlayer *player,
+	const Vector &start, const Vector &forward, float traceLength, bool punt, trace_t &tr )
 {
-	if ( tr.m_pEnt && tr.m_pEnt->entindex() != 0 ) return;
-	CBaseEntity *list[256];
-	float nearest = length;
-	const Vector extent( nearest, nearest, nearest );
+	const bool mega = IsMega();
+	const bool direct = tr.m_pEnt && tr.m_pEnt->entindex() != 0;
+	if ( direct && ( !mega || punt || IsCombineBallInField( tr.m_pEnt ) ) )
+		return;
+
+	CBaseEntity *list[1024];
+	const float range = TraceLength();
+	float nearest = range;
+	const Vector extent( range, range, range );
 	int count = UTIL_EntitiesInBox( list, ARRAYSIZE( list ), start - extent, start + extent, 0 );
+	bool ballOnly = direct;
 	for ( int i = 0; i < count; ++i )
 	{
-		if ( !IsCombineBallInField( list[i] ) ) continue;
-		Vector delta = list[i]->WorldSpaceCenter() - start;
+		CBaseEntity *target = list[i];
+		if ( target == player || target->IsMarkedForDeletion() )
+			continue;
+		bool ball = IsCombineBallInField( target );
+		if ( !ball && ( !mega || ballOnly || !CanPickupObject( target ) ) )
+			continue;
+		Vector delta = target->WorldSpaceCenter() - start;
 		float dist = VectorNormalize( delta );
-		if ( dist >= nearest || DotProduct( delta, forward ) <= cone ) continue;
+		float alignment = DotProduct( delta, forward );
+		if ( dist >= range || alignment <= ( punt ? physcannon_punt_cone : physcannon_cone ).GetFloat() )
+			continue;
+		if ( dist >= nearest && ( !ball || ballOnly || alignment <= physcannon_ball_cone.GetFloat() ) )
+			continue;
 		trace_t sight;
-		UTIL_TraceLine( start, list[i]->WorldSpaceCenter(), MASK_SHOT, player, COLLISION_GROUP_NONE, &sight );
-		if ( sight.DidHit() && sight.m_pEnt != list[i] ) continue;
+		UTIL_TraceLine( start, target->WorldSpaceCenter(), MASK_SHOT, player, COLLISION_GROUP_NONE, &sight );
+		if ( sight.m_pEnt != target && ( sight.DidHit() || !ball ) )
+			continue;
 		nearest = dist;
+		ballOnly = ball;
 		tr = sight;
-		tr.m_pEnt = list[i];
-		tr.fraction = dist / length;
+		tr.m_pEnt = target;
+		tr.fraction = dist / traceLength;
 	}
 }
 
@@ -955,7 +976,7 @@ static void LaunchRagdoll( CRagdollProp *body, CBasePlayer *owner, const Vector 
 	for ( int i = 0; i < rag->listCount; ++i )
 	{
 		IPhysicsObject *part = rag->list[i].pObject;
-		part->SetVelocity( &velocity, NULL );
+		part->AddVelocity( &velocity, NULL );
 	}
 	RememberLaunch( owner, body->VPhysicsGetObject(), gpGlobals->curtime );
 	DevMsg( 2, "Mega physcannon launched ragdoll at %.1f\n", velocity.Length() );
@@ -995,7 +1016,7 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 
 		trace_t tr;
 		UTIL_TraceHull( start, end, -Vector(8,8,8), Vector(8,8,8), MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
-		FindFieldBall( pOwner, start, forward, TraceLength(), physcannon_punt_cone.GetFloat(), tr );
+		FindCannonTarget( pOwner, start, forward, TraceLength(), true, tr );
 
 		//See if we hit something
 		if ( tr.fraction != 1 && tr.m_pEnt )
@@ -1012,7 +1033,13 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 					DryFire();
 					return;
 				}
-				LaunchRagdoll( body, pOwner, forward * physcannon_maxforce.GetFloat() );
+				if ( forward.z < 0 )
+					forward.z *= -0.65f;
+				LaunchRagdoll( body, pOwner, forward * 1500.0f );
+				m_flNextSecondaryAttack = gpGlobals->curtime + 0.5f;
+				m_nChangeState = ELEMENT_STATE_CLOSED;
+				m_flElementDebounce = gpGlobals->curtime + 0.5f;
+				m_flCheckSuppressTime = gpGlobals->curtime + 0.25f;
 				DoEffect( EFFECT_LAUNCH, &tr.endpos );
 				PrimaryFireEffect();
 				SendWeaponAnim( ACT_VM_SECONDARYATTACK );
@@ -1304,7 +1331,7 @@ void CWeaponPhysCannon::FindObject( void )
 	UTIL_TraceLine( start, end, MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
 	if ( !tr.m_pEnt || tr.m_pEnt->entindex() == 0 )
 		UTIL_TraceHull( start, end, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
-	FindFieldBall( pPlayer, start, forward, TraceLength(), physcannon_cone.GetFloat(), tr );
+	FindCannonTarget( pPlayer, start, forward, testLength, false, tr );
 
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
@@ -1614,7 +1641,7 @@ void CWeaponPhysCannon::LaunchObject( const Vector &vecDir, float flForce )
 		}
 
 		// Don't allow the gun to regrab a thrown object!!
-		m_flNextSecondaryAttack = m_flNextPrimaryAttack = gpGlobals->curtime + 0.2;
+		m_flNextSecondaryAttack = m_flNextPrimaryAttack = gpGlobals->curtime + ( IsMega() ? 0.5f : 0.2f );
 		
 		Vector	center = pObject->WorldSpaceCenter();
 

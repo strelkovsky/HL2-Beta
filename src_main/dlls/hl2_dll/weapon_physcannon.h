@@ -103,6 +103,7 @@ protected:
 	bool	CanPickupObject( CBaseEntity *pTarget );
 	void	CheckForTarget( void );
 	void	FindObject();
+	void	FindCannonTarget( CBasePlayer *player, const Vector &start, const Vector &forward, float traceLength, bool punt, trace_t &tr );
 	void	AttachObject( CBaseEntity *pObject, const Vector &attachPosition );
 	void	UpdateObject();
 	void	DetachObject( bool playSound = true, bool wasLaunched = false );
