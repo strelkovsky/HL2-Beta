@@ -4,6 +4,18 @@ $root = (Resolve-Path "$PSScriptRoot\..").Path
 $source = "$PSScriptRoot\EP3_GUIDE.md"
 $guide = Get-Content -LiteralPath $source -Raw -Encoding UTF8
 $missing = @()
+# The scenario index and the stage links use Cyrillic as well as Latin
+# headings. Drop punctuation (including the apostrophe in Spector's).
+$anchors = @{}
+foreach ($heading in [regex]::Matches($guide, '(?m)^#{1,6} +(.+)$')) {
+    $slug = $heading.Groups[1].Value.Trim().ToLowerInvariant() -replace '[^\p{L}\p{N}_ -]', ''
+    $anchors[$slug.Replace(' ', '-')] = $true
+}
+$links = [regex]::Matches($guide, '\]\(#([^)]+)\)')
+foreach ($link in $links) {
+    $target = $link.Groups[1].Value
+    if (!$anchors.ContainsKey($target)) { $missing += "section #$target" }
+}
 foreach ($cfg in 'ep3_range','ep3_field') {
     foreach ($line in Get-Content "$PSScriptRoot\$cfg.cfg") {
         if ($line -match '^\s*bind\s+"([^"]+)"\s+"([^"]+)"') {
@@ -32,4 +44,4 @@ $copy = "$root\build\EP3_GUIDE.md"
 if ((Get-FileHash $source).Hash -ne (Get-FileHash $copy).Hash) {
     throw 'The installed EP3_GUIDE.md is out of date.'
 }
-Write-Output "PASS EP3 guide (2 input profiles, range commands, $($launchers.Count) launchers)"
+Write-Output "PASS EP3 guide (2 input profiles, range commands, $($launchers.Count) launchers, $($links.Count) section links)"
