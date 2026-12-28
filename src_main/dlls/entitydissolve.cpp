@@ -48,6 +48,8 @@ void StartEntityDissolve( CBaseEntity *subject )
 		subject->SetThink( NULL );
 		subject->SetTouch( NULL );
 		subject->RemoveSolidFlags( FSOLID_TRIGGER );
+		// Dropped weapons already occupy the trigger partition this frame.
+		subject->Relink();
 	}
 	effect->SetThink( &CEntityDissolve::DissolveThink );
 	effect->SetNextThink( gpGlobals->curtime );

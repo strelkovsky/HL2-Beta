@@ -28,6 +28,9 @@
 #include "physics_prop_ragdoll.h"
 
 void StartEntityDissolve( CBaseEntity *subject );
+#ifdef HL2_DLL
+bool PlayerHasMegaPhysCannon();
+#endif
 #include "physics_impact_damage.h"
 #include "saverestore_utlvector.h"
 #include "EventQueue.h"
@@ -925,6 +928,12 @@ void CBaseCombatCharacter::Event_Killed( const CTakeDamageInfo &info )
 				return;
 			}
 		}
+#ifdef HL2_DLL
+		// In the Citadel only the dropped weapon dissolves. The upgraded
+		// cannon may already be holding the victim's server ragdoll.
+		if ( dropped && !dropped->GetOwnerEntity() && !dropped->IsMarkedForDeletion() && PlayerHasMegaPhysCannon() )
+			StartEntityDissolve( dropped );
+#endif
 		if ( !(info.GetDamageType() & DMG_REMOVENORAGDOLL) )
 			BecomeRagdoll( info, forceVector );
 	}

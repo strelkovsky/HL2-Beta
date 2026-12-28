@@ -671,9 +671,14 @@ static ConVar physcannon_mega_tracelength( "physcannon_mega_tracelength", "850" 
 static ConVar physcannon_mega_pullforce( "physcannon_mega_pullforce", "8000" );
 static const char *s_MegaModel = "models/weapons/v_superphyscannon.mdl";
 
-bool CWeaponPhysCannon::IsMega() const
+bool PlayerHasMegaPhysCannon()
 {
 	return GlobalEntity_GetState( "super_phys_gun" ) == GLOBAL_ON;
+}
+
+bool CWeaponPhysCannon::IsMega() const
+{
+	return PlayerHasMegaPhysCannon();
 }
 
 const char *CWeaponPhysCannon::GetViewModel( int index ) const
