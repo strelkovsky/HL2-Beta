@@ -5,6 +5,7 @@
 #include "IEffects.h"
 #include "prop_combine_ball.h"
 #include "physics.h"
+#include "collisionutils.h"
 #include "mapentities.h"
 #include "entitymapdata.h"
 #include "saverestore_utlvector.h"
@@ -40,6 +41,8 @@ public:
 	float m_mass, m_expire, m_lastMove, m_lastBounce;
 	EHANDLE m_previousHit;
 	bool m_struck;
+	bool m_fromField;
+	float m_captureAfter;
 };
 
 LINK_ENTITY_TO_CLASS( prop_combine_ball, CPropCombineBall );
@@ -56,6 +59,8 @@ BEGIN_DATADESC( CPropCombineBall )
 	DEFINE_FIELD( CPropCombineBall, m_lastBounce, FIELD_TIME ),
 	DEFINE_FIELD( CPropCombineBall, m_previousHit, FIELD_EHANDLE ),
 	DEFINE_FIELD( CPropCombineBall, m_struck, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CPropCombineBall, m_fromField, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CPropCombineBall, m_captureAfter, FIELD_TIME ),
 	DEFINE_FIELD( CPropCombineBall, m_spawner, FIELD_EHANDLE ),
 	DEFINE_FIELD( CPropCombineBall, m_fieldSpeed, FIELD_FLOAT ),
 	DEFINE_THINKFUNC( CPropCombineBall, FieldThink ),
@@ -80,6 +85,8 @@ public:
 	void BallThink();
 	void MoveBall( CPropCombineBall *ball, float dt );
 	void BallGrabbed( CPropCombineBall *ball );
+	virtual void OnRestore();
+	static bool TryCapture( CPropCombineBall *ball, const Vector &start, const Vector &end );
 private:
 	void SpawnBall();
 	void QueueBall( float delay );
@@ -88,6 +95,8 @@ private:
 	bool m_enabled;
 	CUtlVector<float> m_times;
 	COutputEvent m_onGrab, m_onLast, m_onTop, m_onBottom;
+	COutputEvent m_onReturn, m_onFirstReturn;
+	bool m_hasReturnOutputs;
 };
 
 LINK_ENTITY_TO_CLASS( func_combine_ball_spawner, CFuncCombineBallSpawner );
@@ -104,6 +113,9 @@ BEGIN_DATADESC( CFuncCombineBallSpawner )
 	DEFINE_INPUTFUNC( CFuncCombineBallSpawner, FIELD_VOID, "Enable", InputEnable ),
 	DEFINE_INPUTFUNC( CFuncCombineBallSpawner, FIELD_VOID, "Disable", InputDisable ),
 	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onGrab, "OnBallGrabbed" ),
+	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onReturn, "OnBallReinserted" ),
+	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onFirstReturn, "OnFirstBallReinserted" ),
+	DEFINE_FIELD( CFuncCombineBallSpawner, m_hasReturnOutputs, FIELD_BOOLEAN ),
 	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onLast, "OnLastBallGrabbed" ),
 	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onTop, "OnBallHitTopSide" ),
 	DEFINE_OUTPUT( CFuncCombineBallSpawner, m_onBottom, "OnBallHitBottomSide" ),
@@ -133,8 +145,39 @@ void RestoreLegacyBallSpawners()
 	}
 }
 
+void CFuncCombineBallSpawner::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( m_hasReturnOutputs || !HasSpawnFlags( POWER_SUPPLY ) || !GetModelName() )
+		return;
+
+	// Old saves lack the reinsertion outputs. Match the BSP brush once,
+	// preserving any one-shot actions already consumed in newer saves.
+	const char *data = engine->GetMapEntitiesString();
+	char key[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+	while ( data && (data = engine->COM_ParseFile( const_cast<char *>(data), key )) && key[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		if ( block.ExtractValue( "model", value ) && !Q_stricmp( value, STRING( GetModelName() ) ) &&
+			 block.ExtractValue( "classname", value ) && !Q_stricmp( value, GetClassname() ) )
+		{
+			for ( bool more = block.GetFirstKey( key, value ); more; more = block.GetNextKey( key, value ) )
+			{
+				if ( !Q_stricmp( key, "OnBallReinserted" ) )
+					m_onReturn.ParseEventAction( value );
+				else if ( !Q_stricmp( key, "OnFirstBallReinserted" ) )
+					m_onFirstReturn.ParseEventAction( value );
+			}
+			m_hasReturnOutputs = true;
+			break;
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+}
+
 void CFuncCombineBallSpawner::Spawn()
 {
+	m_hasReturnOutputs = true;
 	Precache();
 	SetModel( STRING( GetModelName() ) );
 	SetSolid( SOLID_BSP );
@@ -192,7 +235,8 @@ void CFuncCombineBallSpawner::BallThink()
 	{
 		if ( m_times[i] > gpGlobals->curtime ) continue;
 		m_times.FastRemove( i );
-		SpawnBall();
+		if ( m_remaining < m_count )
+			SpawnBall();
 	}
 	if ( m_times.Count() )
 		SetNextThink( gpGlobals->curtime + 0.1f );
@@ -253,6 +297,61 @@ void CFuncCombineBallSpawner::BallGrabbed( CPropCombineBall *ball )
 		QueueBall( m_respawn > 0 ? m_respawn : 4.0f );
 }
 
+// Flying balls are swept by FlyThink rather than the VPhysics trigger
+// system. Test each unobstructed segment so a fast ball cannot skip a socket.
+bool CFuncCombineBallSpawner::TryCapture( CPropCombineBall *ball, const Vector &start, const Vector &end )
+{
+	Vector mins, maxs;
+	const Vector extent( ball->m_flRadius, ball->m_flRadius, ball->m_flRadius );
+	for ( int i = 0; i < 3; ++i )
+	{
+		mins[i] = min( start[i], end[i] ) - extent[i];
+		maxs[i] = max( start[i], end[i] ) + extent[i];
+	}
+	CBaseEntity *nearby[128];
+	int count = UTIL_EntitiesInBox( nearby, ARRAYSIZE( nearby ), mins, maxs, 0 );
+	CFuncCombineBallSpawner *socket = NULL;
+	float nearest = 2.0f;
+	for ( int i = 0; i < count; ++i )
+	{
+		CFuncCombineBallSpawner *field = dynamic_cast<CFuncCombineBallSpawner *>( nearby[i] );
+		if ( !field || !field->m_enabled || !field->HasSpawnFlags( POWER_SUPPLY ) ||
+			 field->m_remaining >= field->m_count || field->IsMarkedForDeletion() )
+			continue;
+		Vector a, b;
+		field->WorldToEntitySpace( start, &a );
+		field->WorldToEntitySpace( end, &b );
+		float fraction;
+		int side;
+		bool inside;
+		if ( IntersectRayWithBox( a, b - a, field->EntitySpaceMins() - extent,
+			 field->EntitySpaceMaxs() + extent, 0, fraction, side, inside ) && fraction < nearest )
+		{
+			socket = field;
+			nearest = fraction;
+		}
+	}
+	if ( !socket )
+		return false;
+
+	ball->SetOwnerEntity( NULL );
+	ball->m_spawner = socket;
+	ball->m_previousHit = NULL;
+	ball->m_struck = false;
+	ball->m_velocity = vec3_origin;
+	ball->m_fieldSpeed = random->RandomFloat( socket->m_minSpeed, socket->m_maxSpeed );
+	ball->SetAbsOrigin( socket->WorldSpaceCenter() );
+	ball->SetSolid( SOLID_BBOX );
+	ball->Relink();
+	ball->SetThink( &CPropCombineBall::FieldThink );
+	ball->SetNextThink( gpGlobals->curtime );
+	++socket->m_remaining;
+	socket->m_onReturn.FireOutput( ball, socket );
+	if ( socket->m_remaining == 1 )
+		socket->m_onFirstReturn.FireOutput( ball, socket );
+	return true;
+}
+
 bool IsCombineBallInField( CBaseEntity *target )
 {
 	CPropCombineBall *ball = dynamic_cast<CPropCombineBall *>( target );
@@ -274,7 +373,12 @@ void CPropCombineBall::LeaveField( CBasePlayer *player )
 	m_spawner = NULL;
 	SetOwnerEntity( player );
 	SetThink( NULL );
-	if ( field ) field->BallGrabbed( this );
+	if ( field )
+	{
+		m_fromField = true;
+		m_captureAfter = gpGlobals->curtime + 0.5f;
+		field->BallGrabbed( this );
+	}
 }
 
 void CPropCombineBall::OnPhysGunPickup( CBasePlayer *player )
@@ -424,6 +528,9 @@ void CPropCombineBall::FlyThink()
 	{
 		trace_t tr;
 		UTIL_TraceHull( pos, pos + remaining * m_velocity, -extent, extent, MASK_SHOT, &filter, &tr );
+		if ( m_fromField && gpGlobals->curtime >= m_captureAfter &&
+			 CFuncCombineBallSpawner::TryCapture( this, pos, tr.endpos ) )
+			return;
 		pos = tr.endpos;
 		if ( tr.fraction == 1.0f ) break;
 		remaining *= 1.0f - tr.fraction;
