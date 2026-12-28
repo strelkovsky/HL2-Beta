@@ -142,6 +142,16 @@ if ($Ravenholm) {
     } 430 @('(?s)rpg_citizen_maker\.Enable.*kate_move_for_shot_ss\.BeginSequence.*w_missile.*watertower_legs_phys\.Break',
         '(?s)PhysImpact jp_street_impact hit watertower_tower.*input jp_street_hit: combine_watertower_street\.SetHealth\(0\)',
         '(?s)\A(?!.*(Assertion Failed|combine_watertower_street #\d+\) Schedule \(SCHED_COMBINE_(?:HIDE_AND_RELOAD|TAKE_COVER1)\) Failed))')
+    # Approach each ambush on foot. Leave the first squad alive to
+    # catch accidental reassignment by the attic maker on the way up.
+    Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionStairs @{
+        110='developer 2';161='setang -14 90 0';164='setpos 530 -3300 -1370'
+        169='+forward';178='-forward';179='setang -20 90 0'
+        262='setang -25 90 0';264='setpos 644 -3340 -1119'
+        271='+forward';296='-forward';298='setang 2 225 0'
+    } 333 @('(?s)lower_stairs_combine_maker\.Enable\(\).*"lower_stairs_combine_aiss" using NPC "lower_stairs_combine".*upper_stairs_combine_maker\.Enable\(\).*"upper_stairs_combine_aiss" using NPC "upper_stairs_combine"',
+        'input : rooftop_combine_maker\.Enable\(\)',
+        '(?s)\A(?!.*(Assertion Failed|Can.t execute script (upper|lower)_stairs_combine_aiss|"upper_stairs_combine_aiss" using NPC "lower_stairs_combine"|upper_stairs_combine #\d+\) Schedule \(SCHED_COMBAT_WALK\) Failed))')
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
     if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {

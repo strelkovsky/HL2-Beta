@@ -257,9 +257,19 @@ def junction_vehicles(ents):
                           b'kate_hide_move_ss,CancelSequence,,0,')
             e = e.replace(b'kate_move_for_shot_ss,BeginSequence,,0,',
                           b'kate_move_for_shot_ss,BeginSequence,,0.4,')
-        # The target can still be on the inaccessible catwalk when the depot
-        # opens. Acquire the enemy and let combat AI pick a firing position.
-        if name == b'combine_wave3_aiss' and fields.get(b'goalent') == b'!player':
+        # The lower destinations rename their soldiers into the attic
+        # group. The second maker would then order survivors up a player-only
+        # ladder. Keep the two ambushes independent.
+        if name == b'lower_stairs_combine_spawn':
+            e = e.replace(b'"RenameNPC" "upper_stairs_combine"', b'"RenameNPC" "lower_stairs_combine"')
+        if name == b'lower_stairs_combine_aiss':
+            e = e.replace(b'"m_iszEntity" "upper_stairs_combine"', b'"m_iszEntity" "lower_stairs_combine"')
+            # Keep the rush, but allow a soldier to shoot when he meets
+            # the player on the narrow stairs instead of pushing past.
+            e = e.replace(b'"interruptability" "1"', b'"interruptability" "0"')
+        # Both the depot catwalk and the attic ladder can leave the player
+        # off the walk graph. Acquire the enemy without forcing a run to it.
+        if name in (b'combine_wave3_aiss', b'upper_stairs_combine_aiss') and fields.get(b'goalent') == b'!player':
             e = e.replace(b'"schedule" "6"', b'"schedule" "3"')
         if defer_freeze and freeze in e:
             e = e.replace(freeze, b'')
