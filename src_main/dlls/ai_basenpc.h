@@ -1034,6 +1034,7 @@ public:
 
 	string_t			GetHintGroup( void )			{ return m_strHintGroup;		}
 	void				ClearHintGroup( void )			{ SetHintGroup( NULL_STRING );	}
+	bool				IsLimitingHintGroups() const { return m_bHintGroupNavLimiting; }
 	void				SetHintGroup( string_t name, bool bHintGroupNavLimiting = false );
 
 	//---------------------------------

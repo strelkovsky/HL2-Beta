@@ -14,6 +14,7 @@
 #include "game.h"
 #include "NPCEvent.h"
 #include "npc_Combine.h"
+#include "weapon_physcannon.h"
 #include "activitylist.h"
 #include "player.h"
 #include "basecombatweapon.h"
@@ -381,10 +382,62 @@ void CNPC_Combine::UpdateOnRemove()
 //=========================================================
 // start task
 //=========================================================
+bool CNPC_Combine::IsCurTaskContinuousMove()
+{
+	const Task_t *task = GetTask();
+	return ( task && task->iTask == TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY ) ||
+		BaseClass::IsCurTaskContinuousMove();
+}
+
 void CNPC_Combine::StartTask( const Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY:
+		{
+			CBaseEntity *enemy = GetEnemy();
+			if ( !enemy )
+			{
+				TaskFail( FAIL_NO_ENEMY );
+				return;
+			}
+			m_vSavePosition = enemy->WorldSpaceCenter();
+			if ( (WorldSpaceCenter() - m_vSavePosition).LengthSqr() <= pTask->flTaskData * pTask->flTaskData )
+			{
+				TaskComplete();
+				return;
+			}
+			if ( IsUnreachable( enemy ) )
+			{
+				TaskFail( FAIL_NO_ROUTE );
+				return;
+			}
+			if ( !GetNavigator()->SetGoal( GOALTYPE_ENEMY, AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL ) )
+			{
+				RememberUnreachable( enemy );
+				// Changing schedules clears the sight conditions. Recheck the line
+				// of fire before abandoning a target on a disconnected platform.
+				if ( FVisible( enemy ) )
+					TaskComplete();
+				else
+					TaskFail( FAIL_NO_ROUTE );
+				return;
+			}
+			GetNavigator()->SetMovementActivity( TranslateActivity( ACT_RUN ) != ACT_INVALID ? ACT_RUN : ACT_WALK );
+			Forget( bits_MEMORY_INCOVER );
+			if ( !GetNavigator()->IsGoalActive() )
+			{
+				GetNavigator()->ClearGoal();
+				TaskComplete();
+			}
+			else
+			{
+				ValidateNavGoal();
+				DevMsg( 2, "Combine #%d charging player with super gravity gun\n", entindex() );
+			}
+			return;
+		}
+
 	case TASK_COMBINE_RAPPEL:
 		{
 			if ( !m_hRappelLine )
@@ -568,6 +621,40 @@ void CNPC_Combine::StartTask( const Task_t *pTask )
 //=========================================================
 void CNPC_Combine::RunTask( const Task_t *pTask )
 {
+	if ( pTask->iTask == TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY )
+	{
+		CBaseEntity *enemy = GetEnemy();
+		if ( !enemy )
+		{
+			TaskFail( FAIL_NO_ENEMY );
+			return;
+		}
+		const float rangeSq = pTask->flTaskData * pTask->flTaskData;
+		const Vector center = enemy->WorldSpaceCenter();
+		if ( (WorldSpaceCenter() - center).LengthSqr() <= rangeSq )
+		{
+			GetNavigator()->ClearGoal();
+			TaskComplete();
+			return;
+		}
+		if ( !GetNavigator()->IsGoalActive() )
+		{
+			TaskComplete();
+			return;
+		}
+		if ( (m_vSavePosition - center).LengthSqr() >= rangeSq )
+		{
+			if ( IsUnreachable( enemy ) || !GetNavigator()->RefindPathToGoal( false ) )
+			{
+				RememberUnreachable( enemy );
+				TaskFail( FAIL_NO_ROUTE );
+				return;
+			}
+			m_vSavePosition = center;
+		}
+		ValidateNavGoal();
+		return;
+	}
 	if ( pTask->iTask == TASK_COMBINE_RAPPEL )
 	{
 		if ( m_hRappelLine )
@@ -1211,6 +1298,8 @@ int CNPC_Combine::SelectSchedule( void )
 						}
 						else
 						{
+							if ( ShouldChargePlayer() && HasCondition( COND_SEE_ENEMY ) )
+								return IsUnreachable( pEnemy ) ? SCHED_STANDOFF : SCHED_COMBINE_CHARGE_PLAYER;
 							return SCHED_COMBINE_ASSAULT;
 						}
 					}
@@ -1283,6 +1372,11 @@ int CNPC_Combine::SelectSchedule( void )
 			if ( attackSchedule != SCHED_NONE )
 				return attackSchedule;
 
+			// Don't immediately request the same failed route as an assault.
+			// Let the normal unreachable timeout or a moving player reopen it.
+			if ( ShouldChargePlayer() && IsUnreachable( GetEnemy() ) )
+				return SCHED_STANDOFF;
+
 			if (HasCondition(COND_ENEMY_OCCLUDED))
 			{
 				// stand up, just in case
@@ -1320,6 +1414,11 @@ int CNPC_Combine::SelectSchedule( void )
 
 //-----------------------------------------------------------------------------
 
+bool CNPC_Combine::ShouldChargePlayer()
+{
+	return GetEnemy() && GetEnemy()->IsPlayer() && PlayerHasMegaPhysCannon() && !IsLimitingHintGroups();
+}
+
 int CNPC_Combine::SelectScheduleAttack()
 {
 	// Kick attack?
@@ -1329,6 +1428,16 @@ int CNPC_Combine::SelectScheduleAttack()
 	}
 
 	// Can I shoot?
+
+	// Orange Box closes to the charge schedule's 192-unit attack range.
+	if ( ShouldChargePlayer() )
+	{
+		if ( (GetEnemy()->WorldSpaceCenter() - WorldSpaceCenter()).LengthSqr() <= 192.0f * 192.0f &&
+			 OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) )
+			return HasCondition( COND_SEE_ENEMY ) ? SCHED_RANGE_ATTACK1 : SCHED_COMBINE_PRESS_ATTACK;
+		if ( HasCondition( COND_SEE_ENEMY ) && !IsUnreachable( GetEnemy() ) )
+			return SCHED_COMBINE_CHARGE_PLAYER;
+	}
 
 	if ( HasCondition(COND_CAN_RANGE_ATTACK1) )
 	{
@@ -1421,7 +1530,8 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 				}
 				else
 				{
-					return SCHED_COMBINE_TAKE_COVER1;
+					return ShouldChargePlayer() && !IsUnreachable( GetEnemy() )
+						? SCHED_COMBINE_CHARGE_PLAYER : SCHED_COMBINE_TAKE_COVER1;
 				}
 			}
 			else
@@ -1433,7 +1543,8 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 				}
 				else
 				{
-					return SCHED_COMBINE_TAKE_COVER1;
+					return ShouldChargePlayer() && !IsUnreachable( GetEnemy() )
+						? SCHED_COMBINE_CHARGE_PLAYER : SCHED_COMBINE_TAKE_COVER1;
 				}
 			}
 		}
@@ -1498,13 +1609,14 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 				return SCHED_COMBINE_GRENADE_AND_RELOAD;
 			}
 
-			return SCHED_COMBINE_HIDE_AND_RELOAD;
+			return ShouldChargePlayer() ? SCHED_RELOAD : SCHED_COMBINE_HIDE_AND_RELOAD;
 		}
 		break;
 	case SCHED_RANGE_ATTACK1:
 		{
 			if ( HasCondition( COND_NO_PRIMARY_AMMO ) || HasCondition( COND_LOW_PRIMARY_AMMO ) )
 			{
+				VacateStrategySlot();
 				return TranslateSchedule( SCHED_HIDE_AND_RELOAD );
 			}
 
@@ -2247,6 +2359,7 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 	DECLARE_TASK( TASK_COMBINE_FACE_TOSS_DIR )
 	DECLARE_TASK( TASK_COMBINE_IGNORE_ATTACKS )
 	DECLARE_TASK( TASK_COMBINE_RAPPEL )
+	DECLARE_TASK( TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY )
 	//DECLARE_TASK( TASK_COMBINE_MOVE_AND_SHOOT )
 	//DECLARE_TASK( TASK_COMBINE_MOVE_AND_AIM )
 
@@ -2273,6 +2386,24 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 	DECLARE_CONDITION( COND_COMBINE_DEAD_FRIEND )
 	DECLARE_CONDITION( COND_COMBINE_SHOULD_PATROL )
 
+	DEFINE_SCHEDULE
+	(
+		SCHED_COMBINE_CHARGE_PLAYER,
+		" Tasks"
+		" TASK_STOP_MOVING 0"
+		" TASK_SET_FAIL_SCHEDULE SCHEDULE:SCHED_CHASE_ENEMY_FAILED"
+		" TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY 192"
+		" TASK_FACE_ENEMY 0"
+		" Interrupts"
+		" COND_NEW_ENEMY"
+		" COND_ENEMY_DEAD"
+		" COND_ENEMY_UNREACHABLE"
+		" COND_CAN_MELEE_ATTACK1"
+		" COND_CAN_MELEE_ATTACK2"
+		" COND_TASK_FAILED"
+		" COND_LOST_ENEMY"
+		" COND_HEAR_DANGER"
+	)
 	DEFINE_SCHEDULE
 	(
 		SCHED_COMBINE_RAPPEL_WAIT,

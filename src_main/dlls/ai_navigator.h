@@ -92,6 +92,9 @@ enum AI_NavSetGoalFlags_t
 	
 	// If the navigate fails, return navigation to the default state
 	AIN_DISCARD_IF_FAIL			= 0x04,
+
+	// The caller handles a failed path search and reports the task result.
+	AIN_NO_PATH_TASK_FAIL		= 0x08,
 };
 
 //-------------------------------------

@@ -101,6 +101,8 @@ public:
 	Activity		NPC_TranslateActivity( Activity eNewActivity );
 	void			BuildScheduleTestBits( void );
 	virtual int		SelectSchedule( void );
+	bool			ShouldChargePlayer();
+	virtual bool	IsCurTaskContinuousMove();
 	int				SelectScheduleAttack();
 
 	bool			CreateBehaviors();
@@ -165,6 +167,7 @@ public:
 		SCHED_COMBINE_RAPPEL_WAIT,
 		SCHED_COMBINE_RAPPEL,
 		SCHED_COMBINE_CLEAR_RAPPEL_POINT,
+		SCHED_COMBINE_CHARGE_PLAYER,
 		NEXT_SCHEDULE,
 	};
 
@@ -176,6 +179,7 @@ public:
 		TASK_COMBINE_FACE_TOSS_DIR = BaseClass::NEXT_TASK,
 		TASK_COMBINE_IGNORE_ATTACKS,
 		TASK_COMBINE_RAPPEL,
+		TASK_COMBINE_CHASE_ENEMY_CONTINUOUSLY,
 		//TASK_COMBINE_MOVE_AND_SHOOT,
 		//TASK_COMBINE_MOVE_AND_AIM,
 		NEXT_TASK

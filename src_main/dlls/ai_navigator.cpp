@@ -282,7 +282,7 @@ bool CAI_Navigator::SetGoal( const AI_NavGoal_t &goal, unsigned flags )
 		pPath->SetTarget( pPathTarget );
 	}
 
-	bool result = FindPath();
+	bool result = FindPath( ( flags & AIN_NO_PATH_TASK_FAIL ) == 0 );
 
 	if ( result == false )
 	{
