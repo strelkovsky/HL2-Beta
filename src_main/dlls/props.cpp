@@ -1532,7 +1532,8 @@ void CPhysicsProp::VPhysicsCollision( int index, gamevcollisionevent_t *pEvent )
 				damageForce = pEvent->postVelocity[!index] * pEvent->pObjects[!index]->GetMass();
 			}
 
-			PhysCallbackDamage( this, CTakeDamageInfo( pHitEntity, pHitEntity, damageForce, damagePos, damage, damageType ) );
+			PhysCallbackDamage( this, CTakeDamageInfo( pHitEntity, pHitEntity, damageForce, damagePos, damage, damageType ),
+				*pEvent, index );
 		}
 	}
 }
