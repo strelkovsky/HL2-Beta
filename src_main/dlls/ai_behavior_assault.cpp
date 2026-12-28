@@ -542,6 +542,17 @@ bool CAI_AssaultBehavior::PollAssaultCue( void )
 // Purpose: 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
+void CAI_AssaultBehavior::OnRestore()
+{
+	// A squad member can cross a level transition without the map's
+	// rally and assault points. Drop the restored schedule as well.
+	if ( !m_hAssaultPoint || !m_hRallyPoint )
+	{
+		Disable();
+		NotifyChangeBehaviorStatus();
+	}
+}
+
 bool CAI_AssaultBehavior::CanSelectSchedule()
 {
 	if ( !GetOuter()->IsInterruptable() )
@@ -555,6 +566,12 @@ bool CAI_AssaultBehavior::CanSelectSchedule()
 	// No schedule selection if no assault is being conducted.
 	if( m_AssaultCue == CUE_NO_ASSAULT )
 	{
+		return false;
+	}
+
+	if ( !m_hAssaultPoint || !m_hRallyPoint )
+	{
+		Disable();
 		return false;
 	}
 

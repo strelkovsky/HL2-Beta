@@ -88,6 +88,7 @@ public:
 	virtual bool 	CanSelectSchedule();
 	virtual void	BeginScheduleSelection();
 	virtual void	EndScheduleSelection();
+	void OnRestore() override;
 	virtual void	GatherConditions();
 
 	bool HasHitRallyPoint() { return m_bHitRallyPoint; }
