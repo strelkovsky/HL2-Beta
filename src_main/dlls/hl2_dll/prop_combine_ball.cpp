@@ -352,6 +352,12 @@ bool CFuncCombineBallSpawner::TryCapture( CPropCombineBall *ball, const Vector &
 	return true;
 }
 
+bool IsAR2CombineBall( CBaseEntity *target )
+{
+	CPropCombineBall *ball = dynamic_cast<CPropCombineBall *>( target );
+	return ball && !ball->m_fromField && !ball->m_spawner.Get();
+}
+
 bool IsCombineBallInField( CBaseEntity *target )
 {
 	CPropCombineBall *ball = dynamic_cast<CPropCombineBall *>( target );
@@ -496,7 +502,7 @@ void CPropCombineBall::Deflect( const Vector &origin )
 	while ( (target = gEntList.FindEntityInSphere( target, origin, best )) != NULL )
 	{
 		CAI_BaseNPC *npc = target->MyNPCPointer();
-		if ( !npc || !npc->IsAlive() || npc->IRelationType( owner ) != D_HT ) continue;
+		if ( !npc || !npc->IsAlive() || npc->IRelationType( owner ) != D_HT || FClassnameIs( npc, "npc_strider" ) ) continue;
 		Vector to = target->WorldSpaceCenter() - origin;
 		float distance = VectorNormalize( to );
 		if ( distance <= 0 || distance >= best || DotProduct( direction, to ) < (m_struck ? 0.0f : cosine) ) continue;
@@ -536,14 +542,20 @@ void CPropCombineBall::FlyThink()
 		remaining *= 1.0f - tr.fraction;
 		CBaseEntity *hit = tr.m_pEnt;
 		if ( tr.surface.flags & SURF_SKY ) { UTIL_Remove( this ); return; }
-		if ( hit && (FClassnameIs( hit, "npc_strider" ) ||
-			(hit->GetOwnerEntity() && FClassnameIs( hit->GetOwnerEntity(), "npc_strider" ))) )
+		// Swept flight bypasses VPhysicsShadowCollision. Forward the contact
+		// to the strider once, even when the hull hit a leg's bone follower.
+		CBaseEntity *strider = hit;
+		if ( hit && !FClassnameIs( hit, "npc_strider" ) )
+			strider = hit->GetOwnerEntity();
+		if ( strider && FClassnameIs( strider, "npc_strider" ) )
 		{
 			SetAbsOrigin( pos );
+			CTakeDamageInfo info( this, owner && owner->IsPlayer() ? owner : this, vec3_origin, pos,
+				strider->GetMaxHealth() / 3 + 1, DMG_BLAST | DMG_PHYSGUN );
+			strider->TakeDamage( info );
 			Explode();
 			return;
 		}
-		// Dropped weapons can be created inside the sweep as their owner dies.
 		if ( hit && dynamic_cast<CBaseCombatWeapon *>( hit ) )
 		{
 			filter.AddEntityToIgnore( hit );

@@ -39,8 +39,12 @@
 #include "steamjet.h"
 #include "physics_prop_ragdoll.h"
 #include "smoke_trail.h"
+#include "gamerules.h"
+#include "props.h"
+#include "prop_combine_ball.h"
 #include "vehicle_base.h"
 
+ConVar strider_ar2_altfire_dmg( "strider_ar2_altfire_dmg", "25" );
 ConVar sk_strider_health( "sk_strider_health", "0" );
 ConVar sk_strider_num_missiles1( "sk_strider_num_missiles1", "5" );
 ConVar sk_strider_num_missiles2( "sk_strider_num_missiles2", "7" );
@@ -616,6 +620,8 @@ public:
 	void	UpdateOnRemove( void )
 	{
 		m_BoneFollowerManager.DestroyBoneFollowers();
+		if ( m_hDamageSmoke )
+			UTIL_Remove( m_hDamageSmoke );
 		BaseClass::UpdateOnRemove();
 	}
 	void	Event_Killed( const CTakeDamageInfo &info );
@@ -799,6 +805,8 @@ private:
 	int		m_BodyTargetBone;
 
 	CNetworkHandle( CBasePlayer, m_hPlayer );
+	CHandle<SmokeTrail> m_hDamageSmoke;
+	void StartDamageSmoke();
 
 	bool	m_isHatchOpen;
 
@@ -954,6 +962,7 @@ BEGIN_DATADESC( CNPC_Strider )
 	DEFINE_FIELD( CNPC_Strider, m_hBlastTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_hCannonTarget,		FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_BodyTargetBone,		FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_Strider, m_hDamageSmoke, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_hPlayer,				FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Strider, m_isHatchOpen,			FIELD_BOOLEAN ),	
 	// DEFINE_FIELD( CNPC_Strider, m_bPathDirty, FIELD_BOOLEAN ),
@@ -1103,6 +1112,7 @@ void CNPC_Strider::Activate( void )
 void CNPC_Strider::Precache( void )
 {
 	engine->PrecacheModel( "models/combine_strider.mdl" );
+	PropBreakablePrecacheAll( AllocPooledString( "models/combine_strider.mdl" ) );
 	BaseClass::Precache();
 }
 
@@ -1456,6 +1466,15 @@ bool CNPC_Strider::BecomeRagdoll( const CTakeDamageInfo &info, const Vector &for
 {
 	// A fallen Strider spans the road. Keep its physics on the server and
 	// let the player move through the wreckage.
+	if ( info.GetInflictor() && FClassnameIs( info.GetInflictor(), "prop_combine_ball" ) )
+	{
+		PropBreakableCreateAll( GetModelIndex(), NULL, EyePosition(), GetAbsAngles(),
+			vec3_origin, RandomAngularImpulse( -150, 150 ), 1.0f, 600.0f, COLLISION_GROUP_NPC );
+		m_fEffects |= EF_NODRAW;
+		UTIL_Remove( this );
+		return true;
+	}
+
 	CBaseEntity *pBody = CreateServerRagdoll( this, m_nForceBone, info, COLLISION_GROUP_DEBRIS );
 	if ( !pBody )
 		return BaseClass::BecomeRagdoll( info, forceVector );
@@ -2024,6 +2043,34 @@ float CNPC_Strider::MaxYawSpeed( void )
 }
 
 
+void CNPC_Strider::StartDamageSmoke()
+{
+	if ( m_hDamageSmoke )
+		return;
+
+	int attachment = LookupAttachment( "MiniGunBase" );
+	if ( attachment <= 0 )
+		return;
+
+	SmokeTrail *smoke = SmokeTrail::CreateSmokeTrail();
+	if ( !smoke )
+		return;
+
+	m_hDamageSmoke = smoke;
+	smoke->m_SpawnRate = 32;
+	smoke->m_ParticleLifetime = 3.0f;
+	smoke->m_StartSize = 16;
+	smoke->m_EndSize = 64;
+	smoke->m_SpawnRadius = 20;
+	smoke->m_MinSpeed = 8;
+	smoke->m_MaxSpeed = 64;
+	smoke->m_Opacity = 0.3f;
+	smoke->m_StartColor.Init( 0.25f, 0.25f, 0.25f );
+	smoke->m_EndColor.Init( 0, 0, 0 );
+	smoke->SetLifetime( 500.0f );
+	smoke->FollowEntity( entindex(), attachment );
+}
+
 int CNPC_Strider::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
 	// don't take damage from my own weapons!!!
@@ -2032,6 +2079,24 @@ int CNPC_Strider::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 
 	// Orange Box rockets deal blast damage once. Ignore the legacy direct
 	// impact used by the gunship, then let the explosion reach the Strider.
+	CBaseEntity *source = info.GetInflictor();
+	if ( source && FClassnameIs( source, "prop_combine_ball" ) )
+	{
+		const bool ar2 = IsAR2CombineBall( source );
+		float damage = ar2 ? strider_ar2_altfire_dmg.GetFloat() : info.GetDamage();
+		if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() )
+			damage = g_pGameRules->AdjustPlayerDamageInflicted( damage );
+
+		m_nForceBone = 0;
+		if ( !ar2 )
+			StartDamageSmoke();
+		AddFacingTarget( source, source->GetAbsOrigin(), 0.5f, 2.0f );
+		RestartGesture( ar2 ? ACT_GESTURE_SMALL_FLINCH : ACT_GESTURE_BIG_FLINCH );
+		m_iHealth -= damage;
+		DevMsg( 2, "Strider hit by %s ball for %.1f, %d HP remaining\n", ar2 ? "AR2" : "field", damage, (int)m_iHealth );
+		return (int)damage;
+	}
+
 	if ( info.GetDamageType() & DMG_ARMOR_PIERCING )
 		return 0;
 
