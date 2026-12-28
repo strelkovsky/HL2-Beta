@@ -18,6 +18,7 @@
 #include "cbase.h"
 #include "igamesystem.h"
 #include "entitymapdata.h"
+#include "utldict.h"
 #include "point_template.h"
 #include "eventqueue.h"
 #include "TemplateEntities.h"
@@ -168,7 +169,8 @@ void Templates_ReconnectIOForGroup( CPointTemplate *pGroup )
 	{
 		grouptemplate_t newGroupTemplate;
 		newGroupTemplate.iIndex = pGroup->GetTemplateIndexForTemplate(i);
-		newGroupTemplate.pMapDataParser = new CEntityMapData( g_Templates[ newGroupTemplate.iIndex ]->pszMapData );
+		newGroupTemplate.pMapDataParser = new CEntityMapData( g_Templates[ newGroupTemplate.iIndex ]->pszMapData,
+			g_Templates[ newGroupTemplate.iIndex ]->iMapDataLength );
 		Assert( newGroupTemplate.pMapDataParser );
 		newGroupTemplate.pMapDataParser->ExtractValue( "targetname", newGroupTemplate.pszName );
 		newGroupTemplate.bChangeTargetname = false;
@@ -183,6 +185,7 @@ void Templates_ReconnectIOForGroup( CPointTemplate *pGroup )
 		char keyName[MAPKEY_MAXLENGTH];
 		char value[MAPKEY_MAXLENGTH];
 		char valueclipped[MAPKEY_MAXLENGTH];
+		CUtlDict<int, int> occurrences;
 
 		CEntityMapData *mapData = GroupTemplates[i].pMapDataParser;
 		// Loop through our keys
@@ -195,6 +198,12 @@ void Templates_ReconnectIOForGroup( CPointTemplate *pGroup )
 					continue;
 
 				// Entity I/O values are stored as "Targetname,<data>", so we need to see if there's a ',' in the string
+				// Count every occurrence, even if a previous output targeted
+				// an entity outside this template.
+				int index = occurrences.Find( keyName );
+				if ( index == occurrences.InvalidIndex() )
+					index = occurrences.Insert( keyName, 0 );
+				int instance = occurrences[index]++;
 				char *sValue = value;
 				// FIXME: This is very brittle. Any key with a , will not be found.
 				char *s = strchr( value, ',' );
@@ -218,19 +227,19 @@ void Templates_ReconnectIOForGroup( CPointTemplate *pGroup )
 
 						// Add our IO value to the targetname
 						// We need to append it if this isn't an Entity I/O value, or prepend it to the ',' if it is
-						if ( s )
+						char replacement[MAPKEY_MAXLENGTH];
+						if ( Q_strlen( value ) + Q_strlen( ENTITYIO_FIXUP_STRING ) >= sizeof( replacement ) )
 						{
-							Q_strncat( valueclipped, ENTITYIO_FIXUP_STRING, sizeof(valueclipped) );
-							Q_strncat( valueclipped, s, sizeof(valueclipped) );
-							mapData->SetValue( keyName, valueclipped );
+							Warning( "Template output too long: %s\n", keyName );
+							continue;
 						}
-						else
+						Q_snprintf( replacement, sizeof( replacement ), "%s%s%s", sValue, ENTITYIO_FIXUP_STRING, s ? s : "" );
+						if ( !mapData->SetValue( keyName, replacement, instance ) )
 						{
-							Q_strncat( value, ENTITYIO_FIXUP_STRING, sizeof(value) );
-							mapData->SetValue( keyName, value );
+							Warning( "Cannot update template key %s #%d\n", keyName, instance );
+							continue;
 						}
-						
-						// Remember we changed this targetname
+
 						GroupTemplates[iTName].bChangeTargetname = true;
 
 						// Set both entity's flags telling them their template needs fixup when it's spawned
@@ -301,8 +310,8 @@ char *Templates_GetEntityIOFixedMapData( int iIndex )
 	}
 
 	int iFixupSize = strlen(ENTITYIO_FIXUP_STRING);
-	char *sOurFixup = new char[iFixupSize];
-	Q_snprintf( sOurFixup, iFixupSize, "%c%.4d", ENTITYIO_FIXUP_STRING[0], g_iCurrentTemplateInstance );
+	char sOurFixup[sizeof( "&0000" )];
+	Q_snprintf( sOurFixup, sizeof( sOurFixup ), "%c%.4d", ENTITYIO_FIXUP_STRING[0], g_iCurrentTemplateInstance );
 
 	// Now rip through the map data string and replace any instances of the fixup string with our unique identifier
 	char *c = g_Templates[iIndex]->pszFixedMapData;

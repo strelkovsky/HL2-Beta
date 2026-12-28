@@ -656,50 +656,40 @@ bool CEntityMapData::GetNextKey( char *keyName, char *value )
 //-----------------------------------------------------------------------------
 // Purpose: find the keyName in the endata and change its value to specified one
 //-----------------------------------------------------------------------------
-bool CEntityMapData::SetValue( const char *keyName, char *NewValue )
+bool CEntityMapData::SetValue( const char *keyName, const char *newValue, int instance )
 {
+	// Only the writable template buffers reserve space for name suffixes.
+	if ( !m_nCapacity || instance < 0 )
+		return false;
+
 	char token[MAPKEY_MAXLENGTH];
-	char *inputData = m_pEntData;
-	char *prevData;
-
-	while ( inputData )
+	char *cursor = m_pEntData;
+	while ( cursor )
 	{
-		inputData = (char*)MapEntity_ParseToken( inputData, token, g_BraceChars );	// get keyname
-		if ( token[0] == '}' )									// end of entity?
-			break;												// must not have seen the classname
+		cursor = (char *)MapEntity_ParseToken( cursor, token, g_BraceChars );
+		if ( !cursor || token[0] == '}' )
+			break;
+		bool replace = !Q_stricmp( token, keyName ) && instance-- == 0;
+		char *afterKey = cursor;
+		cursor = (char *)MapEntity_ParseToken( cursor, token, g_BraceChars );
+		if ( !cursor )
+			break;
+		if ( !replace )
+			continue;
 
-		// is this the right key?
-		if ( !strcmp(token, keyName) )
-		{
-			// Find the start & end of the token we're going to replace
-			int entLen = strlen(m_pEntData);
-			char *postData = new char[entLen];
-			prevData = inputData;
-			inputData = (char*)MapEntity_ParseToken( inputData, token, g_BraceChars );	// get keyname
-			Q_strncpy( postData, inputData, entLen );
-
-			int iPadding = strlen(NewValue) - strlen( token ) - 1; // -1 for the whitespace
-			// Prepend quotes if they didn't
-			if ( NewValue[0] != '\"' )
-			{
-				Q_strcpy( prevData+1, "\"" );		// +1 for the whitespace
-				Q_strcat( prevData, NewValue );
-				Q_strcat( prevData, "\"" );
-				Q_strcat( prevData, postData );
-				iPadding += 2;
-			}
-			else
-			{
-				Q_strcpy( prevData+1, NewValue );	// +1 for the whitespace
-				Q_strcat( prevData, postData );
-			}
-
-			m_pCurrentKey += iPadding;
-			return true;
-		}
-
-		inputData = (char*)MapEntity_ParseToken( inputData, token, g_BraceChars );	// skip over value
+		// Preserve the delimiter, quotes and any following repeated outputs.
+		char *end = cursor - ( cursor[-1] == '"' ? 1 : 0 );
+		int oldLength = Q_strlen( token );
+		int length = Q_strlen( newValue );
+		int delta = length - oldLength;
+		if ( end - afterKey < oldLength || length >= MAPKEY_MAXLENGTH ||
+			 (int)Q_strlen( m_pEntData ) + delta >= m_nCapacity )
+			return false;
+		memmove( end + delta, end, Q_strlen( end ) + 1 );
+		memcpy( end - oldLength, newValue, length );
+		if ( m_pCurrentKey >= cursor )
+			m_pCurrentKey += delta;
+		return true;
 	}
-
 	return false;
 }
