@@ -152,6 +152,14 @@ if ($Ravenholm) {
     } 333 @('(?s)lower_stairs_combine_maker\.Enable\(\).*"lower_stairs_combine_aiss" using NPC "lower_stairs_combine".*upper_stairs_combine_maker\.Enable\(\).*"upper_stairs_combine_aiss" using NPC "upper_stairs_combine"',
         'input : rooftop_combine_maker\.Enable\(\)',
         '(?s)\A(?!.*(Assertion Failed|Can.t execute script (upper|lower)_stairs_combine_aiss|"upper_stairs_combine_aiss" using NPC "lower_stairs_combine"|upper_stairs_combine #\d+\) Schedule \(SCHED_COMBAT_WALK\) Failed))')
+    # Cross the catwalk and enter the storeroom. Only the destination
+    # outside the closed door should issue the initial rush order.
+    Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionCatwalk @{
+        110='developer 2';165='setpos 340 -3154 -989';168='setang 0 185 0'
+        171='+forward';182='-forward';206='setang 1 128 0';211='+forward'
+        228='-forward';232='setang 3 35 0'
+    } 288 @('(?s)upper_building_combine_maker\.Enable.*input upper_building_combine_destination: upper_combine0_aiss\.StartSchedule.*"upper_combine0_aiss" using NPC "upper_building_combine0".*input : upper_combine_aiss\.StartSchedule',
+        '(?s)\A(?!.*(Assertion Failed|Can.t execute script upper_combine0?_aiss|upper_combine0_aiss" can.t find NPC|upper_building_combine0? #\d+\) Schedule \(SCHED_COMBAT_WALK\) Failed at 0|material "(snow/(blendgrasssnow001d|grassfloor003a_snow02)|decals/vinesdead_0[23])" not found))')
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
     if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {

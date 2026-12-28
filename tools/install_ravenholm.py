@@ -115,6 +115,22 @@ def pak_assets(data, extra, junction=False):
                     continue
                 payload = src.read(entry)
                 new.writestr(short_path(key),legacy_cube(payload) if p.suffix=='.vtf' else payload)
+        if junction:
+            # Missing displacement, ground and overlay materials in the
+            # original archive. Keep substitutes local to this BSP.
+            replacements = {
+                'snow/blendgrasssnow001d': 'WorldVertexTransition\n{\n "$basetexture" "nature/grassfloor003a"\n "$basetexture2" "nature/snowfloor003a"\n "$surfaceprop" "snow"\n}',
+                'snow/grassfloor003a_snow02': 'LightmappedGeneric\n{\n "$basetexture" "nature/snowfloor003a"\n "$surfaceprop" "snow"\n}',
+            }
+            for n in ('02', '03'):
+                replacements['decals/vinesdead_' + n] = (
+                    'LightmappedGeneric\n{\n "$basetexture" "decals/ivy' + n + '"\n'
+                    ' "$vertexcolor" "1"\n "$vertexalpha" "1"\n "$translucent" "1"\n'
+                    ' "$decal" "1"\n "$color" "[0.62 0.45 0.32]"\n}')
+            for name, material in replacements.items():
+                key = 'materials/' + name + '.vmt'
+                if key not in seen:
+                    new.writestr(key, (material + '\n').encode('ascii'))
         if 'materials/cable/rope_back.vmt' not in seen:
             new.writestr('materials/cable/rope_back.vmt',
                 b'Cable\n{\n "$basetexture" "cable/rope"\n "$bumpmap" "cable/cablenormalmap"\n "$vertexcolor" "1"\n "$nocull" "1"\n}\n')
@@ -211,9 +227,22 @@ def junction_vehicles(ents):
     # the office relay fires, so Scooter still waits for the player.
     office_link = (any(b'"nodeid" "684"' in e and b'1615 -7037 -1403' in e for e in ents)
                    and any(b'"nodeid" "21"' in e and b'1620 -7116 -1404' in e for e in ents))
+    # Only one of the three catwalk destinations spawns the runner.
+    runner_output = b'"OnSpawnNPC" "upper_combine0_aiss,StartSchedule,,0,-1"'
+    runner = (any(runner_output in e and b'"targetname" "upper_building_combine_maker"' in e for e in ents)
+              and any(b'"targetname" "upper_building_combine_destination"' in e
+                      and b'"RenameNPC" "upper_building_combine0"' in e for e in ents))
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        # Keep the two basement victims clear of the tilted shelf and
+        # each other when the Orange Box ragdolls settle and reload.
+        if fields.get(b'classname') == b'prop_ragdoll':
+            if fields.get(b'hammerid') == b'1498877':
+                e = e.replace(b'59 -2713 -1085', b'50 -2673 -1085')
+            if fields.get(b'hammerid') == b'1697423':
+                e = e.replace(b'92 -2720 -1070', b'18 -2760 -1085')
+                e = e.replace(b'-38.5 180 0', b'-85 180 0')
         # WC 21 is flush with the thin catwalk. Trace down from above
         # its surface so the graph does not put the node 128 units below.
         if office_link and fields.get(b'nodeid') == b'21':
@@ -257,6 +286,17 @@ def junction_vehicles(ents):
                           b'kate_hide_move_ss,CancelSequence,,0,')
             e = e.replace(b'kate_move_for_shot_ss,BeginSequence,,0,',
                           b'kate_move_for_shot_ss,BeginSequence,,0.4,')
+        if runner and name == b'upper_building_combine_maker':
+            e = e.replace(runner_output, b'')
+        if runner and name == b'upper_building_combine_destination' and fields.get(b'RenameNPC') == b'upper_building_combine0':
+            e = e[:-1] + runner_output + b'\n}'
+        if runner and name == b'upper_combine_aiss':
+            # The two window gunners are behind the closed green door.
+            # Retarget them after the catwalk without running into the door.
+            e = e.replace(b'"schedule" "6"', b'"schedule" "3"')
+        if runner and name == b'upper_combine0_aiss':
+            # Let the runner switch to fire when the player enters the aisle.
+            e = e.replace(b'"interruptability" "2"', b'"interruptability" "0"')
         # The lower destinations rename their soldiers into the attic
         # group. The second maker would then order survivors up a player-only
         # ladder. Keep the two ambushes independent.
@@ -303,6 +343,10 @@ def junction_vehicles(ents):
         yield (b'{\n"classname" "env_speaker"\n"targetname" "warehouse_exit_nags"\n'
                b'"origin" "820 -6850 -1360"\n"rulescript" "scripts/talker/fall_map01_nags.txt"\n'
                b'"spawnflags" "1"\n"concept" "WarehouseExitNag"\n"delaymin" "15"\n"delaymax" "20"\n}')
+    if runner:
+        # The direct segment from WC 558 to 557 clips the shelving.
+        # Turn in the aisle the player actually walks through.
+        yield (b'{\n"classname" "info_node"\n"nodeid" "760"\n"origin" "184 -2767 -991"\n}')
     if office_link:
         yield (b'{\n"classname" "info_node_link"\n"targetname" "jp_office_link"\n'
                b'"origin" "1617 -7076 -1404"\n"startnode" "684"\n"endnode" "21"\n'
