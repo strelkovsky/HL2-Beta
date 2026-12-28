@@ -1211,6 +1211,39 @@ extern bool g_fDeferDeleteMindist;
 // assert:	mindist of EXACT
 // actions perform the impact of two real (!) objects with all !!! side effects
 // #+# simplify, move synchronize and revive to do_impact_of_two_objects
+// Waking a sleeping core can discard a child contact when its enclosing
+// collision is rebuilt. The root collision's deferred-delete flag does not
+// cover those children. Observe IVP's deletion callback during the wake only.
+class IVP_Impact_Revival_Watch : public IVP_Collision_Delegator
+{
+public:
+	explicit IVP_Impact_Revival_Watch( IVP_Collision *collision )
+		: watched( collision ), owner( collision->delegator )
+	{
+		watched->delegator = this;
+	}
+
+	~IVP_Impact_Revival_Watch()
+	{
+		if ( watched )
+			watched->delegator = owner;
+	}
+
+	bool was_deleted() const { return watched == NULL; }
+	void collision_is_going_to_be_deleted_event( IVP_Collision *collision )
+	{
+		watched = NULL;
+		collision->delegator = owner;
+		owner->collision_is_going_to_be_deleted_event( collision );
+	}
+	void change_spawned_mindist_count( int change ) { owner->change_spawned_mindist_count( change ); }
+	int get_spawned_mindist_count() { return owner->get_spawned_mindist_count(); }
+
+private:
+	IVP_Collision *watched;
+	IVP_Collision_Delegator *owner;
+};
+
 void IVP_Mindist::do_impact(){
 	// Reviving a body can invalidate the contact currently being processed.
 	// Keep the deferred deletion local to this impact, including nested revivals.
@@ -1230,7 +1263,19 @@ void IVP_Mindist::do_impact(){
       IVP_Synapse_Real *syn = this->get_synapse(i);
 	IVP_Real_Object  *obj= syn->l_obj;
 	objects[i] = obj;
-	obj->revive_object_for_simulation();
+	if ( obj->get_movement_state() == IVP_MT_NOT_SIM )
+	{
+		IVP_Impact_Revival_Watch watch( this );
+		obj->revive_object_for_simulation();
+		if ( watch.was_deleted() )
+		{
+			g_pCurrentMindist = previousMindist;
+			g_fDeferDeleteMindist = previousDeferred;
+			return;
+		}
+		if ( g_fDeferDeleteMindist )
+			break;
+	}
     }
 
 	bool deleteCurrent = g_fDeferDeleteMindist;
