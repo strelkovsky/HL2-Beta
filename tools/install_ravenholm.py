@@ -297,6 +297,12 @@ def junction_vehicles(ents):
         yield (b'{\n"classname" "info_node_link"\n"targetname" "jp_office_link"\n'
                b'"origin" "1617 -7076 -1404"\n"startnode" "684"\n"endnode" "21"\n'
                b'"spawnflags" "1"\n"linktype" "1"\n"initialstate" "0"\n}')
+        # WC 162 on the stair flight loses both walk links in the
+        # generated graph, leaving only jumps off the landing.
+        for start, end in ((b'21', b'162'), (b'162', b'682')):
+            yield (b'{\n"classname" "info_node_link"\n"origin" "1513 -7116 -1444"\n'
+                   b'"startnode" "' + start + b'"\n"endnode" "' + end + b'"\n'
+                   b'"spawnflags" "1"\n"linktype" "1"\n"initialstate" "1"\n}')
     if tank:
         copy = re.sub(rb'"hammerid" "[0-9]+"', b'', tank)
         copy = re.sub(rb'"origin" "[^"]+"', b'"origin" "1026 -3141 -872"', copy)
