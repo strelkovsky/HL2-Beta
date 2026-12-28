@@ -856,6 +856,23 @@ class CRagdollConstraint : public CPhysConstraint
 	DECLARE_CLASS( CRagdollConstraint, CPhysConstraint );
 public:
 	DECLARE_DATADESC();
+
+	void Activate()
+	{
+		// The legacy physics save block restores the joint frames and limits,
+		// but not the active bit of an ungrouped ragdoll constraint.
+		if ( m_pConstraint )
+		{
+			if ( !m_bTurnedOff )
+				m_pConstraint->Activate();
+			BaseClass::Activate();
+			return;
+		}
+		BaseClass::Activate();
+		if ( m_pConstraint && HasSpawnFlags( SF_CONSTRAINT_START_INACTIVE ) )
+			Deactivate();
+	}
+
 #if 0
 	void DrawDebugGeometryOverlays()
 	{
@@ -872,20 +889,26 @@ public:
 private:
 	float		m_xmin;	// constraint limits in degrees
 	float		m_xmax;
+	float		m_xfriction;
 	float		m_ymin;
 	float		m_ymax;
+	float		m_yfriction;
 	float		m_zmin;
 	float		m_zmax;
+	float		m_zfriction;
 };
 
 BEGIN_DATADESC( CRagdollConstraint )
 
 	DEFINE_KEYFIELD( CRagdollConstraint, m_xmin, FIELD_FLOAT, "xmin" ),
 	DEFINE_KEYFIELD( CRagdollConstraint, m_xmax, FIELD_FLOAT, "xmax" ),
+	DEFINE_KEYFIELD( CRagdollConstraint, m_xfriction, FIELD_FLOAT, "xfriction" ),
 	DEFINE_KEYFIELD( CRagdollConstraint, m_ymin, FIELD_FLOAT, "ymin" ),
 	DEFINE_KEYFIELD( CRagdollConstraint, m_ymax, FIELD_FLOAT, "ymax" ),
+	DEFINE_KEYFIELD( CRagdollConstraint, m_yfriction, FIELD_FLOAT, "yfriction" ),
 	DEFINE_KEYFIELD( CRagdollConstraint, m_zmin, FIELD_FLOAT, "zmin" ),
 	DEFINE_KEYFIELD( CRagdollConstraint, m_zmax, FIELD_FLOAT, "zmax" ),
+	DEFINE_KEYFIELD( CRagdollConstraint, m_zfriction, FIELD_FLOAT, "zfriction" ),
 
 END_DATADESC()
 
@@ -910,9 +933,9 @@ IPhysicsConstraint *CRagdollConstraint::CreateConstraint( IPhysicsConstraintGrou
 	ConcatTransforms( worldToEntity, EntityToWorldTransform(), ragdoll.constraintToAttached );
 
 	ragdoll.onlyAngularLimits = HasSpawnFlags( SF_RAGDOLL_FREEMOVEMENT ) ? true : false;
-	ragdoll.axes[0].SetAxisFriction( m_xmin, m_xmax, 0 );
-	ragdoll.axes[1].SetAxisFriction( m_ymin, m_ymax, 0 );
-	ragdoll.axes[2].SetAxisFriction( m_zmin, m_zmax, 0 );
+	ragdoll.axes[0].SetAxisFriction( m_xmin, m_xmax, m_xfriction );
+	ragdoll.axes[1].SetAxisFriction( m_ymin, m_ymax, m_yfriction );
+	ragdoll.axes[2].SetAxisFriction( m_zmin, m_zmax, m_zfriction );
 
 	if ( HasSpawnFlags( SF_CONSTRAINT_START_INACTIVE ) )
 	{
