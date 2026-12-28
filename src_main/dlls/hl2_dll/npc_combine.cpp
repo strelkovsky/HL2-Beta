@@ -1170,49 +1170,26 @@ int CNPC_Combine::SelectSchedule( void )
 				CBaseEntity *pEnemy = GetEnemy();
 				if ( m_pSquad && pEnemy )
 				{
-					if ( m_pSquad->IsLeader( this ) || m_pSquad->GetLeader()->GetEnemy() != pEnemy)
+					// A scripted alert can arrive before the player clears a
+					// ladder or a window. As in Orange Box, reserve suppressive
+					// fire for the first shooter and let the leader fall through
+					// to normal combat selection if it has no shot.
+					if ( HasCondition( COND_SEE_ENEMY ) && FOkToMakeSound() )
 					{
-						//!!!KELLY - the leader of a squad of grunts has just seen the player or a 
-						// monster and has made it the squad's enemy. You
-						// can check GetFlags() for FL_CLIENT to determine whether this is the player
-						// or a monster. He's going to immediately start
-						// firing, though. If you'd like, we can make an alternate "first sight" 
-						// schedule where the leader plays a handsign anim
-						// that gives us enough time to hear a short sentence or spoken command
-						// before he starts pluggin away.
-						if (FOkToMakeSound())
-						{
-							if ( pEnemy->IsPlayer() )
-							{
-								// player
-								SENTENCEG_PlayRndSz( edict(), "COMBINE_ALERT", COMBINE_SENTENCE_VOLUME, COMBINE_ATTN, 0, GetVoicePitch());
-							}
-							else 
-							{
-								SENTENCEG_PlayRndSz( edict(), "COMBINE_MONST", COMBINE_SENTENCE_VOLUME, COMBINE_ATTN, 0, GetVoicePitch());
+						SENTENCEG_PlayRndSz( edict(), pEnemy->IsPlayer() ? "COMBINE_ALERT" : "COMBINE_MONST",
+							COMBINE_SENTENCE_VOLUME, COMBINE_ATTN, 0, GetVoicePitch() );
+						JustMadeSound();
+					}
 
-// JAY: HL1 behavior -- difficult to implement due to too many classifications
-#if 0
-								int classify = pEnemy->Classify();
-								if ( classify != CLASS_PLAYER_ALLY && classify != CLASS_HUMAN_PASSIVE && classify != CLASS_MACHINE )
-								{
-									// monster
-									SENTENCEG_PlayRndSz( edict(), "COMBINE_MONST", COMBINE_SENTENCE_VOLUME, COMBINE_ATTN, 0, GetVoicePitch());
-								}
-#endif
-							}
+					if ( HasCondition( COND_CAN_RANGE_ATTACK1 ) && OccupyStrategySlot( SQUAD_SLOT_ATTACK1 ) )
+						return SCHED_COMBINE_SUPPRESS;
 
-							JustMadeSound();
-						}
-						
-						if ( HasCondition( COND_CAN_RANGE_ATTACK1 ) )
-						{
-							return SCHED_COMBINE_SUPPRESS;
-						}
-						else
-						{
-							return SCHED_COMBINE_ASSAULT;
-						}
+					if ( m_pSquad->IsLeader( this ) ||
+						 ( m_pSquad->GetLeader() && m_pSquad->GetLeader()->GetEnemy() != pEnemy ) )
+					{
+						if ( HasCondition( COND_CAN_RANGE_ATTACK1 ) &&
+							 OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) )
+							return SCHED_RANGE_ATTACK1;
 					}
 					else
 					{
