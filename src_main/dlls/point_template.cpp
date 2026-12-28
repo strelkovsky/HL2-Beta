@@ -209,6 +209,8 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 
 	// Tell the template system we're about to start a new template
 	Templates_StartUniqueInstance();
+	CUtlVector<HierarchicalSpawn_t> spawnList;
+	spawnList.SetCount( iTemplates );
 
 	int i;
 	for ( i = 0; i < iTemplates; i++ )
@@ -251,6 +253,8 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 		MapEntity_ParseEntity( pEntity, pMapData, NULL );
 		if ( pEntity == NULL )
 		{
+			for ( int j = 0; j < i; ++j )
+				UTIL_Remove( spawnList[j].m_pEntity );
 			Msg("Failed to initialize templated entity with mapdata: %s\n", pMapData );
 			return false;
 		}
@@ -269,26 +273,21 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 		// Set its origin & angles
 		pEntity->SetAbsOrigin( vecNewOrigin );
 		pEntity->SetAbsAngles( vecNewAngles );
-		if ( DispatchSpawn( pEntity ) >= 0 )
-		{
-			pEntities->AddToTail( pEntity );
-		}
+		spawnList[i].m_pEntity = pEntity;
+		spawnList[i].m_pMapData = NULL;
+		spawnList[i].m_iMapDataLength = 0;
 	}
 
-	// Now hookup entity heirarchy within the template
-	int iCount = pEntities->Count();
-	for ( i = 0; i < iCount; i++ )
+	// Resolve parents against the complete instance. Activate only after every
+	// sibling has spawned, so path_track can link to the next and previous stops.
+	SpawnHierarchicalList( iTemplates, spawnList.Base(), true );
+	for ( i = 0; i < iTemplates; ++i )
 	{
-		CBaseEntity *pEntity = (*pEntities)[i];
-		if ( pEntity && pEntity->m_iParent != NULL_STRING )
-		{
-			CBaseEntity *pParent = gEntList.FindEntityByName(NULL, pEntity->m_iParent, NULL);
-			if ( pParent && (pParent->edict() != NULL) )
-			{
-				pEntity->SetParent( pParent ); 
-			}
-		}
+		CBaseEntity *pEntity = spawnList[i].m_pEntity;
+		if ( pEntity && !pEntity->IsMarkedForDeletion() )
+			pEntities->AddToTail( pEntity );
 	}
+
 	return true;
 }
 

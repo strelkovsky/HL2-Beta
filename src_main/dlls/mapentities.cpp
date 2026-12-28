@@ -20,15 +20,6 @@
 
 const char *MapEntity_ParseToken( const char *data, char *newToken, const char *braceChars );
 
-struct HierarchicalSpawn_t
-{
-	CBaseEntity *m_pEntity;
-	int			m_nDepth;
-	const char	*m_pMapData;
-	int			m_iMapDataLength;
-};
-
-
 static const char *g_BraceChars = "{}()\'";
 
 
@@ -285,6 +276,14 @@ void MapEntity_ParseAllEntities(const char *pMapData, IMapEntityFilter *pFilter,
 	}
 
 	// Compute the hierarchical depth of all entities hierarchically attached
+	SpawnHierarchicalList( nEntities, pSpawnList, bActivateEntities );
+}
+
+void SpawnHierarchicalList( int nEntities, HierarchicalSpawn_t *pSpawnList, bool bActivateEntities )
+{
+	if ( !nEntities )
+		return;
+
 	ComputeSpawnHierarchyDepth( nEntities, pSpawnList );
 
 	// Sort the entities (other than the world) by hierarchy depth, in order to spawn them in
@@ -321,7 +320,8 @@ void MapEntity_ParseAllEntities(const char *pMapData, IMapEntityFilter *pFilter,
 		{
 			if (DispatchSpawn(pEntity) < 0)
 			{
-				// Spawn failed.
+				// DispatchSpawn can remove the entity. Never activate a stale pointer.
+				pSpawnList[nEntity].m_pEntity = NULL;
 				gEntList.CleanupDeleteList();
 			}
 		}

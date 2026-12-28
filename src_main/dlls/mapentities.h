@@ -12,6 +12,16 @@
 #endif
 
 
+struct HierarchicalSpawn_t
+{
+	CBaseEntity *m_pEntity;
+	int			m_nDepth;
+	const char	*m_pMapData;
+	int			m_iMapDataLength;
+};
+
+void SpawnHierarchicalList( int nEntities, HierarchicalSpawn_t *pSpawnList, bool bActivateEntities );
+
 class IMapEntityFilter
 {
 public:
