@@ -94,6 +94,7 @@ public:
 	virtual void	BuildScheduleTestBits();
 
 	bool HasHitRallyPoint() { return m_bHitRallyPoint; }
+	bool HasAssaultCue() const { return m_AssaultCue != CUE_NO_ASSAULT; }
 	bool HasHitAssaultPoint() { return m_bHitAssaultPoint; }
 
 	void ClearAssaultPoint( void );

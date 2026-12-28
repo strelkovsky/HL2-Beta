@@ -1289,13 +1289,19 @@ int CNPC_Combine::SelectSchedule( void )
 				m_bStanding = true;
 				m_bCanCrouch = false;
 
-				if ( OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) )
-				{
-					// Charge in and break the enemy's cover!
-					return SCHED_COMBINE_ASSAULT;
-				}
+				// Search for a firing position, not a path onto the enemy's
+				// last position (which can be an inaccessible catwalk).
+				CBaseEntity *enemy = GetEnemy();
+				if ( enemy && !m_AssaultBehavior.HasAssaultCue() && IsUnreachable( enemy ) )
+					return SCHED_COMBINE_PATROL_ENEMY;
 
-				return SCHED_STANDOFF;
+				if ( enemy && !(enemy->GetFlags() & FL_NOTARGET) &&
+					 ( OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) ||
+					   ( enemy->WorldSpaceCenter() - WorldSpaceCenter() ).LengthSqr() > 3000.0f * 3000.0f ) )
+					return SCHED_ESTABLISH_LINE_OF_FIRE;
+
+				Remember( bits_MEMORY_INCOVER );
+				return SCHED_COMBINE_WAIT_IN_COVER;
 			}
 
 			// --------------------------------------------------------------
@@ -1455,8 +1461,15 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 		}
 		break;
 	case SCHED_FAIL_ESTABLISH_LINE_OF_FIRE:
-		{
+		if ( HasCondition( COND_SEE_ENEMY ) )
 			return TranslateSchedule( SCHED_TAKE_COVER_FROM_ENEMY );
+
+		// Keep an active assault intact. Otherwise watch the last known
+		// position and give the enemy time to move before trying again.
+		if ( !m_AssaultBehavior.HasAssaultCue() && GetEnemy() && GetEnemy()->IsAlive() )
+		{
+			RememberUnreachable( GetEnemy() );
+			return SCHED_COMBINE_PATROL_ENEMY;
 		}
 		break;
 	case SCHED_COMBINE_ASSAULT:
@@ -2830,6 +2843,24 @@ AI_BEGIN_CUSTOM_NPC( npc_combine, CNPC_Combine )
 		"		COND_HEAVY_DAMAGE"
 		"		COND_HEAR_DANGER"
 		"		COND_NEW_ENEMY"
+	)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_COMBINE_PATROL_ENEMY,
+		"	Tasks"
+		"		TASK_STOP_MOVING				0"
+		"		TASK_WAIT_FACE_ENEMY			1"
+		"		TASK_WAIT_FACE_ENEMY_RANDOM		3"
+		"	Interrupts"
+		"		COND_ENEMY_DEAD"
+		"		COND_LIGHT_DAMAGE"
+		"		COND_HEAVY_DAMAGE"
+		"		COND_HEAR_DANGER"
+		"		COND_NEW_ENEMY"
+		"		COND_SEE_ENEMY"
+		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_CAN_RANGE_ATTACK2"
 	)
 
 AI_END_CUSTOM_NPC()
