@@ -369,13 +369,24 @@ void CPhysConstraint::GetConstraintObjects( hl_constraint_info_t &info )
 		info.pObjects[0] = g_PhysWorldObject;		// Try to make the world object consistently object0 for ease of implementation
 		info.swapped = true;
 	}
-	else if ( info.pObjects[0] && info.pObjects[1] )
-	{
-		CBaseEntity *pEntity0 = (CBaseEntity *)info.pObjects[0]->GetGameData();
-		g_pNotify->AddEntity( this, pEntity0 );
+}
 
-		CBaseEntity *pEntity1 = (CBaseEntity *)info.pObjects[1]->GetGameData();
-		g_pNotify->AddEntity( this, pEntity1 );
+// The notification list, unlike the physics constraint, is not serialized.
+// Register from the actual endpoints on both creation and restore.
+static void WatchConstraintTeleports( CBaseEntity *constraint, IPhysicsConstraint *joint )
+{
+	IPhysicsObject *ends[] = { joint->GetReferenceObject(), joint->GetAttachedObject() };
+	if ( !ends[0] || !ends[1] || ends[0] == g_PhysWorldObject || ends[1] == g_PhysWorldObject )
+		return;
+
+	for ( int i = 0; i < ARRAYSIZE( ends ); ++i )
+	{
+		CBaseEntity *entity = static_cast<CBaseEntity *>( ends[i]->GetGameData() );
+		if ( entity )
+		{
+			g_pNotify->RemoveEntity( constraint, entity );
+			g_pNotify->AddEntity( constraint, entity );
+		}
 	}
 }
 
@@ -385,7 +396,7 @@ void CPhysConstraint::Activate( void )
 
 	if ( m_pConstraint )
 	{
-		// The constraint is serialized, but the physics pair filter is not.
+		WatchConstraintTeleports( this, m_pConstraint );
 		if ( !m_bTurnedOff )
 			DisablePairCollisions();
 	}
@@ -437,6 +448,7 @@ bool CPhysConstraint::ActivateConstraint( void )
 			return false;
 		}
 		m_pConstraint->SetGameData( (void *)this );
+		WatchConstraintTeleports( this, m_pConstraint );
 
 		if ( pGroup )
 		{
