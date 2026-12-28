@@ -10,6 +10,7 @@
     "JPS_Passage" "Go through the breach."
     "JPS_Tower" "Bring down the water tower."
     "JPS_Church" "Head to the church."
+    "JPS_End" "APC destroyed. End of the Junction Point prototype."
     "JPS_Hint_USETouse" "Press %+use% to pick up or drop an object."
     "JPS_Hint_SLAMHelp" "Place a charge and back away before detonating."
 }

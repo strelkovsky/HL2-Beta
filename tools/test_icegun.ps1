@@ -70,7 +70,7 @@ if ($Ravenholm) {
     $corners += 0,6,7,5,1,2,17,4,14,15,16,3 | ForEach-Object { "apc_track$_" }
     $route = ($corners | ForEach-Object { "passed $_\b" }) -join '.*'
     Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionConvoy @{
-        113='apc_debug 1';116='god';121='ent_fire apc_first_template ForceSpawn'
+        110='developer 2';113='apc_debug 1';116='god';121='ent_fire apc_first_template ForceSpawn'
         127='ent_fire test_apc_driver GotoPathCorner test_apc_path1'
         133='noclip';136='setpos -600 -3220 -900';138='setang 29 350 0'
         188='ent_fire test_apc_driver DisableFiring';202='ent_fire test_apc_driver EnableFiring'
@@ -79,9 +79,13 @@ if ($Ravenholm) {
         400='setpos -620 -2160 -744';402='setang -23 20 0'
         # Leave room for the driver to reverse around the van before
         # dropping the tank. The route check still requires the final stop.
-        810='ent_fire watertower2_legs_breakable Break'
+        # Fire a player grenade into the left support. A forced Break
+        # bypasses the damage filter and misses weapon regressions.
+        684='give weapon_smg1';691='ep3_refill';704='use weapon_smg1'
+        787='setpos -658 -2286 -1002';793='setang -38.5 35.75 0'
+        810='+attack2';814='-attack2';831='setang 0 24 0'
     } 1020 @('APC test_apc fired burst attachment=[1-9]',
-        "(?s)$route.*APC church_assault_apc destroyed")
+        "(?s)$route.*PhysImpact jp_tower_impact hit watertower2_tower.*APC church_assault_apc destroyed.*jp_demo_end\.ShowHudHint")
     # Follow the normal player route without cheats for movement or forced map inputs.
     Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionWarehouse @{
         # Leave the boarded office and descend to the warehouse floor.

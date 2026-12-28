@@ -232,9 +232,21 @@ def junction_vehicles(ents):
     runner = (any(runner_output in e and b'"targetname" "upper_building_combine_maker"' in e for e in ents)
               and any(b'"targetname" "upper_building_combine_destination"' in e
                       and b'"RenameNPC" "upper_building_combine0"' in e for e in ents))
+    # Project Beta's demo exit is in the middle of the approach. Its
+    # disconnect command is stripped, leaving a 999-second black screen.
+    demo_exit = any(b'"targetname" "finalka"' in e and b'ae,Command,disconnect,' in e for e in ents)
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        if demo_exit:
+            if name == b'finalka':
+                continue
+            e = e.replace(b'"OnTrigger" "finalka,Enable,,0,-1"\n', b'')
+            if name == b'church_assault_apc':
+                e = e[:-1] + b'"OnDeath" "jp_demo_end,ShowHudHint,,5,1"\n}'
+        if name == b'apc_track3':
+            # Leave clearance for the front bumper against the church wall.
+            e = e.replace(b'"origin" "-304 -2028 -872"', b'"origin" "-304 -2060 -872"')
         # Keep the two basement victims clear of the tilted shelf and
         # each other when the Orange Box ragdolls settle and reload.
         if fields.get(b'classname') == b'prop_ragdoll':
@@ -339,6 +351,9 @@ def junction_vehicles(ents):
         if name == b'test_apc_path2' and not has_third:
             e = e.replace(b'"target" "test_apc_path3"', b'')
         yield junction_warehouse(e, fields)
+    if demo_exit:
+        yield (b'{\n"classname" "env_hudhint"\n"targetname" "jp_demo_end"\n'
+               b'"origin" "-304 -2028 -872"\n"message" "JPS_End"\n}')
     if not any(b'"targetname" "warehouse_exit_nags"' in e for e in ents):
         yield (b'{\n"classname" "env_speaker"\n"targetname" "warehouse_exit_nags"\n'
                b'"origin" "820 -6850 -1360"\n"rulescript" "scripts/talker/fall_map01_nags.txt"\n'
