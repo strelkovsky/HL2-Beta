@@ -32,8 +32,8 @@ public:
 	void	ItemPostFrame( void );
 	void	SecondaryAttack( void );
 
-	int		GetMinBurst() { return 4; }
-	int		GetMaxBurst() { return 7; }
+	int		GetMinBurst() { return 2; }
+	int		GetMaxBurst() { return 5; }
 
 	virtual void Equip( CBaseCombatCharacter *pOwner );
 

@@ -43,8 +43,8 @@ public:
 	void	AddViewKick( void );
 	void	Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 
-	int		GetMinBurst() { return 4; }
-	int		GetMaxBurst() { return 7; }
+	int		GetMinBurst() { return 2; }
+	int		GetMaxBurst() { return 5; }
 
 	int		CapabilitiesGet( void ) { return bits_CAP_WEAPON_RANGE_ATTACK1; }
 
