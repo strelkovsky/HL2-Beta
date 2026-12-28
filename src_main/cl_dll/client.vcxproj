@@ -1547,6 +1547,7 @@
     <ClCompile Include=".\hl2_hud\c_te_concussiveexplosion.cpp" />
     <ClCompile Include=".\hl2_hud\c_te_flare.cpp" />
     <ClCompile Include=".\hl2_hud\c_vehicle_crane.cpp" />
+    <ClCompile Include=".\hl2_hud\c_vehicle_prisoner_pod.cpp" />
     <ClCompile Include=".\hl2_dll\c_vehicle_jeep.cpp" />
     <ClCompile Include=".\hl2_hud\C_WaterLODControl.cpp" />
     <ClCompile Include=".\hl2_hud\c_weapon__stubs_hl2.cpp" />
