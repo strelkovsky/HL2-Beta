@@ -127,6 +127,7 @@ public:
 	COutputEvent m_OnPressed;
 	COutputEvent m_OnUnpressed;
 	COutputEvent m_OnFullyOpen;
+	COutputEvent m_OnReachedPosition;
 	COutputEvent m_OnFullyClosed;
 
 	int			m_lastUsed;

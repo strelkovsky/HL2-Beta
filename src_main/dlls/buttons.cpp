@@ -811,6 +811,7 @@ BEGIN_DATADESC( CMomentaryRotButton )
 	DEFINE_OUTPUT( CMomentaryRotButton, m_OnUnpressed, "OnUnpressed" ),
 	DEFINE_OUTPUT( CMomentaryRotButton, m_OnFullyClosed, "OnFullyClosed" ),
 	DEFINE_OUTPUT( CMomentaryRotButton, m_OnFullyOpen, "OnFullyOpen" ),
+	DEFINE_OUTPUT( CMomentaryRotButton, m_OnReachedPosition, "OnReachedPosition" ),
 
 END_DATADESC()
 
@@ -1042,6 +1043,8 @@ void CMomentaryRotButton::OutputMovementComplete( void )
 	{
 		m_OnFullyOpen.FireOutput(this, this);
 	}
+	// A scripted move can finish between the fully open and closed stops.
+	m_OnReachedPosition.FireOutput( this, this );
 }
 
 
