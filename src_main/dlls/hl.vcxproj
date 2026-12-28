@@ -356,6 +356,7 @@
     <ClCompile Include=".\hl2_dll\Vehicle_Chopper.cpp" />
     <ClCompile Include=".\hl2_dll\vehicle_crane.cpp" />
     <ClCompile Include=".\hl2_dll\vehicle_prisoner_pod.cpp" />
+    <ClCompile Include=".\hl2_dll\hl2_citadel_triggers.cpp" />
     <ClCompile Include=".\hl2_dll\vehicle_jeep.cpp" />
     <ClCompile Include=".\hl2_dll\WaterLODControl.cpp" />
     <ClCompile Include=".\hl2_dll\weapon_ar1.cpp" />

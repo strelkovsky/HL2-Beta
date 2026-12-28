@@ -69,6 +69,12 @@ public:
 	DECLARE_DATADESC();
 
 	CWeaponPhysCannon( void );
+	void BeginUpgrade();
+	void UpgradeThink();
+	bool IsMega() const;
+	const char *GetViewModel( int index = 0 ) const;
+	bool m_bUpgrading;
+	float m_flChargeEnd;
 
 	void	Drop( const Vector &vecVelocity );
 	void	Precache();

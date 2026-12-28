@@ -49,6 +49,16 @@ def resources(game, archives):
             raise FileNotFoundError(filename)
         available.update(blocks(source))
 
+    for filename, prefix in (("game_sounds_world.txt", b"weapondissolve."),
+                             ("game_sounds_weapons.txt", b"weapon_megaphyscannon.")):
+        source = read("scripts/" + filename)
+        if not source:
+            raise FileNotFoundError(filename)
+        for key, block in blocks(source):
+            if key.startswith(prefix):
+                requested.add(key)
+                available[key] = block
+
     # Soundscapes use the same prefix but have a separate manifest.
     soundscapes = (game / "scripts/soundscapes_citadel.txt").read_bytes().lower()
     requested.difference_update(re.findall(rb'(?m)^"(d3_citadel\.[\w.]+)"', soundscapes))

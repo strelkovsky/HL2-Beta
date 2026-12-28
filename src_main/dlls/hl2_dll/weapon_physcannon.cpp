@@ -25,6 +25,7 @@
 #include "physobj.h"
 #include "hierarchy.h"
 #include "physics_saverestore.h"
+#include "globalstate.h"
 
 ConVar	g_debug_physcannon( "g_debug_physcannon", "0" );
 
@@ -602,6 +603,9 @@ LINK_ENTITY_TO_CLASS( weapon_physcannon, CWeaponPhysCannon );
 PRECACHE_WEAPON_REGISTER( weapon_physcannon );
 
 BEGIN_DATADESC( CWeaponPhysCannon )
+	DEFINE_FIELD( CWeaponPhysCannon, m_bUpgrading, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWeaponPhysCannon, m_flChargeEnd, FIELD_TIME ),
+	DEFINE_THINKFUNC( CWeaponPhysCannon, UpgradeThink ),
 
 	DEFINE_FIELD( CWeaponPhysCannon, m_bOpen, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CWeaponPhysCannon, m_bActive, FIELD_BOOLEAN ),
@@ -662,8 +666,69 @@ CWeaponPhysCannon::CWeaponPhysCannon( void )
 //-----------------------------------------------------------------------------
 // Purpose: Precache
 //-----------------------------------------------------------------------------
+static const char *s_MegaModel = "models/weapons/v_superphyscannon.mdl";
+
+bool CWeaponPhysCannon::IsMega() const
+{
+	return GlobalEntity_GetState( "super_phys_gun" ) == GLOBAL_ON;
+}
+
+const char *CWeaponPhysCannon::GetViewModel( int index ) const
+{
+	return IsMega() ? s_MegaModel : BaseClass::GetViewModel( index );
+}
+
+void CWeaponPhysCannon::BeginUpgrade()
+{
+	if ( m_bUpgrading || IsMega() )
+		return;
+	m_bUpgrading = true;
+	int seq = LookupSequence( "upgrade" );
+	if ( seq >= 0 )
+	{
+		m_flCycle = 0;
+		ResetSequence( seq );
+		ResetSequenceInfo();
+	}
+	m_nSkin = 1;
+	EmitSound( "WeaponDissolve.Charge" );
+	m_flChargeEnd = gpGlobals->curtime + 6.0f;
+	SetThink( &CWeaponPhysCannon::UpgradeThink );
+	SetNextThink( gpGlobals->curtime + 0.1f );
+	DevMsg( 2, "Physcannon upgrade started, sequence %d\n", seq );
+}
+
+void CWeaponPhysCannon::UpgradeThink()
+{
+	StudioFrameAdvance();
+	if ( gpGlobals->curtime < m_flChargeEnd )
+	{
+		SetNextThink( gpGlobals->curtime + 0.1f );
+		return;
+	}
+	if ( GlobalEntity_IsInTable( "super_phys_gun" ) )
+		GlobalEntity_SetState( MAKE_STRING( "super_phys_gun" ), GLOBAL_ON );
+	else
+		GlobalEntity_Add( MAKE_STRING( "super_phys_gun" ), gpGlobals->mapname, GLOBAL_ON );
+	m_bUpgrading = false;
+	StopSound( "WeaponDissolve.Charge" );
+	SetThink( NULL );
+	SetPickupTouch();
+	AddSolidFlags( FSOLID_TRIGGER );
+	engine->RelinkEntity( edict(), true );
+	CBaseEntity *relay = gEntList.FindEntityByName( NULL, "script_physcannon_upgrade", NULL );
+	if ( relay )
+	{
+		variant_t empty;
+		relay->AcceptInput( "Trigger", this, this, empty, 0 );
+	}
+	DevMsg( 2, "Physcannon upgrade complete\n" );
+}
+
 void CWeaponPhysCannon::Precache( void )
 {
+	PrecacheModel( s_MegaModel );
+	PrecacheScriptSound( "WeaponDissolve.Charge" );
 	enginesound->PrecacheSound( HOLDSOUND );
 	BaseClass::Precache();
 }
