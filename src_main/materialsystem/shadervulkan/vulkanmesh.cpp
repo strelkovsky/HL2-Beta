@@ -316,9 +316,20 @@ void VulkanMesh::Queue(int first, int count)
         VulkanMeshSubmitted(topology, count);
     };
 
+    if (state.caster)
+    {
+        if (!state.target) return;
+        state.target->shadowAtlas = true;
+        state.depth = VulkanDepth::Disabled;
+        emit(ShadowBuildPass, VulkanBlend::Opaque);
+        drawn = true;
+        return;
+    }
     if (state.shadow)
     {
-        emit(ShadowPass, VulkanBlend::Modulate2x);
+        if (!state.textures[Base]) return;
+        if (state.textures[Base]->renderTarget) state.textures[Base]->shadowAtlas = true;
+        emit(state.modelShadow ? ModelShadowPass : ShadowPass, VulkanBlend::Modulate2x);
         drawn = true;
         return;
     }
@@ -328,6 +339,17 @@ void VulkanMesh::Queue(int first, int count)
         emit(WaterPass, VulkanBlend::Opaque);
         drawn = true;
         return;
+    }
+    if (state.lit)
+    {
+        // A separate color stream carries baked static prop illumination.
+        if (colors)
+        {
+            state.surface.flags[1] |= 8;
+            state.constants.params[2] = 0;
+        }
+        state.surface.skin[3] = uint32_t(frame.lights.size() + 1);
+        frame.lights.push_back(frame.lighting);
     }
     // Transparent detail has to modulate the source, not the background.
     const bool opaque = state.blend == VulkanBlend::Opaque;

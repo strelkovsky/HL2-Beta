@@ -142,7 +142,7 @@ struct BackBuffers
     vk::Format depthFormat = vk::Format::eUndefined;
     TextureCache textures;
     raii::PipelineLayout layout{nullptr};
-    raii::RenderPass readPass{nullptr};
+    raii::RenderPass readPass{nullptr}, atlasPass{nullptr};
     std::vector<raii::Pipeline> pipelines;
     raii::DeviceMemory depthMemory{nullptr};
     raii::Image depthImage{nullptr};
@@ -216,7 +216,7 @@ struct BackBuffers
                             vk::PipelineStageFlagBits::eEarlyFragmentTests |
                             vk::PipelineStageFlagBits::eLateFragmentTests;
         vk::SubpassDependency dependency(VK_SUBPASS_EXTERNAL, 0, stages, stages, {},
-            vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eDepthStencilAttachmentWrite |
+            vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eDepthStencilAttachmentWrite |
             vk::AccessFlagBits::eDepthStencilAttachmentRead);
         vk::RenderPassCreateInfo renderInfo;
         renderInfo.setAttachments(attachments).setSubpasses(subpass).setDependencies(dependency);
@@ -225,6 +225,9 @@ struct BackBuffers
         // Refraction reads the depth of the submerged scene to estimate water thickness.
         attachments[1].setStoreOp(vk::AttachmentStoreOp::eStore);
         readPass = device.createRenderPass(renderInfo);
+        attachments[0].setLoadOp(vk::AttachmentLoadOp::eLoad)
+            .setInitialLayout(vk::ImageLayout::eShaderReadOnlyOptimal);
+        atlasPass = device.createRenderPass(renderInfo);
         vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
         layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo()
             .setSetLayouts(*textures.layout).setPushConstantRanges(constants));
@@ -358,11 +361,13 @@ struct Display
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
         auto &cache = buffers->textures;
         cache.Record(commands, frame, *buffers->readPass, buffers->depthFormat);
-        for (auto *texture : cache.targets)
-        {
+        auto renderTarget = [&](VulkanTexture *texture) {
             auto &image = cache.images.at(texture);
-            RenderView(color, frame, *buffers->readPass, *image.framebuffer,
+            const bool preserve = texture->shadowAtlas && image.initialized;
+            const auto clear = texture->shadowAtlas ? std::array<float, 4>{1, 1, 1, 0} : color;
+            RenderView(clear, frame, preserve ? *buffers->atlasPass : *buffers->readPass, *image.framebuffer,
                        {texture->width, texture->height}, texture);
+            image.initialized = true;
             vk::ImageMemoryBarrier barrier(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eShaderRead,
                 vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
                 VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, *image.image,
@@ -375,7 +380,10 @@ struct Display
             commands.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput |
                 vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests,
                 vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, ready);
-        }
+        };
+        for (auto *t : cache.targets) if (t->shadowAtlas) renderTarget(t);
+        for (auto *t : cache.targets) if (!t->shadowAtlas && t != frame.scene.get()) renderTarget(t);
+        if (frame.composite != SIZE_MAX) renderTarget(frame.scene.get());
         RenderView(color, frame, pass, target, buffers->extent, nullptr);
     }
 
@@ -398,7 +406,9 @@ struct Display
         {
             const auto &draw = frame.draws[i];
             const auto &s = draw.state;
-            if (s.target.get() != texture) continue;
+            const auto *destination = !s.target && frame.composite != SIZE_MAX && i < frame.composite
+                ? frame.scene.get() : s.target.get();
+            if (destination != texture) continue;
             if (s.width <= 0 || s.height <= 0) continue;
             const int left = std::max(s.x, 0), top = std::max(s.y, 0);
             const int right = int(std::min<int64_t>(width, int64_t(s.x) + s.width));

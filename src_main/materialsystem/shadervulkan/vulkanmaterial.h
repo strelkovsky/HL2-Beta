@@ -10,6 +10,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
                                IMaterialSystemInternal *materials)
 {
     state.textures = {};
+    state.caster = state.modelShadow = state.lit = false;
     state.useLightmap = state.water = state.shadow = false;
     state.blend = VulkanBlend::Opaque;
     auto &c = state.constants;
@@ -52,12 +53,36 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     };
 
     const auto shader = static_cast<IMaterialInternal *>(mat)->GetShader();
-    if (shader && (!_stricmp(shader->GetName(), "Shadow") || !_strnicmp(shader->GetName(), "Shadow_DX", 9)))
+    if (shader && !_strnicmp(shader->GetName(), "ShadowBuild", 11))
+    {
+        state.caster = true;
+        auto source = var("$translucent_material");
+        if (source && source->GetType() == MATERIAL_VAR_TYPE_MATERIAL && source->GetMaterialValue())
+        {
+            mat = source->GetMaterialValue();
+            bind(Base, "$basetexture", "$frame");
+            transform("$basetexturetransform", c.transformS, c.transformT);
+        }
+        return;
+    }
+    state.modelShadow = shader && !_strnicmp(shader->GetName(), "ShadowModel", 11);
+    if (shader && (state.modelShadow || !_stricmp(shader->GetName(), "Shadow") || !_strnicmp(shader->GetName(), "Shadow_DX", 9)))
     {
         state.shadow = true;
         bind(Base, "$basetexture", "$frame");
         transform("$basetexturetransform", c.transformS, c.transformT);
         rgb("$color", c.tint);
+        if (state.modelShadow)
+        {
+            s.detail = {0, 0, 1, 1};
+            auto m = var("$basetexturetransform");
+            if (m && m->GetType() == MATERIAL_VAR_TYPE_MATRIX)
+                memcpy(s.maskS.data(), m->GetMatrixValue()[2], sizeof(s.maskS));
+            if (auto v = var("$basetextureoffset")) v->GetVecValue(s.detail.data(), 2);
+            if (auto v = var("$basetexturescale")) v->GetVecValue(s.detail.data() + 2, 2);
+            s.envControl = {number("$falloffoffset", 0), number("$falloffdistance", 100),
+                            number("$falloffamount", 0.9f), 0};
+        }
         c.params[2] = 0;
         return;
     }
@@ -87,6 +112,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     transform("$basetexturetransform", c.transformS, c.transformT);
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
+    state.lit = mat->IsVertexLit();
     state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
                         mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;
@@ -102,6 +128,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     c.params[3] = !state.textures[SecondBase] && mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXALPHA) ? 1.f : 0.f;
 
     const auto config = util ? &util->GetConfig() : nullptr;
+    if (state.lit && config) c.params[0] = std::max(1.f, config->overbright);
     if (!config || (config->bBumpmap && !config->m_bFastNoBump))
     {
         auto bump = bind(Bump, "$bumpmap", "$bumpframe");

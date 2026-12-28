@@ -25,6 +25,7 @@ layout(location = 12) flat out vec4 detail;
 layout(location = 13) flat out uvec4 flags;
 layout(location = 14) out float clipHeight;
 layout(location = 15) flat out vec2 projectionZW;
+layout(location = 16) flat out uint lightSet;
 
 struct Surface
 {
@@ -51,6 +52,20 @@ layout(push_constant) uniform Transform
 void main()
 {
     Surface s = surfaces[gl_InstanceIndex];
+    lightSet = s.skin.w;
+    if (s.flags.w == 6u)
+    {
+        // Full-screen triangle. A nonzero base vertex only rotates the corners.
+        vec2 corner = vec2((gl_VertexIndex % 3) == 1 ? 2 : 0, (gl_VertexIndex % 3) == 2 ? 2 : 0);
+        gl_Position = vec4(corner * 2.0 - 1.0, 0, 1);
+        uv = vec4(corner, 0, 0);
+        flags = s.flags;
+        selfTint = s.waterFog;
+        detail = s.viewport;
+        projectionZW = s.clip.zw;
+        clipHeight = 0;
+        return;
+    }
     mat4 model = s.model;
     if (s.skin.y != 0u)
     {
@@ -80,10 +95,23 @@ void main()
     worldT = basis * bitangent;
     stepAndBlend = vec2(lightStep, vertexColor.a);
     envTint = s.envTint;
+    if (lightSet != 0u && s.flags.w == 0u) envTint.xyz = s.eye.xyz;
     envControl = s.envControl;
     selfTint = s.selfTint;
     detail = s.detail;
     flags = s.flags;
+    if ((flags.y & 8u) != 0u)
+    {
+        uv.zw = vertexColor.rg;
+        stepAndBlend.x = vertexColor.b;
+    }
+    if (flags.w == 4u || flags.w == 7u)
+        gl_Position.z = max(0.0, gl_Position.z - 0.000002 * gl_Position.w);
+    if (flags.w == 7u)
+    {
+        uv.xyz = vec3(dot(transformS, world), dot(transformT, world), dot(s.maskS, world));
+        stepAndBlend.y = clamp((uv.z - envControl.x) / max(envControl.y, 0.001), 0.0, 1.0) * envControl.z;
+    }
     if (flags.w == 3u)
     {
         // Water uses the same interpolator budget as the other passes.

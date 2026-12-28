@@ -22,6 +22,7 @@
 #undef clamp
 #include "vulkanmatrices.h"
 #include "vulkanmaterial.h"
+#include "vulkanlighting.h"
 #include "materialsystem/imaterialsystemstats.h"
 
 namespace
@@ -94,13 +95,18 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty
 
     std::vector<MaterialVideoMode_t> modes;
     std::array<float, 4> color{}, background{};
-    bool active = false;
+    bool active = false, boundMaterial = false;
     VulkanMatrices matrices;
+    VulkanSceneState scene;
     bool overrideDepth = false, depthEnabled = true, equalDepth = false, ignoreDepth = false;
 
     void ResetView()
     {
         matrices.Reset();
+        scene = {};
+        boundMaterial = false;
+        frame.scene.reset();
+        frame.lighting = {};
         frame.state = {};
         matrices.Update(frame);
         frame.validTarget = true;
@@ -389,7 +395,51 @@ public:
     void SetNumBoneWeights(int n) override { frame.influences = std::clamp(n, 0, 3); }
     int GetCurrentNumBones() const override { return frame.influences; }
 
-    void SetHeightClipZ(float z) override { frame.clipHeight = z; }
+    int GetMaxLights() const override { return int(frame.lighting.lights.size()); }
+    int MaxNumLights() const override { return GetMaxLights(); }
+    const LightDesc_t &GetLight(int i) const override { return scene.lights[unsigned(i) < 4 ? i : 0]; }
+    void SetLight(int i, LightDesc_t &src) override
+    {
+        scene.SetLight(frame, i, src);
+        // Raw IMesh draws have no material to select a lighting model.
+        if (!boundMaterial) frame.state.lit = std::any_of(std::begin(scene.lights), std::end(scene.lights),
+            [](const auto &l) { return l.m_Type != MATERIAL_LIGHT_DISABLE; });
+    }
+    void SetAmbientLight(float r, float g, float b) override { frame.lighting.ambient.fill({r, g, b, 0}); }
+    void SetAmbientLightCube(Vector4D cube[6]) override
+    {
+        for (int i = 0; i < 6; ++i) frame.lighting.ambient[i] = {cube[i].x, cube[i].y, cube[i].z, 0};
+    }
+
+    void SceneFogColor3ub(unsigned char r, unsigned char g, unsigned char b) override { scene.color = {r, g, b}; }
+    void GetSceneFogColor(unsigned char *rgb) override { memcpy(rgb, scene.color.data(), 3); }
+    void FogStart(float v) override { scene.start = v; }
+    void FogEnd(float v) override { scene.end = v; }
+    float GetFogStart() const override { return scene.start; }
+    float GetFogEnd() const override { return scene.end; }
+    void SetFogZ(float z) override { scene.height = z; scene.waterPlane = true; }
+    MaterialFogMode_t GetSceneFogMode() override { return scene.mode; }
+    void SceneFogMode(MaterialFogMode_t mode) override
+    {
+        if (frame.underwater && mode != MATERIAL_FOG_LINEAR)
+        {
+            int w, h;
+            GetWindowSize(w, h);
+            scene.Composite(frame, w, h, CurrentTime());
+        }
+        // R_SetFogVolumeState sets a water plane immediately before linear fog.
+        // Ordinary world fog and the clipped refraction view must not trigger it.
+        if (scene.waterPlane && mode == MATERIAL_FOG_LINEAR)
+        {
+            frame.underwater = true;
+            scene.first = frame.draws.size();
+        }
+        else if (mode != MATERIAL_FOG_LINEAR) frame.underwater = false;
+        scene.waterPlane = false;
+        scene.mode = mode;
+    }
+
+    void SetHeightClipZ(float z) override { frame.clipHeight = z; scene.waterPlane = false; }
     void SetHeightClipMode(MaterialHeightClipMode_t mode) override
     {
         frame.clipDirection = mode == MATERIAL_HEIGHTCLIPMODE_RENDER_ABOVE_HEIGHT ? 1.f :
@@ -557,6 +607,7 @@ public:
 
     void Bind(IMaterial *mat) override
     {
+        boundMaterial = mat != nullptr;
         ignoreDepth = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_IGNOREZ);
         UpdateDepth();
         frame.skipMaterial = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_NO_DRAW);
@@ -614,6 +665,9 @@ public:
             width > bw - left || height > bh - top) return;
         if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
         {
+            unsigned casters = 0, shadows = 0, spots = 0;
+            for (auto &set : frame.lights)
+                for (auto &l : set.lights) if (l.colorType[3] == MATERIAL_LIGHT_SPOT) ++spots;
             unsigned skinned = 0, water = 0, offscreen = 0, mirrors = 0, refracted = 0;
             auto rendered = [&](const std::shared_ptr<VulkanTexture> &tex) {
                 return tex && tex->renderTarget && std::any_of(frame.draws.begin(), frame.draws.end(),
@@ -624,6 +678,8 @@ public:
             {
                 if (!draw.indexCount) continue;
                 const auto &s = draw.state.surface;
+                if (draw.state.caster) ++casters;
+                if (draw.state.shadow) ++shadows;
                 if (s.skin[1]) ++skinned;
                 if (draw.state.target) ++offscreen;
                 if (draw.state.water)
@@ -643,6 +699,9 @@ public:
                     if (page && page->width > 1 && first.lightStep > 0) ++directional;
                 }
             }
+            Msg("Vulkan lighting: %u lit, %u spot, %u caster, %u shadow, %u underwater (z %.1f, fog %.1f..%.1f)\n",
+                unsigned(frame.lights.size()), spots, casters, shadows, unsigned(frame.composite != SIZE_MAX),
+                scene.height, scene.start, scene.end);
             Msg("Vulkan scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
                 skinned, water, mirrors, refracted, offscreen);
             Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",

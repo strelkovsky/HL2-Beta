@@ -23,7 +23,19 @@ layout(location = 12) flat in vec4 detail;
 layout(location = 13) flat in uvec4 flags;
 layout(location = 14) in float clipHeight;
 layout(location = 15) flat in vec2 projectionZW;
+layout(location = 16) flat in uint lightSet;
 layout(location = 0) out vec4 outputColor;
+
+struct Light
+{
+    vec4 colorType, originRange, directionPower, attenuationCone, outer;
+};
+struct LightSet
+{
+    vec4 ambient[6];
+    Light lights[4];
+};
+layout(std430, binding = 10) readonly buffer Lighting { LightSet sets[]; };
 
 // Source stores three directional samples to the right of the flat lightmap.
 const mat3 bumpBasis = mat3(vec3(0.81649658, 0.0, 0.57735027),
@@ -50,6 +62,48 @@ vec3 mappedNormal(vec3 n)
     return unit(mat3(S, B, N) * n, N);
 }
 
+vec3 studioLight(vec3 N)
+{
+    uint id = lightSet - 1u;
+    vec3 n2 = N * N;
+    vec3 sum = sets[id].ambient[N.x < 0 ? 1 : 0].rgb * n2.x
+             + sets[id].ambient[N.y < 0 ? 3 : 2].rgb * n2.y
+             + sets[id].ambient[N.z < 0 ? 5 : 4].rgb * n2.z;
+    if ((flags.y & 8u) != 0u)
+        sum += pow(vec3(uv.zw, stepAndBlend.x) * lighting.x, vec3(2.2));
+    // The diffuse pass reuses the reflection tint varying for the eye position.
+    vec3 world = envTint.xyz - toEye;
+    for (int i = 0; i < 4; ++i)
+    {
+        Light l = sets[id].lights[i];
+        int type = int(l.colorType.w);
+        if (type == 0) continue;
+        vec3 L = -l.directionPower.xyz;
+        float scale = 1.0;
+        if (type != 2)
+        {
+            L = l.originRange.xyz - world;
+            float d = length(L);
+            if (l.originRange.w > 0 && d > l.originRange.w) continue;
+            L /= max(d, 1e-5);
+            float denom = dot(l.attenuationCone.xyz, vec3(1, d, d * d));
+            scale = denom > 0 ? 1.0 / denom : 1.0;
+            if (type == 3)
+            {
+                float cone = dot(-L, l.directionPower.xyz) - l.outer.x;
+                if (cone <= 0) continue;
+                float width = max(l.attenuationCone.w - l.outer.x, 1e-6);
+                scale *= pow(min(cone / width, 1.0), max(l.directionPower.w, 0.0));
+            }
+        }
+        sum += l.colorType.rgb * (max(dot(L, N), 0.0) * scale);
+    }
+    // Source bounds the incoming light before modulating albedo. Normalize
+    // all channels together so a bright flashlight retains the material hue.
+    vec3 gamma = pow(max(sum, vec3(0)), vec3(1.0 / 2.2));
+    return gamma / max(lighting.x, max(gamma.r, max(gamma.g, gamma.b)));
+}
+
 vec3 detailFactor()
 {
     vec3 sampleColor = texture(detailTexture, uv.xy * detail.x).rgb;
@@ -65,6 +119,13 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
     vec3 V = unit(toEye, N);
     vec2 screen = (gl_FragCoord.xy - viewport.xy) / viewport.zw;
     vec2 distortion = n.xy * wave.a;
+    // The camera can also be underwater with fog_enable_water_fog disabled.
+    if (toEye.z < 0.0)
+    {
+        // Looking up from below. The refraction view now contains the sky.
+        if ((flags.z & 2u) == 0u) return fog.rgb;
+        return texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
+    }
     vec3 reflected = fog.rgb;
     if ((flags.z & 1u) != 0u)
         reflected = texture(reflectionMask, vec2(screen.x, 1.0 - screen.y) + distortion * reflection.a).rgb;
@@ -90,16 +151,55 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
     return mix(transmitted, reflected * reflection.rgb, fresnel);
 }
 
+vec3 underwater(vec2 p)
+{
+    float t = detail.z;
+    vec2 wave = vec2(sin(p.y * 24.0 + t * 1.9) + cos(p.x * 17.0 - t),
+                     cos(p.x * 21.0 + t * 1.5) + sin(p.y * 13.0 - t * 1.2));
+    vec2 tap = p + wave * vec2(0.0018, 0.0025);
+    float z = texture(floorDepth, tap).r;
+    float distanceZ = -projectionZW.y / max(-z - projectionZW.x, 1e-7);
+    float depth = clamp((distanceZ - selfTint.a) / (detail.w - selfTint.a), 0.0, 1.0);
+    if (z >= 1.0) depth = 1.0;
+    vec2 r = (0.5 + depth * 1.5) / detail.xy;
+    vec3 scene = texture(detailTexture, tap).rgb * 0.5;
+    scene += 0.125 * (texture(detailTexture, tap + r).rgb + texture(detailTexture, tap - r).rgb
+                    + texture(detailTexture, tap + vec2(r.x, -r.y)).rgb
+                    + texture(detailTexture, tap - vec2(r.x, -r.y)).rgb);
+    // Red attenuates faster than blue-green as the optical path grows.
+    vec3 transmission = exp(-vec3(2.2, 1.2, 1.0) * depth) * (1.0 - depth * depth);
+    return mix(selfTint.rgb, scene, transmission);
+}
+
 void main()
 {
-    if (clipHeight < 0.0) discard;
-    if (flags.w == 4u)
+    if (flags.w == 6u)
     {
+        outputColor = vec4(underwater(uv.xy), 1);
+        return;
+    }
+    if (clipHeight < 0.0) discard;
+    if (flags.w == 5u)
+    {
+        if (texture(baseTexture, uv.xy).a < 0.5) discard;
+        outputColor = vec4(0, 0, 0, 1);
+        return;
+    }
+    if (flags.w == 4u || flags.w == 7u)
+    {
+        if (flags.z != 0u) discard;
+        vec2 coord = uv.xy;
+        if (flags.w == 7u)
+        {
+            if (any(lessThan(uv.xyz, vec3(0))) || any(greaterThan(coord, vec2(1))) ||
+                uv.z > envControl.x + envControl.y) discard;
+            coord = detail.xy + coord * detail.zw;
+        }
         vec2 d = 1.0 / vec2(textureSize(baseTexture, 0));
-        float a = texture(baseTexture, uv.xy).a;
-        a += texture(baseTexture, uv.xy + d).a + texture(baseTexture, uv.xy - d).a;
+        float a = texture(baseTexture, coord).a;
+        a += texture(baseTexture, coord + d).a + texture(baseTexture, coord - d).a;
         d.x = -d.x;
-        a += texture(baseTexture, uv.xy + d).a + texture(baseTexture, uv.xy - d).a;
+        a += texture(baseTexture, coord + d).a + texture(baseTexture, coord - d).a;
         float coverage = clamp(0.2 * a - stepAndBlend.y, 0.0, 1.0);
         outputColor = vec4(0.5 * mix(vec3(1), color.rgb, coverage), 1);
         return;
@@ -149,7 +249,9 @@ void main()
     }
     vec2 delta = vec2(stepAndBlend.x, 0.0);
     vec3 light;
-    if (flags.x != 0u && delta.x > 0.0 && textureSize(lightmap, 0).x > 1)
+    if (lightSet != 0u)
+        light = studioLight(mappedNormal(normal));
+    else if (flags.x != 0u && delta.x > 0.0 && textureSize(lightmap, 0).x > 1)
     {
         vec3 weight = flags.x == 2u ? bump.rgb : max(normal * bumpBasis, vec3(0));
         light = texture(lightmap, uv.zw + delta).rgb * weight.x

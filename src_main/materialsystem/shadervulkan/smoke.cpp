@@ -433,6 +433,93 @@ static void Panel(IShaderAPI *api, float depth, int r, int g, int blue)
     api->PopMatrix();
 }
 
+static int TestLighting(IShaderAPI *api)
+{
+    CHECK(api->GetMaxLights() >= 4);
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_NORMAL), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.Normal3f(0, 0, 1);
+        Vertex(b, i == 0 || i == 3 ? -0.3f : 0.3f, i < 2 ? 0.6f : -0.6f, 255, 255, 255);
+    }
+    b.End();
+    api->ClearBuffers(true, true, 320, 240);
+    Vector4D cube[6]{};
+    for (auto &side : cube) side.Init(0, 0, 0, 1);
+    cube[4].Init(0, 0, 1, 1);
+    api->SetAmbientLightCube(cube);
+    LightDesc_t light{};
+    light.m_Type = MATERIAL_LIGHT_DIRECTIONAL;
+    light.m_Direction.Init(0, 0, -1);
+    light.m_Color.Init(1, 0, 0);
+    api->SetLight(3, light);
+    api->MatrixMode(MATERIAL_MODEL);
+    api->Translate(-0.5f, 0, 0);
+    mesh->Draw();
+
+    api->SetAmbientLight(0, 0, 0);
+    light.m_Type = MATERIAL_LIGHT_SPOT;
+    light.m_Position.Init(0.5f, 0, 2.5f);
+    light.m_Color.Init(0, 1, 0);
+    light.m_Range = 3;
+    light.m_Attenuation0 = 1;
+    light.m_ThetaDot = 0.999f;
+    light.m_PhiDot = 0.995f;
+    light.m_Falloff = 1;
+    api->SetLight(3, light);
+    api->Translate(1, 0, 0);
+    mesh->Draw();
+    api->LoadIdentity();
+    CHECK(Pixel(api, 80, 120, 255, 0, 255));
+    CHECK(Pixel(api, 240, 120, 0, 255, 0));
+    CHECK(Pixel(api, 240, 70, 0, 0, 0));
+    api->SwapBuffers();
+
+    api->ClearBuffers(true, true, 320, 240);
+    light.m_Type = MATERIAL_LIGHT_POINT;
+    light.m_Position.Init(0, 0, 2.5f);
+    light.m_Attenuation0 = 0;
+    light.m_Attenuation2 = 1;
+    api->SetLight(3, light);
+    mesh->Draw();
+    CHECK(api->GetLight(3).m_Type == MATERIAL_LIGHT_POINT);
+    CHECK(Pixel(api, 160, 120, 0, 136, 0));
+    light.m_Type = MATERIAL_LIGHT_DISABLE;
+    api->SetLight(3, light);
+    api->DestroyStaticMesh(mesh);
+    api->SwapBuffers();
+    puts("Ambient cube, directional, spot cone and point attenuation passed");
+    return 0;
+}
+
+static int TestSubmersion(IShaderAPI *api)
+{
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->PerspectiveX(90, 4.0 / 3.0, 1, 50);
+    for (int i = 0; i < 2; ++i)
+    {
+        api->ClearBuffers(true, true, 320, 240);
+        if (!i) api->SetFogZ(10);
+        api->SceneFogMode(MATERIAL_FOG_LINEAR);
+        api->SceneFogColor3ub(18, 83, 91);
+        api->FogStart(3);
+        api->FogEnd(5);
+        Panel(api, -6, 200, 80, 30);
+        api->SceneFogMode(MATERIAL_FOG_NONE);
+        CHECK(Pixel(api, 160, 120, i ? 200 : 18, i ? 80 : 83, i ? 30 : 91));
+        // Later draws (weapons and HUD) must not be fogged.
+        Panel(api, -2, 60, 170, 90);
+        CHECK(Pixel(api, 160, 120, 60, 170, 90));
+        api->SwapBuffers();
+    }
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->LoadIdentity();
+    puts("Underwater depth fog, HUD exclusion and surfacing passed");
+    return 0;
+}
+
 static int TestWorld(IShaderAPI *api)
 {
     float m[16]{};
@@ -593,6 +680,8 @@ int main(int argc, char **argv)
     CHECK(TestLayers(api) == 0);
     CHECK(TestSkinning(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
+    CHECK(TestLighting(api) == 0);
+    CHECK(TestSubmersion(api) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);

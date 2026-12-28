@@ -32,7 +32,7 @@ struct VulkanTexture
     uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
-    bool renderTarget = false;
+    bool renderTarget = false, shadowAtlas = false;
     bool clampS = false, clampT = false;
     bool minPoint = false, magPoint = false, mipmapped = true, trilinear = true;
     VulkanTexture(uint32_t w, uint32_t h, size_t count, bool cube = false)
@@ -65,7 +65,7 @@ struct VulkanSurface
     Row detail{4, 1, 2, 0}; // scale, blend factor, gain, inline modulation
     // Normal map type, reflection mask bits, vertex transition, pass number.
     std::array<uint32_t, 4> flags{};
-    std::array<uint32_t, 4> skin{}; // palette offset, influence count, water inputs, reserved
+    std::array<uint32_t, 4> skin{}; // palette offset, influence count, water inputs, lighting index + 1
     Row clip{}; // world height, clip direction, projection Z coefficients
     Row reflectTint{1, 1, 1, 0}, refractTint{1, 1, 1, 0}; // RGB, distortion
     Row waterFog{0.04f, 0.1f, 0.12f, 0}; // RGB, water depth
@@ -75,7 +75,20 @@ static_assert(sizeof(VulkanSurface) == 20 * 16);
 
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
-enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass };
+enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass };
+
+// std430 binding 10. Only lit draws need an entry.
+struct VulkanLighting
+{
+    using Row = VulkanSurface::Row;
+    struct Light
+    {
+        Row colorType{}, originRange{}, directionPower{}, attenuationCone{}, outer{};
+    };
+    std::array<Row, 6> ambient{};
+    std::array<Light, 4> lights{};
+};
+static_assert(sizeof(VulkanLighting) == 26 * 16);
 
 struct VulkanDrawState
 {
@@ -83,6 +96,7 @@ struct VulkanDrawState
     VulkanSurface surface;
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
+    bool lit = false, caster = false, modelShadow = false;
     bool useLightmap = false, water = false, shadow = false;
     std::shared_ptr<VulkanTexture> target;
     int x = 0, y = 0, width = 0, height = 0;
@@ -108,6 +122,11 @@ struct VulkanFrame
     std::array<Matrix, 53> bones{};
     std::vector<Matrix> palettes;
     Matrix viewProjection{};
+    VulkanLighting lighting{};
+    std::vector<VulkanLighting> lights;
+    std::shared_ptr<VulkanTexture> scene;
+    size_t composite = SIZE_MAX;
+    bool underwater = false;
     int influences = 0;
     float projectionZ = 0, projectionW = 0;
     float clipHeight = 0, clipDirection = 0;
@@ -126,6 +145,9 @@ struct VulkanFrame
         indices.clear();
         draws.clear();
         palettes.clear();
+        lights.clear();
+        underwater = false;
+        composite = SIZE_MAX;
         hasOffscreen = false;
     }
 };
