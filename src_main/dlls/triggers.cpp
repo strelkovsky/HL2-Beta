@@ -41,6 +41,7 @@ const int SF_TRIGGER_ALLOW_NPCS			= 0x02;	// NPCS can fire this trigger
 const int SF_TRIGGER_ALLOW_PUSHABLES	= 0x04;	// Pushables can fire this trigger
 const int SF_TRIGGER_ALLOW_PHYSICS		= 0x08;	// Physics objects can fire this trigger
 const int SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS = 0x10;
+const int SF_TRIGGER_ALLOW_ALL = 0x40;
 const int SF_TRIG_PUSH_ONCE				= 0x80; // trigger_push removes itself after firing once
 
 
@@ -97,6 +98,7 @@ void CBaseTrigger::InputDisable( inputdata_t &inputdata )
 //------------------------------------------------------------------------------
 void CBaseTrigger::Enable( void )
 { 
+	m_bDisabled = false;
 	if (!IsSolidFlagSet( FSOLID_TRIGGER ))
 	{
 		AddSolidFlags( FSOLID_TRIGGER ); 
@@ -124,6 +126,7 @@ void CBaseTrigger::Activate( void )
 //------------------------------------------------------------------------------
 void CBaseTrigger::Disable( void )
 { 
+	m_bDisabled = true;
 	if (IsSolidFlagSet(FSOLID_TRIGGER))
 	{
 		RemoveSolidFlags( FSOLID_TRIGGER ); 
@@ -201,7 +204,8 @@ void CBaseTrigger::InitTrigger( )
 bool CBaseTrigger::PassesTriggerFilters(CBaseEntity *pOther)
 {
 	// First test spawn flag filters
-	if ((HasSpawnFlags(SF_TRIGGER_ALLOW_CLIENTS) && (pOther->GetFlags() & FL_CLIENT)) ||
+	if (HasSpawnFlags( SF_TRIGGER_ALLOW_ALL ) ||
+		(HasSpawnFlags(SF_TRIGGER_ALLOW_CLIENTS) && (pOther->GetFlags() & FL_CLIENT)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_NPCS) && (pOther->GetFlags() & FL_NPC)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PUSHABLES) && FClassnameIs(pOther, "func_pushable")) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PHYSICS) && pOther->GetMoveType() == MOVETYPE_VPHYSICS))
@@ -300,16 +304,10 @@ CBaseEntity *CBaseTrigger::GetTouchedEntityOfType( const char *sClassName )
 //-----------------------------------------------------------------------------
 void CBaseTrigger::InputToggle( inputdata_t &inputdata )
 {
-	if (IsSolidFlagSet( FSOLID_TRIGGER ))
-	{
-		RemoveSolidFlags(FSOLID_TRIGGER);
-	}
+	if ( IsSolidFlagSet( FSOLID_TRIGGER ) )
+		Disable();
 	else
-	{
-		AddSolidFlags(FSOLID_TRIGGER);
-	}
-
-	engine->RelinkEntity( edict(), true );
+		Enable();
 }
 
 
