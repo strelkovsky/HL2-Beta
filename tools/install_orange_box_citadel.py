@@ -110,6 +110,8 @@ def choreography(game, archives, scripts_only=False):
     files[rules] = scripts(rules)
     if not files[rules]:
         raise FileNotFoundError(rules)
+    # Spark discharges and furniture debris in the office are emitted by code.
+    events.update({b"ambient.electrical_random_zap_2", b"wood_furniture.break"})
     entries, waves = sound_entries(game, archives, events, set(), "game_sounds_breen_missing.txt")
     files.update(entries)
     if not scripts_only:
