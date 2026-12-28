@@ -28,6 +28,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shader_nvfx", "materialsyst
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderempty", "materialsystem\shaderempty\shaderempty.vcxproj", "{84508B16-99F4-5866-A2C7-EA183B9E493A}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shadervulkan", "materialsystem\shadervulkan\shadervulkan.vcxproj", "{760783D0-3677-4389-A503-9018037F0F07}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderdx8", "materialsystem\shaderdx8\shaderdx8.vcxproj", "{15837363-5924-5DB9-8110-4DC78448479E}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "playback", "materialsystem\shaderdx8\playback\playback.vcxproj", "{03F4F966-97DB-5546-8C49-9FBF8B383CE9}"
@@ -138,6 +140,8 @@ Global
 		{84508B16-99F4-5866-A2C7-EA183B9E493A}.Debug|Win32.Build.0 = Debug|Win32
 		{84508B16-99F4-5866-A2C7-EA183B9E493A}.Release|Win32.ActiveCfg = Release|Win32
 		{84508B16-99F4-5866-A2C7-EA183B9E493A}.Release|Win32.Build.0 = Release|Win32
+		{760783D0-3677-4389-A503-9018037F0F07}.Debug|Win32.ActiveCfg = Debug|Win32
+		{760783D0-3677-4389-A503-9018037F0F07}.Release|Win32.ActiveCfg = Release|Win32
 		{15837363-5924-5DB9-8110-4DC78448479E}.Debug|Win32.ActiveCfg = Debug|Win32
 		{15837363-5924-5DB9-8110-4DC78448479E}.Debug|Win32.Build.0 = Debug|Win32
 		{15837363-5924-5DB9-8110-4DC78448479E}.Release|Win32.ActiveCfg = Release|Win32

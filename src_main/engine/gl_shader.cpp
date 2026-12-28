@@ -103,8 +103,7 @@ void Shader_Init( void )
 	TRACEINIT( LoadMaterialSystemInterface(), UnloadMaterialSystemInterface() );
 	assert( materialSystemInterface );
 
-	// FIXME: Where do we put this?
-	char const* pDLLName = "shaderapidx9";
+	char const* pDLLName = CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan" : "shaderapidx9";
 	
 	int nAdapter = CommandLine()->ParmValue( "-adapter", 0 );
 	int nModeFlags = 0;
