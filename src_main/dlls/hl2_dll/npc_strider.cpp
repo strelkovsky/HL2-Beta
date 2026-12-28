@@ -567,6 +567,15 @@ public:
 	bool MoveUpdateWaypoint( AIMoveResult_t *pResult );
 	void OnNavComplete();
 	bool DoFindPathToPos( void );
+	bool ShouldUseLocalPaths() override
+	{
+		// Use the air graph for Strider patrol hints as in Orange Box.
+		// Local triangulation can try to fly over a building instead.
+		CBaseEntity *pGoal = GetGoalEnt();
+		if ( GetGoalType() == GOALTYPE_PATHCORNER && pGoal && pGoal->ClassMatches( "ai_hint" ) )
+			return false;
+		return BaseClass::ShouldUseLocalPaths();
+	}
 
 };
 
