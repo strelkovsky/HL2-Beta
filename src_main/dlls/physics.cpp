@@ -101,7 +101,8 @@ enum
 {
 	COLLSTATE_ENABLED = 0,
 	COLLSTATE_TRYDISABLE = 1,
-	COLLSTATE_DISABLED = 2
+	COLLSTATE_DISABLED = 2,
+	COLLSTATE_SEPARATING_DEBRIS
 };
 
 struct penetrateevent_t
@@ -521,6 +522,21 @@ int CCollisionEvent::ShouldCollide( IPhysicsObject *pObj0, IPhysicsObject *pObj1
 		!(solid0 == SOLID_VPHYSICS || solid0 == SOLID_BSP || movetype0 == MOVETYPE_VPHYSICS) )
 		return 0;
 
+	// Ignore just the trapped pair during separation. Keep the ragdoll's
+	// own collision group, world contacts and other collision filters intact.
+	if ( movetype0 == MOVETYPE_VPHYSICS && movetype1 == MOVETYPE_VPHYSICS &&
+		 ( pEntity0->GetCollisionGroup() == COLLISION_GROUP_INTERACTIVE_DEBRIS ||
+		   pEntity1->GetCollisionGroup() == COLLISION_GROUP_INTERACTIVE_DEBRIS ) )
+	{
+		for ( int i = m_penetrateEvents.Count() - 1; i >= 0; --i )
+		{
+			const penetrateevent_t &pair = m_penetrateEvents[i];
+			if ( pair.collisionState == COLLSTATE_SEPARATING_DEBRIS &&
+				 ( (pair.hEntity0 == pEntity0 && pair.hEntity1 == pEntity1) ||
+				   (pair.hEntity0 == pEntity1 && pair.hEntity1 == pEntity0) ) )
+				return 0;
+		}
+	}
 	if ( !g_pGameRules->ShouldCollide( pEntity0->GetCollisionGroup(), pEntity1->GetCollisionGroup() ) )
 		return 0;
 
@@ -637,11 +653,57 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 	return true;
 }
 
+static CRagdollProp *TrappedDebris( CBaseEntity *debris, CBaseEntity *other )
+{
+	if ( !debris || !other || debris->GetCollisionGroup() != COLLISION_GROUP_INTERACTIVE_DEBRIS ||
+		 debris->GetMoveType() != MOVETYPE_VPHYSICS || other->GetMoveType() != MOVETYPE_VPHYSICS )
+		return NULL;
+
+	IPhysicsObject *blocker = other->VPhysicsGetObject();
+	CRagdollProp *rag = dynamic_cast<CRagdollProp *>( debris );
+	if ( !rag || !blocker || blocker->IsStatic() || (blocker->GetGameFlags() & FVPHYSICS_PLAYER_HELD) )
+		return NULL;
+
+	ragdoll_t *parts = rag->GetRagdoll();
+	for ( int i = 0; i < parts->listCount; ++i )
+	{
+		if ( parts->list[i].pObject->GetGameFlags() & FVPHYSICS_PLAYER_HELD )
+			return NULL;
+	}
+	return rag;
+}
+
 void CCollisionEvent::UpdatePenetrateEvents( void )
 {
 	for ( int i = m_penetrateEvents.Count()-1; i >= 0; --i )
 	{
 		penetrateevent_t &contact = m_penetrateEvents[i];
+		if ( contact.collisionState == COLLSTATE_SEPARATING_DEBRIS )
+		{
+			if ( gpGlobals->curtime - contact.timeStamp < 1.0f )
+				continue;
+			CRagdollProp *rag = dynamic_cast<CRagdollProp *>( contact.hEntity0.Get() );
+			if ( !rag )
+				rag = dynamic_cast<CRagdollProp *>( contact.hEntity1.Get() );
+			m_penetrateEvents.FastRemove( i );
+			if ( rag )
+				rag->RecheckCollisionFilter();
+			continue;
+		}
+		if ( contact.collisionState == COLLSTATE_ENABLED && contact.timeStamp == gpGlobals->curtime &&
+			 contact.timeStamp - contact.startTime > 0.5f )
+		{
+			CRagdollProp *rag = TrappedDebris( contact.hEntity0, contact.hEntity1 );
+			if ( !rag )
+				rag = TrappedDebris( contact.hEntity1, contact.hEntity0 );
+			if ( rag )
+			{
+				contact.collisionState = COLLSTATE_SEPARATING_DEBRIS;
+				DevMsg( 2, "Separating debris pair #%d and #%d\n", contact.hEntity0->entindex(), contact.hEntity1->entindex() );
+				rag->RecheckCollisionFilter();
+				continue;
+			}
+		}
 		if ( contact.collisionState == COLLSTATE_ENABLED && contact.timeStamp == gpGlobals->curtime &&
 			contact.timeStamp - contact.startTime > 0.25f &&
 			( ResolveNPCSupportContact( contact.hEntity0, contact.hEntity1 ) ||
