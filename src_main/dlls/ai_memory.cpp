@@ -27,6 +27,7 @@ AI_EnemyInfo_t::AI_EnemyInfo_t(void)
 	hEnemy				= NULL;
 	vLastKnownLocation	= vec3_origin;
 	timeValidEnemy		= 0;
+	timeLastReacquired = 0;
 }
 
  
@@ -119,6 +120,7 @@ BEGIN_SIMPLE_DATADESC( AI_EnemyInfo_t )
 	DEFINE_FIELD( AI_EnemyInfo_t, vLastKnownLocation, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( AI_EnemyInfo_t, hEnemy, 			FIELD_EHANDLE ),
 	DEFINE_FIELD( AI_EnemyInfo_t, timeValidEnemy, FIELD_TIME ),
+	DEFINE_FIELD( AI_EnemyInfo_t, timeLastReacquired, FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, flLastTimeSeen, 	FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bDangerMemory, 		FIELD_BOOLEAN ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bEludedMe, 			FIELD_BOOLEAN ),
@@ -248,7 +250,11 @@ bool CAI_Enemies::UpdateMemory(CAI_Network* pAINet, CBaseEntity *pEnemy, const V
 		pMemory->bEludedMe = false;
 
 		// Only update if the enemy has moved
-		if ((pMemory->vLastKnownLocation - vPosition).Length()>12.0)
+		const float deltaSq = (pMemory->vLastKnownLocation - vPosition).LengthSqr();
+		if ( deltaSq > 240.0f * 240.0f ||
+			 ( deltaSq > 48.0f * 48.0f && gpGlobals->curtime - pMemory->flLastTimeSeen > 4.0f ) )
+			pMemory->timeLastReacquired = gpGlobals->curtime;
+		if ( deltaSq > 12.0f * 12.0f )
 		{
 			pMemory->vLastKnownLocation = vPosition;
 
@@ -262,6 +268,7 @@ bool CAI_Enemies::UpdateMemory(CAI_Network* pAINet, CBaseEntity *pEnemy, const V
 
 	pAddMemory->timeValidEnemy = gpGlobals->curtime + reactionDelay;
 	pAddMemory->flLastTimeSeen = gpGlobals->curtime;
+	pAddMemory->timeLastReacquired = firstHand ? gpGlobals->curtime : gpGlobals->curtime - m_flFreeKnowledgeDuration - 0.01f;
 	pAddMemory->bEludedMe = false;
 
 	// I'm either remembering a postion of an enmey of just a danger position

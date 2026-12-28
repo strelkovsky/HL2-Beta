@@ -105,6 +105,10 @@ ConVar ai_reaction_delay_alert( "ai_reaction_delay_alert", "0.1" );
 ConVar ai_spread_cone_focus_time( "ai_spread_cone_focus_time", "0.6" );
 ConVar ai_spread_defocused_cone_multiplier( "ai_spread_defocused_cone_multiplier", "3.0" );
 #endif
+ConVar ai_shot_bias( "ai_shot_bias", "1.0" );
+ConVar ai_shot_bias_min( "ai_shot_bias_min", "-1.0" );
+ConVar ai_shot_bias_max( "ai_shot_bias_max", "1.0" );
+ConVar ai_spread_pattern_focus_time( "ai_spread_pattern_focus_time", "0.8" );
 ConVar	ai_lead_time( "ai_lead_time","0.09" );
 ConVar	ai_shot_stats( "ai_shot_stats", "0" );
 ConVar	ai_shot_stats_term( "ai_shot_stats_term", "300" );
@@ -976,7 +980,7 @@ public:
 		VectorVectors( m_vecShotDirection, m_vecRight, m_vecUp );
 	};
 
-	const Vector &ApplySpread( const Vector &vecSpread );
+	const Vector &ApplySpread( const Vector &vecSpread, float bias = 1.0f );
 
 	const Vector &GetShotDirection()	{ return m_vecShotDirection; }
 	const Vector &GetResult()			{ return m_vecResult; }
@@ -995,17 +999,23 @@ private:
 // and modify the direction to point somewhere within the 
 // spread. This used to live inside FireBullets.
 //---------------------------------------------------------
-const Vector &CShotManipulator::ApplySpread( const Vector &vecSpread )
+const Vector &CShotManipulator::ApplySpread( const Vector &vecSpread, float bias )
 {
-	// get circular gaussian spread
-	float x, y, z;
-
+	const float lo = ai_shot_bias_min.GetFloat();
+	const float hi = ai_shot_bias_max.GetFloat();
+	const float pattern = clamp( lo + (hi - lo) * clamp( bias, 0.0f, 1.0f ), -1.0f, 1.0f );
+	const float weight = fabsf( pattern ) * 0.5f;
+	float x, y;
 	do
 	{
-		x = random->RandomFloat(-0.5,0.5) + random->RandomFloat(-0.5,0.5);
-		y = random->RandomFloat(-0.5,0.5) + random->RandomFloat(-0.5,0.5);
-		z = x*x+y*y;
-	} while (z > 1);
+		x = random->RandomFloat(-1,1) * weight + random->RandomFloat(-1,1) * (1.0f - weight);
+		y = random->RandomFloat(-1,1) * weight + random->RandomFloat(-1,1) * (1.0f - weight);
+		if ( pattern < 0.0f )
+		{
+			x = (x >= 0.0f ? 1.0f : -1.0f) - x;
+			y = (y >= 0.0f ? 1.0f : -1.0f) - y;
+		}
+	} while ( x*x + y*y > 1.0f );
 
 	m_vecResult = m_vecShotDirection + x * vecSpread.x * m_vecRight + y * vecSpread.y * m_vecUp;
 
@@ -6120,6 +6130,28 @@ Vector CAI_BaseNPC::GetShootEnemyDir( const Vector &shootOrigin )
 //-----------------------------------------------------------------------------
 // Simulates many times and reports statistical accuracy. 
 //-----------------------------------------------------------------------------
+Vector CAI_BaseNPC::GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target )
+{
+	return BaseClass::GetAttackAccuracy( weapon, target );
+}
+
+float CAI_BaseNPC::GetSpreadBias( CBaseCombatWeapon *weapon, CBaseEntity *target )
+{
+	float bias = ai_shot_bias.GetFloat();
+	if ( bias == 1.0f )
+		bias = GetWeaponBias( weapon );
+
+	const AI_EnemyInfo_t *memory = target ? GetEnemies()->Find( target ) : NULL;
+	const float focus = ai_spread_pattern_focus_time.GetFloat();
+	if ( memory && focus > 0.0f )
+	{
+		const float sinceValid = gpGlobals->curtime - memory->timeValidEnemy;
+		const float elapsed = sinceValid < focus ? sinceValid : gpGlobals->curtime - memory->timeLastReacquired;
+		bias *= clamp( elapsed / focus, 0.0f, 1.0f );
+	}
+	return bias;
+}
+
 void CAI_BaseNPC::CollectShotStats( const Vector &vecShootOrigin, const Vector &vecShootDir )
 {
 	int iterations = ai_shot_stats_term.GetInt();
@@ -6130,7 +6162,7 @@ void CAI_BaseNPC::CollectShotStats( const Vector &vecShootOrigin, const Vector &
 	for( int i = 0 ; i < iterations ; i++ )
 	{
 		// Apply appropriate accuracy.
-		manipulator.ApplySpread( GetAttackAccuracy( GetActiveWeapon(), GetEnemy() ) );
+		manipulator.ApplySpread( GetAttackAccuracy( GetActiveWeapon(), GetEnemy() ), GetSpreadBias( GetActiveWeapon(), GetEnemy() ) );
 		Vector shotDir = manipulator.GetResult();
 
 		Vector vecEnd = vecShootOrigin + shotDir * 8192;
@@ -6151,7 +6183,7 @@ void CAI_BaseNPC::CollectShotStats( const Vector &vecShootOrigin, const Vector &
 #ifdef HL2_DLL
 Vector CAI_BaseNPC::GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget )
 {
-	Vector spread = BaseClass::GetAttackAccuracy( pWeapon, pTarget );
+	Vector spread = GetWeaponSpread( pWeapon, pTarget );
 	const AI_EnemyInfo_t *memory = pTarget ? GetEnemies()->Find( pTarget ) : NULL;
 	const float focusTime = ai_spread_cone_focus_time.GetFloat();
 	const float multiplier = ai_spread_defocused_cone_multiplier.GetFloat();
@@ -6203,7 +6235,7 @@ Vector CAI_BaseNPC::GetActualShootTrajectory( const Vector &shootOrigin )
 	CShotManipulator manipulator( shotDir );
 
 	// Apply appropriate accuracy.
-	manipulator.ApplySpread( GetAttackAccuracy( GetActiveWeapon(), GetEnemy() ) );
+	manipulator.ApplySpread( GetAttackAccuracy( GetActiveWeapon(), GetEnemy() ), GetSpreadBias( GetActiveWeapon(), GetEnemy() ) );
 	shotDir = manipulator.GetResult();
 
 	// Look for an opportunity to make misses hit interesting things.

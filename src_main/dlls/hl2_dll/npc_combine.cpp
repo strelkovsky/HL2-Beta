@@ -2330,18 +2330,40 @@ void CNPC_Combine::OnEndMoveAndShoot()
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+// Savegames may cache the older perfect AR2 rating. Select the retail
+// spread and shot distribution from the equipped weapon at fire time.
+static bool IsEpisodeCampaign()
+{
+	const char *map = STRING( gpGlobals->mapname );
+	return map && ( !Q_strnicmp( map, "ep1_", 4 ) || !Q_strnicmp( map, "ep2_", 4 ) );
+}
+
+Vector CNPC_Combine::GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target )
+{
+	if ( weapon && FClassnameIs( weapon, "weapon_ar2" ) )
+		return VECTOR_CONE_3DEGREES * ( IsEpisodeCampaign() ? 5.0f / 3.0f : 3.0f );
+	if ( weapon && FClassnameIs( weapon, "weapon_smg1" ) )
+		return VECTOR_CONE_5DEGREES * ( 10.0f / 3.0f );
+	return BaseClass::GetWeaponSpread( weapon, target );
+}
+
+float CNPC_Combine::GetWeaponBias( CBaseCombatWeapon *weapon )
+{
+	if ( weapon && FClassnameIs( weapon, "weapon_ar2" ) )
+		return IsEpisodeCampaign() ? 0.75f : 0.85f;
+	if ( weapon && FClassnameIs( weapon, "weapon_smg1" ) )
+		return 0.75f;
+	return BaseClass::GetWeaponBias( weapon );
+}
+
 int CNPC_Combine::CalcWeaponProficiency( CBaseCombatWeapon *pWeapon )
 {
-	if( FClassnameIs( pWeapon, "weapon_ar2" )		|| 
-		FClassnameIs( pWeapon, "weapon_shotgun" )	)
-	{
+	if ( FClassnameIs( pWeapon, "weapon_ar2" ) )
+		return IsEpisodeCampaign() ? WEAPON_PROFICIENCY_VERY_HIGH : WEAPON_PROFICIENCY_HIGH;
+	if ( FClassnameIs( pWeapon, "weapon_shotgun" ) )
 		return WEAPON_PROFICIENCY_PERFECT;
-	}
-
-	if( FClassnameIs( pWeapon, "weapon_smg1" ) )
-	{
-		return WEAPON_PROFICIENCY_LOW;
-	}
+	if ( FClassnameIs( pWeapon, "weapon_smg1" ) )
+		return WEAPON_PROFICIENCY_HIGH;
 
 	return BaseClass::CalcWeaponProficiency( pWeapon );
 }

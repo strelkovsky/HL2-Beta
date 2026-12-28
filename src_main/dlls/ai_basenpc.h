@@ -1158,6 +1158,9 @@ public:
 	virtual Vector		GetAttackAccuracy( CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget = NULL );
 	virtual Vector		GetActualShootTrajectory( const Vector &shootOrigin );
 #endif //HL2_DLL
+	virtual Vector		GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target );
+	virtual float		GetWeaponBias( CBaseCombatWeapon *weapon ) { return 1.0f; }
+	float				GetSpreadBias( CBaseCombatWeapon *weapon, CBaseEntity *target );
 	virtual void		CollectShotStats( const Vector &vecShootOrigin, const Vector &vecShootDir );
 	virtual Vector		BodyTarget( const Vector &posSrc, bool bNoisy = true );
 	virtual void		FireBullets( int cShots, const Vector &vecSrc, const Vector &vecDirShooting, const Vector &vecSpread, float flDistance, int iBulletType, int iTracerFreq = 4, int firingEntID = -1, int attachmentID = -1,int iDamage = 0, CBaseEntity *pAttacker = NULL, bool bFirstShotAccurate = false );

@@ -112,6 +112,8 @@ public:
 
 	// Combat
 	int				CalcWeaponProficiency( CBaseCombatWeapon *pWeapon );
+	virtual Vector	GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target );
+	virtual float	GetWeaponBias( CBaseCombatWeapon *weapon );
 
 
 	// -------------

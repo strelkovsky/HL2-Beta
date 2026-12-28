@@ -29,6 +29,7 @@ struct AI_EnemyInfo_t
 
 	Vector			vLastKnownLocation;
 	float			timeValidEnemy;		// Earliest time this enemy can be selected
+	float			timeLastReacquired;
 	float			flLastTimeSeen;		// Last time enemy was seen
 	bool			bDangerMemory;		// Memory of danger position w/o Enemy pointer
 	bool			bEludedMe;			// True if enemy not at last known location 
