@@ -975,13 +975,19 @@ static CRagdollProp *GrabLivingTarget( CBaseEntity *target, CBaseCombatCharacter
 	return body;
 }
 
-static void LaunchRagdoll( CRagdollProp *body, CBasePlayer *owner, const Vector &velocity )
+static void LaunchRagdoll( CRagdollProp *body, CBasePlayer *owner, const Vector &velocity,
+	const AngularImpulse *launchSpin = NULL )
 {
 	ragdoll_t *rag = body->GetRagdoll();
 	for ( int i = 0; i < rag->listCount; ++i )
 	{
 		IPhysicsObject *part = rag->list[i].pObject;
-		part->AddVelocity( &velocity, NULL );
+		// A held body loses its carry velocity on release. Apply one launch
+		// impulse to every bone, keeping additive velocity for direct punts.
+		if ( launchSpin )
+			part->SetVelocity( &velocity, launchSpin );
+		else
+			part->AddVelocity( &velocity, NULL );
 	}
 	RememberLaunch( owner, body->VPhysicsGetObject(), gpGlobals->curtime );
 	DevMsg( 2, "Mega physcannon launched ragdoll at %.1f\n", velocity.Length() );
@@ -1638,7 +1644,7 @@ void CWeaponPhysCannon::LaunchObject( const Vector &vecDir, float flForce )
 
 		CRagdollProp *body = dynamic_cast<CRagdollProp *>( pObject );
 		if ( body && IsMega() )
-			LaunchRagdoll( body, ToBasePlayer( GetOwner() ), vVel );
+			LaunchRagdoll( body, ToBasePlayer( GetOwner() ), vVel, &aVel );
 		else if ( pPhysObject )
 		{
 			pPhysObject->AddVelocity( &vVel, &aVel );
