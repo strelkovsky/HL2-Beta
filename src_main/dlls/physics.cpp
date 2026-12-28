@@ -111,6 +111,7 @@ struct penetrateevent_t
 	float			startTime;
 	float			timeStamp;
 	int				collisionState;
+	float			nextFloorCheck;
 };
 
 const float FLUID_TIME_MAX = 2.0f; // keep track of last time hitting fluid for up to 2 seconds 
@@ -574,6 +575,64 @@ static bool ResolveNPCSupportContact( CBaseEntity *npc, CBaseEntity *support )
 	return true;
 }
 
+// This VPhysics interface has no constraint-group error query. A resting
+// ragdoll can also have intact joints but a limb wedged just below the floor.
+// Resolve only a confirmed shallow world overlap, outside the collision callback.
+static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity )
+{
+	if ( !world || world->entindex() != 0 || !entity || !FClassnameIs( entity, "prop_ragdoll" ) )
+		return false;
+
+	CRagdollProp *prop = dynamic_cast<CRagdollProp *>( entity );
+	if ( !prop || prop->GetMoveParent() || prop->IsMarkedForDeletion() )
+		return false;
+
+	ragdoll_t *rag = prop->GetRagdoll();
+	if ( rag->listCount <= 0 || rag->listCount > RAGDOLL_MAX_ELEMENTS )
+		return false;
+
+	Vector origins[RAGDOLL_MAX_ELEMENTS];
+	QAngle angles[RAGDOLL_MAX_ELEMENTS];
+	const Vector up( 0, 0, 1 );
+	float depth = 0;
+	for ( int i = 0; i < rag->listCount; ++i )
+	{
+		IPhysicsObject *part = rag->list[i].pObject;
+		if ( !part || !part->IsMoveable() || !part->GetCollide() || (part->GetGameFlags() & FVPHYSICS_PLAYER_HELD) )
+			return false;
+
+		Vector velocity;
+		part->GetVelocity( &velocity, NULL );
+		if ( velocity.LengthSqr() > 64.0f * 64.0f )
+			return false;
+		part->GetPosition( &origins[i], &angles[i] );
+		Vector bottom = physcollision->CollideGetExtent( part->GetCollide(), origins[i], angles[i], -up );
+		trace_t tr;
+		UTIL_TraceLine( bottom + up * 3, bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+		if ( tr.DidHit() && !tr.startsolid && tr.m_pEnt == world && tr.plane.normal.z > 0.99f )
+			depth = max( depth, tr.endpos.z - bottom.z );
+	}
+	if ( depth < 0.5f || depth > 2.5f )
+		return false;
+
+	// Translate the entire articulated body to preserve joint offsets.
+	const Vector delta = up * ( depth + 0.5f );
+	for ( int i = 0; i < rag->listCount; ++i )
+	{
+		IPhysicsObject *part = rag->list[i].pObject;
+		Vector top = physcollision->CollideGetExtent( part->GetCollide(), origins[i], angles[i], up );
+		trace_t tr;
+		UTIL_TraceLine( top, top + delta, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+		if ( tr.DidHit() )
+			return false;
+	}
+
+	for ( int i = 0; i < rag->listCount; ++i )
+		rag->list[i].pObject->SetPosition( origins[i] + delta, angles[i], true );
+	DevMsg( 2, "Resolved ragdoll floor contact #%d (%.2f units)\n", prop->entindex(), depth );
+	return true;
+}
+
 void CCollisionEvent::UpdatePenetrateEvents( void )
 {
 	for ( int i = m_penetrateEvents.Count()-1; i >= 0; --i )
@@ -586,6 +645,14 @@ void CCollisionEvent::UpdatePenetrateEvents( void )
 		{
 			m_penetrateEvents.FastRemove( i );
 			continue;
+		}
+		if ( contact.collisionState == COLLSTATE_ENABLED && contact.timeStamp == gpGlobals->curtime &&
+			gpGlobals->curtime >= contact.nextFloorCheck )
+		{
+			// Keep tracking until contact ceases. Never reset the failure timeout.
+			contact.nextFloorCheck = gpGlobals->curtime + 0.5f;
+			if ( !ResolveRagdollFloorContact( contact.hEntity0, contact.hEntity1 ) )
+				ResolveRagdollFloorContact( contact.hEntity1, contact.hEntity0 );
 		}
 		if ( m_penetrateEvents[i].collisionState == COLLSTATE_TRYDISABLE )
 		{
@@ -651,6 +718,7 @@ penetrateevent_t &CCollisionEvent::FindOrAddPenetrateEvent( CBaseEntity *pEntity
 		event.hEntity0 = pEntity0;
 		event.hEntity1 = pEntity1;
 		event.startTime = gpGlobals->curtime;
+		event.nextFloorCheck = event.startTime + 0.5f;
 		event.collisionState = COLLSTATE_ENABLED;
 	}
 	penetrateevent_t &event = m_penetrateEvents[index];
