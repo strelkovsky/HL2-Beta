@@ -5,18 +5,20 @@ import struct
 from pathlib import Path
 
 from import_orange_box_boxcar import install
-from install_orange_box_city17 import archive_reader
+from install_orange_box_city17 import archive_reader, wave_paths
 from install_orange_box_prison import blocks, register
 
 
-def mechanism_cues(game):
+def citadel_cues(game):
     # The pod's door and vehicle sounds are requested by code, not map I/O.
     cues = {b"d3_citadel.pod_open", b"d3_citadel.pod_close", b"prisonerpod.nosound"}
+    music = set()
     for name in [f"d3_citadel_{i:02}" for i in range(1, 6)] + ["d3_breen_01"]:
         bsp = (game / "maps" / (name + ".bsp")).read_bytes()
         offset, size = struct.unpack_from("<ii", bsp, 8)
         cues.update(re.findall(rb"d3_citadel\.[\w.]+", bsp[offset:offset + size].lower()))
-    return cues
+        music.update(re.findall(rb"\bsong[\w.]+", bsp[offset:offset + size].lower()))
+    return cues, music
 
 
 def resources(game, archives):
@@ -25,8 +27,22 @@ def resources(game, archives):
     data = read(pod)
     if not data or b"PrisonerPod.NoSound" not in data:
         raise ValueError(f"Missing or incomplete {pod}")
-    requested = mechanism_cues(game)
+    requested, music = citadel_cues(game)
     available = {}
+    # Only register cues for tracks already mounted by the local game.
+    mounted = game.parent / "ob_content"
+    script = mounted / "scripts/level_sounds_music.txt"
+    if script.is_file():
+        for key, block in blocks(script.read_bytes()):
+            if key not in music:
+                continue
+            paths = set(wave_paths(block))
+            if paths and all(path.startswith("sound/music/") and ".." not in path.split("/")
+                             and any((root / path).is_file() for root in (game, mounted))
+                             for path in paths):
+                requested.add(key)
+                available[key] = block
+
     for filename in ("level_sounds_citadel.txt", "game_sounds_vehicles.txt"):
         source = read("scripts/" + filename)
         if not source:
