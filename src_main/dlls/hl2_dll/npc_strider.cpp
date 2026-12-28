@@ -1468,8 +1468,13 @@ bool CNPC_Strider::BecomeRagdoll( const CTakeDamageInfo &info, const Vector &for
 	// let the player move through the wreckage.
 	if ( info.GetInflictor() && FClassnameIs( info.GetInflictor(), "prop_combine_ball" ) )
 	{
-		PropBreakableCreateAll( GetModelIndex(), NULL, EyePosition(), GetAbsAngles(),
-			vec3_origin, RandomAngularImpulse( -150, 150 ), 1.0f, 600.0f, COLLISION_GROUP_NPC );
+		const Vector origin = EyePosition();
+		const AngularImpulse spin = RandomAngularImpulse( -150, 150 );
+		breakablepropparams_t params( origin, GetAbsAngles(), vec3_origin, spin );
+		params.impactEnergyScale = 1.0f;
+		params.defBurstScale = 600.0f;
+		params.defCollisionGroup = COLLISION_GROUP_NPC;
+		PropBreakableCreateAll( GetModelIndex(), NULL, params, this );
 		m_fEffects |= EF_NODRAW;
 		UTIL_Remove( this );
 		return true;

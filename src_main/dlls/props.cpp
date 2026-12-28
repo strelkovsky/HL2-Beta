@@ -29,6 +29,7 @@
 #include "utlrbtree.h"
 #include "vstdlib/strtools.h"
 #include "physics_impact_damage.h"
+#include "physics_prop_ragdoll.h"
 #include "keyvalues.h"
 #include "filesystem.h"
 #include "mapentities.h"
@@ -1627,6 +1628,7 @@ int CPhysicsProp::DrawDebugTextOverlays(void)
 // list of models to break into
 struct breakmodel_t
 {
+	bool		isRagdoll;
 	Vector		offset;
 	char		modelName[1024];
 	float		fadeTime;
@@ -1647,6 +1649,7 @@ public:
 		// Retail PHY break blocks can name ragdoll debris instead of a model.
 		if ( !strcmpi( pKey, "model" ) || !strcmpi( pKey, "ragdoll" ) )
 		{
+			pModel->isRagdoll = !strcmpi( pKey, "ragdoll" );
 			char tmp[1024];
 			Q_strncpy( tmp, pValue, sizeof(pModel->modelName) );
 			if ( strnicmp( tmp, "models/", 7 ) )
@@ -1693,6 +1696,7 @@ public:
 	virtual void SetDefaults( void *pData ) 
 	{
 		breakmodel_t *pModel = (breakmodel_t *)pData;
+		pModel->isRagdoll = false;
 		pModel->modelName[0] = 0;
 		pModel->offset = vec3_origin;
 		pModel->health = 1;
@@ -1733,6 +1737,56 @@ static void BreakModelList( CUtlVector<breakmodel_t> &list, int modelindex, floa
 		}
 	}
 	physcollision->VPhysicsKeyParserDestroy( pParse );
+}
+
+static CRagdollProp *CreateBreakRagdoll( CBaseAnimating *source, const breakmodel_t *part,
+	const Vector &position, const QAngle &angles )
+{
+	CRagdollProp *rag = static_cast<CRagdollProp *>( CBaseEntity::CreateNoSpawn( "prop_ragdoll", position, angles, source ) );
+	if ( !rag )
+		return NULL;
+
+	rag->SetModelName( AllocPooledString( part->modelName ) );
+	rag->SetModel( STRING( rag->GetModelName() ) );
+	const int count = rag->GetNumBones();
+	if ( count <= 0 || count > MAXSTUDIOBONES || !modelinfo->GetVCollide( rag->GetModelIndex() ) )
+	{
+		UTIL_Remove( rag );
+		return NULL;
+	}
+
+	rag->ResetSequence( 0 );
+	matrix3x4_t bones[MAXSTUDIOBONES];
+	rag->CBaseAnimating::SetupBones( bones, BONE_USED_BY_ANYTHING );
+	// Our server SetupBones does not merge a parent's pose automatically.
+	// Keep the fragment's own pose for bones absent from the source.
+	if ( source && source->GetModel() )
+	{
+		matrix3x4_t parent[MAXSTUDIOBONES];
+		const int parentCount = source->GetNumBones();
+		source->SetupBones( parent, BONE_USED_BY_ANYTHING );
+		studiohdr_t *legacy = NULL;
+		bool native = ResolveStudioModelHeader( rag->GetModel(), modelinfo, g_pServerMdl44ModelInfo, legacy );
+		for ( int i = 0; i < count; ++i )
+		{
+			const char *name = NULL;
+			if ( native )
+				g_pServerMdl44ModelInfo->BoneName( rag->GetModel(), i, name );
+			else if ( legacy )
+				name = legacy->pBone( i )->pszName();
+			int match = name ? source->LookupBone( name ) : -1;
+			if ( match >= 0 && match < parentCount )
+				MatrixCopy( parent[match], bones[i] );
+		}
+	}
+	rag->SetAbsAngles( vec3_angle );
+	rag->InitRagdoll( vec3_origin, -1, vec3_origin, bones, bones, 0.1f, part->collisionGroup, true );
+	if ( !rag->GetRagdoll()->listCount )
+	{
+		UTIL_Remove( rag );
+		return NULL;
+	}
+	return rag;
 }
 
 static void BreakModelCreateSingle( CBaseEntity *pOwner, breakmodel_t *pModel, const Vector &position, 
@@ -1876,7 +1930,7 @@ static int PropModelSkinFamilies( const model_t *model )
 	return legacy ? max( 0, legacy->numskinfamilies ) : 0;
 }
 
-void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params )
+void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params, CBaseAnimating *poseSource )
 {
 	vcollide_t *pCollide = modelinfo->GetVCollide( modelindex );
 	if ( !pCollide )
@@ -1939,6 +1993,24 @@ void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const bre
 		if ( nActualSkin > PropModelSkinFamilies( model ) )
 			nActualSkin = 0;
 
+		if ( list[i].isRagdoll )
+		{
+			CBaseAnimating *source = poseSource ? poseSource : dynamic_cast<CBaseAnimating *>( pOwnerEntity );
+			CRagdollProp *rag = CreateBreakRagdoll( source, &list[i], position, params.angles );
+			if ( !rag )
+				continue;
+			rag->m_nSkin = nActualSkin;
+			rag->m_iHealth = list[i].health;
+			if ( list[i].fadeTime > 0 )
+			{
+				rag->SetThink( &CBaseEntity::SUB_StartFadeOut );
+				rag->SetNextThink( gpGlobals->curtime + list[i].fadeTime );
+			}
+			ragdoll_t *parts = rag->GetRagdoll();
+			for ( int j = 0; j < parts->listCount; ++j )
+				parts->list[j].pObject->SetVelocity( &objectVelocity, &params.angularVelocity );
+			continue;
+		}
 		BreakModelCreateSingle( pOwnerEntity, &list[i], position, params.angles, objectVelocity, params.angularVelocity, nActualSkin, params );
 	}
 }

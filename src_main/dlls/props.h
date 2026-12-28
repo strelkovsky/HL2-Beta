@@ -270,7 +270,7 @@ float GetBreakableDamage( const CTakeDamageInfo &inputInfo, CBreakableProp *pPro
 bool PropData_PrecacheBreakableGroup( const char *groupName );
 int PropData_RandomBreakableModelIndex( const char *groupName );
 void PropBreakablePrecacheAll( string_t modelName );
-void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params );
+void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params, CBaseAnimating *poseSource = NULL );
 void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const Vector &origin, const QAngle &angles, const Vector &velocity, const AngularImpulse &angularVelocity, float impactEnergyScale, float burstScale, int collisionGroup );
 
 #endif // PROPS_H
