@@ -102,7 +102,7 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights, pub
     bool active = false, boundMaterial = false;
     int defaultAnisotropy = 1;
     bool enhanced = false, fxaa = false;
-    float ssao = 0;
+    float ssao = 0, bloom = 0;
     VulkanMatrices matrices;
     VulkanSceneState scene;
     bool overrideDepth = false, depthEnabled = true, equalDepth = false, ignoreDepth = false;
@@ -152,6 +152,7 @@ public:
             frame.enhancedWater = enhanced && CommandLine()->ParmValue("-vkwater", 1) != 0;
             fxaa = enhanced && CommandLine()->ParmValue("-vkfxaa", 1) != 0;
             ssao = enhanced ? std::clamp(CommandLine()->ParmValue("-vkssao", 1.f), 0.f, 2.f) : 0.f;
+            bloom = enhanced ? std::clamp(CommandLine()->ParmValue("-vkbloom", 1.f), 0.f, 2.f) : 0.f;
             defaultAnisotropy = enhanced ? CommandLine()->ParmValue("-vkaniso", 8) : 1;
             SetAnisotropicLevel(1);
             // The first milestone presents to the primary desktop, including on hybrid GPUs.
@@ -859,10 +860,11 @@ public:
         }
         try
         {
-            VulkanPostProcess post(frame, bw, bh, fxaa, ssao);
+            VulkanPostProcess post(frame, bw, bh, fxaa, ssao, bloom);
             if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
-                Msg("Vulkan post: FXAA %d, SSAO %.2f, begin %d, draws %u\n", int(fxaa),
-                    frame.occlusion ? ssao : 0.f, int(frame.postBegin), unsigned(frame.draws.size()));
+                Msg("Vulkan post: FXAA %d, SSAO %.2f, begin %d, draws %u, bloom %.2f\n", int(fxaa),
+                    frame.occlusion ? ssao : 0.f, int(frame.postBegin), unsigned(frame.draws.size()),
+                    frame.postBegin != SIZE_MAX && frame.bloom.back() ? bloom : 0.f);
             if (format == IMAGE_FORMAT_BGRA8888)
             {
                 renderer->ReadPixels(background, frame, left, top, width, height, data);
@@ -925,7 +927,7 @@ public:
         {
             int width, height;
             GetWindowSize(width, height);
-            VulkanPostProcess post(frame, width, height, fxaa, ssao);
+            VulkanPostProcess post(frame, width, height, fxaa, ssao, bloom);
             renderer->Present(background, frame);
             auto &s = frame.state;
             if (!s.x && !s.y && s.width == width && s.height == height)

@@ -1,6 +1,6 @@
 # Compare DirectX with classic Vulkan, or both Vulkan modes with -Graphics.
 # Run from a built checkout with the HL2 content installed.
-param([switch]$Gates, [switch]$Refraction, [switch]$Graphics, [switch]$Post, [switch]$Profiles)
+param([switch]$Gates, [switch]$Refraction, [switch]$Graphics, [switch]$Post, [switch]$Profiles, [switch]$Bloom)
 $ErrorActionPreference = 'Stop'
 $gateViews = @(
     @('-2224 -2328 -16', '4 28 0'),
@@ -51,7 +51,7 @@ $views = [ordered]@{
         @('-875 3124 247', '-6 270 0')
     )
 }
-if ($Graphics -or $Post) {
+if ($Graphics -or $Post -or $Bloom) {
     $prison = $views['d2_prison_02']
     $views = [ordered]@{
         'd1_trainstation_02' = @(
@@ -69,7 +69,7 @@ if ($Graphics -or $Post) {
         'd1_canals_06' = $views['d1_canals_06']
     }
 }
-if ($Post) {
+if ($Post -or $Bloom) {
     $views = [ordered]@{
         'd1_trainstation_02' = $views['d1_trainstation_02']
         'd2_prison_02' = $prison
@@ -77,10 +77,10 @@ if ($Post) {
     }
 }
 if ($Profiles) {
-    if ($Refraction -or $Gates -or $Graphics -or $Post) { throw 'Run -Profiles separately' }
+    if ($Refraction -or $Gates -or $Graphics -or $Post -or $Bloom) { throw 'Run -Profiles separately' }
     $views = [ordered]@{ 'd2_coast_03' = $views['d2_coast_03'] }
 }
-$multiMap = $Refraction -or $Graphics -or $Post -or $Profiles
+$multiMap = $Refraction -or $Graphics -or $Post -or $Profiles -or $Bloom
 $out = (Resolve-Path "$PSScriptRoot/../../../build").Path
 $tests = Join-Path $out 'hl2/testscripts'
 New-Item -ItemType Directory -Force -Path $tests | Out-Null
@@ -164,13 +164,14 @@ function Confirm-Profile($renderer, $log, $offset) {
         'tuned' { 'FXAA 0, SSAO 0.50' }
         default { 'FXAA 0, SSAO 0.00, begin -1' }
     }
-    foreach ($expected in "profile $profile", "water refraction $water", "Vulkan post: $post") {
+    $glow = if ($renderer -eq 'full') { '1.00' } else { '0.00' }
+    foreach ($expected in "profile $profile", "water refraction $water", "Vulkan post: $post", "bloom $glow") {
         if (!$stats.Contains($expected)) { throw "$renderer missing '$expected' in $log" }
     }
 }
 
-$renderers = if ($Profiles) { 'base', 'flag', 'plain', 'full', 'override', 'tuned' } elseif ($Post) { 'off', 'fxaa', 'ssao', 'both' } elseif ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
-$size = if ($Graphics -or $Post -or $Profiles) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
+$renderers = if ($Profiles) { 'base', 'flag', 'plain', 'full', 'override', 'tuned' } elseif ($Bloom) { 'noglow', 'glow' } elseif ($Post) { 'off', 'fxaa', 'ssao', 'both' } elseif ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
+$size = if ($Graphics -or $Post -or $Profiles -or $Bloom) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
 $scenes = if ($multiMap) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
 foreach ($scene in $scenes) {
     $count = if ($multiMap) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
@@ -180,11 +181,12 @@ foreach ($scene in $scenes) {
         $options = "-windowed $size -nosound -nojoy -novid -condebug -game hl2 -noassert -nomouse -backgroundtest -TestScript $test"
         $useVulkan = $renderer -notin 'dx', 'base', 'flag'
         if ($useVulkan) { $options += ' -vulkan' }
-        if ($renderer -in 'gfx', 'off', 'fxaa', 'ssao', 'both', 'flag', 'full', 'override', 'tuned') {
+        if ($renderer -in 'gfx', 'noglow', 'glow', 'off', 'fxaa', 'ssao', 'both', 'flag', 'full', 'override', 'tuned') {
             $options += ' -vkgfx'
         }
-        if ($renderer -eq 'override') { $options += ' -vkclassic -vkfxaa 1 -vkssao 2 -vkwater 1' }
+        if ($renderer -eq 'override') { $options += ' -vkclassic -vkfxaa 1 -vkssao 2 -vkwater 1 -vkbloom 2' }
         if ($renderer -eq 'tuned') { $options += ' -vkwater 0 -vkfxaa 0 -vkssao 0.5' }
+        if ($renderer -in 'noglow', 'tuned', 'off', 'fxaa', 'ssao', 'both') { $options += ' -vkbloom 0' }
         if ($renderer -in 'off', 'fxaa') { $options += ' -vkssao 0' }
         if ($renderer -in 'off', 'ssao') { $options += ' -vkfxaa 0' }
         $start = Get-Date

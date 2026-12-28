@@ -422,13 +422,14 @@ struct Display
         };
         for (auto *t : cache.targets) if (t->shadowAtlas) renderTarget(t);
         for (auto *t : cache.targets)
-            if (!t->shadowAtlas && t != frame.scene.get() && t != frame.postScene.get() && t != frame.occlusion.get())
+            if (!t->shadowAtlas && t != frame.scene.get() && !t->postTarget)
                 renderTarget(t);
         if (frame.composite != SIZE_MAX) renderTarget(frame.scene.get());
         if (frame.postBegin != SIZE_MAX)
         {
             renderTarget(frame.postScene.get());
             if (frame.occlusion) renderTarget(frame.occlusion.get());
+            for (const auto &level : frame.bloom) if (level) renderTarget(level.get());
         }
         const bool presentCopy = pass == *buffers->pass && buffers->canCopy && !cache.copies.empty();
         RenderView(color, frame, presentCopy ? *buffers->readPass : pass, target, buffers->extent, nullptr, output);
@@ -501,6 +502,8 @@ struct Display
                 if (frame.composite != SIZE_MAX && i < frame.composite) destination = frame.scene.get();
                 else if (frame.postBegin != SIZE_MAX && i < frame.postBegin) destination = frame.postScene.get();
                 else if (s.surface.flags[3] == OcclusionPass) destination = frame.occlusion.get();
+                else if (s.surface.flags[3] >= BloomExtractPass && s.surface.flags[3] <= BloomVerticalPass)
+                    destination = frame.bloom[s.surface.flags[3] - BloomExtractPass].get();
             }
             if (destination != texture) continue;
             if (draw.copyTo)

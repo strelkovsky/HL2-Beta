@@ -365,10 +365,26 @@ void shade()
         outputColor = ambientOcclusion();
         return;
     }
+    if (flags.w == 11u)
+    {
+        outputColor = vec4(extractHighlights(), 1.0);
+        return;
+    }
+    if (flags.w == 12u || flags.w == 13u)
+    {
+        outputColor = vec4(blurHighlights(uv.xy, flags.w == 12u), 1.0);
+        return;
+    }
     if (flags.w == 10u)
     {
         vec3 scene = flags.x != 0u ? fxaa(uv.xy) : texelFetch(detailTexture, ivec2(gl_FragCoord.xy), 0).rgb;
         if (selfTint.x > 0.0) scene *= resolveOcclusion();
+        if (selfTint.y > 0.0)
+        {
+            vec2 size = vec2(textureSize(secondBase, 0));
+            vec3 glow = textureLod(secondBase, gl_FragCoord.xy / (4.0 * size), 0.0).rgb;
+            scene += (1.0 - scene) * glow * (0.32 * selfTint.y);
+        }
         outputColor = vec4(scene, 1.0);
         return;
     }

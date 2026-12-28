@@ -89,9 +89,43 @@ float resolveOcclusion()
     return 1.0 - min(0.42, selfTint.x * 0.65 * sum / max(weights, 0.1));
 }
 
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+// The scene is display encoded. Select bright pixels before averaging so
+// small lamps survive downsampling and dark textures produce zero glow.
+vec3 extractHighlights()
+{
+    ivec2 origin = ivec2(gl_FragCoord.xy) * 4;
+    vec3 sum = vec3(0);
+    for (int y = 0; y < 4; ++y)
+    for (int x = 0; x < 4; ++x)
+    {
+        ivec2 p = min(origin + ivec2(x, y), ivec2(detail.xy) - 1);
+        vec3 c = texelFetch(detailTexture, p, 0).rgb;
+        float brightness = mix(luma(c), max(c.r, max(c.g, c.b)), 0.35);
+        sum += c * c * smoothstep(0.65, 0.98, brightness);
+    }
+    return sum / 16.0;
+}
+
+// Pair adjacent Gaussian taps with the linear clamp sampler.
+vec3 blurHighlights(vec2 p, bool horizontal)
+{
+    vec2 stepUV = (horizontal ? vec2(1, 0) : vec2(0, 1)) / vec2(textureSize(secondBase, 0));
+    const float offsets[6] = float[6](1.47925, 3.45171, 5.42446, 7.39766, 9.37146, 11.34600);
+    const float weights[6] = float[6](0.175898, 0.133876, 0.081900, 0.040271, 0.015915, 0.005055);
+    vec3 sum = textureLod(secondBase, p, 0.0).rgb * 0.094170;
+    for (int i = 0; i < 6; ++i)
+    {
+        vec2 delta = offsets[i] * stepUV;
+        sum += weights[i] * (textureLod(secondBase, p + delta, 0.0).rgb
+                           + textureLod(secondBase, p - delta, 0.0).rgb);
+    }
+    return sum;
+}
+
 // FXAA on the display-encoded color. Preserve low contrast surfaces, search
 // both directions along silhouettes and move only across the chosen edge.
-float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float luminanceAt(vec2 p) { return luma(textureLod(detailTexture, p, 0.0).rgb); }
 
 vec3 fxaa(vec2 p)

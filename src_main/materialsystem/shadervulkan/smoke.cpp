@@ -924,15 +924,27 @@ static int TestPostPasses()
     f.draws[1].state.maxDepth = 0.3f; // viewmodel
     f.draws[2].state.perspective = false; // HUD
     f.draws[3].state.target = std::make_shared<VulkanTexture>(64, 64, 0);
-    for (int mode = 0; mode < 4; ++mode)
+    for (int mode = 0; mode < 8; ++mode)
     {
         CHECK(f.postBegin == SIZE_MAX && f.draws.size() == 4 && f.indices.empty() && f.vertices.empty());
         const bool ao = (mode & 2) != 0;
-        VulkanPostProcess post(f, 321, 241, (mode & 1) != 0, ao ? 1.f : 0.f);
+        const bool bloom = (mode & 4) != 0;
+        VulkanPostProcess post(f, 321, 241, (mode & 1) != 0, ao ? 1.f : 0.f, bloom ? 0.5f : 0.f);
         if (!mode) { CHECK(f.postBegin == SIZE_MAX); continue; }
         CHECK(f.postBegin == 2 && f.indices.size() == 3 && f.vertices.size() == 3);
         CHECK(f.postScene->width == 321 && f.postScene->height == 241);
-        const auto &resolve = f.draws[ao ? 3 : 2].state;
+        const size_t first = ao ? 3 : 2;
+        const auto &resolve = f.draws[first + (bloom ? 3 : 0)].state;
+        CHECK(resolve.surface.waterFog[1] == (bloom ? 0.5f : 0.f));
+        CHECK(resolve.textures[SecondBase] == f.bloom.back());
+        for (size_t i = 0; i < f.bloom.size(); ++i)
+        {
+            if (!bloom) { CHECK(!f.bloom[i]); continue; }
+            CHECK(f.bloom[i] && f.bloom[i]->postTarget && f.bloom[i]->width == 81 && f.bloom[i]->height == 61);
+            const auto &pass = f.draws[first + i].state;
+            CHECK(pass.surface.flags[3] == BloomExtractPass + i);
+            CHECK(pass.textures[SecondBase] == (i ? f.bloom[i - 1] : nullptr));
+        }
         CHECK(resolve.surface.flags[3] == ResolvePass && resolve.surface.flags[0] == (mode & 1));
         CHECK(resolve.textures[WaterRefraction] == f.postScene && resolve.textures[Mask] == f.occlusion);
         if (ao)
@@ -943,9 +955,9 @@ static int TestPostPasses()
     }
     CHECK(f.draws.size() == 4 && !f.draws[2].state.perspective && f.draws[3].state.target);
     f.composite = 1;
-    VulkanPostProcess underwater(f, 321, 241, true, 1.f);
-    CHECK(f.postBegin == 2 && !f.occlusion && f.draws[2].state.surface.flags[3] == ResolvePass);
-    puts("FXAA/SSAO routing, odd extents, repeated readback and HUD ordering passed");
+    VulkanPostProcess underwater(f, 321, 241, true, 1.f, 0.f);
+    CHECK(f.postBegin == 2 && !f.occlusion && !f.bloom[0] && f.draws[2].state.surface.flags[3] == ResolvePass);
+    puts("FXAA/SSAO/bloom routing, odd extents, repeated readback and HUD ordering passed");
     return 0;
 }
 

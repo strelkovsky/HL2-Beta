@@ -221,6 +221,7 @@ struct TextureCache
         {
             allocateTarget(frame.postScene);
             if (frame.occlusion) allocateTarget(frame.occlusion);
+            for (const auto &level : frame.bloom) if (level) allocateTarget(level);
         }
         std::unordered_set<VulkanTexture *> written;
         for (auto &draw : frame.draws)

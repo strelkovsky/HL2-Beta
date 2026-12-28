@@ -14,16 +14,16 @@ class VulkanPostProcess
     {
         if (image && image->width == w && image->height == h) return;
         image = std::make_shared<VulkanTexture>(w, h, 0);
-        image->renderTarget = true;
+        image->renderTarget = image->postTarget = true;
     }
 
 public:
     VulkanPostProcess(const VulkanPostProcess &) = delete;
     VulkanPostProcess &operator=(const VulkanPostProcess &) = delete;
 
-    VulkanPostProcess(VulkanFrame &f, int w, int h, bool fxaa, float ssao) : frame(f)
+    VulkanPostProcess(VulkanFrame &f, int w, int h, bool fxaa, float ssao, float bloom) : frame(f)
     {
-        if (w < 4 || h < 4 || (!fxaa && ssao <= 0)) return;
+        if (w < 4 || h < 4 || (!fxaa && ssao <= 0 && bloom <= 0)) return;
 
         const VulkanDrawState *world = nullptr;
         size_t end = 0;
@@ -48,7 +48,7 @@ public:
             end = std::max(end, f.composite + 1);
             ssao = 0;
         }
-        if (!fxaa && ssao <= 0) return;
+        if (!fxaa && ssao <= 0 && bloom <= 0) return;
         Target(f.postScene, w, h);
         if (ssao > 0) Target(f.occlusion, (w + 1) / 2, (h + 1) / 2);
         else f.occlusion.reset();
@@ -59,9 +59,9 @@ public:
         post.surface.viewport = {float(w), float(h), world->projectionX, world->projectionY};
         post.surface.clip = world->surface.clip;
         post.surface.flags[0] = fxaa ? 1 : 0;
-        post.surface.waterFog = {ssao, 0, 0, 0};
+        post.surface.waterFog = {ssao, bloom, 0, 0};
 
-        VulkanFrame::Draw list[2];
+        VulkanFrame::Draw list[5];
         auto append = [&](VulkanPass pass, int width, int height) {
             post.width = width;
             post.height = height;
@@ -74,6 +74,19 @@ public:
             append(OcclusionPass, f.occlusion->width, f.occlusion->height);
             post.textures[Mask] = f.occlusion;
         }
+        // Keep each input alive until its final sample. No read/write aliasing.
+        if (bloom > 0)
+        {
+            const int bw = (w + 3) / 4, bh = (h + 3) / 4;
+            for (auto &level : f.bloom) Target(level, bw, bh);
+            append(BloomExtractPass, bw, bh);
+            post.textures[SecondBase] = f.bloom[0];
+            append(BloomHorizontalPass, bw, bh);
+            post.textures[SecondBase] = f.bloom[1];
+            append(BloomVerticalPass, bw, bh);
+            post.textures[SecondBase] = f.bloom[2];
+        }
+        else f.bloom = {};
         append(ResolvePass, w, h);
 
         f.vertices.reserve(f.vertices.size() + 3);

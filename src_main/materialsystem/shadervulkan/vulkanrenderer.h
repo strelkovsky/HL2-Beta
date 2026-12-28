@@ -35,7 +35,7 @@ struct VulkanTexture
     uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
-    bool renderTarget = false, shadowAtlas = false;
+    bool renderTarget = false, shadowAtlas = false, postTarget = false;
     bool clampS = false, clampT = false;
     bool minPoint = false, magPoint = false, mipmapped = true, trilinear = true;
     VulkanTexture(uint32_t w, uint32_t h, size_t count, bool cube = false)
@@ -82,7 +82,7 @@ static_assert(sizeof(VulkanSurface) == 25 * 16);
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
 enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass, RefractPass,
-                  OcclusionPass, ResolvePass };
+                  OcclusionPass, ResolvePass, BloomExtractPass, BloomHorizontalPass, BloomVerticalPass };
 
 // std430 binding 10. Only lit draws need an entry.
 struct VulkanLighting
@@ -154,6 +154,7 @@ struct VulkanFrame
     std::shared_ptr<VulkanTexture> scene;
     size_t composite = SIZE_MAX;
     std::shared_ptr<VulkanTexture> postScene, occlusion;
+    std::array<std::shared_ptr<VulkanTexture>, 3> bloom; // highlights, horizontal, vertical
     size_t postBegin = SIZE_MAX;
     bool underwater = false, experimental = false;
     bool enhancedWater = false;
