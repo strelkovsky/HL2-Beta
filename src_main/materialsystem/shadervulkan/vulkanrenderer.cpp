@@ -15,10 +15,10 @@ namespace
 namespace raii = vk::raii;
 
 const uint32_t vertexCode[] =
-#include "triangle.vert.inc"
+#include "mesh.vert.inc"
 ;
 const uint32_t fragmentCode[] =
-#include "triangle.frag.inc"
+#include "mesh.frag.inc"
 ;
 
 // The game is Win32. Only the SDK headers and host shader compiler are needed.
@@ -37,7 +37,7 @@ struct Loader
 };
 
 raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout layout,
-                              vk::RenderPass pass, vk::Extent2D extent)
+                              vk::RenderPass pass, vk::Extent2D extent, vk::PrimitiveTopology topology)
 {
     auto vert = device.createShaderModule({{}, sizeof(vertexCode), vertexCode});
     auto frag = device.createShaderModule({{}, sizeof(fragmentCode), fragmentCode});
@@ -45,8 +45,13 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
         {{}, vk::ShaderStageFlagBits::eVertex, *vert, "main"},
         {{}, vk::ShaderStageFlagBits::eFragment, *frag, "main"}
     };
-    vk::PipelineVertexInputStateCreateInfo input;
-    vk::PipelineInputAssemblyStateCreateInfo assembly({}, vk::PrimitiveTopology::eTriangleList);
+    vk::VertexInputBindingDescription binding(0, sizeof(VulkanVertex), vk::VertexInputRate::eVertex);
+    vk::VertexInputAttributeDescription attributes[] = {
+        {0, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, position)},
+        {1, 0, vk::Format::eB8G8R8A8Unorm, offsetof(VulkanVertex, bgra)}
+    };
+    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 2, attributes);
+    vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
     vk::Viewport viewport(0, 0, float(extent.width), float(extent.height), 0, 1);
     vk::Rect2D scissor({}, extent);
     vk::PipelineViewportStateCreateInfo view({}, 1, &viewport, 1, &scissor);
@@ -66,6 +71,41 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     return device.createGraphicsPipeline(nullptr, pipeline);
 }
 
+raii::DeviceMemory Allocate(const raii::Device &device, const raii::PhysicalDevice &gpu,
+                            vk::MemoryRequirements req, vk::MemoryPropertyFlags flags)
+{
+    const auto properties = gpu.getMemoryProperties();
+    for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+    {
+        if ((req.memoryTypeBits & (1u << i)) &&
+            (properties.memoryTypes[i].propertyFlags & flags) == flags)
+            return device.allocateMemory({req.size, i});
+    }
+    throw std::runtime_error("No compatible Vulkan memory type");
+}
+
+// One persistently mapped pair per display. Only rewrite or replace after the
+// previous submission's fence signals. Coherent memory requires no explicit flush.
+struct HostBuffer
+{
+    raii::DeviceMemory memory{nullptr};
+    raii::Buffer buffer{nullptr};
+    vk::DeviceSize capacity;
+    void *mapped;
+
+    HostBuffer(const raii::Device &device, const raii::PhysicalDevice &gpu,
+               vk::BufferUsageFlags usage, vk::DeviceSize size) : capacity(size)
+    {
+        buffer = device.createBuffer({{}, size, usage});
+        memory = Allocate(device, gpu, buffer.getMemoryRequirements(),
+            vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
+        buffer.bindMemory(*memory, 0);
+        mapped = memory.mapMemory(0, size);
+    }
+
+    ~HostBuffer() { memory.unmapMemory(); }
+};
+
 // Resources are destroyed in reverse order after the device has gone idle.
 struct BackBuffers
 {
@@ -73,7 +113,8 @@ struct BackBuffers
     raii::SwapchainKHR swapchain{nullptr};
     raii::RenderPass pass{nullptr};
     raii::PipelineLayout layout{nullptr};
-    raii::Pipeline pipeline{nullptr};
+    raii::RenderPass readPass{nullptr};
+    std::vector<raii::Pipeline> pipelines;
     std::vector<raii::ImageView> views;
     std::vector<raii::Framebuffer> frames;
     std::vector<raii::Semaphore> rendered;
@@ -117,7 +158,16 @@ struct BackBuffers
         pass = device.createRenderPass(vk::RenderPassCreateInfo().setAttachments(attachment)
             .setSubpasses(subpass).setDependencies(dependency));
         layout = device.createPipelineLayout({});
-        pipeline = CreatePipeline(device, *layout, *pass, extent);
+        attachment.setFinalLayout(vk::ImageLayout::eColorAttachmentOptimal);
+        readPass = device.createRenderPass(vk::RenderPassCreateInfo().setAttachments(attachment)
+            .setSubpasses(subpass).setDependencies(dependency));
+        constexpr vk::PrimitiveTopology topologies[] = {
+            vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
+            vk::PrimitiveTopology::eTriangleList, vk::PrimitiveTopology::eTriangleStrip
+        };
+        static_assert(std::size(topologies) == size_t(VulkanPrimitive::Count));
+        for (auto topology : topologies)
+            pipelines.push_back(CreatePipeline(device, *layout, *pass, extent, topology));
 
         for (auto image : swapchain.getImages())
         {
@@ -142,6 +192,7 @@ struct Display
     raii::CommandBuffer commands{nullptr};
     raii::Semaphore acquired{nullptr};
     raii::Fence done{nullptr};
+    std::unique_ptr<HostBuffer> vertexBuffer, indexBuffer;
     std::unique_ptr<BackBuffers> buffers;
     vk::Extent2D windowSize{};
     bool dirty = true;
@@ -207,13 +258,103 @@ struct Display
         return true;
     }
 
-    void Present(const std::array<float, 4> &color)
+    template<class T>
+    void Upload(std::unique_ptr<HostBuffer> &buffer, vk::BufferUsageFlags usage,
+                const std::vector<T> &data)
     {
-        if (!Resize())
-            return;
-        // One frame in flight until we have per-frame dynamic mesh storage.
+        const size_t size = data.size() * sizeof(T);
+        if (!size) return;
+        if (!buffer || size > buffer->capacity)
+        {
+            vk::DeviceSize capacity = 4096;
+            while (capacity < size) capacity *= 2;
+            buffer = std::make_unique<HostBuffer>(device, gpu, usage, capacity);
+        }
+        memcpy(buffer->mapped, data.data(), size);
+    }
+
+    void Prepare(const VulkanFrame &frame)
+    {
         if (device.waitForFences(*done, true, UINT64_MAX) != vk::Result::eSuccess)
             throw std::runtime_error("Frame fence timeout");
+        commands.reset();
+        Upload(vertexBuffer, vk::BufferUsageFlagBits::eVertexBuffer, frame.vertices);
+        Upload(indexBuffer, vk::BufferUsageFlagBits::eIndexBuffer, frame.indices);
+    }
+
+    void Record(const std::array<float, 4> &color, const VulkanFrame &frame,
+                vk::RenderPass pass, vk::Framebuffer target)
+    {
+        commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+        vk::ClearValue clear{vk::ClearColorValue(color)};
+        commands.beginRenderPass({pass, target, {{}, buffers->extent}, 1, &clear},
+                                 vk::SubpassContents::eInline);
+        if (!frame.draws.empty())
+        {
+            const vk::DeviceSize offset = 0;
+            commands.bindVertexBuffers(0, *vertexBuffer->buffer, offset);
+            commands.bindIndexBuffer(*indexBuffer->buffer, 0, vk::IndexType::eUint16);
+            auto bound = VulkanPrimitive::Count;
+            for (const auto &draw : frame.draws)
+            {
+                if (draw.primitive != bound)
+                {
+                    bound = draw.primitive;
+                    commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *buffers->pipelines[size_t(bound)]);
+                }
+                commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, 0);
+            }
+        }
+        commands.endRenderPass();
+    }
+
+    // Render the pending draws to a compatible target on demand. This does not
+    // consume a swapchain image, advance the frame, or stall normal presentation.
+    void ReadPixels(const std::array<float, 4> &color, const VulkanFrame &frame,
+                    int x, int y, int width, int height, unsigned char *bgra)
+    {
+        if (!Resize()) return;
+        const auto size = buffers->extent;
+        if (width <= 0 || height <= 0 || x < 0 || y < 0 ||
+            x > int(size.width) - width || y > int(size.height) - height)
+            throw std::runtime_error("Invalid readback rectangle");
+        Prepare(frame);
+        const auto format = vk::Format::eB8G8R8A8Unorm;
+        raii::DeviceMemory memory{nullptr};
+        auto image = device.createImage({{}, vk::ImageType::e2D, format, {size.width, size.height, 1},
+            1, 1, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
+            vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc});
+        memory = Allocate(device, gpu, image.getMemoryRequirements(), vk::MemoryPropertyFlagBits::eDeviceLocal);
+        image.bindMemory(*memory, 0);
+        vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+        auto view = device.createImageView({{}, *image, vk::ImageViewType::e2D, format, {}, range});
+        auto pass = *buffers->readPass;
+        auto target = device.createFramebuffer({{}, pass, 1, &*view, size.width, size.height, 1});
+        const vk::DeviceSize bytes = vk::DeviceSize(width) * height * 4;
+        if (bytes > SIZE_MAX) throw std::runtime_error("Readback too large");
+        HostBuffer result(device, gpu, vk::BufferUsageFlagBits::eTransferDst, bytes);
+        Record(color, frame, pass, *target);
+        vk::ImageMemoryBarrier toCopy(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
+            vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
+            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, *image, range);
+        commands.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, toCopy);
+        vk::BufferImageCopy copy(0, 0, 0, {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+            {x, y, 0}, {uint32_t(width), uint32_t(height), 1});
+        commands.copyImageToBuffer(*image, vk::ImageLayout::eTransferSrcOptimal, *result.buffer, copy);
+        vk::MemoryBarrier toHost(vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eHostRead);
+        commands.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+            {}, toHost, {}, {});
+        commands.end();
+        queue.submit(vk::SubmitInfo().setCommandBuffers(*commands), nullptr);
+        queue.waitIdle();
+        memcpy(bgra, result.mapped, size_t(bytes));
+    }
+
+    void Present(const std::array<float, 4> &color, const VulkanFrame &frame)
+    {
+        if (!Resize()) return;
+        Prepare(frame);
         auto &b = *buffers;
         try
         {
@@ -221,14 +362,7 @@ struct Display
             if (next.result != vk::Result::eSuccess && next.result != vk::Result::eSuboptimalKHR)
                 return;
             const auto index = next.value;
-            commands.reset();
-            commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
-            vk::ClearValue clear{vk::ClearColorValue(color)};
-            commands.beginRenderPass({*b.pass, *b.frames[index], {{}, b.extent}, 1, &clear},
-                                     vk::SubpassContents::eInline);
-            commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *b.pipeline);
-            commands.draw(3, 1, 0, 0);
-            commands.endRenderPass();
+            Record(color, frame, *b.pass, *b.frames[index]);
             commands.end();
 
             vk::PipelineStageFlags stage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
@@ -300,7 +434,13 @@ void VulkanRenderer::Dimensions(int &width, int &height) const
     height = extent.height;
 }
 
-void VulkanRenderer::Present(const std::array<float, 4> &clearColor)
+void VulkanRenderer::Present(const std::array<float, 4> &clearColor, const VulkanFrame &frame)
 {
-    impl->display->Present(clearColor);
+    impl->display->Present(clearColor, frame);
+}
+
+void VulkanRenderer::ReadPixels(const std::array<float, 4> &clearColor, const VulkanFrame &frame,
+                                int x, int y, int width, int height, unsigned char *bgra)
+{
+    impl->display->ReadPixels(clearColor, frame, x, y, width, height, bgra);
 }

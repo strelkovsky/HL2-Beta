@@ -6,8 +6,212 @@
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "shaderapi.h"
+#include "materialsystem/imesh.h"
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "Failed: %s (line %d)\n", #test, __LINE__); return 1; } } while (0)
+
+static void Vertex(CMeshBuilder &b, float x, float y, int r, int g, int blue)
+{
+    b.Position3f(x, y, 0.5f);
+    b.Color3ub(r, g, blue);
+    b.AdvanceVertex();
+}
+
+static void Quad(CMeshBuilder &b, float center, int r, int g, int blue)
+{
+    Vertex(b, center - 0.35f,  0.65f, r, g, blue);
+    Vertex(b, center + 0.35f,  0.65f, r, g, blue);
+    Vertex(b, center + 0.35f, -0.65f, r, g, blue);
+    Vertex(b, center - 0.35f, -0.65f, r, g, blue);
+}
+
+static bool Pixel(IShaderAPI *api, int x, int y, int r, int g, int b)
+{
+    unsigned char result[4]{};
+    api->ReadPixels(x, y, 1, 1, result, IMAGE_FORMAT_BGRA8888);
+    if (result[0] == b && result[1] == g && result[2] == r && result[3] == 255)
+        return true;
+    fprintf(stderr, "Pixel %d,%d = %u,%u,%u,%u (expected %d,%d,%d,255)\n",
+        x, y, result[2], result[1], result[0], result[3], r, g, b);
+    return false;
+}
+
+static int TestMeshes(IShaderAPI *api)
+{
+    CMeshBuilder b;
+    IMesh *left = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_COLOR), false);
+    IMesh *right = api->CreateStaticMesh(static_cast<IMaterial *>(nullptr), true);
+    CHECK(left && right && left != right);
+    b.Begin(left, MATERIAL_QUADS, 2);
+    Quad(b, -0.5f, 255, 0, 0);
+    b.End();
+    CHECK(left->NumVertices() == 4);
+    b.BeginModify(left, 1, 1);
+    b.Normal3f(0, 0, 1);
+    b.TexCoord3f(2, 0.125f, 0.5f, 1);
+    b.AdvanceVertex();
+    b.EndModify();
+    b.Begin(right, MATERIAL_TRIANGLES, 4, 6);
+    Quad(b, 0.5f, 0, 0, 255);
+    const unsigned short quad[] = {0, 1, 2, 0, 2, 3};
+    for (auto index : quad) b.FastIndex(index);
+    b.End();
+
+    MeshDesc_t d;
+    left->ModifyBegin(0, 4, 0, 6, d);
+    CHECK(d.m_ActualVertexSize == 16 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    left->ModifyEnd();
+    unsigned short out[9]{};
+    left->GeneratePolygonIndexBuffer(out, 9, 2);
+    const unsigned short fan[] = {2,3,4, 2,4,5, 2,5,6};
+    CHECK(!memcmp(out, fan, sizeof(fan)));
+    left->GenerateLineLoopIndexBuffer(out, 6, 5);
+    const unsigned short loop[] = {7,5, 5,6, 6,7};
+    CHECK(!memcmp(out, loop, sizeof(loop)));
+
+    api->ClearColor3ub(9, 10, 11);
+    api->ClearBuffers(true, false, 320, 240);
+    CPrimList halves[] = {{0, 3}, {3, 3}};
+    left->Draw(halves, 2);
+    b.BeginModify(left, 0, 4);
+    for (int j = 0; j < 4; ++j)
+    {
+        b.Color3ub(0, 255, 0);
+        b.AdvanceVertex();
+    }
+    b.EndModify();
+    right->Draw();
+    CHECK(Pixel(api, 80, 120, 255, 0, 0));
+    CHECK(Pixel(api, 240, 120, 0, 0, 255));
+    CHECK(Pixel(api, 160, 120, 9, 10, 11));
+    left->Draw();
+    CHECK(Pixel(api, 80, 120, 0, 255, 0));
+
+    // World geometry uses static vertices and per-frame indices. Studio models
+    // can supply the opposite combination on the very next dynamic mesh lock.
+    api->ClearBuffers(true, false, 320, 240);
+    IMesh *mesh = api->GetDynamicMesh(nullptr, false, left, nullptr);
+    b.Begin(mesh, MATERIAL_TRIANGLES, 0, 6);
+    for (auto index : quad) b.FastIndex(index);
+    b.End(false, true);
+    mesh = api->GetDynamicMesh(nullptr, false, nullptr, right);
+    b.Begin(mesh, MATERIAL_HETEROGENOUS, 4, 0);
+    Quad(b, 0.5f, 255, 128, 16);
+    b.End();
+    mesh->SetPrimitiveType(MATERIAL_TRIANGLES);
+    mesh->Draw(0, 6);
+    CHECK(Pixel(api, 80, 120, 0, 255, 0));
+    CHECK(Pixel(api, 240, 120, 255, 128, 16));
+
+    api->ClearBuffers(true, false, 320, 240);
+    mesh = api->GetDynamicMesh(nullptr);
+    b.Begin(mesh, MATERIAL_TRIANGLES, 8, 12);
+    left->CopyToMeshBuilder(0, 4, 0, 6, 0, b);
+    right->CopyToMeshBuilder(0, 4, 0, 6, 4, b);
+    b.End(false, true);
+    b.BeginModify(mesh, 1, 1);
+    CHECK(b.Normal()[2] == 1 && b.TexCoord(2)[0] == 0.125f && b.TexCoord(2)[1] == 0.5f);
+    b.EndModify();
+    CHECK(Pixel(api, 240, 120, 0, 0, 255));
+    right->SetColorMesh(left);
+    right->Draw();
+    right->SetColorMesh(nullptr);
+    CHECK(Pixel(api, 80, 120, 0, 255, 0));
+    CHECK(Pixel(api, 240, 120, 0, 255, 0));
+
+    IMesh *lighting = api->CreateStaticMesh(VertexFormat_t(VERTEX_SPECULAR), false);
+    b.Begin(lighting, MATERIAL_HETEROGENOUS, 4, 0);
+    for (int j = 0; j < 4; ++j)
+    {
+        b.Specular3ub(77, 51, 2);
+        b.AdvanceVertex();
+    }
+    b.End();
+    right->SetColorMesh(lighting);
+    right->Draw();
+    api->DestroyStaticMesh(lighting);
+    CHECK(Pixel(api, 240, 120, 77, 51, 2));
+    right->Draw();
+    CHECK(Pixel(api, 240, 120, 0, 0, 255));
+
+    // A vertex-only lock must retain the previous indices.
+    right->LockMesh(4, -1, d);
+    CHECK(!d.m_pIndices);
+    right->UnlockMesh(4, 0, d);
+    right->ModifyBegin(0, 0, 0, 6, d);
+    CHECK(d.m_pIndices && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    right->ModifyEnd();
+
+    // An index-only update must leave the vertices and the other half intact.
+    api->ClearBuffers(true, false, 320, 240);
+    b.BeginModify(left, 0, 0, 3, 3);
+    b.Index(0); b.AdvanceIndex();
+    b.Index(1); b.AdvanceIndex();
+    b.Index(2); b.AdvanceIndex();
+    b.EndModify();
+    left->Draw(3, 3);
+    api->DestroyStaticMesh(left);
+    api->DestroyStaticMesh(right);
+    CHECK(Pixel(api, 100, 90, 0, 255, 0));
+    CHECK(Pixel(api, 60, 150, 9, 10, 11));
+
+    api->ClearBuffers(true, false, 320, 240);
+    mesh = api->GetDynamicMesh(nullptr);
+    b.Begin(mesh, MATERIAL_TRIANGLE_STRIP, 2);
+    Vertex(b, -0.9f, -0.6f, 36, 45, 54);
+    Vertex(b, -0.1f, -0.6f, 36, 45, 54);
+    Vertex(b, -0.9f,  0.6f, 36, 45, 54);
+    Vertex(b, -0.1f,  0.6f, 36, 45, 54);
+    b.End(false, true);
+    b.Begin(mesh, MATERIAL_LINE_STRIP, 1);
+    Vertex(b, 0, 0, 255, 255, 255);
+    Vertex(b, 1, 1, 255, 255, 255);
+    b.End(false, true);
+    b.Begin(mesh, MATERIAL_POINTS, 1);
+    Vertex(b, 0.5f, 0, 255, 255, 255);
+    b.End(false, true);
+    CHECK(Pixel(api, 80, 120, 36, 45, 54));
+    api->SwapBuffers();
+
+    // Grow both mapped buffers after submission, with a different color in the
+    // final quad. Reusing the same dynamic mesh must not change earlier draws.
+    mesh = api->GetDynamicMesh(nullptr);
+    b.Begin(mesh, MATERIAL_QUADS, 400);
+    for (int j = 0; j < 400; ++j) Quad(b, -0.5f, 12, 34, 56);
+    b.End(false, true);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    Quad(b, 0.5f, 65, 43, 21);
+    b.End(false, true);
+    CHECK(Pixel(api, 80, 120, 12, 34, 56));
+    CHECK(Pixel(api, 240, 120, 65, 43, 21));
+    api->SwapBuffers();
+    CHECK(Pixel(api, 80, 120, 9, 10, 11));
+
+    // One frame can exceed 65536 vertices. Only local indices are 16-bit.
+    for (int j = 0; j < 3; ++j)
+    {
+        b.Begin(mesh, MATERIAL_TRIANGLES, 33000, 6);
+        b.AdvanceVertices(32996);
+        Quad(b, j == 2 ? 0.5f : -0.5f, 85, 100 + j, 42);
+        for (auto index : quad) b.FastIndex(32996 + index);
+        b.End(false, true);
+    }
+    CHECK(Pixel(api, 80, 120, 85, 101, 42));
+    CHECK(Pixel(api, 240, 120, 85, 102, 42));
+    api->SwapBuffers();
+    puts("IMesh and GPU pixel checks passed");
+    return 0;
+}
+
+static void DrawDemo(IShaderAPI *api)
+{
+    CMeshBuilder b;
+    b.Begin(api->GetDynamicMesh(nullptr), MATERIAL_TRIANGLES, 1);
+    Vertex(b, 0, 0.65f, 255, 115, 20);
+    Vertex(b, 0.65f, -0.6f, 38, 204, 255);
+    Vertex(b, -0.65f, -0.6f, 77, 38, 242);
+    b.End(false, true);
+}
 
 int main(int argc, char **argv)
 {
@@ -35,12 +239,14 @@ int main(int argc, char **argv)
     CHECK(!api->SetMode(nullptr, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
+    CHECK(TestMeshes(api) == 0);
     for (int i = 0; i < 12; ++i)
     {
         if (i == 6)
             CHECK(SetWindowPos(window, nullptr, 0, 0, 480, 270, SWP_NOZORDER | SWP_NOACTIVATE));
         api->ClearColor3ub(12, 24, 32 + i);
         api->ClearBuffers(true, false, 0, 0);
+        DrawDemo(api);
         api->SwapBuffers();
         CHECK(api->IsUsingGraphics());
         int w, h;
@@ -51,6 +257,7 @@ int main(int argc, char **argv)
     api->GetViewport(left, top, width, height);
     CHECK(!left && !top && width == 480 && height == 270);
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
+    DrawDemo(api);
     api->SwapBuffers();
     CHECK(api->IsUsingGraphics());
     if (argc > 1 && !strcmp(argv[1], "--show"))
@@ -69,6 +276,7 @@ int main(int argc, char **argv)
             }
             if (IsWindow(window) && !IsIconic(window))
             {
+                DrawDemo(api);
                 api->SwapBuffers();
                 CHECK(api->IsUsingGraphics());
             }
@@ -80,6 +288,6 @@ int main(int argc, char **argv)
     CHECK(!api->IsUsingGraphics());
     if (IsWindow(window)) DestroyWindow(window);
     FreeLibrary(module);
-    puts("Vulkan smoke passed: 13 frames, resize and mode reset");
+    puts("Vulkan smoke passed: indexed draws, resize and mode reset");
     return 0;
 }

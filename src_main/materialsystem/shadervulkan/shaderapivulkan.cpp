@@ -2,11 +2,13 @@
 #include <algorithm>
 #include <vector>
 #include <cstdio>
+#include <unordered_map>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #undef ARRAYSIZE
 #include "shaderempty/shaderapiempty.h"
+#include "vulkanmesh.h"
 
 namespace
 {
@@ -15,10 +17,19 @@ MaterialVideoMode_t VideoMode(const DEVMODEA &mode)
     return {int(mode.dmPelsWidth), int(mode.dmPelsHeight), IMAGE_FORMAT_BGRA8888, int(mode.dmDisplayFrequency)};
 }
 
-// Unported mesh, material and texture operations use the existing null implementation.
 class CShaderAPIVulkan final : public CShaderAPIEmpty
 {
     std::unique_ptr<VulkanRenderer> renderer;
+    VulkanFrame frame;
+    VulkanMesh dynamicMesh{frame, *this, true};
+    std::unordered_map<IMesh *, std::shared_ptr<VulkanMesh>> staticMeshes;
+
+    VulkanMesh *FindMesh(IMesh *mesh)
+    {
+        auto it = staticMeshes.find(mesh);
+        return it == staticMeshes.end() ? nullptr : it->second.get();
+    }
+
     std::vector<MaterialVideoMode_t> modes;
     std::array<float, 4> color{}, background{};
     bool active = false;
@@ -69,6 +80,9 @@ public:
     void Shutdown() override
     {
         active = false;
+        frame.Clear();
+        dynamicMesh.Configure(nullptr, nullptr, nullptr);
+        staticMeshes.clear();
         renderer.reset();
         modes.clear();
         color = background = {0.025f, 0.04f, 0.075f, 1.0f};
@@ -104,7 +118,7 @@ public:
     {
         Material3DDriverInfo_t info;
         Get3DDriverInfo(info);
-        Msg("Vulkan: %s (driver %s), experimental triangle renderer\n",
+        Msg("Vulkan: %s (driver %s), experimental mesh renderer\n",
             info.m_pDriverDescription, info.m_pDriverVersion);
     }
 
@@ -135,6 +149,7 @@ public:
         active = false;
         try
         {
+            frame.Clear();
             renderer->SetWindow(window);
             active = true;
             x = y = 0;
@@ -195,6 +210,58 @@ public:
         std::fill_n(position, 3, 0.f);
     }
 
+    VertexFormat_t ComputeVertexFormat(int, StateSnapshot_t *) const override
+    {
+        return VERTEX_POSITION | VERTEX_COLOR;
+    }
+
+    VertexFormat_t ComputeVertexUsage(int count, StateSnapshot_t *ids) const override
+    {
+        return ComputeVertexFormat(count, ids);
+    }
+
+    IMesh *CreateStaticMesh(IMaterial *material, bool) override
+    {
+        return CreateStaticMesh(material ? material->GetVertexFormat() : VertexFormat_t(0), false);
+    }
+
+    IMesh *CreateStaticMesh(VertexFormat_t format, bool) override
+    {
+        auto mesh = std::make_shared<VulkanMesh>(frame, *this, false, format);
+        auto result = mesh.get();
+        staticMeshes.emplace(result, std::move(mesh));
+        return result;
+    }
+
+    void DestroyStaticMesh(IMesh *mesh) override
+    {
+        auto target = FindMesh(mesh);
+        if (!target) return;
+        dynamicMesh.Detach(target);
+        staticMeshes.erase(mesh);
+    }
+
+    IMesh *GetDynamicMesh(IMaterial *material, bool, IMesh *vb, IMesh *ib) override
+    {
+        dynamicMesh.Configure(material, FindMesh(vb), FindMesh(ib));
+        return &dynamicMesh;
+    }
+
+    void ReadPixels(int left, int top, int width, int height, unsigned char *data,
+                    ImageFormat format) override
+    {
+        if (!active || !data || format != IMAGE_FORMAT_BGRA8888)
+            return;
+        try
+        {
+            renderer->ReadPixels(background, frame, left, top, width, height, data);
+        }
+        catch (const std::exception &error)
+        {
+            Warning("Vulkan ReadPixels: %s\n", error.what());
+        }
+    }
+
     void ClearColor3ub(unsigned char r, unsigned char g, unsigned char b) override
     {
         ClearColor4ub(r, g, b, 255);
@@ -208,18 +275,24 @@ public:
     void ClearBuffers(bool clearColor, bool, int, int) override
     {
         if (clearColor)
+        {
             background = color;
+            frame.Clear();
+        }
     }
 
     void SwapBuffers() override
     {
         if (!active)
+        {
+            frame.Clear();
             return;
+        }
         try
         {
             int width, height;
             GetWindowSize(width, height);
-            renderer->Present(background);
+            renderer->Present(background, frame);
             if (!x && !y && w == width && h == height)
                 GetWindowSize(w, h);
         }
@@ -228,6 +301,7 @@ public:
             active = false;
             Warning("Vulkan SwapBuffers: %s\n", error.what());
         }
+        frame.Clear();
     }
 };
 

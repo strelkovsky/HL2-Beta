@@ -49,9 +49,11 @@
     </ClCompile>
     <ClInclude Include="..\shaderempty\shaderapiempty.h" />
     <ClCompile Include="shaderapivulkan.cpp" />
+    <ClCompile Include="vulkanmesh.cpp" />
+    <ClInclude Include="vulkanmesh.h" />
     <ClCompile Include="vulkanrenderer.cpp" />
     <ClInclude Include="vulkanrenderer.h" />
-    <CustomBuild Include="triangle.vert;triangle.frag">
+    <CustomBuild Include="mesh.vert;mesh.frag">
       <Command>"$(VULKAN_SDK)\Bin\glslc.exe" --target-env=vulkan1.0 -mfmt=c "%(FullPath)" -o "$(IntDir)%(Filename)%(Extension).inc"</Command>
       <Outputs>$(IntDir)%(Filename)%(Extension).inc</Outputs>
     </CustomBuild>
