@@ -41,7 +41,9 @@ const int SF_TRIGGER_ALLOW_NPCS			= 0x02;	// NPCS can fire this trigger
 const int SF_TRIGGER_ALLOW_PUSHABLES	= 0x04;	// Pushables can fire this trigger
 const int SF_TRIGGER_ALLOW_PHYSICS		= 0x08;	// Physics objects can fire this trigger
 const int SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS = 0x10;
+const int SF_TRIGGER_ONLY_CLIENTS_IN_VEHICLES = 0x20;
 const int SF_TRIGGER_ALLOW_ALL = 0x40;
+const int SF_TRIGGER_ONLY_CLIENTS_OUT_OF_VEHICLES = 0x200;
 const int SF_TRIG_PUSH_ONCE				= 0x80; // trigger_push removes itself after firing once
 
 
@@ -205,11 +207,23 @@ bool CBaseTrigger::PassesTriggerFilters(CBaseEntity *pOther)
 {
 	// First test spawn flag filters
 	if (HasSpawnFlags( SF_TRIGGER_ALLOW_ALL ) ||
-		(HasSpawnFlags(SF_TRIGGER_ALLOW_CLIENTS) && (pOther->GetFlags() & FL_CLIENT)) ||
+		// Both vehicle flags imply ALLOW_CLIENTS, even in older saves
+		// where InitTrigger ran before we supported these flags.
+		(HasSpawnFlags( SF_TRIGGER_ALLOW_CLIENTS | SF_TRIGGER_ONLY_CLIENTS_IN_VEHICLES |
+						SF_TRIGGER_ONLY_CLIENTS_OUT_OF_VEHICLES ) && (pOther->GetFlags() & FL_CLIENT)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_NPCS) && (pOther->GetFlags() & FL_NPC)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PUSHABLES) && FClassnameIs(pOther, "func_pushable")) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PHYSICS) && pOther->GetMoveType() == MOVETYPE_VPHYSICS))
 	{
+		if ( pOther->IsPlayer() )
+		{
+			CBasePlayer *player = ToBasePlayer( pOther );
+			if ( HasSpawnFlags( SF_TRIGGER_ONLY_CLIENTS_IN_VEHICLES ) &&
+				 ( !player->IsInAVehicle() || !player->GetVehicle() ) )
+				return false;
+			if ( HasSpawnFlags( SF_TRIGGER_ONLY_CLIENTS_OUT_OF_VEHICLES ) && player->IsInAVehicle() )
+				return false;
+		}
 		if ( (pOther->GetFlags() & FL_NPC) && HasSpawnFlags( SF_TRIGGER_ONLY_PLAYER_ALLY_NPCS ) &&
 				!FClassnameIs( this, "trigger_playermovement" ) )
 		{
