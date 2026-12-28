@@ -77,7 +77,7 @@ void main()
               + bones[ids.z] * max(0.0, 1.0 - w.x - w.y);
     }
     vec4 world = model * vec4(position, 1.0);
-    gl_Position = mvp * (s.skin.y != 0u ? world : vec4(position, 1.0));
+    gl_Position = mvp * (s.skin.y != 0u || params.x < 0.0 ? world : vec4(position, 1.0));
     projectionZW = s.clip.zw;
     clipHeight = (world.z - s.clip.x) * s.clip.y;
     // Source and Vulkan both use [0,1] depth. Flip only the viewport Y axis.
@@ -87,6 +87,7 @@ void main()
     uv = vec4(dot(transformS, coord), dot(transformT, coord), lightUV);
     color = tint * mix(vec4(1.0), vertexColor, params.zzzw);
     lighting = params.xy;
+    if (params.x < 0.0) return;
     bumpMaskUV = vec4(dot(s.bumpS, coord), dot(s.bumpT, coord), dot(s.maskS, coord), dot(s.maskT, coord));
     toEye = s.eye.xyz - world.xyz;
     mat3 basis = mat3(model);
@@ -95,7 +96,7 @@ void main()
     worldT = basis * bitangent;
     stepAndBlend = vec2(lightStep, vertexColor.a);
     envTint = s.envTint;
-    if (lightSet != 0u && s.flags.w == 0u) envTint.xyz = s.eye.xyz;
+    if ((lightSet != 0u || (s.flags.y & 16u) != 0u) && s.flags.w == 0u) envTint.xyz = s.eye.xyz;
     envControl = s.envControl;
     selfTint = s.selfTint;
     detail = s.detail;
@@ -105,7 +106,7 @@ void main()
         uv.zw = vertexColor.rg;
         stepAndBlend.x = vertexColor.b;
     }
-    if (flags.w == 4u || flags.w == 7u)
+    if (flags.w == 4u || flags.w == 7u || (flags.y & 32u) != 0u)
         gl_Position.z = max(0.0, gl_Position.z - 0.000002 * gl_Position.w);
     if (flags.w == 7u)
     {

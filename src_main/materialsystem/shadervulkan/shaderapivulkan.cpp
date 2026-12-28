@@ -22,6 +22,7 @@
 #undef clamp
 #include "vulkanmatrices.h"
 #include "vulkanmaterial.h"
+#include "materialsystem/ivulkanlights.h"
 #include "vulkanlighting.h"
 #include "materialsystem/imaterialsystemstats.h"
 
@@ -76,7 +77,7 @@ public:
 VulkanStats stats;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(VulkanStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
-class CShaderAPIVulkan final : public CShaderAPIEmpty
+class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
 {
     std::unique_ptr<VulkanRenderer> renderer;
     VulkanFrame frame;
@@ -104,6 +105,7 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty
     {
         matrices.Reset();
         scene = {};
+        frame.shadows = {};
         boundMaterial = false;
         frame.scene.reset();
         frame.lighting = {};
@@ -395,6 +397,11 @@ public:
     void SetNumBoneWeights(int n) override { frame.influences = std::clamp(n, 0, 3); }
     int GetCurrentNumBones() const override { return frame.influences; }
 
+    void SubmitLights(const VulkanLightSource *lights, int count, int quality, float radius) override
+    {
+        SetupVulkanShadows(frame.shadows, lights, count, quality, radius);
+    }
+
     int GetMaxLights() const override { return int(frame.lighting.lights.size()); }
     int MaxNumLights() const override { return GetMaxLights(); }
     const LightDesc_t &GetLight(int i) const override { return scene.lights[unsigned(i) < 4 ? i : 0]; }
@@ -665,6 +672,12 @@ public:
             width > bw - left || height > bh - top) return;
         if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
         {
+            const auto &maps = frame.shadows;
+            unsigned tiles = 0;
+            for (int i = 0; i < int(maps.control[0]) && maps.control[1] > 0; ++i)
+                tiles += maps.sources[i].params[3] > 0 ? 1 : 6;
+            Msg("Vulkan depth maps: %d lights, %u faces, quality %d, radius %.1f\n",
+                int(maps.control[0]), tiles, int(maps.control[1]), maps.control[2]);
             unsigned casters = 0, shadows = 0, spots = 0;
             for (auto &set : frame.lights)
                 for (auto &l : set.lights) if (l.colorType[3] == MATERIAL_LIGHT_SPOT) ++spots;
@@ -779,11 +792,13 @@ public:
             active = false;
             Warning("Vulkan SwapBuffers: %s\n", error.what());
         }
+        frame.shadows = {};
         frame.Clear();
     }
 };
 
 CShaderAPIVulkan shaderAPI;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IMaterialSystemHardwareConfig,
                                   MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, shaderAPI)

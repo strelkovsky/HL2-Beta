@@ -23,6 +23,9 @@
 #include <float.h>
 #include "CollisionUtils.h"
 #include "gl_lightmap.h"
+#include "lightcache.h"
+#include "r_efxextern.h"
+#include "materialsystem/ivulkanlights.h"
 
 
 //-----------------------------------------------------------------------------
@@ -60,6 +63,93 @@ struct LightVecState_t
 int	r_dlightframecount;
 int	r_dlightchanged;
 int	r_dlightactive;
+unsigned int r_shaderDlights;
+
+#ifndef SWDS
+extern CreateInterfaceFn g_MaterialSystemClientFactory;
+extern ConVar r_shadows;
+static ConVar r_vk_shadow_quality("r_vk_shadow_quality", "2", 0, "Dynamic shadows: 0 off, 1 hard, 2 filtered");
+static ConVar r_vk_shadow_radius("r_vk_shadow_radius", "2.5", 0, "Shadow filter radius in texels");
+
+static IVulkanLights *VulkanLights()
+{
+	return g_MaterialSystemClientFactory ?
+		static_cast<IVulkanLights *>(g_MaterialSystemClientFactory(VULKAN_LIGHTS_VERSION, NULL)) : NULL;
+}
+
+// Use a normal engine dlight so a fixed camera can compare shadow settings.
+static void TestVulkanLight()
+{
+	if (!VulkanLights() || Cmd_Argc() != 9) return;
+	dlight_t *light = CL_AllocDlight(0);
+	light->origin.Init(atof(Cmd_Argv(1)), atof(Cmd_Argv(2)), atof(Cmd_Argv(3)));
+	light->radius = clamp(float(atof(Cmd_Argv(4))), 1.f, 4096.f);
+	light->color.r = clamp(atoi(Cmd_Argv(5)), 0, 255);
+	light->color.g = clamp(atoi(Cmd_Argv(6)), 0, 255);
+	light->color.b = clamp(atoi(Cmd_Argv(7)), 0, 255);
+	light->color.exponent = 0;
+	light->die = cl.gettime() + clamp(float(atof(Cmd_Argv(8))), 0.1f, 60.f);
+}
+static ConCommand vk_dlight("vk_dlight", TestVulkanLight, "vk_dlight x y z radius r g b seconds", FCVAR_CHEAT);
+
+static void SubmitVulkanLights()
+{
+	r_shaderDlights = 0;
+	IVulkanLights *api = VulkanLights();
+	if (!api) return;
+
+	VulkanLightSource sources[IVulkanLights::MaxLights] = {};
+	int count = 0;
+	unsigned int active = r_dynamic.GetBool() ? unsigned(r_dlightactive) : 0;
+	for (int i = 0; i < MAX_DLIGHTS; ++i)
+	{
+		const dlight_t &l = cl_dlights[i];
+		if (l.die < cl.gettime() || l.radius <= 0 || (l.flags & DLIGHT_DISPLACEMENT_MASK))
+			active &= ~(1u << i);
+	}
+
+	// Spotlights (including the flashlight) use a second point light at the
+	// trace hit for legacy lightmaps. Replace the pair with the original cone.
+	for (int spot = 1; spot >= 0; --spot)
+	for (int i = 0; i < MAX_DLIGHTS && count < IVulkanLights::MaxLights; ++i)
+	{
+		const dlight_t &l = cl_dlights[i];
+		if (!(active & (1u << i)) || int(l.m_OuterAngle > 0) != spot) continue;
+		unsigned int mask = 1u << i;
+		bool world = !(l.flags & DLIGHT_NO_WORLD_ILLUMINATION);
+		if (spot && !world && l.key > 0)
+		{
+			for (int j = 0; j < MAX_DLIGHTS; ++j)
+			{
+				if ((active & (1u << j)) && cl_dlights[j].key == -l.key)
+				{
+					world = true;
+					mask |= 1u << j;
+					break;
+				}
+			}
+		}
+
+		VulkanLightSource &out = sources[count++];
+		memcpy(out.position, l.origin.Base(), sizeof(out.position));
+		out.range = l.radius;
+		const float style = LightStyleValue(l.style);
+		out.color[0] = TexLightToLinear(l.color.r, l.color.exponent) * style;
+		out.color[1] = TexLightToLinear(l.color.g, l.color.exponent) * style;
+		out.color[2] = TexLightToLinear(l.color.b, l.color.exponent) * style;
+		out.attenuation = max(l.minlight, float(MIN_LIGHTING_VALUE));
+		if (spot) memcpy(out.direction, l.m_Direction.Base(), sizeof(out.direction));
+		out.outerCos = spot ? cos(DEG2RAD(l.m_OuterAngle)) : -1.f;
+		out.innerCos = spot ? cos(DEG2RAD(l.m_InnerAngle)) : 1.f;
+		out.world = world;
+		out.models = !(l.flags & DLIGHT_NO_MODEL_ILLUMINATION);
+		active &= ~mask;
+		if (world) r_shaderDlights |= mask;
+	}
+	api->SubmitLights(sources, count, r_shadows.GetBool() ? r_vk_shadow_quality.GetInt() : 0,
+		r_vk_shadow_radius.GetFloat());
+}
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -290,6 +380,9 @@ R_PushDlights
 void R_PushDlights (void)
 {
 	r_dlightframecount = r_framecount;
+#ifndef SWDS
+	SubmitVulkanLights();
+#endif
 	R_MarkDLightsOnSurface( host_state.worldmodel->brush.nodes );
 	MarkDLightsOnStaticProps();
 }

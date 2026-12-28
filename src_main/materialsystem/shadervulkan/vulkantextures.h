@@ -27,7 +27,7 @@ struct TextureCache
     std::shared_ptr<VulkanTexture> blackCube = std::make_shared<VulkanTexture>(1, 1, 1, true);
     std::unordered_map<VulkanTexture *, Image> images;
     std::unordered_map<int, raii::Sampler> samplers;
-    std::unique_ptr<HostBuffer> staging, surfaces, bones, lights;
+    std::unique_ptr<HostBuffer> staging, surfaces, bones, lights, shadowData;
     std::unordered_set<VulkanTexture *> targets;
     raii::DescriptorPool pool{nullptr};
     uint32_t capacity = 0;
@@ -41,7 +41,7 @@ struct TextureCache
         white->levels.front().assign(4, 255);
         white->revision = 1;
         blackCube->levels.front().assign(6 * 4, 0);
-        vk::DescriptorSetLayoutBinding slots[SlotCount + 4];
+        vk::DescriptorSetLayoutBinding slots[SlotCount + 6];
         for (uint32_t i = 0; i < SlotCount; ++i)
             slots[i] = vk::DescriptorSetLayoutBinding(i, vk::DescriptorType::eCombinedImageSampler, 1,
                                                        vk::ShaderStageFlagBits::eFragment);
@@ -52,6 +52,10 @@ struct TextureCache
         slots[SlotCount + 2] = vk::DescriptorSetLayoutBinding(SlotCount + 2, vk::DescriptorType::eCombinedImageSampler,
                                                              1, vk::ShaderStageFlagBits::eFragment);
         slots[SlotCount + 3] = vk::DescriptorSetLayoutBinding(SlotCount + 3, vk::DescriptorType::eStorageBuffer,
+                                                             1, vk::ShaderStageFlagBits::eFragment);
+        slots[SlotCount + 4] = vk::DescriptorSetLayoutBinding(SlotCount + 4, vk::DescriptorType::eCombinedImageSampler,
+                                                             1, vk::ShaderStageFlagBits::eFragment);
+        slots[SlotCount + 5] = vk::DescriptorSetLayoutBinding(SlotCount + 5, vk::DescriptorType::eStorageBuffer,
                                                              1, vk::ShaderStageFlagBits::eFragment);
         const auto clampEdge = vk::SamplerAddressMode::eClampToEdge;
         depthSampler = device.createSampler(vk::SamplerCreateInfo().setAddressModeU(clampEdge).setAddressModeV(clampEdge));
@@ -159,7 +163,8 @@ struct TextureCache
         dst.framebuffer = device.createFramebuffer({{}, pass, 2, attachments, t.width, t.height, 1});
     }
 
-    void Record(const raii::CommandBuffer &cmd, const VulkanFrame &frame, vk::RenderPass pass, vk::Format depthFormat)
+    void Record(const raii::CommandBuffer &cmd, const VulkanFrame &frame, vk::RenderPass pass, vk::Format depthFormat,
+                vk::ImageView shadowView)
     {
         sets.clear();
         bindings.clear();
@@ -194,6 +199,9 @@ struct TextureCache
                 allocateTarget(tex);
             }
         }
+        if (!shadowData) shadowData = std::make_unique<HostBuffer>(device, gpu,
+            vk::BufferUsageFlagBits::eStorageBuffer, sizeof(VulkanShadowData));
+        memcpy(shadowData->mapped, &frame.shadows, sizeof(frame.shadows));
         size_t lightSize = std::max<size_t>(1, frame.lights.size()) * sizeof(VulkanLighting);
         if (!lights || lights->capacity < lightSize)
             lights = std::make_unique<HostBuffer>(device, gpu, vk::BufferUsageFlagBits::eStorageBuffer, lightSize);
@@ -210,6 +218,7 @@ struct TextureCache
         for (auto &draw : frame.draws)
         {
             auto surface = draw.state.surface;
+            if (draw.state.useLightmap && frame.shadows.control[0] > 0) surface.flags[1] |= 16;
             if (draw.state.shadow && Resolve(draw.state, Base) == white) surface.flags[2] = 1;
             if (draw.state.water)
             {
@@ -245,8 +254,8 @@ struct TextureCache
         {
             capacity = count * 2;
             vk::DescriptorPoolSize sizes[] = {
-                {vk::DescriptorType::eCombinedImageSampler, (SlotCount + 1) * capacity},
-                {vk::DescriptorType::eStorageBuffer, 3 * capacity}
+                {vk::DescriptorType::eCombinedImageSampler, (SlotCount + 2) * capacity},
+                {vk::DescriptorType::eStorageBuffer, 4 * capacity}
             };
             pool = device.createDescriptorPool({vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, capacity, 2, sizes});
         }
@@ -256,7 +265,7 @@ struct TextureCache
         {
             const auto read = vk::ImageLayout::eShaderReadOnlyOptimal;
             vk::DescriptorImageInfo views[SlotCount];
-            vk::WriteDescriptorSet writes[SlotCount + 4];
+            vk::WriteDescriptorSet writes[SlotCount + 6];
             for (uint32_t i = 0; i < SlotCount; ++i)
             {
                 views[i] = vk::DescriptorImageInfo(Sampler(*key[i], i == Lightmap || i == Environment || key[i]->renderTarget),
@@ -278,6 +287,12 @@ struct TextureCache
             vk::DescriptorBufferInfo lightSets(*lights->buffer, 0, lightSize);
             writes[SlotCount + 3] = vk::WriteDescriptorSet(*sets[index], SlotCount + 3, 0, 1,
                 vk::DescriptorType::eStorageBuffer, nullptr, &lightSets);
+            vk::DescriptorImageInfo maps(*depthSampler, shadowView ? shadowView : *images.at(key[Base]).view, read);
+            writes[SlotCount + 4] = vk::WriteDescriptorSet(*sets[index], SlotCount + 4, 0, 1,
+                vk::DescriptorType::eCombinedImageSampler, &maps);
+            vk::DescriptorBufferInfo sources(*shadowData->buffer, 0, sizeof(VulkanShadowData));
+            writes[SlotCount + 5] = vk::WriteDescriptorSet(*sets[index], SlotCount + 5, 0, 1,
+                vk::DescriptorType::eStorageBuffer, nullptr, &sources);
             device.updateDescriptorSets(writes, {});
         }
     }

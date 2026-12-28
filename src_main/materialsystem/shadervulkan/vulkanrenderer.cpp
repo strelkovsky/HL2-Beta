@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <vulkan/vulkan_raii.hpp>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 #include <map>
@@ -19,6 +20,9 @@ namespace raii = vk::raii;
 
 const uint32_t vertexCode[] =
 #include "mesh.vert.inc"
+;
+const uint32_t shadowCode[] =
+#include "shadow.frag.inc"
 ;
 const uint32_t fragmentCode[] =
 #include "mesh.frag.inc"
@@ -41,10 +45,11 @@ struct Loader
 
 raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout layout,
                               vk::RenderPass pass, vk::PrimitiveTopology topology, VulkanDepth depth,
-                              VulkanBlend mode)
+                              VulkanBlend mode, bool depthOnly = false)
 {
     auto vert = device.createShaderModule({{}, sizeof(vertexCode), vertexCode});
-    auto frag = device.createShaderModule({{}, sizeof(fragmentCode), fragmentCode});
+    auto frag = depthOnly ? device.createShaderModule({{}, sizeof(shadowCode), shadowCode}) :
+                            device.createShaderModule({{}, sizeof(fragmentCode), fragmentCode});
     vk::PipelineShaderStageCreateInfo stages[] = {
         {{}, vk::ShaderStageFlagBits::eVertex, *vert, "main"},
         {{}, vk::ShaderStageFlagBits::eFragment, *frag, "main"}
@@ -86,7 +91,7 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
              .setDstColorBlendFactor(mode == VulkanBlend::Alpha ? vk::BlendFactor::eOneMinusSrcAlpha : vk::BlendFactor::eOne)
              .setSrcAlphaBlendFactor(vk::BlendFactor::eOne).setDstAlphaBlendFactor(vk::BlendFactor::eOneMinusSrcAlpha);
     vk::PipelineColorBlendStateCreateInfo blend;
-    blend.setAttachments(color);
+    if (!depthOnly) blend.setAttachments(color);
 
     vk::GraphicsPipelineCreateInfo pipeline;
     pipeline.setStages(stages).setPVertexInputState(&input).setPInputAssemblyState(&assembly)
@@ -132,6 +137,7 @@ struct HostBuffer
 };
 
 #include "vulkantextures.h"
+#include "vulkanshadows.h"
 
 // Resources are destroyed in reverse order after the device has gone idle.
 struct BackBuffers
@@ -144,6 +150,7 @@ struct BackBuffers
     raii::PipelineLayout layout{nullptr};
     raii::RenderPass readPass{nullptr}, atlasPass{nullptr};
     std::vector<raii::Pipeline> pipelines;
+    ShadowMaps shadows;
     raii::DeviceMemory depthMemory{nullptr};
     raii::Image depthImage{nullptr};
     raii::ImageView depthView{nullptr};
@@ -360,7 +367,14 @@ struct Display
     {
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
         auto &cache = buffers->textures;
-        cache.Record(commands, frame, *buffers->readPass, buffers->depthFormat);
+        auto &shadows = buffers->shadows;
+        const bool depthMaps = frame.shadows.control[0] > 0 && frame.shadows.control[1] > 0;
+        if (depthMaps && !*shadows.pass)
+            shadows.Create(device, gpu, buffers->depthFormat, *buffers->layout);
+        cache.Record(commands, frame, *buffers->readPass, buffers->depthFormat,
+                     depthMaps ? *shadows.view : vk::ImageView{});
+        if (depthMaps && !frame.indices.empty())
+            shadows.Record(commands, frame, cache, *buffers->layout, *vertexBuffer->buffer, *indexBuffer->buffer);
         auto renderTarget = [&](VulkanTexture *texture) {
             auto &image = cache.images.at(texture);
             const bool preserve = texture->shadowAtlas && image.initialized;

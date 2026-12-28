@@ -12,6 +12,7 @@
 #include "shaderapi.h"
 #include "materialsystem/imesh.h"
 #include "pixelwriter.h"
+#include "materialsystem/ivulkanlights.h"
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "Failed: %s (line %d)\n", #test, __LINE__); return 1; } } while (0)
 
@@ -494,6 +495,116 @@ static int TestLighting(IShaderAPI *api)
     return 0;
 }
 
+static int TestShadowMaps(IShaderAPI *api, IVulkanLights *lights)
+{
+    CHECK(lights);
+    // One skinned mesh: the small elevated patch shadows the larger patch.
+    // They do not overlap in camera space. Only the light sees the overlap.
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_NORMAL |
+        VERTEX_BONEWEIGHT(2) | VERTEX_BONE_INDEX), false);
+    CMeshBuilder b;
+    b.Begin(mesh, MATERIAL_QUADS, 2);
+    for (int j = 0; j < 2; ++j)
+    for (int i = 0; i < 4; ++i)
+    {
+        float side = j ? 0.095f : 0.8f;
+        b.Position3f((j ? 0.4f : 0.f) + (i == 0 || i == 3 ? -side : side),
+                     i < 2 ? side : -side, j ? 0.95f : 0.35f);
+        b.Normal3f(0, 0, 1);
+        b.Color3ub(255, 255, 255);
+        b.BoneWeight(0, 1);
+        b.BoneMatrix(0, j);
+        b.AdvanceVertex();
+    }
+    b.End();
+    api->SetNumBoneWeights(1);
+    api->SetAmbientLight(0, 0, 0);
+    LightDesc_t light{};
+    light.m_Position.Init(0.8f, 0, 1.55f);
+    light.m_Color.Init(1, 1, 1);
+    light.m_Direction.Init(-0.5547f, 0, -0.83205f);
+    light.m_Range = 4;
+    light.m_Attenuation0 = 1;
+    light.m_ThetaDot = 0.9f;
+    light.m_PhiDot = 0.7f;
+    light.m_Falloff = 1;
+    VulkanLightSource src{{0.8f, 0, 1.55f}, 4, {1, 1, 1}, 1,
+                          {-0.5547f, 0, -0.83205f}, -1, 0.9f, 0, 1};
+    for (bool spot : {false, true})
+    {
+        light.m_Type = spot ? MATERIAL_LIGHT_SPOT : MATERIAL_LIGHT_POINT;
+        src.outerCos = spot ? light.m_PhiDot : -1;
+        api->SetLight(0, light);
+        for (int mode = 0; mode < 4; ++mode)
+        {
+            lights->SubmitLights(&src, 1, mode == 3 ? 2 : mode, 5);
+            api->ClearBuffers(true, true, 320, 240);
+            api->MatrixMode(MATERIAL_MODEL_MATRIX(1));
+            api->PushMatrix();
+            if (mode == 3) api->Translate(0, 0.45f, 0);
+            mesh->Draw();
+            api->PopMatrix();
+            unsigned char row[100][4]{};
+            api->ReadPixels(110, 120, 100, 1, &row[0][0], IMAGE_FORMAT_BGRA8888);
+            int partial = 0;
+            for (auto &pixel : row) if (pixel[2] > 4 && pixel[2] < 190) ++partial;
+            printf("Shadow check: spot %d mode %d center %d edge %d partial %d\n",
+                   spot, mode, row[50][2], row[5][2], partial);
+            CHECK(row[5][2] > 190);
+            CHECK(mode == 0 || mode == 3 ? row[50][2] > 210 : row[50][2] < 5);
+            if (mode == 1) CHECK(partial == 0);
+            if (mode == 2) CHECK(partial >= 2);
+            api->SwapBuffers();
+        }
+    }
+    // Sweep the light across the -X/-Z cube seam while the receiver stays
+    // inside the patch's shadow. A face selected before bias leaks light here.
+    src.outerCos = -1;
+    light.m_Type = MATERIAL_LIGHT_POINT;
+    for (float x : {1.19f, 1.197f, 1.20f, 1.21f})
+    {
+        src.position[0] = light.m_Position.x = x;
+        api->SetLight(0, light);
+        lights->SubmitLights(&src, 1, 2, 3);
+        api->ClearBuffers(true, true, 320, 240);
+        api->MatrixMode(MATERIAL_MODEL_MATRIX(1));
+        api->PushMatrix();
+        api->Translate(0.2f, 0, 0);
+        mesh->Draw();
+        api->PopMatrix();
+        CHECK(Pixel(api, 160, 120, 0, 0, 0));
+        api->SwapBuffers();
+    }
+    src.position[0] = light.m_Position.x = 0.8f;
+
+    // Rigid casters use the frustum tests. Only the red light is blocked.
+    api->SetNumBoneWeights(0);
+    api->MatrixMode(MATERIAL_MODEL);
+    src.outerCos = -1;
+    VulkanLightSource pair[] = {src, src};
+    pair[1].position[0] = -0.8f;
+    lights->SubmitLights(pair, 2, 2, 3);
+    light.m_Type = MATERIAL_LIGHT_POINT;
+    light.m_Color.Init(1, 0, 0);
+    api->SetLight(0, light);
+    light.m_Position.x = -0.8f;
+    light.m_Color.Init(0, 1, 0);
+    api->SetLight(1, light);
+    api->ClearBuffers(true, true, 320, 240);
+    mesh->Draw(0, 6);
+    mesh->Draw(6, 6);
+    unsigned char rgb[4]{};
+    api->ReadPixels(160, 120, 1, 1, rgb, IMAGE_FORMAT_BGRA8888);
+    CHECK(rgb[2] == 0 && rgb[1] > 210 && rgb[0] == 0);
+    api->SwapBuffers();
+    light.m_Type = MATERIAL_LIGHT_DISABLE;
+    api->SetLight(0, light);
+    api->SetLight(1, light);
+    api->DestroyStaticMesh(mesh);
+    puts("Independent lights, soft edges and animated self-shadow passed");
+    return 0;
+}
+
 static int TestSubmersion(IShaderAPI *api)
 {
     api->MatrixMode(MATERIAL_PROJECTION);
@@ -681,6 +792,7 @@ int main(int argc, char **argv)
     CHECK(TestSkinning(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
     CHECK(TestLighting(api) == 0);
+    CHECK(TestShadowMaps(api, static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr))) == 0);
     CHECK(TestSubmersion(api) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();

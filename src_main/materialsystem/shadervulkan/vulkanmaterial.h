@@ -113,6 +113,8 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
     state.lit = mat->IsVertexLit();
+    if (mat->GetMaterialVarFlag(MATERIAL_VAR_DECAL) || mat->GetMaterialVarFlag(MATERIAL_VAR_ZNEARER))
+        s.flags[1] |= 32; // Projected overlays receive light but never cast shadows.
     state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
                         mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;

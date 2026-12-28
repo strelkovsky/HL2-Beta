@@ -62,7 +62,98 @@ vec3 mappedNormal(vec3 n)
     return unit(mat3(S, B, N) * n, N);
 }
 
-vec3 studioLight(vec3 N)
+struct Source
+{
+    vec4 originRange, colorAttenuation, directionCone, params;
+};
+layout(binding = 11) uniform sampler2D shadowDepth;
+layout(std430, binding = 12) readonly buffer ShadowData
+{
+    vec4 control;
+    Source sources[4];
+    mat4 projection[24];
+} maps;
+
+float shadowVisibility(int index, vec3 world, vec3 N, vec3 L)
+{
+    if (maps.control.y == 0.0) return 1.0;
+    Source source = maps.sources[index];
+    float tile = maps.control.w;
+    float slope = 1.0 - clamp(dot(N, L), 0.0, 1.0);
+    float distanceToLight = length(world - source.originRange.xyz);
+    float texel = 2.0 * distanceToLight / tile;
+    if (source.params.w > 0.0)
+    {
+        mat4 spot = maps.projection[index * 6];
+        texel /= length(vec3(spot[0].x, spot[1].x, spot[2].x));
+    }
+    // Choose the face AFTER applying the receiver offset. Otherwise, a point
+    // near the cube edge may move into its neighbor and leak a line of light.
+    vec3 receiver = world + N * texel * (0.25 + 1.25 * slope) + L * texel * 0.15;
+    int face = 0;
+    if (source.params.w == 0.0)
+    {
+        vec3 ray = receiver - source.originRange.xyz;
+        vec3 a = abs(ray);
+        int axis = a.x >= max(a.y, a.z) ? 0 : (a.y >= a.z ? 1 : 2);
+        face = axis * 2 + int(ray[axis] < 0.0);
+    }
+    mat4 vp = maps.projection[index * 6 + face];
+    vec4 clip = vp * vec4(receiver, 1);
+    if (clip.w <= 0.0) return 1.0;
+    vec3 p = clip.xyz / clip.w;
+    if (p.z < 0.0 || p.z > 1.0 || (source.params.w > 0.0 && any(greaterThan(abs(p.xy), vec2(1.0))))) return 1.0;
+    vec2 center = (p.xy * vec2(0.5, -0.5) + 0.5) * tile;
+    ivec2 origin = ivec2(face, index) * int(tile);
+    if (maps.control.y == 1.0 || maps.control.z <= 0)
+        return step(p.z, texelFetch(shadowDepth, origin + clamp(ivec2(center), ivec2(0), ivec2(tile - 1)), 0).r);
+
+    // Tent-weighted percentage closer filtering. Correct each tap for the
+    // receiving plane to avoid dark stripes at shallow angles. Clamp to tile.
+    vec3 right = vec3(vp[0].x, vp[1].x, vp[2].x);
+    vec3 up = vec3(vp[0].y, vp[1].y, vp[2].y);
+    float nearTerm = min(0.5, source.originRange.w * 0.05);
+    vec2 gradient = vec2(dot(N, right), -dot(N, up)) * (2.0 * nearTerm /
+        (tile * dot(right, right) * max(0.05, dot(N, L)) * distanceToLight));
+    float sum = 0.0;
+    for (int y = -2; y <= 2; ++y)
+    for (int x = -2; x <= 2; ++x)
+    {
+        vec2 tap = clamp(floor(center + vec2(x,y) * (maps.control.z * 0.5)), vec2(0), vec2(tile - 1));
+        float depth = texelFetch(shadowDepth, origin + ivec2(tap), 0).r;
+        sum += float((3 - abs(x)) * (3 - abs(y))) * step(p.z + dot(gradient, tap + 0.5 - center), depth);
+    }
+    return sum / 81.0;
+}
+
+vec3 worldLight(vec3 world, vec3 N, vec3 geometric)
+{
+    vec3 sum = vec3(0);
+    for (int i = 0; i < int(maps.control.x); ++i)
+    {
+        Source s = maps.sources[i];
+        if (s.params.y == 0.0) continue;
+        vec3 L = s.originRange.xyz - world;
+        float d = length(L);
+        if (d >= s.originRange.w || d < 1e-4) continue;
+        L /= d;
+        float n = max(0.0, dot(N, L));
+        if (n <= 0.0) continue;
+        float falloff = s.colorAttenuation.w * (s.originRange.w * s.originRange.w / (d * d) - 1.0);
+        if (s.directionCone.w > -1.0)
+        {
+            float cosine = dot(-L, s.directionCone.xyz);
+            if (cosine <= s.directionCone.w) continue;
+            falloff *= smoothstep(s.directionCone.w, max(s.directionCone.w + 1e-5, s.params.x), cosine);
+        }
+        vec3 direct = s.colorAttenuation.rgb * min(2.0, falloff) * n;
+        direct /= max(1.0, max(direct.r, max(direct.g, direct.b)) * 0.5);
+        sum += direct * shadowVisibility(i, world, geometric, L);
+    }
+    return sum;
+}
+
+vec3 studioLight(vec3 N, vec3 geometric)
 {
     uint id = lightSet - 1u;
     vec3 n2 = N * N;
@@ -96,7 +187,20 @@ vec3 studioLight(vec3 N)
                 scale *= pow(min(cone / width, 1.0), max(l.directionPower.w, 0.0));
             }
         }
-        sum += l.colorType.rgb * (max(dot(L, N), 0.0) * scale);
+        vec3 direct = l.colorType.rgb * (max(dot(L, N), 0.0) * scale);
+        // StudioRender chooses and reorders a local light set per model.
+        // Match by world position and type, never by its transient slot.
+        if (type != 2 && scale > 0.0)
+        for (int j = 0; j < int(maps.control.x); ++j)
+        {
+            Source s = maps.sources[j];
+            if (s.params.z == 0.0 || (type == 3) != (s.directionCone.w > -1.0)) continue;
+            if (distance(s.originRange.xyz, l.originRange.xyz) > 0.01) continue;
+            float peak = max(direct.r, max(direct.g, direct.b));
+            direct *= shadowVisibility(j, world, geometric, L) / max(1.0, peak / pow(lighting.x, 2.2));
+            break;
+        }
+        sum += direct;
     }
     // Source bounds the incoming light before modulating albedo. Normalize
     // all channels together so a bright flashlight retains the material hue.
@@ -249,8 +353,9 @@ void main()
     }
     vec2 delta = vec2(stepAndBlend.x, 0.0);
     vec3 light;
+    vec3 geometric = unit(worldNormal, unit(cross(dFdy(toEye), dFdx(toEye)), vec3(0,0,1)));
     if (lightSet != 0u)
-        light = studioLight(mappedNormal(normal));
+        light = studioLight(mappedNormal(normal), geometric);
     else if (flags.x != 0u && delta.x > 0.0 && textureSize(lightmap, 0).x > 1)
     {
         vec3 weight = flags.x == 2u ? bump.rgb : max(normal * bumpBasis, vec3(0));
@@ -259,6 +364,11 @@ void main()
               + texture(lightmap, uv.zw + 3.0 * delta).rgb * weight.z;
     }
     else light = texture(lightmap, uv.zw).rgb;
+    if ((flags.y & 16u) != 0u)
+    {
+        vec3 direct = worldLight(envTint.xyz - toEye, mappedNormal(normal), geometric);
+        light = pow(pow(max(light * lighting.x, vec3(0)), vec3(2.2)) + direct, vec3(1.0 / 2.2)) / lighting.x;
+    }
     vec3 albedo = base.rgb * color.rgb;
     if (detail.w > 0.0) albedo *= detailFactor();
     if (envControl.z > 0.0) albedo = vec3(0);

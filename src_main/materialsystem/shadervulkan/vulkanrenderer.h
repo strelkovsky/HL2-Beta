@@ -90,6 +90,19 @@ struct VulkanLighting
 };
 static_assert(sizeof(VulkanLighting) == 26 * 16);
 
+// std430 binding 12. Each point light owns six square tiles, a spotlight
+// needs only the first tile of its row. Matrices use Source world coordinates.
+struct VulkanShadowData
+{
+    static constexpr uint32_t Tile = 512, Columns = 6, Rows = 4;
+    using Row = VulkanSurface::Row;
+    struct Source { Row originRange, colorAttenuation, directionCone, params; };
+    Row control{}; // count, quality, filter radius, tile resolution
+    std::array<Source, Rows> sources{};
+    std::array<std::array<float, 16>, Columns * Rows> projection{};
+};
+static_assert(sizeof(VulkanShadowData) == 16 + 4 * 64 + 24 * 64);
+
 struct VulkanDrawState
 {
     VulkanConstants constants;
@@ -122,6 +135,7 @@ struct VulkanFrame
     std::array<Matrix, 53> bones{};
     std::vector<Matrix> palettes;
     Matrix viewProjection{};
+    VulkanShadowData shadows{};
     VulkanLighting lighting{};
     std::vector<VulkanLighting> lights;
     std::shared_ptr<VulkanTexture> scene;
