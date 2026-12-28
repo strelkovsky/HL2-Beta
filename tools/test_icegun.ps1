@@ -82,9 +82,9 @@ if ($Ravenholm) {
         # Fire a player grenade into the left support. A forced Break
         # bypasses the damage filter and misses weapon regressions.
         684='give weapon_smg1';691='ep3_refill';704='use weapon_smg1'
-        787='setpos -658 -2286 -1002';793='setang -38.5 35.75 0'
-        810='+attack2';814='-attack2';831='setang 0 24 0'
-    } 1020 @('APC test_apc fired burst attachment=[1-9]',
+        1237='setpos -658 -2286 -1002';1243='setang -38.5 35.75 0'
+        1260='+attack2';1264='-attack2';1281='setang 0 24 0'
+    } 1470 @('APC test_apc fired burst attachment=[1-9]',
         "(?s)$route.*PhysImpact jp_tower_impact hit watertower2_tower.*APC church_assault_apc destroyed.*jp_demo_end\.ShowHudHint")
     # Follow the normal player route without cheats for movement or forced map inputs.
     Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionWarehouse @{
