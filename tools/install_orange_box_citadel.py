@@ -16,7 +16,7 @@ def citadel_cues(game):
     for name in [f"d3_citadel_{i:02}" for i in range(1, 6)] + ["d3_breen_01"]:
         bsp = (game / "maps" / (name + ".bsp")).read_bytes()
         offset, size = struct.unpack_from("<ii", bsp, 8)
-        cues.update(re.findall(rb"d3_citadel\.[\w.]+", bsp[offset:offset + size].lower()))
+        cues.update(re.findall(rb"\b(?:d3_)?citadel\.[\w.]+", bsp[offset:offset + size].lower()))
         music.update(re.findall(rb"\bsong[\w.]+", bsp[offset:offset + size].lower()))
     return cues, music
 
