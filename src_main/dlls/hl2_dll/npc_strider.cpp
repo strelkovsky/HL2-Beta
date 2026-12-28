@@ -49,6 +49,7 @@ ConVar sk_strider_num_missiles3( "sk_strider_num_missiles3", "7" );
 #define SF_STRIDER_TAKE_MINIMAL_DAMAGE_FROM_NPCS 0x20000
 
 ConVar npc_strider_height_adj("npc_strider_height_adj", "0" );
+ConVar strider_pct_height_no_crouch_move( "strider_pct_height_no_crouch_move", "90" );
 
 ConVar npc_strider_shake_ropes_radius( "npc_strider_shake_ropes_radius", "1200" );
 ConVar npc_strider_shake_ropes_magnitude( "npc_strider_shake_ropes_magnitude", "150" );
@@ -715,9 +716,12 @@ public:
 	void	InputCrouch( inputdata_t &inputdata );
 	void	InputCrouchInstantly( inputdata_t &inputdata );
 	void	InputStand( inputdata_t &inputdata );
+	void	InputDisableCrouchWalk( inputdata_t &inputdata );
+	void	InputEnableCrouchWalk( inputdata_t &inputdata );
 	void	RequestPosture( bool bCrouch, bool bFast );
 	bool	m_bCrouchLocked;
 	bool	m_bFastCrouch;
+	bool	m_bNoCrouchWalk;
 	void	InputSetTargetPath( inputdata_t &inputdata );
 	void	InputClearTargetPath( inputdata_t &inputdata );
 	void	InputSetCannonTarget( inputdata_t &inputdata );
@@ -925,6 +929,7 @@ BEGIN_DATADESC( CNPC_Strider )
 	DEFINE_FIELD( CNPC_Strider, m_miniGunShootDuration, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Strider, m_bCrouchLocked, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Strider, m_bFastCrouch, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Strider, m_bNoCrouchWalk, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Strider, m_aimYaw,				FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Strider, m_aimPitch,				FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Strider, m_blastHit,				FIELD_VECTOR ),
@@ -950,6 +955,8 @@ BEGIN_DATADESC( CNPC_Strider )
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "Crouch", InputCrouch ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "CrouchInstantly", InputCrouchInstantly ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "Stand", InputStand ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "DisableCrouchWalk", InputDisableCrouchWalk ),
+	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_VOID, "EnableCrouchWalk", InputEnableCrouchWalk ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetTargetPath", InputSetTargetPath ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "ClearTargetPath", InputClearTargetPath ),
 	DEFINE_INPUTFUNC( CNPC_Strider, FIELD_STRING, "SetCannonTarget", InputSetCannonTarget ),
@@ -1285,6 +1292,16 @@ void CNPC_Strider::InputStand( inputdata_t &inputdata )
 	RequestPosture( false, false );
 }
 
+void CNPC_Strider::InputDisableCrouchWalk( inputdata_t &inputdata )
+{
+	m_bNoCrouchWalk = true;
+}
+
+void CNPC_Strider::InputEnableCrouchWalk( inputdata_t &inputdata )
+{
+	m_bNoCrouchWalk = false;
+}
+
 void CNPC_Strider::InputClearTargetPath( inputdata_t &inputdata )
 {
 	if ( GetNavigator()->GetGoalType() == GOALTYPE_PATHCORNER )
@@ -1364,6 +1381,21 @@ void CNPC_Strider::NPCThink(void)
 
 	BaseClass::NPCThink();
 	
+	// Orange Box raises the lower height limit while walking. A scripted
+	// Crouch still takes precedence, and toggling the limit keeps the path.
+	if ( m_bNoCrouchWalk && !m_bCrouchLocked && IsMoving() && IsAlive() )
+	{
+		const int pose = LookupPoseParameter( "body_height" );
+		if ( pose >= 0 )
+		{
+			const float fraction = clamp( strider_pct_height_no_crouch_move.GetFloat() * 0.01f, 0.0f, 1.0f );
+			const float minHeight = 200.0f + ( 490.0f - 200.0f ) * fraction;
+			const float height = GetPoseParameter( pose );
+			if ( height < minHeight )
+				SetPoseParameter( pose, min( height + 30.0f, minHeight ) );
+		}
+	}
+
 	m_miniGun.Think( this, 0.1 );
 
 	// update follower bones
