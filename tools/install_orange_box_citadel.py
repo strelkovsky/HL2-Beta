@@ -1,11 +1,11 @@
-"""Install the Orange Box Citadel mechanism cues and prisoner pod settings."""
+"""Install the Orange Box Citadel and Breen finale scenes, sounds and pod settings."""
 import argparse
 import re
 import struct
 from pathlib import Path
 
 from import_orange_box_boxcar import install
-from install_orange_box_city17 import archive_reader, wave_paths
+from install_orange_box_city17 import archive_reader, dialogue, sound_entries, wave_paths
 from install_orange_box_prison import blocks, register
 
 
@@ -16,7 +16,7 @@ def citadel_cues(game):
     for name in [f"d3_citadel_{i:02}" for i in range(1, 6)] + ["d3_breen_01"]:
         bsp = (game / "maps" / (name + ".bsp")).read_bytes()
         offset, size = struct.unpack_from("<ii", bsp, 8)
-        cues.update(re.findall(rb"\b(?:d3_)?citadel\.[\w.]+", bsp[offset:offset + size].lower()))
+        cues.update(re.findall(rb"\b(?:(?:d3_)?citadel|d3_breen)\.[\w.]+", bsp[offset:offset + size].lower()))
         music.update(re.findall(rb"\bsong[\w.]+", bsp[offset:offset + size].lower()))
     return cues, music
 
@@ -48,6 +48,9 @@ def resources(game, archives):
         if not source:
             raise FileNotFoundError(filename)
         available.update(blocks(source))
+
+    # The arm emits these from animation events in the model.
+    requested.update(key for key in available if key.startswith(b"d3_citadel.podarm_"))
 
     for filename, prefix in (("game_sounds_world.txt", b"weapondissolve."),
                              ("game_sounds_weapons.txt", b"weapon_megaphyscannon.")):
@@ -82,14 +85,50 @@ def resources(game, archives):
             manifest: register(text, b"precache_file", output.encode())}
 
 
+def choreography(game, archives, scripts_only=False):
+    # The release depot includes extra reminder scenes referenced by talker
+    # scripts. Some unused map cues (notably al_weak) have no shipped VCD.
+    names, read = archive_reader(archives / "half-life 2 content.gcf", "hl2/scenes/")
+    paths = {key for key in names if key.startswith("scenes/citadel/") and key.endswith(".vcd")}
+    paths.add("scenes/breencast/disruptor.vcd")
+    if "scenes/citadel/breenoffice01.vcd" not in paths:
+        raise ValueError("Missing Breen office choreography")
+    events = set()
+    files = {}
+    for key in sorted(paths):
+        if not re.fullmatch(r"scenes/(citadel|breencast)/[\w-]+\.vcd", key):
+            raise ValueError(key)
+        data = read(key)
+        if not data:
+            raise FileNotFoundError(key)
+        files[key] = data
+        events.update(x.lower() for x in re.findall(
+            rb'event\s+speak\s+[^{}]*\{[^{}]*?\bparam\s+"([^"]+)"', data, re.I))
+    events.discard(b"null")
+    _, scripts = archive_reader(archives / "source 2007 binaries.gcf", "hl2/scripts/")
+    rules = "scripts/talker/nags_citadel.txt"
+    files[rules] = scripts(rules)
+    if not files[rules]:
+        raise FileNotFoundError(rules)
+    entries, waves = sound_entries(game, archives, events, set(), "game_sounds_breen_missing.txt")
+    files.update(entries)
+    if not scripts_only:
+        files.update(dialogue(game, archives, waves))
+    print(f"Checked {len(paths)} scenes, {len(events)} sound events and {len(waves)} sound paths")
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installation", type=Path)
     parser.add_argument("--backup", required=True, type=Path)
     parser.add_argument("--build-root", type=Path, default=Path(__file__).resolve().parents[1] / "build")
+    parser.add_argument("--scripts-only", action="store_true", help="Stage scenes and manifests without audio")
     args = parser.parse_args()
     game = args.build_root / "hl2"
-    install(resources(game, args.installation / "steamapps"), game, args.backup)
+    archives = args.installation / "steamapps"
+    install(resources(game, archives), game, args.backup)
+    install(choreography(game, archives, args.scripts_only), game, args.backup)
 
 
 if __name__ == "__main__":

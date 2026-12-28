@@ -218,10 +218,9 @@ def streetwar_soundscapes(game, archives, scripts_only=False):
     return files
 
 
-def sound_entries(game, archives, events, ambient):
+def sound_entries(game, archives, events, ambient, supplement="game_sounds_city17_missing.txt"):
     manifest = "scripts/game_sounds_manifest.txt"
     data = (game / manifest).read_bytes()
-    supplement = "game_sounds_city17_missing.txt"
     existing = {}
     for name in re.findall(rb'(?im)^[ \t]*"(?:precache_file|declare_file)"\s*"scripts/([^"]+)"', data):
         path = game / "scripts" / name.decode()
