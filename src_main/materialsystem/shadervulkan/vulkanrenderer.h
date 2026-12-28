@@ -29,6 +29,8 @@ enum class VulkanBlend { Opaque, Alpha, Additive, Modulate2x, Count };
 // can restore images and a queued draw survives deletion/reuse of a texture ID.
 struct VulkanTexture
 {
+    enum class Compression { None, BC1, BC2, BC3 };
+    Compression compression = Compression::None;
     uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
@@ -70,10 +72,11 @@ struct VulkanSurface
     Row reflectTint{1, 1, 1, 0}, refractTint{1, 1, 1, 0}; // RGB, distortion
     Row waterFog{0.04f, 0.1f, 0.12f, 0}; // RGB, water depth
     Row viewport{};
+    Row raster{}; // constant bias in normalized depth, slope bias
     Row base2S{1, 0, 0, 0}, base2T{0, 1, 0, 0};
     Row fogColor{}, fogParams{}; // start, end, water height, mode (0 off, 1 range, 2 below plane)
 };
-static_assert(sizeof(VulkanSurface) == 24 * 16);
+static_assert(sizeof(VulkanSurface) == 25 * 16);
 
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
@@ -178,6 +181,7 @@ public:
     {
         char name[256];
         unsigned int vendor, device, driver;
+        bool compressionBC;
     };
 
     VulkanRenderer(int adapter);

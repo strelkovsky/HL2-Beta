@@ -30,6 +30,8 @@ layout(location = 16) flat out uint lightSet;
 layout(location = 17) out vec4 fog;
 layout(location = 18) out vec3 vertexLight;
 layout(location = 19) out vec2 base2UV;
+layout(location = 20) out vec3 vertexLight2;
+layout(location = 21) out vec3 vertexLight3;
 
 #include "studio.glsl"
 
@@ -40,7 +42,7 @@ struct Surface
     vec4 bumpS, bumpT, maskS, maskT;
     vec4 envTint, envControl, selfTint, detail;
     uvec4 flags, skin;
-    vec4 clip, reflectTint, refractTint, waterFog, viewport, base2S, base2T, fogColor, fogParams;
+    vec4 clip, reflectTint, refractTint, waterFog, viewport, raster, base2S, base2T, fogColor, fogParams;
 };
 layout(std430, binding = 7) readonly buffer Surfaces { Surface surfaces[]; };
 
@@ -61,6 +63,7 @@ void main()
     lightSet = s.skin.w;
     fog = vec4(0);
     vertexLight = vec3(1);
+    vertexLight2 = vertexLight3 = vec3(0);
     if (s.flags.w == 6u)
     {
         // Full-screen triangle. A nonzero base vertex only rotates the corners.
@@ -106,7 +109,8 @@ void main()
         float distanceInFog = gl_Position.z - f.x;
         if (f.w == 2.0)
             distanceInFog = gl_Position.z * max(0.0, f.z - world.z) / max(toEye.z, 1e-5);
-        fog = vec4(s.fogColor.rgb, clamp(distanceInFog / (f.y - f.x), 0.0, 1.0));
+        // Interpolate the unclipped coordinate across the original triangle.
+        fog = vec4(s.fogColor.rgb, distanceInFog / (f.y - f.x));
     }
     mat3 basis = mat3(model);
     worldNormal = transpose(inverse(basis)) * normal;
@@ -123,15 +127,36 @@ void main()
     {
         vec3 N = dot(worldNormal, worldNormal) > 1e-8 ? normalize(worldNormal) : vec3(0, 0, 1);
         vec3 baked = (flags.y & 8u) != 0u ? vertexColor.rgb : vec3(0);
-        vertexLight = studioLight(lightSet - 1u, world.xyz, N, N, baked, params.x);
+        uint id = lightSet - 1u;
+        vec3 flatLight = studioLinear(id, world.xyz, N, N, baked, params.x);
+        vertexLight = studioGamma(flatLight, params.x);
+        if (flags.x != 0u)
+        {
+            // CalculateWorldBumpBasis and DoBumpedLighting in common_vs_fxc.h.
+            // Normalize the three contributions together so a flat normal
+            // reproduces the illumination of the geometric normal.
+            mat3 tangentFrame = mat3(worldS, worldT, N);
+            mat3 axes = transpose(bumpBasis * tangentFrame);
+            vec3 a = studioLinear(id, world.xyz, axes[0], N, baked, params.x);
+            vec3 b = studioLinear(id, world.xyz, axes[1], N, baked, params.x);
+            vec3 c = studioLinear(id, world.xyz, axes[2], N, baked, params.x);
+            vec3 average = (a + b + c) * 0.57735027;
+            vec3 correction = pow(max(flatLight, vec3(0)), vec3(1.0 / 2.2))
+                            / (params.x * max(average, vec3(1e-8)));
+            vertexLight = a * correction;
+            vertexLight2 = b * correction;
+            vertexLight3 = c * correction;
+        }
     }
     else if ((flags.y & 8u) != 0u)
     {
         uv.zw = vertexColor.rg;
         stepAndBlend.x = vertexColor.b;
     }
-    if (flags.w == 4u || flags.w == 7u || (flags.y & 32u) != 0u)
-        gl_Position.z = max(0.0, gl_Position.z - 0.000002 * gl_Position.w);
+    // D3D9's constant bias is in normalized depth, Vulkan's is in depth
+    // buffer units. Keep clip Z linear even for vertices behind the eye.
+    float bias = flags.w == 4u || flags.w == 7u ? -0.000002 : s.raster.x;
+    gl_Position.z += bias * gl_Position.w;
     if (flags.w == 7u)
     {
         uv.xyz = vec3(dot(transformS, world), dot(transformT, world), dot(s.maskS, world));

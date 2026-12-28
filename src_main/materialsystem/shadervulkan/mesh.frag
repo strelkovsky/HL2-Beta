@@ -28,12 +28,10 @@ layout(location = 16) flat in uint lightSet;
 layout(location = 17) in vec4 fog;
 layout(location = 18) in vec3 vertexLight;
 layout(location = 19) in vec2 base2UV;
+layout(location = 20) in vec3 vertexLight2;
+layout(location = 21) in vec3 vertexLight3;
 layout(location = 0) out vec4 outputColor;
 
-// Source stores three directional samples to the right of the flat lightmap.
-const mat3 bumpBasis = mat3(vec3(0.81649658, 0.0, 0.57735027),
-                           vec3(-0.40824829, 0.70710678, 0.57735027),
-                           vec3(-0.40824829, -0.70710678, 0.57735027));
 
 vec3 unit(vec3 v, vec3 fallback)
 {
@@ -155,14 +153,31 @@ vec3 detailFactor()
     return mix(vec3(1), sampleColor * detail.z, detail.y);
 }
 
+// WVTDetailCombine.fxc.h separates albedo modulation from emissive detail
+// and per-direction visibility. Modes 5, 6 and 10 run during lighting.
+vec4 transitionAlbedo(vec4 base, vec4 layer, int mode)
+{
+    float f = detail.y;
+    if (mode == 0) base.rgb *= mix(vec3(1), 2.0 * layer.rgb, f);
+    if (mode == 1) base.rgb += layer.rgb * f;
+    if (mode == 2) base.rgb = mix(base.rgb, layer.rgb, f * layer.a);
+    if (mode == 3) base = mix(base, layer, f);
+    if (mode == 4) base = vec4(mix(base.rgb, layer.rgb, f * (1.0 - base.a)), layer.a);
+    if (mode == 7) base.rgb *= mix(1.0, 2.0 * mix(layer.r, layer.a, base.a), f);
+    if (mode == 8) base *= mix(vec4(1), layer, f);
+    if (mode == 9) base.a *= mix(1.0, layer.a, f);
+    if (mode == 11) base.rgb *= dot(layer.rgb, vec3(2.0 / 3.0));
+    return base;
+}
+
 // Mask/detail slots hold the mirrored scene and the underwater view on this pass.
 vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
 {
     vec4 wave = flags.x != 0u ? texture(normalTexture, bumpMaskUV.xy) : vec4(0.5, 0.5, 1, 0);
-    vec3 n = unit(wave.xyz * 2.0 - 1.0, vec3(0, 0, 1));
+    vec3 n = wave.xyz * 2.0 - 1.0;
     vec3 N = mappedNormal(n);
     vec3 V = unit(toEye, N);
-    vec2 screen = (gl_FragCoord.xy - viewport.xy) / viewport.zw;
+    vec2 screen = (gl_FragCoord.xy - vec2(0.5) - viewport.xy) / viewport.zw;
     vec2 distortion = n.xy * wave.a;
     // The camera can also be underwater with fog_enable_water_fog disabled.
     if (toEye.z < 0.0)
@@ -184,7 +199,11 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
         if ((flags.z & 2u) == 0u) return reflected * reflection.rgb;
         transmitted = texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
         if ((flags.z & 5u) == 0u) return transmitted;
-        float factor = pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 5.0);
+        // Water_ps20 takes its dot product in the interpolated tangent
+        // frame. Filtering shortens the normal, especially near the horizon.
+        vec3 tangentEye = toEye * mat3(worldS, worldT, worldNormal);
+        float cosine = dot(unit(tangentEye, V), n);
+        float factor = pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
         return mix(transmitted, reflected * reflection.rgb, factor);
     }
     if ((flags.z & 2u) != 0u)
@@ -270,6 +289,13 @@ void shade()
         float weight = flags.z == 2u ? 1.0 - texture(lightmap, uv.zw).a : stepAndBlend.y;
         base = mix(base, texture(secondBase, base2UV), weight);
     }
+    int mode = int(detail.w) - 2;
+    vec4 layer = vec4(1);
+    if (mode >= 0)
+    {
+        layer = texture(detailTexture, uv.xy * detail.x);
+        base = transitionAlbedo(base, layer, mode);
+    }
     bool alphaMask = (flags.y & 1u) != 0u || selfTint.a > 0.0;
     float alpha = color.a * (alphaMask ? 1.0 : base.a);
     if (alpha < lighting.y) discard;
@@ -283,18 +309,26 @@ void shade()
 
     vec4 bump = vec4(0.5, 0.5, 1.0, 1.0);
     if (flags.x != 0u) bump = texture(normalTexture, bumpMaskUV.xy);
+    bool secondNormal = (flags.y & 256u) != 0u;
+    if (secondNormal)
+        bump.rgb = mix(bump.rgb, texture(reflectionMask, bumpMaskUV.zw).rgb, stepAndBlend.y);
     vec3 normal = unit(flags.x == 2u ? bumpBasis * bump.rgb : 2.0 * bump.rgb - 1.0, vec3(0, 0, 1));
 
     if (flags.w == 2u)
     {
         vec3 N = mappedNormal(normal);
+        // VertexLitGeneric passes tangentSpaceTranspose as three rows and
+        // multiplies the sampled normal as a row vector for the cube lookup.
+        if (lightSet != 0u)
+            N = unit(normal * mat3(worldS, worldT, worldNormal), N);
         vec3 V = unit(toEye, N);
-        vec3 mask = texture(reflectionMask, bumpMaskUV.zw).rgb;
+        vec3 mask = secondNormal ? vec3(1) : texture(reflectionMask, bumpMaskUV.zw).rgb;
         if ((flags.y & 1u) != 0u) mask *= 1.0 - base.a;
         if ((flags.y & 2u) != 0u) mask *= bump.a;
         vec3 reflected = texture(environment, reflect(-V, N)).rgb * mask * envTint.rgb;
         reflected = mix(reflected, reflected * reflected, envControl.x);
-        reflected = mix(vec3(dot(reflected, vec3(1.0 / 3.0))), reflected, envControl.y);
+        vec3 grey = (flags.y & 512u) != 0u ? vec3(0.299, 0.587, 0.114) : vec3(1.0 / 3.0);
+        reflected = mix(vec3(dot(reflected, grey)), reflected, envControl.y);
         float edge = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         float opacity = (flags.y & 4u) != 0u ? alpha : 1.0;
         outputColor = vec4(reflected * mix(envTint.a, 1.0, edge), opacity);
@@ -310,15 +344,24 @@ void shade()
     vec3 light;
     vec3 geometric = unit(worldNormal, unit(cross(dFdy(toEye), dFdx(toEye)), vec3(0,0,1)));
     if ((flags.y & 64u) != 0u)
+    {
         light = vertexLight;
+        if (flags.x != 0u)
+        {
+            vec3 weight = flags.x == 2u ? bump.rgb : clamp((2.0 * bump.rgb - 1.0) * bumpBasis, 0.0, 1.0);
+            light = mat3(vertexLight, vertexLight2, vertexLight3) * weight;
+        }
+    }
     else if (lightSet != 0u)
     {
         vec3 baked = (flags.y & 8u) != 0u ? vec3(uv.zw, stepAndBlend.x) : vec3(0);
-        light = studioLight(lightSet - 1u, envTint.xyz - toEye, mappedNormal(normal), geometric, baked, lighting.x);
+        vec3 linear = studioLinear(lightSet - 1u, envTint.xyz - toEye, mappedNormal(normal), geometric, baked, lighting.x);
+        light = studioGamma(linear, lighting.x);
     }
     else if (flags.x != 0u && delta.x > 0.0 && textureSize(lightmap, 0).x > 1)
     {
-        vec3 weight = flags.x == 2u ? bump.rgb : max(normal * bumpBasis, vec3(0));
+        vec3 weight = flags.x == 2u ? bump.rgb : clamp((2.0 * bump.rgb - 1.0) * bumpBasis, 0.0, 1.0);
+        if (mode == 10 && flags.x == 1u) weight *= 2.0 * layer.rgb;
         light = texture(lightmap, uv.zw + delta).rgb * weight.x
               + texture(lightmap, uv.zw + 2.0 * delta).rgb * weight.y
               + texture(lightmap, uv.zw + 3.0 * delta).rgb * weight.z;
@@ -330,13 +373,20 @@ void shade()
         light = pow(pow(max(light * lighting.x, vec3(0)), vec3(2.2)) + direct, vec3(1.0 / 2.2)) / lighting.x;
     }
     vec3 albedo = base.rgb * color.rgb;
-    if (detail.w > 0.0) albedo *= detailFactor();
+    if (detail.w == 1.0) albedo *= detailFactor();
     if (envControl.z > 0.0) albedo = vec3(0);
     outputColor = vec4(albedo * mix(light * lighting.x, selfTint.rgb, selfTint.a * base.a), alpha);
+    if (mode == 5) outputColor.rgb += detail.y * layer.rgb;
+    if (mode == 6)
+    {
+        float threshold = detail.y > 0.5 ? 1.0 - detail.y : 0.5;
+        float gain = detail.y > 0.5 ? 1.0 / detail.y : 4.0 * detail.y;
+        outputColor.rgb += clamp((layer.rgb - threshold) * gain, 0.0, 1.0);
+    }
 }
 
 void main()
 {
     shade();
-    outputColor.rgb = mix(outputColor.rgb, fog.rgb, fog.a);
+    outputColor.rgb = mix(outputColor.rgb, fog.rgb, clamp(fog.a, 0.0, 1.0));
 }

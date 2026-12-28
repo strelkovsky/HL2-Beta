@@ -119,8 +119,16 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
     state.lit = mat->IsVertexLit();
+    if (state.lit && mat->GetMaterialVarFlag(MATERIAL_VAR_HALFLAMBERT)) s.flags[1] |= 128;
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_DECAL) || mat->GetMaterialVarFlag(MATERIAL_VAR_ZNEARER))
+    {
         s.flags[1] |= 32; // Projected overlays receive light but never cast shadows.
+        if (util)
+        {
+            const auto &cfg = util->GetConfig();
+            s.raster = {cfg.m_DepthBias_Decal, cfg.m_SlopeScaleDepthBias_Decal, 0, 0};
+        }
+    }
     state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
                         mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;
@@ -163,13 +171,33 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     }
     // Without HDR, BindLightmapAlpha returns white in the non-bumped
     // WorldVertexTransition PS 2.0 path, selecting the first base texture.
-    if (shader && !_stricmp(shader->GetName(), "WorldVertexTransition") && !state.textures[Bump])
-        s.flags[2] = 0;
-    if (bind(Detail, "$detail", "$detailframe"))
+    const bool transition = shader && !_stricmp(shader->GetName(), "WorldVertexTransition");
+    if (transition)
+    {
+        s.flags[1] |= 512;
+        if (!state.textures[Bump]) s.flags[2] = 0;
+        // The bumped transition shader has no separate environment mask.
+        // Reuse that sampler and its UV transform for the second normal map.
+        else if (!state.textures[Mask] && bind(Mask, "$bumpmap2", "$bumpframe2"))
+        {
+            s.flags[1] |= 256;
+            transform("$bumptransform2", s.maskS, s.maskT);
+        }
+    }
+    if (auto detail = bind(Detail, "$detail", "$detailframe"))
     {
         s.detail[0] = number("$detailscale", 4);
         s.detail[1] = number("$detailblendfactor", 1);
-        s.detail[2] = number("$detailblendmode", 0) == 8 ? 1.f : 2.f;
+        const int mode = int(number("$detailblendmode", 0));
+        s.detail[2] = mode == 8 ? 1.f : 2.f;
+        if (transition)
+        {
+            s.detail[3] = 2.f + (detail->IsSelfShadowedBump() ? 10 : std::clamp(mode, 0, 11));
+        }
+        else if (shader && (!_stricmp(shader->GetName(), "LightmappedGeneric") ||
+                            !_stricmp(shader->GetName(), "VertexLitGeneric") ||
+                            !_stricmp(shader->GetName(), "UnlitGeneric")))
+            s.detail[3] = 1.f; // SM2 combines detail before lighting, clamping and fog.
     }
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_SELFILLUM))
     {

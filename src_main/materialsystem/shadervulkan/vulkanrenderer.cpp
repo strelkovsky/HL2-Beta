@@ -69,15 +69,16 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     };
     vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 10, attributes);
     vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
-    vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
-    vk::PipelineDynamicStateCreateInfo dynamic({}, 2, dynamicStates);
+    vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor,
+                                        vk::DynamicState::eDepthBias};
+    vk::PipelineDynamicStateCreateInfo dynamic({}, depthOnly ? 2 : 3, dynamicStates);
     vk::PipelineViewportStateCreateInfo view({}, 1, nullptr, 1, nullptr);
     vk::PipelineDepthStencilStateCreateInfo depthState;
     depthState.setDepthTestEnable(depth != VulkanDepth::Disabled)
         .setDepthWriteEnable(depth == VulkanDepth::LessEqual && mode == VulkanBlend::Opaque)
         .setDepthCompareOp(depth == VulkanDepth::Equal ? vk::CompareOp::eEqual : vk::CompareOp::eLessOrEqual);
     vk::PipelineRasterizationStateCreateInfo raster;
-    raster.setLineWidth(1.0f);
+    raster.setLineWidth(1.0f).setDepthBiasEnable(!depthOnly);
     vk::PipelineMultisampleStateCreateInfo samples;
     vk::PipelineColorBlendAttachmentState color;
     color.setColorWriteMask(vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
@@ -293,7 +294,9 @@ struct Display
         const float priority = 1;
         vk::DeviceQueueCreateInfo queueInfo({}, family, 1, &priority);
         const char *extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-        device = gpu.createDevice(vk::DeviceCreateInfo().setQueueCreateInfos(queueInfo)
+        vk::PhysicalDeviceFeatures enabled;
+        enabled.textureCompressionBC = gpu.getFeatures().textureCompressionBC;
+        device = gpu.createDevice(vk::DeviceCreateInfo().setPEnabledFeatures(&enabled).setQueueCreateInfos(queueInfo)
             .setPEnabledExtensionNames(extensions));
         queue = device.getQueue(family, 0);
         pool = device.createCommandPool({vk::CommandPoolCreateFlagBits::eResetCommandBuffer, family});
@@ -452,7 +455,10 @@ struct Display
                 bound = pipeline;
                 commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *buffers->pipelines[bound]);
             }
-            vk::Viewport viewport(float(s.x), float(s.y), float(s.width), float(s.height), s.minDepth, s.maxDepth);
+            // D3D9 samples at integer pixel centers. Vulkan samples at n + 0.5.
+            const float center = s.perspective ? 0.5f : 0.f;
+            vk::Viewport viewport(s.x + center, s.y + center, float(s.width), float(s.height), s.minDepth, s.maxDepth);
+            commands.setDepthBias(0.f, 0.f, s.surface.raster[1]);
             commands.setViewport(0, viewport);
             commands.setScissor(0, rect);
             auto set = buffers->textures.Get(s);
@@ -560,7 +566,8 @@ struct VulkanRenderer::Impl
         for (const auto &gpu : devices)
         {
             auto props = gpu.getProperties();
-            Adapter info = {{}, props.vendorID, props.deviceID, props.driverVersion};
+            Adapter info = {{}, props.vendorID, props.deviceID, props.driverVersion,
+                            gpu.getFeatures().textureCompressionBC != 0};
             strcpy_s(info.name, props.deviceName.data());
             adapters.push_back(info);
         }

@@ -357,14 +357,16 @@ void VulkanMesh::Queue(int first, int count)
             state.surface.flags[1] |= 8;
             state.constants.params[2] = 0;
         }
-        // VertexLitGeneric interpolates the lit color for unbumped models.
-        if (!frame.experimental && !state.textures[Bump]) state.surface.flags[1] |= 64;
+        // Both variants of VertexLitGeneric interpolate lighting. Bumped
+        // models carry three directional colors instead of one flat color.
+        if (!frame.experimental) state.surface.flags[1] |= 64;
         state.surface.skin[3] = uint32_t(frame.lights.size() + 1);
         frame.lights.push_back(frame.lighting);
     }
     // Transparent detail has to modulate the source, not the background.
     const bool opaque = state.blend == VulkanBlend::Opaque;
-    state.surface.detail[3] = state.textures[Detail] && !opaque ? 1.f : 0.f;
+    if (!state.textures[Detail]) state.surface.detail[3] = 0;
+    else if (!opaque && state.surface.detail[3] == 0) state.surface.detail[3] = 1;
     if (!state.textures[SecondBase]) state.surface.flags[2] = 0;
     if (!state.textures[Bump]) state.surface.flags[0] = 0;
     if (!opaque) state.surface.flags[1] |= 4; // scale reflections by source opacity
@@ -372,7 +374,8 @@ void VulkanMesh::Queue(int first, int count)
     // Reuse the same vertex/index ranges. Only the base pass writes depth.
     if (opaque && state.depth == VulkanDepth::LessEqual) state.depth = VulkanDepth::Equal;
     const bool showNormals = state.surface.envControl[3] != 0;
-    if (!showNormals && opaque && state.textures[Detail]) emit(DetailPass, VulkanBlend::Modulate2x);
+    if (!showNormals && opaque && state.textures[Detail] && state.surface.detail[3] == 0)
+        emit(DetailPass, VulkanBlend::Modulate2x);
     if (!showNormals && state.textures[Environment]) emit(ReflectionPass, VulkanBlend::Additive);
     drawn = true;
 }

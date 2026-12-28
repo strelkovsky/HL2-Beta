@@ -111,6 +111,46 @@ static int TestTextures(IShaderAPI *api)
     return 0;
 }
 
+static int TestCompressedTextures(IShaderAPI *api)
+{
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, 0.75f, 0.5f);
+        Vertex(b, i == 0 || i == 3 ? -0.5f : 0.5f, i < 2 ? 0.5f : -0.5f, 255, 255, 255);
+    }
+    b.End();
+    for (auto fmt : {IMAGE_FORMAT_DXT1, IMAGE_FORMAT_DXT1_ONEBITALPHA, IMAGE_FORMAT_DXT3, IMAGE_FORMAT_DXT5})
+    {
+        api->ClearBuffers(true, true, 320, 240);
+        api->CreateTexture(19, 8, 4, fmt, 4, 1, 0);
+        api->ModifyTexture(19);
+        CPixelWriter writer;
+        CHECK(!api->TexLock(0, 0, 0, 0, 4, 4, writer));
+        unsigned char black[32]{}, block[16]{};
+        const int offset = fmt == IMAGE_FORMAT_DXT3 || fmt == IMAGE_FORMAT_DXT5 ? 8 : 0;
+        memset(block, 255, offset);
+        // Full-scale RGB565 endpoints distinguish BC decoding from 248/252/248.
+        block[offset] = 0xe0;
+        block[offset + 1] = 0xff;
+        api->TexImage2D(0, 0, fmt, 8, 4, fmt, black);
+        api->TexSubImage2D(0, 0, 4, 0, 4, 4, fmt, 16, block);
+        api->TexImage2D(1, 0, fmt, 4, 2, fmt, black);
+        api->TexImage2D(2, 0, fmt, 2, 1, fmt, black);
+        api->TexImage2D(3, 0, fmt, 1, 1, fmt, black);
+        api->BindTexture(SHADER_TEXTURE_STAGE0, 19);
+        mesh->Draw();
+        CHECK(Pixel(api, 160, 120, 255, 255, 0));
+        api->SwapBuffers();
+        api->DeleteTexture(19);
+    }
+    api->DestroyStaticMesh(mesh);
+    puts("BC1, BC2 and BC3 block updates and small mip uploads passed");
+    return 0;
+}
+
 static int TestLayers(IShaderAPI *api)
 {
     // One directional lobe contributes green, detail scales it by 2*64/255,
@@ -167,6 +207,64 @@ static int TestLayers(IShaderAPI *api)
     api->SwapBuffers();
     for (int i = 21; i <= 25; ++i) api->DeleteTexture(i);
     puts("Directional lightmap, detail, reflection mask and cube face checks passed");
+    return 0;
+}
+
+static int TestStudioSurface(IShaderAPI *api)
+{
+    const auto fmt = IMAGE_FORMAT_BGRA8888;
+    api->CreateTexture(26, 1, 1, fmt, 1, 1, TEXTURE_CREATE_CUBEMAP);
+    api->ModifyTexture(26);
+    // Isolate face selection from seamless filtering across 1x1 cube faces.
+    api->TexMagFilter(SHADER_TEXFILTERMODE_NEAREST);
+    api->TexMinFilter(SHADER_TEXFILTERMODE_NEAREST);
+    for (int face = 0; face < 6; ++face)
+    {
+        unsigned char texel[] = {0, uint8_t(face == 1 ? 180 : 0), uint8_t(face == 0 ? 120 : 0), 255};
+        api->TexImage2D(0, face, fmt, 1, 1, fmt, texel);
+    }
+    api->BindTexture(SHADER_TEXTURE_STAGE3, 26);
+    LightDesc_t light{};
+    light.m_Type = MATERIAL_LIGHT_DIRECTIONAL;
+    light.m_Color.Init(0, 0, 0);
+    light.m_Direction.Init(0, 0, -1);
+    api->SetLight(0, light);
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_NORMAL | VERTEX_TANGENT_SPACE), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        // With the view along +Z the studio transpose must select +X, not -X.
+        b.Normal3f(0.707107f, 0, 0.707107f);
+        b.TangentS3f(0.707107f, 0, -0.707107f);
+        b.TangentT3f(0, 1, 0);
+        Vertex(b, i == 0 || i == 3 ? -0.5f : 0.5f, i < 2 ? 0.5f : -0.5f, 255, 255, 255);
+    }
+    b.End();
+    api->ClearBuffers(true, true, 320, 240);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 120, 0, 0));
+    api->SwapBuffers();
+    api->DeleteTexture(26);
+
+    // Flat normal, uniform ambient cube. All three lobes together must
+    // reproduce the same light as the unbumped material.
+    unsigned char normal[] = {255, 128, 128, 255};
+    api->CreateTexture(27, 1, 1, fmt, 1, 1, 0);
+    api->ModifyTexture(27);
+    api->TexImage2D(0, 0, fmt, 1, 1, fmt, normal);
+    api->BindTexture(SHADER_TEXTURE_STAGE2, 27);
+    api->SetAmbientLight(0, 1, 0);
+    api->ClearBuffers(true, true, 320, 240);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 0, 255, 0));
+    api->SwapBuffers();
+    api->SetAmbientLight(0, 0, 0);
+    light.m_Type = MATERIAL_LIGHT_DISABLE;
+    api->SetLight(0, light);
+    api->DeleteTexture(27);
+    api->DestroyStaticMesh(mesh);
+    puts("Studio cube orientation and three-lobe bump lighting passed");
     return 0;
 }
 
@@ -814,7 +912,9 @@ int main(int argc, char **argv)
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestTextures(api) == 0);
+    if (config->SupportsCompressedTextures()) CHECK(TestCompressedTextures(api) == 0);
     CHECK(TestLayers(api) == 0);
+    CHECK(TestStudioSurface(api) == 0);
     CHECK(TestSkinning(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
     auto lights = static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr));

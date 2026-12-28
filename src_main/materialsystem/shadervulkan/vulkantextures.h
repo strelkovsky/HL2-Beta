@@ -81,6 +81,9 @@ struct TextureCache
 
     void Upload(const raii::CommandBuffer &cmd, VulkanTexture &t, Image &dst, size_t &offset)
     {
+        // The first mip must start on a block boundary. All subsequent
+        // mips and cube faces occupy a whole number of the same blocks.
+        offset = (offset + 15) & ~size_t(15);
         std::vector<vk::BufferImageCopy> regions;
         for (uint32_t i = 0; i < t.levels.size() && !t.levels[i].empty(); ++i)
         {
@@ -96,7 +99,15 @@ struct TextureCache
         const vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, count, 0, t.layers);
         if (dst.mips != count)
         {
-            const auto format = vk::Format::eB8G8R8A8Unorm;
+            using C = VulkanTexture::Compression;
+            auto format = vk::Format::eB8G8R8A8Unorm;
+            switch (t.compression)
+            {
+            case C::BC1: format = vk::Format::eBc1RgbaUnormBlock; break;
+            case C::BC2: format = vk::Format::eBc2UnormBlock; break;
+            case C::BC3: format = vk::Format::eBc3UnormBlock; break;
+            default: break;
+            }
             dst.view.clear();
             vk::ImageCreateFlags flags;
             if (t.layers == 6) flags = vk::ImageCreateFlagBits::eCubeCompatible;
@@ -241,7 +252,10 @@ struct TextureCache
         size_t bytes = 0;
         for (auto &[tex, image] : images)
             if (!tex->renderTarget && (image.revision != tex->revision || !image.mips))
+            {
+                bytes = (bytes + 15) & ~size_t(15);
                 for (auto &level : tex->levels) bytes += level.size();
+            }
         if (bytes && (!staging || staging->capacity < bytes))
             staging = std::make_unique<HostBuffer>(device, gpu, vk::BufferUsageFlagBits::eTransferSrc, bytes);
         size_t offset = 0;

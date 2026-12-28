@@ -393,6 +393,9 @@ public:
         UpdateDepth();
     }
 
+    // The full studio palette and the generic SM2 material parameters fit
+    // in the per-draw storage buffers. Avoid the 128-register DX8 fallback.
+    int NumVertexShaderConstants() const override { return 256; }
     int MaxVertexShaderBlendMatrices() const override { return NUM_MODEL_TRANSFORMS; }
     int MaxBlendMatrices() const override { return 3; }
     int MaxBlendMatrixIndices() const override { return NUM_MODEL_TRANSFORMS; }
@@ -479,13 +482,29 @@ public:
     bool HasTextureEnvCombine() const override { return true; }
     bool SupportsOverbright() const override { return true; }
     bool SupportsPartialTextureDownload() const override { return true; }
+    bool SupportsCompressedTextures() const override
+    {
+        return renderer && renderer->AdapterInfo(renderer->SelectedAdapter()).compressionBC;
+    }
+    static VulkanTexture::Compression CompressionFor(ImageFormat fmt)
+    {
+        using C = VulkanTexture::Compression;
+        switch (fmt)
+        {
+        case IMAGE_FORMAT_DXT1:
+        case IMAGE_FORMAT_DXT1_ONEBITALPHA: return C::BC1;
+        case IMAGE_FORMAT_DXT3: return C::BC2;
+        case IMAGE_FORMAT_DXT5: return C::BC3;
+        default: return C::None;
+        }
+    }
     ImageFormat GetNearestSupportedFormat(ImageFormat fmt) const override
     {
-        // CTexture decompresses VTFs through ImageLoader before TexImage2D.
+        // CTexture falls back to an unpacked format on devices without BC.
         return fmt == IMAGE_FORMAT_BGR888 ? IMAGE_FORMAT_BGRA8888 : fmt;
     }
 
-    void CreateTexture(unsigned id, int w, int h, ImageFormat, int levels, int, int flags) override
+    void CreateTexture(unsigned id, int w, int h, ImageFormat fmt, int levels, int, int flags) override
     {
         DeleteTexture(id);
         if (w <= 0 || h <= 0 || w > MaxTextureWidth() || h > MaxTextureHeight()) return;
@@ -496,6 +515,8 @@ public:
         if (cube && w != h) return;
         textures[id] = std::make_shared<VulkanTexture>(w, h, count, cube);
         textures[id]->renderTarget = (flags & TEXTURE_CREATE_RENDERTARGET) != 0;
+        if (!textures[id]->renderTarget && SupportsCompressedTextures())
+            textures[id]->compression = CompressionFor(fmt);
     }
 
     void DeleteTexture(unsigned id) override
@@ -546,13 +567,27 @@ public:
         const int width = std::max(1, int(modified->width) >> level);
         const int height = std::max(1, int(modified->height) >> level);
         if (x < 0 || y < 0 || w < 1 || h < 1 || x > width - w || y > height - h) return nullptr;
-        stride = width * 4;
+        // Compressed VTF mips use whole 4x4 blocks, including the 2x2 and
+        // 1x1 tail. Coordinates passed by MaterialSystem are always in texels.
+        using C = VulkanTexture::Compression;
+        int unit = 4, rows = height;
+        if (modified->compression != C::None)
+        {
+            if (x % 4 || y % 4 || (w % 4 && x + w != width) || (h % 4 && y + h != height))
+                return nullptr;
+            unit = modified->compression == C::BC1 ? 8 : 16;
+            stride = ((width + 3) / 4) * unit;
+            rows = (height + 3) / 4;
+            x /= 4;
+            y /= 4;
+        }
+        else stride = width * unit;
         auto &pixels = modified->levels[level];
         // One contiguous mip containing all six VTF faces in +X,-X,+Y,-Y,+Z,-Z order.
-        const size_t layerBytes = size_t(stride) * height;
+        const size_t layerBytes = size_t(stride) * rows;
         if (layerBytes > SIZE_MAX / modified->layers) return nullptr;
         if (pixels.empty()) pixels.resize(layerBytes * modified->layers);
-        return pixels.data() + face * layerBytes + y * stride + x * 4;
+        return pixels.data() + face * layerBytes + y * stride + x * unit;
     }
 
     void TexImage2D(int level, int face, ImageFormat, int w, int h, ImageFormat src, void *data) override
@@ -564,16 +599,21 @@ public:
                        ImageFormat src, int pitch, void *data) override
     {
         int stride;
-        if (!data || locked) return;
+        if (!data || locked || !modified) return;
+        using C = VulkanTexture::Compression;
+        const C compression = modified->compression;
+        if (compression != C::None && CompressionFor(src) != compression) return;
         auto dst = Region(level, face, x, y, w, h, stride);
         if (!dst) return;
         auto bytes = static_cast<uint8_t *>(data);
-        if (src == IMAGE_FORMAT_BGRA8888)
+        if (compression != C::None || src == IMAGE_FORMAT_BGRA8888)
         {
-            if (!pitch) pitch = w * 4;
-            if (pitch < w * 4) return;
-            for (int row = 0; row < h; ++row)
-                memcpy(dst + row * stride, bytes + row * pitch, w * 4);
+            const int size = compression == C::None ? w * 4 : ((w + 3) / 4) * (compression == C::BC1 ? 8 : 16);
+            const int rows = compression == C::None ? h : (h + 3) / 4;
+            if (!pitch) pitch = size;
+            if (pitch < size) return;
+            for (int row = 0; row < rows; ++row)
+                memcpy(dst + row * stride, bytes + size_t(row) * pitch, size);
         }
         else if (!shaderUtil || !shaderUtil->ConvertImageFormat(bytes, src, dst, IMAGE_FORMAT_BGRA8888,
                                                                 w, h, pitch, stride))
@@ -587,7 +627,7 @@ public:
     bool TexLock(int level, int face, int x, int y, int w, int h, CPixelWriter &writer) override
     {
         int stride;
-        if (locked) return false;
+        if (locked || !modified || modified->compression != VulkanTexture::Compression::None) return false;
         auto dst = Region(level, face, x, y, w, h, stride);
         if (!dst || stride > UINT16_MAX) return false;
         locked = modified;
@@ -713,9 +753,9 @@ public:
                     if (rendered(draw.state.textures[WaterRefraction])) ++refracted;
                     continue;
                 }
+                if (s.flags[3] == DiffusePass && draw.state.textures[Detail]) ++details;
                 if (s.flags[3] == ReflectionPass) ++reflections;
-                else if (s.flags[3] == DetailPass) ++details;
-                else if (s.flags[0])
+                else if (s.flags[3] == DiffusePass && s.flags[0])
                 {
                     ++normals;
                     const auto &page = draw.state.textures[Lightmap];
