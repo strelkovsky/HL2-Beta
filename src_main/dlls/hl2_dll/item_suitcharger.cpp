@@ -19,6 +19,7 @@ public:
 	CNewRecharge() : m_flNextCharge(0), m_iReactivate(0), m_iJuice(0), m_iOn(0), m_flSoundTime(0), m_nState(0), m_iCaps(0), m_iMaxJuice(0), m_flJuice(0) {}
 
 	void Spawn( );
+	virtual void OnRestore();
 	bool CreateVPhysics();
 	int DrawDebugTextOverlays(void);
 	void Off(void);
@@ -170,6 +171,24 @@ void CNewRecharge::Spawn()
 	m_iReactivate = 0;
 
 	m_flCycle = MaxJuice() > 0.0f ? 1.0f - ( m_flJuice / MaxJuice() ) : 1.0f;
+}
+
+void CNewRecharge::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Older saves serialized unnamed Citadel stations with zero capacity.
+	// Spent stations still have a maximum, and named ones may use SetCharge.
+	if ( HasSpawnFlags( SF_CITADEL_RECHARGER ) && !GetEntityName() &&
+		 m_iMaxJuice == 0 && m_iJuice == 0 && sk_suitcharger_citadel.GetInt() > 0 )
+	{
+		SetInitialCharge();
+		m_flJuice = m_iJuice = m_iMaxJuice;
+		m_nState = 0;
+		m_iCaps = FCAP_CONTINUOUS_USE;
+		ResetSequence( LookupSequence( "idle" ) );
+		StudioFrameAdvance();
+	}
 }
 
 bool CNewRecharge::CreateVPhysics()
