@@ -1,6 +1,6 @@
-# Capture the same simulation frames in the original renderer and Vulkan.
+# Compare DirectX with classic Vulkan, or both Vulkan modes with -Graphics.
 # Run from a built checkout with the HL2 content installed.
-param([switch]$Gates, [switch]$Refraction)
+param([switch]$Gates, [switch]$Refraction, [switch]$Graphics)
 $ErrorActionPreference = 'Stop'
 $gateViews = @(
     @('-2224 -2328 -16', '4 28 0'),
@@ -51,6 +51,24 @@ $views = [ordered]@{
         @('-875 3124 247', '-6 270 0')
     )
 }
+if ($Graphics) {
+    $views = [ordered]@{
+        'd1_trainstation_02' = @(
+            @('-2224 -2328 -16', '4 28 0'),
+            @('-2460 -1980 24', '-8 181 0'),
+            @('-2672 -2490 15', '13 60 0'),
+            @('-2080 -2260 0', '7 90 0'),
+            @('-3050 -4440 36', '0 180 0')
+        )
+        'd2_coast_03' = $views['d2_coast_03'] + @(
+            @('-1400 850 55', '7 185 0'),
+            @('-1470 710 10', '20 206 0'),
+            @('-1300 360 87', '18 289 0')
+        )
+        'd1_canals_06' = $views['d1_canals_06']
+    }
+}
+$multiMap = $Refraction -or $Graphics
 $out = (Resolve-Path "$PSScriptRoot/../../../build").Path
 $tests = Join-Path $out 'hl2/testscripts'
 New-Item -ItemType Directory -Force -Path $tests | Out-Null
@@ -81,7 +99,7 @@ function New-MotionScript($scene, $renderer) {
     'r_shadows 1'
     'noclip'
     if ($map -eq 'd3_breen_01') { 'fadein 0.1' }
-    if ($scene -eq 'gates' -or $Refraction) {
+    if ($scene -eq 'gates' -or $multiMap) {
         $poses = $views[$map]
         for ($i = 0; $i -lt $poses.Count; ++$i) {
             "setpos $($poses[$i][0])"
@@ -115,14 +133,17 @@ function New-MotionScript($scene, $renderer) {
     'quit'
 }
 
-$scenes = if ($Refraction) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
+$renderers = if ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
+$size = if ($Graphics) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
+$scenes = if ($multiMap) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
 foreach ($scene in $scenes) {
-    $count = if ($Refraction) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
-    foreach ($renderer in 'dx', 'vk') {
+    $count = if ($multiMap) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
+    foreach ($renderer in $renderers) {
         $test = "vulkan_sync_${renderer}_$scene.vtest"
         New-MotionScript $scene $renderer | Set-Content -LiteralPath "$tests/$test" -Encoding ASCII
-        $options = "-windowed -w 960 -h 720 -nosound -nojoy -novid -condebug -game hl2 -noassert -nomouse -backgroundtest -TestScript $test"
-        if ($renderer -eq 'vk') { $options += ' -vulkan' }
+        $options = "-windowed $size -nosound -nojoy -novid -condebug -game hl2 -noassert -nomouse -backgroundtest -TestScript $test"
+        if ($renderer -ne 'dx') { $options += ' -vulkan' }
+        if ($renderer -in 'classic', 'vk') { $options += ' -vkclassic' }
         $start = Get-Date
         $game = Start-Process -FilePath "$out/hl2.exe" -WorkingDirectory $out -WindowStyle Hidden -ArgumentList $options -PassThru
         if (!$game.WaitForExit(120000)) { throw "$test timed out (PID $($game.Id))" }

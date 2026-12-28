@@ -1066,7 +1066,16 @@ int main(int argc, char **argv)
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestTextures(api) == 0);
     CHECK(TestSRGBReads(api) == 0);
-    if (config->SupportsCompressedTextures()) CHECK(TestCompressedTextures(api) == 0);
+    CHECK(config->MaximumAnisotropicLevel() >= 1);
+    if (config->SupportsCompressedTextures())
+    {
+        CHECK(TestCompressedTextures(api) == 0);
+        // Recreate the same mip chains with a request beyond the device limit.
+        // Constant UVs must still resolve to the original top-level BC block.
+        api->SetAnisotropicLevel(config->MaximumAnisotropicLevel() + 1);
+        CHECK(TestCompressedTextures(api) == 0);
+        api->SetAnisotropicLevel(1);
+    }
     CHECK(TestLayers(api) == 0);
     CHECK(TestStudioSurface(api) == 0);
     CHECK(TestSkinning(api) == 0);

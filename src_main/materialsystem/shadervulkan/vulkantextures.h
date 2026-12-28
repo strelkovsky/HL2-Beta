@@ -64,17 +64,20 @@ struct TextureCache
         layout = device.createDescriptorSetLayout({{}, uint32_t(std::size(slots)), slots});
     }
 
-    vk::Sampler Sampler(const VulkanTexture &t, bool lightmap)
+    vk::Sampler Sampler(const VulkanTexture &t, bool clampEdges, int requested)
     {
-        bool s = lightmap || t.clampS, v = lightmap || t.clampT;
+        bool s = clampEdges || t.clampS, v = clampEdges || t.clampT;
+        const int aniso = t.mipmapped && t.levels.size() > 1 && !t.minPoint && !t.magPoint
+            ? requested : 1;
         int key = int(s) | (int(v) << 1) | (int(t.minPoint) << 2) | (int(t.magPoint) << 3)
-                | (int(t.mipmapped) << 4) | (int(t.trilinear) << 5);
+                | (int(t.mipmapped) << 4) | (int(t.trilinear) << 5) | (aniso << 6);
         auto it = samplers.find(key);
         if (it != samplers.end()) return *it->second;
         vk::SamplerCreateInfo info;
         info.setMagFilter(t.magPoint ? vk::Filter::eNearest : vk::Filter::eLinear)
             .setMinFilter(t.minPoint ? vk::Filter::eNearest : vk::Filter::eLinear)
-            .setMipmapMode(t.trilinear ? vk::SamplerMipmapMode::eLinear : vk::SamplerMipmapMode::eNearest)
+            .setAnisotropyEnable(aniso > 1).setMaxAnisotropy(float(aniso))
+            .setMipmapMode(t.trilinear || aniso > 1 ? vk::SamplerMipmapMode::eLinear : vk::SamplerMipmapMode::eNearest)
             .setAddressModeU(s ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat)
             .setAddressModeV(v ? vk::SamplerAddressMode::eClampToEdge : vk::SamplerAddressMode::eRepeat)
             .setMaxLod(t.mipmapped ? VK_LOD_CLAMP_NONE : 0.f);
@@ -338,8 +341,9 @@ struct TextureCache
             {
                 const auto &image = images.at(key[i]);
                 const auto view = (srgbReads & (1u << i)) ? *image.srgbView : *image.view;
-                views[i] = vk::DescriptorImageInfo(Sampler(*key[i], i == Lightmap || i == Environment || key[i]->renderTarget),
-                                                   view, read);
+                const bool clampEdges = i == Lightmap || i == Environment || key[i]->renderTarget;
+                const auto sampler = Sampler(*key[i], clampEdges, clampEdges ? 1 : frame.anisotropy);
+                views[i] = vk::DescriptorImageInfo(sampler, view, read);
                 writes[i] = vk::WriteDescriptorSet(*sets[index], i, 0, 1,
                     vk::DescriptorType::eCombinedImageSampler, &views[i]);
             }

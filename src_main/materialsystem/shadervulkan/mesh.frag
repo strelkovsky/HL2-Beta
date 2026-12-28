@@ -171,15 +171,69 @@ vec4 transitionAlbedo(vec4 base, vec4 layer, int mode)
 }
 
 // Mask/detail slots hold the mirrored scene and the underwater view on this pass.
+// The depth attachment belongs to the refraction camera. Above water it
+// shares our projection, so its view-space Z gives the length behind the
+// surface along the view axis. Never fetch across foreground silhouettes.
+vec2 waterRefractionUV(vec2 screen, vec2 offset)
+{
+    float z = texture(floorDepth, screen).r;
+    float bottom = -projectionZW.y / max(-z - projectionZW.x, 1e-7);
+    float path = max(0.0, bottom - 1.0 / gl_FragCoord.w);
+    vec2 tap = screen + offset * smoothstep(0.0, 48.0, path);
+    float shifted = texture(floorDepth, tap).r;
+    return shifted < gl_FragCoord.z || (shifted >= 1.0 && z < 1.0) ? screen : tap;
+}
+
+// A grazing ray covers a long strip of the surface. Band-limit the normal
+// before using it as a UV displacement, not just the final reflected color.
+vec4 waterNormal(vec2 p)
+{
+    vec2 texels = p * vec2(textureSize(normalTexture, 0));
+    vec2 dx = dFdx(texels), dy = dFdy(texels);
+    float footprint = max(dot(dx, dx), dot(dy, dy));
+    return textureLod(normalTexture, p, 0.5 * log2(max(footprint, 1.0)));
+}
+
+vec3 waterReflection(vec2 p)
+{
+    // Approximate the distorted pixel footprint with four bilinear taps.
+    vec2 texel = 1.0 / vec2(textureSize(reflectionMask, 0));
+    vec2 radius = clamp(0.25 * fwidth(p), 0.45 * texel, 2.0 * texel);
+    vec2 other = vec2(radius.x, -radius.y);
+    return 0.25 * (texture(reflectionMask, p + radius).rgb + texture(reflectionMask, p - radius).rgb
+                 + texture(reflectionMask, p + other).rgb + texture(reflectionMask, p - other).rgb);
+}
+
 vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
 {
-    vec4 wave = flags.x != 0u ? texture(normalTexture, bumpMaskUV.xy) : vec4(0.5, 0.5, 1, 0);
+    bool enhanced = (flags.z & 16u) != 0u;
+    vec4 wave = vec4(0.5, 0.5, 1, 0);
+    if (flags.x != 0u)
+        wave = enhanced ? waterNormal(bumpMaskUV.xy) : texture(normalTexture, bumpMaskUV.xy);
     vec3 n = wave.xyz * 2.0 - 1.0;
+    if (enhanced && flags.x != 0u)
+    {
+        // Cross the animated VTF with a finer wave train. Rotate slopes
+        // back into the original tangent frame before combining them.
+        mat2 rotation = mat2(0.8, 0.6, -0.6, 0.8);
+        vec2 fineUV = rotation * bumpMaskUV.xy * 3.7;
+        vec2 slope = waterNormal(fineUV).xy * 2.0 - 1.0;
+        float nearWeight = 1.0 - smoothstep(320.0, 1600.0, length(toEye));
+        n.xy += (slope * rotation) * (0.32 * nearWeight);
+        n = unit(n, vec3(0, 0, 1));
+    }
     vec3 N = mappedNormal(n);
     vec3 V = unit(toEye, N);
     vec3 projected = uv.xyz / uv.w;
     vec2 screen = projected.xy;
     vec2 distortion = n.xy * wave.a;
+    if (enhanced)
+    {
+        // Ease the displacement to zero before a clamped lookup can stretch
+        // the border of either projected view into a long streak.
+        vec2 border = min(screen, 1.0 - screen);
+        distortion *= smoothstep(vec2(0.0), vec2(0.045), border);
+    }
     // The camera can also be underwater with fog_enable_water_fog disabled.
     if (toEye.z < 0.0)
     {
@@ -189,7 +243,10 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
     }
     vec3 reflected = fog.rgb;
     if ((flags.z & 1u) != 0u)
-        reflected = texture(reflectionMask, projected.xz + distortion * reflection.a).rgb;
+    {
+        vec2 tap = projected.xz + distortion * reflection.a;
+        reflected = enhanced ? waterReflection(tap) : texture(reflectionMask, tap).rgb;
+    }
     else if ((flags.z & 12u) == 12u)
         reflected = texture(environment, reflect(-V, N)).rgb;
     vec3 transmitted = fog.rgb;
@@ -200,10 +257,14 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
         vec3 scene = reflected * reflection.rgb;
         if ((flags.z & 2u) != 0u)
         {
-            transmitted = texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
+            vec2 offset = distortion * refraction.a;
+            vec2 tap = enhanced ? waterRefractionUV(screen, offset) : screen + offset;
+            transmitted = texture(detailTexture, tap).rgb * refraction.rgb;
             vec3 tangentEye = toEye * mat3(worldS, worldT, worldNormal);
             float cosine = dot(unit(tangentEye, V), n);
             float factor = pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
+            // Schlick reflectance for air to water, index of refraction 1.333.
+            if (enhanced) factor = 0.0204 + 0.9796 * factor;
             scene = (flags.z & 1u) != 0u ? mix(transmitted, scene, factor) : transmitted;
         }
         if ((flags.z & 4u) == 0u) return scene;

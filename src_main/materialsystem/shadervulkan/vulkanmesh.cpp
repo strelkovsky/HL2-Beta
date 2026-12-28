@@ -351,6 +351,7 @@ void VulkanMesh::Queue(int first, int count)
     if (state.water)
     {
         if (frame.experimental) state.surface.skin[2] |= 8;
+        if (frame.enhancedWater) state.surface.skin[2] |= 16;
         emit(WaterPass, VulkanBlend::Opaque);
         drawn = true;
         return;

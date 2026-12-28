@@ -152,6 +152,8 @@ struct VulkanFrame
     std::shared_ptr<VulkanTexture> scene;
     size_t composite = SIZE_MAX;
     bool underwater = false, experimental = false;
+    bool enhancedWater = false;
+    int anisotropy = 1;
     VulkanSurface::Row fogColor{}, fogParams{};
     int influences = 0;
     float projectionZ = 0, projectionW = 0;
@@ -187,6 +189,7 @@ public:
         char name[256];
         unsigned int vendor, device, driver;
         bool compressionBC;
+        int maxAnisotropy;
     };
 
     VulkanRenderer(int adapter);

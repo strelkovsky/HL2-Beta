@@ -315,7 +315,9 @@ struct Display
         vk::DeviceQueueCreateInfo queueInfo({}, family, 1, &priority);
         const char *extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
         vk::PhysicalDeviceFeatures enabled;
-        enabled.textureCompressionBC = gpu.getFeatures().textureCompressionBC;
+        const auto features = gpu.getFeatures();
+        enabled.textureCompressionBC = features.textureCompressionBC;
+        enabled.samplerAnisotropy = features.samplerAnisotropy;
         device = gpu.createDevice(vk::DeviceCreateInfo().setPEnabledFeatures(&enabled).setQueueCreateInfos(queueInfo)
             .setPEnabledExtensionNames(extensions));
         queue = device.getQueue(family, 0);
@@ -650,8 +652,10 @@ struct VulkanRenderer::Impl
         for (const auto &gpu : devices)
         {
             auto props = gpu.getProperties();
+            const auto features = gpu.getFeatures();
             Adapter info = {{}, props.vendorID, props.deviceID, props.driverVersion,
-                            gpu.getFeatures().textureCompressionBC != 0};
+                            features.textureCompressionBC != 0,
+                            features.samplerAnisotropy ? int(props.limits.maxSamplerAnisotropy) : 1};
             strcpy_s(info.name, props.deviceName.data());
             adapters.push_back(info);
         }

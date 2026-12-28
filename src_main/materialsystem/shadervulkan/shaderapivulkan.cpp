@@ -16,6 +16,7 @@
 #include "materialsystem/imaterialvar.h"
 #include "materialsystem/materialsystem_config.h"
 #include "pixelwriter.h"
+#include "vstdlib/icommandline.h"
 #include "vmatrix.h"
 #undef min
 #undef max
@@ -97,6 +98,8 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
     std::vector<MaterialVideoMode_t> modes;
     std::array<float, 4> color{}, background{};
     bool active = false, boundMaterial = false;
+    int defaultAnisotropy = 1;
+    bool classic = false;
     VulkanMatrices matrices;
     VulkanSceneState scene;
     bool overrideDepth = false, depthEnabled = true, equalDepth = false, ignoreDepth = false;
@@ -138,6 +141,10 @@ public:
                         factory(MATERIAL_SYSTEM_INTERFACE_VERSION, nullptr)));
             }
             renderer = std::make_unique<VulkanRenderer>(adapter);
+            classic = util && CommandLine()->FindParm("-vkclassic");
+            frame.enhancedWater = util && !classic;
+            defaultAnisotropy = frame.enhancedWater ? CommandLine()->ParmValue("-vkaniso", 8) : 1;
+            SetAnisotropicLevel(1);
             // The first milestone presents to the primary desktop, including on hybrid GPUs.
             DEVMODEA mode{};
             mode.dmSize = sizeof(mode);
@@ -504,6 +511,17 @@ public:
     // ColorSpace scales lightmap bytes down only when texture combine is supported.
     bool HasTextureEnvCombine() const override { return true; }
     bool SupportsOverbright() const override { return true; }
+    int MaximumAnisotropicLevel() const override
+    {
+        return renderer && !classic ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
+    }
+
+    void SetAnisotropicLevel(int level) override
+    {
+        // Source maps the default mat_forceaniso 0 to level 1.
+        frame.anisotropy = std::clamp(level > 1 ? level : defaultAnisotropy, 1, MaximumAnisotropicLevel());
+    }
+
     bool SupportsPartialTextureDownload() const override { return true; }
     bool SupportsCompressedTextures() const override
     {
@@ -768,6 +786,7 @@ public:
             for (auto &set : frame.lights)
                 for (auto &l : set.lights) if (l.colorType[3] == MATERIAL_LIGHT_SPOT) ++spots;
             unsigned skinned = 0, water = 0, offscreen = 0, mirrors = 0, refracted = 0;
+            unsigned waterWidth = 0, waterHeight = 0;
             auto rendered = [&](const std::shared_ptr<VulkanTexture> &tex) {
                 return tex && tex->renderTarget && std::any_of(frame.draws.begin(), frame.draws.end(),
                     [&](const auto &d) { return d.indexCount && d.state.target == tex; });
@@ -788,7 +807,13 @@ public:
                 {
                     ++water;
                     if (rendered(draw.state.textures[WaterReflection])) ++mirrors;
-                    if (rendered(draw.state.textures[WaterRefraction])) ++refracted;
+                    const auto &view = draw.state.textures[WaterRefraction];
+                    if (rendered(view))
+                    {
+                        ++refracted;
+                        waterWidth = view->width;
+                        waterHeight = view->height;
+                    }
                     continue;
                 }
                 if (s.flags[3] == DiffusePass && draw.state.textures[Detail]) ++details;
@@ -806,6 +831,8 @@ public:
                 scene.height, scene.start, scene.end);
             Msg("Vulkan scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
                 skinned, water, mirrors, refracted, offscreen);
+            Msg("Vulkan filtering: %dx, water refraction %ux%u, enhanced %d\n",
+                frame.anisotropy, waterWidth, waterHeight, int(frame.enhancedWater));
             Msg("Vulkan framebuffer: %u copies, %u refractive draws\n", copies, shields);
             Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
                 normals, directional, reflections, details);
