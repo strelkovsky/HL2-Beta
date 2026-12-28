@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <stdexcept>
 #include <vector>
+#include <map>
+#include <unordered_map>
 
 namespace
 {
@@ -37,7 +39,8 @@ struct Loader
 };
 
 raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout layout,
-                              vk::RenderPass pass, vk::PrimitiveTopology topology, VulkanDepth depth)
+                              vk::RenderPass pass, vk::PrimitiveTopology topology, VulkanDepth depth,
+                              VulkanBlend mode)
 {
     auto vert = device.createShaderModule({{}, sizeof(vertexCode), vertexCode});
     auto frag = device.createShaderModule({{}, sizeof(fragmentCode), fragmentCode});
@@ -48,16 +51,18 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     vk::VertexInputBindingDescription binding(0, sizeof(VulkanVertex), vk::VertexInputRate::eVertex);
     vk::VertexInputAttributeDescription attributes[] = {
         {0, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, position)},
-        {1, 0, vk::Format::eB8G8R8A8Unorm, offsetof(VulkanVertex, bgra)}
+        {1, 0, vk::Format::eB8G8R8A8Unorm, offsetof(VulkanVertex, bgra)},
+        {2, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, uv)},
+        {3, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, lightUV)}
     };
-    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 2, attributes);
+    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 4, attributes);
     vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
     vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     vk::PipelineDynamicStateCreateInfo dynamic({}, 2, dynamicStates);
     vk::PipelineViewportStateCreateInfo view({}, 1, nullptr, 1, nullptr);
     vk::PipelineDepthStencilStateCreateInfo depthState;
     depthState.setDepthTestEnable(depth != VulkanDepth::Disabled)
-        .setDepthWriteEnable(depth == VulkanDepth::LessEqual)
+        .setDepthWriteEnable(depth == VulkanDepth::LessEqual && mode == VulkanBlend::Opaque)
         .setDepthCompareOp(depth == VulkanDepth::Equal ? vk::CompareOp::eEqual : vk::CompareOp::eLessOrEqual);
     vk::PipelineRasterizationStateCreateInfo raster;
     raster.setLineWidth(1.0f);
@@ -65,6 +70,10 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     vk::PipelineColorBlendAttachmentState color;
     color.setColorWriteMask(vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                             vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA);
+    if (mode != VulkanBlend::Opaque)
+        color.setBlendEnable(true).setSrcColorBlendFactor(vk::BlendFactor::eSrcAlpha)
+             .setDstColorBlendFactor(mode == VulkanBlend::Alpha ? vk::BlendFactor::eOneMinusSrcAlpha : vk::BlendFactor::eOne)
+             .setSrcAlphaBlendFactor(vk::BlendFactor::eOne).setDstAlphaBlendFactor(vk::BlendFactor::eOneMinusSrcAlpha);
     vk::PipelineColorBlendStateCreateInfo blend;
     blend.setAttachments(color);
 
@@ -111,12 +120,15 @@ struct HostBuffer
     ~HostBuffer() { memory.unmapMemory(); }
 };
 
+#include "vulkantextures.h"
+
 // Resources are destroyed in reverse order after the device has gone idle.
 struct BackBuffers
 {
     vk::Extent2D extent;
     raii::SwapchainKHR swapchain{nullptr};
     raii::RenderPass pass{nullptr};
+    TextureCache textures;
     raii::PipelineLayout layout{nullptr};
     raii::RenderPass readPass{nullptr};
     std::vector<raii::Pipeline> pipelines;
@@ -129,7 +141,7 @@ struct BackBuffers
 
     BackBuffers(const raii::Device &device, const raii::PhysicalDevice &gpu,
                 vk::SurfaceKHR surface, const vk::SurfaceCapabilitiesKHR &caps, vk::Extent2D size)
-        : extent(size)
+        : extent(size), textures(device, gpu)
     {
         const vk::Format format = vk::Format::eB8G8R8A8Unorm;
         const auto formats = gpu.getSurfaceFormatsKHR(surface);
@@ -200,7 +212,8 @@ struct BackBuffers
         attachments[0].setFinalLayout(vk::ImageLayout::eColorAttachmentOptimal);
         readPass = device.createRenderPass(renderInfo);
         vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
-        layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo().setPushConstantRanges(constants));
+        layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo()
+            .setSetLayouts(*textures.layout).setPushConstantRanges(constants));
         constexpr vk::PrimitiveTopology topologies[] = {
             vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
             vk::PrimitiveTopology::eTriangleList, vk::PrimitiveTopology::eTriangleStrip
@@ -208,7 +221,8 @@ struct BackBuffers
         static_assert(std::size(topologies) == size_t(VulkanPrimitive::Count));
         for (auto topology : topologies)
             for (int i = 0; i < int(VulkanDepth::Count); ++i)
-                pipelines.push_back(CreatePipeline(device, *layout, *pass, topology, VulkanDepth(i)));
+                for (int j = 0; j < int(VulkanBlend::Count); ++j)
+                    pipelines.push_back(CreatePipeline(device, *layout, *pass, topology, VulkanDepth(i), VulkanBlend(j)));
 
         for (auto image : swapchain.getImages())
         {
@@ -328,6 +342,7 @@ struct Display
                 vk::RenderPass pass, vk::Framebuffer target)
     {
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+        buffers->textures.Record(commands, frame);
         vk::ClearValue clears[] = {vk::ClearColorValue(color), vk::ClearDepthStencilValue(1.f, 0)};
         commands.beginRenderPass({pass, target, {{}, buffers->extent}, 2, clears},
                                  vk::SubpassContents::eInline);
@@ -365,7 +380,8 @@ struct Display
                 continue;
             }
 
-            const size_t pipeline = size_t(draw.primitive) * size_t(VulkanDepth::Count) + size_t(s.depth);
+            const size_t pipeline = (size_t(draw.primitive) * size_t(VulkanDepth::Count) + size_t(s.depth))
+                                  * size_t(VulkanBlend::Count) + size_t(s.blend);
             if (pipeline != bound)
             {
                 bound = pipeline;
@@ -374,6 +390,8 @@ struct Display
             vk::Viewport viewport(float(s.x), float(s.y), float(s.width), float(s.height), s.minDepth, s.maxDepth);
             commands.setViewport(0, viewport);
             commands.setScissor(0, rect);
+            auto set = buffers->textures.Get(s);
+            commands.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *buffers->layout, 0, set, {});
             commands.pushConstants(*buffers->layout, vk::ShaderStageFlagBits::eVertex,
                                    0, sizeof(VulkanConstants), &s.constants);
             commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, 0);

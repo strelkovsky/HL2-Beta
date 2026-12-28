@@ -210,6 +210,12 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
         return snapshotBase;
     const int base = int(frame.vertices.size());
     frame.vertices.insert(frame.vertices.end(), vertices.begin(), vertices.end());
+    for (size_t i = 0; i < attributes.size(); ++i)
+    {
+        auto &out = frame.vertices[base + i];
+        memcpy(out.uv, attributes[i].uv[0], sizeof(out.uv));
+        memcpy(out.lightUV, attributes[i].uv[1], sizeof(out.lightUV));
+    }
     if (colors)
     {
         for (size_t i = 0; i < vertices.size(); ++i)
@@ -273,10 +279,9 @@ void VulkanMesh::Queue(int first, int count)
         }
         frame.indices.insert(frame.indices.end(), begin, begin + count);
     }
-    auto state = frame.state;
-    const bool perspective = state.perspective;
-    if (!perspective || (topology != VulkanPrimitive::Triangles && topology != VulkanPrimitive::TriangleStrip))
-        state.constants.tint[3] = 0;
+    // The engine can change the lightmap page without rebinding the material.
+    if (frame.state.useLightmap) api.BindLightmap(SHADER_TEXTURE_STAGE1);
+    const auto &state = frame.state;
     frame.draws.push_back({topology, vb.Snapshot(colors.get()), start, uint32_t(count), state});
     VulkanMeshSubmitted(topology, count);
     drawn = true;

@@ -32,7 +32,7 @@ public:
 
 private:
     // CPU-only attributes are accessible to software shaders and mesh edits.
-    // The unlit pipeline uploads just the position and packed color stream.
+    // Snapshot packs the two texture coordinates used by the GPU.
     struct Attributes
     {
         float normal[3], uv[VERTEX_MAX_TEXTURE_COORDINATES][4];

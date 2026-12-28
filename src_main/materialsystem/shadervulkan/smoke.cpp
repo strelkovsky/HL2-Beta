@@ -10,6 +10,7 @@
 #include "materialsystem/imaterialsystemstats.h"
 #include "shaderapi.h"
 #include "materialsystem/imesh.h"
+#include "pixelwriter.h"
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "Failed: %s (line %d)\n", #test, __LINE__); return 1; } } while (0)
 
@@ -39,6 +40,75 @@ static bool Pixel(IShaderAPI *api, int x, int y, int r, int g, int b)
     return false;
 }
 
+static int TestTextures(IShaderAPI *api)
+{
+    CHECK(api->CanDownloadTextures());
+    api->ClearBuffers(true, true, 320, 240);
+    const auto fmt = IMAGE_FORMAT_BGRA8888;
+    unsigned char base[] = {0, 0, 255, 255, 255, 255, 128, 255};
+    unsigned char mip[] = {128, 0, 128, 255};
+    api->CreateTexture(10, 2, 1, fmt, 2, 1, 0);
+    api->ModifyTexture(10);
+    api->TexImage2D(0, 0, fmt, 2, 1, fmt, base);
+    api->TexImage2D(1, 0, fmt, 1, 1, fmt, mip);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 10);
+    api->CreateTexture(11, 2, 1, fmt, 1, 1, 0);
+    api->ModifyTexture(11);
+    CPixelWriter writer;
+    CHECK(!api->TexLock(0, 0, 1, 0, 2, 1, writer));
+    CHECK(api->TexLock(0, 0, 0, 0, 2, 1, writer));
+    writer.WritePixel(255, 70, 20);
+    writer.WritePixel(0, 0, 0);
+    api->TexUnlock();
+    api->BindTexture(SHADER_TEXTURE_STAGE1, 11);
+
+    // Independent UV sets select the second base texel and first lightmap texel.
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION), false);
+    CMeshBuilder b;
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, 0.75f, 0.5f);
+        b.TexCoord2f(1, 0.25f, 0.5f);
+        Vertex(b, i == 0 || i == 3 ? -0.5f : 0.5f, i < 2 ? 0.5f : -0.5f, 255, 255, 255);
+    }
+    b.End();
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 128, 70, 20));
+    api->ClearBuffers(true, true, 320, 240);
+    // Large derivatives select the 1x1 mip, while the lightmap UV stays fixed.
+    b.BeginModify(mesh, 0, 4);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, i == 0 || i == 3 ? 0.f : 512.f, 0.5f);
+        b.AdvanceVertex();
+    }
+    b.EndModify();
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 128, 0, 10));
+    api->ClearBuffers(true, true, 320, 240);
+    b.BeginModify(mesh, 0, 4);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, 0.75f, 0.5f);
+        b.AdvanceVertex();
+    }
+    b.EndModify();
+    unsigned char patch[] = {99, 64, 255, 255, 0, 0, 0, 0};
+    api->TexSubImage2D(0, 0, 0, 0, 1, 1, fmt, 8, patch);
+    mesh->Draw();
+    // Pending descriptors must survive ID reuse and destruction of the mesh.
+    api->DeleteTexture(10);
+    CHECK(!api->IsTexture(10));
+    api->CreateTexture(10, 1, 1, fmt, 1, 1, 0);
+    api->DeleteTexture(11);
+    api->DeleteTexture(10);
+    api->DestroyStaticMesh(mesh);
+    CHECK(Pixel(api, 160, 120, 128, 64, 99));
+    api->SwapBuffers();
+    return 0;
+}
+
 static int TestMeshes(IShaderAPI *api)
 {
     CMeshBuilder b;
@@ -62,7 +132,7 @@ static int TestMeshes(IShaderAPI *api)
 
     MeshDesc_t d;
     left->ModifyBegin(0, 4, 0, 6, d);
-    CHECK(d.m_ActualVertexSize == 16 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    CHECK(d.m_ActualVertexSize == 32 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
     left->ModifyEnd();
     unsigned short out[9]{};
     left->GeneratePolygonIndexBuffer(out, 9, 2);
@@ -379,6 +449,7 @@ int main(int argc, char **argv)
     CHECK(!api->SetMode(nullptr, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
+    CHECK(TestTextures(api) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);
@@ -432,6 +503,6 @@ int main(int argc, char **argv)
     CHECK(!api->IsUsingGraphics());
     if (IsWindow(window)) DestroyWindow(window);
     FreeLibrary(module);
-    puts("Vulkan smoke passed: indexed draws, resize and mode reset");
+    puts("Vulkan smoke passed: texture and lightmap sampling, indexed draws, resize and mode reset");
     return 0;
 }

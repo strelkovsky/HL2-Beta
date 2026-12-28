@@ -1,6 +1,7 @@
 map d1_trainstation_02
 Test_Wait 0.6
 sv_cheats 1
+mat_fullbright 0
 cl_drawhud 0
 r_drawvgui 0
 Test_Wait 0.2
@@ -17,6 +18,12 @@ Test_Wait 0.6
 clear
 screenshot vulkan_station
 Test_Wait 0.3
+mat_fullbright 1
+Test_Wait 0.4
+clear
+screenshot vulkan_fullbright
+Test_Wait 0.3
+mat_fullbright 0
 setpos -2460 -1980 24
 setang -8 181 0
 Test_Wait 0.6
