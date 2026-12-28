@@ -131,6 +131,15 @@ if ($Ravenholm) {
         '(?s)output: \(weapon_pistol,\) -> \(trainyard_train1,StartForward.*trainyard_train1.StartForward\(\).*combine_train_maker.Enable\(\).*trainyard_train1_path7.InPass\(\).*input trainyard_train1_path7: traincar1.DisableMotion\(\)',
         '(?s)\A(?!.*weapon_pistol\.ConstraintBroken\(\))',
         '(?s)\A(?!.*(No such sound raven_m1|Can.t find soundscape: ravenholm.m1|scooter: unknown scripted sequence|Junction hint JPS_Office|Assertion Failed))')
+    # Start just beyond the timed gate and round the corner on foot.
+    # No direct inputs to the NPCs, rocket target, supports or tank.
+    Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionStreet @{
+        110='developer 2';148='setang 2 3 0';151='setpos 146 -4610 -1465'
+        192='setang 0 -3 0';193='+forward';244='-forward';245='setang -21 79 0'
+        344='setang -10 88 0'
+    } 430 @('(?s)rpg_citizen_maker\.Enable.*kate_move_for_shot_ss\.BeginSequence.*w_missile.*watertower_legs_phys\.Break',
+        '(?s)PhysImpact jp_street_impact hit watertower_tower.*input jp_street_hit: combine_watertower_street\.SetHealth\(0\)',
+        '(?s)\A(?!.*(Assertion Failed|combine_watertower_street #\d+\) Schedule \(SCHED_COMBINE_(?:HIDE_AND_RELOAD|TAKE_COVER1)\) Failed))')
     # Missing Junction Point voice rules. Let the first reminder fire naturally
     # and break the actual boards. Exercise the later speakers independently.
     if (!(Test-Path "$game\scripts\talker\fall_map01_nags.txt") -and !(Test-Path "$root\hl2\scripts\talker\fall_map01_nags.txt")) {

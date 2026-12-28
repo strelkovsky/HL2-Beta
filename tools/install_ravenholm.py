@@ -200,12 +200,39 @@ def junction_vehicles(ents):
     hints = {match.group(1).lower() for e in ents
              if re.search(rb'"classname"\s+"info_(?:node_)?hint"', e, re.I)
              for match in re.finditer(rb'"group"\s+"([^"]+)"', e, re.I)}
+    # The archive has the supports and the impact trigger, but the
+    # animated tank and its driver are missing. Reuse the other tank.
+    tank = next((e for e in ents if b'"targetname" "watertower2_tower"' in e
+                 and b'"classname" "func_physbox"' in e), None)
+    if any(b'"targetname" "watertower_tower"' in e or b'"targetname" "watertower_anim"' in e for e in ents):
+        tank = None
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
         group = street_groups.get(name)
         if group and group not in hints and fields.get(b'hintgroup') == group:
             e = re.sub(rb'"hintgroup"\s+"[^"]*"\s*', b'', e)
+        if tank:
+            if name == b'watertower_constraint':
+                continue  # Both ends of the old train hinge are gone.
+            if name == b'watertower_legs_breakable' and b'watertower_anim,SetAnimation' in e:
+                e = e.replace(b'watertower_anim,SetAnimation,map01_falling_watertower,0,',
+                              b'watertower_tower,EnableMotion,,1.5,')
+                e = e.replace(b'watertower_tower,SetParentAttachment,Attachment_1,0,',
+                              b'jp_street_impact,Impact,,1.52,')
+                e = e.replace(b'combine_watertower_street,SetHealth,0,3,',
+                              b'jp_street_hit,Enable,,0,')
+            if name == b'watertower_teleport_trigger' and fields.get(b'classname') == b'trigger_teleport':
+                # Only close out the ambush if the tank actually reaches the street.
+                yield (b'{\n"classname" "trigger_once"\n"targetname" "jp_street_hit"\n'
+                       b'"model" "' + fields[b'model'] + b'"\n"origin" "824 -3400 -1230"\n'
+                       b'"StartDisabled" "1"\n"spawnflags" "8"\n"filtername" "watertower_tower_filter"\n'
+                       b'"OnTrigger" "combine_watertower_street,SetHealth,0,0,1"\n}')
+        if name == b'combine_watertower_street_standoff':
+            # The only covered nodes are on the far side of the fence.
+            e = e[:-1] + b'"HoldPosition" "1"\n}'
+        if name == b'bs_watertower':
+            e = e.replace(b'"spawnflags" "4"', b'"spawnflags" "1048580"')  # SF_BULLSEYE_PERFECTACC
         # Kate needs to see the tower across the street (>1024 units).
         if name == b'kate' and fields.get(b'additionalequipment') == b'weapon_rpg':
             flags = int(fields.get(b'spawnflags', b'0')) | 256  # SF_NPC_LONG_RANGE
@@ -255,6 +282,13 @@ def junction_vehicles(ents):
         yield (b'{\n"classname" "env_speaker"\n"targetname" "warehouse_exit_nags"\n'
                b'"origin" "820 -6850 -1360"\n"rulescript" "scripts/talker/fall_map01_nags.txt"\n'
                b'"spawnflags" "1"\n"concept" "WarehouseExitNag"\n"delaymin" "15"\n"delaymax" "20"\n}')
+    if tank:
+        copy = re.sub(rb'"hammerid" "[0-9]+"', b'', tank)
+        copy = re.sub(rb'"origin" "[^"]+"', b'"origin" "1026 -3141 -872"', copy)
+        yield copy.replace(b'watertower2_tower', b'watertower_tower')
+        yield (b'{\n"classname" "env_physimpact"\n"targetname" "jp_street_impact"\n'
+               b'"origin" "1026 -3141 -843"\n"angles" "-24 235 0"\n'
+               b'"spawnflags" "15"\n"magnitude" "345"\n}')
     if impulse:
         yield (b'{\n"classname" "env_physimpact"\n"targetname" "jp_tower_impact"\n'
                b'"origin" "-137 -1980 -448"\n"angles" "0 180 0"\n'
