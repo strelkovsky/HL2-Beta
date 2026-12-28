@@ -3,8 +3,11 @@
 #include <windows.h>
 #undef ARRAYSIZE
 #include <cstdio>
+#include <initializer_list>
+#include <cmath>
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "materialsystem/imaterialsystemstats.h"
 #include "shaderapi.h"
 #include "materialsystem/imesh.h"
 
@@ -203,6 +206,141 @@ static int TestMeshes(IShaderAPI *api)
     return 0;
 }
 
+static bool Close(float a, float b)
+{
+    return fabsf(a - b) < 0.0001f;
+}
+
+static void Panel(IShaderAPI *api, float depth, int r, int g, int blue)
+{
+    CMeshBuilder b;
+    api->MatrixMode(MATERIAL_MODEL);
+    api->PushMatrix();
+    api->Translate(0, 0, depth - 0.5f);
+    b.Begin(api->GetDynamicMesh(nullptr), MATERIAL_QUADS, 1);
+    Quad(b, 0, r, g, blue);
+    b.End(false, true);
+    api->PopMatrix();
+}
+
+static int TestWorld(IShaderAPI *api)
+{
+    float m[16]{};
+    api->MatrixMode(MATERIAL_MODEL);
+    api->LoadIdentity();
+    api->Translate(3, 0, 0);
+    api->GetMatrix(MATERIAL_MODEL, m);
+    CHECK(Close(m[12], 3));
+    api->PushMatrix();
+    api->LoadIdentity();
+    api->ScaleXY(2, 4);
+    api->MultMatrixLocal(m);
+    float t[16]{};
+    api->GetMatrix(MATERIAL_MODEL, t);
+    CHECK(Close(t[12], 6) && Close(t[5], 4));
+    api->LoadIdentity();
+    api->ScaleXY(2, 4);
+    api->MultMatrix(m);
+    api->GetMatrix(MATERIAL_MODEL, t);
+    CHECK(Close(t[12], 3));
+    api->PopMatrix();
+    api->GetMatrix(MATERIAL_MODEL, t);
+    CHECK(!memcmp(m, t, sizeof(m)));
+    api->LoadIdentity();
+
+    // Same view construction as CRender::SetViewMatrix: +X forward, +Z up.
+    api->MatrixMode(MATERIAL_VIEW);
+    api->Rotate(-90, 1, 0, 0);
+    api->Rotate(90, 0, 0, 1);
+    api->Translate(-100, -20, -8);
+    float eye[3];
+    api->GetWorldSpaceCameraPosition(eye);
+    CHECK(Close(eye[0], 100) && Close(eye[1], 20) && Close(eye[2], 8));
+    api->MatrixMode(MATERIAL_TEXTURE0);
+    api->LoadCameraToWorld();
+    api->GetMatrix(MATERIAL_TEXTURE0, m);
+    CHECK(Close(m[12], 0) && Close(m[13], 0) && Close(m[14], 0));
+    api->LoadIdentity();
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->PerspectiveX(90, 4.0 / 3.0, 1, 50);
+    api->GetMatrix(MATERIAL_PROJECTION, m);
+    CHECK(Close(m[0], 1) && Close(m[5], 4.f / 3) && Close(m[11], -1));
+    api->ClearColor3ub(9, 10, 11);
+    api->ClearBuffers(true, true, 320, 240);
+
+    // Reproduce BSP submission: a persistent, vertex-only mesh with an
+    // independent visible index list. Transform it twice before a single submit.
+    auto wall = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_COLOR), false);
+    CMeshBuilder b;
+    b.Begin(wall, MATERIAL_HETEROGENOUS, 4, 0);
+    for (int j = 0; j < 4; ++j)
+    {
+        b.Position3f(110, 20 + (j < 2 ? 2 : -2), 8 + (j == 0 || j == 3 ? 2 : -2));
+        b.Color3ub(224, 120, 32);
+        b.AdvanceVertex();
+    }
+    b.End();
+    api->MatrixMode(MATERIAL_MODEL);
+    for (int j = 0; j < 2; ++j)
+    {
+        api->PushMatrix();
+        api->Translate(0, j ? -5 : 5, 0);
+        b.Begin(api->GetDynamicMesh(nullptr, false, wall, nullptr), MATERIAL_TRIANGLES, 0, 6);
+        for (auto index : {0, 1, 2, 0, 2, 3}) b.FastIndex(index);
+        b.End(false, true);
+        api->PopMatrix();
+    }
+    api->DestroyStaticMesh(wall);
+    api->MatrixMode(MATERIAL_VIEW);
+    api->LoadIdentity();
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->LoadIdentity();
+    CHECK(Pixel(api, 80, 120, 224, 120, 32));
+    CHECK(Pixel(api, 240, 120, 224, 120, 32));
+    CHECK(Pixel(api, 160, 120, 9, 10, 11));
+
+    api->ClearBuffers(true, true, 320, 240);
+    Panel(api, 0.2f, 250, 10, 20);
+    Panel(api, 0.8f, 5, 6, 250);
+    CHECK(Pixel(api, 160, 120, 250, 10, 20));
+    api->ClearBuffers(false, true, 320, 240);
+    CHECK(Pixel(api, 160, 120, 250, 10, 20));
+    Panel(api, 0.8f, 5, 6, 250);
+    Panel(api, 0.4f, 40, 200, 40);
+    CHECK(Pixel(api, 160, 120, 40, 200, 40));
+    api->ClearBuffers(true, false, 320, 240);
+    Panel(api, 0.7f, 255, 0, 0);
+    CHECK(Pixel(api, 160, 120, 9, 10, 11));
+    api->ForceDepthFuncEquals(true);
+    Panel(api, 0.3f, 205, 0, 0);
+    CHECK(Pixel(api, 160, 120, 9, 10, 11));
+    Panel(api, 0.4f, 20, 30, 40);
+    api->ForceDepthFuncEquals(false);
+    CHECK(Pixel(api, 160, 120, 20, 30, 40));
+    api->DepthRange(0, 0.25f);
+    Panel(api, 0.9f, 1, 2, 3);
+    api->DepthRange(0, 1);
+    CHECK(Pixel(api, 160, 120, 1, 2, 3));
+    api->OverrideDepthEnable(true, false);
+    Panel(api, 0.96f, 70, 80, 90);
+    api->OverrideDepthEnable(false, true);
+    CHECK(Pixel(api, 160, 120, 70, 80, 90));
+
+    api->ClearBuffers(true, true, 320, 240);
+    api->Viewport(0, 0, 160, 240);
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->Ortho(-1, -1, 1, 1, 0, 10);
+    Panel(api, -5, 12, 34, 56);
+    api->MatrixMode(MATERIAL_PROJECTION);
+    api->LoadIdentity();
+    api->Viewport(0, 0, 320, 240);
+    CHECK(Pixel(api, 80, 120, 12, 34, 56));
+    CHECK(Pixel(api, 160, 120, 9, 10, 11));
+    api->SwapBuffers();
+    puts("MVP, BSP-style submission, viewport and depth checks passed");
+    return 0;
+}
+
 static void DrawDemo(IShaderAPI *api)
 {
     CMeshBuilder b;
@@ -223,6 +361,8 @@ int main(int argc, char **argv)
     auto api = static_cast<IShaderAPI *>(factory(SHADERAPI_INTERFACE_VERSION, nullptr));
     auto config = static_cast<IMaterialSystemHardwareConfig *>(factory(MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, nullptr));
     CHECK(api && config && factory(SHADERSHADOW_INTERFACE_VERSION, nullptr));
+    auto stats = static_cast<IMaterialSystemStats *>(factory(MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, nullptr));
+    CHECK(stats);
     HWND window = CreateWindowA("STATIC", "Vulkan smoke", WS_POPUP, 0, 0, 320, 240,
                                 nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
     CHECK(window);
@@ -240,6 +380,10 @@ int main(int argc, char **argv)
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestMeshes(api) == 0);
+    stats->BeginFrame();
+    CHECK(TestWorld(api) == 0);
+    CHECK(stats->CountedStatInFrame(MATERIAL_SYSTEM_STATS_NUM_PRIMITIVES) > 0);
+    stats->EndFrame();
     for (int i = 0; i < 12; ++i)
     {
         if (i == 6)

@@ -225,6 +225,7 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
 
 void VulkanMesh::Queue(int first, int count)
 {
+    if (!frame.backBuffer || frame.skipMaterial) return;
     VulkanMesh &vb = vertexOverride ? *vertexOverride : *this;
     VulkanMesh &ib = indexOverride ? *indexOverride : *this;
     const auto colors = colorMesh.lock();
@@ -272,7 +273,12 @@ void VulkanMesh::Queue(int first, int count)
         }
         frame.indices.insert(frame.indices.end(), begin, begin + count);
     }
-    frame.draws.push_back({topology, vb.Snapshot(colors.get()), start, uint32_t(count)});
+    auto state = frame.state;
+    const bool perspective = state.perspective;
+    if (!perspective || (topology != VulkanPrimitive::Triangles && topology != VulkanPrimitive::TriangleStrip))
+        state.constants.tint[3] = 0;
+    frame.draws.push_back({topology, vb.Snapshot(colors.get()), start, uint32_t(count), state});
+    VulkanMeshSubmitted(topology, count);
     drawn = true;
 }
 

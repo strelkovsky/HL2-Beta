@@ -51,6 +51,7 @@
     <ClCompile Include="shaderapivulkan.cpp" />
     <ClCompile Include="vulkanmesh.cpp" />
     <ClInclude Include="vulkanmesh.h" />
+    <ClInclude Include="vulkanmatrices.h" />
     <ClCompile Include="vulkanrenderer.cpp" />
     <ClInclude Include="vulkanrenderer.h" />
     <CustomBuild Include="mesh.vert;mesh.frag">

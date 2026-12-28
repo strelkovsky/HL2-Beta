@@ -15,6 +15,28 @@ static_assert(sizeof(VulkanVertex) == 16);
 
 enum class VulkanPrimitive { Points, Lines, Triangles, TriangleStrip, Count };
 
+void VulkanMeshSubmitted(VulkanPrimitive topology, int count);
+
+enum class VulkanDepth { LessEqual, Equal, Disabled, Count };
+
+struct VulkanConstants
+{
+    // Source's row-major row-vector convention is the transpose of GLSL's.
+    // The byte layout of Model * View * Projection is already correct for mat4.
+    std::array<float, 16> mvp{};
+    std::array<float, 4> tint{1, 1, 1, 0};
+};
+static_assert(sizeof(VulkanConstants) == 80);
+
+struct VulkanDrawState
+{
+    VulkanConstants constants;
+    int x = 0, y = 0, width = 0, height = 0;
+    float minDepth = 0, maxDepth = 1;
+    bool perspective = false;
+    VulkanDepth depth = VulkanDepth::LessEqual;
+};
+
 struct VulkanFrame
 {
     struct Draw
@@ -22,8 +44,14 @@ struct VulkanFrame
         VulkanPrimitive primitive;
         int baseVertex;
         uint32_t firstIndex, indexCount;
+        VulkanDrawState state;
+        bool clearColor = false, clearDepth = false;
+        std::array<float, 4> clearValue{};
     };
 
+    VulkanDrawState state;
+    bool backBuffer = true;
+    bool skipMaterial = false;
     std::vector<VulkanVertex> vertices;
     std::vector<uint16_t> indices;
     std::vector<Draw> draws;

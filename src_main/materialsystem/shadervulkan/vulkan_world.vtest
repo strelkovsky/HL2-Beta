@@ -1,0 +1,29 @@
+map d1_trainstation_02
+Test_Wait 0.6
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+Test_Wait 0.2
+noclip
+setpos -2496 -2112 240
+setang 10 270 0
+Test_Wait 0.6
+clear
+screenshot vulkan_plaza
+Test_Wait 0.3
+setpos -2624 -2624 352
+setang 12 95 0
+Test_Wait 0.6
+clear
+screenshot vulkan_station
+Test_Wait 0.3
+setpos -2460 -1980 24
+setang -8 181 0
+Test_Wait 0.6
+clear
+screenshot vulkan_street
+Test_Wait 0.3
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit

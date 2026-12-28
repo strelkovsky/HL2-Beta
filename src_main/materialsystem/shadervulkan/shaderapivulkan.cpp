@@ -2,13 +2,17 @@
 #include <algorithm>
 #include <vector>
 #include <cstdio>
+#include <cmath>
 #include <unordered_map>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <DirectXMath.h>
 #undef ARRAYSIZE
 #include "shaderempty/shaderapiempty.h"
 #include "vulkanmesh.h"
+#include "vulkanmatrices.h"
+#include "materialsystem/imaterialsystemstats.h"
 
 namespace
 {
@@ -16,6 +20,50 @@ MaterialVideoMode_t VideoMode(const DEVMODEA &mode)
 {
     return {int(mode.dmPelsWidth), int(mode.dmPelsHeight), IMAGE_FORMAT_BGRA8888, int(mode.dmDisplayFrequency)};
 }
+
+// The engine requests VMaterialSystemStats005 from the ShaderAPI factory at startup.
+// Report aggregate counters and keep the world group for geometry diagnostics.
+class VulkanStats final : public IMaterialSystemStats
+{
+    int group = MATERIAL_SYSTEM_STATS_OTHER;
+    int worldCalls = 0;
+public:
+    void BeginFrame() override
+    {
+        IMaterialSystemStats::BeginFrame();
+        group = MATERIAL_SYSTEM_STATS_OTHER;
+        worldCalls = 0;
+    }
+    void SetStatGroup(int id) override { group = id; }
+    int GetNumStatGroups() const override { return 1; }
+    const char *GetStatGroupName(int) const override { return "Vulkan"; }
+    const char *GetCountedStatName(int id) const override
+    {
+        if (id == MATERIAL_SYSTEM_STATS_NUM_INDEX_PRIMITIVE_CALLS) return "Indexed draws";
+        if (id == MATERIAL_SYSTEM_STATS_NUM_PRIMITIVES) return "Primitives";
+        return "";
+    }
+    const char *GetTimedStatName(int) const override { return ""; }
+    void DisplayStats(IClientStatsTextDisplay *display, int category) override
+    {
+        if (category == 1)
+            display->DrawStatsText("Vulkan: %d indexed draws (%d world), %d primitives\n",
+                CountedStatInFrame(MATERIAL_SYSTEM_STATS_NUM_INDEX_PRIMITIVE_CALLS),
+                worldCalls, CountedStatInFrame(MATERIAL_SYSTEM_STATS_NUM_PRIMITIVES));
+    }
+    void Submitted(VulkanPrimitive topology, int count)
+    {
+        if (group == MATERIAL_SYSTEM_STATS_WORLD) ++worldCalls;
+        IncrementCountedStat(MATERIAL_SYSTEM_STATS_NUM_INDEX_PRIMITIVE_CALLS, 1);
+        if (topology == VulkanPrimitive::Triangles) count /= 3;
+        else if (topology == VulkanPrimitive::TriangleStrip) count -= 2;
+        else if (topology == VulkanPrimitive::Lines) count /= 2;
+        IncrementCountedStat(MATERIAL_SYSTEM_STATS_NUM_PRIMITIVES, count);
+    }
+};
+
+VulkanStats stats;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(VulkanStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
 class CShaderAPIVulkan final : public CShaderAPIEmpty
 {
@@ -33,7 +81,18 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty
     std::vector<MaterialVideoMode_t> modes;
     std::array<float, 4> color{}, background{};
     bool active = false;
-    int x = 0, y = 0, w = 0, h = 0;
+    VulkanMatrices matrices;
+    bool overrideDepth = false, depthEnabled = true, equalDepth = false, ignoreDepth = false;
+
+    void ResetView()
+    {
+        matrices.Reset();
+        frame.state = {};
+        matrices.Update(frame.state);
+        frame.backBuffer = true;
+        frame.skipMaterial = overrideDepth = equalDepth = ignoreDepth = false;
+        depthEnabled = true;
+    }
 
 public:
     bool Init(IShaderUtil *util, IBaseFileSystem *fs, int adapter, int flags) override
@@ -86,7 +145,7 @@ public:
         renderer.reset();
         modes.clear();
         color = background = {0.025f, 0.04f, 0.075f, 1.0f};
-        Viewport(0, 0, 0, 0);
+        ResetView();
         CShaderAPIEmpty::Shutdown();
     }
 
@@ -152,8 +211,8 @@ public:
             frame.Clear();
             renderer->SetWindow(window);
             active = true;
-            x = y = 0;
-            GetWindowSize(w, h);
+            ResetView();
+            GetWindowSize(frame.state.width, frame.state.height);
             return true;
         }
         catch (const std::exception &error)
@@ -184,30 +243,135 @@ public:
 
     void Viewport(int left, int top, int width, int height) override
     {
-        x = left;
-        y = top;
-        w = width;
-        h = height;
+        frame.state.x = left;
+        frame.state.y = top;
+        frame.state.width = width;
+        frame.state.height = height;
     }
 
     void GetViewport(int &left, int &top, int &width, int &height) const override
     {
-        left = x;
-        top = y;
-        width = w;
-        height = h;
+        left = frame.state.x;
+        top = frame.state.y;
+        width = frame.state.width;
+        height = frame.state.height;
     }
 
-    // Until the matrix stacks are ported, keep CPU consumers off uninitialized data.
-    void GetMatrix(MaterialMatrixMode_t, float *dst) override
+    void MatrixMode(MaterialMatrixMode_t mode) override { matrices.Select(mode); }
+    void PushMatrix() override { matrices.Push(); }
+    void PopMatrix() override { matrices.Pop(); matrices.Update(frame.state); }
+    void GetMatrix(MaterialMatrixMode_t mode, float *dst) override { matrices.Copy(mode, dst); }
+
+    void Load(DirectX::FXMMATRIX value)
     {
-        std::fill_n(dst, 16, 0.f);
-        dst[0] = dst[5] = dst[10] = dst[15] = 1.f;
+        matrices.Load(value);
+        matrices.Update(frame.state);
+    }
+
+    void Multiply(DirectX::FXMMATRIX value, bool local = true)
+    {
+        matrices.Multiply(value, local);
+        matrices.Update(frame.state);
+    }
+
+    void LoadIdentity() override { Load(DirectX::XMMatrixIdentity()); }
+    void LoadMatrix(float *m) override { Load(VulkanMatrices::FromArray(m)); }
+    void MultMatrix(float *m) override { Multiply(VulkanMatrices::FromArray(m), false); }
+    void MultMatrixLocal(float *m) override { Multiply(VulkanMatrices::FromArray(m)); }
+
+    void LoadCameraToWorld() override
+    {
+        auto inverse = matrices.CameraToWorld();
+        inverse.r[3] = DirectX::XMVectorSet(0, 0, 0, 1);
+        Load(inverse);
     }
 
     void GetWorldSpaceCameraPosition(float *position) const override
     {
-        std::fill_n(position, 3, 0.f);
+        DirectX::XMFLOAT3 p;
+        DirectX::XMStoreFloat3(&p, matrices.CameraToWorld().r[3]);
+        memcpy(position, &p, sizeof(p));
+    }
+
+    void Translate(float a, float b, float c) override { Multiply(DirectX::XMMatrixTranslation(a, b, c)); }
+    void Scale(float a, float b, float c) override { Multiply(DirectX::XMMatrixScaling(a, b, c)); }
+    void ScaleXY(float a, float b) override { Scale(a, b, 1); }
+
+    void Rotate(float degrees, float a, float b, float c) override
+    {
+        if (a || b || c)
+            Multiply(DirectX::XMMatrixRotationAxis(DirectX::XMVectorSet(a, b, c, 0),
+                                                   DirectX::XMConvertToRadians(degrees)));
+    }
+
+    void Ortho(double left, double top, double right, double bottom, double zn, double zf) override
+    {
+        if (left != right && top != bottom && zn != zf)
+            Multiply(DirectX::XMMatrixOrthographicOffCenterRH(float(left), float(right),
+                     float(top), float(bottom), float(zn), float(zf)));
+    }
+
+    void PerspectiveX(double fov, double aspect, double zn, double zf) override
+    {
+        if (fov <= 0 || fov >= 180 || zn <= 0 || zf <= zn || aspect <= 0) return;
+        const double width = 2 * zn * std::tan(fov * DirectX::XM_PI / 360.0);
+        Multiply(DirectX::XMMatrixPerspectiveRH(float(width), float(width / aspect), float(zn), float(zf)));
+    }
+
+    void PickMatrix(int px, int py, int width, int height) override
+    {
+        if (width <= 0 || height <= 0) return;
+        const auto &s = frame.state;
+        Multiply(DirectX::XMMatrixScaling(float(s.width) / width, float(s.height) / height, 1) *
+                 DirectX::XMMatrixTranslation(float(s.width - 2 * (px - s.x)) / width,
+                                              float(s.height - 2 * (py - s.y)) / height, 0));
+    }
+
+    void DepthRange(float nearDepth, float farDepth) override
+    {
+        frame.state.minDepth = std::clamp(nearDepth, 0.f, 1.f);
+        frame.state.maxDepth = std::clamp(farDepth, 0.f, 1.f);
+    }
+
+    void UpdateDepth()
+    {
+        const bool enabled = overrideDepth ? depthEnabled : !ignoreDepth;
+        frame.state.depth = !enabled ? VulkanDepth::Disabled :
+                            (equalDepth ? VulkanDepth::Equal : VulkanDepth::LessEqual);
+    }
+
+    void OverrideDepthEnable(bool enable, bool value) override
+    {
+        overrideDepth = enable;
+        depthEnabled = value;
+        UpdateDepth();
+    }
+
+    void ForceDepthFuncEquals(bool enable) override
+    {
+        equalDepth = enable;
+        UpdateDepth();
+    }
+
+    void SetRenderTarget(unsigned int target, unsigned int) override
+    {
+        // Unsupported texture passes must not clear or draw into the main window.
+        frame.backBuffer = target == SHADER_RENDERTARGET_BACKBUFFER;
+    }
+
+    void Bind(IMaterial *mat) override
+    {
+        ignoreDepth = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_IGNOREZ);
+        UpdateDepth();
+        frame.skipMaterial = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_NO_DRAW);
+        auto &tint = frame.state.constants.tint;
+        tint = {1, 1, 1, 0};
+        if (!mat || frame.skipMaterial) return;
+        Vector reflectivity;
+        mat->GetReflectivity(reflectivity);
+        for (int i = 0; i < 3; ++i)
+            tint[i] = 0.49f + 0.46f * std::sqrt(std::clamp(reflectivity[i], 0.f, 1.f));
+        tint[3] = _strnicmp(mat->GetName(), "skybox/", 7) == 0 ? 2.f : 1.f;
     }
 
     VertexFormat_t ComputeVertexFormat(int, StateSnapshot_t *) const override
@@ -247,14 +411,32 @@ public:
         return &dynamicMesh;
     }
 
+    bool ReadPixelsFromFrontBuffer() const override { return false; }
+
     void ReadPixels(int left, int top, int width, int height, unsigned char *data,
                     ImageFormat format) override
     {
-        if (!active || !data || format != IMAGE_FORMAT_BGRA8888)
-            return;
+        int bw, bh;
+        GetWindowSize(bw, bh);
+        if (!active || !data || left < 0 || top < 0 || width <= 0 || height <= 0 ||
+            width > bw - left || height > bh - top) return;
         try
         {
-            renderer->ReadPixels(background, frame, left, top, width, height, data);
+            if (format == IMAGE_FORMAT_BGRA8888)
+            {
+                renderer->ReadPixels(background, frame, left, top, width, height, data);
+                return;
+            }
+            if (format != IMAGE_FORMAT_RGB888 && format != IMAGE_FORMAT_RGBA8888) return;
+            std::vector<unsigned char> bgra(size_t(width) * height * 4);
+            renderer->ReadPixels(background, frame, left, top, width, height, bgra.data());
+            for (size_t i = 0; i < bgra.size(); i += 4)
+            {
+                *data++ = bgra[i + 2];
+                *data++ = bgra[i + 1];
+                *data++ = bgra[i];
+                if (format == IMAGE_FORMAT_RGBA8888) *data++ = bgra[i + 3];
+            }
         }
         catch (const std::exception &error)
         {
@@ -272,13 +454,21 @@ public:
         color = {r / 255.f, g / 255.f, b / 255.f, a / 255.f};
     }
 
-    void ClearBuffers(bool clearColor, bool, int, int) override
+    void ClearBuffers(bool clearColor, bool clearDepth, int, int) override
     {
-        if (clearColor)
+        if (!frame.backBuffer || (!clearColor && !clearDepth)) return;
+        const auto &s = frame.state;
+        int bw, bh;
+        GetWindowSize(bw, bh);
+        if (clearColor && s.x == 0 && s.y == 0 && s.width == bw && s.height == bh &&
+            (clearDepth || frame.draws.empty()))
         {
             background = color;
             frame.Clear();
+            return;
         }
+        // Preserve earlier draws across a depth-only clear (skybox -> world).
+        frame.draws.push_back({VulkanPrimitive::Count, 0, 0, 0, s, clearColor, clearDepth, color});
     }
 
     void SwapBuffers() override
@@ -293,8 +483,9 @@ public:
             int width, height;
             GetWindowSize(width, height);
             renderer->Present(background, frame);
-            if (!x && !y && w == width && h == height)
-                GetWindowSize(w, h);
+            auto &s = frame.state;
+            if (!s.x && !s.y && s.width == width && s.height == height)
+                GetWindowSize(s.width, s.height);
         }
         catch (const std::exception &error)
         {
@@ -309,4 +500,9 @@ CShaderAPIVulkan shaderAPI;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IMaterialSystemHardwareConfig,
                                   MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, shaderAPI)
+}
+
+void VulkanMeshSubmitted(VulkanPrimitive topology, int count)
+{
+    stats.Submitted(topology, count);
 }

@@ -37,7 +37,7 @@ struct Loader
 };
 
 raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout layout,
-                              vk::RenderPass pass, vk::Extent2D extent, vk::PrimitiveTopology topology)
+                              vk::RenderPass pass, vk::PrimitiveTopology topology, VulkanDepth depth)
 {
     auto vert = device.createShaderModule({{}, sizeof(vertexCode), vertexCode});
     auto frag = device.createShaderModule({{}, sizeof(fragmentCode), fragmentCode});
@@ -52,9 +52,13 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     };
     vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 2, attributes);
     vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
-    vk::Viewport viewport(0, 0, float(extent.width), float(extent.height), 0, 1);
-    vk::Rect2D scissor({}, extent);
-    vk::PipelineViewportStateCreateInfo view({}, 1, &viewport, 1, &scissor);
+    vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
+    vk::PipelineDynamicStateCreateInfo dynamic({}, 2, dynamicStates);
+    vk::PipelineViewportStateCreateInfo view({}, 1, nullptr, 1, nullptr);
+    vk::PipelineDepthStencilStateCreateInfo depthState;
+    depthState.setDepthTestEnable(depth != VulkanDepth::Disabled)
+        .setDepthWriteEnable(depth == VulkanDepth::LessEqual)
+        .setDepthCompareOp(depth == VulkanDepth::Equal ? vk::CompareOp::eEqual : vk::CompareOp::eLessOrEqual);
     vk::PipelineRasterizationStateCreateInfo raster;
     raster.setLineWidth(1.0f);
     vk::PipelineMultisampleStateCreateInfo samples;
@@ -67,6 +71,7 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     vk::GraphicsPipelineCreateInfo pipeline;
     pipeline.setStages(stages).setPVertexInputState(&input).setPInputAssemblyState(&assembly)
         .setPViewportState(&view).setPRasterizationState(&raster).setPMultisampleState(&samples)
+        .setPDepthStencilState(&depthState).setPDynamicState(&dynamic)
         .setPColorBlendState(&blend).setLayout(layout).setRenderPass(pass);
     return device.createGraphicsPipeline(nullptr, pipeline);
 }
@@ -115,6 +120,9 @@ struct BackBuffers
     raii::PipelineLayout layout{nullptr};
     raii::RenderPass readPass{nullptr};
     std::vector<raii::Pipeline> pipelines;
+    raii::DeviceMemory depthMemory{nullptr};
+    raii::Image depthImage{nullptr};
+    raii::ImageView depthView{nullptr};
     std::vector<raii::ImageView> views;
     std::vector<raii::Framebuffer> frames;
     std::vector<raii::Semaphore> rendered;
@@ -143,38 +151,72 @@ struct BackBuffers
             .setPresentMode(vk::PresentModeKHR::eFifo).setClipped(true);
         swapchain = device.createSwapchainKHR(info);
 
-        vk::AttachmentDescription attachment;
-        attachment.setFormat(format).setSamples(vk::SampleCountFlagBits::e1)
+        // Only one submission is in flight. Prepare waits for its fence before
+        // either the onscreen or readback pass can reuse this depth image.
+        vk::Format depthFormat = vk::Format::eUndefined;
+        for (auto candidate : {vk::Format::eD32Sfloat, vk::Format::eD16Unorm})
+        {
+            if (gpu.getFormatProperties(candidate).optimalTilingFeatures &
+                vk::FormatFeatureFlagBits::eDepthStencilAttachment)
+            {
+                depthFormat = candidate;
+                break;
+            }
+        }
+        if (depthFormat == vk::Format::eUndefined)
+            throw std::runtime_error("No supported Vulkan depth format");
+        depthImage = device.createImage({{}, vk::ImageType::e2D, depthFormat, {size.width, size.height, 1},
+            1, 1, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
+            vk::ImageUsageFlagBits::eDepthStencilAttachment});
+        depthMemory = Allocate(device, gpu, depthImage.getMemoryRequirements(),
+                               vk::MemoryPropertyFlagBits::eDeviceLocal);
+        depthImage.bindMemory(*depthMemory, 0);
+        vk::ImageSubresourceRange depthRange(vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1);
+        depthView = device.createImageView({{}, *depthImage, vk::ImageViewType::e2D, depthFormat, {}, depthRange});
+
+        vk::AttachmentDescription attachments[2];
+        attachments[0].setFormat(format).setSamples(vk::SampleCountFlagBits::e1)
             .setLoadOp(vk::AttachmentLoadOp::eClear).setStoreOp(vk::AttachmentStoreOp::eStore)
             .setStencilLoadOp(vk::AttachmentLoadOp::eDontCare)
             .setStencilStoreOp(vk::AttachmentStoreOp::eDontCare)
             .setFinalLayout(vk::ImageLayout::ePresentSrcKHR);
+        attachments[1] = attachments[0];
+        attachments[1].setFormat(depthFormat).setStoreOp(vk::AttachmentStoreOp::eDontCare)
+            .setFinalLayout(vk::ImageLayout::eDepthStencilAttachmentOptimal);
         vk::AttachmentReference ref(0, vk::ImageLayout::eColorAttachmentOptimal);
+        vk::AttachmentReference depthRef(1, vk::ImageLayout::eDepthStencilAttachmentOptimal);
         vk::SubpassDescription subpass;
-        subpass.setPipelineBindPoint(vk::PipelineBindPoint::eGraphics).setColorAttachments(ref);
-        vk::SubpassDependency dependency(VK_SUBPASS_EXTERNAL, 0,
-            vk::PipelineStageFlagBits::eColorAttachmentOutput, vk::PipelineStageFlagBits::eColorAttachmentOutput,
-            {}, vk::AccessFlagBits::eColorAttachmentWrite);
-        pass = device.createRenderPass(vk::RenderPassCreateInfo().setAttachments(attachment)
-            .setSubpasses(subpass).setDependencies(dependency));
-        layout = device.createPipelineLayout({});
-        attachment.setFinalLayout(vk::ImageLayout::eColorAttachmentOptimal);
-        readPass = device.createRenderPass(vk::RenderPassCreateInfo().setAttachments(attachment)
-            .setSubpasses(subpass).setDependencies(dependency));
+        subpass.setPipelineBindPoint(vk::PipelineBindPoint::eGraphics).setColorAttachments(ref)
+            .setPDepthStencilAttachment(&depthRef);
+        const auto stages = vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                            vk::PipelineStageFlagBits::eEarlyFragmentTests |
+                            vk::PipelineStageFlagBits::eLateFragmentTests;
+        vk::SubpassDependency dependency(VK_SUBPASS_EXTERNAL, 0, stages, stages, {},
+            vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eDepthStencilAttachmentWrite |
+            vk::AccessFlagBits::eDepthStencilAttachmentRead);
+        vk::RenderPassCreateInfo renderInfo;
+        renderInfo.setAttachments(attachments).setSubpasses(subpass).setDependencies(dependency);
+        pass = device.createRenderPass(renderInfo);
+        attachments[0].setFinalLayout(vk::ImageLayout::eColorAttachmentOptimal);
+        readPass = device.createRenderPass(renderInfo);
+        vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
+        layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo().setPushConstantRanges(constants));
         constexpr vk::PrimitiveTopology topologies[] = {
             vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
             vk::PrimitiveTopology::eTriangleList, vk::PrimitiveTopology::eTriangleStrip
         };
         static_assert(std::size(topologies) == size_t(VulkanPrimitive::Count));
         for (auto topology : topologies)
-            pipelines.push_back(CreatePipeline(device, *layout, *pass, extent, topology));
+            for (int i = 0; i < int(VulkanDepth::Count); ++i)
+                pipelines.push_back(CreatePipeline(device, *layout, *pass, topology, VulkanDepth(i)));
 
         for (auto image : swapchain.getImages())
         {
             vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
             views.push_back(device.createImageView({{}, image, vk::ImageViewType::e2D, format, {}, range}));
+            vk::ImageView targets[] = {*views.back(), *depthView};
             frames.push_back(device.createFramebuffer(
-                {{}, *pass, 1, &*views.back(), extent.width, extent.height, 1}));
+                {{}, *pass, 2, targets, extent.width, extent.height, 1}));
             // Presentation may still be waiting on this semaphore after the submit fence signals.
             rendered.push_back(device.createSemaphore({}));
         }
@@ -286,24 +328,55 @@ struct Display
                 vk::RenderPass pass, vk::Framebuffer target)
     {
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
-        vk::ClearValue clear{vk::ClearColorValue(color)};
-        commands.beginRenderPass({pass, target, {{}, buffers->extent}, 1, &clear},
+        vk::ClearValue clears[] = {vk::ClearColorValue(color), vk::ClearDepthStencilValue(1.f, 0)};
+        commands.beginRenderPass({pass, target, {{}, buffers->extent}, 2, clears},
                                  vk::SubpassContents::eInline);
-        if (!frame.draws.empty())
+        if (!frame.indices.empty())
         {
             const vk::DeviceSize offset = 0;
             commands.bindVertexBuffers(0, *vertexBuffer->buffer, offset);
             commands.bindIndexBuffer(*indexBuffer->buffer, 0, vk::IndexType::eUint16);
-            auto bound = VulkanPrimitive::Count;
-            for (const auto &draw : frame.draws)
+        }
+
+        size_t bound = SIZE_MAX;
+        const int width = int(buffers->extent.width), height = int(buffers->extent.height);
+        for (const auto &draw : frame.draws)
+        {
+            const auto &s = draw.state;
+            if (s.width <= 0 || s.height <= 0) continue;
+            const int left = std::max(s.x, 0), top = std::max(s.y, 0);
+            const int right = int(std::min<int64_t>(width, int64_t(s.x) + s.width));
+            const int bottom = int(std::min<int64_t>(height, int64_t(s.y) + s.height));
+            if (right <= left || bottom <= top) continue;
+            vk::Rect2D rect({left, top}, {uint32_t(right - left), uint32_t(bottom - top)});
+            if (draw.clearColor || draw.clearDepth)
             {
-                if (draw.primitive != bound)
+                vk::ClearRect region(rect, 0, 1);
+                if (draw.clearColor)
                 {
-                    bound = draw.primitive;
-                    commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *buffers->pipelines[size_t(bound)]);
+                    vk::ClearAttachment clear(vk::ImageAspectFlagBits::eColor, 0, vk::ClearColorValue(draw.clearValue));
+                    commands.clearAttachments(clear, region);
                 }
-                commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, 0);
+                if (draw.clearDepth)
+                {
+                    vk::ClearAttachment clear(vk::ImageAspectFlagBits::eDepth, 0, vk::ClearDepthStencilValue(1.f, 0));
+                    commands.clearAttachments(clear, region);
+                }
+                continue;
             }
+
+            const size_t pipeline = size_t(draw.primitive) * size_t(VulkanDepth::Count) + size_t(s.depth);
+            if (pipeline != bound)
+            {
+                bound = pipeline;
+                commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *buffers->pipelines[bound]);
+            }
+            vk::Viewport viewport(float(s.x), float(s.y), float(s.width), float(s.height), s.minDepth, s.maxDepth);
+            commands.setViewport(0, viewport);
+            commands.setScissor(0, rect);
+            commands.pushConstants(*buffers->layout, vk::ShaderStageFlagBits::eVertex,
+                                   0, sizeof(VulkanConstants), &s.constants);
+            commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, 0);
         }
         commands.endRenderPass();
     }
@@ -329,7 +402,8 @@ struct Display
         vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
         auto view = device.createImageView({{}, *image, vk::ImageViewType::e2D, format, {}, range});
         auto pass = *buffers->readPass;
-        auto target = device.createFramebuffer({{}, pass, 1, &*view, size.width, size.height, 1});
+        vk::ImageView targets[] = {*view, *buffers->depthView};
+        auto target = device.createFramebuffer({{}, pass, 2, targets, size.width, size.height, 1});
         const vk::DeviceSize bytes = vk::DeviceSize(width) * height * 4;
         if (bytes > SIZE_MAX) throw std::runtime_error("Readback too large");
         HostBuffer result(device, gpu, vk::BufferUsageFlagBits::eTransferDst, bytes);
