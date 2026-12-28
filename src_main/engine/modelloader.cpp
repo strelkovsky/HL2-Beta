@@ -7,6 +7,7 @@
 #include "glquake.h"
 #include "cmd.h"
 #include "gl_model_private.h"
+#include "gl_drawlights.h"
 #include "modelgen.h"
 #include "gl_matsysiface.h"
 #include "gl_lightmap.h"
@@ -634,7 +635,8 @@ void Mod_LoadLighting()
 //-----------------------------------------------------------------------------
 void Mod_LoadWorldlights( void )
 {
-	CMapLoadHelper lh( Mod_UseHDRLighting() && CMapLoadHelper::LumpSize( LUMP_WORLDLIGHTS_HDR ) > 0 ? LUMP_WORLDLIGHTS_HDR : LUMP_WORLDLIGHTS );
+	const bool bIsHDR = Mod_UseHDRLighting() && CMapLoadHelper::LumpSize( LUMP_WORLDLIGHTS_HDR ) > 0;
+	CMapLoadHelper lh( bIsHDR ? LUMP_WORLDLIGHTS_HDR : LUMP_WORLDLIGHTS );
 
 	if (!lh.LumpSize())
 	{
@@ -672,12 +674,14 @@ void Mod_LoadWorldlights( void )
 			}
 		}
 
-   		// I replaced the cuttoff_dot field (which took a value from 0 to 1)
-		// with a max light radius. Radius of less than 1 will never happen,
-		// so I can get away with this. When I set radius to 0, it'll 
-		// run the old code which computed a radius
-		if (lh.GetMap()->brush.worldlights[i].radius < 1)
-			lh.GetMap()->brush.worldlights[i].radius = 0;
+		// Legacy BSPs stored a cutoff in this field. Resolve the radius from
+		// the original intensity before studio lighting interpolates it.
+		dworldlight_t &light = lh.GetMap()->brush.worldlights[i];
+		if ( light.radius < 1.0f )
+		{
+			light.radius = 0.0f;
+			light.radius = ComputeLightRadius( &light, bIsHDR );
+		}
 	}
 }
 

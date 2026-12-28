@@ -19,6 +19,9 @@
 #pragma once
 #endif
 
+struct dworldlight_t;
+float ComputeLightRadius( const dworldlight_t *pLight, bool bIsHDR = false );
+
 // Should we draw light sprites over visible lights?
 bool ActivateLightSprites( bool bActive );
 

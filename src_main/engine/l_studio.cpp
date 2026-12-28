@@ -508,7 +508,7 @@ bool WorldLightToMaterialLight( dworldlight_t* pWorldLight, LightDesc_t& light )
 			}
 			else
 			{
-				light.m_Range = (intensity / MIN_LIGHT_VALUE - light.m_Attenuation0) / light.m_Attenuation1;
+				light.m_Range = max( 0.0f, (intensity / MIN_LIGHT_VALUE - light.m_Attenuation0) / light.m_Attenuation1 );
 			}
 		}
 		else

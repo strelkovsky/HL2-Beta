@@ -19,6 +19,7 @@
 #include "enginetrace.h"
 #include "r_local.h"
 #include "gl_model_private.h"
+#include "gl_drawlights.h"
 #include "materialsystem/IMesh.h"
 #include "cdll_engine_int.h"
 
@@ -37,10 +38,9 @@ bool ActivateLightSprites( bool bActive )
 }
 
 
-#define LIGHT_MIN_LIGHT_VALUE 0.03f
-
-static float ComputeLightRadius( dworldlight_t *pLight )
+float ComputeLightRadius( const dworldlight_t *pLight, bool bIsHDR )
 {
+	const float minLightValue = bIsHDR ? 0.015f : 0.03f;
 	float flLightRadius = pLight->radius;
 	if (flLightRadius == 0.0f)
 	{
@@ -55,14 +55,14 @@ static float ComputeLightRadius( dworldlight_t *pLight )
 			}
 			else
 			{
-				flLightRadius = (flIntensity / LIGHT_MIN_LIGHT_VALUE - pLight->constant_attn) / pLight->linear_attn;
+				flLightRadius = max( 0.0f, (flIntensity / minLightValue - pLight->constant_attn) / pLight->linear_attn );
 			}
 		}
 		else
 		{
 			float a = pLight->quadratic_attn;
 			float b = pLight->linear_attn;
-			float c = pLight->constant_attn - flIntensity / LIGHT_MIN_LIGHT_VALUE;
+			float c = pLight->constant_attn - flIntensity / minLightValue;
 			float discrim = b * b - 4 * a * c;
 			if (discrim < 0.0f)
 			{
