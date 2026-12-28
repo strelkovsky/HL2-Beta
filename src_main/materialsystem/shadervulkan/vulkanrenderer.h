@@ -115,6 +115,7 @@ struct VulkanDrawState
     VulkanSurface surface;
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
+    uint32_t srgbReads = 0; // one bit per sampled texture stage
     float spriteBlend = 0;
     bool noFog = false;
     bool cullModel = false, reverseCull = false;

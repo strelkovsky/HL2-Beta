@@ -12,6 +12,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
 {
     state.textures = {};
     state.spriteBlend = 0;
+    state.srgbReads = 0;
     state.cullModel = state.caster = state.modelShadow = state.lit = false;
     state.useLightmap = state.water = state.shadow = state.refract = false;
     state.blend = VulkanBlend::Opaque;
@@ -107,6 +108,8 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         rgb("$fogcolor", s.waterFog);
         s.reflectTint[3] = number("$reflectamount", 0);
         s.refractTint[3] = number("$refractamount", 0);
+        s.detail[0] = number("$cheapwaterstartdistance", 500);
+        s.detail[1] = number("$cheapwaterenddistance", 1000);
         s.waterFog[3] = std::max(0.f, number("$waterdepth", 100));
         return;
     }
@@ -116,6 +119,9 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         // Refract.ps20 samples the pre-translucency scene, then writes the
         // composited result directly. MATERIAL_VAR_TRANSLUCENT sorts the draw.
         state.refract = true;
+        // Refract enables sRGB reads for the framebuffer, environment and
+        // tint texture. The normal/displacement sampler always reads raw data.
+        state.srgbReads = (1u << Base) | (1u << Environment) | (1u << Mask);
         state.cullModel = !mat->GetMaterialVarFlag(MATERIAL_VAR_NOCULL);
         if (util) util->BindFBTexture(TextureStage_t(Base));
         if (bind(Bump, "$normalmap", "$bumpframe")) s.flags[0] = 1;
@@ -212,7 +218,9 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         if (!bump) bump = bind(Bump, "$normalmap", "$bumpframe");
         if (bump)
         {
-            s.flags[0] = bump->IsSelfShadowedBump() ? 2 : 1;
+            // VertexLitGeneric.ps20 always expands RGB to a tangent normal,
+            // even for a VTF tagged as SSBump. World materials can use weights.
+            s.flags[0] = !state.lit && bump->IsSelfShadowedBump() ? 2 : 1;
             transform("$bumptransform", s.bumpS, s.bumpT);
             s.envControl[3] = config && config->bShowNormalMap ? 1.f : 0.f;
         }

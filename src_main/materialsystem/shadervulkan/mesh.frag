@@ -190,22 +190,30 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
     vec3 reflected = fog.rgb;
     if ((flags.z & 1u) != 0u)
         reflected = texture(reflectionMask, projected.xz + distortion * reflection.a).rgb;
-    else if ((flags.z & 4u) != 0u)
+    else if ((flags.z & 12u) == 12u)
         reflected = texture(environment, reflect(-V, N)).rgb;
     vec3 transmitted = fog.rgb;
     if ((flags.z & 8u) == 0u)
     {
-        // Water_ps20.fxc uses the material offsets and the already fogged
-        // refraction target directly. A single input needs no Fresnel blend.
-        if ((flags.z & 2u) == 0u) return reflected * reflection.rgb;
-        transmitted = texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
-        if ((flags.z & 5u) == 0u) return transmitted;
-        // Water_ps20 takes its dot product in the interpolated tangent
-        // frame. Filtering shortens the normal, especially near the horizon.
-        vec3 tangentEye = toEye * mat3(worldS, worldT, worldNormal);
-        float cosine = dot(unit(tangentEye, V), n);
-        float factor = pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
-        return mix(transmitted, reflected * reflection.rgb, factor);
+        // Water_ps20 blends only the two projected views. An environment
+        // map is a separate WaterCheap pass, faded in by world distance.
+        vec3 scene = reflected * reflection.rgb;
+        if ((flags.z & 2u) != 0u)
+        {
+            transmitted = texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
+            vec3 tangentEye = toEye * mat3(worldS, worldT, worldNormal);
+            float cosine = dot(unit(tangentEye, V), n);
+            float factor = pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
+            scene = (flags.z & 1u) != 0u ? mix(transmitted, scene, factor) : transmitted;
+        }
+        if ((flags.z & 4u) == 0u) return scene;
+        vec3 bump = flags.x != 0u ? texture(normalTexture, bumpMaskUV.zw).xyz * 2.0 - 1.0 : n;
+        vec3 normal = mat3(worldS, worldT, worldNormal) * bump;
+        float fresnel = pow(1.0 - clamp(dot(V, normal), 0.0, 1.0), 5.0);
+        vec3 cheap = fog.rgb + texture(environment, reflect(-V, unit(normal, N))).rgb * fresnel;
+        float alpha = (flags.z & 3u) == 0u ? 1.0 :
+            clamp((length(toEye) - detail.x) / max(detail.y - detail.x, 0.001), 0.0, 1.0);
+        return mix(scene, min(cheap, vec3(1)), alpha);
     }
     if ((flags.z & 2u) != 0u)
     {
@@ -226,11 +234,6 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
     return mix(transmitted, reflected * reflection.rgb, fresnel);
 }
 
-vec3 decodeSRGB(vec3 value)
-{
-    return mix(pow((value + 0.055) / 1.055, vec3(2.4)), value / 12.92, lessThanEqual(value, vec3(0.04045)));
-}
-
 vec3 encodeSRGB(vec3 value)
 {
     value = max(value, vec3(0));
@@ -246,27 +249,26 @@ vec4 refractColor()
     vec2 screen = uv.xy / uv.w;
     vec2 tap = screen + n.xy * (wave.a * selfTint.a);
     vec3 tint = selfTint.rgb;
-    if ((flags.z & 1u) != 0u) tint *= 2.0 * decodeSRGB(texture(reflectionMask, bumpMaskUV.xy).rgb);
+    if ((flags.z & 1u) != 0u) tint *= 2.0 * texture(reflectionMask, bumpMaskUV.xy).rgb;
     vec3 result;
     if ((flags.z & 2u) != 0u)
     {
         // The original four bilinear taps approximate a 3x3 box at 512x512.
         vec2 d = vec2(-0.5, 1.0) / 512.0;
-        result = (4.0 * decodeSRGB(texture(baseTexture, tap + d.xx).rgb)
-                + 2.0 * decodeSRGB(texture(baseTexture, tap + d.yx).rgb)
-                + 2.0 * decodeSRGB(texture(baseTexture, tap + d.xy).rgb)
-                + decodeSRGB(texture(baseTexture, tap + d.yy).rgb)) / 9.0;
+        result = (4.0 * texture(baseTexture, tap + d.xx).rgb
+                + 2.0 * texture(baseTexture, tap + d.yx).rgb
+                + 2.0 * texture(baseTexture, tap + d.xy).rgb
+                + texture(baseTexture, tap + d.yy).rgb) / 9.0;
     }
-    else result = decodeSRGB(texture(baseTexture, tap).rgb);
+    else result = texture(baseTexture, tap).rgb;
     result *= tint;
     if ((flags.z & 4u) != 0u)
-        result = mix(decodeSRGB(texture(baseTexture, screen).rgb), result, -uv.z * uv.z * uv.z);
+        result = mix(texture(baseTexture, screen).rgb, result, -uv.z * uv.z * uv.z);
     if ((flags.z & 8u) != 0u)
     {
         mat3 basis = mat3(worldS, worldT, worldNormal);
         vec3 N = unit(n * basis, vec3(0, 0, 1));
-        vec3 eye = toEye * basis;
-        vec3 spec = decodeSRGB(texture(environment, reflect(-eye, N)).rgb) * wave.a * envTint.rgb;
+        vec3 spec = texture(environment, reflect(-toEye, N)).rgb * wave.a * envTint.rgb;
         spec = mix(spec, spec * spec, envControl.x);
         result += mix(vec3(dot(spec, vec3(1.0 / 3.0))), spec, envControl.y);
     }

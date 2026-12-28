@@ -171,6 +171,7 @@ void main()
     {
         uv = vec4((gl_Position.xy + gl_Position.w) * 0.5,
                   (mvp * vec4(worldNormal, 0.0)).z, gl_Position.w);
+        toEye = toEye * mat3(worldS, worldT, worldNormal);
         selfTint = s.refractTint;
     }
     if (flags.w == 3u)
@@ -179,6 +180,7 @@ void main()
         // Y flip is already applied. Divide by the interpolated W per pixel.
         uv = vec4((gl_Position.xy + gl_Position.w) * 0.5,
                   (gl_Position.w - gl_Position.y) * 0.5, gl_Position.w);
+        bumpMaskUV.zw = baseUV; // WaterCheap_vs20 uses untransformed coordinates.
         flags.z = s.skin.z;
         envTint = s.reflectTint;
         envControl = s.refractTint;

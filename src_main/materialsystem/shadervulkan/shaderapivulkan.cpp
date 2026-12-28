@@ -668,6 +668,14 @@ public:
         locked.reset();
     }
 
+    void EnableSRGBRead(TextureStage_t stage, bool enabled) override
+    {
+        if (unsigned(stage) >= SlotCount) return;
+        const uint32_t bit = 1u << unsigned(stage);
+        if (enabled) frame.state.srgbReads |= bit;
+        else frame.state.srgbReads &= ~bit;
+    }
+
     void BindTexture(TextureStage_t stage, unsigned id) override
     {
         if (unsigned(stage) >= SlotCount) return;

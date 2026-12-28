@@ -111,6 +111,55 @@ static int TestTextures(IShaderAPI *api)
     return 0;
 }
 
+static int TestSRGBReads(IShaderAPI *api)
+{
+    // Halfway between texels, decoding before filtering preserves half of
+    // white and gives half of linearized 128 in the green channel.
+    unsigned char texels[] = {0, 0, 0, 255, 255, 128, 255, 255};
+    const auto fmt = IMAGE_FORMAT_BGRA8888;
+    api->CreateTexture(81, 2, 1, fmt, 1, 1, 0);
+    api->ModifyTexture(81);
+    api->TexImage2D(0, 0, fmt, 2, 1, fmt, texels);
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION), false);
+    CMeshBuilder b;
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, 0.5f, 0.5f);
+        Vertex(b, i == 0 || i == 3 ? -0.5f : 0.5f, i < 2 ? 0.5f : -0.5f, 255, 255, 255);
+    }
+    b.End();
+    auto check = [&](int x, int green) {
+        unsigned char pixel[4]{};
+        api->ReadPixels(x, 120, 1, 1, pixel, fmt);
+        return abs(pixel[0] - 128) <= 1 && abs(pixel[1] - green) <= 1 &&
+               abs(pixel[2] - 128) <= 1 && pixel[3] == 255;
+    };
+    api->ClearBuffers(true, true, 320, 240);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 81);
+    mesh->Draw();
+    CHECK(check(160, 64));
+    api->SwapBuffers();
+
+    // A cached texture must support both views within the next frame.
+    api->ClearBuffers(true, true, 320, 240);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 81);
+    api->Viewport(0, 0, 160, 240);
+    mesh->Draw();
+    api->EnableSRGBRead(SHADER_TEXTURE_STAGE0, true);
+    api->Viewport(160, 0, 160, 240);
+    mesh->Draw();
+    api->EnableSRGBRead(SHADER_TEXTURE_STAGE0, false);
+    api->Viewport(0, 0, 320, 240);
+    CHECK(check(80, 64));
+    CHECK(check(240, 28));
+    api->SwapBuffers();
+    api->DeleteTexture(81);
+    api->DestroyStaticMesh(mesh);
+    puts("Mixed linear and sRGB views and filter order passed");
+    return 0;
+}
+
 static int TestCompressedTextures(IShaderAPI *api)
 {
     CMeshBuilder b;
@@ -1016,6 +1065,7 @@ int main(int argc, char **argv)
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestTextures(api) == 0);
+    CHECK(TestSRGBReads(api) == 0);
     if (config->SupportsCompressedTextures()) CHECK(TestCompressedTextures(api) == 0);
     CHECK(TestLayers(api) == 0);
     CHECK(TestStudioSurface(api) == 0);

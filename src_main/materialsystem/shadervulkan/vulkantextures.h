@@ -9,7 +9,8 @@ struct TextureCache
         std::weak_ptr<VulkanTexture> source;
         raii::DeviceMemory memory{nullptr};
         raii::Image image{nullptr};
-        raii::ImageView view{nullptr};
+        raii::ImageView view{nullptr}, srgbView{nullptr};
+        bool needsSRGB = false;
         raii::DeviceMemory depthMemory{nullptr};
         raii::Image depth{nullptr};
         raii::ImageView depthView{nullptr};
@@ -32,7 +33,8 @@ struct TextureCache
     raii::DescriptorPool pool{nullptr};
     uint32_t capacity = 0;
     std::vector<raii::DescriptorSet> sets;
-    using TextureKey = std::array<VulkanTexture *, SlotCount>;
+    // Identical images can be bound simultaneously with different read modes.
+    using TextureKey = std::pair<std::array<VulkanTexture *, SlotCount>, uint32_t>;
     std::map<TextureKey, uint32_t> bindings;
 
     TextureCache(const raii::Device &device, const raii::PhysicalDevice &gpu)
@@ -101,20 +103,23 @@ struct TextureCache
         {
             using C = VulkanTexture::Compression;
             auto format = vk::Format::eB8G8R8A8Unorm;
+            auto srgb = vk::Format::eB8G8R8A8Srgb;
             // Preserve signed displacement and the implicit alpha of one for
             // UV88. ImageLoader's BGRA conversion would set that alpha to zero.
             if (t.signedChannels == 2) format = vk::Format::eR8G8Snorm;
             if (t.signedChannels == 4) format = vk::Format::eR8G8B8A8Snorm;
             switch (t.compression)
             {
-            case C::BC1: format = vk::Format::eBc1RgbaUnormBlock; break;
-            case C::BC2: format = vk::Format::eBc2UnormBlock; break;
-            case C::BC3: format = vk::Format::eBc3UnormBlock; break;
+            case C::BC1: format = vk::Format::eBc1RgbaUnormBlock; srgb = vk::Format::eBc1RgbaSrgbBlock; break;
+            case C::BC2: format = vk::Format::eBc2UnormBlock; srgb = vk::Format::eBc2SrgbBlock; break;
+            case C::BC3: format = vk::Format::eBc3UnormBlock; srgb = vk::Format::eBc3SrgbBlock; break;
             default: break;
             }
             dst.view.clear();
+            dst.srgbView.clear();
             vk::ImageCreateFlags flags;
             if (t.layers == 6) flags = vk::ImageCreateFlagBits::eCubeCompatible;
+            if (dst.needsSRGB) flags |= vk::ImageCreateFlagBits::eMutableFormat;
             dst.image = device.createImage({flags, vk::ImageType::e2D, format, {t.width, t.height, 1},
                 count, t.layers, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
                 vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled});
@@ -123,6 +128,8 @@ struct TextureCache
             dst.image.bindMemory(*dst.memory, 0);
             const auto viewType = t.layers == 6 ? vk::ImageViewType::eCube : vk::ImageViewType::e2D;
             dst.view = device.createImageView({{}, *dst.image, viewType, format, {}, range});
+            if (dst.needsSRGB)
+                dst.srgbView = device.createImageView({{}, *dst.image, viewType, srgb, {}, range});
             dst.mips = count;
         }
 
@@ -155,7 +162,12 @@ struct TextureCache
     TextureKey Key(const VulkanDrawState &s) const
     {
         TextureKey key{};
-        for (size_t i = 0; i < key.size(); ++i) key[i] = Resolve(s, i).get();
+        key.second = s.srgbReads;
+        for (size_t i = 0; i < SlotCount; ++i)
+        {
+            key.first[i] = Resolve(s, i).get();
+            if (key.first[i]->signedChannels) key.second &= ~(1u << i);
+        }
         return key;
     }
 
@@ -163,7 +175,8 @@ struct TextureCache
     {
         const auto format = vk::Format::eB8G8R8A8Unorm;
         const vk::Extent3D size(t.width, t.height, 1);
-        dst.image = device.createImage({{}, vk::ImageType::e2D, format, size, 1, 1, vk::SampleCountFlagBits::e1,
+        dst.image = device.createImage({vk::ImageCreateFlagBits::eMutableFormat, vk::ImageType::e2D,
+            format, size, 1, 1, vk::SampleCountFlagBits::e1,
             vk::ImageTiling::eOptimal, vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
             vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst});
         dst.memory = Allocate(device, gpu, dst.image.getMemoryRequirements(), vk::MemoryPropertyFlagBits::eDeviceLocal);
@@ -266,11 +279,26 @@ struct TextureCache
             dst += sizeof(VulkanSurface);
             if (!draw.indexCount || (draw.state.target && !targets.count(draw.state.target.get()))) continue;
             const auto &s = draw.state;
-            if (!bindings.emplace(Key(s), uint32_t(bindings.size())).second) continue;
+            const auto key = Key(s);
+            if (!bindings.emplace(key, uint32_t(bindings.size())).second) continue;
             for (size_t i = 0; i < SlotCount; ++i)
             {
                 const auto &tex = Resolve(s, i);
-                images[tex.get()].source = tex;
+                auto &image = images[tex.get()];
+                image.source = tex;
+                if (!(key.second & (1u << i)) || image.needsSRGB) continue;
+                image.needsSRGB = true;
+                if (tex->renderTarget)
+                {
+                    image.srgbView = device.createImageView({{}, *image.image, vk::ImageViewType::e2D,
+                        vk::Format::eB8G8R8A8Srgb, {}, {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}});
+                }
+                else
+                {
+                    // A VTF already in use may first need a second view in a
+                    // later frame. Re-upload it once with mutable format support.
+                    image.mips = 0;
+                }
             }
         }
         if (bindings.empty()) return;
@@ -300,15 +328,18 @@ struct TextureCache
         }
         std::vector<vk::DescriptorSetLayout> layouts(count, *layout);
         sets = device.allocateDescriptorSets({*pool, count, layouts.data()});
-        for (auto &[key, index] : bindings)
+        for (auto &[binding, index] : bindings)
         {
+            const auto &[key, srgbReads] = binding;
             const auto read = vk::ImageLayout::eShaderReadOnlyOptimal;
             vk::DescriptorImageInfo views[SlotCount];
             vk::WriteDescriptorSet writes[SlotCount + 6];
             for (uint32_t i = 0; i < SlotCount; ++i)
             {
+                const auto &image = images.at(key[i]);
+                const auto view = (srgbReads & (1u << i)) ? *image.srgbView : *image.view;
                 views[i] = vk::DescriptorImageInfo(Sampler(*key[i], i == Lightmap || i == Environment || key[i]->renderTarget),
-                                                   *images.at(key[i]).view, read);
+                                                   view, read);
                 writes[i] = vk::WriteDescriptorSet(*sets[index], i, 0, 1,
                     vk::DescriptorType::eCombinedImageSampler, &views[i]);
             }

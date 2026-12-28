@@ -1,6 +1,6 @@
 # Capture the same simulation frames in the original renderer and Vulkan.
 # Run from a built checkout with the HL2 content installed.
-param([switch]$Gates)
+param([switch]$Gates, [switch]$Refraction)
 $ErrorActionPreference = 'Stop'
 $gateViews = @(
     @('-2224 -2328 -16', '4 28 0'),
@@ -10,6 +10,47 @@ $gateViews = @(
     @('-2080 -2260 0', '7 90 0'),
     @('-1400 -1960 10', '-8 14 0')
 )
+$views = [ordered]@{
+    'd1_trainstation_02' = $gateViews
+    'd2_coast_03' = @(
+        @('-1600 800 24', '6 142 0'),
+        @('-1280 600 90', '10 212 0'),
+        @('-1600 800 -100', '-12 142 0')
+    )
+    'd1_town_02' = @(
+        @('-756 809 -3428', '2 180 0'),
+        @('-919 805 -3370', '8 207 0'),
+        @('-1110 730 -3290', '15 139 0')
+    )
+    'd2_prison_02' = @(
+        @('-1130 3473 385', '-4 270 0'),
+        @('-1114 3150 420', '9 290 0')
+    )
+    'd3_c17_03' = @(
+        @('-5322 -4213 0', '0 346 0'),
+        @('-5080 -4250 36', '7 345 0')
+    )
+    'd3_breen_01' = @(
+        @('40 153 773', '-27 264 0'),
+        @('-116 118 517', '-12 7 0'),
+        @('-2436 -1406 -1463', '0 0 0')
+    )
+    'd1_canals_06' = @(
+        @('5710 5070 -564', '-7 274 0'),
+        @('5710 5070 -540', '-14 260 0')
+    )
+    'd3_c17_05' = @(
+        @('146 -3995 230', '-11 0 0'),
+        @('330 -3980 305', '-2 0 0'),
+        @('414 -3924 320', '0 0 0'),
+        @('762 -3930 316', '0 180 0')
+    )
+    'd2_prison_04' = @(
+        @('-864 2760 271', '-2 90 0'),
+        @('-865 2869 257', '0 90 0'),
+        @('-875 3124 247', '-6 270 0')
+    )
+}
 $out = (Resolve-Path "$PSScriptRoot/../../../build").Path
 $tests = Join-Path $out 'hl2/testscripts'
 New-Item -ItemType Directory -Force -Path $tests | Out-Null
@@ -17,9 +58,16 @@ New-Item -ItemType Directory -Force -Path $tests | Out-Null
 function New-MotionScript($scene, $renderer) {
     $canal = $scene -eq 'canal'
     'host_framerate 60'
-    if ($canal) { 'map d1_canals_06' } else { 'map d1_trainstation_02' }
+    $map = switch ($scene) {
+        'canal'   { 'd1_canals_06' }
+        'station' { 'd1_trainstation_02' }
+        'gates'   { 'd1_trainstation_02' }
+        default   { $scene }
+    }
+    "map $map"
     # Test_Wait measures wall time. Advance one simulation frame per checkpoint.
     $warmup = if ($canal) { 45 } else { 63 }
+    if ($scene -eq 'd1_canals_06') { $warmup = 40 }
     $settle = if ($canal) { 25 } else { 30 }
     $interval = if ($canal) { 18 } else { 27 }
     @('Test_RunFrame') * $warmup
@@ -32,10 +80,12 @@ function New-MotionScript($scene, $renderer) {
     'mat_normalmaps 0'
     'r_shadows 1'
     'noclip'
-    if ($scene -eq 'gates') {
-        for ($i = 0; $i -lt $gateViews.Count; ++$i) {
-            "setpos $($gateViews[$i][0])"
-            "setang $($gateViews[$i][1])"
+    if ($map -eq 'd3_breen_01') { 'fadein 0.1' }
+    if ($scene -eq 'gates' -or $Refraction) {
+        $poses = $views[$map]
+        for ($i = 0; $i -lt $poses.Count; ++$i) {
+            "setpos $($poses[$i][0])"
+            "setang $($poses[$i][1])"
             $delay = if ($i) { 12 } else { $settle }
             @('Test_RunFrame') * $delay
             'clear'
@@ -65,9 +115,9 @@ function New-MotionScript($scene, $renderer) {
     'quit'
 }
 
-$scenes = if ($Gates) { 'gates' } else { 'canal', 'station' }
-$count = if ($Gates) { $gateViews.Count } else { 3 }
+$scenes = if ($Refraction) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
 foreach ($scene in $scenes) {
+    $count = if ($Refraction) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
     foreach ($renderer in 'dx', 'vk') {
         $test = "vulkan_sync_${renderer}_$scene.vtest"
         New-MotionScript $scene $renderer | Set-Content -LiteralPath "$tests/$test" -Encoding ASCII
