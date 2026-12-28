@@ -75,6 +75,10 @@ public:
         const auto projection = Get(MATERIAL_PROJECTION);
         Matrix result;
         DirectX::XMStoreFloat4x4(&result, Get(MATERIAL_MODEL) * Get(MATERIAL_VIEW) * projection);
+        Copy(MATERIAL_MODEL, state.surface.model.data());
+        DirectX::XMFLOAT4 eye;
+        DirectX::XMStoreFloat4(&eye, CameraToWorld().r[3]);
+        memcpy(state.surface.eye.data(), &eye, sizeof(eye));
         memcpy(state.constants.mvp.data(), &result, sizeof(result));
         state.perspective = stacks[MATERIAL_PROJECTION].back()._34 != 0;
     }

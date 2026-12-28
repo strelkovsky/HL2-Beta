@@ -21,6 +21,7 @@
 #undef max
 #undef clamp
 #include "vulkanmatrices.h"
+#include "vulkanmaterial.h"
 #include "materialsystem/imaterialsystemstats.h"
 
 namespace
@@ -79,6 +80,7 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty
     std::unique_ptr<VulkanRenderer> renderer;
     VulkanFrame frame;
     IShaderUtil *shaderUtil = nullptr;
+    IMaterialSystemInternal *materials = nullptr;
     std::unordered_map<unsigned, std::shared_ptr<VulkanTexture>> textures;
     std::shared_ptr<VulkanTexture> modified, locked;
     VulkanMesh dynamicMesh{frame, *this, true};
@@ -115,6 +117,13 @@ public:
         try
         {
             shaderUtil = util;
+            if (util)
+            {
+                auto factory = Sys_GetFactory("materialsystem.dll");
+                if (factory)
+                    materials = static_cast<IMaterialSystemInternal *>(static_cast<IMaterialSystem *>(
+                        factory(MATERIAL_SYSTEM_INTERFACE_VERSION, nullptr)));
+            }
             renderer = std::make_unique<VulkanRenderer>(adapter);
             // The first milestone presents to the primary desktop, including on hybrid GPUs.
             DEVMODEA mode{};
@@ -159,6 +168,7 @@ public:
         modified.reset();
         locked.reset();
         shaderUtil = nullptr;
+        materials = nullptr;
         renderer.reset();
         modes.clear();
         color = background = {0.025f, 0.04f, 0.075f, 1.0f};
@@ -387,14 +397,16 @@ public:
         return fmt == IMAGE_FORMAT_BGR888 ? IMAGE_FORMAT_BGRA8888 : fmt;
     }
 
-    void CreateTexture(unsigned id, int w, int h, ImageFormat, int levels, int, int) override
+    void CreateTexture(unsigned id, int w, int h, ImageFormat, int levels, int, int flags) override
     {
         DeleteTexture(id);
         if (w <= 0 || h <= 0 || w > MaxTextureWidth() || h > MaxTextureHeight()) return;
         int count = 1;
         for (int n = std::max(w, h); n > 1; n /= 2) ++count;
         if (levels > 0) count = std::min(count, levels);
-        textures[id] = std::make_shared<VulkanTexture>(w, h, count);
+        const bool cube = (flags & TEXTURE_CREATE_CUBEMAP) != 0;
+        if (cube && w != h) return;
+        textures[id] = std::make_shared<VulkanTexture>(w, h, count, cube);
     }
 
     void DeleteTexture(unsigned id) override
@@ -402,8 +414,8 @@ public:
         auto it = textures.find(id);
         if (it == textures.end()) return;
         if (modified == it->second) modified.reset();
-        if (frame.state.base == it->second) frame.state.base.reset();
-        if (frame.state.lightmap == it->second) frame.state.lightmap.reset();
+        for (auto &slot : frame.state.textures)
+            if (slot == it->second) slot.reset();
         textures.erase(it);
     }
 
@@ -441,14 +453,17 @@ public:
 
     uint8_t *Region(int level, int face, int x, int y, int w, int h, int &stride)
     {
-        if (!modified || face != 0 || unsigned(level) >= modified->levels.size()) return nullptr;
+        if (!modified || unsigned(face) >= modified->layers || unsigned(level) >= modified->levels.size()) return nullptr;
         const int width = std::max(1, int(modified->width) >> level);
         const int height = std::max(1, int(modified->height) >> level);
         if (x < 0 || y < 0 || w < 1 || h < 1 || x > width - w || y > height - h) return nullptr;
         stride = width * 4;
         auto &pixels = modified->levels[level];
-        if (pixels.empty()) pixels.resize(stride * height);
-        return pixels.data() + y * stride + x * 4;
+        // One contiguous mip containing all six VTF faces in +X,-X,+Y,-Y,+Z,-Z order.
+        const size_t layerBytes = size_t(stride) * height;
+        if (layerBytes > SIZE_MAX / modified->layers) return nullptr;
+        if (pixels.empty()) pixels.resize(layerBytes * modified->layers);
+        return pixels.data() + face * layerBytes + y * stride + x * 4;
     }
 
     void TexImage2D(int level, int face, ImageFormat, int w, int h, ImageFormat src, void *data) override
@@ -499,17 +514,21 @@ public:
 
     void BindTexture(TextureStage_t stage, unsigned id) override
     {
-        if (stage != SHADER_TEXTURE_STAGE0 && stage != SHADER_TEXTURE_STAGE1) return;
+        if (unsigned(stage) >= SlotCount) return;
         auto it = textures.find(id);
-        auto &slot = stage == SHADER_TEXTURE_STAGE0 ? frame.state.base : frame.state.lightmap;
-        slot = it != textures.end() && !it->second->levels[0].empty() ? it->second : nullptr;
+        auto &slot = frame.state.textures[stage];
+        const unsigned layers = unsigned(stage) == Environment ? 6 : 1;
+        slot = it != textures.end() && it->second->layers == layers && !it->second->levels[0].empty()
+             ? it->second : nullptr;
+        if (unsigned(stage) == Bump) frame.state.surface.flags[0] = slot ? 1 : 0;
     }
 
     void BindLightmap(TextureStage_t stage) override
     {
-        frame.state.lightmap.reset();
+        auto &light = frame.state.textures[Lightmap];
+        light.reset();
         if (shaderUtil) shaderUtil->BindLightmap(stage);
-        frame.state.constants.params[0] = shaderUtil && frame.state.lightmap ?
+        frame.state.constants.params[0] = shaderUtil && light ?
             std::max(1.f, shaderUtil->GetConfig().overbright) : 1.f;
     }
 
@@ -518,60 +537,20 @@ public:
         ignoreDepth = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_IGNOREZ);
         UpdateDepth();
         frame.skipMaterial = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_NO_DRAW);
-        auto &state = frame.state;
-        state.base.reset();
-        state.lightmap.reset();
-        state.useLightmap = false;
-        state.blend = VulkanBlend::Opaque;
-        auto &c = state.constants;
-        c = VulkanConstants{c.mvp};
-        if (!mat || frame.skipMaterial) return;
-
-        auto var = [mat](const char *name) -> IMaterialVar * {
-            bool found = false;
-            auto value = mat->FindVar(name, &found, false);
-            return found && value && value->IsDefined() ? value : nullptr;
-        };
-        auto base = var("$basetexture");
-        if (base && base->GetType() == MATERIAL_VAR_TYPE_TEXTURE)
-        {
-            auto tex = static_cast<ITextureInternal *>(base->GetTextureValue());
-            auto index = var("$frame");
-            if (tex) tex->Bind(SHADER_TEXTURE_STAGE0, index ? index->GetIntValue() : 0);
-        }
-        auto transform = var("$basetexturetransform");
-        if (transform && transform->GetType() == MATERIAL_VAR_TYPE_MATRIX)
-        {
-            const auto &m = transform->GetMatrixValue();
-            memcpy(c.transformS.data(), m[0], sizeof(c.transformS));
-            memcpy(c.transformT.data(), m[1], sizeof(c.transformT));
-        }
-        auto tint = var("$color");
-        if (tint && tint->GetType() == MATERIAL_VAR_TYPE_VECTOR) tint->GetVecValue(c.tint.data(), 3);
-        if (auto alpha = var("$alpha")) c.tint[3] = alpha->GetFloatValue();
-        state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
-                            mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
-        if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;
-        else if (mat->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT) || c.tint[3] < 1)
-            state.blend = VulkanBlend::Alpha;
-        if (mat->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST))
-        {
-            auto cutoff = var("$alphatestreference");
-            c.params[1] = cutoff && cutoff->GetFloatValue() > 0 ? cutoff->GetFloatValue() : 0.5f;
-        }
-        // BSP vertex colors can be random debug values even for adjacent faces.
-        c.params[2] = mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXCOLOR) ? 1.f : 0.f;
-        c.params[3] = mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXALPHA) ? 1.f : 0.f;
+        BindVulkanMaterial(frame.skipMaterial ? nullptr : mat, frame.state, shaderUtil, materials);
     }
 
     VertexFormat_t ComputeVertexFormat(int, StateSnapshot_t *) const override
     {
-        return VERTEX_POSITION | VERTEX_COLOR | VERTEX_TEXCOORD_SIZE(0, 2) | VERTEX_TEXCOORD_SIZE(1, 2);
+        return VERTEX_POSITION | VERTEX_COLOR | VERTEX_NORMAL | VERTEX_TANGENT_S | VERTEX_TANGENT_T |
+               VERTEX_TEXCOORD_SIZE(0, 2) | VERTEX_TEXCOORD_SIZE(1, 2) | VERTEX_TEXCOORD_SIZE(2, 2);
     }
 
-    VertexFormat_t ComputeVertexUsage(int count, StateSnapshot_t *ids) const override
+    VertexFormat_t ComputeVertexUsage(int, StateSnapshot_t *) const override
     {
-        return ComputeVertexFormat(count, ids);
+        // Model buffers use a fixed layout. Extra BSP UVs and tangent streams
+        // are optional inputs, reconstructed from derivatives when absent.
+        return VERTEX_POSITION | VERTEX_NORMAL | VERTEX_COLOR | VERTEX_TEXCOORD_SIZE(0, 2);
     }
 
     IMesh *CreateStaticMesh(IMaterial *material, bool) override
@@ -610,6 +589,26 @@ public:
         GetWindowSize(bw, bh);
         if (!active || !data || left < 0 || top < 0 || width <= 0 || height <= 0 ||
             width > bw - left || height > bh - top) return;
+        if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
+        {
+            unsigned normals = 0, directional = 0, reflections = 0, details = 0;
+            for (const auto &draw : frame.draws)
+            {
+                if (!draw.indexCount) continue;
+                const auto &s = draw.state.surface;
+                if (s.flags[3] == ReflectionPass) ++reflections;
+                else if (s.flags[3] == DetailPass) ++details;
+                else if (s.flags[0])
+                {
+                    ++normals;
+                    const auto &page = draw.state.textures[Lightmap];
+                    const auto &first = frame.vertices[draw.baseVertex + frame.indices[draw.firstIndex]];
+                    if (page && page->width > 1 && first.lightStep > 0) ++directional;
+                }
+            }
+            Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
+                normals, directional, reflections, details);
+        }
         try
         {
             if (format == IMAGE_FORMAT_BGRA8888)

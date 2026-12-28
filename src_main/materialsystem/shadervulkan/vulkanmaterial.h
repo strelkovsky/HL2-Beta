@@ -1,0 +1,107 @@
+#pragma once
+
+#include "imaterialsysteminternal.h"
+
+// Material proxies have already run by the time IShaderAPI::Bind is called.
+// Capture their parameters and let ITextureInternal select the animation frame.
+inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUtil *util,
+                               IMaterialSystemInternal *materials)
+{
+    state.textures = {};
+    state.useLightmap = false;
+    state.blend = VulkanBlend::Opaque;
+    auto &c = state.constants;
+    auto &s = state.surface;
+    c = VulkanConstants{c.mvp};
+    s = VulkanSurface{s.model, s.eye};
+    if (!mat) return;
+
+    auto var = [mat](const char *name) -> IMaterialVar * {
+        bool found = false;
+        auto value = mat->FindVar(name, &found, false);
+        return found && value && value->IsDefined() ? value : nullptr;
+    };
+    auto number = [&](const char *name, float fallback) {
+        auto value = var(name);
+        return value ? value->GetFloatValue() : fallback;
+    };
+    auto rgb = [&](const char *name, VulkanSurface::Row &out) {
+        auto value = var(name);
+        if (value && value->GetType() == MATERIAL_VAR_TYPE_VECTOR) value->GetVecValue(out.data(), 3);
+    };
+    auto transform = [&](const char *name, VulkanSurface::Row &u, VulkanSurface::Row &v) {
+        auto value = var(name);
+        if (!value || value->GetType() != MATERIAL_VAR_TYPE_MATRIX) return;
+        const auto &m = value->GetMatrixValue();
+        memcpy(u.data(), m[0], sizeof(u));
+        memcpy(v.data(), m[1], sizeof(v));
+    };
+    auto bind = [&](VulkanSlot slot, const char *name, const char *frame) -> ITexture * {
+        auto value = var(name);
+        if (!value || value->GetType() != MATERIAL_VAR_TYPE_TEXTURE) return nullptr;
+        auto texture = value->GetTextureValue();
+        // ShaderSystem represents env_cubemap with a sentinel, not an ITexture.
+        if (texture == reinterpret_cast<ITexture *>(-1))
+            texture = slot == Environment && materials ? materials->GetLocalCubemap() : nullptr;
+        if (!texture) return nullptr;
+        auto index = var(frame);
+        static_cast<ITextureInternal *>(texture)->Bind(TextureStage_t(slot), index ? index->GetIntValue() : 0);
+        return state.textures[slot] ? texture : nullptr;
+    };
+
+    bind(Base, "$basetexture", "$frame");
+    bind(SecondBase, "$basetexture2", "$frame2");
+    transform("$basetexturetransform", c.transformS, c.transformT);
+    rgb("$color", c.tint);
+    c.tint[3] = number("$alpha", 1);
+    state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
+                        mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
+    if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;
+    else if (mat->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT) || c.tint[3] < 1)
+        state.blend = VulkanBlend::Alpha;
+    if (mat->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST))
+    {
+        float cutoff = number("$alphatestreference", 0);
+        c.params[1] = cutoff > 0 ? cutoff : 0.5f;
+    }
+    // BSP vertex colors can be random debug values even for adjacent faces.
+    c.params[2] = mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXCOLOR) ? 1.f : 0.f;
+    c.params[3] = !state.textures[SecondBase] && mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXALPHA) ? 1.f : 0.f;
+
+    const auto config = util ? &util->GetConfig() : nullptr;
+    if (!config || (config->bBumpmap && !config->m_bFastNoBump))
+    {
+        auto bump = bind(Bump, "$bumpmap", "$bumpframe");
+        if (!bump) bump = bind(Bump, "$normalmap", "$bumpframe");
+        if (bump)
+        {
+            s.flags[0] = bump->IsSelfShadowedBump() ? 2 : 1;
+            transform("$bumptransform", s.bumpS, s.bumpT);
+            s.envControl[3] = config && config->bShowNormalMap ? 1.f : 0.f;
+        }
+    }
+
+    if ((!config || config->bShowSpecular) && bind(Environment, "$envmap", "$envmapframe"))
+    {
+        bind(Mask, "$envmapmask", "$envmapmaskframe");
+        transform("$envmapmasktransform", s.maskS, s.maskT);
+        rgb("$envmaptint", s.envTint);
+        s.envTint[3] = number("$fresnelreflection", 1);
+        s.envControl[0] = number("$envmapcontrast", 0);
+        s.envControl[1] = number("$envmapsaturation", 1);
+        s.envControl[2] = state.textures[Base] ? 0.f : 1.f;
+        if (mat->GetMaterialVarFlag(MATERIAL_VAR_BASEALPHAENVMAPMASK)) s.flags[1] |= 1;
+        if (mat->GetMaterialVarFlag(MATERIAL_VAR_NORMALMAPALPHAENVMAPMASK)) s.flags[1] |= 2;
+    }
+    if (bind(Detail, "$detail", "$detailframe"))
+    {
+        s.detail[0] = number("$detailscale", 4);
+        s.detail[1] = number("$detailblendfactor", 1);
+        s.detail[2] = number("$detailblendmode", 0) == 8 ? 1.f : 2.f;
+    }
+    if (mat->GetMaterialVarFlag(MATERIAL_VAR_SELFILLUM))
+    {
+        rgb("$selfillumtint", s.selfTint);
+        s.selfTint[3] = 1;
+    }
+}

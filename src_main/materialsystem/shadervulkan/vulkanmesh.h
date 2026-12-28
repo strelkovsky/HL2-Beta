@@ -32,7 +32,7 @@ public:
 
 private:
     // CPU-only attributes are accessible to software shaders and mesh edits.
-    // Snapshot packs the two texture coordinates used by the GPU.
+    // Snapshot packs the texture coordinates and tangent basis used by the GPU.
     struct Attributes
     {
         float normal[3], uv[VERTEX_MAX_TEXTURE_COORDINATES][4];

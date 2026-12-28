@@ -215,6 +215,10 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
         auto &out = frame.vertices[base + i];
         memcpy(out.uv, attributes[i].uv[0], sizeof(out.uv));
         memcpy(out.lightUV, attributes[i].uv[1], sizeof(out.lightUV));
+        out.lightStep = attributes[i].uv[2][0];
+        memcpy(out.normal, attributes[i].normal, sizeof(out.normal));
+        memcpy(out.tangent, attributes[i].tangentS, sizeof(out.tangent));
+        memcpy(out.bitangent, attributes[i].tangentT, sizeof(out.bitangent));
     }
     if (colors)
     {
@@ -281,9 +285,27 @@ void VulkanMesh::Queue(int first, int count)
     }
     // The engine can change the lightmap page without rebinding the material.
     if (frame.state.useLightmap) api.BindLightmap(SHADER_TEXTURE_STAGE1);
-    const auto &state = frame.state;
-    frame.draws.push_back({topology, vb.Snapshot(colors.get()), start, uint32_t(count), state});
-    VulkanMeshSubmitted(topology, count);
+    auto state = frame.state;
+    const int base = vb.Snapshot(colors.get());
+    auto emit = [&](VulkanPass pass, VulkanBlend blend) {
+        state.surface.flags[3] = pass;
+        state.blend = blend;
+        frame.draws.push_back({topology, base, start, uint32_t(count), state});
+        VulkanMeshSubmitted(topology, count);
+    };
+
+    // Transparent detail has to modulate the source, not the background.
+    const bool opaque = state.blend == VulkanBlend::Opaque;
+    state.surface.detail[3] = state.textures[Detail] && !opaque ? 1.f : 0.f;
+    state.surface.flags[2] = state.textures[SecondBase] ? 1u : 0u;
+    if (!state.textures[Bump]) state.surface.flags[0] = 0;
+    if (!opaque) state.surface.flags[1] |= 4; // scale reflections by source opacity
+    emit(DiffusePass, state.blend);
+    // Reuse the same vertex/index ranges. Only the base pass writes depth.
+    if (opaque && state.depth == VulkanDepth::LessEqual) state.depth = VulkanDepth::Equal;
+    const bool showNormals = state.surface.envControl[3] != 0;
+    if (!showNormals && opaque && state.textures[Detail]) emit(DetailPass, VulkanBlend::Modulate2x);
+    if (!showNormals && state.textures[Environment]) emit(ReflectionPass, VulkanBlend::Additive);
     drawn = true;
 }
 

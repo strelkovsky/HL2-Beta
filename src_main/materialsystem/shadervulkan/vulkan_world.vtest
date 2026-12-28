@@ -2,6 +2,9 @@ map d1_trainstation_02
 Test_Wait 0.6
 sv_cheats 1
 mat_fullbright 0
+mat_specular 1
+mat_fastnobump 0
+mat_normalmaps 0
 cl_drawhud 0
 r_drawvgui 0
 Test_Wait 0.2
@@ -30,6 +33,36 @@ Test_Wait 0.6
 clear
 screenshot vulkan_street
 Test_Wait 0.3
+setpos -2590 -1900 15
+setang 12 212 0
+Test_Wait 0.4
+clear
+screenshot vulkan_steps
+Test_Wait 0.3
+setpos -2672 -2490 15
+setang 13 60 0
+Test_Wait 0.5
+clear
+screenshot vulkan_square
+Test_Wait 0.3
+mat_specular 0
+Test_Wait 0.4
+clear
+screenshot vulkan_nospecular
+Test_Wait 0.3
+mat_fastnobump 1
+Test_Wait 0.4
+clear
+screenshot vulkan_flat
+Test_Wait 0.3
+mat_fastnobump 0
+mat_specular 1
+mat_normalmaps 1
+Test_Wait 0.4
+clear
+screenshot vulkan_normals
+Test_Wait 0.3
+mat_normalmaps 0
 r_drawvgui 1
 cl_drawhud 1
 sv_cheats 0

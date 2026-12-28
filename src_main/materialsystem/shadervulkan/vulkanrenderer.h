@@ -11,8 +11,9 @@ struct VulkanVertex
     float position[3]{};
     unsigned char bgra[4]{255, 255, 255, 255};
     float uv[2]{}, lightUV[2]{};
+    float normal[3]{}, tangent[3]{}, bitangent[3]{}, lightStep = 0;
 };
-static_assert(sizeof(VulkanVertex) == 32);
+static_assert(sizeof(VulkanVertex) == 72);
 
 enum class VulkanPrimitive { Points, Lines, Triangles, TriangleStrip, Count };
 
@@ -20,18 +21,19 @@ void VulkanMeshSubmitted(VulkanPrimitive topology, int count);
 
 enum class VulkanDepth { LessEqual, Equal, Disabled, Count };
 
-enum class VulkanBlend { Opaque, Alpha, Additive, Count };
+enum class VulkanBlend { Opaque, Alpha, Additive, Modulate2x, Count };
 
 // MaterialSystem owns VTF decoding. Keep its mip chain so device recreation
 // can restore images and a queued draw survives deletion/reuse of a texture ID.
 struct VulkanTexture
 {
-    uint32_t width, height;
+    uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
     bool clampS = false, clampT = false;
     bool minPoint = false, magPoint = false, mipmapped = true, trilinear = true;
-    VulkanTexture(uint32_t w, uint32_t h, size_t count) : width(w), height(h), levels(count) {}
+    VulkanTexture(uint32_t w, uint32_t h, size_t count, bool cube = false)
+        : width(w), height(h), layers(cube ? 6u : 1u), levels(count) {}
 };
 
 struct VulkanConstants
@@ -46,10 +48,31 @@ struct VulkanConstants
 };
 static_assert(sizeof(VulkanConstants) == 128);
 
+// std430 storage buffer, indexed by firstInstance. Each row occupies 16 bytes.
+struct VulkanSurface
+{
+    using Row = std::array<float, 4>;
+    std::array<float, 16> model{};
+    Row eye{};
+    Row bumpS{1, 0, 0, 0}, bumpT{0, 1, 0, 0};
+    Row maskS{1, 0, 0, 0}, maskT{0, 1, 0, 0};
+    Row envTint{1, 1, 1, 1}; // RGB, Fresnel minimum
+    Row envControl{0, 1, 0, 0}; // contrast, saturation, cube only, show normals
+    Row selfTint{1, 1, 1, 0}; // RGB, self illumination enabled
+    Row detail{4, 1, 2, 0}; // scale, blend factor, gain, inline modulation
+    // Normal map type, reflection mask bits, vertex transition, pass number.
+    std::array<uint32_t, 4> flags{};
+};
+static_assert(sizeof(VulkanSurface) == 14 * 16);
+
+enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount };
+enum VulkanPass { DiffusePass, DetailPass, ReflectionPass };
+
 struct VulkanDrawState
 {
     VulkanConstants constants;
-    std::shared_ptr<VulkanTexture> base, lightmap;
+    VulkanSurface surface;
+    std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
     bool useLightmap = false;
     int x = 0, y = 0, width = 0, height = 0;

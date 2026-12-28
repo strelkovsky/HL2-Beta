@@ -53,9 +53,13 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
         {0, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, position)},
         {1, 0, vk::Format::eB8G8R8A8Unorm, offsetof(VulkanVertex, bgra)},
         {2, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, uv)},
-        {3, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, lightUV)}
+        {3, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, lightUV)},
+        {4, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, normal)},
+        {5, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, tangent)},
+        {6, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, bitangent)},
+        {7, 0, vk::Format::eR32Sfloat, offsetof(VulkanVertex, lightStep)}
     };
-    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 4, attributes);
+    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 8, attributes);
     vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
     vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     vk::PipelineDynamicStateCreateInfo dynamic({}, 2, dynamicStates);
@@ -70,7 +74,11 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
     vk::PipelineColorBlendAttachmentState color;
     color.setColorWriteMask(vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                             vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA);
-    if (mode != VulkanBlend::Opaque)
+    if (mode == VulkanBlend::Modulate2x)
+        color.setBlendEnable(true).setSrcColorBlendFactor(vk::BlendFactor::eDstColor)
+             .setDstColorBlendFactor(vk::BlendFactor::eSrcColor)
+             .setSrcAlphaBlendFactor(vk::BlendFactor::eZero).setDstAlphaBlendFactor(vk::BlendFactor::eOne);
+    else if (mode != VulkanBlend::Opaque)
         color.setBlendEnable(true).setSrcColorBlendFactor(vk::BlendFactor::eSrcAlpha)
              .setDstColorBlendFactor(mode == VulkanBlend::Alpha ? vk::BlendFactor::eOneMinusSrcAlpha : vk::BlendFactor::eOne)
              .setSrcAlphaBlendFactor(vk::BlendFactor::eOne).setDstAlphaBlendFactor(vk::BlendFactor::eOneMinusSrcAlpha);
@@ -355,8 +363,9 @@ struct Display
 
         size_t bound = SIZE_MAX;
         const int width = int(buffers->extent.width), height = int(buffers->extent.height);
-        for (const auto &draw : frame.draws)
+        for (uint32_t i = 0; i < frame.draws.size(); ++i)
         {
+            const auto &draw = frame.draws[i];
             const auto &s = draw.state;
             if (s.width <= 0 || s.height <= 0) continue;
             const int left = std::max(s.x, 0), top = std::max(s.y, 0);
@@ -394,7 +403,7 @@ struct Display
             commands.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *buffers->layout, 0, set, {});
             commands.pushConstants(*buffers->layout, vk::ShaderStageFlagBits::eVertex,
                                    0, sizeof(VulkanConstants), &s.constants);
-            commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, 0);
+            commands.drawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex, i);
         }
         commands.endRenderPass();
     }

@@ -53,6 +53,7 @@
     <ClInclude Include="vulkanmesh.h" />
     <ClInclude Include="vulkantextures.h" />
     <ClInclude Include="vulkanmatrices.h" />
+    <ClInclude Include="vulkanmaterial.h" />
     <ClCompile Include="vulkanrenderer.cpp" />
     <ClInclude Include="vulkanrenderer.h" />
     <CustomBuild Include="mesh.vert;mesh.frag">

@@ -3,6 +3,7 @@
 #include <windows.h>
 #undef ARRAYSIZE
 #include <cstdio>
+#include <cstdint>
 #include <initializer_list>
 #include <cmath>
 #include "materialsystem/imaterialsystem.h"
@@ -109,6 +110,65 @@ static int TestTextures(IShaderAPI *api)
     return 0;
 }
 
+static int TestLayers(IShaderAPI *api)
+{
+    // One directional lobe contributes green, detail scales it by 2*64/255,
+    // and the reflection pass adds red or blue according to the sampled normal.
+    const auto fmt = IMAGE_FORMAT_BGRA8888;
+    unsigned char lights[] = {0, 0, 0, 255, 0, 100, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255};
+    unsigned char normal[] = {128, 128, 255, 255};
+    unsigned char detail[] = {128, 64, 128, 255};
+    unsigned char mask[] = {255, 255, 128, 255};
+    auto bind = [&](int slot, int w, unsigned char *data) {
+        api->CreateTexture(20 + slot, w, 1, fmt, 1, 1, 0);
+        api->ModifyTexture(20 + slot);
+        api->TexImage2D(0, 0, fmt, w, 1, fmt, data);
+        api->BindTexture(TextureStage_t(slot), 20 + slot);
+    };
+    bind(1, 4, lights);
+    bind(2, 1, normal);
+    bind(4, 1, mask);
+    bind(5, 1, detail);
+    api->CreateTexture(23, 1, 1, fmt, 1, 1, TEXTURE_CREATE_CUBEMAP);
+    api->ModifyTexture(23);
+    api->TexMagFilter(SHADER_TEXFILTERMODE_NEAREST);
+    api->TexMinFilter(SHADER_TEXFILTERMODE_NEAREST);
+    for (int face = 0; face < 6; ++face)
+    {
+        unsigned char texel[] = {uint8_t(face == 5 ? 90 : 0), 0, uint8_t(face == 4 ? 120 : 0), 255};
+        api->TexImage2D(0, face, fmt, 1, 1, fmt, texel);
+    }
+    api->BindTexture(SHADER_TEXTURE_STAGE3, 23);
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION), false);
+    CMeshBuilder b;
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        const float u = i == 0 || i == 3 ? 0.f : 1.f;
+        const float v = i < 2 ? 1.f : 0.f;
+        b.TexCoord2f(0, u, v);
+        b.TexCoord2f(1, 0.125f, 0.5f);
+        b.TexCoord2f(2, 0.25f, 0);
+        b.Normal3f(0, 0, 1);
+        Vertex(b, u - 0.5f, v - 0.5f, 255, 255, 255);
+    }
+    b.End();
+    api->ClearBuffers(true, true, 320, 240);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 60, 41, 0));
+    api->ClearBuffers(true, true, 320, 240);
+    unsigned char flat[] = {255, 128, 128, 255};
+    api->ModifyTexture(22);
+    api->TexImage2D(0, 0, fmt, 1, 1, fmt, flat);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 0, 29, 90));
+    api->DestroyStaticMesh(mesh);
+    api->SwapBuffers();
+    for (int i = 21; i <= 25; ++i) api->DeleteTexture(i);
+    puts("Directional lightmap, detail, reflection mask and cube face checks passed");
+    return 0;
+}
+
 static int TestMeshes(IShaderAPI *api)
 {
     CMeshBuilder b;
@@ -132,7 +192,7 @@ static int TestMeshes(IShaderAPI *api)
 
     MeshDesc_t d;
     left->ModifyBegin(0, 4, 0, 6, d);
-    CHECK(d.m_ActualVertexSize == 32 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    CHECK(d.m_ActualVertexSize == 72 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
     left->ModifyEnd();
     unsigned short out[9]{};
     left->GeneratePolygonIndexBuffer(out, 9, 2);
@@ -450,6 +510,7 @@ int main(int argc, char **argv)
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestTextures(api) == 0);
+    CHECK(TestLayers(api) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);
