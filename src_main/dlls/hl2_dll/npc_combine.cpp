@@ -1383,13 +1383,16 @@ int CNPC_Combine::SelectSchedule( void )
 				m_bStanding = true;
 				m_bCanCrouch = false;
 
-				if ( OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) )
-				{
-					// Charge in and break the enemy's cover!
-					return SCHED_COMBINE_ASSAULT;
-				}
+				// Look for a firing position instead of chasing an occluded
+				// target's last known position across gaps and moving platforms.
+				CBaseEntity *enemy = GetEnemy();
+				if ( enemy && !(enemy->GetFlags() & FL_NOTARGET) &&
+					 ( OccupyStrategySlotRange( SQUAD_SLOT_ATTACK1, SQUAD_SLOT_ATTACK2 ) ||
+					   enemy->WorldSpaceCenter().DistToSqr( WorldSpaceCenter() ) > 3000.0f * 3000.0f ) )
+					return SCHED_ESTABLISH_LINE_OF_FIRE;
 
-				return SCHED_STANDOFF;
+				Remember( bits_MEMORY_INCOVER );
+				return SCHED_COMBINE_WAIT_IN_COVER;
 			}
 
 			// --------------------------------------------------------------
