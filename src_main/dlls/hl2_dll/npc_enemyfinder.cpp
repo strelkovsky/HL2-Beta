@@ -21,6 +21,7 @@ class CNPC_EnemyFinder : public CAI_BaseNPC
 	DECLARE_CLASS( CNPC_EnemyFinder, CAI_BaseNPC );
 
 public:
+	void	ParseMapData( CEntityMapData *mapData ) override;
 	int		m_nStartOn;
 	float	m_flMinSearchDist;
 	float	m_flMaxSearchDist;
@@ -123,6 +124,19 @@ void CNPC_EnemyFinder::OnRestore()
 		SetMoveType( MOVETYPE_NONE );
 	if ( m_flMaxSearchDist > 0 )
 		SetDistLook( m_flMaxSearchDist );
+}
+
+void CNPC_EnemyFinder::ParseMapData( CEntityMapData *mapData )
+{
+	BaseClass::ParseMapData( mapData );
+
+	// The shop makers spawn soldiers only. Their sensor is addressed
+	// directly by the street trigger (TurnOn) and death counter (Kill).
+	if ( HasSpawnFlags( SF_NPC_TEMPLATE ) && NameMatches( "shop2_soldier_enemyfinder" ) &&
+		 !Q_stricmp( STRING( gpGlobals->mapname ), "d3_c17_13" ) )
+	{
+		RemoveSpawnFlags( SF_NPC_TEMPLATE );
+	}
 }
 
 void CNPC_EnemyFinder::Spawn( void )
