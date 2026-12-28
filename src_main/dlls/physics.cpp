@@ -594,6 +594,10 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 	Vector origins[RAGDOLL_MAX_ELEMENTS];
 	QAngle angles[RAGDOLL_MAX_ELEMENTS];
 	const Vector up( 0, 0, 1 );
+	// A forearm can end up entirely below the surface after a high-speed
+	// throw. Probe far enough to find that floor, but never lift by more
+	// than eight units or into a ceiling.
+	const float maxDepth = 8.0f;
 	float depth = 0;
 	for ( int i = 0; i < rag->listCount; ++i )
 	{
@@ -608,11 +612,11 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 		part->GetPosition( &origins[i], &angles[i] );
 		Vector bottom = physcollision->CollideGetExtent( part->GetCollide(), origins[i], angles[i], -up );
 		trace_t tr;
-		UTIL_TraceLine( bottom + up * 3, bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+		UTIL_TraceLine( bottom + up * (maxDepth + 0.5f), bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
 		if ( tr.DidHit() && !tr.startsolid && tr.m_pEnt == world && tr.plane.normal.z > 0.99f )
 			depth = max( depth, tr.endpos.z - bottom.z );
 	}
-	if ( depth < 0.5f || depth > 2.5f )
+	if ( depth < 0.5f || depth > maxDepth - 0.5f )
 		return false;
 
 	// Translate the entire articulated body to preserve joint offsets.
