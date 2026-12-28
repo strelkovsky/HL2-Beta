@@ -856,7 +856,11 @@ void CPhysExplosion::Explode( CBaseEntity *pActivator )
 #define	bitsPHYSIMPACT_INFINITE_LENGTH	0x00000002
 #define	bitsPHYSIMPACT_IGNORE_MASS		0x00000004
 
+#define	bitsPHYSIMPACT_IGNORE_NORMAL	0x00000008
 #define	DEFAULT_EXPLODE_DISTANCE	256
+
+static ConVar debug_physimpact( "debug_physimpact", "0" );
+
 LINK_ENTITY_TO_CLASS( env_physimpact, CPhysImpact );
 
 BEGIN_DATADESC( CPhysImpact )
@@ -879,12 +883,6 @@ END_DATADESC()
 void CPhysImpact::Activate( void )
 {
 	BaseClass::Activate();
-	
-	//If we have a direction target, setup to point at it
-	if ( m_directionEntityName != NULL_STRING )
-	{
-		PointAtEntity();
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -924,39 +922,51 @@ void CPhysImpact::PointAtEntity( void )
 //-----------------------------------------------------------------------------
 void CPhysImpact::InputImpact( inputdata_t &inputdata )
 {
-	Vector	dir;
-	trace_t	trace;
-
+	// Resolve moving direction targets at each impact, never during restore.
+	PointAtEntity();
+	Vector dir;
 	AngleVectors( GetAbsAngles(), &dir );
-	
-	//Setup our trace information
-	float	dist	= HasSpawnFlags( bitsPHYSIMPACT_INFINITE_LENGTH ) ? MAX_TRACE_LENGTH : m_distance;
-	Vector	start	= GetAbsOrigin();
-	Vector	end		= start + ( dir * dist );
 
-	//Trace out
-	UTIL_TraceLine( start, end, MASK_SHOT, this, 0, &trace );
+	const float dist = HasSpawnFlags( bitsPHYSIMPACT_INFINITE_LENGTH ) ? MAX_TRACE_LENGTH : m_distance;
+	const Vector start = GetAbsOrigin();
+	trace_t trace;
+	UTIL_TraceLine( start, start + dir * dist, MASK_SHOT, this, 0, &trace );
 
-	if ( trace.fraction != 1.0 )
+	if ( debug_physimpact.GetBool() )
 	{
-		CBaseEntity	*pEnt = trace.m_pEnt;
-	
-		IPhysicsObject *pPhysics = pEnt->VPhysicsGetObject();
-		//If the entity is valid, hit it
-		if ( ( pEnt != NULL  ) && ( pPhysics != NULL ) )
-		{
-			//Damage falls off unless specified or the ray's length is infinite
-			float	damage = HasSpawnFlags( bitsPHYSIMPACT_NOFALLOFF | bitsPHYSIMPACT_INFINITE_LENGTH ) ? 
-								m_damage : (m_damage * (1.0f-trace.fraction));
-			
-			if ( HasSpawnFlags( bitsPHYSIMPACT_IGNORE_MASS ) )
-			{
-				damage *= pPhysics->GetMass();
-			}
-
-			pPhysics->ApplyForceOffset( -damage * trace.plane.normal * phys_pushscale.GetFloat(), trace.endpos );
-		}
+		NDebugOverlay::Cross3D( start, Vector( -24, -24, -24 ), Vector( 24, 24, 24 ), 255, 255, 255, false, 30 );
+		NDebugOverlay::Line( start, trace.endpos, 0, 255, 0, false, 30 );
 	}
+
+	CBaseEntity *pEnt = trace.m_pEnt;
+	if ( trace.fraction == 1.0f || !pEnt )
+		return;
+
+	IPhysicsObject *pPhysics = pEnt->VPhysicsGetObject();
+	if ( !pPhysics )
+		return;
+
+	// Starting inside a solid gives us no usable surface normal.
+	if ( trace.startsolid )
+		trace.plane.normal = -dir;
+
+	CTakeDamageInfo info( this, this, 0, DMG_GENERIC );
+	info.SetDamageForce( vec3_origin );
+	pEnt->DispatchTraceAttack( info, dir, &trace );
+	ApplyMultiDamage();
+
+	float force = m_damage;
+	if ( !HasSpawnFlags( bitsPHYSIMPACT_NOFALLOFF | bitsPHYSIMPACT_INFINITE_LENGTH ) )
+		force *= 1.0f - trace.fraction;
+	if ( HasSpawnFlags( bitsPHYSIMPACT_IGNORE_MASS ) )
+		force *= pPhysics->GetMass();
+
+	if ( !HasSpawnFlags( bitsPHYSIMPACT_IGNORE_NORMAL ) )
+		dir = -trace.plane.normal;
+	if ( debug_physimpact.GetBool() )
+		NDebugOverlay::Line( trace.endpos, trace.endpos + dir * 128, 255, 0, 0, false, 30 );
+
+	pPhysics->ApplyForceOffset( force * dir * phys_pushscale.GetFloat(), trace.endpos );
 }
 
 
