@@ -7,6 +7,8 @@
 #include "ai_behavior_assault.h"
 #include "ai_navigator.h"
 #include "ai_memory.h"
+#include "mapentities.h"
+#include "entitymapdata.h"
 
 
 BEGIN_DATADESC( CRallyPoint )
@@ -23,10 +25,58 @@ BEGIN_DATADESC( CAssaultPoint )
 	DEFINE_KEYFIELD( CAssaultPoint, m_AssaultHintGroup, FIELD_STRING, "assaultgroup" ),
 	DEFINE_KEYFIELD( CAssaultPoint, m_NextAssaultPointName, FIELD_STRING, "nextassaultpoint" ),
 	DEFINE_KEYFIELD( CAssaultPoint, m_flAssaultTimeout, FIELD_FLOAT, "assaulttimeout" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_bClearOnContact, FIELD_BOOLEAN, "clearoncontact" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_bNeverTimeout, FIELD_BOOLEAN, "nevertimeout" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_bAllowDiversion, FIELD_BOOLEAN, "allowdiversion" ),
+	DEFINE_KEYFIELD( CAssaultPoint, m_flAllowDiversionRadius, FIELD_FLOAT, "allowdiversionradius" ),
+	DEFINE_FIELD( CAssaultPoint, m_bInputForcedClear, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAssaultPoint, m_bHasContactSettings, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CAssaultPoint, FIELD_BOOLEAN, "SetClearOnContact", InputSetClearOnContact ),
+	DEFINE_INPUTFUNC( CAssaultPoint, FIELD_BOOLEAN, "SetAllowDiversion", InputSetAllowDiversion ),
+	DEFINE_INPUTFUNC( CAssaultPoint, FIELD_BOOLEAN, "SetForceClear", InputSetForceClear ),
 
 	DEFINE_OUTPUT( CAssaultPoint, m_OnArrival, "OnArrival" ),
 	DEFINE_OUTPUT( CAssaultPoint, m_OnAssaultClear, "OnAssaultClear" ),
 END_DATADESC();
+
+void CAssaultPoint::Spawn()
+{
+	BaseClass::Spawn();
+	m_bHasContactSettings = true;
+}
+
+void CAssaultPoint::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( m_bHasContactSettings || !GetEntityName() )
+		return;
+
+	// Old saves discarded these map keys. Match both name and position since
+	// multiple approach points can intentionally share the same targetname.
+	const char *data = engine->GetMapEntitiesString();
+	char token[MAPKEY_MAXLENGTH], value[MAPKEY_MAXLENGTH];
+	while ( data && (data = engine->COM_ParseFile( const_cast<char *>(data), token )) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		if ( block.ExtractValue( "classname", value ) && !Q_stricmp( value, GetClassname() ) &&
+			 block.ExtractValue( "targetname", value ) && !Q_stricmp( value, STRING( GetEntityName() ) ) &&
+			 block.ExtractValue( "origin", value ) )
+		{
+			Vector pos;
+			UTIL_StringToVector( pos.Base(), value );
+			if ( ( pos - GetAbsOrigin() ).LengthSqr() < 1.0f )
+			{
+				const char *keys[] = { "clearoncontact", "nevertimeout", "allowdiversion", "allowdiversionradius" };
+				for ( int i = 0; i < ARRAYSIZE( keys ); ++i )
+					if ( block.ExtractValue( keys[i], value ) )
+						KeyValue( keys[i], value );
+				m_bHasContactSettings = true;
+				break;
+			}
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+}
 
 LINK_ENTITY_TO_CLASS( assault_rallypoint, CRallyPoint );	// just a copy of info_target for now
 LINK_ENTITY_TO_CLASS( assault_assaultpoint, CAssaultPoint ); // has its own class because it needs the entity I/O
@@ -38,13 +88,15 @@ BEGIN_DATADESC( CAI_AssaultBehavior )
 	DEFINE_FIELD( CAI_AssaultBehavior, m_AssaultCue, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_ReceivedAssaultCue, FIELD_INTEGER ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_bHitRallyPoint, FIELD_BOOLEAN ),
-	DEFINE_FIELD( CAI_AssaultBehavior, m_bHitAssaultPoint, FIELD_BOOLEAN )
+	DEFINE_FIELD( CAI_AssaultBehavior, m_bHitAssaultPoint, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_AssaultBehavior, m_flLastSawEnemy, FIELD_TIME ),
+	DEFINE_FIELD( CAI_AssaultBehavior, m_bDiverting, FIELD_BOOLEAN )
 END_DATADESC();
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-CAI_AssaultBehavior::CAI_AssaultBehavior()
+CAI_AssaultBehavior::CAI_AssaultBehavior() : m_flLastSawEnemy( 0 ), m_bDiverting( false )
 {
 	m_AssaultCue = CUE_NO_ASSAULT;
 
@@ -92,9 +144,13 @@ void CAI_AssaultBehavior::ClearAssaultPoint( void )
 	// the assault area for the length of time the level designer has 
 	// specified that they should be vigilant. This effectively deactivates
 	// the assault behavior.
-	Msg("*** CLEAR!!!!\n");
+	if ( !m_hAssaultPoint )
+	{
+		Disable();
+		return;
+	}
+	DevMsg( 2, "Assault point cleared: %s\n", m_hAssaultPoint->GetDebugName() );
 
-	// Do we need to move to another assault point?
 	if( m_hAssaultPoint->m_NextAssaultPointName != NULL_STRING )
 	{
 		CAssaultPoint *pNextPoint = (CAssaultPoint *)gEntList.FindEntityByName( NULL, m_hAssaultPoint->m_NextAssaultPointName, NULL );
@@ -272,9 +328,23 @@ void CAI_AssaultBehavior::RunTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+	case TASK_WAIT_FOR_MOVEMENT:
+		if ( ShouldClearPoint() )
+		{
+			ClearAssaultPoint();
+			GetNavigator()->ClearGoal();
+			TaskComplete();
+			// The next task must not signal arrival at a point we never reached.
+			GetOuter()->ClearSchedule();
+			return;
+		}
+		BaseClass::RunTask( pTask );
+		break;
+
 	case TASK_WAIT_ASSAULT_DELAY:
 	case TASK_AWAIT_ASSAULT_TIMEOUT:
-		if( gpGlobals->curtime > GetOuter()->m_flWaitFinished )
+		if ( ShouldClearPoint() || ( gpGlobals->curtime > GetOuter()->m_flWaitFinished &&
+			 ( pTask->iTask == TASK_WAIT_ASSAULT_DELAY || !m_hAssaultPoint || !m_hAssaultPoint->m_bNeverTimeout ) ) )
 		{
 			TaskComplete();
 		}
@@ -460,6 +530,8 @@ void CAI_AssaultBehavior::SetParameters( string_t rallypointname, AssaultCue_t a
 //-----------------------------------------------------------------------------
 void CAI_AssaultBehavior::InitializeBehavior()
 {
+	m_flLastSawEnemy = 0;
+	m_bDiverting = false;
 	// initialize the variables that track whether the NPC has reached (hit)
 	// his rally and assault points already. Be advised, having hit the point
 	// only means you have been to it at some point. Doesn't mean you're standing
@@ -553,6 +625,44 @@ void CAI_AssaultBehavior::OnRestore()
 	}
 }
 
+bool CAI_AssaultBehavior::ShouldClearPoint()
+{
+	return m_hAssaultPoint && ( m_hAssaultPoint->m_bInputForcedClear ||
+		( m_hAssaultPoint->m_bClearOnContact && HasCondition( COND_SEE_ENEMY ) ) );
+}
+
+bool CAI_AssaultBehavior::CanDivert()
+{
+	if ( !m_hAssaultPoint || !m_hAssaultPoint->m_bAllowDiversion )
+		return false;
+	if ( GetEnemy() )
+		m_flLastSawEnemy = gpGlobals->curtime;
+	const float radius = m_hAssaultPoint->m_flAllowDiversionRadius;
+	if ( radius > 0 && ( !m_bHitAssaultPoint || !GetEnemy() ||
+		 GetEnemy()->GetAbsOrigin().DistToSqr( m_hAssaultPoint->GetAbsOrigin() ) > radius * radius ) )
+		return false;
+	return m_flLastSawEnemy > 0 && gpGlobals->curtime - m_flLastSawEnemy < 4.0f;
+}
+
+void CAI_AssaultBehavior::BuildScheduleTestBits()
+{
+	BaseClass::BuildScheduleTestBits();
+	if ( CanDivert() && ( GetOuter()->IsCurSchedule( SCHED_MOVE_TO_ASSAULT_POINT, false ) ||
+		 GetOuter()->IsCurSchedule( SCHED_MOVE_TO_RALLY_POINT, false ) ||
+		 GetOuter()->IsCurSchedule( SCHED_HOLD_RALLY_POINT, false ) ) )
+	{
+		GetOuter()->SetCustomInterruptCondition( COND_NEW_ENEMY );
+		GetOuter()->SetCustomInterruptCondition( COND_SEE_ENEMY );
+	}
+}
+
+void CAI_AssaultBehavior::OnScheduleChange()
+{
+	if ( GetOuter()->IsCurSchedule( SCHED_WAIT_AND_CLEAR, false ) && ShouldClearPoint() )
+		ClearAssaultPoint();
+	BaseClass::OnScheduleChange();
+}
+
 bool CAI_AssaultBehavior::CanSelectSchedule()
 {
 	if ( !GetOuter()->IsInterruptable() )
@@ -575,6 +685,18 @@ bool CAI_AssaultBehavior::CanSelectSchedule()
 		return false;
 	}
 
+	if ( CanDivert() )
+	{
+		if ( !m_bDiverting )
+			DevMsg( 2, "Assault diversion at %s\n", m_hAssaultPoint->GetDebugName() );
+		m_bDiverting = true;
+		return false;
+	}
+	if ( m_bDiverting )
+	{
+		SetCondition( COND_PROVOKED );
+		m_bDiverting = false;
+	}
 	return true;
 }
 

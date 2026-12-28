@@ -68,6 +68,17 @@ public:
 	string_t		m_NextAssaultPointName;
 	COutputEvent	m_OnAssaultClear;
 	float			m_flAssaultTimeout;
+	bool			m_bClearOnContact;
+	bool			m_bNeverTimeout;
+	bool			m_bAllowDiversion;
+	float			m_flAllowDiversionRadius;
+	bool			m_bInputForcedClear;
+	bool			m_bHasContactSettings;
+	void Spawn() override;
+	void OnRestore() override;
+	void InputSetClearOnContact( inputdata_t &data ) { m_bClearOnContact = data.value.Bool(); }
+	void InputSetAllowDiversion( inputdata_t &data ) { m_bAllowDiversion = data.value.Bool(); }
+	void InputSetForceClear( inputdata_t &data ) { m_bInputForcedClear = data.value.Bool(); }
 
 	COutputEvent	m_OnArrival;
 
@@ -95,6 +106,10 @@ public:
 	bool HasHitAssaultPoint() { return m_bHitAssaultPoint; }
 
 	void ClearAssaultPoint( void );
+	bool ShouldClearPoint();
+	bool CanDivert();
+	void BuildScheduleTestBits() override;
+	void OnScheduleChange() override;
 	bool PollAssaultCue( void );
 	void ReceiveAssaultCue( AssaultCue_t cue );
 
@@ -153,6 +168,8 @@ private:
 
 	bool			m_bHitRallyPoint;
 	bool			m_bHitAssaultPoint;
+	float			m_flLastSawEnemy;
+	bool			m_bDiverting;
 
 	//---------------------------------
 	
