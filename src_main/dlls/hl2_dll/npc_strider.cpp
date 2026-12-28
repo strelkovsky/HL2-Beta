@@ -1966,7 +1966,9 @@ int CNPC_Strider::SelectSchedule()
 		break;
 	}
 
-	if ( m_pGoalEnt && FClassnameIs( m_pGoalEnt, "path_corner" ) )
+	// Hammer air-node patrols resolve to ai_hint entities. Resume them
+	// after an interrupted walk just like a path_corner route.
+	if ( m_pGoalEnt && ( FClassnameIs( m_pGoalEnt, "path_corner" ) || m_pGoalEnt->ClassMatches( "ai_hint" ) ) )
 		return SCHED_STRIDER_HUNT;
 	if ( pTrackTarget )
 		return SCHED_TARGET_CHASE;
