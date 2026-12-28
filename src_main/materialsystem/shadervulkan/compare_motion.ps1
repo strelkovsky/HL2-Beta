@@ -1,6 +1,6 @@
 # Compare DirectX with classic Vulkan, or both Vulkan modes with -Graphics.
 # Run from a built checkout with the HL2 content installed.
-param([switch]$Gates, [switch]$Refraction, [switch]$Graphics, [switch]$Post)
+param([switch]$Gates, [switch]$Refraction, [switch]$Graphics, [switch]$Post, [switch]$Profiles)
 $ErrorActionPreference = 'Stop'
 $gateViews = @(
     @('-2224 -2328 -16', '4 28 0'),
@@ -76,7 +76,11 @@ if ($Post) {
         'd2_coast_03' = $views['d2_coast_03']
     }
 }
-$multiMap = $Refraction -or $Graphics -or $Post
+if ($Profiles) {
+    if ($Refraction -or $Gates -or $Graphics -or $Post) { throw 'Run -Profiles separately' }
+    $views = [ordered]@{ 'd2_coast_03' = $views['d2_coast_03'] }
+}
+$multiMap = $Refraction -or $Graphics -or $Post -or $Profiles
 $out = (Resolve-Path "$PSScriptRoot/../../../build").Path
 $tests = Join-Path $out 'hl2/testscripts'
 New-Item -ItemType Directory -Force -Path $tests | Out-Null
@@ -141,8 +145,32 @@ function New-MotionScript($scene, $renderer) {
     'quit'
 }
 
-$renderers = if ($Post) { 'off', 'fxaa', 'ssao', 'both' } elseif ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
-$size = if ($Graphics -or $Post) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
+# Check the actual DLL and fresh readback statistics, not just the command line.
+function Confirm-Profile($renderer, $log, $offset) {
+    $stream = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
+    try {
+        $stream.Position = $offset
+        $reader = [IO.StreamReader]::new($stream)
+        $stats = $reader.ReadToEnd()
+    } finally { $stream.Dispose() }
+    if ($renderer -in 'base', 'flag') {
+        if ($stats -match 'Vulkan:|Vulkan filtering:') { throw "Unexpected Vulkan in $renderer" }
+        return
+    }
+    $profile = if ($renderer -in 'full', 'tuned') { 'enhanced' } else { 'classic' }
+    $water = if ($renderer -eq 'full') { '1440x1080, enhanced 1' } else { '512x512, enhanced 0' }
+    $post = switch ($renderer) {
+        'full'  { 'FXAA 1, SSAO 1.00' }
+        'tuned' { 'FXAA 0, SSAO 0.50' }
+        default { 'FXAA 0, SSAO 0.00, begin -1' }
+    }
+    foreach ($expected in "profile $profile", "water refraction $water", "Vulkan post: $post") {
+        if (!$stats.Contains($expected)) { throw "$renderer missing '$expected' in $log" }
+    }
+}
+
+$renderers = if ($Profiles) { 'base', 'flag', 'plain', 'full', 'override', 'tuned' } elseif ($Post) { 'off', 'fxaa', 'ssao', 'both' } elseif ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
+$size = if ($Graphics -or $Post -or $Profiles) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
 $scenes = if ($multiMap) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
 foreach ($scene in $scenes) {
     $count = if ($multiMap) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
@@ -150,14 +178,40 @@ foreach ($scene in $scenes) {
         $test = "vulkan_sync_${renderer}_$scene.vtest"
         New-MotionScript $scene $renderer | Set-Content -LiteralPath "$tests/$test" -Encoding ASCII
         $options = "-windowed $size -nosound -nojoy -novid -condebug -game hl2 -noassert -nomouse -backgroundtest -TestScript $test"
-        if ($renderer -ne 'dx') { $options += ' -vulkan' }
-        if ($renderer -in 'classic', 'vk') { $options += ' -vkclassic' }
+        $useVulkan = $renderer -notin 'dx', 'base', 'flag'
+        if ($useVulkan) { $options += ' -vulkan' }
+        if ($renderer -in 'gfx', 'off', 'fxaa', 'ssao', 'both', 'flag', 'full', 'override', 'tuned') {
+            $options += ' -vkgfx'
+        }
+        if ($renderer -eq 'override') { $options += ' -vkclassic -vkfxaa 1 -vkssao 2 -vkwater 1' }
+        if ($renderer -eq 'tuned') { $options += ' -vkwater 0 -vkfxaa 0 -vkssao 0.5' }
         if ($renderer -in 'off', 'fxaa') { $options += ' -vkssao 0' }
         if ($renderer -in 'off', 'ssao') { $options += ' -vkfxaa 0' }
         $start = Get-Date
-        $game = Start-Process -FilePath "$out/hl2.exe" -WorkingDirectory $out -WindowStyle Hidden -ArgumentList $options -PassThru
+        $previousStats = $env:HL2_VULKAN_STATS
+        try {
+            if ($Profiles) {
+                $log = "$out/hl2/console.log"
+                $offset = if (Test-Path -LiteralPath $log) { (Get-Item -LiteralPath $log).Length } else { 0 }
+                $env:HL2_VULKAN_STATS = '1'
+            }
+            $game = Start-Process -FilePath "$out/hl2.exe" -WorkingDirectory $out -WindowStyle Hidden -ArgumentList $options -PassThru
+        } finally { $env:HL2_VULKAN_STATS = $previousStats }
+        if ($Profiles) {
+            $dll = if ($useVulkan) { 'shaderapivulkan.dll' } else { 'shaderapidx9.dll' }
+            $loaded = $false
+            while (!$game.WaitForExit(200) -and (Get-Date) -lt $start.AddSeconds(30)) {
+                $game.Refresh()
+                if ($game.Modules.ModuleName -contains $dll) { $loaded = $true; break }
+            }
+        }
         if (!$game.WaitForExit(120000)) { throw "$test timed out (PID $($game.Id))" }
         if ($game.ExitCode) { throw "$test failed with exit code $($game.ExitCode)" }
+        if ($Profiles) {
+            if (!$loaded) { throw "$test did not load $dll" }
+            Confirm-Profile $renderer $log $offset
+            Write-Host "$renderer passed ($dll)"
+        }
         for ($i = 0; $i -lt $count; ++$i) {
             $shot = Get-Item -LiteralPath "$out/hl2/screenshots/vulkan_sync_${renderer}_$scene$i.tga"
             if ($shot.LastWriteTime -lt $start -or $shot.Length -lt 18) { throw "Missing capture $shot" }

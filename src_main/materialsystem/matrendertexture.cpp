@@ -14,8 +14,7 @@
 #include "imageloader.h"
 #include "matrendertexture.h"
 #include "convar.h"
-#include "IHardwareConfigInternal.h"
-#include "vstdlib/icommandline.h"
+#include "materialsystem/iwaterrendertargetconfig.h"
 
 //=============================================================================
 //
@@ -85,21 +84,12 @@ void GetWaterRenderTargetDimensions( int &width, int &height )
 {
 	int fbWidth, fbHeight;
 	MaterialSystem()->GetBackBufferDimensions( fbWidth, fbHeight );
-	// Vulkan samples projected UVs, so these two views need not be square.
-	// Keep the Win32 color + depth allocations bounded at large resolutions.
-	const char *driver = HardwareConfig()->GetShaderDLLName();
-	if ( driver && !stricmp( driver, "shaderapivulkan" ) && !CommandLine()->FindParm( "-vkclassic" )
-		&& fbWidth > 0 && fbHeight > 0 )
-	{
-		float scale = min( 1.f, min( 1920.f / fbWidth, 1080.f / fbHeight ) );
-		width = max( 1, int( fbWidth * scale + 0.5f ) );
-		height = max( 1, int( fbHeight * scale + 0.5f ) );
-	}
-	else
-	{
-		width = 512;
-		height = 512;
-	}
+	width = 512;
+	height = 512;
+	IWaterRenderTargetConfig *config = static_cast<IWaterRenderTargetConfig *>(
+		MaterialSystem()->QueryInterface( WATER_RENDER_TARGET_CONFIG_VERSION ) );
+	if ( config )
+		config->GetWaterTargetSize( fbWidth, fbHeight, width, height );
 	int picmip = mat_picmip.GetInt();
 	while( picmip > 0 && width > 1 && height > 1 )
 	{

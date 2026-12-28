@@ -24,6 +24,7 @@
 #include "vulkanmatrices.h"
 #include "vulkanmaterial.h"
 #include "materialsystem/ivulkanlights.h"
+#include "materialsystem/iwaterrendertargetconfig.h"
 #include "vulkanlighting.h"
 #include "vulkanpost.h"
 #include "materialsystem/imaterialsystemstats.h"
@@ -79,7 +80,7 @@ public:
 VulkanStats stats;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(VulkanStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
-class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
+class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
 {
     std::unique_ptr<VulkanRenderer> renderer;
     VulkanFrame frame;
@@ -100,7 +101,7 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
     std::array<float, 4> color{}, background{};
     bool active = false, boundMaterial = false;
     int defaultAnisotropy = 1;
-    bool classic = false, fxaa = false;
+    bool enhanced = false, fxaa = false;
     float ssao = 0;
     VulkanMatrices matrices;
     VulkanSceneState scene;
@@ -145,11 +146,13 @@ public:
                         factory(MATERIAL_SYSTEM_INTERFACE_VERSION, nullptr)));
             }
             renderer = std::make_unique<VulkanRenderer>(adapter);
-            classic = util && CommandLine()->FindParm("-vkclassic");
-            frame.enhancedWater = util && !classic;
-            fxaa = util && !classic && CommandLine()->ParmValue("-vkfxaa", 1) != 0;
-            ssao = util && !classic ? std::clamp(CommandLine()->ParmValue("-vkssao", 1.f), 0.f, 2.f) : 0.f;
-            defaultAnisotropy = frame.enhancedWater ? CommandLine()->ParmValue("-vkaniso", 8) : 1;
+            // New visual effects must opt in here. Never infer the profile from saved video settings.
+            enhanced = util && CommandLine()->FindParm("-vulkan") && CommandLine()->FindParm("-vkgfx")
+                && !CommandLine()->FindParm("-vkclassic");
+            frame.enhancedWater = enhanced && CommandLine()->ParmValue("-vkwater", 1) != 0;
+            fxaa = enhanced && CommandLine()->ParmValue("-vkfxaa", 1) != 0;
+            ssao = enhanced ? std::clamp(CommandLine()->ParmValue("-vkssao", 1.f), 0.f, 2.f) : 0.f;
+            defaultAnisotropy = enhanced ? CommandLine()->ParmValue("-vkaniso", 8) : 1;
             SetAnisotropicLevel(1);
             // The first milestone presents to the primary desktop, including on hybrid GPUs.
             DEVMODEA mode{};
@@ -230,8 +233,19 @@ public:
     {
         Material3DDriverInfo_t info;
         Get3DDriverInfo(info);
-        Msg("Vulkan: %s (driver %s), experimental mesh renderer\n",
-            info.m_pDriverDescription, info.m_pDriverVersion);
+        Msg("Vulkan: %s (driver %s), profile %s\n",
+            info.m_pDriverDescription, info.m_pDriverVersion, enhanced ? "enhanced" : "classic");
+    }
+
+    void GetWaterTargetSize(int fbWidth, int fbHeight, int &width, int &height) const override
+    {
+        if (!frame.enhancedWater || fbWidth <= 0 || fbHeight <= 0)
+            return;
+
+        // Projected UVs allow rectangular views. Bound color + depth allocations on Win32.
+        const float scale = std::min({1.f, 1920.f / fbWidth, 1080.f / fbHeight});
+        width = std::max(1, int(fbWidth * scale + 0.5f));
+        height = std::max(1, int(fbHeight * scale + 0.5f));
     }
 
     int GetModeCount(int adapter) const override
@@ -519,7 +533,7 @@ public:
     bool SupportsOverbright() const override { return true; }
     int MaximumAnisotropicLevel() const override
     {
-        return renderer && !classic ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
+        return renderer && (enhanced || !shaderUtil) ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
     }
 
     void SetAnisotropicLevel(int level) override
@@ -930,6 +944,7 @@ public:
 
 CShaderAPIVulkan shaderAPI;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IWaterRenderTargetConfig, WATER_RENDER_TARGET_CONFIG_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IMaterialSystemHardwareConfig,
                                   MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, shaderAPI)
