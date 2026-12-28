@@ -647,9 +647,17 @@ void CPhysBox::EnableMotion()
 //-----------------------------------------------------------------------------
 void CPhysBox::InputDisableMotion( inputdata_t &inputdata )
 {
+	// A trigger can teleport a carried part into a socket and pin it on
+	// the same tick. Detach first so the grab controller cannot move it.
+	if ( m_hCarryingPlayer )
+		InputForceDrop( inputdata );
+
 	IPhysicsObject *pPhysicsObject = VPhysicsGetObject();
-	if ( pPhysicsObject != NULL )
+	if ( pPhysicsObject && pPhysicsObject->IsMoveable() )
 	{
+		// IVP retains both velocities when pinned and rejects SetVelocity afterwards.
+		const AngularImpulse stopped( 0, 0, 0 );
+		pPhysicsObject->SetVelocity( &vec3_origin, &stopped );
 		pPhysicsObject->EnableMotion( false );
 	}
 }

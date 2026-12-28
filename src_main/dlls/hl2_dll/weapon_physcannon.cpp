@@ -505,24 +505,23 @@ void CPlayerPickupController::Use( CBaseEntity *pActivator, CBaseEntity *pCaller
 	{
 		CBaseEntity *pAttached = m_grabController.GetAttached();
 
-		if ( !pAttached || useType == USE_OFF || m_grabController.ComputeError() > 12 || (m_pPlayer->m_nButtons & IN_ATTACK2) )
+		// A socket may lock the prop with DisableMotion while it is still held.
+		IPhysicsObject *pPhysics = pAttached ? pAttached->VPhysicsGetObject() : NULL;
+		if ( !pPhysics || !pPhysics->IsMoveable() || useType == USE_OFF ||
+			 m_grabController.ComputeError() > 12 || (m_pPlayer->m_nButtons & IN_ATTACK2) )
 		{
 			Shutdown();
 			return;
 		}
 		else if ( m_pPlayer->m_nButtons & IN_ATTACK )
 		{
-			IPhysicsObject *pPhysics = pAttached->VPhysicsGetObject();
 			Vector launch;
 			m_pPlayer->EyeVectors( &launch );
-			float massFactor = pPhysics ? clamp( pPhysics->GetMass(), 0.5f, 15.0f ) : 0.5f;
+			float massFactor = clamp( pPhysics->GetMass(), 0.5f, 15.0f );
 			massFactor = RemapVal( massFactor, 0.5f, 15.0f, 0.5f, 4.0f );
 			Shutdown( true );
-			if ( pPhysics )
-			{
-				pPhysics->ApplyForceCenter( launch * player_throwforce.GetFloat() * massFactor );
-				pPhysics->ApplyTorqueCenter( RandomAngularImpulse( -10, 10 ) * massFactor );
-			}
+			pPhysics->ApplyForceCenter( launch * player_throwforce.GetFloat() * massFactor );
+			pPhysics->ApplyTorqueCenter( RandomAngularImpulse( -10, 10 ) * massFactor );
 		}
 		else if ( useType == USE_SET )
 		{
@@ -535,12 +534,8 @@ void CPlayerPickupController::Use( CBaseEntity *pActivator, CBaseEntity *pCaller
 			angles = TransformAnglesToWorldSpace( m_anglesPlayerSpace, tmp );
 			// Keep a held object above the player's feet even when looking down
 			// at a small object; otherwise it is dragged along the floor.
-			IPhysicsObject *pPhysics = pAttached->VPhysicsGetObject();
-			if ( pPhysics )
-			{
-				Vector bottom = physcollision->CollideGetExtent( pPhysics->GetCollide(), vec3_origin, angles, Vector(0,0,-1) );
-				position.z = max( position.z, m_pPlayer->GetAbsMins().z + 12.0f - bottom.z );
-			}
+			Vector bottom = physcollision->CollideGetExtent( pPhysics->GetCollide(), vec3_origin, angles, Vector(0,0,-1) );
+			position.z = max( position.z, m_pPlayer->GetAbsMins().z + 12.0f - bottom.z );
 			CheckObjectPosition( position, angles, pAttached->GetAbsOrigin() );
 
 			m_grabController.SetTargetPosition( position, angles );
