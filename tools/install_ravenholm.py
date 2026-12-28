@@ -193,9 +193,19 @@ def junction_vehicles(ents):
     end = b'trainyard_train1_path7'
     defer_freeze = (any(freeze in e for e in ents) and
                     any(b'"targetname" "' + end + b'"' in e for e in ents))
+    # The street ambush names two groups that are absent from this BSP.
+    # An empty set of eligible nodes prevents both cover and firing searches.
+    street_groups = {b'combine_watertower_street': b'streets_combine_hints',
+                     b'harry': b'watertower_rebel_hints'}
+    hints = {match.group(1).lower() for e in ents
+             if re.search(rb'"classname"\s+"info_(?:node_)?hint"', e, re.I)
+             for match in re.finditer(rb'"group"\s+"([^"]+)"', e, re.I)}
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        group = street_groups.get(name)
+        if group and group not in hints and fields.get(b'hintgroup') == group:
+            e = re.sub(rb'"hintgroup"\s+"[^"]*"\s*', b'', e)
         # The target can still be on the inaccessible catwalk when the depot
         # opens. Acquire the enemy and let combat AI pick a firing position.
         if name == b'combine_wave3_aiss' and fields.get(b'goalent') == b'!player':
