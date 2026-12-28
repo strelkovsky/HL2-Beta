@@ -1079,6 +1079,8 @@ private:
 	void UpdateOutValue(CBaseEntity *pActivator, float fNewValue);
 
 	// Inputs
+	void InputSetHitMax( inputdata_t &inputdata );
+	void InputSetHitMin( inputdata_t &inputdata );
 	void InputAdd( inputdata_t &inputdata );
 	void InputDivide( inputdata_t &inputdata );
 	void InputMultiply( inputdata_t &inputdata );
@@ -1107,6 +1109,8 @@ BEGIN_DATADESC( CMathCounter )
 	DEFINE_KEYFIELD(CMathCounter, m_flMax, FIELD_FLOAT, "max"),
 
 	// Inputs
+	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "SetHitMax", InputSetHitMax),
+	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "SetHitMin", InputSetHitMin),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Add", InputAdd),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Divide", InputDivide),
 	DEFINE_INPUTFUNC(CMathCounter, FIELD_FLOAT, "Multiply", InputMultiply),
@@ -1165,6 +1169,20 @@ void CMathCounter::Spawn( void )
 		float flStartValue = clamp(m_OutValue.Get(), m_flMin, m_flMax);
 		m_OutValue.Init(flStartValue);
 	}
+}
+
+void CMathCounter::InputSetHitMax( inputdata_t &inputdata )
+{
+	m_flMax = inputdata.value.Float();
+	m_flMin = min( m_flMin, m_flMax );
+	UpdateOutValue( inputdata.pActivator, m_OutValue.Get() );
+}
+
+void CMathCounter::InputSetHitMin( inputdata_t &inputdata )
+{
+	m_flMin = inputdata.value.Float();
+	m_flMax = max( m_flMax, m_flMin );
+	UpdateOutValue( inputdata.pActivator, m_OutValue.Get() );
 }
 
 
