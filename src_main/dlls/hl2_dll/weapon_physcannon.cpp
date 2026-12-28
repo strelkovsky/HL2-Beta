@@ -908,7 +908,7 @@ void CWeaponPhysCannon::FindCannonTarget( CBasePlayer *player,
 		return;
 
 	CBaseEntity *list[1024];
-	const float range = TraceLength();
+	const float range = punt ? traceLength : TraceLength();
 	float nearest = range;
 	const Vector extent( range, range, range );
 	int count = UTIL_EntitiesInBox( list, ARRAYSIZE( list ), start - extent, start + extent, 0 );
@@ -1009,6 +1009,12 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 		Vector forward;
 
 		pOwner->EyeVectors( &forward );
+		CBaseEntity *held = m_grabController.GetAttached();
+		if ( !held || CalcDistanceToAABB( held->GetAbsMins(), held->GetAbsMaxs(), pOwner->WorldSpaceCenter() ) > physcannon_tracelength.GetFloat() )
+		{
+			DryFire();
+			return;
+		}
 		LaunchObject( forward, physcannon_maxforce.GetFloat() );
 
 		PrimaryFireEffect();
@@ -1023,11 +1029,17 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 		pOwner->EyeVectors( &forward );
 
 		Vector start = pOwner->Weapon_ShootPosition();
-		Vector end = start + forward * TraceLength();
+		// The longer supercharged reach applies to grabs, not to punts.
+		const float puntDistance = physcannon_tracelength.GetFloat();
+		Vector end = start + forward * puntDistance;
 
 		trace_t tr;
 		UTIL_TraceHull( start, end, -Vector(8,8,8), Vector(8,8,8), MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
-		FindCannonTarget( pOwner, start, forward, TraceLength(), true, tr );
+		// The wide trace can clip cover even when the crosshair is clear.
+		if ( !tr.m_pEnt || tr.fraction == 1.0f ||
+			 ( tr.m_pEnt->GetMoveType() != MOVETYPE_VPHYSICS && tr.m_pEnt->m_takedamage == DAMAGE_NO ) )
+			UTIL_TraceLine( start, end, MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
+		FindCannonTarget( pOwner, start, forward, puntDistance, true, tr );
 
 		//See if we hit something
 		if ( tr.fraction != 1 && tr.m_pEnt )
