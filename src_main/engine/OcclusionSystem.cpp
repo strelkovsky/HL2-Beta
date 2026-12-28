@@ -2276,8 +2276,12 @@ void COcclusionSystem::AddPolygonToEdgeList( CEdgeList &edgeList, Vector **ppPol
 	{
 		// Using area times two simply because it's faster...
 		float flTriArea = TriArea2DTimesTwo( (*ppClipVertex[0]), (*ppClipVertex[k]), (*ppClipVertex[k+1]) );
-		Assert( flTriArea <= 1e-6 );
-		flScreenArea += -flTriArea;
+		// Clipping can reverse tiny slivers. Never subtract them from the occluder.
+		Assert( flTriArea <= 1e-3 );
+		if ( flTriArea < 0 )
+		{
+			flScreenArea += -flTriArea;
+		}
 	}
 	edgeList.SetSurfaceArea( nSurfID, flScreenArea );
 
