@@ -94,6 +94,7 @@ static int ACT_SCANNER_INSPECT = 0;
 static int ACT_SCANNER_WALK_ALERT = 0;
 static int ACT_SCANNER_WALK_COMBAT = 0;
 static int ACT_SCANNER_FLARE = 0;
+static int ACT_SCANNER_FLARE_START = 0;
 static int ACT_SCANNER_RETRACT = 0;
 static int ACT_SCANNER_FLARE_PRONGS = 0;
 static int ACT_SCANNER_RETRACT_PRONGS = 0;
@@ -1201,6 +1202,8 @@ void CNPC_CScanner::InspectTarget(inputdata_t &inputdata, ScannerFlyMode_t eFlyM
 void CNPC_CScanner::PrescheduleThink(void)
 {
 	BaseClass::PrescheduleThink();
+	if ( GetIdealActivity() == ACT_SCANNER_FLARE_START && IsActivityFinished() )
+		SetIdealActivity( ACT_IDLE );
 	
 	// --------------------------------------
 	//  COND_SCANNER_INSPECT_DONE
@@ -2059,6 +2062,8 @@ void CNPC_CScanner::Spawn(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::TakePhoto(void)
 {
+	if ( !m_bClawScanner )
+		SetIdealActivity( (Activity)ACT_SCANNER_FLARE_START );
 	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
 	m_pEyeFlash->SetScale( 1.4 );
 	m_pEyeFlash->SetBrightness( 255 );
@@ -3331,6 +3336,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 	DECLARE_ACTIVITY(ACT_SCANNER_WALK_ALERT)
 	DECLARE_ACTIVITY(ACT_SCANNER_WALK_COMBAT)
 	DECLARE_ACTIVITY(ACT_SCANNER_FLARE)
+	DECLARE_ACTIVITY(ACT_SCANNER_FLARE_START)
 	DECLARE_ACTIVITY(ACT_SCANNER_RETRACT)
 	DECLARE_ACTIVITY(ACT_SCANNER_FLARE_PRONGS)
 	DECLARE_ACTIVITY(ACT_SCANNER_RETRACT_PRONGS)
@@ -3509,7 +3515,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_ATTACK			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE_ANGRY"
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE"
 		"		TASK_SCANNER_ATTACK_PRE_FLASH		0 "
 		"		TASK_SCANNER_ATTACK_FLASH			0"
 		"		TASK_WAIT							0.5"
@@ -3527,7 +3533,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_ATTACK			0"
-		"		TASK_PLAY_SEQUENCE					ACTIVITY:ACT_IDLE_ANGRY  "
+		"		TASK_PLAY_SEQUENCE					ACTIVITY:ACT_IDLE  "
 		"		TASK_SCANNER_ATTACK_PRE_GAS			0"
 		"		TASK_SCANNER_ATTACK_GAS				0"
 		"		TASK_WAIT							0.5"
@@ -3547,7 +3553,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 
 		"	Tasks"
 		"		TASK_SCANNER_SET_FLY_DIVE			0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE_ANGRY  "
+		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE  "
 		"		TASK_WAIT							10"
 		""
 		"	Interrupts"
