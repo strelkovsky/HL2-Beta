@@ -108,22 +108,63 @@ IVP_Mindist::IVP_Mindist(IVP_Environment *my_env, IVP_Collision_Delegator *del):
     my_env->get_statistic_manager()->mindists_generated++;
 }
 
-IVP_Mindist *g_pCurrentMindist = NULL;
-bool g_fDeferDeleteMindist = false;
+// A compound collision can delete a child mindist while waking
+// either object. Each nested revival must observe its own invalidation.
+struct IVP_Revival
+{
+    IVP_Mindist *contact;
+    IVP_Revival *previous;
+    bool deferred;
+};
+
+static thread_local IVP_Revival *activeRevival = NULL;
+
+bool ivp_revive_for_impact(IVP_Mindist *contact, IVP_Real_Object *objects[2])
+{
+    IVP_Revival current = { contact, activeRevival, false };
+    activeRevival = &current;
+    for (int i = 0; i < 2 && current.contact && !current.deferred; ++i)
+    {
+        objects[i] = contact->get_synapse(i)->l_obj;
+        objects[i]->revive_object_for_simulation();
+    }
+    activeRevival = current.previous;
+
+    if (!current.contact)
+        return false;
+    if (current.deferred)
+    {
+        delete contact;
+        return false;
+    }
+    return true;
+}
+
+static bool ivp_defer_active_collision(IVP_Collision *collision)
+{
+    for (IVP_Revival *r = activeRevival; r; r = r->previous)
+    {
+        if (r->contact == collision)
+        {
+            r->deferred = true;
+            return true;
+        }
+    }
+    return false;
+}
 
 /********************************************************************************
  *	Name:	    	~IVP_Mindist  	
  *	Description:	deletes mindist
  ********************************************************************************/
 IVP_Mindist::~IVP_Mindist(){
-#if defined(DEBUG)
-	if ( g_pCurrentMindist==this)
-	{
-		IVP_Collision_Filter *coll_filter = get_synapse(0)->l_obj->get_environment()->get_collision_filter();
-		coll_filter->check_objects_for_collision_detection( get_synapse(0)->l_obj, get_synapse(1)->l_obj );
-	}
-#endif
-	IVP_ASSERT(g_pCurrentMindist!=this);
+    // Teardown through the owning collision is immediate. Do not
+    // reuse the old synapses or delete the same contact after revival.
+    for (IVP_Revival *r = activeRevival; r; r = r->previous)
+    {
+        if (r->contact == this)
+            r->contact = NULL;
+    }
     IVP_Environment *l_environment = get_mindist_synapse(0)->get_object()->get_environment();
     l_environment->get_statistic_manager()->sum_of_mindists--;
     l_environment->get_statistic_manager()->mindists_deleted++;
@@ -758,17 +799,8 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
     { // delete unused collisions
 	for ( int x = elem->collision_fvector.len()-1; x >= diff_hash.n_found_objects; x--){
 	    IVP_Collision *c = elem->collision_fvector.element_at(x);
-		//
-		// HACKHACK: E3 2003, get around delete of collision object that is calling us up the stack
-		//
-		if ( c != g_pCurrentMindist )
-		{
-		    P_DELETE(c);
-		}
-		else
-		{
-			g_fDeferDeleteMindist = true;
-		}
+        if (!ivp_defer_active_collision(c))
+            P_DELETE(c);
 	}
     }
     { // create new ones

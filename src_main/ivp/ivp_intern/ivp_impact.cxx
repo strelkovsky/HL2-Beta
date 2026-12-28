@@ -1205,42 +1205,14 @@ void IVP_Contact_Point::read_materials_for_contact_situation(IVP_Impact_Solver_L
 }
 
 
-extern IVP_Mindist *g_pCurrentMindist;
-extern bool g_fDeferDeleteMindist;
-// assert:	recalc_mindist 	called
-// assert:	mindist of EXACT
-// actions perform the impact of two real (!) objects with all !!! side effects
-// #+# simplify, move synchronize and revive to do_impact_of_two_objects
+extern bool ivp_revive_for_impact(IVP_Mindist *contact, IVP_Real_Object *objects[2]);
+
 void IVP_Mindist::do_impact(){
-	// Reviving a body can invalidate the contact currently being processed.
-	// Keep the deferred deletion local to this impact, including nested revivals.
-	IVP_Mindist *previousMindist = g_pCurrentMindist;
-	bool previousDeferred = g_fDeferDeleteMindist;
-	g_pCurrentMindist = this;
-	g_fDeferDeleteMindist = false;
-    IVP_Environment *env;
-    env=get_environment();
-    
-    IVP_ASSERT( mindist_status == IVP_MD_EXACT);
-
-    // move variables too impact system
+    IVP_Environment *env = get_environment();
+    IVP_ASSERT( mindist_status == IVP_MD_EXACT );
     IVP_Real_Object *objects[2];
-    
-    for (int i = 0;i<2;i++){
-      IVP_Synapse_Real *syn = this->get_synapse(i);
-	IVP_Real_Object  *obj= syn->l_obj;
-	objects[i] = obj;
-	obj->revive_object_for_simulation();
-    }
-
-	bool deleteCurrent = g_fDeferDeleteMindist;
-	g_pCurrentMindist = previousMindist;
-	g_fDeferDeleteMindist = previousDeferred;
-	if (deleteCurrent)
-	{
-		delete this;
-		return;
-	}
+    if (!ivp_revive_for_impact(this, objects))
+        return;
 
     //revive_object_core is calling start_memory_transaction and end_memory_transaction, so we cannot start memory transaction earlier
     env->sim_unit_mem->start_memory_transaction();
