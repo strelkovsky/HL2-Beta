@@ -160,8 +160,10 @@ public:
 			128			//speed
 			);
 
-		//Do the radius damage
-		RadiusDamage( CTakeDamageInfo( this, this, 125*magnitude, DMG_BLAST ), GetAbsOrigin(), 256*magnitude, CLASS_NONE );
+		// Orange Box scales the visual effect only. Credit the cannon owner
+		// so map damage filters can distinguish the firing Strider.
+		CTakeDamageInfo info( this, GetOwnerEntity(), 200, DMG_BLAST | DMG_DISSOLVE );
+		RadiusDamage( info, GetAbsOrigin(), 256, CLASS_NONE );
 
 		UTIL_Remove( this );
 	}
