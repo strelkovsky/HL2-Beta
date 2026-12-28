@@ -3515,10 +3515,31 @@ void CBaseEntity::NotifySystemEvent( CBaseEntity *pNotify, notify_system_event_t
 }
 
 
-static void TeleportEntity_r( CBaseEntity *pTeleport, CBaseEntity *pSourceEntity, const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity )
+struct TeleportEntry_t
 {
-	Vector prevOrigin = pTeleport->GetAbsOrigin();
-	QAngle prevAngles = pTeleport->GetAbsAngles();
+	EHANDLE entity;
+	Vector origin;
+	QAngle angles;
+};
+
+// A parent move invalidates every child's absolute transform. Capture them
+// first so constraints see the actual displacement of a moving attachment.
+static void CollectTeleportEntries( CBaseEntity *entity, CUtlVector<TeleportEntry_t> &entries )
+{
+	TeleportEntry_t entry;
+	entry.entity = entity;
+	entry.origin = entity->GetAbsOrigin();
+	entry.angles = entity->GetAbsAngles();
+	entries.AddToTail( entry );
+	for ( CBaseEntity *child = entity->FirstMoveChild(); child; child = child->NextMovePeer() )
+		CollectTeleportEntries( child, entries );
+}
+
+static void TeleportEntity( const TeleportEntry_t &entry, CBaseEntity *pSourceEntity, const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity )
+{
+	CBaseEntity *pTeleport = entry.entity.Get();
+	if ( !pTeleport )
+		return;
 
 	int nSolidFlags = pTeleport->GetSolidFlags();
 	pTeleport->AddSolidFlags( FSOLID_NOT_SOLID );
@@ -3577,15 +3598,7 @@ static void TeleportEntity_r( CBaseEntity *pTeleport, CBaseEntity *pSourceEntity
 		pPhys->SetPosition( pTeleport->GetAbsOrigin(), *rotAngles, true );
 	}
 
-	g_pNotify->ReportTeleportEvent( pTeleport, prevOrigin, prevAngles, rotatePhysics );
-
-	CBaseEntity *pList = pTeleport->FirstMoveChild();
-	while ( pList )
-	{
-		TeleportEntity_r( pList, pSourceEntity, NULL, NULL, NULL );
-		pList = pList->NextMovePeer();
-	}
-
+	g_pNotify->ReportTeleportEvent( pTeleport, entry.origin, entry.angles, rotatePhysics );
 	pTeleport->SetSolidFlags( nSolidFlags );
 }
 
@@ -3595,7 +3608,18 @@ void CBaseEntity::Teleport( const Vector *newPosition, const QAngle *newAngles, 
 	if ( g_TeleportStack.Find( this ) >= 0 )
 		return;
 	int index = g_TeleportStack.AddToTail( this );
-	TeleportEntity_r( this, this, newPosition, newAngles, newVelocity );
+	CUtlVector<TeleportEntry_t> entries;
+	CollectTeleportEntries( this, entries );
+	for ( int i = 0; i < entries.Count(); ++i )
+		TeleportEntity( entries[i], this, newPosition, newAngles, newVelocity );
+
+	// Recheck only after all children have their final transforms and flags.
+	for ( int i = 0; i < entries.Count(); ++i )
+	{
+		CBaseEntity *entity = entries[i].entity.Get();
+		if ( entity && entity->VPhysicsGetObject() )
+			entity->VPhysicsGetObject()->RecheckCollisionFilter();
+	}
 	Assert( g_TeleportStack[index] == this );
 	g_TeleportStack.FastRemove( index );
 }
