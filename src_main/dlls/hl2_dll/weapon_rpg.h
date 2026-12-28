@@ -41,7 +41,7 @@ public:
 	static CMissile *CMissile::Create( const Vector &vecOrigin, const QAngle &vecAngles, edict_t *pentOwner );
 
 	CHandle<CWeaponRPG>		m_hOwner;
-	RocketTrail				*m_pRocketTrail;
+	CHandle<RocketTrail>	m_pRocketTrail; // Preserve the saved field name for missiles in flight.
 	bool					m_bDumbFire;
 	float					m_flDamage;
 	float					m_flAugerTime;		// Amount of time to auger before blowing up anyway

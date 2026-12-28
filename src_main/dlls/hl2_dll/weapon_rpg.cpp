@@ -26,7 +26,7 @@ BEGIN_DATADESC( CMissile )
 	DEFINE_FIELD( CMissile, m_flGracePeriodEndsAt, FIELD_TIME ),
 
 	DEFINE_FIELD( CMissile, m_hOwner,			FIELD_EHANDLE ),
-	DEFINE_FIELD( CMissile, m_pRocketTrail,		FIELD_CLASSPTR ),
+	DEFINE_FIELD( CMissile, m_pRocketTrail,		FIELD_EHANDLE ),
 	DEFINE_FIELD( CMissile, m_vecAbsVelocity,	FIELD_VECTOR ),
 	DEFINE_FIELD( CMissile, m_flAugerTime,		FIELD_FLOAT ),
 	DEFINE_FIELD( CMissile, m_bDumbFire,		FIELD_BOOLEAN ),
@@ -225,6 +225,7 @@ void CMissile::StingerExplode( void )
 	if ( m_hOwner != NULL )
 	{
 		m_hOwner->NotifyRocketDied();
+		m_hOwner = NULL;
 	}
 
 	StopSound( "Missile.Ignite" );
@@ -304,7 +305,11 @@ void CMissile::DumbFire( float damage )
 
 void CMissile::CreateSmokeTrail()
 {
-	if( m_pRocketTrail = RocketTrail::CreateRocketTrail())
+	if ( m_pRocketTrail )
+		return;
+
+	m_pRocketTrail = RocketTrail::CreateRocketTrail();
+	if ( m_pRocketTrail )
 	{
 		m_pRocketTrail->m_Opacity = 0.2f;
 		m_pRocketTrail->m_SpawnRate = 100;
