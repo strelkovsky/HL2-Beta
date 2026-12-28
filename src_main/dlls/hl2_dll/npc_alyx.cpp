@@ -88,6 +88,30 @@ void CNPC_Alyx::OnRestore()
 	}
 }
 
+void CNPC_Alyx::SetupAlyxWithoutParent()
+{
+	SetSolid( SOLID_BBOX );
+	AddSolidFlags( FSOLID_NOT_STANDABLE );
+	SetMoveType( MOVETYPE_STEP );
+	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_DOORS_GROUP | bits_CAP_DUCK | bits_CAP_SQUAD );
+	CapabilitiesAdd( bits_CAP_ANIMATEDFACE | bits_CAP_TURN_HEAD | bits_CAP_USE_WEAPONS );
+	CapabilitiesAdd( bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
+	CapabilitiesAdd( bits_CAP_FRIENDLY_DMG_IMMUNE );
+}
+
+void CNPC_Alyx::PrescheduleThink()
+{
+	BaseClass::PrescheduleThink();
+
+	// SetParentAttachment suspends movement while the pod animates.
+	// ClearParent also reaches this path in saves made after her release.
+	if ( IsAlive() && GetMoveType() == MOVETYPE_NONE && !GetMoveParent() )
+	{
+		SetupAlyxWithoutParent();
+		SetupVPhysicsHull();
+	}
+}
+
 void CNPC_Alyx :: Spawn()
 {
 	Precache();
@@ -99,19 +123,21 @@ void CNPC_Alyx :: Spawn()
 	SetHullType(HULL_HUMAN);
 	SetHullSizeNormal();
 
-	SetSolid( SOLID_BBOX );
-	AddSolidFlags( FSOLID_NOT_STANDABLE );
-	SetMoveType( MOVETYPE_STEP );
 	SetBloodColor( BLOOD_COLOR_RED );
 	m_iHealth			= ALYX_HEALTH;
 	m_flFieldOfView		= 0.5;// indicates the width of this NPC's forward view cone ( as a dotproduct result )
 	m_NPCState			= NPC_STATE_NONE;
 	
-	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_DOORS_GROUP | bits_CAP_DUCK | bits_CAP_SQUAD );
-	CapabilitiesAdd( bits_CAP_ANIMATEDFACE | bits_CAP_TURN_HEAD | bits_CAP_USE_WEAPONS );
-	CapabilitiesAdd( bits_CAP_AIM_GUN | bits_CAP_MOVE_SHOOT );
-	CapabilitiesAdd( bits_CAP_FRIENDLY_DMG_IMMUNE );
-
+	if ( GetMoveParent() )
+	{
+		SetMoveType( MOVETYPE_NONE );
+		CapabilitiesClear();
+		CapabilitiesAdd( bits_CAP_ANIMATEDFACE | bits_CAP_TURN_HEAD | bits_CAP_FRIENDLY_DMG_IMMUNE );
+	}
+	else
+	{
+		SetupAlyxWithoutParent();
+	}
 	NPCInit();
 
 	Relink();
