@@ -2021,6 +2021,11 @@ int CNPC_Strider::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	if ( info.GetInflictor() && info.GetInflictor()->GetOwnerEntity() == this )
 		return 0;
 
+	// Orange Box rockets deal blast damage once. Ignore the legacy direct
+	// impact used by the gunship, then let the explosion reach the Strider.
+	if ( info.GetDamageType() & DMG_ARMOR_PIERCING )
+		return 0;
+
 	if ( m_isHatchOpen && m_hPlayer.Get() && info.GetAttacker() == m_hPlayer.Get() )
 	{
 		return BaseClass::OnTakeDamage_Alive( info );
