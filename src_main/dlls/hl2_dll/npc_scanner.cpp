@@ -214,6 +214,7 @@ DECLARE_CLASS( CNPC_CScanner, CAI_BaseFlyingBot );
 
 public:
 	CNPC_CScanner();
+	void Activate();
 	Class_T			Classify(void);
 
 	void			Event_Killed( const CTakeDamageInfo &info );
@@ -413,6 +414,7 @@ LINK_ENTITY_TO_CLASS(npc_cscanner, CNPC_CScanner);
 
 CNPC_CScanner::CNPC_CScanner()
 {
+	m_pEyeFlash = NULL;
 	m_bClawScanner = !Q_strnicmp( STRING( gpGlobals->mapname ), "d3_c17", 6 );
 	m_bShouldInspect = true;
 #ifdef _DEBUG
@@ -1419,6 +1421,11 @@ void CNPC_CScanner::RunTask( const Task_t *pTask )
 			if (gpGlobals->curtime > m_flWaitFinished)
 			{	
 				// If light was on turn it off
+				if ( !m_pEyeFlash )
+				{
+					TaskFail( "No Flash" );
+					return;
+				}
 				if (m_pEyeFlash->m_clrRender->a > 0)
 				{
 					m_pEyeFlash->SetBrightness( 0 );
@@ -1976,6 +1983,23 @@ void CNPC_CScanner::SpotlightUpdate(void)
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CNPC_CScanner::Activate()
+{
+	BaseClass::Activate();
+
+	// Scanners cross landmarks, env_sprite does not. Reuse an existing
+	// sprite on ordinary save loads, and attach a new one after a crossing.
+	if ( m_pEyeFlash || !IsAlive() )
+		return;
+
+	const int light = LookupAttachment( "light" );
+	m_pEyeFlash = CSprite::SpriteCreate( "sprites/blueflare1.vmt", GetAbsOrigin(), FALSE );
+	m_pEyeFlash->SetTransparency( kRenderGlow, 255, 255, 255, 0, kRenderFxNoDissipation );
+	m_pEyeFlash->SetAttachment( this, light > 0 ? light : SCANNER_ATTACHMENT_LIGHT + 1 );
+	m_pEyeFlash->SetBrightness( 0 );
+	m_pEyeFlash->SetScale( 1.4 );
+}
+
 void CNPC_CScanner::Spawn(void)
 {
 	// Check for user error
@@ -2018,12 +2042,6 @@ void CNPC_CScanner::Spawn(void)
 	m_fCheckHintTime		= gpGlobals->curtime + SCANNER_HINT_INSPECT_DELAY;
 	m_fNextPhotographTime	= 0;
 
-	m_pEyeFlash = CSprite::SpriteCreate( "sprites/blueflare1.vmt", GetLocalOrigin(), FALSE );
-	m_pEyeFlash->SetTransparency( kRenderGlow, 255, 255, 255, 0, kRenderFxNoDissipation );
-	m_pEyeFlash->SetAttachment( this, SCANNER_ATTACHMENT_LIGHT + 1 );
-	m_pEyeFlash->SetBrightness( 0 );
-	m_pEyeFlash->SetScale( 1.4 );
-
 	m_vSpotlightTargetPos	= vec3_origin;
 	m_vSpotlightCurrentPos	= vec3_origin;
 
@@ -2062,6 +2080,8 @@ void CNPC_CScanner::Spawn(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::TakePhoto(void)
 {
+	if ( !m_pEyeFlash )
+		return;
 	if ( !m_bClawScanner )
 		SetIdealActivity( (Activity)ACT_SCANNER_FLARE_START );
 	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
@@ -2090,6 +2110,8 @@ void CNPC_CScanner::TakePhoto(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::AttackPreFlash(void)
 {
+	if ( !m_pEyeFlash )
+		return;
 	EmitSound( m_bClawScanner ? "NPC_SScanner.TakePhoto" : "NPC_CScanner.TakePhoto" );
 
 	// If off turn on, if on turn off
@@ -2112,6 +2134,8 @@ void CNPC_CScanner::AttackPreFlash(void)
 //------------------------------------------------------------------------------
 void CNPC_CScanner::AttackFlash(void)
 {
+	if ( !m_pEyeFlash )
+		return;
 	EmitSound( m_bClawScanner ? "NPC_SScanner.AttackFlash" : "NPC_CScanner.AttackFlash" );
 	m_pEyeFlash->SetScale( 1.8 );
 	m_pEyeFlash->SetBrightness( 255 );
@@ -2175,7 +2199,8 @@ void CNPC_CScanner::AttackFlashBlind(void)
 			}
 		}
 	}
-	m_pEyeFlash->SetBrightness( 0 );
+	if ( m_pEyeFlash )
+		m_pEyeFlash->SetBrightness( 0 );
 	float fAttackDelay = random->RandomInt(SCANNER_ATTACK_MIN_DELAY,SCANNER_ATTACK_MAX_DELAY);
 	m_flNextAttack			= gpGlobals->curtime + fAttackDelay;
 	m_fNextSpotlightTime	= gpGlobals->curtime + 1.0;
