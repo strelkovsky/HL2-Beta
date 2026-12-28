@@ -1583,8 +1583,15 @@ void CAI_Navigator::Move( float flInterval )
 				Warning( "AIError: Move requested with no route!\n" );
 				result = AINR_NO_GOAL;
 			}
-			else if (!GetPath()->GetCurWaypoint())
+			else if ( !GetPath()->GetCurWaypoint() )
+			{
+				// FindPath can leave a goal pending while a door opens or a
+				// lift arrives. The task owns retries until its deadline.
+				if ( HasMemory( bits_MEMORY_PATH_FAILED ) && m_timePathRebuildMax > 0 &&
+					 gpGlobals->curtime <= m_timePathRebuildFail )
+					return;
 				result = AINR_NO_ROUTE;
+			}
 
 			if ( result == AINR_OK )
 			{
@@ -2298,7 +2305,7 @@ bool CAI_Navigator::FindPath( bool fSignalTaskStatus )
 	// -----------------------------------------------------------------
 	//  If I've failed making the path before 
 	// -----------------------------------------------------------------
-	if (HasMemory(bits_MEMORY_PATH_FAILED))
+	if ( HasMemory( bits_MEMORY_PATH_FAILED ) && m_timePathRebuildMax > 0 )
 	{
 		// If I've passed by fail time, fail this task
 		if (m_timePathRebuildFail < gpGlobals->curtime)
@@ -2310,7 +2317,7 @@ bool CAI_Navigator::FindPath( bool fSignalTaskStatus )
 			return false;
 		}
 		// If its time to try again do so
-		else if (m_timePathRebuildNext < gpGlobals->curtime)
+		else if ( m_timePathRebuildNext <= gpGlobals->curtime )
 		{
 			// If I suceeded I'm done
 			if (DoFindPath())
