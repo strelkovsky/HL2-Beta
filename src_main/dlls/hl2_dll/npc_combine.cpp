@@ -1338,33 +1338,10 @@ int CNPC_Combine::SelectSchedule( void )
 			// ----------------------
 			// LIGHT DAMAGE
 			// ----------------------
-			if ( HasCondition( COND_LIGHT_DAMAGE ) )
+			if ( HasCondition( COND_LIGHT_DAMAGE ) && m_bStanding && GetEnemy() )
 			{
-				// if hurt:
-				// 90% chance of taking cover
-				// 10% chance of flinch.
-				int iPercent = random->RandomInt(0,99);
-
-				if ( iPercent <= 90 && GetEnemy() != NULL )
-				{
-					// only try to take cover if we actually have an enemy!
-
-					// FIXME: need to take cover for enemy dealing the damage
-
-					//!!!KELLY - this grunt was hit and is going to run to cover.
-					if (FOkToMakeSound()) // && random->RandomInt(0,1))
-					{
-						//SENTENCEG_PlayRndSz( edict(), "COMBINE_COVER", COMBINE_SENTENCE_VOLUME, COMBINE_ATTN, 0, GetVoicePitch());
-						m_iSentence = COMBINE_SENT_COVER;
-						//JustMadeSound();
-					}
+				if ( random->RandomFloat( 0, 100 ) >= 50 || !TryCrouchToShoot() )
 					return SCHED_TAKE_COVER_FROM_ENEMY;
-				}
-				else
-				{
-					// taking damage should have entered a "null" enemy position into memory
-					return SCHED_FEAR_FACE;
-				}
 			}
 
 			int attackSchedule = SelectScheduleAttack();
@@ -1416,6 +1393,20 @@ int CNPC_Combine::SelectSchedule( void )
 }
 
 //-----------------------------------------------------------------------------
+
+// Weapon_ShootPosition depends on m_bStanding. Test from the low muzzle
+// without changing the combat conditions gathered from our current stance.
+bool CNPC_Combine::TryCrouchToShoot()
+{
+	CBaseEntity *enemy = GetEnemy();
+	if ( !enemy )
+		return false;
+
+	m_bStanding = false;
+	Vector target = enemy->BodyTarget( GetActiveWeapon() ? GetActiveWeapon()->GetAbsOrigin() : GetAbsOrigin() );
+	m_bStanding = !WeaponLOSCondition( GetAbsOrigin(), target, false );
+	return !m_bStanding;
+}
 
 bool CNPC_Combine::ShouldChargePlayer()
 {
@@ -1569,10 +1560,18 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 		}
 		break;
 	case SCHED_FAIL_ESTABLISH_LINE_OF_FIRE:
-		{
+		if ( m_bStanding && TryCrouchToShoot() )
+			return SCHED_COMBAT_FACE;
+		if ( HasCondition( COND_SEE_ENEMY ) )
 			return TranslateSchedule( SCHED_TAKE_COVER_FROM_ENEMY );
+		if ( !m_AssaultBehavior.HasAssaultCue() )
+		{
+			if ( GetEnemy() )
+				RememberUnreachable( GetEnemy() );
+			return TranslateSchedule( SCHED_COMBINE_PATROL );
 		}
 		break;
+
 	case SCHED_COMBINE_ASSAULT:
 		{
 			CBaseEntity *pEntity = GetEnemy();
@@ -1623,32 +1622,13 @@ int CNPC_Combine::TranslateSchedule( int scheduleType )
 				return TranslateSchedule( SCHED_HIDE_AND_RELOAD );
 			}
 
-			if (m_bCanCrouch && !HasCondition( COND_HEAVY_DAMAGE ) && !HasCondition( COND_REPEATED_DAMAGE ))
+			if ( !m_bStanding || ( m_bCanCrouch && !HasCondition( COND_HEAVY_DAMAGE ) ) )
 			{
-				// See if we can crouch and shoot
-				if (GetEnemy() != NULL)
-				{
-					float dist = (GetLocalOrigin() - GetEnemy()->GetLocalOrigin()).Length();
-
-					// only crouch if they are relativly far away
-					if (dist > COMBINE_MIN_CROUCH_DISTANCE)
-					{
-						// try crouching
-						m_bStanding = false; 
-
-						Vector targetPos = GetEnemy()->BodyTarget(GetActiveWeapon()->GetLocalOrigin());
-
-						// if we can't see it crouched, stand up
-						if (!WeaponLOSCondition(GetLocalOrigin(),targetPos,false))
-						{
-							m_bStanding = true; 
-						}
-					}
-				}
+				if ( GetEnemy() && (GetAbsOrigin() - GetEnemy()->GetAbsOrigin()).Length() > COMBINE_MIN_CROUCH_DISTANCE )
+					TryCrouchToShoot();
 			}
 			else
 			{
-				// always assume standing
 				m_bStanding = true;
 			}
 

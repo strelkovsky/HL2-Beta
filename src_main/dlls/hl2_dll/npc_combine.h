@@ -102,6 +102,7 @@ public:
 	void			BuildScheduleTestBits( void );
 	virtual int		SelectSchedule( void );
 	bool			ShouldChargePlayer();
+	bool			TryCrouchToShoot();
 	virtual bool	IsCurTaskContinuousMove();
 	int				SelectScheduleAttack();
 

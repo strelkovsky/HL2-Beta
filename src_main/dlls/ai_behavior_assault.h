@@ -111,6 +111,7 @@ public:
 	void BuildScheduleTestBits() override;
 	void OnScheduleChange() override;
 	bool PollAssaultCue( void );
+	bool HasAssaultCue() const { return m_AssaultCue != CUE_NO_ASSAULT; }
 	void ReceiveAssaultCue( AssaultCue_t cue );
 
 	void StartTask( const Task_t *pTask );
