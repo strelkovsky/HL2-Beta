@@ -72,6 +72,8 @@ public:
 	void BeginUpgrade();
 	void UpgradeThink();
 	bool IsMega() const;
+	float TraceLength() const;
+	void DestroyEffects();
 	const char *GetViewModel( int index = 0 ) const;
 	bool m_bUpgrading;
 	float m_flChargeEnd;

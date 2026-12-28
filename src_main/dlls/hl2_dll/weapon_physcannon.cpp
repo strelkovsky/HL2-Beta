@@ -26,6 +26,7 @@
 #include "hierarchy.h"
 #include "physics_saverestore.h"
 #include "globalstate.h"
+#include "physics_prop_ragdoll.h"
 
 ConVar	g_debug_physcannon( "g_debug_physcannon", "0" );
 
@@ -666,6 +667,8 @@ CWeaponPhysCannon::CWeaponPhysCannon( void )
 //-----------------------------------------------------------------------------
 // Purpose: Precache
 //-----------------------------------------------------------------------------
+static ConVar physcannon_mega_tracelength( "physcannon_mega_tracelength", "850" );
+static ConVar physcannon_mega_pullforce( "physcannon_mega_pullforce", "8000" );
 static const char *s_MegaModel = "models/weapons/v_superphyscannon.mdl";
 
 bool CWeaponPhysCannon::IsMega() const
@@ -678,11 +681,44 @@ const char *CWeaponPhysCannon::GetViewModel( int index ) const
 	return IsMega() ? s_MegaModel : BaseClass::GetViewModel( index );
 }
 
+float CWeaponPhysCannon::TraceLength() const
+{
+	return IsMega() ? physcannon_mega_tracelength.GetFloat() : physcannon_tracelength.GetFloat();
+}
+
+void CWeaponPhysCannon::DestroyEffects()
+{
+	for ( int i = 0; i < NUM_BEAMS; ++i )
+	{
+		if ( m_pBeams[i] ) UTIL_Remove( m_pBeams[i] );
+		m_pBeams[i] = NULL;
+	}
+	for ( int i = 0; i < NUM_SPRITES; ++i )
+	{
+		if ( m_pGlowSprites[i] ) UTIL_Remove( m_pGlowSprites[i] );
+		m_pGlowSprites[i] = NULL;
+	}
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( m_pEndSprites[i] ) UTIL_Remove( m_pEndSprites[i] );
+		m_pEndSprites[i] = NULL;
+	}
+	if ( m_pCenterSprite ) UTIL_Remove( m_pCenterSprite );
+	if ( m_pBlastSprite ) UTIL_Remove( m_pBlastSprite );
+	m_pCenterSprite = m_pBlastSprite = NULL;
+	if ( m_sndMotor )
+	{
+		CSoundEnvelopeController::GetController().SoundDestroy( m_sndMotor );
+		m_sndMotor = NULL;
+	}
+}
+
 void CWeaponPhysCannon::BeginUpgrade()
 {
 	if ( m_bUpgrading || IsMega() )
 		return;
 	m_bUpgrading = true;
+	DestroyEffects();
 	int seq = LookupSequence( "upgrade" );
 	if ( seq >= 0 )
 	{
@@ -728,6 +764,11 @@ void CWeaponPhysCannon::UpgradeThink()
 void CWeaponPhysCannon::Precache( void )
 {
 	PrecacheModel( s_MegaModel );
+	PrecacheModel( "sprites/lgtning_noz.vmt" );
+	PrecacheModel( "sprites/blueflare1_noz.vmt" );
+	PrecacheModel( "effects/fluttercore.vmt" );
+	PrecacheScriptSound( "Weapon_MegaPhysCannon.Launch" );
+	enginesound->PrecacheSound( "weapons/physcannon/superphys_hold_loop.wav" );
 	PrecacheScriptSound( "WeaponDissolve.Charge" );
 	enginesound->PrecacheSound( HOLDSOUND );
 	BaseClass::Precache();
@@ -830,7 +871,10 @@ void CWeaponPhysCannon::PrimaryFireEffect( void )
 	color32 white = { 245, 245, 255, 32 };
 	UTIL_ScreenFade( pOwner, white, 0.1f, 0.0f, FFADE_IN );
 
-	WeaponSound( SINGLE );
+	if ( IsMega() )
+		EmitSound( "Weapon_MegaPhysCannon.Launch" );
+	else
+		WeaponSound( SINGLE );
 }
 
 #define	MAX_KNOCKBACK_FORCE	128
@@ -851,7 +895,7 @@ static void FindFieldBall( CBasePlayer *player, const Vector &start, const Vecto
 {
 	if ( tr.m_pEnt && tr.m_pEnt->entindex() != 0 ) return;
 	CBaseEntity *list[256];
-	float nearest = physcannon_tracelength.GetFloat();
+	float nearest = length;
 	const Vector extent( nearest, nearest, nearest );
 	int count = UTIL_EntitiesInBox( list, ARRAYSIZE( list ), start - extent, start + extent, 0 );
 	for ( int i = 0; i < count; ++i )
@@ -868,6 +912,53 @@ static void FindFieldBall( CBasePlayer *player, const Vector &start, const Vecto
 		tr.m_pEnt = list[i];
 		tr.fraction = dist / length;
 	}
+}
+
+static bool CanRagdollTarget( CBaseEntity *target, CBaseCombatCharacter *owner )
+{
+	CAI_BaseNPC *npc = target ? target->MyNPCPointer() : NULL;
+	return npc && npc->IsAlive() && npc->m_takedamage == DAMAGE_YES &&
+		!npc->IsMarkedForDeletion() && !npc->IsPlayerAlly() && !npc->GetMoveParent() &&
+		npc->CanBecomeRagdoll() && owner;
+}
+
+// Build the body first. If the model has no usable physics, leave the NPC
+// alone. Let the usual damage path handle death outputs, squads and drops.
+static CRagdollProp *GrabLivingTarget( CBaseEntity *target, CBaseCombatCharacter *owner )
+{
+	CTakeDamageInfo init( owner, owner, 1.0f, DMG_GENERIC );
+	init.SetDamagePosition( target->WorldSpaceCenter() );
+	init.SetDamageForce( vec3_origin );
+	CRagdollProp *body = dynamic_cast<CRagdollProp *>( CreateServerRagdoll(
+		target->MyNPCPointer(), -1, init, COLLISION_GROUP_INTERACTIVE_DEBRIS ) );
+	if ( !body )
+		return NULL;
+	CTakeDamageInfo damage( owner, owner, 10000, DMG_PHYSGUN | DMG_REMOVENORAGDOLL );
+	damage.SetDamagePosition( target->WorldSpaceCenter() );
+	damage.SetDamageForce( vec3_origin );
+	target->TakeDamage( damage );
+	if ( target->IsAlive() && !target->IsMarkedForDeletion() )
+	{
+		UTIL_Remove( body );
+		return NULL;
+	}
+	ragdoll_t *rag = body->GetRagdoll();
+	for ( int i = 0; i < rag->listCount; ++i )
+		PhysSetGameFlags( rag->list[i].pObject, FVPHYSICS_NO_SELF_COLLISIONS );
+	DevMsg( 2, "Mega physcannon caught %s with %d bodies\n", target->GetClassname(), rag->listCount );
+	return body;
+}
+
+static void LaunchRagdoll( CRagdollProp *body, CBasePlayer *owner, const Vector &velocity )
+{
+	ragdoll_t *rag = body->GetRagdoll();
+	for ( int i = 0; i < rag->listCount; ++i )
+	{
+		IPhysicsObject *part = rag->list[i].pObject;
+		part->SetVelocity( &velocity, NULL );
+	}
+	RememberLaunch( owner, body->VPhysicsGetObject(), gpGlobals->curtime );
+	DevMsg( 2, "Mega physcannon launched ragdoll at %.1f\n", velocity.Length() );
 }
 
 void CWeaponPhysCannon::PrimaryAttack( void )
@@ -900,17 +991,33 @@ void CWeaponPhysCannon::PrimaryAttack( void )
 		pOwner->EyeVectors( &forward );
 
 		Vector start = pOwner->Weapon_ShootPosition();
-		Vector end = start + forward * physcannon_tracelength.GetFloat();
+		Vector end = start + forward * TraceLength();
 
 		trace_t tr;
 		UTIL_TraceHull( start, end, -Vector(8,8,8), Vector(8,8,8), MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
-		FindFieldBall( pOwner, start, forward, physcannon_tracelength.GetFloat(), physcannon_punt_cone.GetFloat(), tr );
+		FindFieldBall( pOwner, start, forward, TraceLength(), physcannon_punt_cone.GetFloat(), tr );
 
 		//See if we hit something
 		if ( tr.fraction != 1 && tr.m_pEnt )
 		{
 			CBaseEntity *pEntity = tr.m_pEnt;
 
+			if ( IsMega() && ( CanRagdollTarget( pEntity, pOwner ) || dynamic_cast<CRagdollProp *>( pEntity ) ) )
+			{
+				CRagdollProp *body = dynamic_cast<CRagdollProp *>( pEntity );
+				if ( !body )
+					body = GrabLivingTarget( pEntity, pOwner );
+				if ( !body )
+				{
+					DryFire();
+					return;
+				}
+				LaunchRagdoll( body, pOwner, forward * physcannon_maxforce.GetFloat() );
+				DoEffect( EFFECT_LAUNCH, &tr.endpos );
+				PrimaryFireEffect();
+				SendWeaponAnim( ACT_VM_SECONDARYATTACK );
+				return;
+			}
 			if ( IsCombineBallInField( pEntity ) )
 			{
 				PuntCombineBall( pEntity, pOwner, forward );
@@ -1106,6 +1213,12 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 
 	// Orange Box lets the object release motion locks or change its mass
 	// before the motion controller samples and attaches the physics body.
+	if ( IsMega() && CanRagdollTarget( pObject, pOwner ) )
+	{
+		pObject = GrabLivingTarget( pObject, pOwner );
+		if ( !pObject )
+			return;
+	}
 	pObject->OnPhysGunPickup( pOwner );
 	IPhysicsObject *pPhysics = pObject->VPhysicsGetObject();
 	if ( !pPhysics || pObject->IsMarkedForDeletion() )
@@ -1118,7 +1231,10 @@ void CWeaponPhysCannon::AttachObject( CBaseEntity *pObject, const Vector &attach
 	m_grabController.AttachEntity( pObject, pPhysics, position, angles );
 	m_bActive = true;
 	m_attachedAnglesPlayerSpace = TransformAnglesToLocalSpace( angles, GetOwner()->EntityToWorldTransform() );
-	VectorITransform( attachPosition, pObject->EntityToWorldTransform(), m_attachedPositionObjectSpace );
+	if ( dynamic_cast<CRagdollProp *>( pObject ) )
+		m_attachedPositionObjectSpace.Init();
+	else
+		VectorITransform( attachPosition, pObject->EntityToWorldTransform(), m_attachedPositionObjectSpace );
 
 	{
 		pOwner->StopSprinting();
@@ -1180,7 +1296,7 @@ void CWeaponPhysCannon::FindObject( void )
 	pPlayer->EyeVectors( &forward );
 
 	Vector	start = pPlayer->Weapon_ShootPosition();
-	float	testLength = physcannon_tracelength.GetFloat() * 4.0f;
+	float	testLength = TraceLength() * 4.0f;
 	Vector	end = start + forward * testLength;
 
 	trace_t tr;
@@ -1188,7 +1304,7 @@ void CWeaponPhysCannon::FindObject( void )
 	UTIL_TraceLine( start, end, MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
 	if ( !tr.m_pEnt || tr.m_pEnt->entindex() == 0 )
 		UTIL_TraceHull( start, end, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pPlayer, COLLISION_GROUP_NONE, &tr );
-	FindFieldBall( pPlayer, start, forward, testLength, physcannon_cone.GetFloat(), tr );
+	FindFieldBall( pPlayer, start, forward, TraceLength(), physcannon_cone.GetFloat(), tr );
 
 	if ( tr.fraction != 1 && tr.m_pEnt )
 	{
@@ -1213,7 +1329,7 @@ void CWeaponPhysCannon::FindObject( void )
 				VectorNormalize( pullDir );
 
 				//Nudge it towards us
-				pObj->ApplyForceCenter( pullDir * physcannon_pullforce.GetFloat() );
+				pObj->ApplyForceCenter( pullDir * ( IsMega() ? physcannon_mega_pullforce.GetFloat() : physcannon_pullforce.GetFloat() ) );
 
 				//FIXME: Need some other sort of "pulling" effect
 				DoEffect( EFFECT_READY );
@@ -1364,7 +1480,7 @@ void CWeaponPhysCannon::CheckForTarget( void )
 		pOwner->EyeVectors( &aimDir );
 
 		Vector	startPos	= pOwner->Weapon_ShootPosition();
-		Vector	endPos		= startPos + ( aimDir * physcannon_tracelength.GetFloat() );
+		Vector	endPos		= startPos + ( aimDir * TraceLength() );
 
 		trace_t	tr;
 		UTIL_TraceHull( startPos, endPos, -Vector(4,4,4), Vector(4,4,4), MASK_SHOT, pOwner, COLLISION_GROUP_NONE, &tr );
@@ -1373,7 +1489,7 @@ void CWeaponPhysCannon::CheckForTarget( void )
 		{
 			//FIXME: Try just having the elements always open when pointed at a physics object
 			//if ( CanPickupObject( tr.m_pEnt ) )
-			if ( tr.m_pEnt->VPhysicsGetObject() != NULL )
+			if ( tr.m_pEnt->VPhysicsGetObject() != NULL || ( IsMega() && CanRagdollTarget( tr.m_pEnt, pOwner ) ) )
 			{
 				m_nChangeState = ELEMENT_STATE_NONE;
 				OpenElements();
@@ -1488,8 +1604,14 @@ void CWeaponPhysCannon::LaunchObject( const Vector &vecDir, float flForce )
 		Vector			vVel = vecDir * flForce;
 		AngularImpulse	aVel = RandomAngularImpulse( -600, 600 );
 
-		pPhysObject->AddVelocity( &vVel, &aVel );
-		RememberLaunch( ToBasePlayer(GetOwner()), pPhysObject, gpGlobals->curtime );
+		CRagdollProp *body = dynamic_cast<CRagdollProp *>( pObject );
+		if ( body && IsMega() )
+			LaunchRagdoll( body, ToBasePlayer( GetOwner() ), vVel );
+		else if ( pPhysObject )
+		{
+			pPhysObject->AddVelocity( &vVel, &aVel );
+			RememberLaunch( ToBasePlayer(GetOwner()), pPhysObject, gpGlobals->curtime );
+		}
 
 		// Don't allow the gun to regrab a thrown object!!
 		m_flNextSecondaryAttack = m_flNextPrimaryAttack = gpGlobals->curtime + 0.2;
@@ -1521,6 +1643,14 @@ bool CWeaponPhysCannon::CanPickupObject( CBaseEntity *pTarget )
 	if ( pTarget && ( FClassnameIs( pTarget, "combine_mine" ) ||
 		 FClassnameIs( pTarget, "combine_bouncemine" ) || FClassnameIs( pTarget, "bounce_bomb" ) ) )
 		return pTarget->VPhysicsGetObject() != NULL && !pTarget->GetMoveParent();
+	if ( IsMega() )
+	{
+		if ( !pTarget || !GetOwner() || GetOwner()->GetGroundEntity() == pTarget )
+			return false;
+		if ( CanRagdollTarget( pTarget, GetOwner() ) )
+			return true;
+		return CBasePlayer::CanPickupObject( pTarget, 0, 0 );
+	}
 	return CBasePlayer::CanPickupObject( pTarget, physcannon_maxmass.GetFloat(), 0 );
 }
 
@@ -1601,7 +1731,7 @@ float CWeaponPhysCannon::GetLoadPercentage( void )
 {
 	float loadWeight = m_grabController.GetLoadWeight();
 
-	return ( loadWeight / physcannon_maxmass.GetFloat() );
+	return clamp( loadWeight / max( 1.0f, physcannon_maxmass.GetFloat() ), 0.0f, 1.0f );
 }
 
 //-----------------------------------------------------------------------------
@@ -1613,7 +1743,7 @@ CSoundPatch *CWeaponPhysCannon::GetMotorSound( void )
 	if ( m_sndMotor == NULL )
 	{
 		CPASAttenuationFilter filter( this );
-		m_sndMotor = (CSoundEnvelopeController::GetController()).SoundCreate( filter, entindex(), CHAN_STATIC, HOLDSOUND, ATTN_NORM );
+		m_sndMotor = (CSoundEnvelopeController::GetController()).SoundCreate( filter, entindex(), CHAN_STATIC, IsMega() ? "weapons/physcannon/superphys_hold_loop.wav" : HOLDSOUND, ATTN_NORM );
 	}
 
 	return m_sndMotor;
@@ -1695,7 +1825,7 @@ void CWeaponPhysCannon::StartEffects( void )
 				"fork2t",
 			};
 
-			m_pBeams[i] = CBeam::BeamCreate( PHYSCANNON_BEAM_SPRITE, 1.0f );
+			m_pBeams[i] = CBeam::BeamCreate( IsMega() ? "sprites/lgtning_noz.vmt" : PHYSCANNON_BEAM_SPRITE, 1.0f );
 			m_pBeams[i]->EntsInit( pBeamEnt, pBeamEnt );
 
 			int	startAttachment = LookupAttachment( beamAttachNames[i] );
@@ -1727,10 +1857,10 @@ void CWeaponPhysCannon::StartEffects( void )
 				"fork2t"
 			};
 
-			m_pGlowSprites[i] = CSprite::SpriteCreate( "sprites/glow04_noz.vmt", GetAbsOrigin(), false );
+			m_pGlowSprites[i] = CSprite::SpriteCreate( IsMega() ? "sprites/blueflare1_noz.vmt" : "sprites/glow04_noz.vmt", GetAbsOrigin(), false );
 
 			m_pGlowSprites[i]->SetAttachment( pOwner->GetViewModel(), LookupAttachment( attachNames[i] ) );
-			m_pGlowSprites[i]->SetTransparency( kRenderGlow, 255, 128, 0, 64, kRenderFxNoDissipation );
+			m_pGlowSprites[i]->SetTransparency( kRenderGlow, IsMega() ? 128 : 255, IsMega() ? 220 : 128, IsMega() ? 255 : 0, 64, kRenderFxNoDissipation );
 			m_pGlowSprites[i]->SetBrightness( 255, 0.2f );
 			m_pGlowSprites[i]->SetScale( 0.25f, 0.2f );
 		}
@@ -1747,7 +1877,7 @@ void CWeaponPhysCannon::StartEffects( void )
 				"fork2t"
 			};
 
-			m_pEndSprites[i] = CSprite::SpriteCreate( "sprites/orangeflare1.vmt", GetAbsOrigin(), false );
+			m_pEndSprites[i] = CSprite::SpriteCreate( IsMega() ? "sprites/blueflare1_noz.vmt" : "sprites/orangeflare1.vmt", GetAbsOrigin(), false );
 
 			m_pEndSprites[i]->SetAttachment( pOwner->GetViewModel(), LookupAttachment( attachNames[i] ) );
 			m_pEndSprites[i]->SetTransparency( kRenderGlow, 255, 255, 255, 255, kRenderFxNoDissipation );
@@ -1760,7 +1890,7 @@ void CWeaponPhysCannon::StartEffects( void )
 	//Create the center glow
 	if ( m_pCenterSprite == NULL )
 	{
-		m_pCenterSprite = CSprite::SpriteCreate( "sprites/orangecore1.vmt", GetAbsOrigin(), false );
+		m_pCenterSprite = CSprite::SpriteCreate( IsMega() ? "effects/fluttercore.vmt" : "sprites/orangecore1.vmt", GetAbsOrigin(), false );
 
 		m_pCenterSprite->SetAttachment( pOwner->GetViewModel(), 1 );
 		m_pCenterSprite->SetTransparency( kRenderTransAdd, 255, 255, 255, 255, kRenderFxNone );
@@ -1771,7 +1901,7 @@ void CWeaponPhysCannon::StartEffects( void )
 	//Create the blast sprite
 	if ( m_pBlastSprite == NULL )
 	{
-		m_pBlastSprite = CSprite::SpriteCreate( "sprites/orangecore2.vmt", GetAbsOrigin(), false );
+		m_pBlastSprite = CSprite::SpriteCreate( IsMega() ? "effects/fluttercore.vmt" : "sprites/orangecore2.vmt", GetAbsOrigin(), false );
 
 		m_pBlastSprite->SetAttachment( pOwner->GetViewModel(), 1 );
 		m_pBlastSprite->SetTransparency( kRenderTransAdd, 255, 255, 255, 255, kRenderFxNone );
@@ -1958,7 +2088,7 @@ void CWeaponPhysCannon::DoEffect( int effectType, Vector *pos )
 
 			// Check to store off our view model index
 			CBaseViewModel *vm = pOwner->GetViewModel();
-			CBeam *pBeam = CBeam::BeamCreate( "sprites/orangelight1.vmt", 0.8 );
+			CBeam *pBeam = CBeam::BeamCreate( IsMega() ? "sprites/lgtning_noz.vmt" : "sprites/orangelight1.vmt", 0.8 );
 
 			if ( pBeam != NULL )
 			{
