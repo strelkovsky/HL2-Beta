@@ -121,6 +121,7 @@ public:
 
 	// Input handlers
 	void InputSetPosition( inputdata_t &inputdata );
+	void InputSetPositionImmediately( inputdata_t &inputdata );
 
 	COutputFloat m_Position;
 	COutputEvent m_OnPressed;

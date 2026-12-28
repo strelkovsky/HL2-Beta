@@ -803,6 +803,7 @@ BEGIN_DATADESC( CMomentaryRotButton )
 
 	// Inputs
 	DEFINE_INPUTFUNC( CMomentaryRotButton, FIELD_FLOAT, "SetPosition", InputSetPosition ),
+	DEFINE_INPUTFUNC( CMomentaryRotButton, FIELD_FLOAT, "SetPositionImmediately", InputSetPositionImmediately ),
 
 	// Outputs
 	DEFINE_OUTPUT( CMomentaryRotButton, m_Position, "Position" ),
@@ -950,6 +951,14 @@ float CMomentaryRotButton::GetPos( const QAngle &vecAngles )
 // Purpose :
 // Input   : flPosition 
 //------------------------------------------------------------------------------
+// Teleport a newly spawned or recycled control without scheduling a turn.
+void CMomentaryRotButton::InputSetPositionImmediately( inputdata_t &inputdata )
+{
+	m_IdealYaw = clamp( inputdata.value.Float(), 0, 1 );
+	SetLocalAngles( m_start + m_vecMoveAng * ( m_IdealYaw * m_flMoveDistance ) );
+}
+
+
 void CMomentaryRotButton::InputSetPosition( inputdata_t &inputdata )
 {
 	m_IdealYaw = clamp( inputdata.value.Float(), 0, 1 );
