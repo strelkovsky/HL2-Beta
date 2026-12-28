@@ -1170,6 +1170,7 @@ BEGIN_DATADESC( CFuncTrackTrain )
 	DEFINE_INPUTFUNC( CFuncTrackTrain, FIELD_VOID, "Resume", InputResume ),
 	DEFINE_INPUTFUNC( CFuncTrackTrain, FIELD_VOID, "Reverse", InputReverse ),
 	DEFINE_INPUTFUNC( CFuncTrackTrain, FIELD_FLOAT, "SetSpeed", InputSetSpeed ),
+	DEFINE_INPUTFUNC( CFuncTrackTrain, FIELD_FLOAT, "SetSpeedReal", InputSetSpeedReal ),
 	DEFINE_INPUTFUNC( CFuncTrackTrain, FIELD_FLOAT, "SetSpeedDir", InputSetSpeedDir ),
 
 	// Function Pointers
@@ -1350,6 +1351,12 @@ void CFuncTrackTrain::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TY
 	}
 }
 
+
+// Hammer's SetSpeedReal takes units per second, independent of direction.
+void CFuncTrackTrain::InputSetSpeedReal( inputdata_t &inputdata )
+{
+	SetSpeed( clamp( inputdata.value.Float(), 0.0f, m_maxSpeed ) );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Input handler that sets the speed of the train.

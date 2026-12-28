@@ -131,6 +131,7 @@ public:
 	
 	// Input handlers
 	void InputSetSpeed( inputdata_t &inputdata );
+	void InputSetSpeedReal( inputdata_t &inputdata );
 	void InputSetSpeedDir( inputdata_t &inputdata );
 	void InputStop( inputdata_t &inputdata );
 	void InputResume( inputdata_t &inputdata );
