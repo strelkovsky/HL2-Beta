@@ -9,6 +9,7 @@
 #include "ai_motor.h"
 #include "npc_talker.h"
 #include "npc_CombineS.h"
+#include "weapon_physcannon.h"
 #include "bitstring.h"
 #include "engine/IEngineSound.h"
 #include "soundent.h"
@@ -291,7 +292,7 @@ void CNPC_CombineS::OnListened()
 //-----------------------------------------------------------------------------
 void CNPC_CombineS::Event_Killed( const CTakeDamageInfo &info )
 {
-	if ( combine_spawn_health.GetBool() == false )
+	if ( !combine_spawn_health.GetBool() || PlayerHasMegaPhysCannon() )
 	{
 		BaseClass::Event_Killed( info );
 		return;

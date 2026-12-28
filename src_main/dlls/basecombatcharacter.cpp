@@ -29,7 +29,7 @@
 
 void StartEntityDissolve( CBaseEntity *subject );
 #ifdef HL2_DLL
-bool PlayerHasMegaPhysCannon();
+#include "hl2_dll/weapon_physcannon.h"
 #endif
 #include "physics_impact_damage.h"
 #include "saverestore_utlvector.h"

@@ -19,6 +19,7 @@ class CSoundPatch;
 class CBeam;
 class CSprite;
 
+extern bool PlayerHasMegaPhysCannon();
 extern CBasePlayer *WasLaunchedByPlayer( IPhysicsObject *pPhysicsObject, float currentTime, float dt );
 extern void PlayerPickupObject( CBasePlayer *pPlayer, CBaseEntity *pObject );
 
