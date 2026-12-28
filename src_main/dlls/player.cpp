@@ -5588,30 +5588,30 @@ class CStripWeapons : public CPointEntity
 {
 	DECLARE_CLASS( CStripWeapons, CPointEntity );
 public:
-	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	DECLARE_DATADESC();
+	void Use( CBaseEntity *activator, CBaseEntity *, USE_TYPE, float ) { StripWeapons( activator, false ); }
+	void InputStripWeapons( inputdata_t &data ) { StripWeapons( data.pActivator, false ); }
+	void InputStripWeaponsAndSuit( inputdata_t &data ) { StripWeapons( data.pActivator, true ); }
 
 private:
+	void StripWeapons( CBaseEntity *activator, bool stripSuit );
 };
 
 LINK_ENTITY_TO_CLASS( player_weaponstrip, CStripWeapons );
 
-void CStripWeapons::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+BEGIN_DATADESC( CStripWeapons )
+	DEFINE_INPUTFUNC( CStripWeapons, FIELD_VOID, "Strip", InputStripWeapons ),
+	DEFINE_INPUTFUNC( CStripWeapons, FIELD_VOID, "StripWeaponsAndSuit", InputStripWeaponsAndSuit ),
+END_DATADESC()
+
+void CStripWeapons::StripWeapons( CBaseEntity *activator, bool stripSuit )
 {
-	CBasePlayer *pPlayer = NULL;
-
-	if ( pActivator && pActivator->IsPlayer() )
-	{
-		pPlayer = (CBasePlayer *)pActivator;
-	}
-	else if ( !g_pGameRules->IsDeathmatch() )
-	{
-		pPlayer = (CBasePlayer *)CBaseEntity::Instance( engine->PEntityOfEntIndex( 1 ) );
-	}
-
-	if ( pPlayer )
-		pPlayer->RemoveAllItems( false );
+	CBasePlayer *player = ToBasePlayer( activator );
+	if ( !player && !g_pGameRules->IsDeathmatch() )
+		player = UTIL_PlayerByIndex( 1 );
+	if ( player )
+		player->RemoveAllItems( stripSuit );
 }
-
 
 void CBasePlayer::InputSetHealth( inputdata_t &inputdata )
 {
