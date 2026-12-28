@@ -17,6 +17,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     auto &s = state.surface;
     c = VulkanConstants{c.mvp};
     s = VulkanSurface{s.model, s.eye};
+    state.noFog = mat && mat->GetMaterialVarFlag(MATERIAL_VAR_NOFOG);
     if (!mat) return;
 
     auto var = [mat](const char *name) -> IMaterialVar * {
@@ -108,7 +109,12 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     }
 
     bind(Base, "$basetexture", "$frame");
-    bind(SecondBase, "$basetexture2", "$frame2");
+    if (bind(SecondBase, "$basetexture2", "$frame2"))
+    {
+        transform("$basetexturetransform2", s.base2S, s.base2T);
+        // The DX8 transition stores the first layer's weight in lightmap alpha.
+        s.flags[2] = shader && !_stricmp(shader->GetName(), "WorldVertexTransition_DX8") ? 2 : 1;
+    }
     transform("$basetexturetransform", c.transformS, c.transformT);
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
@@ -155,6 +161,10 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         if (mat->GetMaterialVarFlag(MATERIAL_VAR_BASEALPHAENVMAPMASK)) s.flags[1] |= 1;
         if (mat->GetMaterialVarFlag(MATERIAL_VAR_NORMALMAPALPHAENVMAPMASK)) s.flags[1] |= 2;
     }
+    // Without HDR, BindLightmapAlpha returns white in the non-bumped
+    // WorldVertexTransition PS 2.0 path, selecting the first base texture.
+    if (shader && !_stricmp(shader->GetName(), "WorldVertexTransition") && !state.textures[Bump])
+        s.flags[2] = 0;
     if (bind(Detail, "$detail", "$detailframe"))
     {
         s.detail[0] = number("$detailscale", 4);

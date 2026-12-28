@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(binding = 0) uniform sampler2D baseTexture;
 layout(binding = 1) uniform sampler2D lightmap;
 layout(binding = 2) uniform sampler2D normalTexture;
@@ -24,18 +25,10 @@ layout(location = 13) flat in uvec4 flags;
 layout(location = 14) in float clipHeight;
 layout(location = 15) flat in vec2 projectionZW;
 layout(location = 16) flat in uint lightSet;
+layout(location = 17) in vec4 fog;
+layout(location = 18) in vec3 vertexLight;
+layout(location = 19) in vec2 base2UV;
 layout(location = 0) out vec4 outputColor;
-
-struct Light
-{
-    vec4 colorType, originRange, directionPower, attenuationCone, outer;
-};
-struct LightSet
-{
-    vec4 ambient[6];
-    Light lights[4];
-};
-layout(std430, binding = 10) readonly buffer Lighting { LightSet sets[]; };
 
 // Source stores three directional samples to the right of the flat lightmap.
 const mat3 bumpBasis = mat3(vec3(0.81649658, 0.0, 0.57735027),
@@ -153,60 +146,8 @@ vec3 worldLight(vec3 world, vec3 N, vec3 geometric)
     return sum;
 }
 
-vec3 studioLight(vec3 N, vec3 geometric)
-{
-    uint id = lightSet - 1u;
-    vec3 n2 = N * N;
-    vec3 sum = sets[id].ambient[N.x < 0 ? 1 : 0].rgb * n2.x
-             + sets[id].ambient[N.y < 0 ? 3 : 2].rgb * n2.y
-             + sets[id].ambient[N.z < 0 ? 5 : 4].rgb * n2.z;
-    if ((flags.y & 8u) != 0u)
-        sum += pow(vec3(uv.zw, stepAndBlend.x) * lighting.x, vec3(2.2));
-    // The diffuse pass reuses the reflection tint varying for the eye position.
-    vec3 world = envTint.xyz - toEye;
-    for (int i = 0; i < 4; ++i)
-    {
-        Light l = sets[id].lights[i];
-        int type = int(l.colorType.w);
-        if (type == 0) continue;
-        vec3 L = -l.directionPower.xyz;
-        float scale = 1.0;
-        if (type != 2)
-        {
-            L = l.originRange.xyz - world;
-            float d = length(L);
-            if (l.originRange.w > 0 && d > l.originRange.w) continue;
-            L /= max(d, 1e-5);
-            float denom = dot(l.attenuationCone.xyz, vec3(1, d, d * d));
-            scale = denom > 0 ? 1.0 / denom : 1.0;
-            if (type == 3)
-            {
-                float cone = dot(-L, l.directionPower.xyz) - l.outer.x;
-                if (cone <= 0) continue;
-                float width = max(l.attenuationCone.w - l.outer.x, 1e-6);
-                scale *= pow(min(cone / width, 1.0), max(l.directionPower.w, 0.0));
-            }
-        }
-        vec3 direct = l.colorType.rgb * (max(dot(L, N), 0.0) * scale);
-        // StudioRender chooses and reorders a local light set per model.
-        // Match by world position and type, never by its transient slot.
-        if (type != 2 && scale > 0.0)
-        for (int j = 0; j < int(maps.control.x); ++j)
-        {
-            Source s = maps.sources[j];
-            if (s.params.z == 0.0 || (type == 3) != (s.directionCone.w > -1.0)) continue;
-            if (distance(s.originRange.xyz, l.originRange.xyz) > 0.01) continue;
-            float peak = max(direct.r, max(direct.g, direct.b));
-            direct *= shadowVisibility(j, world, geometric, L) / max(1.0, peak / pow(lighting.x, 2.2));
-            break;
-        }
-        sum += direct;
-    }
-    // Source bounds the incoming light before modulating albedo. Normalize
-    // all channels together so a bright flashlight retains the material hue.
-    vec3 gamma = pow(max(sum, vec3(0)), vec3(1.0 / 2.2));
-    return gamma / max(lighting.x, max(gamma.r, max(gamma.g, gamma.b)));
-}
+#define FRAGMENT_LIGHTING
+#include "studio.glsl"
 
 vec3 detailFactor()
 {
@@ -236,6 +177,16 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
     else if ((flags.z & 4u) != 0u)
         reflected = texture(environment, reflect(-V, N)).rgb;
     vec3 transmitted = fog.rgb;
+    if ((flags.z & 8u) == 0u)
+    {
+        // Water_ps20.fxc uses the material offsets and the already fogged
+        // refraction target directly. A single input needs no Fresnel blend.
+        if ((flags.z & 2u) == 0u) return reflected * reflection.rgb;
+        transmitted = texture(detailTexture, screen + distortion * refraction.a).rgb * refraction.rgb;
+        if ((flags.z & 5u) == 0u) return transmitted;
+        float factor = pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 5.0);
+        return mix(transmitted, reflected * reflection.rgb, factor);
+    }
     if ((flags.z & 2u) != 0u)
     {
         // Invert the Source perspective depth mapping. Reject distorted taps
@@ -275,7 +226,7 @@ vec3 underwater(vec2 p)
     return mix(selfTint.rgb, scene, transmission);
 }
 
-void main()
+void shade()
 {
     if (flags.w == 6u)
     {
@@ -314,7 +265,11 @@ void main()
         return;
     }
     vec4 base = texture(baseTexture, uv.xy);
-    if (flags.z != 0u) base = mix(base, texture(secondBase, uv.xy), stepAndBlend.y);
+    if (flags.z != 0u)
+    {
+        float weight = flags.z == 2u ? 1.0 - texture(lightmap, uv.zw).a : stepAndBlend.y;
+        base = mix(base, texture(secondBase, base2UV), weight);
+    }
     bool alphaMask = (flags.y & 1u) != 0u || selfTint.a > 0.0;
     float alpha = color.a * (alphaMask ? 1.0 : base.a);
     if (alpha < lighting.y) discard;
@@ -354,8 +309,13 @@ void main()
     vec2 delta = vec2(stepAndBlend.x, 0.0);
     vec3 light;
     vec3 geometric = unit(worldNormal, unit(cross(dFdy(toEye), dFdx(toEye)), vec3(0,0,1)));
-    if (lightSet != 0u)
-        light = studioLight(mappedNormal(normal), geometric);
+    if ((flags.y & 64u) != 0u)
+        light = vertexLight;
+    else if (lightSet != 0u)
+    {
+        vec3 baked = (flags.y & 8u) != 0u ? vec3(uv.zw, stepAndBlend.x) : vec3(0);
+        light = studioLight(lightSet - 1u, envTint.xyz - toEye, mappedNormal(normal), geometric, baked, lighting.x);
+    }
     else if (flags.x != 0u && delta.x > 0.0 && textureSize(lightmap, 0).x > 1)
     {
         vec3 weight = flags.x == 2u ? bump.rgb : max(normal * bumpBasis, vec3(0));
@@ -373,4 +333,10 @@ void main()
     if (detail.w > 0.0) albedo *= detailFactor();
     if (envControl.z > 0.0) albedo = vec3(0);
     outputColor = vec4(albedo * mix(light * lighting.x, selfTint.rgb, selfTint.a * base.a), alpha);
+}
+
+void main()
+{
+    shade();
+    outputColor.rgb = mix(outputColor.rgb, fog.rgb, fog.a);
 }

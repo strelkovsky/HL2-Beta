@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec4 vertexColor;
 layout(location = 2) in vec2 baseUV;
@@ -26,6 +27,11 @@ layout(location = 13) flat out uvec4 flags;
 layout(location = 14) out float clipHeight;
 layout(location = 15) flat out vec2 projectionZW;
 layout(location = 16) flat out uint lightSet;
+layout(location = 17) out vec4 fog;
+layout(location = 18) out vec3 vertexLight;
+layout(location = 19) out vec2 base2UV;
+
+#include "studio.glsl"
 
 struct Surface
 {
@@ -34,7 +40,7 @@ struct Surface
     vec4 bumpS, bumpT, maskS, maskT;
     vec4 envTint, envControl, selfTint, detail;
     uvec4 flags, skin;
-    vec4 clip, reflectTint, refractTint, waterFog, viewport;
+    vec4 clip, reflectTint, refractTint, waterFog, viewport, base2S, base2T, fogColor, fogParams;
 };
 layout(std430, binding = 7) readonly buffer Surfaces { Surface surfaces[]; };
 
@@ -53,6 +59,8 @@ void main()
 {
     Surface s = surfaces[gl_InstanceIndex];
     lightSet = s.skin.w;
+    fog = vec4(0);
+    vertexLight = vec3(1);
     if (s.flags.w == 6u)
     {
         // Full-screen triangle. A nonzero base vertex only rotates the corners.
@@ -85,11 +93,21 @@ void main()
     gl_PointSize = 1.0;
     vec4 coord = vec4(baseUV, 0.0, 1.0);
     uv = vec4(dot(transformS, coord), dot(transformT, coord), lightUV);
+    base2UV = vec2(dot(s.base2S, coord), dot(s.base2T, coord));
     color = tint * mix(vec4(1.0), vertexColor, params.zzzw);
     lighting = params.xy;
     if (params.x < 0.0) return;
     bumpMaskUV = vec4(dot(s.bumpS, coord), dot(s.bumpT, coord), dot(s.maskS, coord), dot(s.maskT, coord));
     toEye = s.eye.xyz - world.xyz;
+    // RangeFog and WaterFog in common_vs_fxc.h use clip Z before division.
+    vec4 f = s.fogParams;
+    if (f.w > 0.0 && f.y > f.x)
+    {
+        float distanceInFog = gl_Position.z - f.x;
+        if (f.w == 2.0)
+            distanceInFog = gl_Position.z * max(0.0, f.z - world.z) / max(toEye.z, 1e-5);
+        fog = vec4(s.fogColor.rgb, clamp(distanceInFog / (f.y - f.x), 0.0, 1.0));
+    }
     mat3 basis = mat3(model);
     worldNormal = transpose(inverse(basis)) * normal;
     worldS = basis * tangent;
@@ -101,7 +119,13 @@ void main()
     selfTint = s.selfTint;
     detail = s.detail;
     flags = s.flags;
-    if ((flags.y & 8u) != 0u)
+    if ((flags.y & 64u) != 0u && flags.w == 0u)
+    {
+        vec3 N = dot(worldNormal, worldNormal) > 1e-8 ? normalize(worldNormal) : vec3(0, 0, 1);
+        vec3 baked = (flags.y & 8u) != 0u ? vertexColor.rgb : vec3(0);
+        vertexLight = studioLight(lightSet - 1u, world.xyz, N, N, baked, params.x);
+    }
+    else if ((flags.y & 8u) != 0u)
     {
         uv.zw = vertexColor.rg;
         stepAndBlend.x = vertexColor.b;

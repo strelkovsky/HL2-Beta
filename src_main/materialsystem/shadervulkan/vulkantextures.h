@@ -52,7 +52,7 @@ struct TextureCache
         slots[SlotCount + 2] = vk::DescriptorSetLayoutBinding(SlotCount + 2, vk::DescriptorType::eCombinedImageSampler,
                                                              1, vk::ShaderStageFlagBits::eFragment);
         slots[SlotCount + 3] = vk::DescriptorSetLayoutBinding(SlotCount + 3, vk::DescriptorType::eStorageBuffer,
-                                                             1, vk::ShaderStageFlagBits::eFragment);
+                                      1, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment);
         slots[SlotCount + 4] = vk::DescriptorSetLayoutBinding(SlotCount + 4, vk::DescriptorType::eCombinedImageSampler,
                                                              1, vk::ShaderStageFlagBits::eFragment);
         slots[SlotCount + 5] = vk::DescriptorSetLayoutBinding(SlotCount + 5, vk::DescriptorType::eStorageBuffer,

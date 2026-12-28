@@ -63,15 +63,17 @@ struct VulkanSurface
     Row envControl{0, 1, 0, 0}; // contrast, saturation, cube only, show normals
     Row selfTint{1, 1, 1, 0}; // RGB, self illumination enabled
     Row detail{4, 1, 2, 0}; // scale, blend factor, gain, inline modulation
-    // Normal map type, reflection mask bits, vertex transition, pass number.
+    // Normal map type, material flags, transition (1 vertex, 2 lightmap), pass number.
     std::array<uint32_t, 4> flags{};
     std::array<uint32_t, 4> skin{}; // palette offset, influence count, water inputs, lighting index + 1
     Row clip{}; // world height, clip direction, projection Z coefficients
     Row reflectTint{1, 1, 1, 0}, refractTint{1, 1, 1, 0}; // RGB, distortion
     Row waterFog{0.04f, 0.1f, 0.12f, 0}; // RGB, water depth
     Row viewport{};
+    Row base2S{1, 0, 0, 0}, base2T{0, 1, 0, 0};
+    Row fogColor{}, fogParams{}; // start, end, water height, mode (0 off, 1 range, 2 below plane)
 };
-static_assert(sizeof(VulkanSurface) == 20 * 16);
+static_assert(sizeof(VulkanSurface) == 24 * 16);
 
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
@@ -109,6 +111,7 @@ struct VulkanDrawState
     VulkanSurface surface;
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
+    bool noFog = false;
     bool lit = false, caster = false, modelShadow = false;
     bool useLightmap = false, water = false, shadow = false;
     std::shared_ptr<VulkanTexture> target;
@@ -140,7 +143,8 @@ struct VulkanFrame
     std::vector<VulkanLighting> lights;
     std::shared_ptr<VulkanTexture> scene;
     size_t composite = SIZE_MAX;
-    bool underwater = false;
+    bool underwater = false, experimental = false;
+    VulkanSurface::Row fogColor{}, fogParams{};
     int influences = 0;
     float projectionZ = 0, projectionW = 0;
     float clipHeight = 0, clipDirection = 0;

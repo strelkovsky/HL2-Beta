@@ -8,6 +8,7 @@ noclip
 setpos -2245 -2340 38
 setang 29 6 0
 give item_suit
+r_vk_experimental 1
 r_shadows 1
 r_dynamic 1
 r_shadowcolor 255 255 255
@@ -56,6 +57,7 @@ Test_Wait 0.5
 clear
 screenshot vulkan_shadow_spot
 Test_Wait 0.3
+r_vk_experimental 0
 r_drawvgui 1
 cl_drawhud 1
 sv_cheats 0

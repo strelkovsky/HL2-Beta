@@ -105,6 +105,8 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
     {
         matrices.Reset();
         scene = {};
+        frame.experimental = false;
+        frame.fogColor = frame.fogParams = {};
         frame.shadows = {};
         boundMaterial = false;
         frame.scene.reset();
@@ -399,6 +401,8 @@ public:
 
     void SubmitLights(const VulkanLightSource *lights, int count, int quality, float radius) override
     {
+        // Only the opt-in engine path submits a light list, even when empty.
+        frame.experimental = true;
         SetupVulkanShadows(frame.shadows, lights, count, quality, radius);
     }
 
@@ -418,13 +422,17 @@ public:
         for (int i = 0; i < 6; ++i) frame.lighting.ambient[i] = {cube[i].x, cube[i].y, cube[i].z, 0};
     }
 
-    void SceneFogColor3ub(unsigned char r, unsigned char g, unsigned char b) override { scene.color = {r, g, b}; }
+    void SceneFogColor3ub(unsigned char r, unsigned char g, unsigned char b) override
+    {
+        scene.color = {r, g, b};
+        frame.fogColor = {r / 255.f, g / 255.f, b / 255.f, 0};
+    }
     void GetSceneFogColor(unsigned char *rgb) override { memcpy(rgb, scene.color.data(), 3); }
-    void FogStart(float v) override { scene.start = v; }
-    void FogEnd(float v) override { scene.end = v; }
+    void FogStart(float v) override { scene.start = frame.fogParams[0] = v; }
+    void FogEnd(float v) override { scene.end = frame.fogParams[1] = v; }
     float GetFogStart() const override { return scene.start; }
     float GetFogEnd() const override { return scene.end; }
-    void SetFogZ(float z) override { scene.height = z; scene.waterPlane = true; }
+    void SetFogZ(float z) override { scene.height = frame.fogParams[2] = z; scene.waterPlane = true; }
     MaterialFogMode_t GetSceneFogMode() override { return scene.mode; }
     void SceneFogMode(MaterialFogMode_t mode) override
     {
@@ -436,7 +444,7 @@ public:
         }
         // R_SetFogVolumeState sets a water plane immediately before linear fog.
         // Ordinary world fog and the clipped refraction view must not trigger it.
-        if (scene.waterPlane && mode == MATERIAL_FOG_LINEAR)
+        if (frame.experimental && scene.waterPlane && mode == MATERIAL_FOG_LINEAR)
         {
             frame.underwater = true;
             scene.first = frame.draws.size();
@@ -444,6 +452,8 @@ public:
         else if (mode != MATERIAL_FOG_LINEAR) frame.underwater = false;
         scene.waterPlane = false;
         scene.mode = mode;
+        frame.fogParams[3] = mode == MATERIAL_FOG_LINEAR ? 1.f :
+                             mode == MATERIAL_FOG_LINEAR_BELOW_FOG_Z ? 2.f : 0.f;
     }
 
     void SetHeightClipZ(float z) override { frame.clipHeight = z; scene.waterPlane = false; }
@@ -601,6 +611,7 @@ public:
                (it->second->renderTarget || !it->second->levels[0].empty())
              ? it->second : nullptr;
         if (unsigned(stage) == Bump) frame.state.surface.flags[0] = slot ? 1 : 0;
+        if (unsigned(stage) == SecondBase) frame.state.surface.flags[2] = slot ? 1 : 0;
     }
 
     void BindLightmap(TextureStage_t stage) override
@@ -775,6 +786,8 @@ public:
     {
         if (!active)
         {
+            frame.experimental = false;
+            frame.shadows = {};
             frame.Clear();
             return;
         }
@@ -792,6 +805,7 @@ public:
             active = false;
             Warning("Vulkan SwapBuffers: %s\n", error.what());
         }
+        frame.experimental = false;
         frame.shadows = {};
         frame.Clear();
     }

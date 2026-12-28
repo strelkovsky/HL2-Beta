@@ -312,6 +312,14 @@ void VulkanMesh::Queue(int first, int count)
     auto emit = [&](VulkanPass pass, VulkanBlend blend) {
         state.surface.flags[3] = pass;
         state.blend = blend;
+        // Fog belongs to this view and pass, not the last material bound.
+        if (state.perspective && !state.noFog && !state.caster && !frame.underwater)
+        {
+            state.surface.fogParams = frame.fogParams;
+            state.surface.fogColor = frame.fogColor;
+            if (blend == VulkanBlend::Additive) state.surface.fogColor = {};
+            if (blend == VulkanBlend::Modulate2x) state.surface.fogColor = {0.5f, 0.5f, 0.5f, 0};
+        }
         frame.draws.push_back({topology, base, start, uint32_t(count), state});
         VulkanMeshSubmitted(topology, count);
     };
@@ -335,6 +343,7 @@ void VulkanMesh::Queue(int first, int count)
     }
     if (state.water)
     {
+        if (frame.experimental) state.surface.skin[2] |= 8;
         state.surface.viewport = {float(state.x), float(state.y), float(state.width), float(state.height)};
         emit(WaterPass, VulkanBlend::Opaque);
         drawn = true;
@@ -348,13 +357,15 @@ void VulkanMesh::Queue(int first, int count)
             state.surface.flags[1] |= 8;
             state.constants.params[2] = 0;
         }
+        // VertexLitGeneric interpolates the lit color for unbumped models.
+        if (!frame.experimental && !state.textures[Bump]) state.surface.flags[1] |= 64;
         state.surface.skin[3] = uint32_t(frame.lights.size() + 1);
         frame.lights.push_back(frame.lighting);
     }
     // Transparent detail has to modulate the source, not the background.
     const bool opaque = state.blend == VulkanBlend::Opaque;
     state.surface.detail[3] = state.textures[Detail] && !opaque ? 1.f : 0.f;
-    state.surface.flags[2] = state.textures[SecondBase] ? 1u : 0u;
+    if (!state.textures[SecondBase]) state.surface.flags[2] = 0;
     if (!state.textures[Bump]) state.surface.flags[0] = 0;
     if (!opaque) state.surface.flags[1] |= 4; // scale reflections by source opacity
     emit(DiffusePass, state.blend);

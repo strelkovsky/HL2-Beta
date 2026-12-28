@@ -434,8 +434,10 @@ static void Panel(IShaderAPI *api, float depth, int r, int g, int blue)
     api->PopMatrix();
 }
 
-static int TestLighting(IShaderAPI *api)
+static int TestLighting(IShaderAPI *api, IVulkanLights *lights)
 {
+    CHECK(lights);
+    lights->SubmitLights(nullptr, 0, 0, 0);
     CHECK(api->GetMaxLights() >= 4);
     CMeshBuilder b;
     auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_NORMAL), false);
@@ -479,6 +481,15 @@ static int TestLighting(IShaderAPI *api)
     api->SwapBuffers();
 
     api->ClearBuffers(true, true, 320, 240);
+    // The same narrow spot misses all four vertices in classic mode.
+    light.m_Position.Init(0, 0, 2.5f);
+    api->SetLight(3, light);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 0, 0, 0));
+    api->SwapBuffers();
+
+    api->ClearBuffers(true, true, 320, 240);
+    lights->SubmitLights(nullptr, 0, 0, 0);
     light.m_Type = MATERIAL_LIGHT_POINT;
     light.m_Position.Init(0, 0, 2.5f);
     light.m_Attenuation0 = 0;
@@ -605,29 +616,44 @@ static int TestShadowMaps(IShaderAPI *api, IVulkanLights *lights)
     return 0;
 }
 
-static int TestSubmersion(IShaderAPI *api)
+static int TestFog(IShaderAPI *api, IVulkanLights *lights)
 {
     api->MatrixMode(MATERIAL_PROJECTION);
-    api->PerspectiveX(90, 4.0 / 3.0, 1, 50);
-    for (int i = 0; i < 2; ++i)
+    api->PerspectiveX(90, 4.0 / 3.0, 1, 11);
+    // At view depth 6, projected Z is 5.5. The plane at -3 covers half
+    // the sight line. A second draw after disabling fog must stay clean.
+    const struct
+    {
+        bool experimental, water;
+        MaterialFogMode_t mode;
+        float start, end;
+        int r, g, b;
+    } cases[] = {
+        {true,  true,  MATERIAL_FOG_LINEAR, 4, 5, 18, 83, 91},
+        {false, true,  MATERIAL_FOG_LINEAR, 4, 7, 109, 82, 61},
+        {false, false, MATERIAL_FOG_LINEAR, 4, 7, 109, 82, 61},
+        {false, true,  MATERIAL_FOG_LINEAR_BELOW_FOG_Z, 0, 5.5f, 109, 82, 61},
+        {false, false, MATERIAL_FOG_LINEAR, 8, 10, 200, 81, 31}
+    };
+    for (const auto &test : cases)
     {
         api->ClearBuffers(true, true, 320, 240);
-        if (!i) api->SetFogZ(10);
-        api->SceneFogMode(MATERIAL_FOG_LINEAR);
+        if (test.experimental) lights->SubmitLights(nullptr, 0, 0, 0);
+        if (test.water) api->SetFogZ(test.mode == MATERIAL_FOG_LINEAR ? 10 : -3);
+        api->SceneFogMode(test.mode);
         api->SceneFogColor3ub(18, 83, 91);
-        api->FogStart(3);
-        api->FogEnd(5);
-        Panel(api, -6, 200, 80, 30);
+        api->FogStart(test.start);
+        api->FogEnd(test.end);
+        Panel(api, -6, 200, 81, 31);
         api->SceneFogMode(MATERIAL_FOG_NONE);
-        CHECK(Pixel(api, 160, 120, i ? 200 : 18, i ? 80 : 83, i ? 30 : 91));
-        // Later draws (weapons and HUD) must not be fogged.
+        CHECK(Pixel(api, 160, 120, test.r, test.g, test.b));
         Panel(api, -2, 60, 170, 90);
         CHECK(Pixel(api, 160, 120, 60, 170, 90));
         api->SwapBuffers();
     }
     api->MatrixMode(MATERIAL_PROJECTION);
     api->LoadIdentity();
-    puts("Underwater depth fog, HUD exclusion and surfacing passed");
+    puts("Range and water fog, post-process opt-in and HUD exclusion passed");
     return 0;
 }
 
@@ -791,9 +817,10 @@ int main(int argc, char **argv)
     CHECK(TestLayers(api) == 0);
     CHECK(TestSkinning(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
-    CHECK(TestLighting(api) == 0);
-    CHECK(TestShadowMaps(api, static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr))) == 0);
-    CHECK(TestSubmersion(api) == 0);
+    auto lights = static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr));
+    CHECK(TestLighting(api, lights) == 0);
+    CHECK(TestShadowMaps(api, lights) == 0);
+    CHECK(TestFog(api, lights) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);

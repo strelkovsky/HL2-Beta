@@ -68,6 +68,7 @@ unsigned int r_shaderDlights;
 #ifndef SWDS
 extern CreateInterfaceFn g_MaterialSystemClientFactory;
 extern ConVar r_shadows;
+static ConVar r_vk_experimental("r_vk_experimental", "0", 0, "Enable Vulkan per-pixel dynamic lights, depth shadows and underwater post-processing");
 static ConVar r_vk_shadow_quality("r_vk_shadow_quality", "2", 0, "Dynamic shadows: 0 off, 1 hard, 2 filtered");
 static ConVar r_vk_shadow_radius("r_vk_shadow_radius", "2.5", 0, "Shadow filter radius in texels");
 
@@ -95,6 +96,8 @@ static ConCommand vk_dlight("vk_dlight", TestVulkanLight, "vk_dlight x y z radiu
 static void SubmitVulkanLights()
 {
 	r_shaderDlights = 0;
+	// Keep all active lights in Source's lightmap updates by default.
+	if (!r_vk_experimental.GetBool()) return;
 	IVulkanLights *api = VulkanLights();
 	if (!api) return;
 
