@@ -307,6 +307,7 @@ public:
 	bool					m_bIsPlayingBack;
 	bool					m_bCompletedEarly;
 	bool					m_bPaused;
+	bool					m_bPausedViaInput;
 	float					m_flCurrentTime;
 	float					m_flFrameTime;
 
@@ -399,6 +400,7 @@ BEGIN_DATADESC( CSceneEntity )
 	DEFINE_FIELD( CSceneEntity, m_bIsPlayingBack, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_bCompletedEarly, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_bPaused, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CSceneEntity, m_bPausedViaInput, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CSceneEntity, m_flCurrentTime, FIELD_FLOAT ),  // relative, not absolute time
 	DEFINE_FIELD( CSceneEntity, m_flFrameTime, FIELD_FLOAT ),  // last frametime
 	DEFINE_FIELD( CSceneEntity, m_bAutomated, FIELD_BOOLEAN ),
@@ -531,6 +533,7 @@ CSceneEntity::CSceneEntity( void )
 	m_bIsPlayingBack	= false;
 	m_bCompletedEarly	= false;
 	m_bPaused			= false;
+	m_bPausedViaInput	= false;
 	m_iszSceneFile		= NULL_STRING;
 	m_flCurrentTime		= 0.0f;
 
@@ -735,8 +738,9 @@ void CSceneEntity::PauseThink( void )
 	if ( !m_pScene )
 		return;
 
-	// Stay paused if pause occurred from interrupt
-	if ( m_bInterrupted )
+	// A map input waits for Resume or Cancel, even when all VCD events
+	// have finished. Only scene sections use the completion checks below.
+	if ( m_bInterrupted || m_bPausedViaInput )
 		return;
 
 	// FIXME:  Game code should check for AI waiting conditions being met, etc.
@@ -816,6 +820,7 @@ void CSceneEntity::DispatchPauseScene( CChoreoScene *scene, const char *paramete
 	// FIXME:  Hook this up to AI, etc. somehow, perhaps poll each actor for conditions using
 	//  scene resume condition iterator
 	PausePlayback();
+	m_bPausedViaInput = false;
 
 	char token[1024];
 
@@ -1242,6 +1247,7 @@ void CSceneEntity::InputStartPlayback( inputdata_t &inputdata )
 void CSceneEntity::InputPausePlayback( inputdata_t &inputdata )
 {
 	PausePlayback();
+	m_bPausedViaInput = m_bPaused;
 }
 
 void CSceneEntity::InputResumePlayback( inputdata_t &inputdata )
@@ -1276,6 +1282,7 @@ void CSceneEntity::StartPlayback( void )
 		return;
 
 	m_bIsPlayingBack	= true;
+	m_bPausedViaInput	= false;
 	m_bCompletedEarly	= false;
 	m_bPaused			= false;
 	m_flCurrentTime		= 0.0f;
@@ -1320,6 +1327,7 @@ void CSceneEntity::ResumePlayback( void )
 	m_pScene->ResumeSimulation();
 
 	m_bPaused = false;
+	m_bPausedViaInput = false;
 }
 
 //-----------------------------------------------------------------------------
