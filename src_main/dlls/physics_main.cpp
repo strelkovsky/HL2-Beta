@@ -265,6 +265,47 @@ void CPhysicsPushedEntities::ComputeRotationalPushDirection( CBaseEntity *pBlock
 //-----------------------------------------------------------------------------
 // Speculatively checks to see if all entities in this list can be pushed
 //-----------------------------------------------------------------------------
+bool NPC_CheckBrushExclude( CBaseEntity *entity, CBaseEntity *brush );
+
+// A movable physics prop can yield to the displaced entity. Let VPhysics
+// resolve that contact rather than stalling the whole pusher hierarchy.
+class CTraceFilterPush : public CTraceFilterSimple
+{
+public:
+	CTraceFilterPush( CBaseEntity *pEntity, bool bMoving )
+		: CTraceFilterSimple( pEntity, pEntity->GetCollisionGroup() ),
+		  m_pEntity( pEntity ), m_pRoot( bMoving ? GetHighestParent( pEntity ) : NULL ) {}
+
+	bool ShouldHitEntity( IHandleEntity *pHandle, int mask )
+	{
+		CBaseEntity *pTest = EntityFromEntityHandle( pHandle );
+		if ( pTest )
+		{
+			if ( m_pRoot && GetHighestParent( pTest ) == m_pRoot )
+				return false;
+			if ( pTest->GetMoveType() == MOVETYPE_VPHYSICS &&
+				 pTest->VPhysicsGetObject() && pTest->VPhysicsGetObject()->IsMoveable() )
+				return false;
+			if ( NPC_CheckBrushExclude( m_pEntity, pTest ) )
+				return false;
+		}
+		return CTraceFilterSimple::ShouldHitEntity( pHandle, mask );
+	}
+
+private:
+	CBaseEntity *m_pEntity;
+	CBaseEntity *m_pRoot;
+};
+
+static bool IsPushedPositionBlocked( CBaseEntity *pEntity )
+{
+	CTraceFilterPush filter( pEntity, false );
+	trace_t trace;
+	UTIL_TraceEntity( pEntity, pEntity->GetAbsOrigin(), pEntity->GetAbsOrigin(),
+		pEntity->PhysicsSolidMaskForEntity(), &filter, &trace );
+	return trace.startsolid;
+}
+
 bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, const Vector &vecAbsPush, bool bRotationalPush )
 {
 	CBaseEntity *pBlocker = info.m_pEntity;
@@ -272,7 +313,9 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 	// See if it's possible to move the entity, but disable all pushers in the hierarchy first
 	int *pPusherHandles = (int*)stackalloc( m_rgPusher.Count() * sizeof(int) );
 	UnlinkPusherList(pPusherHandles);
-	PhysicsCheckSweep( pBlocker, pBlocker->GetAbsOrigin(), vecAbsPush, &info.m_Trace );
+	CTraceFilterPush filter( pBlocker, true );
+	UTIL_TraceEntity( pBlocker, pBlocker->GetAbsOrigin(), pBlocker->GetAbsOrigin() + vecAbsPush,
+		pBlocker->PhysicsSolidMaskForEntity(), &filter, &info.m_Trace );
 	RelinkPusherList(pPusherHandles);
 
 	// Move the blocker into its new position
@@ -285,7 +328,7 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 	if ( (!bRotationalPush) && (info.m_Trace.fraction == 1.0) )
 	{
 		// SE2007 reports this contact without aborting the debug build.
-		if ( pBlocker->PhysicsTestEntityPosition() != false )
+		if ( IsPushedPositionBlocked( pBlocker ) )
 		{
 			Warning("Interpenetrating entities! (%s and %s)\n",
 				pBlocker->GetClassname(), m_rgPusher[0].m_pEntity->GetClassname() );
@@ -297,7 +340,7 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 	// Check to see if we're still blocked by the pushers
 	// FIXME: Shouldn't we simply be testing the blocker against the pusher list here??
 	// FIXME: If the trace fraction == 0 can we early out also?
-	info.m_bBlocked = pBlocker->PhysicsTestEntityPosition();
+	info.m_bBlocked = IsPushedPositionBlocked( pBlocker );
 	if ( !info.m_bBlocked )
 		return true;
 
@@ -501,6 +544,26 @@ public:
 	}
 
 private:
+	bool IntersectsPushers( CBaseEntity *candidate )
+	{
+		Ray_t hull;
+		hull.Init( candidate->GetAbsOrigin(), candidate->GetAbsOrigin(),
+			candidate->WorldAlignMins(), candidate->WorldAlignMaxs() );
+		for ( int i = m_pPushedEntities->m_rgPusher.Count() - 1; i >= 0; --i )
+		{
+			CBaseEntity *pusher = m_pPushedEntities->m_rgPusher[i].m_pEntity;
+			if ( !pusher->IsSolid() || pusher->IsSolidFlagSet( FSOLID_VOLUME_CONTENTS ) ||
+				 !pusher->GetCollideable() || !g_pGameRules->ShouldCollide( candidate->GetCollisionGroup(), pusher->GetCollisionGroup() ) )
+				continue;
+			trace_t hit;
+			enginetrace->ClipRayToEntity( hull, candidate->PhysicsSolidMaskForEntity(),
+				pusher->GetCollideable()->GetEntityHandle(), &hit );
+			if ( hit.startsolid )
+				return true;
+		}
+		return false;
+	}
+
 	bool IsStandingOnPusher( CBaseEntity *pCheck )
 	{
 		if ( pCheck->GetFlags() & FL_ONGROUND )
@@ -569,17 +632,10 @@ private:
 
 		// If we're standing on the pusher or any rigidly attached child
 		// of the pusher, we don't need to bother checking for interpenetration
-		if ( !IsStandingOnPusher(pCheck) )
-		{
-			// FIXME: This does a test against the KD tree...
-			// It would be a ton faster to directly test against all the pushers
-			// in the pusher hierarchy, since we know they are the only ones who changed
-			// It also would avoid re-entrant KD tree iteration
-
-			// see if the ent's bbox is inside the pusher's final position
-			if ( !pCheck->PhysicsTestEntityPosition() )
-				return NULL;
-		}
+		// The broad phase only established an AABB overlap. A test against
+		// the entire world can mistake another prop for part of this pusher.
+		if ( !IsStandingOnPusher( pCheck ) && !IntersectsPushers( pCheck ) )
+			return NULL;
 
 		// NOTE: This is pretty tricky here. If a rigidly attached child comes into
 		// contact with a pusher, we *cannot* push the child. Instead, we must push
