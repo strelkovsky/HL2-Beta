@@ -196,6 +196,10 @@ def junction_vehicles(ents):
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        # The target can still be on the inaccessible catwalk when the depot
+        # opens. Acquire the enemy and let combat AI pick a firing position.
+        if name == b'combine_wave3_aiss' and fields.get(b'goalent') == b'!player':
+            e = e.replace(b'"schedule" "6"', b'"schedule" "3"')
         if defer_freeze and freeze in e:
             e = e.replace(freeze, b'')
         if defer_freeze and name == end:
