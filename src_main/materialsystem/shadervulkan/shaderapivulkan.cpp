@@ -25,6 +25,7 @@
 #include "vulkanmaterial.h"
 #include "materialsystem/ivulkanlights.h"
 #include "vulkanlighting.h"
+#include "vulkanpost.h"
 #include "materialsystem/imaterialsystemstats.h"
 
 namespace
@@ -99,7 +100,8 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
     std::array<float, 4> color{}, background{};
     bool active = false, boundMaterial = false;
     int defaultAnisotropy = 1;
-    bool classic = false;
+    bool classic = false, fxaa = false;
+    float ssao = 0;
     VulkanMatrices matrices;
     VulkanSceneState scene;
     bool overrideDepth = false, depthEnabled = true, equalDepth = false, ignoreDepth = false;
@@ -113,6 +115,8 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights
         frame.shadows = {};
         boundMaterial = false;
         frame.scene.reset();
+        frame.postScene.reset();
+        frame.occlusion.reset();
         frame.lighting = {};
         frame.state = {};
         matrices.Update(frame);
@@ -143,6 +147,8 @@ public:
             renderer = std::make_unique<VulkanRenderer>(adapter);
             classic = util && CommandLine()->FindParm("-vkclassic");
             frame.enhancedWater = util && !classic;
+            fxaa = util && !classic && CommandLine()->ParmValue("-vkfxaa", 1) != 0;
+            ssao = util && !classic ? std::clamp(CommandLine()->ParmValue("-vkssao", 1.f), 0.f, 2.f) : 0.f;
             defaultAnisotropy = frame.enhancedWater ? CommandLine()->ParmValue("-vkaniso", 8) : 1;
             SetAnisotropicLevel(1);
             // The first milestone presents to the primary desktop, including on hybrid GPUs.
@@ -839,6 +845,10 @@ public:
         }
         try
         {
+            VulkanPostProcess post(frame, bw, bh, fxaa, ssao);
+            if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
+                Msg("Vulkan post: FXAA %d, SSAO %.2f, begin %d, draws %u\n", int(fxaa),
+                    frame.occlusion ? ssao : 0.f, int(frame.postBegin), unsigned(frame.draws.size()));
             if (format == IMAGE_FORMAT_BGRA8888)
             {
                 renderer->ReadPixels(background, frame, left, top, width, height, data);
@@ -901,6 +911,7 @@ public:
         {
             int width, height;
             GetWindowSize(width, height);
+            VulkanPostProcess post(frame, width, height, fxaa, ssao);
             renderer->Present(background, frame);
             auto &s = frame.state;
             if (!s.x && !s.y && s.width == width && s.height == height)

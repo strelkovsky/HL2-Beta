@@ -64,7 +64,7 @@ void main()
     fog = vec4(0);
     vertexLight = vec3(1);
     vertexLight2 = vertexLight3 = vec3(0);
-    if (s.flags.w == 6u)
+    if (s.flags.w == 6u || s.flags.w == 9u || s.flags.w == 10u)
     {
         // Full-screen triangle. A nonzero base vertex only rotates the corners.
         vec2 corner = vec2((gl_VertexIndex % 3) == 1 ? 2 : 0, (gl_VertexIndex % 3) == 2 ? 2 : 0);

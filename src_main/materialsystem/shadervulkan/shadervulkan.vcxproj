@@ -55,12 +55,14 @@
     <ClInclude Include="vulkanmatrices.h" />
     <ClInclude Include="vulkanmaterial.h" />
     <ClInclude Include="vulkanlighting.h" />
+    <ClInclude Include="vulkanpost.h" />
+    <None Include="post.glsl" />
     <ClInclude Include="vulkanshadows.h" />
     <ClCompile Include="vulkanrenderer.cpp" />
     <ClInclude Include="vulkanrenderer.h" />
     <CustomBuild Include="mesh.vert;mesh.frag;shadow.frag">
       <Command>"$(VULKAN_SDK)\Bin\glslc.exe" --target-env=vulkan1.0 -mfmt=c "%(FullPath)" -o "$(IntDir)%(Filename)%(Extension).inc"</Command>
-      <AdditionalInputs>$(ProjectDir)studio.glsl;%(AdditionalInputs)</AdditionalInputs>
+      <AdditionalInputs>$(ProjectDir)studio.glsl;$(ProjectDir)post.glsl;%(AdditionalInputs)</AdditionalInputs>
       <Outputs>$(IntDir)%(Filename)%(Extension).inc</Outputs>
     </CustomBuild>
   </ItemGroup>

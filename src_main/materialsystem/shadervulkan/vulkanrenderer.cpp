@@ -421,8 +421,15 @@ struct Display
                 vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, ready);
         };
         for (auto *t : cache.targets) if (t->shadowAtlas) renderTarget(t);
-        for (auto *t : cache.targets) if (!t->shadowAtlas && t != frame.scene.get()) renderTarget(t);
+        for (auto *t : cache.targets)
+            if (!t->shadowAtlas && t != frame.scene.get() && t != frame.postScene.get() && t != frame.occlusion.get())
+                renderTarget(t);
         if (frame.composite != SIZE_MAX) renderTarget(frame.scene.get());
+        if (frame.postBegin != SIZE_MAX)
+        {
+            renderTarget(frame.postScene.get());
+            if (frame.occlusion) renderTarget(frame.occlusion.get());
+        }
         const bool presentCopy = pass == *buffers->pass && buffers->canCopy && !cache.copies.empty();
         RenderView(color, frame, presentCopy ? *buffers->readPass : pass, target, buffers->extent, nullptr, output);
         if (presentCopy)
@@ -488,8 +495,13 @@ struct Display
         {
             const auto &draw = frame.draws[i];
             const auto &s = draw.state;
-            const auto *destination = !s.target && frame.composite != SIZE_MAX && i < frame.composite
-                ? frame.scene.get() : s.target.get();
+            const auto *destination = s.target.get();
+            if (!destination)
+            {
+                if (frame.composite != SIZE_MAX && i < frame.composite) destination = frame.scene.get();
+                else if (frame.postBegin != SIZE_MAX && i < frame.postBegin) destination = frame.postScene.get();
+                else if (s.surface.flags[3] == OcclusionPass) destination = frame.occlusion.get();
+            }
             if (destination != texture) continue;
             if (draw.copyTo)
             {

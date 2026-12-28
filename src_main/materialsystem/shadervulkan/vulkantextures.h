@@ -217,6 +217,11 @@ struct TextureCache
         };
         // Cache updates to the shadow atlas even when the receiver is offscreen.
         if (frame.composite != SIZE_MAX) allocateTarget(frame.scene);
+        if (frame.postBegin != SIZE_MAX)
+        {
+            allocateTarget(frame.postScene);
+            if (frame.occlusion) allocateTarget(frame.occlusion);
+        }
         std::unordered_set<VulkanTexture *> written;
         for (auto &draw : frame.draws)
             if (draw.state.target)

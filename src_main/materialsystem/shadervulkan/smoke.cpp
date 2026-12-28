@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <cmath>
+#include "vulkanpost.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "materialsystem/imaterialsystemstats.h"
@@ -908,6 +909,46 @@ static int TestFog(IShaderAPI *api, IVulkanLights *lights)
     return 0;
 }
 
+static int TestPostPasses()
+{
+    VulkanFrame f;
+    f.draws.resize(4);
+    for (auto &draw : f.draws)
+    {
+        draw.indexCount = 3;
+        draw.state.width = 321;
+        draw.state.height = 241;
+        draw.state.perspective = true;
+        draw.state.projectionX = draw.state.projectionY = 1;
+    }
+    f.draws[1].state.maxDepth = 0.3f; // viewmodel
+    f.draws[2].state.perspective = false; // HUD
+    f.draws[3].state.target = std::make_shared<VulkanTexture>(64, 64, 0);
+    for (int mode = 0; mode < 4; ++mode)
+    {
+        CHECK(f.postBegin == SIZE_MAX && f.draws.size() == 4 && f.indices.empty() && f.vertices.empty());
+        const bool ao = (mode & 2) != 0;
+        VulkanPostProcess post(f, 321, 241, (mode & 1) != 0, ao ? 1.f : 0.f);
+        if (!mode) { CHECK(f.postBegin == SIZE_MAX); continue; }
+        CHECK(f.postBegin == 2 && f.indices.size() == 3 && f.vertices.size() == 3);
+        CHECK(f.postScene->width == 321 && f.postScene->height == 241);
+        const auto &resolve = f.draws[ao ? 3 : 2].state;
+        CHECK(resolve.surface.flags[3] == ResolvePass && resolve.surface.flags[0] == (mode & 1));
+        CHECK(resolve.textures[WaterRefraction] == f.postScene && resolve.textures[Mask] == f.occlusion);
+        if (ao)
+        {
+            CHECK(f.draws[2].state.surface.flags[3] == OcclusionPass);
+            CHECK(f.occlusion->width == 161 && f.occlusion->height == 121);
+        }
+    }
+    CHECK(f.draws.size() == 4 && !f.draws[2].state.perspective && f.draws[3].state.target);
+    f.composite = 1;
+    VulkanPostProcess underwater(f, 321, 241, true, 1.f);
+    CHECK(f.postBegin == 2 && !f.occlusion && f.draws[2].state.surface.flags[3] == ResolvePass);
+    puts("FXAA/SSAO routing, odd extents, repeated readback and HUD ordering passed");
+    return 0;
+}
+
 static int TestWorld(IShaderAPI *api)
 {
     float m[16]{};
@@ -1086,6 +1127,7 @@ int main(int argc, char **argv)
     CHECK(TestLighting(api, lights) == 0);
     CHECK(TestShadowMaps(api, lights) == 0);
     CHECK(TestFog(api, lights) == 0);
+    CHECK(TestPostPasses() == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);

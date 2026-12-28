@@ -81,7 +81,8 @@ static_assert(sizeof(VulkanSurface) == 25 * 16);
 
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
-enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass, RefractPass };
+enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass, RefractPass,
+                  OcclusionPass, ResolvePass };
 
 // std430 binding 10. Only lit draws need an entry.
 struct VulkanLighting
@@ -124,6 +125,7 @@ struct VulkanDrawState
     std::shared_ptr<VulkanTexture> target;
     int x = 0, y = 0, width = 0, height = 0;
     float minDepth = 0, maxDepth = 1;
+    float projectionX = 0, projectionY = 0;
     bool perspective = false;
     VulkanDepth depth = VulkanDepth::LessEqual;
 };
@@ -151,6 +153,8 @@ struct VulkanFrame
     std::vector<VulkanLighting> lights;
     std::shared_ptr<VulkanTexture> scene;
     size_t composite = SIZE_MAX;
+    std::shared_ptr<VulkanTexture> postScene, occlusion;
+    size_t postBegin = SIZE_MAX;
     bool underwater = false, experimental = false;
     bool enhancedWater = false;
     int anisotropy = 1;

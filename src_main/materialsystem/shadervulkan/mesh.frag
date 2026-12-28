@@ -356,8 +356,22 @@ vec3 underwater(vec2 p)
     return mix(selfTint.rgb, scene, transmission);
 }
 
+#include "post.glsl"
+
 void shade()
 {
+    if (flags.w == 9u)
+    {
+        outputColor = ambientOcclusion();
+        return;
+    }
+    if (flags.w == 10u)
+    {
+        vec3 scene = flags.x != 0u ? fxaa(uv.xy) : texelFetch(detailTexture, ivec2(gl_FragCoord.xy), 0).rgb;
+        if (selfTint.x > 0.0) scene *= resolveOcclusion();
+        outputColor = vec4(scene, 1.0);
+        return;
+    }
     if (flags.w == 6u)
     {
         outputColor = vec4(underwater(uv.xy), 1);

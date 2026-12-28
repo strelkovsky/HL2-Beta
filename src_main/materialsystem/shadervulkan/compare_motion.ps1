@@ -1,6 +1,6 @@
 # Compare DirectX with classic Vulkan, or both Vulkan modes with -Graphics.
 # Run from a built checkout with the HL2 content installed.
-param([switch]$Gates, [switch]$Refraction, [switch]$Graphics)
+param([switch]$Gates, [switch]$Refraction, [switch]$Graphics, [switch]$Post)
 $ErrorActionPreference = 'Stop'
 $gateViews = @(
     @('-2224 -2328 -16', '4 28 0'),
@@ -51,7 +51,8 @@ $views = [ordered]@{
         @('-875 3124 247', '-6 270 0')
     )
 }
-if ($Graphics) {
+if ($Graphics -or $Post) {
+    $prison = $views['d2_prison_02']
     $views = [ordered]@{
         'd1_trainstation_02' = @(
             @('-2224 -2328 -16', '4 28 0'),
@@ -68,7 +69,14 @@ if ($Graphics) {
         'd1_canals_06' = $views['d1_canals_06']
     }
 }
-$multiMap = $Refraction -or $Graphics
+if ($Post) {
+    $views = [ordered]@{
+        'd1_trainstation_02' = $views['d1_trainstation_02']
+        'd2_prison_02' = $prison
+        'd2_coast_03' = $views['d2_coast_03']
+    }
+}
+$multiMap = $Refraction -or $Graphics -or $Post
 $out = (Resolve-Path "$PSScriptRoot/../../../build").Path
 $tests = Join-Path $out 'hl2/testscripts'
 New-Item -ItemType Directory -Force -Path $tests | Out-Null
@@ -133,8 +141,8 @@ function New-MotionScript($scene, $renderer) {
     'quit'
 }
 
-$renderers = if ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
-$size = if ($Graphics) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
+$renderers = if ($Post) { 'off', 'fxaa', 'ssao', 'both' } elseif ($Graphics) { 'classic', 'gfx' } else { 'dx', 'vk' }
+$size = if ($Graphics -or $Post) { '-w 1440 -h 1080' } else { '-w 960 -h 720' }
 $scenes = if ($multiMap) { $views.Keys } elseif ($Gates) { 'gates' } else { 'canal', 'station' }
 foreach ($scene in $scenes) {
     $count = if ($multiMap) { $views[$scene].Count } elseif ($Gates) { $gateViews.Count } else { 3 }
@@ -144,6 +152,8 @@ foreach ($scene in $scenes) {
         $options = "-windowed $size -nosound -nojoy -novid -condebug -game hl2 -noassert -nomouse -backgroundtest -TestScript $test"
         if ($renderer -ne 'dx') { $options += ' -vulkan' }
         if ($renderer -in 'classic', 'vk') { $options += ' -vkclassic' }
+        if ($renderer -in 'off', 'fxaa') { $options += ' -vkssao 0' }
+        if ($renderer -in 'off', 'ssao') { $options += ' -vkfxaa 0' }
         $start = Get-Date
         $game = Start-Process -FilePath "$out/hl2.exe" -WorkingDirectory $out -WindowStyle Hidden -ArgumentList $options -PassThru
         if (!$game.WaitForExit(120000)) { throw "$test timed out (PID $($game.Id))" }

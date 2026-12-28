@@ -79,6 +79,8 @@ public:
         if (mode > MATERIAL_MODEL) return;
         const auto projection = Get(MATERIAL_PROJECTION);
         Matrix result;
+        state.projectionX = stacks[MATERIAL_PROJECTION].back()._11;
+        state.projectionY = stacks[MATERIAL_PROJECTION].back()._22;
         frame.projectionZ = stacks[MATERIAL_PROJECTION].back()._33;
         frame.projectionW = stacks[MATERIAL_PROJECTION].back()._43;
         const auto vp = Get(MATERIAL_VIEW) * projection;
