@@ -3371,3 +3371,274 @@ void CFrictionModifier::EndTouch( CBaseEntity *pOther )
 }
 
 #endif //HL1_DLL
+
+// Orange Box motion fields. Players in this branch are moved by game
+// movement, so apply their correction to the player velocity on touch.
+extern ConVar sv_gravity;
+class CTriggerVPhysicsMotion : public CBaseTrigger, public IMotionEvent
+{
+	DECLARE_CLASS( CTriggerVPhysicsMotion, CBaseTrigger );
+
+public:
+	void Spawn();
+	void Touch( CBaseEntity *pOther );
+	virtual void UpdateOnRemove();
+	CTriggerVPhysicsMotion() : m_gravityScale( 1 ), m_linearScale( 1 ), m_angularScale( 1 ) {}
+	void OnRestore();
+
+	void StartTouch( CBaseEntity *pOther );
+	void EndTouch( CBaseEntity *pOther );
+
+	void InputSetVelocityLimitTime( inputdata_t &inputdata );
+
+	float LinearLimit();
+
+	inline bool HasGravityScale() { return m_gravityScale != 1.0 ? true : false; }
+	inline bool HasAirDensity() { return m_addAirDensity != 0 ? true : false; }
+	inline bool HasLinearLimit() { return LinearLimit() != 0.0f; }
+	inline bool HasLinearScale() { return m_linearScale != 1.0 ? true : false; }
+	inline bool HasAngularLimit() { return m_angularLimit != 0 ? true : false; }
+	inline bool HasAngularScale() { return m_angularScale != 1.0 ? true : false; }
+	inline bool HasLinearForce() { return m_linearForce != 0.0 ? true : false; }
+
+	DECLARE_DATADESC();
+
+	virtual simresult_e	Simulate( IPhysicsMotionController *pController, IPhysicsObject *pObject, float deltaTime, Vector &linear, AngularImpulse &angular );
+
+private:
+	IPhysicsMotionController	*m_pController;
+
+
+
+	float						m_gravityScale;
+	float						m_addAirDensity;
+	float						m_linearLimit;
+	float						m_linearLimitDelta;
+	float						m_linearLimitTime;
+	float						m_linearLimitStart;
+	float						m_linearLimitStartTime;
+	float						m_linearScale;
+	float						m_angularLimit;
+	float						m_angularScale;
+	float						m_linearForce;
+	QAngle						m_linearForceAngles;
+};
+
+
+//------------------------------------------------------------------------------
+// Save/load
+//------------------------------------------------------------------------------
+BEGIN_DATADESC( CTriggerVPhysicsMotion )
+	DEFINE_PHYSPTR( CTriggerVPhysicsMotion, m_pController ),
+
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_gravityScale, FIELD_FLOAT, "SetGravityScale" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_addAirDensity, FIELD_FLOAT, "SetAdditionalAirDensity" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_linearLimit, FIELD_FLOAT, "SetVelocityLimit" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_linearLimitDelta, FIELD_FLOAT, "SetVelocityLimitDelta" ),
+	DEFINE_FIELD( CTriggerVPhysicsMotion, m_linearLimitTime, FIELD_FLOAT ),
+	DEFINE_FIELD( CTriggerVPhysicsMotion, m_linearLimitStart, FIELD_FLOAT ),
+	DEFINE_FIELD( CTriggerVPhysicsMotion, m_linearLimitStartTime, FIELD_TIME ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_linearScale, FIELD_FLOAT, "SetVelocityScale" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_angularLimit, FIELD_FLOAT, "SetAngVelocityLimit" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_angularScale, FIELD_FLOAT, "SetAngVelocityScale" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_linearForce, FIELD_FLOAT, "SetLinearForce" ),
+	DEFINE_INPUT( CTriggerVPhysicsMotion, m_linearForceAngles, FIELD_VECTOR, "SetLinearForceAngles" ),
+
+	DEFINE_INPUTFUNC( CTriggerVPhysicsMotion, FIELD_STRING, "SetVelocityLimitTime", InputSetVelocityLimitTime ),
+END_DATADESC()
+
+
+LINK_ENTITY_TO_CLASS( trigger_vphysics_motion, CTriggerVPhysicsMotion );
+
+void CTriggerVPhysicsMotion::Spawn()
+{
+	m_pController = physenv->CreateMotionController( this );
+	InitTrigger();
+}
+
+void CTriggerVPhysicsMotion::UpdateOnRemove()
+{
+	if ( m_pController )
+	{
+		physenv->DestroyMotionController( m_pController );
+		m_pController = NULL;
+	}
+	BaseClass::UpdateOnRemove();
+}
+
+void CTriggerVPhysicsMotion::OnRestore()
+{
+	BaseClass::OnRestore();
+	if ( m_pController )
+		m_pController->SetEventHandler( this );
+}
+
+void CTriggerVPhysicsMotion::StartTouch( CBaseEntity *other )
+{
+	if ( m_bDisabled || !PassesTriggerFilters( other ) || IsTouching( other ) )
+		return;
+	BaseClass::StartTouch( other );
+	if ( other->IsPlayer() )
+		return;
+	IPhysicsObject *object = other->VPhysicsGetObject();
+	if ( m_pController && object && object->IsMoveable() )
+	{
+		m_pController->AttachObject( object );
+		object->Wake();
+	}
+}
+
+void CTriggerVPhysicsMotion::EndTouch( CBaseEntity *other )
+{
+	if ( m_pController && IsTouching( other ) && !other->IsPlayer() && other->VPhysicsGetObject() )
+		m_pController->DetachObject( other->VPhysicsGetObject() );
+	BaseClass::EndTouch( other );
+}
+
+void CTriggerVPhysicsMotion::Touch( CBaseEntity *other )
+{
+	CBasePlayer *player = ToBasePlayer( other );
+	if ( !player || m_bDisabled || player->GetMoveType() != MOVETYPE_WALK || !PassesTriggerFilters( player ) )
+		return;
+
+	float dt = gpGlobals->frametime;
+	Vector velocity = player->GetAbsVelocity();
+	velocity.z -= ( m_gravityScale - 1.0f ) * sv_gravity.GetFloat() * dt;
+	if ( HasLinearForce() )
+	{
+		Vector dir;
+		AngleVectors( m_linearForceAngles, &dir );
+		velocity += dir * ( m_linearForce * dt );
+	}
+	Vector direction = velocity;
+	float speed = VectorNormalize( direction );
+	if ( HasAirDensity() && player->VPhysicsGetObject() )
+	{
+		float drag = player->VPhysicsGetObject()->CalculateLinearDrag( direction );
+		speed *= max( 0.0f, 1.0f - 0.5f * m_addAirDensity * drag * dt );
+	}
+	float limit = LinearLimit();
+	if ( limit > 0 && speed > limit )
+		speed = m_linearLimitDelta > 0 ? max( limit, speed - m_linearLimitDelta ) : limit;
+	speed *= max( 0.0f, 1.0f + (m_linearScale - 1.0f) * dt );
+	velocity = direction * speed;
+	player->SetAbsVelocity( velocity );
+	if ( velocity.z <= 0 )
+		player->m_Local.m_flFallVelocity = -velocity.z;
+}
+
+float CTriggerVPhysicsMotion::LinearLimit()
+{
+	if ( m_linearLimitTime == 0.0f )
+		return m_linearLimit;
+
+	float dt = gpGlobals->curtime - m_linearLimitStartTime;
+	if ( dt >= m_linearLimitTime )
+	{
+		m_linearLimitTime = 0.0;
+		return m_linearLimit;
+	}
+
+	dt /= m_linearLimitTime;
+	float flLimit = RemapVal( dt, 0.0f, 1.0f, m_linearLimitStart, m_linearLimit );
+	return flLimit;
+}
+
+void CTriggerVPhysicsMotion::InputSetVelocityLimitTime( inputdata_t &inputdata )
+{
+	m_linearLimitStart = LinearLimit();
+	m_linearLimitStartTime = gpGlobals->curtime;
+
+	float args[2] = {};
+	UTIL_StringToFloatArray( args, 2, inputdata.value.String() );
+	m_linearLimit = args[0];
+	m_linearLimitTime = max( 0.0f, args[1] );
+}
+
+//------------------------------------------------------------------------------
+// Apply the forces to the entity
+//------------------------------------------------------------------------------
+IMotionEvent::simresult_e CTriggerVPhysicsMotion::Simulate( IPhysicsMotionController *pController, IPhysicsObject *pObject, float deltaTime, Vector &linear, AngularImpulse &angular )
+{
+	if ( m_bDisabled )
+		return SIM_NOTHING;
+
+	linear.Init();
+	angular.Init();
+
+	if ( HasGravityScale() )
+	{
+		// assume object already has 1.0 gravities applied to it, so apply the additional amount
+		linear.z -= (m_gravityScale-1) * sv_gravity.GetFloat();
+	}
+
+	if ( HasLinearForce() )
+	{
+		Vector vecForceDir;
+		AngleVectors( m_linearForceAngles, &vecForceDir );
+		VectorMA( linear, m_linearForce, vecForceDir, linear );
+	}
+
+	if ( HasAirDensity() || HasLinearLimit() || HasLinearScale() || HasAngularLimit() || HasAngularScale() )
+	{
+		Vector vel;
+		AngularImpulse angVel;
+		pObject->GetVelocity( &vel, &angVel );
+		vel += linear * deltaTime; // account for gravity scale
+
+		Vector unitVel = vel;
+		Vector unitAngVel = angVel;
+
+		float speed = VectorNormalize( unitVel );
+		float angSpeed = VectorNormalize( unitAngVel );
+
+		float speedScale = 0.0;
+		float angSpeedScale = 0.0;
+
+		if ( HasAirDensity() )
+		{
+			float linearDrag = -0.5 * m_addAirDensity * pObject->CalculateLinearDrag( unitVel ) * deltaTime;
+			if ( linearDrag < -1 )
+			{
+				linearDrag = -1;
+			}
+			speedScale += linearDrag / deltaTime;
+			float angDrag = -0.5 * m_addAirDensity * pObject->CalculateAngularDrag( unitAngVel ) * deltaTime;
+			if ( angDrag < -1 )
+			{
+				angDrag = -1;
+			}
+			angSpeedScale += angDrag / deltaTime;
+		}
+
+		if ( HasLinearLimit() && speed > m_linearLimit )
+		{
+			float flDeltaVel = (LinearLimit() - speed) / deltaTime;
+			if ( m_linearLimitDelta != 0.0f )
+			{
+				float flMaxDeltaVel = -m_linearLimitDelta / deltaTime;
+				if ( flDeltaVel < flMaxDeltaVel )
+				{
+					flDeltaVel = flMaxDeltaVel;
+				}
+			}
+			VectorMA( linear, flDeltaVel, unitVel, linear );
+		}
+		if ( HasAngularLimit() && angSpeed > m_angularLimit )
+		{
+			angular += ((m_angularLimit - angSpeed)/deltaTime) * unitAngVel;
+		}
+		if ( HasLinearScale() )
+		{
+			speedScale = ( (speedScale+1) * m_linearScale ) - 1;
+		}
+		if ( HasAngularScale() )
+		{
+			angSpeedScale = ( (angSpeedScale+1) * m_angularScale ) - 1;
+		}
+		linear += vel * speedScale;
+		angular += angVel * angSpeedScale;
+	}
+
+	return SIM_GLOBAL_ACCELERATION;
+}
