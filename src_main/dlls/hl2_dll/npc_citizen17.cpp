@@ -58,6 +58,7 @@ ConVar	sk_citizen_heal_ally_min_pct	( "sk_citizen_heal_ally_min_pct",	"0.90");
 ConVar sk_citizen_heal_player_min_forced( "sk_citizen_heal_player_min_forced", "10" );
 const float HEAL_RANGE = 30*12;
 const float HEAL_TARGET_RANGE = 120;
+const float HEAL_TARGET_RANGE_Z = 72;
 
 //=========================================================
 // Citizen activities
@@ -622,6 +623,10 @@ bool CNPC_Citizen::ShouldHealTarget( CBaseEntity *pTarget, bool bActiveUse )
 	if ( pTarget->IsPlayer() && SupplyAmmoType( ToBasePlayer( pTarget ) ) >= 0 )
 		return true;
 	if ( !HasSpawnFlags( SF_CITIZEN_MEDIC ) || pTarget->m_iHealth >= pTarget->m_iMaxHealth )
+		return false;
+	// Use the Orange Box vertical limit before committing to a ground route.
+	// A player dropping into the garage can still be on the floor above.
+	if ( fabs( pTarget->GetAbsOrigin().z - GetAbsOrigin().z ) >= HEAL_TARGET_RANGE_Z )
 		return false;
 	if ( !bActiveUse && GetCommandGoal() != vec3_invalid &&
 		 ( pTarget->GetAbsOrigin() - GetAbsOrigin() ).Length() >= HEAL_TARGET_RANGE )
