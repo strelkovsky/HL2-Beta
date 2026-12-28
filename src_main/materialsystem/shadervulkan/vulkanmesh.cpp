@@ -216,9 +216,22 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
         memcpy(out.uv, attributes[i].uv[0], sizeof(out.uv));
         memcpy(out.lightUV, attributes[i].uv[1], sizeof(out.lightUV));
         out.lightStep = attributes[i].uv[2][0];
+        memcpy(out.weights, attributes[i].weights, sizeof(out.weights));
+        memcpy(out.bones, attributes[i].bones, sizeof(out.bones));
         memcpy(out.normal, attributes[i].normal, sizeof(out.normal));
         memcpy(out.tangent, attributes[i].tangentS, sizeof(out.tangent));
         memcpy(out.bitangent, attributes[i].tangentT, sizeof(out.bitangent));
+        // Studio meshes supply tangent.xyz and handedness through UserData.
+        const auto &t = attributes[i].user;
+        if (t[3] == 1.f || t[3] == -1.f)
+        {
+            memcpy(out.tangent, t, sizeof(out.tangent));
+            for (int j = 0; j < 3; ++j)
+            {
+                const int a = (j + 1) % 3, b = (j + 2) % 3;
+                out.bitangent[j] = (out.normal[a] * t[b] - out.normal[b] * t[a]) * t[3];
+            }
+        }
     }
     if (colors)
     {
@@ -235,7 +248,7 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
 
 void VulkanMesh::Queue(int first, int count)
 {
-    if (!frame.backBuffer || frame.skipMaterial) return;
+    if (!frame.validTarget || frame.skipMaterial || (frame.state.target && frame.state.water)) return;
     VulkanMesh &vb = vertexOverride ? *vertexOverride : *this;
     VulkanMesh &ib = indexOverride ? *indexOverride : *this;
     const auto colors = colorMesh.lock();
@@ -286,6 +299,15 @@ void VulkanMesh::Queue(int first, int count)
     // The engine can change the lightmap page without rebinding the material.
     if (frame.state.useLightmap) api.BindLightmap(SHADER_TEXTURE_STAGE1);
     auto state = frame.state;
+    state.surface.clip = {frame.clipHeight, frame.clipDirection, frame.projectionZ, frame.projectionW};
+    if (frame.influences && vb.boneWeights)
+    {
+        // StudioRender can reuse the same VB with different hardware slots per strip.
+        state.surface.skin[0] = uint32_t(frame.palettes.size());
+        state.surface.skin[1] = frame.influences;
+        state.constants.mvp = frame.viewProjection;
+        frame.palettes.insert(frame.palettes.end(), frame.bones.begin(), frame.bones.end());
+    }
     const int base = vb.Snapshot(colors.get());
     auto emit = [&](VulkanPass pass, VulkanBlend blend) {
         state.surface.flags[3] = pass;
@@ -294,6 +316,19 @@ void VulkanMesh::Queue(int first, int count)
         VulkanMeshSubmitted(topology, count);
     };
 
+    if (state.shadow)
+    {
+        emit(ShadowPass, VulkanBlend::Modulate2x);
+        drawn = true;
+        return;
+    }
+    if (state.water)
+    {
+        state.surface.viewport = {float(state.x), float(state.y), float(state.width), float(state.height)};
+        emit(WaterPass, VulkanBlend::Opaque);
+        drawn = true;
+        return;
+    }
     // Transparent detail has to modulate the source, not the background.
     const bool opaque = state.blend == VulkanBlend::Opaque;
     state.surface.detail[3] = state.textures[Detail] && !opaque ? 1.f : 0.f;

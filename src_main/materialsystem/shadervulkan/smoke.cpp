@@ -169,6 +169,86 @@ static int TestLayers(IShaderAPI *api)
     return 0;
 }
 
+static int TestSkinning(IShaderAPI *api)
+{
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_BONEWEIGHT(2) | VERTEX_BONE_INDEX), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.BoneWeight(0, 0.25f);
+        b.BoneWeight(1, 0.25f);
+        b.BoneMatrix(0, 1);
+        b.BoneMatrix(1, 17);
+        b.BoneMatrix(2, 52);
+        Vertex(b, i == 0 || i == 3 ? -0.07f : 0.07f, i < 2 ? 0.5f : -0.5f, 19, 90, 150);
+    }
+    b.End();
+    api->ClearColor3ub(1, 2, 3);
+    api->ClearBuffers(true, true, 320, 240);
+    api->MatrixMode(MATERIAL_MODEL);
+    api->PushMatrix();
+    api->Translate(2, 0, 0); // palette already includes the entity transform
+    api->SetNumBoneWeights(3);
+    api->MatrixMode(MATERIAL_MODEL_MATRIX(52));
+    api->PushMatrix();
+    api->Translate(-1, 0, 0);
+    mesh->Draw();
+    api->Translate(2, 0, 0);
+    mesh->Draw();
+    api->PopMatrix();
+    api->SetNumBoneWeights(0);
+    api->MatrixMode(MATERIAL_MODEL);
+    api->PopMatrix();
+    api->DestroyStaticMesh(mesh);
+    CHECK(Pixel(api, 80, 120, 19, 90, 150));
+    CHECK(Pixel(api, 240, 120, 19, 90, 150));
+    CHECK(Pixel(api, 160, 120, 1, 2, 3));
+    api->SwapBuffers();
+    puts("Per-strip bone palettes, implicit weight and matrix restore passed");
+    return 0;
+}
+
+static int TestSceneTexture(IShaderAPI *api)
+{
+    api->CreateTexture(40, 64, 64, IMAGE_FORMAT_BGRA8888, 1, 1, TEXTURE_CREATE_RENDERTARGET);
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.TexCoord2f(0, 0.5f, 0.5f);
+        Vertex(b, i == 0 || i == 3 ? -0.6f : 0.6f, i < 2 ? 0.6f : -0.6f, 255, 255, 255);
+    }
+    b.End();
+    for (int i = 0; i < 2; ++i)
+    {
+        api->SetRenderTarget(40);
+        api->Viewport(0, 0, 64, 64);
+        api->ClearColor3ub(20, 40, 60);
+        api->ClearBuffers(true, true, 64, 64);
+        api->SetHeightClipZ(0.75f);
+        api->SetHeightClipMode(i ? MATERIAL_HEIGHTCLIPMODE_RENDER_ABOVE_HEIGHT :
+                                   MATERIAL_HEIGHTCLIPMODE_RENDER_BELOW_HEIGHT);
+        mesh->Draw();
+        api->SetHeightClipMode(MATERIAL_HEIGHTCLIPMODE_DISABLE);
+        api->SetRenderTarget();
+        api->Viewport(0, 0, 320, 240);
+        api->ClearColor3ub(1, 2, 3);
+        api->ClearBuffers(true, true, 320, 240);
+        api->BindTexture(SHADER_TEXTURE_STAGE0, 40);
+        mesh->Draw();
+        api->BindTexture(SHADER_TEXTURE_STAGE0, 0);
+        CHECK(Pixel(api, 160, 120, i ? 20 : 255, i ? 40 : 255, i ? 60 : 255));
+        CHECK(Pixel(api, 10, 10, 1, 2, 3));
+        api->SwapBuffers();
+    }
+    api->DeleteTexture(40);
+    api->DestroyStaticMesh(mesh);
+    puts("Offscreen rendering, height clipping and sampling across frames passed");
+    return 0;
+}
+
 static int TestMeshes(IShaderAPI *api)
 {
     CMeshBuilder b;
@@ -192,7 +272,7 @@ static int TestMeshes(IShaderAPI *api)
 
     MeshDesc_t d;
     left->ModifyBegin(0, 4, 0, 6, d);
-    CHECK(d.m_ActualVertexSize == 72 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    CHECK(d.m_ActualVertexSize == 84 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
     left->ModifyEnd();
     unsigned short out[9]{};
     left->GeneratePolygonIndexBuffer(out, 9, 2);
@@ -511,6 +591,8 @@ int main(int argc, char **argv)
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
     CHECK(TestTextures(api) == 0);
     CHECK(TestLayers(api) == 0);
+    CHECK(TestSkinning(api) == 0);
+    CHECK(TestSceneTexture(api) == 0);
     CHECK(TestMeshes(api) == 0);
     stats->BeginFrame();
     CHECK(TestWorld(api) == 0);

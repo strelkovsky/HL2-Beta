@@ -70,11 +70,21 @@ public:
         return DirectX::XMVectorGetX(det) == 0 ? DirectX::XMMatrixIdentity() : inverse;
     }
 
-    void Update(VulkanDrawState &state) const
+    void Update(VulkanFrame &frame) const
     {
+        static_assert(std::tuple_size<decltype(frame.bones)>::value == NUM_MODEL_TRANSFORMS);
+        auto &state = frame.state;
+        if (mode >= MATERIAL_MODEL && mode < MATERIAL_MODEL_MAX)
+            Copy(mode, frame.bones[mode - MATERIAL_MODEL].data());
+        if (mode > MATERIAL_MODEL) return;
         const auto projection = Get(MATERIAL_PROJECTION);
         Matrix result;
-        DirectX::XMStoreFloat4x4(&result, Get(MATERIAL_MODEL) * Get(MATERIAL_VIEW) * projection);
+        frame.projectionZ = stacks[MATERIAL_PROJECTION].back()._33;
+        frame.projectionW = stacks[MATERIAL_PROJECTION].back()._43;
+        const auto vp = Get(MATERIAL_VIEW) * projection;
+        DirectX::XMStoreFloat4x4(&result, vp);
+        memcpy(frame.viewProjection.data(), &result, sizeof(result));
+        DirectX::XMStoreFloat4x4(&result, Get(MATERIAL_MODEL) * vp);
         Copy(MATERIAL_MODEL, state.surface.model.data());
         DirectX::XMFLOAT4 eye;
         DirectX::XMStoreFloat4(&eye, CameraToWorld().r[3]);

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "imaterialsysteminternal.h"
+#include "imaterialinternal.h"
+#include "materialsystem/ishader.h"
 
 // Material proxies have already run by the time IShaderAPI::Bind is called.
 // Capture their parameters and let ITextureInternal select the animation frame.
@@ -8,7 +10,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
                                IMaterialSystemInternal *materials)
 {
     state.textures = {};
-    state.useLightmap = false;
+    state.useLightmap = state.water = state.shadow = false;
     state.blend = VulkanBlend::Opaque;
     auto &c = state.constants;
     auto &s = state.surface;
@@ -48,6 +50,37 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         static_cast<ITextureInternal *>(texture)->Bind(TextureStage_t(slot), index ? index->GetIntValue() : 0);
         return state.textures[slot] ? texture : nullptr;
     };
+
+    const auto shader = static_cast<IMaterialInternal *>(mat)->GetShader();
+    if (shader && (!_stricmp(shader->GetName(), "Shadow") || !_strnicmp(shader->GetName(), "Shadow_DX", 9)))
+    {
+        state.shadow = true;
+        bind(Base, "$basetexture", "$frame");
+        transform("$basetexturetransform", c.transformS, c.transformT);
+        rgb("$color", c.tint);
+        c.params[2] = 0;
+        return;
+    }
+    if (shader && _strnicmp(shader->GetName(), "Water", 5) == 0)
+    {
+        state.water = true;
+        if (bind(Bump, "$normalmap", "$bumpframe")) s.flags[0] = 1;
+        transform("$bumptransform", s.bumpS, s.bumpT);
+        bind(Environment, "$envmap", "$envmapframe");
+        if (!number("$forcecheap", 0))
+        {
+            // Water reuses the mask and detail samplers for the two scene views.
+            bind(WaterReflection, "$reflecttexture", "$frame");
+            bind(WaterRefraction, "$refracttexture", "$frame");
+        }
+        rgb("$reflecttint", s.reflectTint);
+        rgb("$refracttint", s.refractTint);
+        rgb("$fogcolor", s.waterFog);
+        s.reflectTint[3] = number("$reflectamount", 0);
+        s.refractTint[3] = number("$refractamount", 0);
+        s.waterFog[3] = std::max(0.f, number("$waterdepth", 100));
+        return;
+    }
 
     bind(Base, "$basetexture", "$frame");
     bind(SecondBase, "$basetexture2", "$frame2");

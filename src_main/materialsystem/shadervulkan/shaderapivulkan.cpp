@@ -102,8 +102,11 @@ class CShaderAPIVulkan final : public CShaderAPIEmpty
     {
         matrices.Reset();
         frame.state = {};
-        matrices.Update(frame.state);
-        frame.backBuffer = true;
+        matrices.Update(frame);
+        frame.validTarget = true;
+        frame.influences = 0;
+        frame.clipHeight = frame.clipDirection = 0;
+        frame.bones.fill(frame.state.surface.model);
         frame.skipMaterial = overrideDepth = equalDepth = ignoreDepth = false;
         depthEnabled = true;
     }
@@ -286,19 +289,19 @@ public:
 
     void MatrixMode(MaterialMatrixMode_t mode) override { matrices.Select(mode); }
     void PushMatrix() override { matrices.Push(); }
-    void PopMatrix() override { matrices.Pop(); matrices.Update(frame.state); }
+    void PopMatrix() override { matrices.Pop(); matrices.Update(frame); }
     void GetMatrix(MaterialMatrixMode_t mode, float *dst) override { matrices.Copy(mode, dst); }
 
     void Load(DirectX::FXMMATRIX value)
     {
         matrices.Load(value);
-        matrices.Update(frame.state);
+        matrices.Update(frame);
     }
 
     void Multiply(DirectX::FXMMATRIX value, bool local = true)
     {
         matrices.Multiply(value, local);
-        matrices.Update(frame.state);
+        matrices.Update(frame);
     }
 
     void LoadIdentity() override { Load(DirectX::XMMatrixIdentity()); }
@@ -380,10 +383,28 @@ public:
         UpdateDepth();
     }
 
+    int MaxVertexShaderBlendMatrices() const override { return NUM_MODEL_TRANSFORMS; }
+    int MaxBlendMatrices() const override { return 3; }
+    int MaxBlendMatrixIndices() const override { return NUM_MODEL_TRANSFORMS; }
+    void SetNumBoneWeights(int n) override { frame.influences = std::clamp(n, 0, 3); }
+    int GetCurrentNumBones() const override { return frame.influences; }
+
+    void SetHeightClipZ(float z) override { frame.clipHeight = z; }
+    void SetHeightClipMode(MaterialHeightClipMode_t mode) override
+    {
+        frame.clipDirection = mode == MATERIAL_HEIGHTCLIPMODE_RENDER_ABOVE_HEIGHT ? 1.f :
+                              mode == MATERIAL_HEIGHTCLIPMODE_RENDER_BELOW_HEIGHT ? -1.f : 0.f;
+    }
+
     void SetRenderTarget(unsigned int target, unsigned int) override
     {
-        // Unsupported texture passes must not clear or draw into the main window.
-        frame.backBuffer = target == SHADER_RENDERTARGET_BACKBUFFER;
+        frame.state.target.reset();
+        frame.validTarget = target == SHADER_RENDERTARGET_BACKBUFFER;
+        if (frame.validTarget) return;
+        auto it = textures.find(target);
+        if (it == textures.end() || !it->second->renderTarget) return;
+        frame.state.target = it->second;
+        frame.validTarget = frame.hasOffscreen = true;
     }
 
     bool CanDownloadTextures() const override { return active; }
@@ -407,6 +428,7 @@ public:
         const bool cube = (flags & TEXTURE_CREATE_CUBEMAP) != 0;
         if (cube && w != h) return;
         textures[id] = std::make_shared<VulkanTexture>(w, h, count, cube);
+        textures[id]->renderTarget = (flags & TEXTURE_CREATE_RENDERTARGET) != 0;
     }
 
     void DeleteTexture(unsigned id) override
@@ -518,7 +540,8 @@ public:
         auto it = textures.find(id);
         auto &slot = frame.state.textures[stage];
         const unsigned layers = unsigned(stage) == Environment ? 6 : 1;
-        slot = it != textures.end() && it->second->layers == layers && !it->second->levels[0].empty()
+        slot = it != textures.end() && it->second->layers == layers &&
+               (it->second->renderTarget || !it->second->levels[0].empty())
              ? it->second : nullptr;
         if (unsigned(stage) == Bump) frame.state.surface.flags[0] = slot ? 1 : 0;
     }
@@ -591,11 +614,25 @@ public:
             width > bw - left || height > bh - top) return;
         if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
         {
+            unsigned skinned = 0, water = 0, offscreen = 0, mirrors = 0, refracted = 0;
+            auto rendered = [&](const std::shared_ptr<VulkanTexture> &tex) {
+                return tex && tex->renderTarget && std::any_of(frame.draws.begin(), frame.draws.end(),
+                    [&](const auto &d) { return d.indexCount && d.state.target == tex; });
+            };
             unsigned normals = 0, directional = 0, reflections = 0, details = 0;
             for (const auto &draw : frame.draws)
             {
                 if (!draw.indexCount) continue;
                 const auto &s = draw.state.surface;
+                if (s.skin[1]) ++skinned;
+                if (draw.state.target) ++offscreen;
+                if (draw.state.water)
+                {
+                    ++water;
+                    if (rendered(draw.state.textures[WaterReflection])) ++mirrors;
+                    if (rendered(draw.state.textures[WaterRefraction])) ++refracted;
+                    continue;
+                }
                 if (s.flags[3] == ReflectionPass) ++reflections;
                 else if (s.flags[3] == DetailPass) ++details;
                 else if (s.flags[0])
@@ -606,6 +643,8 @@ public:
                     if (page && page->width > 1 && first.lightStep > 0) ++directional;
                 }
             }
+            Msg("Vulkan scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
+                skinned, water, mirrors, refracted, offscreen);
             Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
                 normals, directional, reflections, details);
         }
@@ -645,11 +684,11 @@ public:
 
     void ClearBuffers(bool clearColor, bool clearDepth, int, int) override
     {
-        if (!frame.backBuffer || (!clearColor && !clearDepth)) return;
+        if (!frame.validTarget || (!clearColor && !clearDepth)) return;
         const auto &s = frame.state;
         int bw, bh;
         GetWindowSize(bw, bh);
-        if (clearColor && s.x == 0 && s.y == 0 && s.width == bw && s.height == bh &&
+        if (!frame.hasOffscreen && !s.target && clearColor && s.x == 0 && s.y == 0 && s.width == bw && s.height == bh &&
             (clearDepth || frame.draws.empty()))
         {
             background = color;

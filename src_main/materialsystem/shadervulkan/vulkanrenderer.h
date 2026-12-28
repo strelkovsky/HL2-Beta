@@ -12,8 +12,10 @@ struct VulkanVertex
     unsigned char bgra[4]{255, 255, 255, 255};
     float uv[2]{}, lightUV[2]{};
     float normal[3]{}, tangent[3]{}, bitangent[3]{}, lightStep = 0;
+    float weights[2]{};
+    uint8_t bones[4]{};
 };
-static_assert(sizeof(VulkanVertex) == 72);
+static_assert(sizeof(VulkanVertex) == 84);
 
 enum class VulkanPrimitive { Points, Lines, Triangles, TriangleStrip, Count };
 
@@ -30,6 +32,7 @@ struct VulkanTexture
     uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
+    bool renderTarget = false;
     bool clampS = false, clampT = false;
     bool minPoint = false, magPoint = false, mipmapped = true, trilinear = true;
     VulkanTexture(uint32_t w, uint32_t h, size_t count, bool cube = false)
@@ -62,11 +65,17 @@ struct VulkanSurface
     Row detail{4, 1, 2, 0}; // scale, blend factor, gain, inline modulation
     // Normal map type, reflection mask bits, vertex transition, pass number.
     std::array<uint32_t, 4> flags{};
+    std::array<uint32_t, 4> skin{}; // palette offset, influence count, water inputs, reserved
+    Row clip{}; // world height, clip direction, projection Z coefficients
+    Row reflectTint{1, 1, 1, 0}, refractTint{1, 1, 1, 0}; // RGB, distortion
+    Row waterFog{0.04f, 0.1f, 0.12f, 0}; // RGB, water depth
+    Row viewport{};
 };
-static_assert(sizeof(VulkanSurface) == 14 * 16);
+static_assert(sizeof(VulkanSurface) == 20 * 16);
 
-enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount };
-enum VulkanPass { DiffusePass, DetailPass, ReflectionPass };
+enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
+                  WaterReflection = Mask, WaterRefraction = Detail };
+enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass };
 
 struct VulkanDrawState
 {
@@ -74,7 +83,8 @@ struct VulkanDrawState
     VulkanSurface surface;
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
-    bool useLightmap = false;
+    bool useLightmap = false, water = false, shadow = false;
+    std::shared_ptr<VulkanTexture> target;
     int x = 0, y = 0, width = 0, height = 0;
     float minDepth = 0, maxDepth = 1;
     bool perspective = false;
@@ -94,7 +104,15 @@ struct VulkanFrame
     };
 
     VulkanDrawState state;
-    bool backBuffer = true;
+    using Matrix = std::array<float, 16>;
+    std::array<Matrix, 53> bones{};
+    std::vector<Matrix> palettes;
+    Matrix viewProjection{};
+    int influences = 0;
+    float projectionZ = 0, projectionW = 0;
+    float clipHeight = 0, clipDirection = 0;
+    bool validTarget = true;
+    bool hasOffscreen = false;
     bool skipMaterial = false;
     std::vector<VulkanVertex> vertices;
     std::vector<uint16_t> indices;
@@ -107,6 +125,8 @@ struct VulkanFrame
         vertices.clear();
         indices.clear();
         draws.clear();
+        palettes.clear();
+        hasOffscreen = false;
     }
 };
 

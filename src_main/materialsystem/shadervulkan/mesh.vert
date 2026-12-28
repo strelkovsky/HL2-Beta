@@ -7,6 +7,8 @@ layout(location = 4) in vec3 normal;
 layout(location = 5) in vec3 tangent;
 layout(location = 6) in vec3 bitangent;
 layout(location = 7) in float lightStep;
+layout(location = 8) in vec2 weights;
+layout(location = 9) in uvec4 boneIds;
 layout(location = 0) out vec4 color;
 layout(location = 1) out vec4 uv;
 layout(location = 2) flat out vec2 lighting;
@@ -21,6 +23,8 @@ layout(location = 10) flat out vec4 envControl;
 layout(location = 11) flat out vec4 selfTint;
 layout(location = 12) flat out vec4 detail;
 layout(location = 13) flat out uvec4 flags;
+layout(location = 14) out float clipHeight;
+layout(location = 15) flat out vec2 projectionZW;
 
 struct Surface
 {
@@ -28,9 +32,12 @@ struct Surface
     vec4 eye;
     vec4 bumpS, bumpT, maskS, maskT;
     vec4 envTint, envControl, selfTint, detail;
-    uvec4 flags;
+    uvec4 flags, skin;
+    vec4 clip, reflectTint, refractTint, waterFog, viewport;
 };
 layout(std430, binding = 7) readonly buffer Surfaces { Surface surfaces[]; };
+
+layout(std430, binding = 8) readonly buffer Palettes { mat4 bones[]; };
 
 layout(push_constant) uniform Transform
 {
@@ -43,7 +50,21 @@ layout(push_constant) uniform Transform
 
 void main()
 {
-    gl_Position = mvp * vec4(position, 1.0);
+    Surface s = surfaces[gl_InstanceIndex];
+    mat4 model = s.model;
+    if (s.skin.y != 0u)
+    {
+        // Source stores two explicit weights. The last influence is implicit.
+        uvec3 ids = s.skin.x + min(boneIds.xyz, uvec3(52));
+        vec2 w = s.skin.y == 1u ? vec2(1, 0) : clamp(weights, 0.0, 1.0);
+        if (s.skin.y == 2u) w.y = 1.0 - w.x;
+        model = bones[ids.x] * w.x + bones[ids.y] * w.y
+              + bones[ids.z] * max(0.0, 1.0 - w.x - w.y);
+    }
+    vec4 world = model * vec4(position, 1.0);
+    gl_Position = mvp * (s.skin.y != 0u ? world : vec4(position, 1.0));
+    projectionZW = s.clip.zw;
+    clipHeight = (world.z - s.clip.x) * s.clip.y;
     // Source and Vulkan both use [0,1] depth. Flip only the viewport Y axis.
     gl_Position.y = -gl_Position.y;
     gl_PointSize = 1.0;
@@ -51,10 +72,9 @@ void main()
     uv = vec4(dot(transformS, coord), dot(transformT, coord), lightUV);
     color = tint * mix(vec4(1.0), vertexColor, params.zzzw);
     lighting = params.xy;
-    Surface s = surfaces[gl_InstanceIndex];
     bumpMaskUV = vec4(dot(s.bumpS, coord), dot(s.bumpT, coord), dot(s.maskS, coord), dot(s.maskT, coord));
-    toEye = s.eye.xyz - (s.model * vec4(position, 1.0)).xyz;
-    mat3 basis = mat3(s.model);
+    toEye = s.eye.xyz - world.xyz;
+    mat3 basis = mat3(model);
     worldNormal = transpose(inverse(basis)) * normal;
     worldS = basis * tangent;
     worldT = basis * bitangent;
@@ -64,4 +84,13 @@ void main()
     selfTint = s.selfTint;
     detail = s.detail;
     flags = s.flags;
+    if (flags.w == 3u)
+    {
+        // Water uses the same interpolator budget as the other passes.
+        flags.z = s.skin.z;
+        envTint = s.reflectTint;
+        envControl = s.refractTint;
+        selfTint = s.waterFog;
+        detail = s.viewport;
+    }
 }

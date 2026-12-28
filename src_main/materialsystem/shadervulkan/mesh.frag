@@ -6,6 +6,7 @@ layout(binding = 3) uniform samplerCube environment;
 layout(binding = 4) uniform sampler2D reflectionMask;
 layout(binding = 5) uniform sampler2D detailTexture;
 layout(binding = 6) uniform sampler2D secondBase;
+layout(binding = 9) uniform sampler2D floorDepth;
 layout(location = 0) in vec4 color;
 layout(location = 1) in vec4 uv;
 layout(location = 2) flat in vec2 lighting;
@@ -20,6 +21,8 @@ layout(location = 10) flat in vec4 envControl;
 layout(location = 11) flat in vec4 selfTint;
 layout(location = 12) flat in vec4 detail;
 layout(location = 13) flat in uvec4 flags;
+layout(location = 14) in float clipHeight;
+layout(location = 15) flat in vec2 projectionZW;
 layout(location = 0) out vec4 outputColor;
 
 // Source stores three directional samples to the right of the flat lightmap.
@@ -53,8 +56,59 @@ vec3 detailFactor()
     return mix(vec3(1), sampleColor * detail.z, detail.y);
 }
 
+// Mask/detail slots hold the mirrored scene and the underwater view on this pass.
+vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
+{
+    vec4 wave = flags.x != 0u ? texture(normalTexture, bumpMaskUV.xy) : vec4(0.5, 0.5, 1, 0);
+    vec3 n = unit(wave.xyz * 2.0 - 1.0, vec3(0, 0, 1));
+    vec3 N = mappedNormal(n);
+    vec3 V = unit(toEye, N);
+    vec2 screen = (gl_FragCoord.xy - viewport.xy) / viewport.zw;
+    vec2 distortion = n.xy * wave.a;
+    vec3 reflected = fog.rgb;
+    if ((flags.z & 1u) != 0u)
+        reflected = texture(reflectionMask, vec2(screen.x, 1.0 - screen.y) + distortion * reflection.a).rgb;
+    else if ((flags.z & 4u) != 0u)
+        reflected = texture(environment, reflect(-V, N)).rgb;
+    vec3 transmitted = fog.rgb;
+    if ((flags.z & 2u) != 0u)
+    {
+        // Invert the Source perspective depth mapping. Reject distorted taps
+        // that cross the shoreline or sample the clear region outside the water.
+        float z = texture(floorDepth, screen).r;
+        float surfaceZ = 1.0 / gl_FragCoord.w;
+        float bottomZ = -projectionZW.y / max(-z - projectionZW.x, 1e-7);
+        float thickness = max(0.0, bottomZ - surfaceZ);
+        vec2 tap = screen + distortion * refraction.a * smoothstep(0.0, 60.0, thickness);
+        float displacedZ = texture(floorDepth, tap).r;
+        if (displacedZ >= 1.0 || displacedZ < gl_FragCoord.z) tap = screen;
+        vec3 scene = texture(detailTexture, tap).rgb;
+        float visibility = z >= 1.0 ? 0.0 : exp(-thickness / clamp(fog.a, 64.0, 320.0));
+        transmitted = mix(fog.rgb, scene * refraction.rgb, visibility);
+    }
+    float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(abs(dot(V, N)), 0.0, 1.0), 5.0);
+    return mix(transmitted, reflected * reflection.rgb, fresnel);
+}
+
 void main()
 {
+    if (clipHeight < 0.0) discard;
+    if (flags.w == 4u)
+    {
+        vec2 d = 1.0 / vec2(textureSize(baseTexture, 0));
+        float a = texture(baseTexture, uv.xy).a;
+        a += texture(baseTexture, uv.xy + d).a + texture(baseTexture, uv.xy - d).a;
+        d.x = -d.x;
+        a += texture(baseTexture, uv.xy + d).a + texture(baseTexture, uv.xy - d).a;
+        float coverage = clamp(0.2 * a - stepAndBlend.y, 0.0, 1.0);
+        outputColor = vec4(0.5 * mix(vec3(1), color.rgb, coverage), 1);
+        return;
+    }
+    if (flags.w == 3u)
+    {
+        outputColor = vec4(waterColor(envTint, envControl, selfTint, detail), 1.0);
+        return;
+    }
     vec4 base = texture(baseTexture, uv.xy);
     if (flags.z != 0u) base = mix(base, texture(secondBase, uv.xy), stepAndBlend.y);
     bool alphaMask = (flags.y & 1u) != 0u || selfTint.a > 0.0;

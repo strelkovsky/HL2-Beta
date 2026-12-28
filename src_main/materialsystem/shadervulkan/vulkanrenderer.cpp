@@ -11,6 +11,7 @@
 #include <vector>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -57,9 +58,11 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
         {4, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, normal)},
         {5, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, tangent)},
         {6, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, bitangent)},
-        {7, 0, vk::Format::eR32Sfloat, offsetof(VulkanVertex, lightStep)}
+        {7, 0, vk::Format::eR32Sfloat, offsetof(VulkanVertex, lightStep)},
+        {8, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, weights)},
+        {9, 0, vk::Format::eR8G8B8A8Uint, offsetof(VulkanVertex, bones)}
     };
-    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 8, attributes);
+    vk::PipelineVertexInputStateCreateInfo input({}, 1, &binding, 10, attributes);
     vk::PipelineInputAssemblyStateCreateInfo assembly({}, topology);
     vk::DynamicState dynamicStates[] = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     vk::PipelineDynamicStateCreateInfo dynamic({}, 2, dynamicStates);
@@ -136,6 +139,7 @@ struct BackBuffers
     vk::Extent2D extent;
     raii::SwapchainKHR swapchain{nullptr};
     raii::RenderPass pass{nullptr};
+    vk::Format depthFormat = vk::Format::eUndefined;
     TextureCache textures;
     raii::PipelineLayout layout{nullptr};
     raii::RenderPass readPass{nullptr};
@@ -173,11 +177,11 @@ struct BackBuffers
 
         // Only one submission is in flight. Prepare waits for its fence before
         // either the onscreen or readback pass can reuse this depth image.
-        vk::Format depthFormat = vk::Format::eUndefined;
         for (auto candidate : {vk::Format::eD32Sfloat, vk::Format::eD16Unorm})
         {
-            if (gpu.getFormatProperties(candidate).optimalTilingFeatures &
-                vk::FormatFeatureFlagBits::eDepthStencilAttachment)
+            const auto required = vk::FormatFeatureFlagBits::eDepthStencilAttachment |
+                                  vk::FormatFeatureFlagBits::eSampledImage;
+            if ((gpu.getFormatProperties(candidate).optimalTilingFeatures & required) == required)
             {
                 depthFormat = candidate;
                 break;
@@ -218,6 +222,8 @@ struct BackBuffers
         renderInfo.setAttachments(attachments).setSubpasses(subpass).setDependencies(dependency);
         pass = device.createRenderPass(renderInfo);
         attachments[0].setFinalLayout(vk::ImageLayout::eColorAttachmentOptimal);
+        // Refraction reads the depth of the submerged scene to estimate water thickness.
+        attachments[1].setStoreOp(vk::AttachmentStoreOp::eStore);
         readPass = device.createRenderPass(renderInfo);
         vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
         layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo()
@@ -350,9 +356,34 @@ struct Display
                 vk::RenderPass pass, vk::Framebuffer target)
     {
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
-        buffers->textures.Record(commands, frame);
+        auto &cache = buffers->textures;
+        cache.Record(commands, frame, *buffers->readPass, buffers->depthFormat);
+        for (auto *texture : cache.targets)
+        {
+            auto &image = cache.images.at(texture);
+            RenderView(color, frame, *buffers->readPass, *image.framebuffer,
+                       {texture->width, texture->height}, texture);
+            vk::ImageMemoryBarrier barrier(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eShaderRead,
+                vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
+                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, *image.image,
+                {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+            vk::ImageMemoryBarrier depthBarrier(vk::AccessFlagBits::eDepthStencilAttachmentWrite,
+                vk::AccessFlagBits::eShaderRead, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                vk::ImageLayout::eShaderReadOnlyOptimal, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                *image.depth, {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1});
+            vk::ImageMemoryBarrier ready[] = {barrier, depthBarrier};
+            commands.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests,
+                vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, ready);
+        }
+        RenderView(color, frame, pass, target, buffers->extent, nullptr);
+    }
+
+    void RenderView(const std::array<float, 4> &color, const VulkanFrame &frame, vk::RenderPass pass,
+                    vk::Framebuffer target, vk::Extent2D extent, const VulkanTexture *texture)
+    {
         vk::ClearValue clears[] = {vk::ClearColorValue(color), vk::ClearDepthStencilValue(1.f, 0)};
-        commands.beginRenderPass({pass, target, {{}, buffers->extent}, 2, clears},
+        commands.beginRenderPass({pass, target, {{}, extent}, 2, clears},
                                  vk::SubpassContents::eInline);
         if (!frame.indices.empty())
         {
@@ -362,11 +393,12 @@ struct Display
         }
 
         size_t bound = SIZE_MAX;
-        const int width = int(buffers->extent.width), height = int(buffers->extent.height);
+        const int width = int(extent.width), height = int(extent.height);
         for (uint32_t i = 0; i < frame.draws.size(); ++i)
         {
             const auto &draw = frame.draws[i];
             const auto &s = draw.state;
+            if (s.target.get() != texture) continue;
             if (s.width <= 0 || s.height <= 0) continue;
             const int left = std::max(s.x, 0), top = std::max(s.y, 0);
             const int right = int(std::min<int64_t>(width, int64_t(s.x) + s.width));
