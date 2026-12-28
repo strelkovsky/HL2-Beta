@@ -5098,7 +5098,9 @@ void CAI_BaseNPC::SetDefaultEyeOffset ( void )
 
 	if ( m_vDefaultEyeOffset == vec3_origin )
 	{
-		Msg( "WARNING: %s has no eye offset in .qc!\n", GetClassname() );
+		// Invisible sensors use a dummy model and look from their origin.
+		if ( Classify() != CLASS_NONE )
+			DevMsg( "WARNING: %s has no eye offset in .qc!\n", GetClassname() );
 		VectorAdd( WorldAlignMins(), WorldAlignMaxs(), m_vDefaultEyeOffset );
 		m_vDefaultEyeOffset *= 0.75;
 	}
