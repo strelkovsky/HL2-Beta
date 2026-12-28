@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32"><Configuration>Debug</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{760783D0-3677-4389-A503-9018037F0F07}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IntDir>$(ProjectDir).vs2022\obj\$(Configuration)\</IntDir>
+    <TargetName>shaderapivulkan</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>..\..\common;..\..\public;..;$(VULKAN_SDK)\Include;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WINDOWS;_USRDLL;SHADER_DLL_EXPORT;PROTECTED_THINGS_ENABLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <WarningLevel>Level3</WarningLevel>
+      <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile><PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>Disabled</Optimization></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile><PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\public\interface.cpp" />
+    <ClCompile Include="..\shaderempty\shaderapiempty.cpp">
+      <PreprocessorDefinitions>SHADERAPI_CUSTOM_BACKEND;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClInclude Include="..\shaderempty\shaderapiempty.h" />
+    <ClCompile Include="shaderapivulkan.cpp" />
+    <ClCompile Include="vulkanmesh.cpp" />
+    <ClInclude Include="vulkanmesh.h" />
+    <ClInclude Include="vulkantextures.h" />
+    <ClInclude Include="vulkanmatrices.h" />
+    <ClInclude Include="vulkanmaterial.h" />
+    <ClInclude Include="vulkanlighting.h" />
+    <ClInclude Include="vulkanpost.h" />
+    <None Include="post.glsl" />
+    <ClInclude Include="vulkanshadows.h" />
+    <ClCompile Include="vulkanrenderer.cpp" />
+    <ClInclude Include="vulkanrenderer.h" />
+    <CustomBuild Include="mesh.vert;mesh.frag;shadow.frag">
+      <Command>"$(VULKAN_SDK)\Bin\glslc.exe" --target-env=vulkan1.0 -mfmt=c "%(FullPath)" -o "$(IntDir)%(Filename)%(Extension).inc"</Command>
+      <AdditionalInputs>$(ProjectDir)studio.glsl;$(ProjectDir)post.glsl;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs>$(IntDir)%(Filename)%(Extension).inc</Outputs>
+    </CustomBuild>
+  </ItemGroup>
+  <Import Project="..\..\HL2_Output.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CheckVulkanSDK" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(VULKAN_SDK)\Include\vulkan\vulkan_raii.hpp') Or !Exists('$(VULKAN_SDK)\Bin\glslc.exe')" Text="Set VULKAN_SDK to a Vulkan SDK with Vulkan-Hpp and glslc." />
+  </Target>
+</Project>

@@ -28,6 +28,7 @@
 extern qboolean g_RebuildLightmaps;
 
 extern int r_dlightactive;
+extern unsigned int r_shaderDlights;
 
 void R_AddDynamicLights( int surfID, const Vector& entity_origin );
 void R_BuildLightMap( int surfID, const Vector& entity_origin );

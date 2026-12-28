@@ -1,0 +1,37 @@
+map d1_trainstation_02
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+Test_Wait 0.2
+noclip
+setpos -2224 -2328 -16
+setang 4 28 0
+r_shadowangles 36 -54 0
+give item_suit
+r_shadows 1
+Test_Wait 0.6
+clear
+screenshot vulkan_lit
+Test_Wait 0.3
+r_shadows 0
+Test_Wait 0.4
+clear
+screenshot vulkan_no_shadows
+Test_Wait 0.3
+r_shadows 1
+impulse 100
+Test_Wait 0.6
+clear
+screenshot vulkan_torch
+Test_Wait 0.3
+setang 21 24 0
+Test_Wait 0.4
+clear
+screenshot vulkan_beam
+Test_Wait 0.3
+impulse 100
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit

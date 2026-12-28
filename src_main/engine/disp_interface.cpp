@@ -291,7 +291,7 @@ void CDispInfo::AddDynamicLights( Vector4D *blocklight )
 	for( int lnum=0 ; lnum<MAX_DLIGHTS ; lnum++ )
 	{
 		// If the light's not active, then continue
-		if ( (r_dlightactive & (1 << lnum)) == 0 )
+		if ( (unsigned(r_dlightactive) & ~r_shaderDlights & (1u << lnum)) == 0 )
 			continue;
 
 		// not lit by this light

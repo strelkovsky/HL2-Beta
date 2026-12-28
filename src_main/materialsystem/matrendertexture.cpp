@@ -14,6 +14,7 @@
 #include "imageloader.h"
 #include "matrendertexture.h"
 #include "convar.h"
+#include "materialsystem/iwaterrendertargetconfig.h"
 
 //=============================================================================
 //
@@ -85,8 +86,12 @@ void GetWaterRenderTargetDimensions( int &width, int &height )
 	MaterialSystem()->GetBackBufferDimensions( fbWidth, fbHeight );
 	width = 512;
 	height = 512;
+	IWaterRenderTargetConfig *config = static_cast<IWaterRenderTargetConfig *>(
+		MaterialSystem()->QueryInterface( WATER_RENDER_TARGET_CONFIG_VERSION ) );
+	if ( config )
+		config->GetWaterTargetSize( fbWidth, fbHeight, width, height );
 	int picmip = mat_picmip.GetInt();
-	while( picmip )
+	while( picmip > 0 && width > 1 && height > 1 )
 	{
 		width >>= 1;
 		height >>= 1;

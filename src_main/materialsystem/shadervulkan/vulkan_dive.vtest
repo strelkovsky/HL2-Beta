@@ -1,0 +1,44 @@
+map d1_canals_06
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+r_WaterDrawReflection 1
+r_WaterDrawRefraction 1
+Test_Wait 0.2
+noclip
+fog_enable_water_fog 1
+setpos 5710 5070 -564
+setang -7 274 0
+Test_Wait 0.7
+clear
+screenshot vulkan_dive
+Test_Wait 0.3
+fog_enable_water_fog 0
+Test_Wait 0.4
+clear
+screenshot vulkan_no_fog
+Test_Wait 0.3
+fog_enable_water_fog 1
+setpos 5980 5750 -562
+setang -4 307 0
+Test_Wait 0.5
+clear
+screenshot vulkan_dive2
+Test_Wait 0.3
+setpos 5696 5700 -561
+setang -5 201 0
+Test_Wait 0.5
+clear
+screenshot vulkan_dive3
+Test_Wait 0.3
+setpos 5710 5070 -472
+setang 7 274 0
+Test_Wait 0.5
+clear
+screenshot vulkan_surface
+Test_Wait 0.3
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit
