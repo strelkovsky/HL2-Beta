@@ -1584,6 +1584,14 @@ BEGIN_DATADESC_NO_BASE( CBaseEntity )
 
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Kill", InputKill ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "KillHierarchy", InputKillHierarchy ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "FireUser1", InputFireUser1 ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "FireUser2", InputFireUser2 ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "FireUser3", InputFireUser3 ),
+	DEFINE_INPUTFUNC( CBaseEntity, FIELD_STRING, "FireUser4", InputFireUser4 ),
+	DEFINE_OUTPUT( CBaseEntity, m_OnUser1, "OnUser1" ),
+	DEFINE_OUTPUT( CBaseEntity, m_OnUser2, "OnUser2" ),
+	DEFINE_OUTPUT( CBaseEntity, m_OnUser3, "OnUser3" ),
+	DEFINE_OUTPUT( CBaseEntity, m_OnUser4, "OnUser4" ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "EnableShadow", InputEnableShadow ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "DisableShadow", InputDisableShadow ),
 	DEFINE_INPUTFUNC( CBaseEntity, FIELD_VOID, "Use", InputUse ),
@@ -3207,6 +3215,28 @@ void CBaseEntity::GetInputDispatchEffectPosition( const char *sInputString, Vect
 {
 	pOrigin = GetAbsOrigin();
 	pAngles = GetAbsAngles();
+}
+
+// Keep the incoming activator so shared path tracks can address the
+// individual train that passed them, as in the Citadel pod conveyors.
+void CBaseEntity::InputFireUser1( inputdata_t &inputdata )
+{
+	m_OnUser1.FireOutput( inputdata.pActivator, this );
+}
+
+void CBaseEntity::InputFireUser2( inputdata_t &inputdata )
+{
+	m_OnUser2.FireOutput( inputdata.pActivator, this );
+}
+
+void CBaseEntity::InputFireUser3( inputdata_t &inputdata )
+{
+	m_OnUser3.FireOutput( inputdata.pActivator, this );
+}
+
+void CBaseEntity::InputFireUser4( inputdata_t &inputdata )
+{
+	m_OnUser4.FireOutput( inputdata.pActivator, this );
 }
 
 //-----------------------------------------------------------------------------

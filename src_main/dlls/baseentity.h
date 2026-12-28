@@ -14,6 +14,7 @@
 #define TEAMNUM_NUM_BITS	6
 
 #include "entitylist.h"
+#include "entityoutput.h"
 #include "networkvar.h"
 #include "collisionproperty.h"
 
@@ -513,6 +514,10 @@ public:
 	void InputUse( inputdata_t &inputdata );
 	void InputKill( inputdata_t &inputdata );
 	void InputKillHierarchy( inputdata_t &inputdata );
+	void InputFireUser1( inputdata_t &inputdata );
+	void InputFireUser2( inputdata_t &inputdata );
+	void InputFireUser3( inputdata_t &inputdata );
+	void InputFireUser4( inputdata_t &inputdata );
 	void InputEnableShadow( inputdata_t &inputdata );
 	void InputDisableShadow( inputdata_t &inputdata );
 	void InputSetDamageFilter( inputdata_t &inputdata );
@@ -557,6 +562,11 @@ public:
 	void		 SetTextureFrameIndex( int iIndex );
 
 private:
+	COutputEvent m_OnUser1;
+	COutputEvent m_OnUser2;
+	COutputEvent m_OnUser3;
+	COutputEvent m_OnUser4;
+
 	int SaveDataDescBlock( ISave &save, datamap_t *dmap );
 	int RestoreDataDescBlock( IRestore &restore, datamap_t *dmap );
 public:
