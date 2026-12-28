@@ -206,6 +206,19 @@ def junction_vehicles(ents):
         group = street_groups.get(name)
         if group and group not in hints and fields.get(b'hintgroup') == group:
             e = re.sub(rb'"hintgroup"\s+"[^"]*"\s*', b'', e)
+        # Kate needs to see the tower across the street (>1024 units).
+        if name == b'kate' and fields.get(b'additionalequipment') == b'weapon_rpg':
+            flags = int(fields.get(b'spawnflags', b'0')) | 256  # SF_NPC_LONG_RANGE
+            e = re.sub(rb'"spawnflags" "[0-9]+"', b'"spawnflags" "%d"' % flags, e)
+        if name == b'kate_move_for_shot_ss':
+            e = e.replace(b'"angles" "0 0 0"', b'"angles" "0 79 0"')
+        if name == b'watertower_trigger' and b'kate_move_for_shot_ss,BeginSequence' in e:
+            # If the player runs, the first move is still active. Let the
+            # second move finish naturally rather than cancelling after 1 s.
+            e = e.replace(b'kate_move_for_shot_ss,CancelSequence,,1,',
+                          b'kate_hide_move_ss,CancelSequence,,0,')
+            e = e.replace(b'kate_move_for_shot_ss,BeginSequence,,0,',
+                          b'kate_move_for_shot_ss,BeginSequence,,0.4,')
         # The target can still be on the inaccessible catwalk when the depot
         # opens. Acquire the enemy and let combat AI pick a firing position.
         if name == b'combine_wave3_aiss' and fields.get(b'goalent') == b'!player':

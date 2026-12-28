@@ -124,6 +124,8 @@ public:
 	Vector	GetLaserPosition( void );
 
 	int		CapabilitiesGet( void ) { return bits_CAP_WEAPON_RANGE_ATTACK1; }
+	bool	WeaponLOSCondition( const Vector &ownerPos, const Vector &targetPos, bool bSetConditions );
+	int		WeaponRangeAttack1Condition( float flDot, float flDist );
 
 	virtual const Vector& GetBulletSpread( void )
 	{

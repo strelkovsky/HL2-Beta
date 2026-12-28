@@ -511,6 +511,8 @@ Activity CWeaponRPG::ActivityOverride( Activity baseAct )
 	return BaseClass::ActivityOverride( baseAct );
 }
 
+static bool HasRocketClearance( CAI_BaseNPC *npc, const Vector &muzzle, const Vector &direction );
+
 void CWeaponRPG::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator )
 {
 	if ( pEvent->event != EVENT_WEAPON_SMG1 && pEvent->event != EVENT_WEAPON_MISSILE_FIRE )
@@ -529,14 +531,10 @@ void CWeaponRPG::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatChara
 		Vector dir = npc->GetActualShootTrajectory( muzzle );
 		Vector attachment;
 		int index = LookupAttachment( "missile" );
-		if ( index > 0 && GetAttachment( index, attachment ) )
-		{
-			trace_t tr;
-			UTIL_TraceHull( attachment, attachment + dir * 120, Vector( -24, -24, -24 ),
-				Vector( 24, 24, 24 ), MASK_NPCSOLID, npc, COLLISION_GROUP_NONE, &tr );
-			if ( tr.fraction == 1.0f )
-				muzzle = attachment;
-		}
+		if ( index > 0 && GetAttachment( index, attachment ) && HasRocketClearance( npc, attachment, dir ) )
+			muzzle = attachment;
+		else if ( !HasRocketClearance( npc, muzzle, dir ) )
+			return;
 		VectorAngles( dir, angles );
 	}
 
@@ -561,10 +559,53 @@ CWeaponRPG::CWeaponRPG()
 	m_bGuiding			= true;
 	m_bInitialStateUpdate= false;
 
-	m_fMinRange1		= 65;
-	m_fMinRange2		= 65;
-	m_fMaxRange1		= 200;
-	m_fMaxRange2		= 200;
+	m_fMinRange1 = m_fMinRange2 = 40 * 12;
+	m_fMaxRange1 = m_fMaxRange2 = 500 * 12;
+}
+
+// Check clearance from the candidate position as well as the actual muzzle.
+// A thin line through a doorway isn't sufficient for a rocket.
+static bool HasRocketClearance( CAI_BaseNPC *npc, const Vector &muzzle, const Vector &direction )
+{
+	trace_t tr;
+	UTIL_TraceHull( muzzle, muzzle + direction * 120, Vector( -24, -24, -24 ),
+		Vector( 24, 24, 24 ), MASK_NPCSOLID, npc, COLLISION_GROUP_NONE, &tr );
+	return !tr.startsolid && tr.fraction == 1.0f;
+}
+
+bool CWeaponRPG::WeaponLOSCondition( const Vector &ownerPos, const Vector &targetPos, bool bSetConditions )
+{
+	if ( !BaseClass::WeaponLOSCondition( ownerPos, targetPos, bSetConditions ) )
+		return false;
+
+	CAI_BaseNPC *npc = GetOwner() ? GetOwner()->MyNPCPointer() : NULL;
+	if ( !npc )
+		return true;
+
+	Vector muzzle = ownerPos + ( npc->Weapon_ShootPosition() - npc->GetAbsOrigin() );
+	Vector direction = targetPos - muzzle;
+	return VectorNormalize( direction ) > 0 && HasRocketClearance( npc, muzzle, direction );
+}
+
+int CWeaponRPG::WeaponRangeAttack1Condition( float flDot, float flDist )
+{
+	CAI_BaseNPC *npc = GetOwner() ? GetOwner()->MyNPCPointer() : NULL;
+	if ( !npc || !npc->GetEnemy() )
+		return BaseClass::WeaponRangeAttack1Condition( flDot, flDist );
+
+	if ( m_hMissile || m_flNextPrimaryAttack > gpGlobals->curtime )
+		return 0;
+
+	// Vertical separation alone doesn't make a nearby blast safe.
+	float distance = ( npc->GetEnemy()->GetAbsOrigin() - npc->GetAbsOrigin() ).Length2D();
+	if ( distance < m_fMinRange1 )
+		return COND_TOO_CLOSE_TO_ATTACK;
+	if ( distance > m_fMaxRange1 )
+		return COND_TOO_FAR_TO_ATTACK;
+
+	Vector muzzle = npc->Weapon_ShootPosition();
+	return HasRocketClearance( npc, muzzle, npc->GetActualShootTrajectory( muzzle ) ) ?
+		COND_CAN_RANGE_ATTACK1 : COND_WEAPON_SIGHT_OCCLUDED;
 }
 
 //-----------------------------------------------------------------------------
