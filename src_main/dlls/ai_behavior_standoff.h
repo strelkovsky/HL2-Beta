@@ -40,6 +40,7 @@ struct AI_StandoffParams_t
 	int 					maxShots;
 	int 					oddsCover;
 	bool					fStayAtCover;
+	bool					fHoldPosition;
 	
 	DECLARE_SIMPLE_DATADESC();
 };

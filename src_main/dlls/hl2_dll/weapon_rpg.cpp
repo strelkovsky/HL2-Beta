@@ -18,6 +18,7 @@
 #include "in_buttons.h"
 #include "ai_basenpc.h"
 #include "weapon_rpg.h"
+#include "npc_bullseye.h"
 #include "shake.h"
 #include "te_effect_dispatch.h"
 #include "triggers.h"
@@ -535,6 +536,15 @@ void CWeaponRPG::Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatChara
 			muzzle = attachment;
 		else if ( !HasRocketClearance( npc, muzzle, dir ) )
 			return;
+		// Scripted bullseyes can request a precise shot. Aim from the
+		// final launch attachment, which is offset from the NPC's eye.
+		CNPC_Bullseye *target = dynamic_cast<CNPC_Bullseye *>( npc->GetEnemy() );
+		if ( target && target->UsePerfectAccuracy() )
+		{
+			dir = target->WorldSpaceCenter() - muzzle;
+			if ( VectorNormalize( dir ) == 0 || !HasRocketClearance( npc, muzzle, dir ) )
+				return;
+		}
 		VectorAngles( dir, angles );
 	}
 

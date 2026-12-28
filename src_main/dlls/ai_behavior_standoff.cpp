@@ -187,6 +187,7 @@ BEGIN_SIMPLE_DATADESC( AI_StandoffParams_t )
 	DEFINE_FIELD( AI_StandoffParams_t, maxShots, FIELD_INTEGER ),
 	DEFINE_FIELD( AI_StandoffParams_t, oddsCover, FIELD_INTEGER ),
 	DEFINE_FIELD( AI_StandoffParams_t, fStayAtCover, FIELD_BOOLEAN ),
+	DEFINE_FIELD( AI_StandoffParams_t, fHoldPosition, FIELD_BOOLEAN ),
 END_DATADESC();
 
 BEGIN_DATADESC( CAI_StandoffBehavior )
@@ -381,6 +382,14 @@ int CAI_StandoffBehavior::SelectScheduleUpdateWeapon( void )
 
 int CAI_StandoffBehavior::SelectScheduleCheckCover( void )
 {
+	// An exposed firing line has no covered nodes. Keep the assigned
+	// position between bursts without forcing a new cover search.
+	if ( m_params.fHoldPosition && GetEnemy() )
+	{
+		m_fTakeCover = false;
+		return m_ShotRegulator.ShouldShoot() ? SCHED_NONE : SCHED_STANDOFF;
+	}
+
 	if ( m_fTakeCover )
 	{
 		m_fTakeCover = false;
@@ -468,6 +477,9 @@ int CAI_StandoffBehavior::SelectSchedule( void )
 				return schedule;
 				
 			schedule = SelectScheduleAttack();
+			// A squad member without an attack slot may also request cover.
+			if ( m_params.fHoldPosition && schedule == SCHED_TAKE_COVER_FROM_ENEMY )
+				return SCHED_STANDOFF;
 			if ( schedule != SCHED_NONE )
 				return schedule;
 				
@@ -1083,6 +1095,9 @@ public:
 		params.hintChangeReaction = m_HintChangeReaction;
 		params.fPlayerIsBattleline = m_fPlayerIsBattleline;
 		params.fStayAtCover = m_fStayAtCover;
+		params.fHoldPosition = m_customParams.fHoldPosition;
+		if ( params.fHoldPosition )
+			params.fCoverOnReload = false;
 
 		pBehavior->SetParameters( params );
 	}
@@ -1136,6 +1151,7 @@ BEGIN_DATADESC( CAI_StandoffGoal )
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_HintChangeReaction,			FIELD_INTEGER, 	"HintGroupChangeReaction" ),
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_fPlayerIsBattleline,			FIELD_BOOLEAN,	"PlayerBattleline" ),
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_fStayAtCover,					FIELD_BOOLEAN,	"StayAtCover" ),
+	DEFINE_KEYFIELD( CAI_StandoffGoal, m_customParams.fHoldPosition, FIELD_BOOLEAN, "HoldPosition" ),
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_customParams.fCoverOnReload,	FIELD_BOOLEAN, 	"CustomCoverOnReload" ),
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_customParams.minTimeShots,		FIELD_FLOAT, 	"CustomMinTimeShots" ),
 	DEFINE_KEYFIELD( CAI_StandoffGoal, m_customParams.maxTimeShots,		FIELD_FLOAT, 	"CustomMaxTimeShots" ),

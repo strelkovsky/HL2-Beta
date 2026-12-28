@@ -874,6 +874,12 @@ int CNPC_Citizen::TranslateSchedule( int scheduleType )
 		return SCHED_CITIZEN_FLEE_FROM_BEST_SOUND;
 
 	case SCHED_CHASE_ENEMY:
+		// A scripted RPG target can be on a roof. Wait for the missile
+		// instead of trying to chase the bullseye between shots.
+		if ( GetEnemy() && FClassnameIs( GetEnemy(), "npc_bullseye" ) &&
+			 GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_rpg" ) )
+			return SCHED_STANDOFF;
+
 		if( GetCommandGoal() != vec3_invalid )
 		{
 			return SCHED_STANDOFF;
