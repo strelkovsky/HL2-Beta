@@ -77,8 +77,10 @@ if ($Ravenholm) {
         206='ent_fire apc_template ForceSpawn';208='ent_fire test_apc_driver GotoPathCorner test_apc_exit'
         244='notarget';257='setpos -910 -2300 -776';259='setang 52 149 0'
         400='setpos -620 -2160 -744';402='setang -23 20 0'
-        597='ent_fire watertower2_legs_breakable Break'
-    } 712 @('APC test_apc fired burst attachment=[1-9]',
+        # Leave room for the driver to reverse around the van before
+        # dropping the tank. The route check still requires the final stop.
+        810='ent_fire watertower2_legs_breakable Break'
+    } 1020 @('APC test_apc fired burst attachment=[1-9]',
         "(?s)$route.*APC church_assault_apc destroyed")
     # Follow the normal player route without cheats for movement or forced map inputs.
     Invoke-IceGunScenario '+map styleguide_ravenholm_01_2_fix' junctionWarehouse @{
