@@ -43,9 +43,16 @@ struct Loader
     }
 };
 
+constexpr vk::PrimitiveTopology topologies[] = {
+    vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
+    vk::PrimitiveTopology::eTriangleList, vk::PrimitiveTopology::eTriangleStrip
+};
+static_assert(std::size(topologies) == size_t(VulkanPrimitive::Count));
+
 raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout layout,
                               vk::RenderPass pass, vk::PrimitiveTopology topology, VulkanDepth depth,
-                              VulkanBlend mode, bool depthOnly = false)
+                              VulkanBlend mode, bool depthOnly = false,
+                              vk::CullModeFlags cull = {})
 {
     auto vert = device.createShaderModule({{}, sizeof(vertexCode), vertexCode});
     auto frag = depthOnly ? device.createShaderModule({{}, sizeof(shadowCode), shadowCode}) :
@@ -61,7 +68,7 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
         {2, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, uv)},
         {3, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, lightUV)},
         {4, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, normal)},
-        {5, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, tangent)},
+        {5, 0, vk::Format::eR32G32B32A32Sfloat, offsetof(VulkanVertex, tangent)},
         {6, 0, vk::Format::eR32G32B32Sfloat, offsetof(VulkanVertex, bitangent)},
         {7, 0, vk::Format::eR32Sfloat, offsetof(VulkanVertex, lightStep)},
         {8, 0, vk::Format::eR32G32Sfloat, offsetof(VulkanVertex, weights)},
@@ -78,7 +85,9 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
         .setDepthWriteEnable(depth == VulkanDepth::LessEqual && mode == VulkanBlend::Opaque)
         .setDepthCompareOp(depth == VulkanDepth::Equal ? vk::CompareOp::eEqual : vk::CompareOp::eLessOrEqual);
     vk::PipelineRasterizationStateCreateInfo raster;
-    raster.setLineWidth(1.0f).setDepthBiasEnable(!depthOnly);
+    // After the viewport Y flip the visible side of a Source model is clockwise.
+    raster.setLineWidth(1.0f).setDepthBiasEnable(!depthOnly)
+          .setFrontFace(vk::FrontFace::eClockwise).setCullMode(cull);
     vk::PipelineMultisampleStateCreateInfo samples;
     vk::PipelineColorBlendAttachmentState color;
     color.setColorWriteMask(vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
@@ -150,6 +159,7 @@ struct BackBuffers
     TextureCache textures;
     raii::PipelineLayout layout{nullptr};
     raii::RenderPass readPass{nullptr}, atlasPass{nullptr};
+    static constexpr size_t pipelineCount = std::size(topologies) * size_t(VulkanDepth::Count) * size_t(VulkanBlend::Count);
     std::vector<raii::Pipeline> pipelines;
     ShadowMaps shadows;
     raii::DeviceMemory depthMemory{nullptr};
@@ -239,15 +249,14 @@ struct BackBuffers
         vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
         layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo()
             .setSetLayouts(*textures.layout).setPushConstantRanges(constants));
-        constexpr vk::PrimitiveTopology topologies[] = {
-            vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
-            vk::PrimitiveTopology::eTriangleList, vk::PrimitiveTopology::eTriangleStrip
-        };
-        static_assert(std::size(topologies) == size_t(VulkanPrimitive::Count));
         for (auto topology : topologies)
             for (int i = 0; i < int(VulkanDepth::Count); ++i)
                 for (int j = 0; j < int(VulkanBlend::Count); ++j)
                     pipelines.push_back(CreatePipeline(device, *layout, *pass, topology, VulkanDepth(i), VulkanBlend(j)));
+
+        // Reserve both winding variants. Only compile combinations actually
+        // used by one-sided studio materials, including in the water views.
+        while (pipelines.size() < 3 * pipelineCount) pipelines.emplace_back(nullptr);
 
         for (auto image : swapchain.getImages())
         {
@@ -448,12 +457,18 @@ struct Display
                 continue;
             }
 
-            const size_t pipeline = (size_t(draw.primitive) * size_t(VulkanDepth::Count) + size_t(s.depth))
-                                  * size_t(VulkanBlend::Count) + size_t(s.blend);
+            const size_t variant = s.cullModel ? (s.reverseCull ? 2 : 1) : 0;
+            const size_t pipeline = variant * BackBuffers::pipelineCount +
+                (size_t(draw.primitive) * size_t(VulkanDepth::Count) + size_t(s.depth))
+                * size_t(VulkanBlend::Count) + size_t(s.blend);
             if (pipeline != bound)
             {
+                auto &handle = buffers->pipelines[pipeline];
+                if (!*handle)
+                    handle = CreatePipeline(device, *buffers->layout, *buffers->pass, topologies[size_t(draw.primitive)],
+                        s.depth, s.blend, false, s.reverseCull ? vk::CullModeFlagBits::eFront : vk::CullModeFlagBits::eBack);
                 bound = pipeline;
-                commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *buffers->pipelines[bound]);
+                commands.bindPipeline(vk::PipelineBindPoint::eGraphics, *handle);
             }
             // D3D9 samples at integer pixel centers. Vulkan samples at n + 0.5.
             const float center = s.perspective ? 0.5f : 0.f;

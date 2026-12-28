@@ -11,11 +11,11 @@ struct VulkanVertex
     float position[3]{};
     unsigned char bgra[4]{255, 255, 255, 255};
     float uv[2]{}, lightUV[2]{};
-    float normal[3]{}, tangent[3]{}, bitangent[3]{}, lightStep = 0;
+    float normal[3]{}, tangent[4]{}, bitangent[3]{}, lightStep = 0;
     float weights[2]{};
     uint8_t bones[4]{};
 };
-static_assert(sizeof(VulkanVertex) == 84);
+static_assert(sizeof(VulkanVertex) == 88);
 
 enum class VulkanPrimitive { Points, Lines, Triangles, TriangleStrip, Count };
 
@@ -65,7 +65,7 @@ struct VulkanSurface
     Row envControl{0, 1, 0, 0}; // contrast, saturation, cube only, show normals
     Row selfTint{1, 1, 1, 0}; // RGB, self illumination enabled
     Row detail{4, 1, 2, 0}; // scale, blend factor, gain, inline modulation
-    // Normal map type, material flags, transition (1 vertex, 2 lightmap), pass number.
+    // Normal map type, material flags, second base (1 vertex, 2 lightmap, 3 multiply), pass number.
     std::array<uint32_t, 4> flags{};
     std::array<uint32_t, 4> skin{}; // palette offset, influence count, water inputs, lighting index + 1
     Row clip{}; // world height, clip direction, projection Z coefficients
@@ -115,6 +115,7 @@ struct VulkanDrawState
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
     bool noFog = false;
+    bool cullModel = false, reverseCull = false;
     bool lit = false, caster = false, modelShadow = false;
     bool useLightmap = false, water = false, shadow = false;
     std::shared_ptr<VulkanTexture> target;

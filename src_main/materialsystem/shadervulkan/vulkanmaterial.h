@@ -10,7 +10,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
                                IMaterialSystemInternal *materials)
 {
     state.textures = {};
-    state.caster = state.modelShadow = state.lit = false;
+    state.cullModel = state.caster = state.modelShadow = state.lit = false;
     state.useLightmap = state.water = state.shadow = false;
     state.blend = VulkanBlend::Opaque;
     auto &c = state.constants;
@@ -92,7 +92,8 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         state.water = true;
         if (bind(Bump, "$normalmap", "$bumpframe")) s.flags[0] = 1;
         transform("$bumptransform", s.bumpS, s.bumpT);
-        bind(Environment, "$envmap", "$envmapframe");
+        if (!number("$forceexpensive", 0) && !mat->GetMaterialVarFlag(MATERIAL_VAR_DECAL))
+            bind(Environment, "$envmap", "$envmapframe");
         if (!number("$forcecheap", 0))
         {
             // Water reuses the mask and detail samplers for the two scene views.
@@ -109,7 +110,14 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     }
 
     bind(Base, "$basetexture", "$frame");
-    if (bind(SecondBase, "$basetexture2", "$frame2"))
+    if (shader && !_stricmp(shader->GetName(), "UnlitTwoTexture") && bind(SecondBase, "$texture2", "$frame2"))
+    {
+        // UnlitTwoTexture.psh multiplies both samples, including alpha.
+        // The second layer can scroll independently of the model UVs.
+        transform("$texture2transform", s.base2S, s.base2T);
+        s.flags[2] = 3;
+    }
+    else if (bind(SecondBase, "$basetexture2", "$frame2"))
     {
         transform("$basetexturetransform2", s.base2S, s.base2T);
         // The DX8 transition stores the first layer's weight in lightmap alpha.
@@ -119,6 +127,8 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
     state.lit = mat->IsVertexLit();
+    state.cullModel = (state.lit || mat->GetMaterialVarFlag(MATERIAL_VAR_MODEL)) &&
+                      !mat->GetMaterialVarFlag(MATERIAL_VAR_NOCULL);
     if (state.lit && mat->GetMaterialVarFlag(MATERIAL_VAR_HALFLAMBERT)) s.flags[1] |= 128;
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_DECAL) || mat->GetMaterialVarFlag(MATERIAL_VAR_ZNEARER))
     {
@@ -132,7 +142,7 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
                         mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_BUMPED_LIGHTMAPS);
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ADDITIVE)) state.blend = VulkanBlend::Additive;
-    else if (mat->GetMaterialVarFlag(MATERIAL_VAR_TRANSLUCENT) || c.tint[3] < 1)
+    else if (mat->IsTranslucent())
         state.blend = VulkanBlend::Alpha;
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST))
     {

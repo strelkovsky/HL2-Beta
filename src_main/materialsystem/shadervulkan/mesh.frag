@@ -171,13 +171,14 @@ vec4 transitionAlbedo(vec4 base, vec4 layer, int mode)
 }
 
 // Mask/detail slots hold the mirrored scene and the underwater view on this pass.
-vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
+vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
 {
     vec4 wave = flags.x != 0u ? texture(normalTexture, bumpMaskUV.xy) : vec4(0.5, 0.5, 1, 0);
     vec3 n = wave.xyz * 2.0 - 1.0;
     vec3 N = mappedNormal(n);
     vec3 V = unit(toEye, N);
-    vec2 screen = (gl_FragCoord.xy - vec2(0.5) - viewport.xy) / viewport.zw;
+    vec3 projected = uv.xyz / uv.w;
+    vec2 screen = projected.xy;
     vec2 distortion = n.xy * wave.a;
     // The camera can also be underwater with fog_enable_water_fog disabled.
     if (toEye.z < 0.0)
@@ -188,7 +189,7 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog, vec4 viewport)
     }
     vec3 reflected = fog.rgb;
     if ((flags.z & 1u) != 0u)
-        reflected = texture(reflectionMask, vec2(screen.x, 1.0 - screen.y) + distortion * reflection.a).rgb;
+        reflected = texture(reflectionMask, projected.xz + distortion * reflection.a).rgb;
     else if ((flags.z & 4u) != 0u)
         reflected = texture(environment, reflect(-V, N)).rgb;
     vec3 transmitted = fog.rgb;
@@ -280,11 +281,13 @@ void shade()
     }
     if (flags.w == 3u)
     {
-        outputColor = vec4(waterColor(envTint, envControl, selfTint, detail), 1.0);
+        outputColor = vec4(waterColor(envTint, envControl, selfTint), 1.0);
         return;
     }
     vec4 base = texture(baseTexture, uv.xy);
-    if (flags.z != 0u)
+    if (flags.z == 3u)
+        base *= texture(secondBase, base2UV);
+    else if (flags.z != 0u)
     {
         float weight = flags.z == 2u ? 1.0 - texture(lightmap, uv.zw).a : stepAndBlend.y;
         base = mix(base, texture(secondBase, base2UV), weight);

@@ -219,18 +219,16 @@ int VulkanMesh::Snapshot(VulkanMesh *colors)
         memcpy(out.weights, attributes[i].weights, sizeof(out.weights));
         memcpy(out.bones, attributes[i].bones, sizeof(out.bones));
         memcpy(out.normal, attributes[i].normal, sizeof(out.normal));
-        memcpy(out.tangent, attributes[i].tangentS, sizeof(out.tangent));
-        memcpy(out.bitangent, attributes[i].tangentT, sizeof(out.bitangent));
-        // Studio meshes supply tangent.xyz and handedness through UserData.
+        // Studio supplies tangent.xyz and the sign for the *deformed*
+        // bitangent. BSP geometry supplies an independent S/T pair.
         const auto &t = attributes[i].user;
         if (t[3] == 1.f || t[3] == -1.f)
-        {
             memcpy(out.tangent, t, sizeof(out.tangent));
-            for (int j = 0; j < 3; ++j)
-            {
-                const int a = (j + 1) % 3, b = (j + 2) % 3;
-                out.bitangent[j] = (out.normal[a] * t[b] - out.normal[b] * t[a]) * t[3];
-            }
+        else
+        {
+            memcpy(out.tangent, attributes[i].tangentS, sizeof(attributes[i].tangentS));
+            out.tangent[3] = 0;
+            memcpy(out.bitangent, attributes[i].tangentT, sizeof(out.bitangent));
         }
     }
     if (colors)
@@ -344,7 +342,6 @@ void VulkanMesh::Queue(int first, int count)
     if (state.water)
     {
         if (frame.experimental) state.surface.skin[2] |= 8;
-        state.surface.viewport = {float(state.x), float(state.y), float(state.width), float(state.height)};
         emit(WaterPass, VulkanBlend::Opaque);
         drawn = true;
         return;

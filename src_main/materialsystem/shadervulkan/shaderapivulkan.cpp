@@ -387,6 +387,11 @@ public:
         UpdateDepth();
     }
 
+    void CullMode(MaterialCullMode_t mode) override
+    {
+        frame.state.reverseCull = mode == MATERIAL_CULLMODE_CW;
+    }
+
     void ForceDepthFuncEquals(bool enable) override
     {
         equalDepth = enable;

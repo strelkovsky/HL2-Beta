@@ -5,7 +5,7 @@ layout(location = 1) in vec4 vertexColor;
 layout(location = 2) in vec2 baseUV;
 layout(location = 3) in vec2 lightUV;
 layout(location = 4) in vec3 normal;
-layout(location = 5) in vec3 tangent;
+layout(location = 5) in vec4 tangent;
 layout(location = 6) in vec3 bitangent;
 layout(location = 7) in float lightStep;
 layout(location = 8) in vec2 weights;
@@ -80,14 +80,17 @@ void main()
     mat4 model = s.model;
     if (s.skin.y != 0u)
     {
-        // Source stores two explicit weights. The last influence is implicit.
+        // common_vs_fxc.h uses both stored weights for two-bone strips.
+        // Only a third influence has an implicit weight.
         uvec3 ids = s.skin.x + min(boneIds.xyz, uvec3(52));
-        vec2 w = s.skin.y == 1u ? vec2(1, 0) : clamp(weights, 0.0, 1.0);
-        if (s.skin.y == 2u) w.y = 1.0 - w.x;
-        model = bones[ids.x] * w.x + bones[ids.y] * w.y
-              + bones[ids.z] * max(0.0, 1.0 - w.x - w.y);
+        model = bones[ids.x];
+        if (s.skin.y >= 2u)
+            model = model * weights.x + bones[ids.y] * weights.y;
+        if (s.skin.y == 3u)
+            model += bones[ids.z] * (1.0 - weights.x - weights.y);
     }
     vec4 world = model * vec4(position, 1.0);
+    world.w = 1.0;
     gl_Position = mvp * (s.skin.y != 0u || params.x < 0.0 ? world : vec4(position, 1.0));
     projectionZW = s.clip.zw;
     clipHeight = (world.z - s.clip.x) * s.clip.y;
@@ -113,9 +116,11 @@ void main()
         fog = vec4(s.fogColor.rgb, distanceInFog / (f.y - f.x));
     }
     mat3 basis = mat3(model);
-    worldNormal = transpose(inverse(basis)) * normal;
-    worldS = basis * tangent;
-    worldT = basis * bitangent;
+    // SkinPositionNormalAndTangentSpace transforms N and S with the same
+    // blended matrix. Reconstruct T after deformation using the studio sign.
+    worldNormal = s.skin.y != 0u ? basis * normal : transpose(inverse(basis)) * normal;
+    worldS = basis * tangent.xyz;
+    worldT = tangent.w != 0.0 ? cross(worldNormal, worldS) * tangent.w : basis * bitangent;
     stepAndBlend = vec2(lightStep, vertexColor.a);
     envTint = s.envTint;
     if ((lightSet != 0u || (s.flags.y & 16u) != 0u) && s.flags.w == 0u) envTint.xyz = s.eye.xyz;
@@ -125,7 +130,7 @@ void main()
     flags = s.flags;
     if ((flags.y & 64u) != 0u && flags.w == 0u)
     {
-        vec3 N = dot(worldNormal, worldNormal) > 1e-8 ? normalize(worldNormal) : vec3(0, 0, 1);
+        vec3 N = dot(worldNormal, worldNormal) > 1e-8 ? worldNormal : vec3(0, 0, 1);
         vec3 baked = (flags.y & 8u) != 0u ? vertexColor.rgb : vec3(0);
         uint id = lightSet - 1u;
         vec3 flatLight = studioLinear(id, world.xyz, N, N, baked, params.x);
@@ -164,11 +169,13 @@ void main()
     }
     if (flags.w == 3u)
     {
-        // Water uses the same interpolator budget as the other passes.
+        // Water_vs20 projects both lookups before interpolation. Vulkan's
+        // Y flip is already applied. Divide by the interpolated W per pixel.
+        uv = vec4((gl_Position.xy + gl_Position.w) * 0.5,
+                  (gl_Position.w - gl_Position.y) * 0.5, gl_Position.w);
         flags.z = s.skin.z;
         envTint = s.reflectTint;
         envControl = s.refractTint;
         selfTint = s.waterFog;
-        detail = s.viewport;
     }
 }

@@ -308,6 +308,52 @@ static int TestSkinning(IShaderAPI *api)
     return 0;
 }
 
+static int TestSkinnedLighting(IShaderAPI *api)
+{
+    CMeshBuilder b;
+    auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_NORMAL |
+        VERTEX_BONEWEIGHT(2) | VERTEX_BONE_INDEX), false);
+    b.Begin(mesh, MATERIAL_QUADS, 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        b.Normal3f(1, 0, 0);
+        b.BoneWeight(0, 0.5f);
+        b.BoneWeight(1, 0.5f);
+        b.BoneMatrix(0, 1);
+        b.BoneMatrix(1, 2);
+        Vertex(b, i == 0 || i == 3 ? -0.5f : 0.5f, i < 2 ? 0.5f : -0.5f, 255, 255, 255);
+    }
+    b.End();
+    LightDesc_t light{};
+    light.m_Type = MATERIAL_LIGHT_DIRECTIONAL;
+    light.m_Color.Init(0, 0, 0);
+    light.m_Direction.Init(0, 0, -1);
+    api->SetLight(0, light);
+    api->SetAmbientLight(0, 1, 0);
+    api->SetNumBoneWeights(2);
+    api->MatrixMode(MATERIAL_MODEL_MATRIX(2));
+    api->PushMatrix();
+    for (int pose = 0; pose < 2; ++pose)
+    {
+        if (pose) api->Rotate(120, 0, 0, 1);
+        api->ClearBuffers(true, true, 320, 240);
+        mesh->Draw();
+        // Halfway between two unit normals 120 degrees apart, |N| = 0.5.
+        // AmbientCube uses N squared, so the gamma-encoded green is 136.
+        CHECK(Pixel(api, 160, 120, 0, pose ? 136 : 255, 0));
+        api->SwapBuffers();
+    }
+    api->PopMatrix();
+    api->MatrixMode(MATERIAL_MODEL);
+    api->SetNumBoneWeights(0);
+    api->SetAmbientLight(0, 0, 0);
+    light.m_Type = MATERIAL_LIGHT_DISABLE;
+    api->SetLight(0, light);
+    api->DestroyStaticMesh(mesh);
+    puts("Two-bone studio lighting across poses passed");
+    return 0;
+}
+
 static int TestSceneTexture(IShaderAPI *api)
 {
     api->CreateTexture(40, 64, 64, IMAGE_FORMAT_BGRA8888, 1, 1, TEXTURE_CREATE_RENDERTARGET);
@@ -371,7 +417,7 @@ static int TestMeshes(IShaderAPI *api)
 
     MeshDesc_t d;
     left->ModifyBegin(0, 4, 0, 6, d);
-    CHECK(d.m_ActualVertexSize == 84 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
+    CHECK(d.m_ActualVertexSize == 88 && !memcmp(d.m_pIndices, quad, sizeof(quad)));
     left->ModifyEnd();
     unsigned short out[9]{};
     left->GeneratePolygonIndexBuffer(out, 9, 2);
@@ -916,6 +962,7 @@ int main(int argc, char **argv)
     CHECK(TestLayers(api) == 0);
     CHECK(TestStudioSurface(api) == 0);
     CHECK(TestSkinning(api) == 0);
+    CHECK(TestSkinnedLighting(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
     auto lights = static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr));
     CHECK(TestLighting(api, lights) == 0);
