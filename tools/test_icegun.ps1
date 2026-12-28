@@ -127,7 +127,7 @@ if ($Ravenholm) {
         # Walk back over the near lip in case the blast carried us past the pistol.
         1604='setang 28 -104 0';1607='+forward';1615='-forward'
         1622='setang 9 68 0';1755='setang 8 103 0'
-    } 1855 @('(?s)valve_lookat_trigger: scooter_break_valve_ss.BeginSequence.*new_valve.Use.*warehouse_valve_rotator.Unlock.*new_valve.Kill',
+    } 1855 @('(?s)input : jp_office_link\.TurnOn\(\).*valve_lookat_trigger: scooter_break_valve_ss.BeginSequence.*input <NULL>: break_valve_logic\.Trigger\(\).*new_valve.Use.*warehouse_valve_rotator.Unlock.*new_valve.Kill',
         '(?s)warehouse_valve_rotator.Use.*steam_hurt.Disable.*scooter_works_keypad.BeginSequence.*warehouse_inside_door.Open.*Junction hint JPS_Exit.*assault_wave_1_spawn.Enable',
         'input : trainyard_combat_soundscape.Enable',
         '(?s)output: \(weapon_pistol,\) -> \(trainyard_train1,StartForward.*trainyard_train1.StartForward\(\).*combine_train_maker.Enable\(\).*trainyard_train1_path7.InPass\(\).*input trainyard_train1_path7: traincar1.DisableMotion\(\)',

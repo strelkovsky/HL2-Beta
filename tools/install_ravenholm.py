@@ -206,9 +206,20 @@ def junction_vehicles(ents):
                  and b'"classname" "func_physbox"' in e), None)
     if any(b'"targetname" "watertower_tower"' in e or b'"targetname" "watertower_anim"' in e for e in ents):
         tank = None
+    # The boards split the office and the catwalk into disconnected
+    # navigation zones when the graph is built. Only open this link when
+    # the office relay fires, so Scooter still waits for the player.
+    office_link = (any(b'"nodeid" "684"' in e and b'1615 -7037 -1403' in e for e in ents)
+                   and any(b'"nodeid" "21"' in e and b'1620 -7116 -1404' in e for e in ents))
     for e in ents:
         fields = dict(re.findall(rb'"([^"]+)"\s+"([^"]*)"',e))
         name = fields.get(b'targetname')
+        # WC 21 is flush with the thin catwalk. Trace down from above
+        # its surface so the graph does not put the node 128 units below.
+        if office_link and fields.get(b'nodeid') == b'21':
+            e = e.replace(b'1620 -7116 -1404', b'1620 -7116 -1396')
+        if office_link and name == b'warehouse_office_resolved_relay':
+            e = e[:-1] + b'"OnTrigger" "jp_office_link,TurnOn,,0,1"\n}'
         group = street_groups.get(name)
         if group and group not in hints and fields.get(b'hintgroup') == group:
             e = re.sub(rb'"hintgroup"\s+"[^"]*"\s*', b'', e)
@@ -282,6 +293,10 @@ def junction_vehicles(ents):
         yield (b'{\n"classname" "env_speaker"\n"targetname" "warehouse_exit_nags"\n'
                b'"origin" "820 -6850 -1360"\n"rulescript" "scripts/talker/fall_map01_nags.txt"\n'
                b'"spawnflags" "1"\n"concept" "WarehouseExitNag"\n"delaymin" "15"\n"delaymax" "20"\n}')
+    if office_link:
+        yield (b'{\n"classname" "info_node_link"\n"targetname" "jp_office_link"\n'
+               b'"origin" "1617 -7076 -1404"\n"startnode" "684"\n"endnode" "21"\n'
+               b'"spawnflags" "1"\n"linktype" "1"\n"initialstate" "0"\n}')
     if tank:
         copy = re.sub(rb'"hammerid" "[0-9]+"', b'', tank)
         copy = re.sub(rb'"origin" "[^"]+"', b'"origin" "1026 -3141 -872"', copy)
