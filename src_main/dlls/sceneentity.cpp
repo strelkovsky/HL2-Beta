@@ -1758,11 +1758,22 @@ CChoreoScene *CSceneEntity::LoadScene( const char *filename )
 {
 	// Load the file
 	// FIXME:  use shared file system
-	char *buffer = (char *)engine->COM_LoadFile( filename, 2, NULL );
+	// Hammer also writes scene names without a suffix, including subscenes.
+	if ( !filename || !*filename || Q_strlen( filename ) >= MAX_PATH )
+		return NULL;
+
+	char path[MAX_PATH];
+	V_StripExtension( filename, path, sizeof( path ) );
+	if ( Q_strlen( path ) + sizeof( ".vcd" ) > sizeof( path ) )
+		return NULL;
+	Q_strncat( path, ".vcd", sizeof( path ) );
+	V_FixSlashes( path );
+
+	char *buffer = (char *)engine->COM_LoadFile( path, 2, NULL );
 	if ( !buffer )
 		return NULL;
 
-	g_TokenProcessor.SetBuffer( buffer, filename );
+	g_TokenProcessor.SetBuffer( buffer, path );
 	CChoreoScene *scene = ChoreoLoadScene( &m_SceneCallback, &g_TokenProcessor, Scene_Printf );
 	return scene;
 }
