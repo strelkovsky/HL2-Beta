@@ -28,7 +28,7 @@ struct TextureCache
     std::unordered_map<VulkanTexture *, Image> images;
     std::unordered_map<int, raii::Sampler> samplers;
     std::unique_ptr<HostBuffer> staging, surfaces, bones, lights, shadowData;
-    std::unordered_set<VulkanTexture *> targets;
+    std::unordered_set<VulkanTexture *> targets, copies;
     raii::DescriptorPool pool{nullptr};
     uint32_t capacity = 0;
     std::vector<raii::DescriptorSet> sets;
@@ -101,6 +101,10 @@ struct TextureCache
         {
             using C = VulkanTexture::Compression;
             auto format = vk::Format::eB8G8R8A8Unorm;
+            // Preserve signed displacement and the implicit alpha of one for
+            // UV88. ImageLoader's BGRA conversion would set that alpha to zero.
+            if (t.signedChannels == 2) format = vk::Format::eR8G8Snorm;
+            if (t.signedChannels == 4) format = vk::Format::eR8G8B8A8Snorm;
             switch (t.compression)
             {
             case C::BC1: format = vk::Format::eBc1RgbaUnormBlock; break;
@@ -139,6 +143,7 @@ struct TextureCache
     const std::shared_ptr<VulkanTexture> &Resolve(const VulkanDrawState &s, size_t i) const
     {
         const auto &tex = s.textures[i];
+        if (tex && tex != s.target && copies.count(tex.get())) return tex;
         // Shadow atlas tiles persist until invalidated by the client.
         if (tex && tex->shadowAtlas && s.target != tex && images.count(tex.get()) &&
             (images.at(tex.get()).initialized || targets.count(tex.get()))) return tex;
@@ -159,7 +164,8 @@ struct TextureCache
         const auto format = vk::Format::eB8G8R8A8Unorm;
         const vk::Extent3D size(t.width, t.height, 1);
         dst.image = device.createImage({{}, vk::ImageType::e2D, format, size, 1, 1, vk::SampleCountFlagBits::e1,
-            vk::ImageTiling::eOptimal, vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled});
+            vk::ImageTiling::eOptimal, vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+            vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst});
         dst.memory = Allocate(device, gpu, dst.image.getMemoryRequirements(), vk::MemoryPropertyFlagBits::eDeviceLocal);
         dst.image.bindMemory(*dst.memory, 0);
         dst.view = device.createImageView({{}, *dst.image, vk::ImageViewType::e2D, format, {},
@@ -180,6 +186,7 @@ struct TextureCache
         sets.clear();
         bindings.clear();
         targets.clear();
+        copies.clear();
         for (auto it = images.begin(); it != images.end(); )
         {
             if (it->second.source.expired()) it = images.erase(it);
@@ -208,6 +215,24 @@ struct TextureCache
             {
                 if (!tex || !tex->renderTarget || !written.count(tex.get())) continue;
                 allocateTarget(tex);
+            }
+        }
+        // A framebuffer copy is an event within a view, never an independent
+        // render target. Avoid splitting passes for unused screen captures.
+        std::unordered_set<VulkanTexture *> requested;
+        for (const auto &draw : frame.draws)
+            if (draw.copyTo && !targets.count(draw.copyTo.get())) requested.insert(draw.copyTo.get());
+        for (const auto &draw : frame.draws)
+        {
+            if (requested.empty()) break;
+            if (!draw.indexCount || (draw.state.target && !targets.count(draw.state.target.get()))) continue;
+            for (const auto &tex : draw.state.textures)
+            {
+                if (!requested.erase(tex.get())) continue;
+                copies.insert(tex.get());
+                auto &image = images[tex.get()];
+                image.source = tex;
+                if (!*image.framebuffer) CreateTarget(image, *tex, pass, depthFormat);
             }
         }
         if (!shadowData) shadowData = std::make_unique<HostBuffer>(device, gpu,

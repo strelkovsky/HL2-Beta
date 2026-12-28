@@ -1,5 +1,6 @@
 #pragma once
 
+#include "const.h"
 #include "imaterialsysteminternal.h"
 #include "imaterialinternal.h"
 #include "materialsystem/ishader.h"
@@ -10,8 +11,9 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
                                IMaterialSystemInternal *materials)
 {
     state.textures = {};
+    state.spriteBlend = 0;
     state.cullModel = state.caster = state.modelShadow = state.lit = false;
-    state.useLightmap = state.water = state.shadow = false;
+    state.useLightmap = state.water = state.shadow = state.refract = false;
     state.blend = VulkanBlend::Opaque;
     auto &c = state.constants;
     auto &s = state.surface;
@@ -109,7 +111,31 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         return;
     }
 
-    bind(Base, "$basetexture", "$frame");
+    if (shader && !_stricmp(shader->GetName(), "Refract"))
+    {
+        // Refract.ps20 samples the pre-translucency scene, then writes the
+        // composited result directly. MATERIAL_VAR_TRANSLUCENT sorts the draw.
+        state.refract = true;
+        state.cullModel = !mat->GetMaterialVarFlag(MATERIAL_VAR_NOCULL);
+        if (util) util->BindFBTexture(TextureStage_t(Base));
+        if (bind(Bump, "$normalmap", "$bumpframe")) s.flags[0] = 1;
+        transform("$bumptransform", s.bumpS, s.bumpT);
+        rgb("$refracttint", s.refractTint);
+        s.refractTint[3] = number("$refractamount", 0);
+        if (bind(Mask, "$refracttinttexture", "$refracttinttextureframe")) s.flags[2] |= 1;
+        if (number("$bluramount", 0) > 0) s.flags[2] |= 2;
+        if (number("$fadeoutonsilhouette", 0)) s.flags[2] |= 4;
+        if (bind(Environment, "$envmap", "$envmapframe"))
+        {
+            s.flags[2] |= 8;
+            rgb("$envmaptint", s.envTint);
+            s.envControl[0] = number("$envmapcontrast", 0);
+            s.envControl[1] = number("$envmapsaturation", 1);
+        }
+        return;
+    }
+
+    auto base = bind(Base, "$basetexture", "$frame");
     if (shader && !_stricmp(shader->GetName(), "UnlitTwoTexture") && bind(SecondBase, "$texture2", "$frame2"))
     {
         // UnlitTwoTexture.psh multiplies both samples, including alpha.
@@ -126,6 +152,30 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     transform("$basetexturetransform", c.transformS, c.transformT);
     rgb("$color", c.tint);
     c.tint[3] = number("$alpha", 1);
+    if (shader && (!_stricmp(shader->GetName(), "Sprite") || !_strnicmp(shader->GetName(), "Sprite_DX", 9)))
+    {
+        const int mode = int(number("$spriterendermode", kRenderNormal));
+        const bool glow = mode == kRenderGlow || mode == kRenderWorldGlow;
+        const bool add = mode == kRenderTransAdd || mode == kRenderTransAddFrameBlend;
+        if (glow) state.depth = VulkanDepth::Disabled;
+        if (add || glow) state.blend = VulkanBlend::Additive;
+        else if (mode == kRenderTransAlphaAdd) state.blend = VulkanBlend::Premultiplied;
+        else if (mode != kRenderNormal) state.blend = VulkanBlend::Alpha;
+        // Sprite_DX6 modulates additive beams with the material color.
+        const bool vertex = mode != kRenderNormal && (!add || !number("$ignorevertexcolors", 1));
+        c.params[2] = c.params[3] = vertex ? 1.f : 0.f;
+        if (!add) c.tint = {1, 1, 1, 1};
+        if (mode == kRenderTransAddFrameBlend && base && base->GetNumAnimationFrames() > 0)
+        {
+            const float frame = std::max(0.f, number("$frame", 0));
+            const int next = (int(frame) + 1) % base->GetNumAnimationFrames();
+            static_cast<ITextureInternal *>(base)->Bind(TextureStage_t(SecondBase), next);
+            s.flags[2] = 0; // Each additive pass samples just one frame.
+            if (state.textures[SecondBase]) state.spriteBlend = frame - int(frame);
+            c.tint = {c.tint[3], c.tint[3], c.tint[3], 1};
+        }
+        return;
+    }
     state.lit = mat->IsVertexLit();
     state.cullModel = (state.lit || mat->GetMaterialVarFlag(MATERIAL_VAR_MODEL)) &&
                       !mat->GetMaterialVarFlag(MATERIAL_VAR_NOCULL);
@@ -147,7 +197,8 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
     if (mat->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST))
     {
         float cutoff = number("$alphatestreference", 0);
-        c.params[1] = cutoff > 0 ? cutoff : 0.5f;
+        // SetDefaultShadowState uses GEQUAL 0.7, truncated to an 8-bit reference.
+        c.params[1] = cutoff > 0 ? cutoff : 178.f / 255.f;
     }
     // BSP vertex colors can be random debug values even for adjacent faces.
     c.params[2] = mat->GetMaterialVarFlag(MATERIAL_VAR_VERTEXCOLOR) ? 1.f : 0.f;

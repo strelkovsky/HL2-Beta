@@ -471,6 +471,24 @@ public:
                               mode == MATERIAL_HEIGHTCLIPMODE_RENDER_BELOW_HEIGHT ? -1.f : 0.f;
     }
 
+    void CopyRenderTargetToTexture(int id) override
+    {
+        auto it = textures.find(id);
+        if (!frame.validTarget || it == textures.end() || !it->second->renderTarget ||
+            it->second == frame.state.target || it->second->layers != 1) return;
+        // The engine inserts this between opaque geometry and refractive draws.
+        // Preserve the exact position even if several copies share one texture.
+        VulkanFrame::Draw copy{};
+        copy.state.target = frame.state.target;
+        copy.copyTo = it->second;
+        frame.draws.push_back(std::move(copy));
+    }
+
+    void BindFBTexture(TextureStage_t stage) override
+    {
+        if (shaderUtil) shaderUtil->BindFBTexture(stage);
+    }
+
     void SetRenderTarget(unsigned int target, unsigned int) override
     {
         frame.state.target.reset();
@@ -520,6 +538,8 @@ public:
         if (cube && w != h) return;
         textures[id] = std::make_shared<VulkanTexture>(w, h, count, cube);
         textures[id]->renderTarget = (flags & TEXTURE_CREATE_RENDERTARGET) != 0;
+        if (!textures[id]->renderTarget)
+            textures[id]->signedChannels = fmt == IMAGE_FORMAT_UV88 ? 2 : fmt == IMAGE_FORMAT_UVWQ8888 ? 4 : 0;
         if (!textures[id]->renderTarget && SupportsCompressedTextures())
             textures[id]->compression = CompressionFor(fmt);
     }
@@ -575,7 +595,7 @@ public:
         // Compressed VTF mips use whole 4x4 blocks, including the 2x2 and
         // 1x1 tail. Coordinates passed by MaterialSystem are always in texels.
         using C = VulkanTexture::Compression;
-        int unit = 4, rows = height;
+        int unit = modified->signedChannels ? modified->signedChannels : 4, rows = height;
         if (modified->compression != C::None)
         {
             if (x % 4 || y % 4 || (w % 4 && x + w != width) || (h % 4 && y + h != height))
@@ -608,12 +628,14 @@ public:
         using C = VulkanTexture::Compression;
         const C compression = modified->compression;
         if (compression != C::None && CompressionFor(src) != compression) return;
+        const int channels = modified->signedChannels;
+        if (channels && src != (channels == 2 ? IMAGE_FORMAT_UV88 : IMAGE_FORMAT_UVWQ8888)) return;
         auto dst = Region(level, face, x, y, w, h, stride);
         if (!dst) return;
         auto bytes = static_cast<uint8_t *>(data);
-        if (compression != C::None || src == IMAGE_FORMAT_BGRA8888)
+        if (channels || compression != C::None || src == IMAGE_FORMAT_BGRA8888)
         {
-            const int size = compression == C::None ? w * 4 : ((w + 3) / 4) * (compression == C::BC1 ? 8 : 16);
+            const int size = compression == C::None ? w * (channels ? channels : 4) : ((w + 3) / 4) * (compression == C::BC1 ? 8 : 16);
             const int rows = compression == C::None ? h : (h + 3) / 4;
             if (!pitch) pitch = size;
             if (pitch < size) return;
@@ -632,7 +654,7 @@ public:
     bool TexLock(int level, int face, int x, int y, int w, int h, CPixelWriter &writer) override
     {
         int stride;
-        if (locked || !modified || modified->compression != VulkanTexture::Compression::None) return false;
+        if (locked || !modified || modified->signedChannels || modified->compression != VulkanTexture::Compression::None) return false;
         auto dst = Region(level, face, x, y, w, h, stride);
         if (!dst || stride > UINT16_MAX) return false;
         locked = modified;
@@ -743,9 +765,12 @@ public:
                     [&](const auto &d) { return d.indexCount && d.state.target == tex; });
             };
             unsigned normals = 0, directional = 0, reflections = 0, details = 0;
+            unsigned copies = 0, shields = 0;
             for (const auto &draw : frame.draws)
             {
+                if (draw.copyTo) ++copies;
                 if (!draw.indexCount) continue;
+                if (draw.state.refract) ++shields;
                 const auto &s = draw.state.surface;
                 if (draw.state.caster) ++casters;
                 if (draw.state.shadow) ++shadows;
@@ -773,6 +798,7 @@ public:
                 scene.height, scene.start, scene.end);
             Msg("Vulkan scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
                 skinned, water, mirrors, refracted, offscreen);
+            Msg("Vulkan framebuffer: %u copies, %u refractive draws\n", copies, shields);
             Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
                 normals, directional, reflections, details);
         }

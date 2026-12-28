@@ -97,8 +97,9 @@ raii::Pipeline CreatePipeline(const raii::Device &device, vk::PipelineLayout lay
              .setDstColorBlendFactor(vk::BlendFactor::eSrcColor)
              .setSrcAlphaBlendFactor(vk::BlendFactor::eZero).setDstAlphaBlendFactor(vk::BlendFactor::eOne);
     else if (mode != VulkanBlend::Opaque)
-        color.setBlendEnable(true).setSrcColorBlendFactor(vk::BlendFactor::eSrcAlpha)
-             .setDstColorBlendFactor(mode == VulkanBlend::Alpha ? vk::BlendFactor::eOneMinusSrcAlpha : vk::BlendFactor::eOne)
+        color.setBlendEnable(true)
+             .setSrcColorBlendFactor(mode == VulkanBlend::Premultiplied ? vk::BlendFactor::eOne : vk::BlendFactor::eSrcAlpha)
+             .setDstColorBlendFactor(mode == VulkanBlend::Additive ? vk::BlendFactor::eOne : vk::BlendFactor::eOneMinusSrcAlpha)
              .setSrcAlphaBlendFactor(vk::BlendFactor::eOne).setDstAlphaBlendFactor(vk::BlendFactor::eOneMinusSrcAlpha);
     vk::PipelineColorBlendStateCreateInfo blend;
     if (!depthOnly) blend.setAttachments(color);
@@ -158,7 +159,9 @@ struct BackBuffers
     vk::Format depthFormat = vk::Format::eUndefined;
     TextureCache textures;
     raii::PipelineLayout layout{nullptr};
-    raii::RenderPass readPass{nullptr}, atlasPass{nullptr};
+    raii::RenderPass readPass{nullptr}, atlasPass{nullptr}, resumePass{nullptr};
+    std::vector<vk::Image> swapImages;
+    bool canCopy = false;
     static constexpr size_t pipelineCount = std::size(topologies) * size_t(VulkanDepth::Count) * size_t(VulkanBlend::Count);
     std::vector<raii::Pipeline> pipelines;
     ShadowMaps shadows;
@@ -185,10 +188,13 @@ struct BackBuffers
         uint32_t count = caps.minImageCount + 1;
         if (caps.maxImageCount)
             count = std::min(count, caps.maxImageCount);
+        auto usage = vk::ImageUsageFlags(vk::ImageUsageFlagBits::eColorAttachment);
+        canCopy = bool(caps.supportedUsageFlags & vk::ImageUsageFlagBits::eTransferSrc);
+        if (canCopy) usage |= vk::ImageUsageFlagBits::eTransferSrc;
         vk::SwapchainCreateInfoKHR info;
         info.setSurface(surface).setMinImageCount(count).setImageFormat(format)
             .setImageColorSpace(supported->colorSpace).setImageExtent(extent).setImageArrayLayers(1)
-            .setImageUsage(vk::ImageUsageFlagBits::eColorAttachment).setPreTransform(caps.currentTransform)
+            .setImageUsage(usage).setPreTransform(caps.currentTransform)
             .setCompositeAlpha(vk::CompositeAlphaFlagBitsKHR::eOpaque)
             .setPresentMode(vk::PresentModeKHR::eFifo).setClipped(true);
         swapchain = device.createSwapchainKHR(info);
@@ -246,6 +252,10 @@ struct BackBuffers
         attachments[0].setLoadOp(vk::AttachmentLoadOp::eLoad)
             .setInitialLayout(vk::ImageLayout::eShaderReadOnlyOptimal);
         atlasPass = device.createRenderPass(renderInfo);
+        attachments[0].setInitialLayout(vk::ImageLayout::eColorAttachmentOptimal);
+        attachments[1].setLoadOp(vk::AttachmentLoadOp::eLoad)
+            .setInitialLayout(vk::ImageLayout::eDepthStencilAttachmentOptimal);
+        resumePass = device.createRenderPass(renderInfo);
         vk::PushConstantRange constants(vk::ShaderStageFlagBits::eVertex, 0, sizeof(VulkanConstants));
         layout = device.createPipelineLayout(vk::PipelineLayoutCreateInfo()
             .setSetLayouts(*textures.layout).setPushConstantRanges(constants));
@@ -258,7 +268,8 @@ struct BackBuffers
         // used by one-sided studio materials, including in the water views.
         while (pipelines.size() < 3 * pipelineCount) pipelines.emplace_back(nullptr);
 
-        for (auto image : swapchain.getImages())
+        swapImages = swapchain.getImages();
+        for (auto image : swapImages)
         {
             vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
             views.push_back(device.createImageView({{}, image, vk::ImageViewType::e2D, format, {}, range}));
@@ -375,7 +386,7 @@ struct Display
     }
 
     void Record(const std::array<float, 4> &color, const VulkanFrame &frame,
-                vk::RenderPass pass, vk::Framebuffer target)
+                vk::RenderPass pass, vk::Framebuffer target, vk::Image output)
     {
         commands.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
         auto &cache = buffers->textures;
@@ -392,7 +403,7 @@ struct Display
             const bool preserve = texture->shadowAtlas && image.initialized;
             const auto clear = texture->shadowAtlas ? std::array<float, 4>{1, 1, 1, 0} : color;
             RenderView(clear, frame, preserve ? *buffers->atlasPass : *buffers->readPass, *image.framebuffer,
-                       {texture->width, texture->height}, texture);
+                       {texture->width, texture->height}, texture, *image.image);
             image.initialized = true;
             vk::ImageMemoryBarrier barrier(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eShaderRead,
                 vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
@@ -410,11 +421,52 @@ struct Display
         for (auto *t : cache.targets) if (t->shadowAtlas) renderTarget(t);
         for (auto *t : cache.targets) if (!t->shadowAtlas && t != frame.scene.get()) renderTarget(t);
         if (frame.composite != SIZE_MAX) renderTarget(frame.scene.get());
-        RenderView(color, frame, pass, target, buffers->extent, nullptr);
+        const bool presentCopy = pass == *buffers->pass && buffers->canCopy && !cache.copies.empty();
+        RenderView(color, frame, presentCopy ? *buffers->readPass : pass, target, buffers->extent, nullptr, output);
+        if (presentCopy)
+        {
+            vk::ImageMemoryBarrier ready(vk::AccessFlagBits::eColorAttachmentWrite, {},
+                vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
+                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, output, {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+            commands.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                                     vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {}, ready);
+        }
+    }
+
+    // StretchRect with D3DTEXF_NONE covers the entire current target. The
+    // framebuffer is resized to the destination texture, independent of viewport.
+    void CopyScene(vk::Image src, vk::Extent2D extent, VulkanTexture &texture)
+    {
+        const auto dst = *buffers->textures.images.at(&texture).image;
+        using A = vk::AccessFlagBits;
+        using L = vk::ImageLayout;
+        using S = vk::PipelineStageFlagBits;
+        const vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+        vk::ImageMemoryBarrier barriers[] = {
+            {A::eColorAttachmentWrite, A::eTransferRead, L::eColorAttachmentOptimal, L::eTransferSrcOptimal,
+             VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, src, range},
+            {A::eShaderRead | A::eTransferWrite, A::eTransferWrite, L::eUndefined, L::eTransferDstOptimal,
+             VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, dst, range}
+        };
+        commands.pipelineBarrier(S::eColorAttachmentOutput | S::eFragmentShader | S::eTransfer,
+                                 S::eTransfer, {}, {}, {}, barriers);
+        vk::ImageBlit blit;
+        blit.srcSubresource = blit.dstSubresource = vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+        blit.srcOffsets[1] = vk::Offset3D(int(extent.width), int(extent.height), 1);
+        blit.dstOffsets[1] = vk::Offset3D(int(texture.width), int(texture.height), 1);
+        commands.blitImage(src, L::eTransferSrcOptimal, dst, L::eTransferDstOptimal, blit, vk::Filter::eNearest);
+        barriers[0].setOldLayout(L::eTransferSrcOptimal).setNewLayout(L::eColorAttachmentOptimal)
+            .setSrcAccessMask(A::eTransferRead).setDstAccessMask(A::eColorAttachmentRead | A::eColorAttachmentWrite);
+        barriers[1].setOldLayout(L::eTransferDstOptimal).setNewLayout(L::eShaderReadOnlyOptimal)
+            .setSrcAccessMask(A::eTransferWrite).setDstAccessMask(A::eShaderRead);
+        vk::MemoryBarrier depth(A::eDepthStencilAttachmentWrite, A::eDepthStencilAttachmentRead | A::eDepthStencilAttachmentWrite);
+        const auto tests = S::eEarlyFragmentTests | S::eLateFragmentTests;
+        commands.pipelineBarrier(S::eTransfer | tests, S::eColorAttachmentOutput | S::eFragmentShader | tests,
+                                 {}, depth, {}, barriers);
     }
 
     void RenderView(const std::array<float, 4> &color, const VulkanFrame &frame, vk::RenderPass pass,
-                    vk::Framebuffer target, vk::Extent2D extent, const VulkanTexture *texture)
+                    vk::Framebuffer target, vk::Extent2D extent, const VulkanTexture *texture, vk::Image output)
     {
         vk::ClearValue clears[] = {vk::ClearColorValue(color), vk::ClearDepthStencilValue(1.f, 0)};
         commands.beginRenderPass({pass, target, {{}, extent}, 2, clears},
@@ -426,6 +478,8 @@ struct Display
             commands.bindIndexBuffer(*indexBuffer->buffer, 0, vk::IndexType::eUint16);
         }
 
+        std::unordered_set<VulkanTexture *> captured;
+        const auto &copies = buffers->textures.copies;
         size_t bound = SIZE_MAX;
         const int width = int(extent.width), height = int(extent.height);
         for (uint32_t i = 0; i < frame.draws.size(); ++i)
@@ -435,6 +489,21 @@ struct Display
             const auto *destination = !s.target && frame.composite != SIZE_MAX && i < frame.composite
                 ? frame.scene.get() : s.target.get();
             if (destination != texture) continue;
+            if (draw.copyTo)
+            {
+                if (pass == *buffers->pass || !copies.count(draw.copyTo.get())) continue;
+                commands.endRenderPass();
+                CopyScene(output, extent, *draw.copyTo);
+                captured.insert(draw.copyTo.get());
+                commands.beginRenderPass({*buffers->resumePass, target, {{}, extent}}, vk::SubpassContents::eInline);
+                continue;
+            }
+            // Never sample an unwritten attachment, including on surfaces that
+            // cannot be transfer sources or when the client disables copying.
+            if (s.refract && !captured.count(s.textures[Base].get())) continue;
+            if (draw.indexCount && !copies.empty() && std::any_of(s.textures.begin(), s.textures.end(), [&](const auto &tex) {
+                return copies.count(tex.get()) && !captured.count(tex.get());
+            })) continue;
             if (s.width <= 0 || s.height <= 0) continue;
             const int left = std::max(s.x, 0), top = std::max(s.y, 0);
             const int right = int(std::min<int64_t>(width, int64_t(s.x) + s.width));
@@ -511,7 +580,7 @@ struct Display
         const vk::DeviceSize bytes = vk::DeviceSize(width) * height * 4;
         if (bytes > SIZE_MAX) throw std::runtime_error("Readback too large");
         HostBuffer result(device, gpu, vk::BufferUsageFlagBits::eTransferDst, bytes);
-        Record(color, frame, pass, *target);
+        Record(color, frame, pass, *target, *image);
         vk::ImageMemoryBarrier toCopy(vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
             vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
             VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, *image, range);
@@ -540,7 +609,7 @@ struct Display
             if (next.result != vk::Result::eSuccess && next.result != vk::Result::eSuboptimalKHR)
                 return;
             const auto index = next.value;
-            Record(color, frame, *b.pass, *b.frames[index]);
+            Record(color, frame, *b.pass, *b.frames[index], b.swapImages[index]);
             commands.end();
 
             vk::PipelineStageFlags stage = vk::PipelineStageFlagBits::eColorAttachmentOutput;

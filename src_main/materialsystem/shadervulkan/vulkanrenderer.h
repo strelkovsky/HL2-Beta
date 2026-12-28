@@ -23,7 +23,7 @@ void VulkanMeshSubmitted(VulkanPrimitive topology, int count);
 
 enum class VulkanDepth { LessEqual, Equal, Disabled, Count };
 
-enum class VulkanBlend { Opaque, Alpha, Additive, Modulate2x, Count };
+enum class VulkanBlend { Opaque, Alpha, Additive, Modulate2x, Premultiplied, Count };
 
 // MaterialSystem owns VTF decoding. Keep its mip chain so device recreation
 // can restore images and a queued draw survives deletion/reuse of a texture ID.
@@ -31,6 +31,7 @@ struct VulkanTexture
 {
     enum class Compression { None, BC1, BC2, BC3 };
     Compression compression = Compression::None;
+    int signedChannels = 0; // V8U8 or Q8W8V8U8 displacement textures
     uint32_t width, height, layers;
     std::vector<std::vector<uint8_t>> levels;
     uint64_t revision = 0;
@@ -80,7 +81,7 @@ static_assert(sizeof(VulkanSurface) == 25 * 16);
 
 enum VulkanSlot { Base, Lightmap, Bump, Environment, Mask, Detail, SecondBase, SlotCount,
                   WaterReflection = Mask, WaterRefraction = Detail };
-enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass };
+enum VulkanPass { DiffusePass, DetailPass, ReflectionPass, WaterPass, ShadowPass, ShadowBuildPass, UnderwaterPass, ModelShadowPass, RefractPass };
 
 // std430 binding 10. Only lit draws need an entry.
 struct VulkanLighting
@@ -114,10 +115,11 @@ struct VulkanDrawState
     VulkanSurface surface;
     std::array<std::shared_ptr<VulkanTexture>, SlotCount> textures;
     VulkanBlend blend = VulkanBlend::Opaque;
+    float spriteBlend = 0;
     bool noFog = false;
     bool cullModel = false, reverseCull = false;
     bool lit = false, caster = false, modelShadow = false;
-    bool useLightmap = false, water = false, shadow = false;
+    bool useLightmap = false, water = false, shadow = false, refract = false;
     std::shared_ptr<VulkanTexture> target;
     int x = 0, y = 0, width = 0, height = 0;
     float minDepth = 0, maxDepth = 1;
@@ -135,6 +137,7 @@ struct VulkanFrame
         VulkanDrawState state;
         bool clearColor = false, clearDepth = false;
         std::array<float, 4> clearValue{};
+        std::shared_ptr<VulkanTexture> copyTo; // ordered CopyRenderTargetToTexture
     };
 
     VulkanDrawState state;

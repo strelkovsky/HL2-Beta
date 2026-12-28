@@ -339,6 +339,15 @@ void VulkanMesh::Queue(int first, int count)
         drawn = true;
         return;
     }
+    if (state.refract)
+    {
+        if (!state.textures[Base]) return;
+        // Refract_vs20 projects the world-space normal for silhouette fading.
+        state.constants.mvp = frame.viewProjection;
+        emit(RefractPass, VulkanBlend::Opaque);
+        drawn = true;
+        return;
+    }
     if (state.water)
     {
         if (frame.experimental) state.surface.skin[2] |= 8;
@@ -359,6 +368,20 @@ void VulkanMesh::Queue(int first, int count)
         if (!frame.experimental) state.surface.flags[1] |= 64;
         state.surface.skin[3] = uint32_t(frame.lights.size() + 1);
         frame.lights.push_back(frame.lighting);
+    }
+    if (state.spriteBlend > 0)
+    {
+        const float fade = state.constants.tint[0];
+        auto layer = [&](float weight) {
+            const float value = fade * weight;
+            state.constants.tint = {value, value, value, 1};
+            emit(DiffusePass, VulkanBlend::Additive);
+        };
+        layer(1.f - state.spriteBlend);
+        state.textures[Base] = state.textures[SecondBase];
+        layer(state.spriteBlend);
+        drawn = true;
+        return;
     }
     // Transparent detail has to modulate the source, not the background.
     const bool opaque = state.blend == VulkanBlend::Opaque;

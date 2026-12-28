@@ -388,9 +388,67 @@ static int TestSceneTexture(IShaderAPI *api)
         CHECK(Pixel(api, 10, 10, 1, 2, 3));
         api->SwapBuffers();
     }
+    // V8U8 displacement is signed. A negative V clamps to black in a
+    // color attachment, and the missing alpha channel samples as one.
+    unsigned char uv[] = {127, 192};
+    api->CreateTexture(42, 1, 1, IMAGE_FORMAT_UV88, 1, 1, 0);
+    api->ModifyTexture(42);
+    api->TexImage2D(0, 0, IMAGE_FORMAT_UV88, 1, 1, IMAGE_FORMAT_UV88, uv);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 42);
+    api->ClearBuffers(true, true, 320, 240);
+    mesh->Draw();
+    CHECK(Pixel(api, 160, 120, 255, 0, 0));
+    api->SwapBuffers();
+    api->DeleteTexture(42);
     api->DeleteTexture(40);
     api->DestroyStaticMesh(mesh);
     puts("Offscreen rendering, height clipping and sampling across frames passed");
+    return 0;
+}
+
+static int TestFramebufferCopy(IShaderAPI *api)
+{
+    api->CreateTexture(41, 64, 64, IMAGE_FORMAT_BGRA8888, 1, 1, TEXTURE_CREATE_RENDERTARGET);
+    CMeshBuilder b;
+    auto quad = [&](float x, float u, int r, int g, int blue) {
+        auto mesh = api->CreateStaticMesh(VertexFormat_t(VERTEX_POSITION | VERTEX_COLOR), false);
+        b.Begin(mesh, MATERIAL_QUADS, 1);
+        for (int i = 0; i < 4; ++i)
+        {
+            b.TexCoord2f(0, u, 0.5f);
+            Vertex(b, x + (i == 0 || i == 3 ? -0.3f : 0.3f), i < 2 ? 0.6f : -0.6f, r, g, blue);
+        }
+        b.End();
+        return mesh;
+    };
+    auto red = quad(-0.5f, 0, 200, 30, 20);
+    auto right = quad(0.5f, 0.25f, 255, 255, 255);
+    auto blue = quad(-0.5f, 0, 10, 20, 220);
+    auto center = quad(0, 0.25f, 255, 255, 255);
+    api->ClearColor3ub(2, 4, 6);
+    api->ClearBuffers(true, true, 320, 240);
+    red->Draw();
+    api->CopyRenderTargetToTexture(41);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 41);
+    right->Draw();
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 0);
+    api->DepthRange(0, 0.5f);
+    blue->Draw();
+    api->CopyRenderTargetToTexture(41);
+    api->DepthRange(0.5f, 1);
+    red->Draw(); // Behind blue. Depth must survive the second pass break.
+    api->DepthRange(0, 1);
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 41);
+    center->Draw();
+    api->BindTexture(SHADER_TEXTURE_STAGE0, 0);
+    CHECK(Pixel(api, 240, 120, 200, 30, 20));
+    CHECK(Pixel(api, 160, 120, 10, 20, 220));
+    CHECK(Pixel(api, 80, 120, 10, 20, 220));
+    CHECK(Pixel(api, 10, 10, 2, 4, 6));
+    api->SwapBuffers();
+    api->DeleteTexture(41);
+    for (auto mesh : {red, right, blue, center}) api->DestroyStaticMesh(mesh);
+    puts("Ordered framebuffer copies, scaling and depth preservation passed");
     return 0;
 }
 
@@ -964,6 +1022,7 @@ int main(int argc, char **argv)
     CHECK(TestSkinning(api) == 0);
     CHECK(TestSkinnedLighting(api) == 0);
     CHECK(TestSceneTexture(api) == 0);
+    CHECK(TestFramebufferCopy(api) == 0);
     auto lights = static_cast<IVulkanLights *>(factory(VULKAN_LIGHTS_VERSION, nullptr));
     CHECK(TestLighting(api, lights) == 0);
     CHECK(TestShadowMaps(api, lights) == 0);

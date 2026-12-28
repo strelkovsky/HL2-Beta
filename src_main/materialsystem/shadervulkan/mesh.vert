@@ -91,7 +91,7 @@ void main()
     }
     vec4 world = model * vec4(position, 1.0);
     world.w = 1.0;
-    gl_Position = mvp * (s.skin.y != 0u || params.x < 0.0 ? world : vec4(position, 1.0));
+    gl_Position = mvp * (s.skin.y != 0u || s.flags.w == 8u || params.x < 0.0 ? world : vec4(position, 1.0));
     projectionZW = s.clip.zw;
     clipHeight = (world.z - s.clip.x) * s.clip.y;
     // Source and Vulkan both use [0,1] depth. Flip only the viewport Y axis.
@@ -166,6 +166,12 @@ void main()
     {
         uv.xyz = vec3(dot(transformS, world), dot(transformT, world), dot(s.maskS, world));
         stepAndBlend.y = clamp((uv.z - envControl.x) / max(envControl.y, 0.001), 0.0, 1.0) * envControl.z;
+    }
+    if (flags.w == 8u)
+    {
+        uv = vec4((gl_Position.xy + gl_Position.w) * 0.5,
+                  (mvp * vec4(worldNormal, 0.0)).z, gl_Position.w);
+        selfTint = s.refractTint;
     }
     if (flags.w == 3u)
     {

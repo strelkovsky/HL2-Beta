@@ -226,6 +226,53 @@ vec3 waterColor(vec4 reflection, vec4 refraction, vec4 fog)
     return mix(transmitted, reflected * reflection.rgb, fresnel);
 }
 
+vec3 decodeSRGB(vec3 value)
+{
+    return mix(pow((value + 0.055) / 1.055, vec3(2.4)), value / 12.92, lessThanEqual(value, vec3(0.04045)));
+}
+
+vec3 encodeSRGB(vec3 value)
+{
+    value = max(value, vec3(0));
+    return mix(1.055 * pow(value, vec3(1.0 / 2.4)) - 0.055, value * 12.92, lessThanEqual(value, vec3(0.0031308)));
+}
+
+// Refract_ps20.fxc uses the same scrolling coordinates for the normal and
+// tint maps. The source is the framebuffer as it was before this group drew.
+vec4 refractColor()
+{
+    vec4 wave = flags.x != 0u ? texture(normalTexture, bumpMaskUV.xy) : vec4(0.5, 0.5, 1, 1);
+    vec3 n = wave.xyz * 2.0 - 1.0;
+    vec2 screen = uv.xy / uv.w;
+    vec2 tap = screen + n.xy * (wave.a * selfTint.a);
+    vec3 tint = selfTint.rgb;
+    if ((flags.z & 1u) != 0u) tint *= 2.0 * decodeSRGB(texture(reflectionMask, bumpMaskUV.xy).rgb);
+    vec3 result;
+    if ((flags.z & 2u) != 0u)
+    {
+        // The original four bilinear taps approximate a 3x3 box at 512x512.
+        vec2 d = vec2(-0.5, 1.0) / 512.0;
+        result = (4.0 * decodeSRGB(texture(baseTexture, tap + d.xx).rgb)
+                + 2.0 * decodeSRGB(texture(baseTexture, tap + d.yx).rgb)
+                + 2.0 * decodeSRGB(texture(baseTexture, tap + d.xy).rgb)
+                + decodeSRGB(texture(baseTexture, tap + d.yy).rgb)) / 9.0;
+    }
+    else result = decodeSRGB(texture(baseTexture, tap).rgb);
+    result *= tint;
+    if ((flags.z & 4u) != 0u)
+        result = mix(decodeSRGB(texture(baseTexture, screen).rgb), result, -uv.z * uv.z * uv.z);
+    if ((flags.z & 8u) != 0u)
+    {
+        mat3 basis = mat3(worldS, worldT, worldNormal);
+        vec3 N = unit(n * basis, vec3(0, 0, 1));
+        vec3 eye = toEye * basis;
+        vec3 spec = decodeSRGB(texture(environment, reflect(-eye, N)).rgb) * wave.a * envTint.rgb;
+        spec = mix(spec, spec * spec, envControl.x);
+        result += mix(vec3(dot(spec, vec3(1.0 / 3.0))), spec, envControl.y);
+    }
+    return vec4(result, wave.a);
+}
+
 vec3 underwater(vec2 p)
 {
     float t = detail.z;
@@ -277,6 +324,11 @@ void shade()
         a += texture(baseTexture, coord + d).a + texture(baseTexture, coord - d).a;
         float coverage = clamp(0.2 * a - stepAndBlend.y, 0.0, 1.0);
         outputColor = vec4(0.5 * mix(vec3(1), color.rgb, coverage), 1);
+        return;
+    }
+    if (flags.w == 8u)
+    {
+        outputColor = refractColor();
         return;
     }
     if (flags.w == 3u)
@@ -392,4 +444,6 @@ void main()
 {
     shade();
     outputColor.rgb = mix(outputColor.rgb, fog.rgb, clamp(fog.a, 0.0, 1.0));
+    // D3D9 applies fixed-function fog before the sRGB framebuffer write.
+    if (flags.w == 8u) outputColor.rgb = encodeSRGB(outputColor.rgb);
 }
