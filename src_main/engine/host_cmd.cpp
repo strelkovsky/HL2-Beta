@@ -34,6 +34,12 @@
 #include "profile.h"
 #include "proto_version.h"
 #include "cmd.h"
+#ifndef SWDS
+#include "filesystem_engine.h"
+#include <KeyValues.h>
+#include <vstdlib/random.h>
+extern int VGui_ActivateGameUI();
+#endif
 
 #ifdef _WIN32
 #include "sound.h"
@@ -325,7 +331,7 @@ void Host_Ping_f (void)
 // Input  : editmode - 
 //-----------------------------------------------------------------------------
 extern void GetPlatformMapPath( const char *pMapPath, char *pPlatformMapPath, int maxLength );
-void Host_Map_Helper( bool editmode, bool background = false )
+void Host_Map_Helper( bool editmode, bool background = false, const char *mapName = NULL )
 {
 	int		i;
 	char	name[MAX_QPATH];
@@ -333,7 +339,7 @@ void Host_Map_Helper( bool editmode, bool background = false )
 	if (cmd_source != src_command)
 		return;
 
-	GetPlatformMapPath( Cmd_Argv(1), name, sizeof( name ) );
+	GetPlatformMapPath( mapName ? mapName : Cmd_Argv(1), name, sizeof( name ) );
 	
 	// If I was in edit mode reload config file
 	// to overwrite WC edit key bindings
@@ -397,6 +403,40 @@ void Host_BackgroundMap_f( void )
 {
 	Host_Map_Helper( false, true );
 }
+
+#ifndef SWDS
+// The single-player outro requests a background even when developer mode is on.
+static void Host_StartupMenu_f()
+{
+	if ( cmd_source != src_command || Cmd_Argc() != 2 || Q_strcasecmp( Cmd_Argv(1), "force" ) ||
+		cls.state == ca_dedicated || svs.maxclients > 1 )
+		return;
+
+	char background[MAX_QPATH] = "background01";
+	KeyValues *chapters = new KeyValues( "chapters" );
+	if ( chapters->LoadFromFile( g_pFileSystem, "scripts/ChapterBackgrounds.txt", "GAME" ) )
+	{
+		// Once the game is complete, Orange Box picks a random unlocked chapter.
+		int last = 1;
+		for ( KeyValues *entry = chapters->GetFirstSubKey(); entry; entry = entry->GetNextKey() )
+			last = max( last, atoi( entry->GetName() ) );
+		char key[16];
+		Q_snprintf( key, sizeof( key ), "%d", RandomInt( 1, last ) );
+		const char *name = chapters->GetString( key, "" );
+		if ( name[0] && Q_strlen( name ) < sizeof( background ) )
+		{
+			Q_strncpy( background, name, sizeof( background ) );
+			if ( !g_pVEngineServer->IsMapValid( background ) )
+				Q_strncpy( background, "background01", sizeof( background ) );
+		}
+	}
+	chapters->deleteThis();
+
+	Host_Map_Helper( false, true, background );
+	VGui_ActivateGameUI();
+}
+static ConCommand startupmenu( "startupmenu", Host_StartupMenu_f, "Return to the single-player menu after the outro." );
+#endif
 
 /* 
 UNDONE: protect this from use if not in dev. mode

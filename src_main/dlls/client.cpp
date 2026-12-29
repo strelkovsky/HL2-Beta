@@ -475,6 +475,8 @@ public:
 		}
 		else if ( !Q_stricmp( command, "give item_suit" ) )
 			pPlayer->EquipSuit();
+		else if ( gpGlobals->maxClients == 1 && !Q_stricmp( command, "startupmenu force" ) )
+			engine->ServerCommand( "startupmenu force\n" );
 		else
 			DevMsg( "Ignoring unsupported point_clientcommand on %s\\n", GetDebugName() );
 	}

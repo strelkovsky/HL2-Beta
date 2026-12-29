@@ -9,10 +9,11 @@ from install_orange_box_city17 import archive_reader, dialogue, sound_entries, w
 from install_orange_box_prison import blocks, register
 
 
-def outro_fonts(game, archives):
+def outro_resources(game, archives):
     path = "resource/ClientScheme.res"
     scheme = (game / path).read_bytes()
-    source = read_gcf(open_gcf(archives / "base source engine 2.gcf"), path)
+    engine = open_gcf(archives / "base source engine 2.gcf")
+    source = read_gcf(engine, path)
     for name in (b"CreditsOutroLogos", b"CreditsOutroText"):
         pattern = rb'(?im)^[ \t]*"?' + name + rb'"?\s*\{'
         if re.search(pattern, scheme):
@@ -23,7 +24,14 @@ def outro_fonts(game, archives):
             raise ValueError(f"Missing closing credit font {name!r}")
         font = block.group().replace(b'"HalfLife2"', b'"HalfLife2OB"')
         scheme = scheme[:anchor.start()] + font + b"\r\n" + scheme[anchor.start():]
-    return {path: scheme}
+    files = {path: scheme}
+    chapters = "scripts/ChapterBackgrounds.txt"
+    if not (game / chapters).exists():
+        data = read_gcf(engine, chapters)
+        if not data or b"background01" not in data:
+            raise ValueError(f"Missing {chapters}")
+        files[chapters] = data
+    return files
 
 
 def citadel_cues(game):
@@ -150,7 +158,7 @@ def main():
     args = parser.parse_args()
     game = args.build_root / "hl2"
     archives = args.installation / "steamapps"
-    install(outro_fonts(game, archives), game, args.backup)
+    install(outro_resources(game, archives), game, args.backup)
     install(resources(game, archives), game, args.backup)
     install(choreography(game, archives, args.scripts_only), game, args.backup)
 
