@@ -70,6 +70,8 @@
 #include "ai_route.h"
 #include "ai_waypoint.h"
 
+#include "TemplateEntities.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -8250,14 +8252,15 @@ public:
 	void Activate();
 	void OnRestore();
 	void UpdateOnRemove();
-	void OnEntityCreated( CBaseEntity *entity );
+	void OnEntityCreated( CBaseEntity *entity ) {}
+	void OnEntitySpawned( CBaseEntity *entity );
 	void OnEntityDeleted( CBaseEntity *entity ) {}
 	void RefreshRelationships();
 	void ChangeRelationships( int disposition, bool fReverting );
 
 private:
 	string_t	m_iszSubject;
-	string_t	m_iszTarget;
+	string_t	m_iszTarget; // Old saves only. New maps use CBaseEntity::m_target.
 	int			m_iDisposition;
 	int			m_iRank;
 	int			m_iPreviousDisposition;
@@ -8276,7 +8279,7 @@ LINK_ENTITY_TO_CLASS( ai_relationship, CAI_Relationship );
 
 BEGIN_DATADESC( CAI_Relationship )
 	DEFINE_KEYFIELD( CAI_Relationship, m_iszSubject, FIELD_STRING, "subject" ),
-	DEFINE_KEYFIELD( CAI_Relationship, m_iszTarget, FIELD_STRING, "target" ),
+	DEFINE_FIELD( CAI_Relationship, m_iszTarget, FIELD_STRING ),
 	DEFINE_KEYFIELD( CAI_Relationship, m_iDisposition, FIELD_INTEGER, "disposition" ),
 	DEFINE_KEYFIELD( CAI_Relationship, m_iRank, FIELD_INTEGER, "rank" ),
 	DEFINE_KEYFIELD( CAI_Relationship, m_bReciprocal, FIELD_BOOLEAN, "Reciprocal" ),
@@ -8310,6 +8313,9 @@ void CAI_Relationship::Activate()
 void CAI_Relationship::OnRestore()
 {
 	BaseClass::OnRestore();
+	if ( m_target == NULL_STRING )
+		m_target = m_iszTarget;
+	m_iszTarget = NULL_STRING;
 	if ( m_bActive ) gEntList.AddListenerEntity(this);
 }
 
@@ -8319,21 +8325,28 @@ void CAI_Relationship::UpdateOnRemove()
 	BaseClass::UpdateOnRemove();
 }
 
-void CAI_Relationship::OnEntityCreated( CBaseEntity *entity )
+void CAI_Relationship::OnEntitySpawned( CBaseEntity *entity )
 {
-	if ( m_bActive && (entity->MyNPCPointer() || entity->IsPlayer()) )
+	// OnEntityCreated runs before map keys and template names are assigned.
+	if ( !m_bActive || m_iszSubject == NULL_STRING || m_target == NULL_STRING )
+		return;
+
+	const char *subject = STRING( m_iszSubject );
+	const char *target = STRING( m_target );
+	if ( entity->NameMatches( subject ) || entity->ClassMatches( subject ) ||
+		 entity->NameMatches( target ) || entity->ClassMatches( target ) ||
+		 ( entity->IsPlayer() && ( FStrEq( subject, "!player" ) || FStrEq( target, "!player" ) ) ) )
 	{
-		SetThink( &CAI_Relationship::RefreshRelationships );
-		SetNextThink( gpGlobals->curtime + 0.1f );
+		RefreshRelationships();
 	}
 }
 
 void CAI_Relationship::RefreshRelationships()
 {
 	SetThink(NULL);
-	if ( !m_bActive || m_iszSubject == NULL_STRING || m_iszTarget == NULL_STRING ) return;
+	if ( !m_bActive || m_iszSubject == NULL_STRING || m_target == NULL_STRING ) return;
 	if ( !gEntList.FindEntityByName(NULL,m_iszSubject,this) && !gEntList.FindEntityByClassname(NULL,STRING(m_iszSubject)) ) return;
-	if ( !gEntList.FindEntityByName(NULL,m_iszTarget,this) && !gEntList.FindEntityByClassname(NULL,STRING(m_iszTarget)) ) return;
+	if ( !gEntList.FindEntityByName(NULL,m_target,this) && !gEntList.FindEntityByClassname(NULL,STRING(m_target)) ) return;
 	ChangeRelationships( m_iDisposition, false );
 }
 
@@ -8346,6 +8359,16 @@ void CAI_Relationship::InputApplyRelationship( inputdata_t &inputdata )
 		( NameMatches("relation_barney_metropolice") || NameMatches("relation_barney_cameras") ) )
 		m_bReciprocal = true;
 	if ( !m_bActive ) { m_bActive = true; gEntList.AddListenerEntity(this); }
+	// A template can exist without a live NPC. Its spawn notification
+	// will apply the relationship, even after a save/restore.
+	if ( m_iszSubject == NULL_STRING || m_target == NULL_STRING )
+		return;
+	if ( Templates_FindByTargetName( STRING( m_iszSubject ) ) != NULL_STRING ||
+		 Templates_FindByTargetName( STRING( m_target ) ) != NULL_STRING )
+	{
+		RefreshRelationships();
+		return;
+	}
 	ChangeRelationships( m_iDisposition, false );
 }
 
@@ -8373,78 +8396,31 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 		return;
 	}
 
-	// Assume the same thing for the target.
-	CBaseEntity *pTarget;
-	pTarget = gEntList.FindEntityByName( NULL, m_iszTarget, this );
-
-	CBaseEntity *pSubjectList[ 100 ];
-	CBaseEntity *pTargetList[ 100 ];
-	int numSubjects = 0;
-	int numTargets = 0;
-
-	// Populate the subject list. Try targetname first.
+	CUtlVector<CBaseEntity *> pSubjectList, pTargetList;
 	CBaseEntity *pSearch = NULL;
-	do
+	while ( ( pSearch = gEntList.FindEntityByName( pSearch, m_iszSubject, this ) ) != NULL )
+		pSubjectList.AddToTail( pSearch );
+	if ( !pSubjectList.Count() )
 	{
-		pSearch = gEntList.FindEntityByName( pSearch, m_iszSubject, this );
-		if( pSearch )
-		{
-			pSubjectList[ numSubjects ] = pSearch;
-			numSubjects++;
-		}
-	} while( pSearch );
-
-	if( numSubjects == 0 )
-	{
-		// No subjects found by targetname! Assume classname.
-		do
-		{
-			pSearch = gEntList.FindEntityByClassname( pSearch, STRING(m_iszSubject) );
-			if( pSearch )
-			{
-				pSubjectList[ numSubjects ] = pSearch;
-				numSubjects++;
-			}
-		} while( pSearch );
-	}
-	// Scripted actors may already be gone when a relationship is reverted.
-	if( numSubjects == 0 )
-	{
-		DevMsg( 2, "ai_relationship finds no subject(s) called: %s\n", STRING( m_iszSubject ) );
-		return;
+		while ( ( pSearch = gEntList.FindEntityByClassname( pSearch, STRING( m_iszSubject ) ) ) != NULL )
+			pSubjectList.AddToTail( pSearch );
 	}
 
-
-	// Now populate the target list.
-	bool fTargetIsClass = false;
-	do
+	while ( ( pSearch = gEntList.FindEntityByName( pSearch, m_target, this ) ) != NULL )
+		pTargetList.AddToTail( pSearch );
+	bool fTargetIsClass = !pTargetList.Count();
+	if ( fTargetIsClass )
 	{
-		pSearch = gEntList.FindEntityByName( pSearch, m_iszTarget, this );
-		if( pSearch )
-		{
-			pTargetList[ numTargets ] = pSearch;
-			numTargets++;
-		}
-	} while( pSearch );
-
-	if( numTargets == 0 )
-	{
-		// No subjects found by targetname! Assume classname.
-		fTargetIsClass = true;
-		do
-		{
-			pSearch = gEntList.FindEntityByClassname( pSearch, STRING(m_iszTarget) );
-			if( pSearch )
-			{
-				pTargetList[ numTargets ] = pSearch;
-				numTargets++;
-			}
-		} while( pSearch );
+		while ( ( pSearch = gEntList.FindEntityByClassname( pSearch, STRING( m_target ) ) ) != NULL )
+			pTargetList.AddToTail( pSearch );
 	}
-	// Scripted actors may already be gone when a relationship is reverted.
-	if( numTargets == 0 )
+
+	const int numSubjects = pSubjectList.Count();
+	const int numTargets = pTargetList.Count();
+	if ( !numSubjects || !numTargets )
 	{
-		DevMsg( 2, "ai_relationship finds no target(s) called: %s\n", STRING( m_iszTarget ) );
+		DevMsg( 2, "ai_relationship '%s' finds no %s called: %s\n", GetDebugName(),
+			!numSubjects ? "subject" : "target", STRING( !numSubjects ? m_iszSubject : m_target ) );
 		return;
 	}
 
