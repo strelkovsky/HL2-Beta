@@ -617,9 +617,10 @@ void CBreakableProp::BreakablePropTouch( CBaseEntity *pOther )
 	if ( HasSpawnFlags( SF_PHYSPROP_TOUCH ) )
 	{
 		// can be broken when run into 
-		float flDamage = pOther->GetAbsVelocity().Length() * 0.01;
+		float flDamage = pOther->GetSmoothedVelocity().Length() * 0.01f;
 
-		if ( flDamage >= m_iHealth )
+		// A stationary trigger can touch a zero-health prop without delivering an impact.
+		if ( flDamage > 0.0f && flDamage >= m_iHealth )
 		{
 			// Make sure we can take damage
 			m_takedamage = DAMAGE_YES;
