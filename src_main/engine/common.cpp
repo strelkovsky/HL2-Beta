@@ -27,6 +27,7 @@
 #include "traceinit.h"
 #include "filesystem.h"
 #include "filesystem_engine.h"
+#include "filesystem_init.h"
 #include "convar.h"
 //#include "VGui_int.h"
 #include "gl_matsysiface.h"
@@ -1462,32 +1463,6 @@ static void COM_AddRussianVoiceDirectory()
 		Warning( "Russian voice directory is missing: %s\n", voiceDir );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Actually re-inits the fs
-// Input  : *pszGameDir - 
-//-----------------------------------------------------------------------------
-void COM_ChangeGameDir( const char *pszGameDir )
-{
-	g_pFileSystem->RemoveSearchPath( NULL, "GAME" );
-	g_pFileSystem->RemoveSearchPath( NULL, "PLATFORM" );
-
-	// start up with the default game directory
-	COM_AddGameDirectory ( host_parms.basedir, com_defaultgamedir );
-
-	// Adds basedir/gamedir as an override game, only if it's different from the default, of course
-	if ( stricmp( pszGameDir, com_defaultgamedir ) )
-	{
-		COM_AddGameDirectory ( host_parms.basedir, pszGameDir );
-	}
-
-	COM_AddRussianVoiceDirectory();
-
-	g_pFileSystem->AddSearchPath( pszGameDir, "PLATFORM" );
-
-	// Set LOGDIR to be something reasonable
-	COM_SetupLogDir( NULL );
-}
-
 void COM_SetupLogDir( const char *mapname )
 {
 	char gameDir[MAX_OSPATH];
@@ -1583,37 +1558,64 @@ void COM_ParseDirectoryFromCmd( const char *pCmdName, char *pDirName, const char
 COM_InitFilesystem
 ================
 */
-void COM_InitFilesystem (void)
+static void COM_InitFilesystem( const char *pszGameDir )
 {
-	// Get the default game dir
-	COM_ParseDirectoryFromCmd( "-defaultgamedir", com_defaultgamedir, "hl2" );
+	char gameDir[MAX_OSPATH];
+	Q_snprintf( gameDir, sizeof( gameDir ), "%s/%s", host_parms.basedir, pszGameDir );
 
-	// start up with the default game directory
-	COM_AddGameDirectory ( host_parms.basedir, com_defaultgamedir );
-	
-	// -game <gamedir>
-	// Adds basedir/gamedir as an override game, only if it's different from the default, of course
-	const char *pModDir;
-	const char *pGameDir = CommandLine()->ParmValue("-game", com_defaultgamedir );
-	if ( stricmp( pGameDir, com_defaultgamedir ) )
+	CFSSearchPathsInit initInfo;
+	initInfo.m_pFileSystem = g_pFileSystem;
+	initInfo.m_pDirectoryName = gameDir;
+	initInfo.m_pBaseDir = host_parms.basedir;
+	initInfo.m_pLanguage = CommandLine()->ParmValue( "-language" );
+	// hl2_russian is a voice-only overlay controlled by -russian_voice.
+	if ( initInfo.m_pLanguage && ( !Q_stricmp( initInfo.m_pLanguage, "english" ) ||
+		!Q_stricmp( initInfo.m_pLanguage, "russian" ) ) )
+		initInfo.m_pLanguage = NULL;
+	if ( g_pMaterialSystemHardwareConfig )
+		initInfo.m_nDXLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
+
+	// Load gameinfo.txt and setup all the search paths, just like the tools do.
+	FSReturnCode_t retVal = FileSystem_LoadSearchPaths( initInfo );
+	if ( retVal == FS_OK )
 	{
-		COM_AddGameDirectory ( host_parms.basedir, pGameDir );
-		pModDir = pGameDir;
+		// The mod path becomes com_gamedir.
+		Q_strncpy( com_gamedir, initInfo.m_ModPath, sizeof( com_gamedir ) );
+		V_FixSlashes( com_gamedir, '/' );
+		FileSystem_AddSearchPath_Platform( g_pFileSystem, gameDir );
 	}
 	else
 	{
-		pModDir = com_defaultgamedir;
+		// Older beta mods do not have a FileSystem section.
+		if ( retVal != FS_MISSING_GAMEINFO_FILE )
+			Warning( "Invalid %s/gameinfo.txt. Using the beta search paths.\n", gameDir );
+
+		COM_AddGameDirectory( host_parms.basedir, com_defaultgamedir );
+		if ( stricmp( pszGameDir, com_defaultgamedir ) )
+			COM_AddGameDirectory( host_parms.basedir, pszGameDir );
+
+		g_pFileSystem->AddSearchPath( com_gamedir, "MOD", PATH_ADD_TO_TAIL );
+		g_pFileSystem->AddSearchPath( gameDir, "PLATFORM" );
 	}
 
 	COM_AddRussianVoiceDirectory();
-
-	// Some things (like searching for cfg/config.cfg) only look in the mod directory.
-	char dir[ MAX_OSPATH ];
-	Q_snprintf( dir, sizeof( dir ), "%s/%s", host_parms.basedir, pModDir );
-	g_pFileSystem->AddSearchPath( dir, "MOD", PATH_ADD_TO_TAIL );
-
-	// Set LOGDIR to be something reasonable
 	COM_SetupLogDir( NULL );
+}
+
+void COM_InitFilesystem( void )
+{
+	COM_ParseDirectoryFromCmd( "-defaultgamedir", com_defaultgamedir, "hl2" );
+	COM_InitFilesystem( CommandLine()->ParmValue( "-game", com_defaultgamedir ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Rebuild all search paths, including custom IDs from the previous mod.
+//-----------------------------------------------------------------------------
+void COM_ChangeGameDir( const char *pszGameDir )
+{
+	g_pFileSystem->RemoveAllSearchPaths();
+	FileSystem_SetBasePaths( g_pFileSystem );
+	COM_InitFilesystem( pszGameDir );
 }
 
 void COM_Log( char *pszFile, char *fmt, ...)

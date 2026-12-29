@@ -1236,6 +1236,10 @@ SOURCE=..\public\filesystem_helpers.cpp
 # End Source File
 # Begin Source File
 
+SOURCE=..\public\filesystem_init.cpp
+# End Source File
+# Begin Source File
+
 SOURCE=.\GameEventManager.cpp
 # End Source File
 # Begin Source File

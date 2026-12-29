@@ -503,6 +503,7 @@ CSteamAppSystemGroup::CSteamAppSystemGroup( IFileSystem *pFileSystem, CAppSystem
 	CAppSystemGroup( pAppSystemParent )
 {
 	m_pFileSystem = pFileSystem;
+	m_pGameInfoPath[0] = 0;
 }
 
 
@@ -531,4 +532,35 @@ CSysModule *CSteamAppSystemGroup::LoadModuleDLL( const char *pDLLName )
 		 _snprintf_s( path, sizeof( path ), _TRUNCATE, "%s\\%s", executablePath, pDLLName ) < 0 )
 		return NULL;
 	return m_pFileSystem->LoadModule( path );
+}
+
+
+//-----------------------------------------------------------------------------
+// Returns the game info path
+//-----------------------------------------------------------------------------
+const char *CSteamAppSystemGroup::GetGameInfoPath()	const
+{
+	return m_pGameInfoPath;
+}
+
+
+//-----------------------------------------------------------------------------
+// Sets up the search paths
+//-----------------------------------------------------------------------------
+bool CSteamAppSystemGroup::SetupSearchPaths( const char *pStartingDir, bool bOnlyUseStartingDir, bool bIsTool )
+{
+	char gameInfoPath[MAX_PATH];
+	if ( LocateGameInfoFile( pStartingDir, bOnlyUseStartingDir, gameInfoPath, sizeof( gameInfoPath ) ) != FS_OK )
+		return false;
+
+	// Finally, load the search paths for the "GAME" path.
+	CFSSearchPathsInit searchPathsInit;
+	searchPathsInit.m_pDirectoryName = gameInfoPath;
+	searchPathsInit.m_pFileSystem = m_pFileSystem;
+	if ( FileSystem_LoadSearchPaths( searchPathsInit ) != FS_OK )
+		return false;
+
+	FileSystem_AddSearchPath_Platform( m_pFileSystem, gameInfoPath );
+	Q_strncpy( m_pGameInfoPath, gameInfoPath, sizeof(m_pGameInfoPath) );
+	return true;
 }

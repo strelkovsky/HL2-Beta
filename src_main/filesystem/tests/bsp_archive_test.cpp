@@ -220,6 +220,25 @@ int main(int argc, char **argv)
 
     // File operations must reject overlong relative paths without changing files.
     char processName[40]; std::sprintf(processName, "fs_write_%08lx", GetCurrentProcessId());
+    // GameInfo service paths are only visible through their explicit path IDs.
+    for (const char *id : { "GAMEBIN", "MOD", "EXECUTABLE_PATH", "DEFAULT_WRITE_PATH" }) {
+        fs->AddSearchPath(primary.c_str(), id, PATH_ADD_TO_HEAD);
+        CHECK(fs->FileExists("primary.dem", id));
+        CHECK(!fs->FileExists("primary.dem") && !fs->Open("primary.dem", "rb"));
+        CHECK(fs->FindFirst("primary.dem", &missing) == NULL);
+        CHECK(fs->RemoveSearchPath(primary.c_str(), id));
+    }
+    fs->AddSearchPath(secondary.c_str(), "DEFAULT_WRITE_PATH");
+    for (const char *id : { "", "GAME" }) {
+        FileHandle_t file = fs->Open(processName, "wb", *id ? id : NULL);
+        CHECK(file != NULL);
+        fs->Close(file);
+        CHECK(fs->FileExists(processName, "DEFAULT_WRITE_PATH"));
+        CHECK(!fs->FileExists(processName, "GAME"));
+        fs->RemoveFile(processName, "DEFAULT_WRITE_PATH");
+    }
+    CHECK(fs->RemoveSearchPath(secondary.c_str(), "DEFAULT_WRITE_PATH"));
+
     std::string ioDir = std::string(processName) + "\\nested";
     fs->CreateDirHierarchy(ioDir.c_str(), "GAME");
     std::string original = ioDir + "\\original.txt";

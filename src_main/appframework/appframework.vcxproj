@@ -71,6 +71,8 @@
     <ClCompile Include=".\WinApp.cpp" />
     <ClInclude Include="..\public\appframework\IAppSystemGroup.h" />
     <ClCompile Include="..\public\filesystem_init.cpp" />
+    <ClCompile Include="..\public\KeyValues.cpp" />
+    <ClCompile Include="..\public\UtlBuffer.cpp" />
     <ClInclude Include="..\public\filesystem_init.h" />
     <ClInclude Include="..\public\appframework\AppFramework.h" />
     <ClInclude Include="..\public\appframework\IAppSystem.h" />

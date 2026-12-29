@@ -1,0 +1,13 @@
+"GameInfo"
+{
+	"game" "Half-Life 2"
+	"FileSystem"
+	{
+		"SearchPaths"
+		{
+			"Game" "|gameinfo_path|."
+			"Game" "|all_source_engine_paths|ob_content"
+			"Game" "platform"
+		}
+	}
+}

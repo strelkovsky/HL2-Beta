@@ -86,6 +86,8 @@
     <ClCompile Include="..\public\studio.cpp" />
     <ClCompile Include=".\ucrt_memimports.cpp" />
     <ClCompile Include="..\public\KeyValues.cpp" />
+    <ClCompile Include="..\public\filesystem_init.cpp" />
+    <ClInclude Include="..\public\filesystem_init.h" />
     <ClCompile Include=".\EngineSoundClient.cpp" />
     <ClCompile Include=".\EngineSoundServer.cpp" />
     <ClCompile Include=".\EngSoundService.cpp" />
@@ -790,4 +792,7 @@
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="InstallGameInfo" AfterTargets="Build" Condition="!Exists('$(HL2OutputRoot)hl2\gameinfo.txt')">
+    <Copy SourceFiles="$(ProjectDir)..\..\game\hl2\gameinfo.txt" DestinationFolder="$(HL2OutputRoot)hl2" />
+  </Target>
 </Project>

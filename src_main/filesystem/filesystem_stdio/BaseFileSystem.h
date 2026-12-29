@@ -223,6 +223,7 @@ protected:
 	};
 	
 	friend class CSearchPath;
+	static bool FilterByPathID( const CSearchPath *pSearchPath, const CUtlSymbol &pathID );
 
 	// Global list of pack file handles
 	CUtlVector< FILE * > m_PackFileHandles;

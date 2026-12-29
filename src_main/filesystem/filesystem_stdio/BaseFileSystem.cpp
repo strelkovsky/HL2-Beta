@@ -760,6 +760,21 @@ bool CBaseFileSystem::RemoveSearchPath( const char *pPath, const char *pathID )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+// VFileSystem009 has no MarkPathIDByRequestOnly. Keep the SE2007 system
+// paths out of unqualified searches without adding virtual methods.
+bool CBaseFileSystem::FilterByPathID( const CSearchPath *pSearchPath, const CUtlSymbol &pathID )
+{
+	if ( pathID.IsValid() )
+		return pSearchPath->m_PathID != pathID;
+
+	static const CUtlSymbol executable = g_PathIDTable.AddString( "EXECUTABLE_PATH" );
+	static const CUtlSymbol gamebin = g_PathIDTable.AddString( "GAMEBIN" );
+	static const CUtlSymbol mod = g_PathIDTable.AddString( "MOD" );
+	static const CUtlSymbol write = g_PathIDTable.AddString( "DEFAULT_WRITE_PATH" );
+	return pSearchPath->m_PathID == executable || pSearchPath->m_PathID == gamebin ||
+		pSearchPath->m_PathID == mod || pSearchPath->m_PathID == write;
+}
+
 CBaseFileSystem::CSearchPath *CBaseFileSystem::FindWritePath( const char *pathID )
 {
 	CUtlSymbol lookup = g_PathIDTable.AddString( pathID );
@@ -771,7 +786,7 @@ CBaseFileSystem::CSearchPath *CBaseFileSystem::FindWritePath( const char *pathID
 		if (m_SearchPaths[i].m_bIsPackFile || m_SearchPaths[i].m_bReadOnly)
 			continue;
 
-		if ( !pathID || (m_SearchPaths[i].m_PathID == lookup) )
+		if ( !FilterByPathID( &m_SearchPaths[i], lookup ) )
 		{
 			return &m_SearchPaths[i];
 		}
@@ -786,7 +801,14 @@ CBaseFileSystem::CSearchPath *CBaseFileSystem::FindWritePath( const char *pathID
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::GetWritePath( const char *pathID )
 {
+	// Language, DX and tempcontent overlays must not receive saves or screenshots.
 	CSearchPath *pSearchPath = NULL;
+	if ( pathID && !Q_stricmp( pathID, "GAME" ) )
+	{
+		pSearchPath = FindWritePath( "DEFAULT_WRITE_PATH" );
+		if ( pSearchPath )
+			return pSearchPath->GetPathString();
+	}
 	if (pathID)
 	{
 		pSearchPath = FindWritePath( pathID );
@@ -798,9 +820,10 @@ const char *CBaseFileSystem::GetWritePath( const char *pathID )
 		Warning( FILESYSTEM_WARNING, "Requested non-existent write path %s!\n", pathID );
 	}
 
-	// Choose the topmost writeable path in the list to write to 
-	// FIXME: Is this really what we want to be doing here?
-	pSearchPath = FindWritePath( NULL ); // Should we find "DEFAULT_WRITE_PATH" ?
+	// Fall back to the first writable path for legacy mods.
+	pSearchPath = FindWritePath( "DEFAULT_WRITE_PATH" );
+	if ( !pSearchPath )
+		pSearchPath = FindWritePath( NULL );
 	if (pSearchPath)
 	{
 		return pSearchPath->GetPathString();
@@ -946,7 +969,7 @@ FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pO
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
-		if (pathID && m_SearchPaths[i].m_PathID != lookup)
+		if ( FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
 		FileHandle_t filehandle = FindFile( &m_SearchPaths[ i ], pFileName, pOptions );
@@ -1224,7 +1247,7 @@ unsigned int CBaseFileSystem::Size( const char* pFileName, const char *pPathID )
 	CUtlSymbol id = g_PathIDTable.AddString( pPathID );
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
-		if ( pPathID && m_SearchPaths[i].m_PathID != id )
+		if ( FilterByPathID( &m_SearchPaths[i], id ) )
 			continue;
 
 		iSize = FastFindFile( &m_SearchPaths[ i ], pFileName );
@@ -1554,7 +1577,7 @@ long CBaseFileSystem::GetFileTime( const char *pFileName, const char *pPathID )
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
-		if ( pPathID && m_SearchPaths[i].m_PathID != id )
+		if ( FilterByPathID( &m_SearchPaths[i], id ) )
 			continue;
 
 		FileHandle_t filehandle = FindFile( &m_SearchPaths[ i ], pFileName, "rb" );
@@ -1618,7 +1641,7 @@ bool CBaseFileSystem::FileExists( const char *pFileName, const char *pPathID )
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
-		if (pPathID && m_SearchPaths[i].m_PathID != lookup)
+		if ( FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
 		FileHandle_t filehandle = FindFile( &m_SearchPaths[ i ], pFileName, "rb" );
@@ -1658,7 +1681,7 @@ bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID
 		CSearchPath *sp = &m_SearchPaths[ i ];
 		if ( sp->m_bIsPackFile )
 			continue;
-		if ( pPathID && m_SearchPaths[i].m_PathID != id )
+		if ( FilterByPathID( &m_SearchPaths[i], id ) )
 			continue;
 
 		char *pTmpFileName;
@@ -1716,7 +1739,7 @@ bool CBaseFileSystem::IsDirectory( const char *pFileName, const char *pathID )
 		CSearchPath *sp = &m_SearchPaths[ i ];
 		if ( sp->m_bIsPackFile )
 			continue;
-		if ( pathID && m_SearchPaths[i].m_PathID != id )
+		if ( FilterByPathID( &m_SearchPaths[i], id ) )
 			continue;
 
 		char *pTmpFileName;
@@ -1808,7 +1831,7 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 			pFindData->currentSearchPathID++ )
 	{
 		// FIXME:  Should findfirst/next work with pak files?
-		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile )
+		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], CUtlSymbol() ) )
 			continue;
 
 		char *pTmpFileName;
@@ -1858,7 +1881,7 @@ bool CBaseFileSystem::FindNextFileHelper( FindData_t *pFindData )
 	while( pFindData->currentSearchPathID < m_SearchPaths.Count() ) 
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile )
+		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], CUtlSymbol() ) )
 		{
 			pFindData->currentSearchPathID++;
 			continue;
@@ -1966,7 +1989,7 @@ int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile )
+		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], CUtlSymbol() ) )
 			continue;
 
 		char *pTmpFileName;
@@ -1996,7 +2019,7 @@ const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPa
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile )
+		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], CUtlSymbol() ) )
 			continue;
 
 		char *pTmpFileName;

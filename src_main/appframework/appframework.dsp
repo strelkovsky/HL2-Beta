@@ -125,6 +125,14 @@ SOURCE=..\public\filesystem_init.cpp
 # End Source File
 # Begin Source File
 
+SOURCE=..\public\KeyValues.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\public\UtlBuffer.cpp
+# End Source File
+# Begin Source File
+
 SOURCE=.\WinApp.cpp
 # End Source File
 # End Group

@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     shutil.copyfile(candidate / "hl2.exe", root / "hl2.exe")
     shutil.copyfile(candidate / "bin/launcher.dll", binary / "launcher.dll")
     for module in ["tier0", "vstdlib", *modules]:
-        source = candidate if module in ("engine", "tier0") and (candidate / "bin" / (module + ".dll")).exists() else build
+        source = candidate if module in ("engine", "tier0", "filesystem_stdio") and (candidate / "bin" / (module + ".dll")).exists() else build
         shutil.copyfile(source / "bin" / (module + ".dll"), binary / (module + ".dll"))
     subprocess.run(["cl", "/nologo", "/EHsc", "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
                     Path(__file__).with_suffix(".cpp"), src / "lib/public/vstdlib.lib",
