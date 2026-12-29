@@ -1333,6 +1333,30 @@ void CPhysicsProp::Spawn( )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CPhysicsProp::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Old saves serialized an unknown surface as the default. Recover the
+	// model's physical properties without respawning or moving the prop.
+	IPhysicsObject *body = VPhysicsGetObject();
+	if ( !body || !GetModel() || body->GetMaterialIndex() > 0 )
+		return;
+
+	solid_t solid = {};
+	if ( !PhysModelParseSolid( solid, this, GetModelIndex() ) )
+		return;
+	PhysSolidOverride( solid, m_iszOverrideScript );
+	int material = physprops->GetSurfaceIndex( solid.surfaceprop );
+	if ( material <= 0 )
+		return;
+
+	body->SetMaterialIndex( material );
+	// Legacy VPhysics recomputes buoyancy on mass changes, not material changes.
+	body->SetMass( body->GetMass() );
+	body->Wake();
+}
+
 bool CPhysicsProp::CreateVPhysics()
 {
 	// Create the object in the physics system

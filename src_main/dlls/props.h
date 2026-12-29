@@ -195,6 +195,7 @@ public:
 	}
 
 	void Spawn( void );
+	void OnRestore() override;
 	bool CreateVPhysics( void );
 
 	virtual void VPhysicsUpdate( IPhysicsObject *pPhysics )
