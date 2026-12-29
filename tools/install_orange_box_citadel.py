@@ -4,9 +4,26 @@ import re
 import struct
 from pathlib import Path
 
-from import_orange_box_boxcar import install
+from import_orange_box_boxcar import install, open_gcf, read as read_gcf
 from install_orange_box_city17 import archive_reader, dialogue, sound_entries, wave_paths
 from install_orange_box_prison import blocks, register
+
+
+def outro_fonts(game, archives):
+    path = "resource/ClientScheme.res"
+    scheme = (game / path).read_bytes()
+    source = read_gcf(open_gcf(archives / "base source engine 2.gcf"), path)
+    for name in (b"CreditsOutroLogos", b"CreditsOutroText"):
+        pattern = rb'(?im)^[ \t]*"?' + name + rb'"?\s*\{'
+        if re.search(pattern, scheme):
+            continue
+        block = re.search(pattern + rb'\s*"1"\s*\{[^{}]*\}\s*\}', source)
+        anchor = re.search(rb'(?im)^[ \t]*"?CreditsText"?\s*\{', scheme)
+        if not block or not anchor:
+            raise ValueError(f"Missing closing credit font {name!r}")
+        font = block.group().replace(b'"HalfLife2"', b'"HalfLife2OB"')
+        scheme = scheme[:anchor.start()] + font + b"\r\n" + scheme[anchor.start():]
+    return {path: scheme}
 
 
 def citadel_cues(game):
@@ -114,6 +131,8 @@ def choreography(game, archives, scripts_only=False):
     events.update({b"ambient.electrical_random_zap_2", b"wood_furniture.break", b"doors.fullclose18"})
     # The reactor uses the helicopter alarm for citadel_sound_coretakingdamage1.
     events.add(b"npc_attackhelicopter.badlydamagedalert")
+    # The final door requests this event on opening and closing.
+    events.add(b"doors.move2")
     entries, waves = sound_entries(game, archives, events, set(), "game_sounds_breen_missing.txt")
     files.update(entries)
     if not scripts_only:
@@ -131,6 +150,7 @@ def main():
     args = parser.parse_args()
     game = args.build_root / "hl2"
     archives = args.installation / "steamapps"
+    install(outro_fonts(game, archives), game, args.backup)
     install(resources(game, archives), game, args.backup)
     install(choreography(game, archives, args.scripts_only), game, args.backup)
 
