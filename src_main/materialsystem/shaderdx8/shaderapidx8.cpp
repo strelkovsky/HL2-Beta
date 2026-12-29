@@ -1899,6 +1899,11 @@ static HWND GetTopmostParentWindow( HWND hWnd )
 
 static void InstallWindowHook( HWND hWnd )
 {
+	// Match SendIPCMessage: a hidden test must not participate in device
+	// handoffs. It may start between another instance's release and reacquire.
+	if ( CommandLine()->CheckParm( "-backgroundtest" ) )
+		return;
+
 	HWND hParent = GetTopmostParentWindow(hWnd);
 
 	// Attach a child window to the parent; we're gonna store special info there
