@@ -7,6 +7,7 @@
 #include "tier2/tier2.h"
 #include "tier3/tier3.h"
 #include "engine_launcher_api.h"
+#include "shaderapi_selection.h"
 #include "tier0/vcrmode.h"
 #include "appframework/AppFramework.h"
 #include "filesystem_init.h"
@@ -258,16 +259,7 @@ bool CSourceAppSystemGroup::Create()
 
 	if ( bHasCvarQuery )
 	{
-		char const* pDLLName = "shaderapidx9.dll";
-		if ( CommandLine()->FindParm( "-noshaderapi" ) )
-		{
-			pDLLName = "shaderapiempty.dll";
-		}
-		else if ( CommandLine()->FindParm( "-vulkan" ) )
-		{
-			pDLLName = "shaderapivulkan.dll";
-		}
-		pMaterialSystem->SetShaderAPI( pDLLName );
+		pMaterialSystem->SetShaderAPI( SelectShaderAPIDLL() );
 	}
 
 	COM_TimestampedLog( "LoadAppSystems: Took %.4f secs to load libraries and get factories.", ( Plat_MSTime() - st ) * 0.001 );

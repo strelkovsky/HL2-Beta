@@ -2,6 +2,7 @@
 #include "quakedef.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
+#include "shaderapi_selection.h"
 #include "appframework/IAppSystemGroup.h"
 #include "tier3/tier3.h"
 #include "gl_shader.h"
@@ -399,10 +400,7 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
 	if ( m_bOwnsMaterialSystem )
 	{
-		const char *pDLLName = CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll";
-		if ( CommandLine()->FindParm( "-noshaderapi" ) )
-			pDLLName = "shaderapiempty.dll";
-		materials->SetShaderAPI( pDLLName );
+		materials->SetShaderAPI( SelectShaderAPIDLL() );
 		if ( !materials->Connect( factory ) )
 		{
 			m_bOwnsMaterialSystem = false;
