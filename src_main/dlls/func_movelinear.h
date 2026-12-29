@@ -52,6 +52,8 @@ public:
 
 	// Outputs
 	COutputFloat m_OutPosition;
+	COutputEvent m_OnFullyOpen;
+	COutputEvent m_OnFullyClosed;
 
 };
 #endif // FUNC_MOVELINEAR_H

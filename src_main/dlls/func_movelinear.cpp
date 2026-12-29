@@ -7,6 +7,7 @@
 
 #include "cbase.h"
 #include "func_movelinear.h"
+#include "physics.h"
 #include "entitylist.h"
 #include "locksounds.h"
 #include "ndebugoverlay.h"
@@ -19,6 +20,7 @@
 #define SF_MOVELINEAR_NOTSOLID		8
 
 LINK_ENTITY_TO_CLASS( func_movelinear, CFuncMoveLinear );
+LINK_ENTITY_TO_CLASS( func_water_analog, CFuncMoveLinear );
 LINK_ENTITY_TO_CLASS( momentary_door, CFuncMoveLinear );	// For backward compatibility
 
 BEGIN_DATADESC( CFuncMoveLinear )
@@ -37,6 +39,8 @@ BEGIN_DATADESC( CFuncMoveLinear )
 	DEFINE_INPUTFUNC( CFuncMoveLinear, FIELD_FLOAT, "SetPosition", InputSetPosition ),
 
 	// Outputs
+	DEFINE_OUTPUT( CFuncMoveLinear, m_OnFullyOpen, "OnFullyOpen" ),
+	DEFINE_OUTPUT( CFuncMoveLinear, m_OnFullyClosed, "OnFullyClosed" ),
 	DEFINE_OUTPUT( CFuncMoveLinear, m_OutPosition, "Position" ),
 
 	// Functions
@@ -86,8 +90,17 @@ void CFuncMoveLinear::Spawn( void )
 	Precache();
 
 	// It is solid?
-	SetSolid( SOLID_BSP );
-	if ( FBitSet (m_spawnflags, SF_MOVELINEAR_NOTSOLID) )
+	if ( FClassnameIs( this, "func_water_analog" ) )
+	{
+		SetSolid( SOLID_VPHYSICS );
+		AddSolidFlags( FSOLID_VOLUME_CONTENTS );
+	}
+	else
+	{
+		SetSolid( SOLID_BSP );
+	}
+
+	if ( !IsSolidFlagSet( FSOLID_VOLUME_CONTENTS ) && FBitSet (m_spawnflags, SF_MOVELINEAR_NOTSOLID) )
 	{
 		AddSolidFlags( FSOLID_NOT_SOLID );
 	}
@@ -103,6 +116,25 @@ bool CFuncMoveLinear::ShouldSavePhysics()
 
 bool CFuncMoveLinear::CreateVPhysics( void )
 {
+	if ( FClassnameIs( this, "func_water_analog" ) )
+	{
+		// Regenerate the fluid shadow on restore, as for func_water.
+		AddSolidFlags( FSOLID_VOLUME_CONTENTS );
+		IPhysicsObject *pPhysics = VPhysicsInitShadow( false, false );
+		if ( !pPhysics )
+			return false;
+
+		fluidparams_t fluid;
+		fluid.surfacePlane.Init( 0, 0, 1, GetAbsMaxs().z - 1.0f );
+		fluid.currentVelocity.Init();
+		fluid.density = 1000.0f;
+		fluid.damping = 0.01f;
+		fluid.torqueFactor = 0.1f;
+		fluid.viscosityFactor = 0.01f;
+		fluid.pGameData = this;
+		fluid.useAerodynamics = false;
+		return physenv->CreateFluidController( pPhysics, &fluid ) != NULL;
+	}
 	if ( !IsSolidFlagSet( FSOLID_NOT_SOLID ) )
 	{
 		VPhysicsInitShadow( false, false );
@@ -193,6 +225,11 @@ void CFuncMoveLinear::MoveDone( void )
 	SetThink(&CFuncMoveLinear::StopMoveSound);
 	SetNextThink( gpGlobals->curtime + 0.1f );
 	BaseClass::MoveDone();
+
+	if ( GetLocalOrigin() == m_vecPosition2 )
+		m_OnFullyOpen.FireOutput( this, this );
+	else if ( GetLocalOrigin() == m_vecPosition1 )
+		m_OnFullyClosed.FireOutput( this, this );
 }
 
 
