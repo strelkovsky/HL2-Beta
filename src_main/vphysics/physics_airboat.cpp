@@ -20,6 +20,9 @@ CPhysics_Airboat::CPhysics_Airboat( IVP_Environment *pEnv, const IVP_Template_Ca
 								    IPhysicsGameTrace *pGameTrace )
 									: IVP_Controller_Raycast_Airboat( pEnv, pCarSystem )
 {
+	// A restored, empty boat can simulate before its first driver update.
+	// The legacy IVP constructor sets steering but leaves thrust undefined.
+	update_throttle( 0.0f );
 	InitAirboat( pCarSystem );
 	m_pGameTrace = pGameTrace;
 }
