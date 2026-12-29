@@ -1,4 +1,4 @@
-"""Install the Orange Box canal scenes and floating wood materials."""
+"""Install the Orange Box canal scenes and physics materials."""
 import argparse
 import re
 from pathlib import Path
@@ -22,16 +22,19 @@ SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'airboat_nag01', 'airboat_nag02', 'airboat_nag03')
 
 
-def add_floating_wood(current, retail):
+def add_canal_surfaces(current, retail):
     # The legacy engine reads a single file. Keep all existing material indices.
-    for name in (b'Wood_lowdensity', b'Wood_Crate'):
+    for name, base in ((b'Wood_lowdensity', b'wood'), (b'Wood_Crate', b'wood'),
+                       (b'slipperymetal', b'metal')):
         pattern = rb'(?im)^[ \t]*"' + name + rb'"\s*\{[^{}]*\}'
         if re.search(pattern, current):
             continue
         block = re.search(pattern, retail)
-        if not block or not re.search(rb'(?i)"base"\s*"wood"', block.group()):
+        if not block or not re.search(rb'(?i)"base"\s*"' + base + b'"', block.group()):
             raise ValueError(f'Missing Orange Box definition for {name!r}')
-        current = current.rstrip() + b'\r\n\r\n' + block.group() + b'\r\n'
+        # Our surface parser has no acoustic reflectivity field.
+        data = re.sub(rb'(?im)^[ \t]*"audioreflectivity"[^\r\n]*\r?\n', b'', block.group())
+        current = current.rstrip() + b'\r\n\r\n' + data + b'\r\n'
     return current
 
 
@@ -62,7 +65,7 @@ def main():
             raise ValueError('Missing Orange Box LoudSpark sound')
         files[bank] = sounds.rstrip() + b'\r\n\r\n' + spark.group() + b'\r\n'
     surfaces = 'scripts/surfaceproperties.txt'
-    files[surfaces] = add_floating_wood((args.output / surfaces).read_bytes(), read(engine, surfaces))
+    files[surfaces] = add_canal_surfaces((args.output / surfaces).read_bytes(), read(engine, surfaces))
     install(files, args.output, args.backup)
 
 

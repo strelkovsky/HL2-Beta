@@ -105,7 +105,8 @@ bool CPropAirboat::CreateVPhysics()
 		return false;
 	VPhysicsGetObject()->SetBuoyancyRatio( 0.0f );
 	VPhysicsGetObject()->SetVelocity( &GetAbsVelocity(), NULL );
-	m_VehiclePhysics.SetMaxReverseThrottle( -0.3f );
+	// Normalize the old limit on load. The controller already reduces reverse thrust.
+	m_VehiclePhysics.SetMaxReverseThrottle( -1.0f );
 	return true;
 }
 
@@ -121,9 +122,6 @@ void CPropAirboat::Spawn( void )
 	m_flHandbrakeTime = gpGlobals->curtime + 0.1;
 	m_bInitialHandbrake = false;
 	m_VehiclePhysics.SetHasBrakePedal( false );
-
-	// Slow reverse.
-	m_VehiclePhysics.SetMaxReverseThrottle( -0.3f );
 
 	m_takedamage = DAMAGE_EVENTS_ONLY;
 
