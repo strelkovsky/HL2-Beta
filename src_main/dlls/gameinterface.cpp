@@ -439,6 +439,31 @@ void BeginRestoreEntities()
 }
 
 
+// Legacy airboats used FCAP_DONT_SAVE. Only the original handoff has a
+// map-placed boat that can be recovered, including its PlayerOn outputs.
+static void RestoreMissingCanalAirboat( const char *map, const char *data )
+{
+	if ( Q_stricmp( map, "d1_canals_05" ) || gEntList.FindEntityByClassname( NULL, "prop_vehicle_airboat" ) )
+		return;
+
+	char token[MAPKEY_MAXLENGTH];
+	while ( data && ( data = engine->COM_ParseFile( const_cast<char *>(data), token ) ) && token[0] == '{' )
+	{
+		CEntityMapData block( const_cast<char *>(data) );
+		char value[MAPKEY_MAXLENGTH];
+		if ( block.ExtractValue( "classname", value ) && !Q_stricmp( value, "prop_vehicle_airboat" ) &&
+			block.ExtractValue( "targetname", value ) && !Q_stricmp( value, "global_newgame_spawner_airboat" ) )
+		{
+			CBaseEntity *boat = NULL;
+			MapEntity_ParseEntity( boat, data, NULL );
+			if ( boat && DispatchSpawn( boat ) >= 0 )
+				DevMsg( "Recovered the missing Station 6 airboat from the map.\n" );
+			return;
+		}
+		data = MapEntity_SkipToNextEntity( data );
+	}
+}
+
 // Called any time a new level is started (after GameInit() also on level transitions within a game)
 bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, char const *pOldLevel, char const *pLandmarkName, bool loadGame )
 {
@@ -462,6 +487,7 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 		else
 		{
 			gpGlobals->eLoadType = MapLoad_LoadGame;
+			RestoreMissingCanalAirboat( pMapName, pMapEntities );
 		}
 
 		if ( g_OneWayTransition )

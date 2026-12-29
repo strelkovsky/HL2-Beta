@@ -32,8 +32,11 @@ class CPropAirboat : public CPropVehicleDriveable
 
 public:
 
-	// BUGBUG: NOTE: Charlie: Disabled save/load until it's implemented on the airboat controller in vphysics!
-	virtual int	ObjectCaps( void ) { return BaseClass::ObjectCaps() | FCAP_DONT_SAVE; }
+	CPropAirboat() : m_bRestoringBoat( false ) {}
+	virtual int ObjectCaps() { return BaseClass::ObjectCaps() | FCAP_USE_IN_RADIUS; }
+	bool ShouldSavePhysics() { return false; }
+	bool CreateVPhysics();
+	int Restore( IRestore &restore );
 
 	// CPropVehicle
 	virtual void	ProcessMovement( CBasePlayer *pPlayer, CMoveData *pMoveData );
@@ -57,9 +60,9 @@ private:
 
 private:
 
+	bool m_bRestoringBoat;
 	float						m_flHandbrakeTime;				// handbrake after the fact to keep vehicles from rolling
 	bool						m_bInitialHandbrake;
-	IPhysicsVehicleController  *m_pVehicle;
 };
 
 LINK_ENTITY_TO_CLASS( prop_vehicle_airboat, CPropAirboat );
@@ -70,7 +73,6 @@ LINK_ENTITY_TO_CLASS( prop_vehicle_airboat, CPropAirboat );
 BEGIN_DATADESC( CPropAirboat )
 	DEFINE_FIELD( CPropAirboat, m_flHandbrakeTime,			FIELD_TIME ),
 	DEFINE_FIELD( CPropAirboat, m_bInitialHandbrake,		FIELD_BOOLEAN ),
-	DEFINE_PHYSPTR( CPropAirboat, m_pVehicle ),
 END_DATADESC()
 
 //-----------------------------------------------------------------------------
@@ -84,6 +86,29 @@ void CPropAirboat::Precache( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+int CPropAirboat::Restore( IRestore &restore )
+{
+	m_bRestoringBoat = true;
+	return BaseClass::Restore( restore );
+}
+
+// The raycast controller needs the current server's water traces. Recreate
+// it from the script instead of deserializing IVP wheel and controller data.
+bool CPropAirboat::CreateVPhysics()
+{
+	if ( !m_bRestoringBoat )
+		return BaseClass::CreateVPhysics();
+	// The physics block may request creation for the body, wheels and controller.
+	if ( m_VehiclePhysics.GetVehicle() )
+		return true;
+	if ( !m_VehiclePhysics.Initialize( STRING( m_vehicleScript ), VEHICLE_TYPE_AIRBOAT_RAYCAST ) )
+		return false;
+	VPhysicsGetObject()->SetBuoyancyRatio( 0.0f );
+	VPhysicsGetObject()->SetVelocity( &GetAbsVelocity(), NULL );
+	m_VehiclePhysics.SetMaxReverseThrottle( -0.3f );
+	return true;
+}
+
 void CPropAirboat::Spawn( void )
 {
 	// Setup vehicle as a ray-cast airboat.
@@ -99,9 +124,6 @@ void CPropAirboat::Spawn( void )
 
 	// Slow reverse.
 	m_VehiclePhysics.SetMaxReverseThrottle( -0.3f );
-
-	// Setup vehicle variables.
-	m_pVehicle = m_VehiclePhysics.GetVehicle();
 
 	m_takedamage = DAMAGE_EVENTS_ONLY;
 
