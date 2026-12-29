@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include "materialsystem_global.h"
 #include "filesystem.h"
+#include "tier2/tier2.h"
 #include "utldict.h"
 #include "shaderlib/ShaderDLL.h"
 #include "texturemanager.h"
@@ -50,8 +51,13 @@ public:
 	// Methods of IShaderSystemInternal
 	virtual void		Init();
 	virtual void		Shutdown();
+	virtual void		ModInit();
+	virtual void		ModShutdown();
+
 	virtual bool		LoadShaderDLL( const char *pFullPath );
+	virtual bool		LoadShaderDLL( const char *pFullPath, const char *pPathID, bool bModShaderDLL );
 	virtual void		UnloadShaderDLL( const char *pFullPath );
+
 	virtual IShader*	FindShader( char const* pShaderName );
 	virtual void		CreateDebugMaterials();
 	virtual void		CleanUpDebugMaterials();
@@ -78,12 +84,14 @@ private:
 		CSysModule *m_hInstance;
 		IShaderDLLInternal *m_pShaderDLL;
 		ShaderDLL_t m_hShaderDLL;
+		bool m_bModShaderDLL;
 		CUtlDict< IShader *, unsigned short >	m_ShaderDict; 
 	};
 
 private:
 	// Load up the shader DLLs...
 	void LoadAllShaderDLLs();
+	void LoadModShaderDLLs( int dxSupportLevel );
 
 	// Unload all the shader DLLs...
 	void UnloadAllShaderDLLs();
@@ -148,6 +156,7 @@ private:
 
 	// Used to prevent re-entrant rendering from warning messages
 	SpewOutputFunc_t m_SaveSpewOutput;
+	bool m_bForceUsingGraphicsReturnTrue;
 	CUtlBuffer m_StoredSpew;
 
 	// Render state we're drawing with
@@ -219,7 +228,7 @@ const char *CShaderSystem::s_pDebugShaderName[MATERIAL_DEBUG_COUNT]	=
 //-----------------------------------------------------------------------------
 // Constructor
 //-----------------------------------------------------------------------------
-CShaderSystem::CShaderSystem() : m_StoredSpew( 0, 512, true )
+CShaderSystem::CShaderSystem() : m_StoredSpew( 0, 512, true ), m_bForceUsingGraphicsReturnTrue( false )
 {
 }
 
@@ -230,9 +239,15 @@ CShaderSystem::CShaderSystem() : m_StoredSpew( 0, 512, true )
 void CShaderSystem::Init()
 {
 	m_SaveSpewOutput = NULL;
-	
-	int i;
-	for ( i = 0; i < MATERIAL_DEBUG_COUNT; ++i )
+
+	m_bForceUsingGraphicsReturnTrue = false;
+	if ( CommandLine()->FindParm( "-noshaderapi" ) ||
+		 CommandLine()->FindParm( "-makereslists" ) )
+	{
+		m_bForceUsingGraphicsReturnTrue = true;
+	}
+
+	for ( int i = 0; i < MATERIAL_DEBUG_COUNT; ++i )
 	{
 		m_pDebugMaterials[i] = NULL;
 	}
@@ -247,6 +262,35 @@ void CShaderSystem::Shutdown()
 
 
 //-----------------------------------------------------------------------------
+// Load/unload mod-specific shader DLLs
+//-----------------------------------------------------------------------------
+void CShaderSystem::ModInit()
+{
+	// Load up standard shader DLLs...
+	int dxSupportLevel = HardwareConfig()->GetDXSupportLevel();
+	Assert( dxSupportLevel >= 60 );
+	dxSupportLevel /= 10;
+
+	LoadModShaderDLLs( dxSupportLevel );
+}
+
+
+void CShaderSystem::ModShutdown()
+{
+	// Unload only MOD dlls
+	for ( int i = m_ShaderDLLs.Count(); --i >= 0; )
+	{
+		if ( m_ShaderDLLs[i].m_bModShaderDLL )
+		{
+			UnloadShaderDLL(i);
+			delete[] m_ShaderDLLs[i].m_pFileName;
+			m_ShaderDLLs.Remove( i );
+		}
+	}
+}
+
+
+//-----------------------------------------------------------------------------
 // Load up the shader DLLs...
 //-----------------------------------------------------------------------------
 void CShaderSystem::LoadAllShaderDLLs( )
@@ -257,6 +301,7 @@ void CShaderSystem::LoadAllShaderDLLs( )
 
 	// Loads local shaders
 	int i = m_ShaderDLLs.AddToHead();
+	m_ShaderDLLs[i].m_bModShaderDLL = false;
 	m_ShaderDLLs[i].m_pFileName = new char[ 1 ];
 	m_ShaderDLLs[i].m_pFileName[0] = 0;
 	m_ShaderDLLs[i].m_hInstance = NULL;
@@ -305,6 +350,34 @@ void CShaderSystem::LoadAllShaderDLLs( )
 #endif
 }
 
+void CShaderSystem::LoadModShaderDLLs( int dxSupportLevel )
+{
+	const char *pModShaderPathID = "GAMEBIN";
+
+	// First load the ones with dx_ prefix.
+	char buf[256];
+
+	int dxStart = 6;
+	for ( int i = dxStart; i <= dxSupportLevel; ++i )
+	{
+		Q_snprintf( buf, sizeof( buf ), "game_shader_dx%d.dll", i );
+		LoadShaderDLL( buf, pModShaderPathID, true );
+	}
+
+	// Look for generic shaders in the mod bin directories.
+	FileFindHandle_t findHandle;
+	const char *pFilename = g_pFullFileSystem->FindFirst( "bin/game_shader_generic*.dll", &findHandle );
+	while ( pFilename )
+	{
+		if ( FindShaderDLL( pFilename ) < 0 )
+			LoadShaderDLL( pFilename, pModShaderPathID, true );
+
+		pFilename = g_pFullFileSystem->FindNext( findHandle );
+	}
+	if ( findHandle != FILESYSTEM_INVALID_FIND_HANDLE )
+		g_pFullFileSystem->FindClose( findHandle );
+}
+
 
 //-----------------------------------------------------------------------------
 // Unload all the shader DLLs...
@@ -331,11 +404,22 @@ void CShaderSystem::UnloadAllShaderDLLs()
 //-----------------------------------------------------------------------------
 bool CShaderSystem::LoadShaderDLL( const char *pFullPath )
 {
-	if ( !pFullPath && !pFullPath[0] )
-		return true;
+	return LoadShaderDLL( pFullPath, NULL, false );
+}
 
-	// Load the new shader
-	CSysModule *hInstance = g_pFileSystem->LoadModule(pFullPath);
+bool CShaderSystem::LoadShaderDLL( const char *pFullPath, const char *pPathID, bool bModShaderDLL )
+{
+	if ( !pFullPath || !pFullPath[0] )
+		return false;
+
+	// VFileSystem009 takes the path ID as part of the module name.
+	char path[MAX_PATH];
+	if ( pPathID )
+	{
+		if ( _snprintf_s( path, sizeof( path ), _TRUNCATE, "//%s/%s", pPathID, pFullPath ) < 0 )
+			return false;
+	}
+	CSysModule *hInstance = g_pFullFileSystem->LoadModule( pPathID ? path : pFullPath );
 	if ( !hInstance )
 		return false;
 
@@ -343,21 +427,21 @@ bool CShaderSystem::LoadShaderDLL( const char *pFullPath )
 	CreateInterfaceFn factory = Sys_GetFactory( hInstance );
 	if (!factory)
 	{
-		g_pFileSystem->UnloadModule( hInstance );
+		g_pFullFileSystem->UnloadModule( hInstance );
 		return false;
 	}
 
 	IShaderDLLInternal *pShaderDLL = (IShaderDLLInternal*)factory( SHADER_DLL_INTERFACE_VERSION, NULL );
 	if ( !pShaderDLL )
 	{
-		g_pFileSystem->UnloadModule( hInstance );
+		g_pFullFileSystem->UnloadModule( hInstance );
 		return false;
 	}
 
 	// Allow the DLL to try to connect to interfaces it needs
 	if ( !pShaderDLL->Connect( Sys_GetFactoryThis() ) )
 	{
-		g_pFileSystem->UnloadModule( hInstance );
+		g_pFullFileSystem->UnloadModule( hInstance );
 		return false;
 	}
 
@@ -378,6 +462,7 @@ bool CShaderSystem::LoadShaderDLL( const char *pFullPath )
 	}
 
 	// Ok, the shader DLL's good!
+	m_ShaderDLLs[nShaderDLLIndex].m_bModShaderDLL = bModShaderDLL;
 	m_ShaderDLLs[nShaderDLLIndex].m_hInstance = hInstance;
 	m_ShaderDLLs[nShaderDLLIndex].m_pShaderDLL = pShaderDLL;
 	
@@ -420,7 +505,7 @@ void CShaderSystem::UnloadShaderDLL( int nShaderDLLIndex )
 	m_ShaderDLLs[nShaderDLLIndex].m_pShaderDLL->Disconnect();
 	if ( m_ShaderDLLs[nShaderDLLIndex].m_hInstance )
 	{
-		g_pFileSystem->UnloadModule( m_ShaderDLLs[nShaderDLLIndex].m_hInstance );
+		g_pFullFileSystem->UnloadModule( m_ShaderDLLs[nShaderDLLIndex].m_hInstance );
 	}
 }
 
@@ -500,7 +585,25 @@ void CShaderSystem::SetupShaderDictionary( int nShaderDLLIndex )
 	{
 		IShader *pShader = info.m_pShaderDLL->GetShader( i );
 		pShader->SetShaderDLLHandle( info.m_hShaderDLL );
-		info.m_ShaderDict.Insert( pShader->GetName(), pShader );
+		const char *pShaderName = pShader->GetName();
+
+		// Make sure it doesn't try to override another shader DLL's names.
+		if ( info.m_bModShaderDLL )
+		{
+			for ( int iTestDLL=0; iTestDLL < m_ShaderDLLs.Count(); iTestDLL++ )
+			{
+				ShaderDLLInfo_t *pTestDLL = &m_ShaderDLLs[iTestDLL];
+				if ( !pTestDLL->m_bModShaderDLL )
+				{
+					if ( pTestDLL->m_ShaderDict.Find( pShaderName ) != pTestDLL->m_ShaderDict.InvalidIndex() )
+					{
+						Error( "Game shader '%s' trying to override a base shader '%s'.", info.m_pFileName, pShaderName );
+					}
+				}
+			}
+		}
+
+		info.m_ShaderDict.Insert( pShaderName, pShader );
 	}
 
 	// Install precompiled shaders into the shader DLL
@@ -1277,6 +1380,11 @@ void CShaderSystem::DrawElements( IShader *pShader, IMaterialVar **params, Shade
 //-----------------------------------------------------------------------------
 bool CShaderSystem::IsUsingGraphics() const
 {
+	// YWB Hack if running with -noshaderapi/-makereslists this forces materials to "precache" which means they will resolve their .vtf files for
+	//  things like normal/height/dudv maps...
+	if ( m_bForceUsingGraphicsReturnTrue )
+		return true;
+
 	return g_pShaderAPI->IsUsingGraphics();
 }
 
@@ -1690,6 +1798,3 @@ void CShaderSystem::LoadCubeMap( IMaterialVar **ppParams, IMaterialVar *pTexture
 		pTextureVar->SetTextureValue( pTexture );
 	}
 }
-
-
-

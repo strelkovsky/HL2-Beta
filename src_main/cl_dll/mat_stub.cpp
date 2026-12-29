@@ -834,6 +834,9 @@ public:
 	virtual void *QueryInterface( const char *pInterfaceName ) { return NULL; }
 	virtual InitReturnVal_t Init() { return INIT_OK; }
 	virtual void SetShaderAPI( const char *pShaderAPIDLL ) {}
+	virtual void ModInit() {}
+	virtual void ModShutdown() {}
+	virtual void SetMaterialProxyFactory( IMaterialProxyFactory *pFactory ) {}
 	virtual void SetAdapter( int nAdapter, int nFlags ) {}
 
 	// Release temporary HW memory...

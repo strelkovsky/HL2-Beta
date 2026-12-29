@@ -4,6 +4,7 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/icommandline.h"
 
 #define CHECK(x) do { if ( !(x) ) { fprintf( stderr, "line %d: %s\n", __LINE__, #x ); ExitProcess( 90 ); } } while (0)
@@ -31,6 +32,10 @@ public:
 		else
 			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
+		CHECK( factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL ) );
+		const char *shaderAPI = CommandLine()->FindParm( "-noshaderapi" ) ? "shaderapiempty.dll" :
+			( CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll" );
+		CHECK( GetModuleHandleA( shaderAPI ) );
 		fprintf( stderr, "[Connect]" );
 		if ( GetEnvironmentVariableA( "TEST_CONNECT_FAIL", NULL, 0 ) )
 			return false;
@@ -86,6 +91,7 @@ public:
 	{
 		CHECK( factory( "VENGINE_LAUNCHER_API_VERSION001", NULL ) == static_cast<IEngineAPI001 *>( this ) );
 		CHECK( !m_factory );
+		CHECK( GetModuleHandleA( "materialsystem.dll" ) && !GetModuleHandleA( "shaderapivulkan.dll" ) );
 		fprintf( stderr, "[Legacy]" );
 		return CheckCommand( baseDir );
 	}
@@ -123,10 +129,10 @@ extern "C" __declspec(dllexport) void *CreateInterface( const char *name, int *s
 	void *result = NULL;
 	if ( !GetEnvironmentVariableA( "TEST_NO_ENGINE", NULL, 0 ) )
 	{
-		if ( !strcmp( name, CVAR_QUERY_INTERFACE_VERSION ) )
-			result = &query;
 		if ( !GetEnvironmentVariableA( "TEST_LEGACY", NULL, 0 ) )
 		{
+			if ( !strcmp( name, CVAR_QUERY_INTERFACE_VERSION ) )
+				result = &query;
 			if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION004" ) && !GetEnvironmentVariableA( "TEST_002", NULL, 0 ) )
 				result = static_cast<IEngineAPI *>( &engine );
 			if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION002" ) )

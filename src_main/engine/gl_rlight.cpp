@@ -66,7 +66,6 @@ int	r_dlightactive;
 unsigned int r_shaderDlights;
 
 #ifndef SWDS
-extern CreateInterfaceFn g_MaterialSystemClientFactory;
 extern ConVar r_shadows;
 static ConVar r_vk_experimental("r_vk_experimental", "0", 0, "Enable Vulkan per-pixel dynamic lights, depth shadows and underwater post-processing");
 static ConVar r_vk_shadow_quality("r_vk_shadow_quality", "2", 0, "Dynamic shadows: 0 off, 1 hard, 2 filtered");
@@ -74,8 +73,8 @@ static ConVar r_vk_shadow_radius("r_vk_shadow_radius", "2.5", 0, "Shadow filter 
 
 static IVulkanLights *VulkanLights()
 {
-	return g_MaterialSystemClientFactory ?
-		static_cast<IVulkanLights *>(g_MaterialSystemClientFactory(VULKAN_LIGHTS_VERSION, NULL)) : NULL;
+	return materials ?
+		static_cast<IVulkanLights *>( materials->QueryInterface( VULKAN_LIGHTS_VERSION ) ) : NULL;
 }
 
 // Use a normal engine dlight so a fixed camera can compare shadow settings.

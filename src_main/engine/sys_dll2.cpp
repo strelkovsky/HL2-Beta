@@ -4,6 +4,9 @@
 #include "engine_launcher_api.h"
 #include "appframework/IAppSystemGroup.h"
 #include "tier3/tier3.h"
+#include "gl_shader.h"
+#include "gl_matsysiface.h"
+#include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/cvar.h"
 #include "tgawriter.h"
 #include "eiface.h"
@@ -60,9 +63,6 @@ BOOL  ( WINAPI * qwglSwapBuffers)(HDC);
 
 void MaskExceptions (void);
 // FIXME, move to a header?
-void	Shader_InitDedicated( void );
-void	Shader_Init( void );
-void	Shader_Shutdown( void );
 void	Shader_SetMode( void *mainWindow, bool windowed );
 
 extern int	gD3DMode;
@@ -339,6 +339,7 @@ private:
 
 	void *m_hEditorHWnd;
 	StartupInfo_t m_StartupInfo;
+	bool m_bOwnsMaterialSystem;
 };
 
 static CEngineAPI s_EngineAPI;
@@ -394,6 +395,29 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 	g_pFileSystem->SetWarningFunc( Warning );
 	TGAWriter::SetFileSystem( factory );
 
+	// Launchers 001/002 and older editor hosts load the DLL without adding it as a system.
+	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
+	if ( m_bOwnsMaterialSystem )
+	{
+		const char *pDLLName = CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll";
+		if ( CommandLine()->FindParm( "-noshaderapi" ) )
+			pDLLName = "shaderapiempty.dll";
+		materials->SetShaderAPI( pDLLName );
+		if ( !materials->Connect( factory ) )
+		{
+			m_bOwnsMaterialSystem = false;
+			Disconnect();
+			return false;
+		}
+		g_pMaterialSystemHardwareConfig = materials->GetHardwareConfig( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
+	}
+
+	if ( !Shader_Connect( true ) )
+	{
+		Disconnect();
+		return false;
+	}
+
 	g_pHammer = (IHammer *)factory( INTERFACEVERSION_HAMMER, NULL );
 	return true;
 }
@@ -407,6 +431,14 @@ void CEngineAPI::Disconnect()
 	}
 
 	g_pHammer = NULL;
+
+	Shader_Disconnect();
+	if ( m_bOwnsMaterialSystem )
+	{
+		materials->Disconnect();
+		m_bOwnsMaterialSystem = false;
+	}
+
 	g_pFileSystem = NULL;
 
 	BaseClass::Disconnect();
@@ -454,7 +486,20 @@ InitReturnVal_t CEngineAPI::Init()
 
 	m_hEditorHWnd = NULL;
 
-	return OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) ? INIT_OK : INIT_FAILED;
+	if ( m_bOwnsMaterialSystem && materials->Init() != INIT_OK )
+	{
+		BaseClass::Shutdown();
+		return INIT_FAILED;
+	}
+
+	if ( !OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) )
+	{
+		if ( m_bOwnsMaterialSystem )
+			materials->Shutdown();
+		BaseClass::Shutdown();
+		return INIT_FAILED;
+	}
+	return INIT_OK;
 }
 
 void CEngineAPI::Shutdown()
@@ -462,8 +507,11 @@ void CEngineAPI::Shutdown()
 	// The parent may fail its own startup after Init and never enter Run.
 	if ( g_AppSystemFactory )
 	{
-		game->Shutdown();
+		OnShutdown();
+		g_AppSystemFactory = NULL;
 	}
+	if ( m_bOwnsMaterialSystem )
+		materials->Shutdown();
 	VideoMode_Destroy();
 	BaseClass::Shutdown();
 }
@@ -656,6 +704,8 @@ bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
 	if ( !game->Init( pInstance ) )
 		return false;
 
+	materials->ModInit();
+	InitMaterialSystemConfig( InEditMode() );
 	return true;
 }
 
@@ -672,7 +722,7 @@ void CEngineAPI::OnShutdown()
 	// Shut down the game
 	game->Shutdown();
 
-	TRACESHUTDOWN( Shader_Shutdown() );
+	materials->ModShutdown();
 	TRACESHUTDOWN( COM_ShutdownFileSystem() );
 }
 
@@ -693,7 +743,6 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 	VideoMode_Create();
 
 	Con_BeginEarlyCapture();
-	TRACEINIT( Shader_Init(), Shader_Shutdown() );
 
 	COM_TimestampedLog( "videomode->Init" );
 
@@ -991,6 +1040,8 @@ public:
 	void		UpdateStatus(float *fps, int *nActive, int *nMaxPlayers, char *pszMap);
 
 private:
+	bool Connect( CreateInterfaceFn factory );
+	void Disconnect();
 	bool ModInit( ModInfo_t &info );
 	void ModShutdown( void );
 
@@ -1097,16 +1148,49 @@ int BuildMapCycleListHints(char **hints)
 //			*cmdline - 
 //			launcherFactory - 
 //-----------------------------------------------------------------------------
-bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherFactory )
+bool CDedicatedServerAPI::Connect( CreateInterfaceFn factory )
 {
 	// Store off the app system factory...
-	g_AppSystemFactory = launcherFactory;
+	g_AppSystemFactory = factory;
 
-	dedicated = ( IDedicatedExports * )launcherFactory( VENGINE_DEDICATEDEXPORTS_API_VERSION, NULL );
+	dedicated = ( IDedicatedExports * )factory( VENGINE_DEDICATEDEXPORTS_API_VERSION, NULL );
 	if ( !dedicated )
 		return false;
 
-	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
+	// The 001 dedicated launcher supplies a factory but has no app system group.
+	IMaterialSystem *pMaterialSystem = (IMaterialSystem*)factory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
+	if ( !pMaterialSystem )
+		return false;
+
+	pMaterialSystem->SetShaderAPI( "shaderapiempty.dll" );
+	if ( !pMaterialSystem->Connect( factory ) )
+		return false;
+
+	ConnectTier2Libraries( &factory, 1 );
+	TRACEINIT( FileSystem_Init( factory ), FileSystem_Shutdown() );
+
+	if ( !Shader_Connect( false ) )
+	{
+		Disconnect();
+		return false;
+	}
+	return true;
+}
+
+void CDedicatedServerAPI::Disconnect()
+{
+	Shader_Disconnect();
+	TRACESHUTDOWN( FileSystem_Shutdown() );
+	materials->Disconnect();
+	DisconnectTier2Libraries();
+	dedicated = NULL;
+	g_AppSystemFactory = NULL;
+}
+
+bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherFactory )
+{
+	if ( !Connect( launcherFactory ) )
+		return false;
 
 	ModInfo_t info = {};
 	info.m_pBaseDirectory = rootdir;
@@ -1116,28 +1200,29 @@ bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherF
 	fsInfo.m_pFileSystem = g_pFileSystem;
 	fsInfo.m_bToolsMode = false;
 	fsInfo.m_pDirectoryName = info.m_pInitialMod;
-	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
+	if ( FileSystem_MountContent( fsInfo ) != FS_OK || materials->Init() != INIT_OK )
 	{
-		TRACESHUTDOWN( FileSystem_Shutdown() );
+		Disconnect();
 		return false;
 	}
 
 	if ( ModInit( info ) )
 		return true;
 
-	ModShutdown();
-	TRACESHUTDOWN( FileSystem_Shutdown() );
+	Shutdown();
 	return false;
 }
 
 void CDedicatedServerAPI::Shutdown( void )
 {
-	if ( !m_pDedicatedServer )
+	if ( !materials )
 		return;
 
-	eng->Unload();
+	if ( m_pDedicatedServer )
+		eng->Unload();
 	ModShutdown();
-	TRACESHUTDOWN( FileSystem_Shutdown() );
+	materials->Shutdown();
+	Disconnect();
 }
 
 bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
@@ -1151,7 +1236,13 @@ bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
 
 	Q_strncpy( com_defaultgamedir, info.m_pInitialGame, sizeof( com_defaultgamedir ) );
 	TRACEINIT( COM_InitFilesystem( info.m_pInitialMod ), COM_ShutdownFileSystem() );
-	TRACEINIT( Shader_InitDedicated(), Shader_Shutdown() );
+	materials->ModInit();
+
+	// Setup the material system config record, CreateGameWindow depends on it
+	// (when we're running stand-alone)
+#ifndef SWDS
+	InitMaterialSystemConfig( true );
+#endif
 
 	// Initialize general game stuff and create the main window
 	if ( game->Init( NULL ) )
@@ -1178,7 +1269,7 @@ void CDedicatedServerAPI::ModShutdown( void )
 	}
 
 	g_AppSystemFactory = NULL;
-	TRACESHUTDOWN( Shader_Shutdown() );
+	materials->ModShutdown();
 	TRACESHUTDOWN( COM_ShutdownFileSystem() );
 	host_parms.mod = host_parms.game = NULL;
 }

@@ -169,7 +169,6 @@ extern ConVar	violence_agibs;
 extern ConVar	sv_cheats;
 
 // In other C files.
-void Shader_Shutdown( void );
 void R_Shutdown( void );
 
 extern ConVar      scr_connectmsg;

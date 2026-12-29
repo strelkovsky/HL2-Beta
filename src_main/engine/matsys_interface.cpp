@@ -126,23 +126,15 @@ static bool s_bConfigLightingChanged = false;
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Unloads the material system .dll
+// Initialize the material system configuration for the current mod.
 //-----------------------------------------------------------------------------
-void UnloadMaterialSystemInterface( void )
+void InitMaterialSystemConfig( bool bInEditMode )
 {
-	materialSystemInterface = NULL;
-}
+	g_materialSystemConfig.bEditMode = bInEditMode;
+	if ( bInEditMode )
+		return;
 
-//-----------------------------------------------------------------------------
-// Purpose: Loads the material system dll
-//-----------------------------------------------------------------------------
-void LoadMaterialSystemInterface( void )
-{
-	materialSystemInterface = (IMaterialSystem *)g_AppSystemFactory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
-	if ( !materialSystemInterface )
-	{
-		Sys_Error( "Could not get the material system interface from materialsystem.dll" );
-	}
+	UpdateMaterialSystemConfig();
 }
 
 //-----------------------------------------------------------------------------
@@ -165,10 +157,11 @@ void UpdateMaterialSystemConfig( void )
 		mat_fullbright.SetValue( 1 );
 	}
 	
+	bool bEditMode = g_materialSystemConfig.bEditMode;
 	memset( &g_materialSystemConfig, 0, sizeof(g_materialSystemConfig) );
 	g_materialSystemConfig.screenGamma = v_gamma.GetFloat();
 	g_materialSystemConfig.texGamma = v_texgamma.GetFloat();
-	g_materialSystemConfig.bEditMode = false; // Not in WorldCraft..
+	g_materialSystemConfig.bEditMode = bEditMode;
 
 	if ( g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->SupportsOverbright())
 		g_materialSystemConfig.overbright = mat_overbright.GetFloat();

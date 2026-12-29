@@ -52,8 +52,7 @@ extern bool g_LostVideoMemory;
 void MaterialSystem_DestroySortinfo( void );
 void MaterialSystem_CreateSortinfo( void );
 
-void LoadMaterialSystemInterface( void );
-void UnloadMaterialSystemInterface( void );
+void InitMaterialSystemConfig( bool bInEditMode );
 void InitMaterialSystem( void );
 void ShutdownMaterialSystem( void );
 

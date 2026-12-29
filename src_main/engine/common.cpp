@@ -31,7 +31,6 @@
 #include "convar.h"
 //#include "VGui_int.h"
 #include "gl_matsysiface.h"
-#include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/ICommandLine.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -1401,7 +1400,7 @@ Sets com_gamedir, adds the directory to the head of the path,
 then loads and adds pak1.pak pak2.pak ... 
 ================
 */
-void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir )
+void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir, int dxLevel )
 {
 	char dir[ MAX_OSPATH ];
 	char platdir [MAX_OSPATH];
@@ -1426,10 +1425,8 @@ void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir )
 			g_pFileSystem->AddSearchPath( fallbackDir, "GAME", PATH_ADD_TO_TAIL );
 	}
 
-	// It's OK for this to be NULL on the dedicated server.
-	if( g_pMaterialSystemHardwareConfig )
+	if ( dxLevel )
 	{
-		int dxLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
 		if( dxLevel >= 60 && dxLevel < 70 )
 		{
 			// DX6
@@ -1600,8 +1597,8 @@ void COM_InitFilesystem( const char *pFullModPath )
 	if ( initInfo.m_pLanguage && ( !Q_stricmp( initInfo.m_pLanguage, "english" ) ||
 		!Q_stricmp( initInfo.m_pLanguage, "russian" ) ) )
 		initInfo.m_pLanguage = NULL;
-	if ( g_pMaterialSystemHardwareConfig )
-		initInfo.m_nDXLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
+	// SetStartupInfo runs before the shader device is initialized.
+	initInfo.m_nDXLevel = CommandLine()->ParmValue( "-dxlevel", 0 );
 
 	// Load gameinfo.txt and setup all the search paths, just like the tools do.
 	FileSystem_SetErrorMode( FS_ERRORMODE_NONE );
@@ -1617,9 +1614,9 @@ void COM_InitFilesystem( const char *pFullModPath )
 		// Older beta mods do not have a FileSystem section.
 		COM_TimestampedLog( "%s Using the beta search paths.", FileSystem_GetLastErrorString() );
 
-		COM_AddGameDirectory( host_parms.basedir, com_defaultgamedir );
+		COM_AddGameDirectory( host_parms.basedir, com_defaultgamedir, initInfo.m_nDXLevel );
 		if ( stricmp( pFullModPath, com_defaultgamedir ) )
-			COM_AddGameDirectory( host_parms.basedir, pFullModPath );
+			COM_AddGameDirectory( host_parms.basedir, pFullModPath, initInfo.m_nDXLevel );
 
 		g_pFileSystem->AddSearchPath( com_gamedir, "MOD", PATH_ADD_TO_TAIL );
 		g_pFileSystem->AddSearchPath( gameDir, "PLATFORM" );

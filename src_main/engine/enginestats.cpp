@@ -535,7 +535,8 @@ void CEngineStats::BeginDrawWorld( void )
 	if ( m_InFrame )
 	{
 		materialSystemInterface->Flush();
-		materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_WORLD );
+		if ( materialSystemStatsInterface )
+			materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_WORLD );
 		BeginTimedStat( ENGINE_STATS_WORLD_RENDER_TIME );
 	}
 }
@@ -546,7 +547,8 @@ void CEngineStats::EndDrawWorld( void )
 	if ( m_InFrame )
 	{
 		materialSystemInterface->Flush();
-		materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_OTHER );
+		if ( materialSystemStatsInterface )
+			materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_OTHER );
 		EndTimedStat( ENGINE_STATS_WORLD_RENDER_TIME );
 	}
 }

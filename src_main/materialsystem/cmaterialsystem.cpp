@@ -42,7 +42,7 @@
 #include "tier0/vprof.h"
 #include "vstdlib/strtools.h"
 #include "icvar.h"
-#include "tier1/tier1.h"
+#include "tier2/tier2.h"
 #include "stdshaders/common_hlsl_cpp_consts.h" // hack hack hack!
 #include "vstdlib/ICommandLine.h"
 
@@ -78,8 +78,10 @@
 //-----------------------------------------------------------------------------
 
 // fixme: clean this up
-class CMaterialSystem : public IMaterialSystemInternal, public IShaderUtil
+class CMaterialSystem : public CTier2AppSystem< IMaterialSystemInternal >, public IShaderUtil
 {
+	typedef CTier2AppSystem< IMaterialSystemInternal > BaseClass;
+
 public:
 	CMaterialSystem();
 	virtual ~CMaterialSystem();
@@ -97,7 +99,9 @@ public:
 							CreateInterfaceFn fileSystemFactory,
 							CreateInterfaceFn cvarFactory
 							);
-//	void Shutdown( );
+	void ModInit();
+	void ModShutdown();
+	void *QueryShaderAPI( const char *pInterfaceName );
 
 	// Call this to set an explicit shader version to use 
 	// Must be called before Init().
@@ -327,6 +331,7 @@ public:
 	int GetMemRequired( int width, int height, ImageFormat format, bool mipmap );
 
 	IMaterialProxyFactory* GetMaterialProxyFactory() { return m_pMaterialProxyFactory; }
+	void SetMaterialProxyFactory( IMaterialProxyFactory* pFactory );
 
 	void DebugPrintUsedMaterials( const char *pSearchSubString, bool bVerbose );
 	void DebugPrintUsedTextures( void );
@@ -693,6 +698,7 @@ CMaterialSystem::CMaterialSystem() :
 	m_numSortIDs = 0;
 	g_FrameNum = 0;
 	m_ShaderHInst = 0;
+	m_ShaderAPIFactory = NULL;
 	m_pMaterialProxyFactory = NULL;
 	m_StandardLightmapsAllocated = false;
 	m_bForceBindWhiteLightmaps = false;
@@ -727,27 +733,57 @@ CreateInterfaceFn CMaterialSystem::CreateShaderAPI( char const* pShaderDLL )
 	DestroyShaderAPI();
 
 	// Load the new shader
-	m_ShaderHInst = g_pFileSystem->LoadModule(pShaderDLL);
+	m_ShaderHInst = Sys_LoadModule( pShaderDLL );
 
 	// Error loading the shader
-	if (!m_ShaderHInst)
+	if ( !m_ShaderHInst )
 		return 0;
 
 	// Get our class factory methods...
-	return Sys_GetFactory( pShaderDLL );
+	return Sys_GetFactory( m_ShaderHInst );
 }
 
 void CMaterialSystem::DestroyShaderAPI()
 {
 	if (m_ShaderHInst)
 	{
-		g_OcclusionQueryManager.Shutdown();
 		// NOTE: By unloading the library, this will destroy m_pShaderAPI
-		g_pFileSystem->UnloadModule( m_ShaderHInst );
+		Sys_UnloadModule( m_ShaderHInst );
 		g_pShaderAPI = 0;
 		g_pHWConfig = 0;
 		g_pShaderShadow = 0;
 		m_ShaderHInst = 0;
+		m_ShaderAPIFactory = NULL;
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Sets which shader we should be using. Has to be done before connect!
+//-----------------------------------------------------------------------------
+void CMaterialSystem::SetShaderAPI( char const *pShaderAPIDLL )
+{
+	if ( m_ShaderAPIFactory )
+	{
+		Error( "Cannot set the shader API twice!\n" );
+	}
+
+	if ( !pShaderAPIDLL )
+	{
+		pShaderAPIDLL = "shaderapidx9";
+	}
+
+	// m_pShaderDLL is needed to spew driver info
+	delete[] m_pShaderDLL;
+	Assert( pShaderAPIDLL );
+	int len = Q_strlen( pShaderAPIDLL ) + 1;
+	m_pShaderDLL = new char[len];
+	memcpy( m_pShaderDLL, pShaderAPIDLL, len );
+
+	m_ShaderAPIFactory = CreateShaderAPI( pShaderAPIDLL );
+	if ( !m_ShaderAPIFactory )
+	{
+		DestroyShaderAPI();
 	}
 }
 
@@ -760,21 +796,50 @@ bool CMaterialSystem::Connect( CreateInterfaceFn factory )
 	if ( !factory )
 		return false;
 
-	g_pFileSystem = (IFileSystem *)factory( BASEFILESYSTEM_INTERFACE_VERSION, NULL );
-	if( !g_pFileSystem )
+	if ( !BaseClass::Connect( factory ) )
+		return false;
+
+	if ( !g_pFullFileSystem || !m_ShaderAPIFactory )
 	{
-		Warning( "The material system requires the filesystem to run!\n" );
+		Warning( "The material system requires the filesystem and a shader API to run!\n" );
+		Disconnect();
 		return false;
 	}
 
+	g_pFileSystem = g_pFullFileSystem;
 	TGALoader::SetFileSystem( factory );
 	TGAWriter::SetFileSystem( factory );
-	return true;	
+
+	// Get at the interfaces exported by the shader DLL
+	g_pHWConfig = (IHardwareConfigInternal*)m_ShaderAPIFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, 0 );
+	g_pShaderAPI = (IShaderAPI*)m_ShaderAPIFactory( SHADERAPI_INTERFACE_VERSION, 0 );
+	g_pShaderShadow = (IShaderShadow*)m_ShaderAPIFactory( SHADERSHADOW_INTERFACE_VERSION, 0 );
+	if ( !g_pHWConfig || !g_pShaderAPI || !g_pShaderShadow )
+	{
+		Disconnect();
+		return false;
+	}
+	return true;
 }
 
 void CMaterialSystem::Disconnect()
 {
+	DestroyShaderAPI();
 	g_pFileSystem = NULL;
+	m_pMaterialProxyFactory = NULL;
+	BaseClass::Disconnect();
+}
+
+
+void *CMaterialSystem::QueryShaderAPI( const char *pInterfaceName )
+{
+	// Returns various interfaces supported by the shader API dll
+	void *pInterface = NULL;
+	if (m_ShaderAPIFactory)
+	{
+		pInterface = m_ShaderAPIFactory( pInterfaceName, NULL );
+	}
+	return pInterface;
 }
 
 
@@ -783,26 +848,18 @@ void CMaterialSystem::Disconnect()
 //-----------------------------------------------------------------------------
 void *CMaterialSystem::QueryInterface( const char *pInterfaceName )
 {
+	// Returns various interfaces supported by the shader API dll
 	if ( !Q_stricmp( pInterfaceName, MATERIAL_OCCLUSION_QUERY_INTERFACE_VERSION ) )
 		return static_cast<IMaterialOcclusionQuery *>( &g_OcclusionQueryManager );
-	// Returns various interfaces supported by the shader API dll
-	if (m_ShaderAPIFactory)
-		return m_ShaderAPIFactory( pInterfaceName, NULL );
-	return NULL;
+
+	void *pInterface = QueryShaderAPI( pInterfaceName );
+	if ( pInterface )
+		return pInterface;
+
+	CreateInterfaceFn factory = Sys_GetFactoryThis();	// This silly construction is necessary
+	return factory( pInterfaceName, NULL );				// to prevent the LTCG compiler from crashing.
 }
 
-
-//-----------------------------------------------------------------------------
-// Sets which shader we should be using
-//-----------------------------------------------------------------------------
-void CMaterialSystem::SetShaderAPI( char const *pShaderAPIDLL )
-{
-	Assert( pShaderAPIDLL );
-	int len = Q_strlen( pShaderAPIDLL ) + 1;
-	m_pShaderDLL = new char[len];
-	memcpy( m_pShaderDLL, pShaderAPIDLL, len );
-}
-	
 
 //-----------------------------------------------------------------------------
 // Must be called before Init(), if you're going to call it at all...
@@ -813,40 +870,26 @@ void CMaterialSystem::SetAdapter( int nAdapter, int nAdapterFlags )
 	m_nAdapterFlags = nAdapterFlags;
 }
 
-	
+
 //-----------------------------------------------------------------------------
 // Initialization + shutdown of the material system
 //-----------------------------------------------------------------------------
 InitReturnVal_t CMaterialSystem::Init()
 {
-	MathLib_Init( 2.2f, 2.2f, 0.0f, 2, true, false, false, true );	// NJS: Why no SSE?
+	InitReturnVal_t nRetVal = BaseClass::Init();
+	if ( nRetVal != INIT_OK )
+		return nRetVal;
 
-	CreateInterfaceFn clientFactory = CreateShaderAPI( m_pShaderDLL ? m_pShaderDLL : "shaderapidx9" );
-	if (!clientFactory)
-	{
-		DestroyShaderAPI();
-		return INIT_FAILED;
-	}
+	// NOTE! : Overbright is 1.0 so that Hammer will work properly with the white bumped and unbumped lightmaps.
+	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
-	m_ShaderAPIFactory = clientFactory;
-	g_OcclusionQueryManager.SetBackend( (IShaderOcclusionQuery *)clientFactory( SHADER_OCCLUSION_QUERY_INTERFACE_VERSION, NULL ) );
-
-	// Get at the interfaces exported by the shader DLL
-	g_pShaderAPI = (IShaderAPI*)clientFactory( SHADERAPI_INTERFACE_VERSION, 0 );
-	g_pHWConfig = (IHardwareConfigInternal*)clientFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, 0 );
-	g_pShaderShadow = (IShaderShadow*)clientFactory( SHADERSHADOW_INTERFACE_VERSION, 0 );
-	if ((!g_pShaderAPI) || (!g_pHWConfig) || (!g_pShaderShadow))
-	{
-		DestroyShaderAPI();
-		return INIT_FAILED;
-	}
-
-	// Hook it in...
 	if (!g_pShaderAPI->Init( this, g_pFileSystem, m_nAdapter, m_nAdapterFlags ))
 	{
-		DestroyShaderAPI();
+		BaseClass::Shutdown();
 		return INIT_FAILED;
 	}
+
+	g_OcclusionQueryManager.SetBackend( (IShaderOcclusionQuery *)m_ShaderAPIFactory( SHADER_OCCLUSION_QUERY_INTERFACE_VERSION, NULL ) );
 
 	// For statistics...
 	g_pShaderAPI->SetLightmapTextureIdRange( FIRST_LIGHTMAP_TEXID, FIRST_LIGHTMAP_TEXID + 255 );
@@ -863,25 +906,32 @@ InitReturnVal_t CMaterialSystem::Init()
 	// Set up debug materials...
 	CreateDebugMaterials();
 
-	// Set up a default material system config
-	MaterialSystem_Config_t config;
-	memset( &config, 0, sizeof(MaterialSystem_Config_t) );
-	config.texGamma = 2.2f;
-	config.screenGamma = 2.2f;
-	config.overbright = 2.0f;
-	config.bFilterLightmaps = true;
-	config.bFilterTextures = true;
-	config.bMipMapTextures = true;
-	config.bBumpmap = true;
-	config.bShowSpecular = true;
-	config.bShowDiffuse = true;
-	config.bCompressedTextures = true; // (UpdateConfig gives us the actual value for this).
-	config.bBufferPrimitives = true;
-	config.maxFrameLatency = 1;
-	UpdateConfig( &config, false );
-
-	ConVar_Register();
 	return INIT_OK;
+}
+
+
+//-----------------------------------------------------------------------------
+// Backward compatibility
+//-----------------------------------------------------------------------------
+static CreateInterfaceFn s_TempCVarFactory;
+static CreateInterfaceFn s_TempFileSystemFactory;
+
+void* TempCreateInterface( const char *pName, int *pReturnCode )
+{
+	void *pRetVal = NULL;
+
+	if ( s_TempCVarFactory )
+	{
+		pRetVal = s_TempCVarFactory( pName, pReturnCode );
+		if (pRetVal)
+			return pRetVal;
+	}
+
+	pRetVal = s_TempFileSystemFactory( pName, pReturnCode );
+	if (pRetVal)
+		return pRetVal;
+
+	return NULL;
 }
 
 
@@ -893,17 +943,19 @@ CreateInterfaceFn CMaterialSystem::Init( char const* pShaderAPIDLL,
 										CreateInterfaceFn fileSystemFactory,
 										CreateInterfaceFn cvarFactory )
 {
-	if (!Connect(fileSystemFactory))
+	if ( !fileSystemFactory )
 		return 0;
 
-	ConnectTier1Libraries( cvarFactory ? &cvarFactory : &fileSystemFactory, 1 );
+	SetShaderAPI( pShaderAPIDLL );
 
-	if (pShaderAPIDLL)
-		SetShaderAPI(pShaderAPIDLL);
+	s_TempCVarFactory = cvarFactory;
+	s_TempFileSystemFactory = fileSystemFactory;
+	if ( !Connect( TempCreateInterface ) )
+		return 0;
 
-	if (Init() != INIT_OK)
+	if ( Init() != INIT_OK )
 	{
-		DisconnectTier1Libraries();
+		Disconnect();
 		return NULL;
 	}
 
@@ -933,21 +985,55 @@ void CMaterialSystem::Shutdown( )
 	// Texture manager...
 	TextureManager()->Shutdown();
 
-	if (g_pShaderAPI)
+	if ( g_pShaderAPI )
 	{
 		// D3D queries must be released before the shader destroys its device.
 		g_OcclusionQueryManager.Shutdown();
 		g_pShaderAPI->Shutdown();
-
-		// Unload the DLL
-		DestroyShaderAPI();
 	}
 
 	// FIXME: Could dump list here...
 	m_MissingList.RemoveAll();
 
-	ConVar_Unregister();
-	DisconnectTier1Libraries();
+	BaseClass::Shutdown();
+}
+
+void CMaterialSystem::ModInit()
+{
+	// Set up a default material system config
+	MaterialSystem_Config_t config;
+	memset( &config, 0, sizeof(MaterialSystem_Config_t) );
+	config.texGamma = 2.2f;
+	config.screenGamma = 2.2f;
+	config.overbright = 2.0f;
+	config.bFilterLightmaps = true;
+	config.bFilterTextures = true;
+	config.bMipMapTextures = true;
+	config.bBumpmap = true;
+	config.bShowSpecular = true;
+	config.bShowDiffuse = true;
+	config.bCompressedTextures = true; // (UpdateConfig gives us the actual value for this).
+	config.bBufferPrimitives = true;
+	config.maxFrameLatency = 1;
+	UpdateConfig( &config, false );
+
+	// Shader system!
+	ShaderSystem()->ModInit();
+}
+
+void CMaterialSystem::ModShutdown()
+{
+	// Shader system!
+	ShaderSystem()->ModShutdown();
+}
+
+void CMaterialSystem::SetMaterialProxyFactory( IMaterialProxyFactory* pFactory )
+{
+	// Changing the factory requires an uncaching of all materials
+	// since the factory may contain different proxies
+	UncacheAllMaterials();
+
+	m_pMaterialProxyFactory = pFactory;
 }
 
 IMaterialSystemHardwareConfig *CMaterialSystem::GetHardwareConfig( const char *pVersion, int *returnCode )

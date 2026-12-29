@@ -195,15 +195,15 @@ bool CSourceAppSystemGroup::Create()
 {
 	unsigned long st = Plat_MSTime();
 
-	// The beta engine owns MaterialSystem and VGUI initialization.
-	if ( LoadModule( "materialsystem.dll" ) == APP_MODULE_INVALID ||
-		 LoadModule( "vguimatsurface.dll" ) == APP_MODULE_INVALID ||
+	// VGUI still uses the beta interfaces.
+	if ( LoadModule( "vguimatsurface.dll" ) == APP_MODULE_INVALID ||
 		 LoadModule( "vgui2.dll" ) == APP_MODULE_INVALID )
 		return false;
 
 	AppSystemInfo_t appSystems[] =
 	{
 		{ "engine.dll", CVAR_QUERY_INTERFACE_VERSION },
+		{ "materialsystem.dll", MATERIAL_SYSTEM_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
 		{ "", "" }
 	};
@@ -239,7 +239,13 @@ bool CSourceAppSystemGroup::Create()
 	}
 	COM_TimestampedLog( "Ready engine.dll [%s]", m_pEngineVersion );
 
-	if ( !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) )
+	// Engines predating ICvarQuery initialize the material system themselves.
+	const bool bHasCvarQuery = FindSystem( CVAR_QUERY_INTERFACE_VERSION ) != NULL;
+	if ( !bHasCvarQuery && LoadModule( "materialsystem.dll" ) == APP_MODULE_INVALID )
+		return false;
+
+	IMaterialSystem *pMaterialSystem = (IMaterialSystem*)FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION );
+	if ( !pMaterialSystem )
 	{
 		ReportLauncherError( "Interface missing", "materialsystem.dll [" MATERIAL_SYSTEM_INTERFACE_VERSION "]" );
 		return false;
@@ -248,6 +254,20 @@ bool CSourceAppSystemGroup::Create()
 	{
 		ReportLauncherError( "Interface missing", "vgui2.dll [" VGUI_IVGUI_INTERFACE_VERSION "]" );
 		return false;
+	}
+
+	if ( bHasCvarQuery )
+	{
+		char const* pDLLName = "shaderapidx9.dll";
+		if ( CommandLine()->FindParm( "-noshaderapi" ) )
+		{
+			pDLLName = "shaderapiempty.dll";
+		}
+		else if ( CommandLine()->FindParm( "-vulkan" ) )
+		{
+			pDLLName = "shaderapivulkan.dll";
+		}
+		pMaterialSystem->SetShaderAPI( pDLLName );
 	}
 
 	COM_TimestampedLog( "LoadAppSystems: Took %.4f secs to load libraries and get factories.", ( Plat_MSTime() - st ) * 0.001 );
@@ -289,7 +309,7 @@ bool CSourceAppSystemGroup::PreInit()
 
 	fsInfo.m_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
 
-	// Surface::Init requires the shader API, which this engine initializes itself.
+	// Surface::Init requires an initialized shader API.
 	if ( !g_pVGuiSurface || !g_pVGuiSurface->Connect( factory ) )
 	{
 		ReportLauncherError( "Connect", VGUI_SURFACE_INTERFACE_VERSION );

@@ -255,6 +255,7 @@ struct MaterialVideoMode_t
 //-----------------------------------------------------------------------------
 enum MaterialInitFlags_t
 {
+	MATERIAL_INIT_ALLOCATE_FULLSCREEN_TEXTURE = 0x2,
 	MATERIAL_INIT_REFERENCE_RASTERIZER	= 0x4,
 };
 
@@ -308,6 +309,18 @@ class IMaterialSystemHardwareConfig;
 class IMaterialSystem : public IAppSystem
 {
 public:
+
+	// Placeholder for API revision
+	virtual bool Connect( CreateInterfaceFn factory ) = 0;
+	virtual void Disconnect() = 0;
+	virtual void *QueryInterface( const char *pInterfaceName ) = 0;
+	virtual InitReturnVal_t Init() = 0;
+	virtual void Shutdown() = 0;
+
+	//---------------------------------------------------------
+	// Initialization and shutdown
+	//---------------------------------------------------------
+
 	// Call this to set an explicit shader version to use 
 	// Must be called before Init().
 	virtual void				SetShaderAPI( char const *pShaderAPIDLL ) = 0;
@@ -321,8 +334,6 @@ public:
 									  IMaterialProxyFactory *pMaterialProxyFactory,
 									  CreateInterfaceFn fileSystemFactory,
 									  CreateInterfaceFn cvarFactory=NULL ) = 0;
-
-//	virtual void				Shutdown( ) = 0;
 
 	virtual IMaterialSystemHardwareConfig *GetHardwareConfig( const char *pVersion, int *returnCode ) = 0;
 
@@ -662,6 +673,11 @@ public:
 	// For debugging and building recording files. This will stuff a token into the recording file,
 	// then someone doing a playback can watch for the token.
 	virtual void	SyncToken( const char *pToken ) = 0;
+
+	// Keep the existing VMaterialSystem060 slots in their original order.
+	virtual void				ModInit() = 0;
+	virtual void				ModShutdown() = 0;
+	virtual void				SetMaterialProxyFactory( IMaterialProxyFactory* pFactory ) = 0;
 };
 
 extern IMaterialSystem *materials;

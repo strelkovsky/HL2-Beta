@@ -195,5 +195,11 @@
     <None Include="..\lib\public\shaderlib.lib" />
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

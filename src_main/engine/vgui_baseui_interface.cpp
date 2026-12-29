@@ -124,6 +124,7 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CBaseUI, IBaseUI, BASEUI_INTERFACE_VERSION, g_
 CBaseUI::CBaseUI()
 {
 	g_pBaseUI = this;
+	m_bNoShaderAPI = false;
 	m_hVGuiModule = NULL;
 	m_hStaticGameUIModule = NULL;
 }
@@ -262,6 +263,7 @@ static void VGui_PlaySound(const char *pFileName)
 void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 {
 	TRACE_FUNCTION("CBaseUI::Start");
+	m_bNoShaderAPI = CommandLine()->FindParm( "-noshaderapi" ) != 0;
 
 	// copy the engine interface
 //	memcpy(&gEngfuncs, engineFuncs, sizeof(gEngfuncs));
@@ -572,6 +574,9 @@ void CBaseUI::Paint(int x, int y, int right, int bottom)
 
 	staticGameUIFuncs->RunFrame();
 	vgui::ivgui()->RunFrame();
+
+	if ( m_bNoShaderAPI )
+		return;
 
 	//g_BaseUISurface.SetScreenBounds(x, y, right - x, bottom - y);
 	vgui::Panel *panel = staticPanel;

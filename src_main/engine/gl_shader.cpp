@@ -28,10 +28,10 @@
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/strtools.h"
 #include "filesystem.h"
-#include "traceinit.h"
 #include "vid.h"
 #include "sys_dll.h"
 #include "vstdlib/ICommandLine.h"
+#include "tier2/tier2.h"
 
 
 static CMaterialProxyFactory s_MaterialProxyFactory;
@@ -51,95 +51,61 @@ static float g_floatFlatColors[256*4];
 
 extern vrect_t	window_rect;
 
-CreateInterfaceFn g_MaterialSystemClientFactory;
-
-
-void Shader_Shutdown( void )
-{
-	// Recursive shutdown
-	if ( !materialSystemInterface )
-		return;
-
-	materialSystemInterface->Shutdown( );
-	materialSystemInterface = NULL;
-	TRACESHUTDOWN( UnloadMaterialSystemInterface() );
-}
-
-
 //-----------------------------------------------------------------------------
-// stuff that is exported to the dedicated server
+// Connects to other
 //-----------------------------------------------------------------------------
-void Shader_InitDedicated( void )
+static void Shader_ConnectOtherMatSysInterfaces( )
 {
-	TRACEINIT( LoadMaterialSystemInterface(), UnloadMaterialSystemInterface() );
-	assert( materialSystemInterface );
-
-	// assume that paths have already been set via g_pFileSystem 
-	g_MaterialSystemClientFactory = materialSystemInterface->Init( 
-		"shaderapiempty", &s_MaterialProxyFactory, g_AppSystemFactory );
-	if (!g_MaterialSystemClientFactory)
-	{
-		Sys_Error( "Unable to init shader system\n" );
-	}
-
-	g_pMaterialSystemHardwareConfig = (IMaterialSystemHardwareConfig*)
-		g_MaterialSystemClientFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, 0 );
+	// NOTE: The hardware config has been connected in the tier2 library
 	if ( !g_pMaterialSystemHardwareConfig )
 	{
-		Shader_Shutdown();
+		Shader_Disconnect();
 		Sys_Error( "Could not get the material system hardware config interface! (2)" );
 	}
-
+	materialSystemStatsInterface = (IMaterialSystemStats*)materials->QueryInterface( MATERIAL_SYSTEM_STATS_INTERFACE_VERSION );
+	if ( materialSystemStatsInterface )
+		g_EngineStats.InstallClientStats( materialSystemStatsInterface );
 }
 
 
 //-----------------------------------------------------------------------------
-// stuff that is exported to the launcher
+// Connect to interfaces we need
 //-----------------------------------------------------------------------------
-#ifndef SWDS
-void Shader_Init( void )
+bool Shader_Connect( bool bSetProxyFactory )
 {
-	TRACEINIT( LoadMaterialSystemInterface(), UnloadMaterialSystemInterface() );
-	assert( materialSystemInterface );
+	if ( !materials )
+		return false;
 
-	char const* pDLLName = CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan" : "shaderapidx9";
-	
+	materialSystemInterface = materials;
 	int nAdapter = CommandLine()->ParmValue( "-adapter", 0 );
-	int nModeFlags = 0;
+	int nModeFlags = MATERIAL_INIT_ALLOCATE_FULLSCREEN_TEXTURE;
 	if ( CommandLine()->FindParm( "-ref" ) )
 	{
 		nModeFlags |= MATERIAL_INIT_REFERENCE_RASTERIZER;
 	}
-	materialSystemInterface->SetAdapter( nAdapter, nModeFlags );
 
-	// assume that IFileSystem paths have already been set via g_pFileSystem 
-	g_MaterialSystemClientFactory = materialSystemInterface->Init( 
-		pDLLName, &s_MaterialProxyFactory, g_AppSystemFactory );
-	if (!g_MaterialSystemClientFactory)
-	{
-		Shader_Shutdown();
-		Sys_Error( "Unable to init shader system\n" );
-	}
+	materials->SetAdapter( nAdapter, nModeFlags );
+	if ( bSetProxyFactory )
+		materials->SetMaterialProxyFactory( &s_MaterialProxyFactory );
 
-	materialSystemStatsInterface = (IMaterialSystemStats *)g_MaterialSystemClientFactory( 
-		MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, NULL );
-	if ( !materialSystemStatsInterface )
-	{
-		Shader_Shutdown();
-		Sys_Error( "Could not get the material system stats interface from materialsystem.dll (3)" );
-	}
-
-	g_pMaterialSystemHardwareConfig = (IMaterialSystemHardwareConfig*)
-		g_MaterialSystemClientFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, 0 );
-	if ( !g_pMaterialSystemHardwareConfig )
-	{
-		Shader_Shutdown();
-		Sys_Error( "Could not get the material system hardware config interface!(4)" );
-	}
-
-	g_EngineStats.InstallClientStats( materialSystemStatsInterface );
+	Shader_ConnectOtherMatSysInterfaces( );
+	return g_pMaterialSystemHardwareConfig != NULL;
 }
 
+
+//-----------------------------------------------------------------------------
+// Disconnect from the material system
+//-----------------------------------------------------------------------------
+void Shader_Disconnect( void )
+{
+	if ( materialSystemStatsInterface )
+		g_EngineStats.RemoveClientStats( materialSystemStatsInterface );
+	materialSystemStatsInterface = NULL;
+	materialSystemInterface = NULL;
+}
+
+
+#ifndef SWDS
 void Shader_ForceDXLevelDefaults( void )
 {
 	int dxLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();

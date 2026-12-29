@@ -813,8 +813,6 @@ void InitStudioRender( void )
 	if ( g_pStudioRenderModule )
 		return;
 
-	extern CreateInterfaceFn g_MaterialSystemClientFactory;
-
 	g_pStudioRenderModule = FileSystem_LoadModule( "StudioRender.dll" );
 	if( !g_pStudioRenderModule )
 	{
@@ -838,7 +836,7 @@ void InitStudioRender( void )
 	}
 	g_EngineStats.InstallClientStats( pStudioStats );
 
-	g_pStudioRender->Init( g_AppSystemFactory, g_MaterialSystemClientFactory );
+	g_pStudioRender->Init( g_AppSystemFactory, g_AppSystemFactory );
 
 	UpdateStudioRenderConfig();
 }
@@ -1620,7 +1618,7 @@ int CModelRender::DrawModel(
 	}
 
 	Assert ( pRenderable );
-	if( r_speeds.GetBool() )
+	if( r_speeds.GetBool() && materialSystemStatsInterface )
 	{
 		if( state.m_pStudioHdr->numbones == 1 )
 		{
@@ -1690,7 +1688,7 @@ int CModelRender::DrawModel(
 			m_LightingOriginOverride ? &m_LightCacheHandle : NULL, instance, lod );
 	}
 
-	if( r_speeds.GetBool() )
+	if( r_speeds.GetBool() && materialSystemStatsInterface )
 	{
 		materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_OTHER );
 	}

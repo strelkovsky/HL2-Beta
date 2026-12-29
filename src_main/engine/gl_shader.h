@@ -24,6 +24,9 @@
 
 struct decal_t;
 
+bool Shader_Connect( bool bSetProxyFactory );
+void Shader_Disconnect();
+
 void R_ShaderDrawWorld( void );
 void R_ShaderSceneBegin( void );
 void R_ShaderSceneEnd( void );

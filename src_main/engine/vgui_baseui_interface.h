@@ -123,6 +123,7 @@ private:
 	enum { MAX_NUM_FACTORIES = 5 };
 	CreateInterfaceFn m_FactoryList[MAX_NUM_FACTORIES];
 	int m_iNumFactories;
+	bool m_bNoShaderAPI;
 
 	CSysModule *m_hVGuiModule ;
 	CSysModule *m_hStaticGameUIModule;

@@ -486,7 +486,8 @@ void CDisplayStatsPanel::Paint()
 	// Allow the client to draw its own stats, if necessary.
 	g_EngineStats.DrawClientStats( this, r_speeds.GetInt() );
 
-	materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_OTHER );
+	if ( materialSystemStatsInterface )
+		materialSystemStatsInterface->SetStatGroup( MATERIAL_SYSTEM_STATS_OTHER );
 
 	g_EngineStats.PauseStats( false );
 
