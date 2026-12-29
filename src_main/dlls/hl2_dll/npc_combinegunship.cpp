@@ -387,6 +387,8 @@ public:
 	void	InputBlindfireOn( inputdata_t &inputdata );
 	void	InputBlindfireOff( inputdata_t &inputdata );
 	void	InputSelfDestruct( inputdata_t &inputdata );
+	void	InputBecomeInvulnerable( inputdata_t &inputdata );
+	void	InputBecomeVulnerable( inputdata_t &inputdata );
 	void	InputSetDockingBBox( inputdata_t &inputdata );
 	void	InputSetNormalBBox( inputdata_t &inputdata );
 	void	InputEnableGroundAttack( inputdata_t &inputdata );
@@ -413,6 +415,7 @@ public:
 	COutputEvent m_OnCrashed;
 	COutputEvent	m_OnFourthDamage;
 	int				m_nDamageOutputsFired;
+	bool			m_bInvulnerable;
 
 	float	m_flNextGroundAttack;	// Time to wait before the next ground attack
 	bool	m_bIsGroundAttacking;	// Denotes that we are ground attacking
@@ -520,6 +523,8 @@ BEGIN_DATADESC( CNPC_CombineGunship )
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "BlindfireOn", InputBlindfireOn ),
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "BlindfireOff", InputBlindfireOff ),
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "SelfDestruct", InputSelfDestruct ),
+	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "BecomeInvulnerable", InputBecomeInvulnerable ),
+	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "BecomeVulnerable", InputBecomeVulnerable ),
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "SetDockingBBox", InputSetDockingBBox ),
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "SetNormalBBox", InputSetNormalBBox ),
 	DEFINE_INPUTFUNC( CNPC_CombineGunship, FIELD_VOID, "EnableGroundAttack", InputEnableGroundAttack ),
@@ -528,6 +533,7 @@ BEGIN_DATADESC( CNPC_CombineGunship )
 
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnFireCannon,		"OnFireCannon" ),
 	DEFINE_FIELD( CNPC_CombineGunship, m_nDamageOutputsFired, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_CombineGunship, m_bInvulnerable, FIELD_BOOLEAN ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnFirstDamage,	"OnFirstDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnSecondDamage,	"OnSecondDamage" ),
 	DEFINE_OUTPUT( CNPC_CombineGunship, m_OnThirdDamage,	"OnThirdDamage" ),
@@ -567,6 +573,7 @@ void CNPC_CombineGunship::Spawn( void )
 
 	m_iMaxHealth = m_iHealth = 100;
 	m_nDamageOutputsFired = 0;
+	m_bInvulnerable = false;
 
 	m_flFieldOfView = -0.707; // 270 degrees
 
@@ -2021,6 +2028,16 @@ void CNPC_CombineGunship::InputSelfDestruct( inputdata_t &inputdata )
 	SelfDestruct();
 }
 
+void CNPC_CombineGunship::InputBecomeInvulnerable( inputdata_t &inputdata )
+{
+	m_bInvulnerable = true;
+}
+
+void CNPC_CombineGunship::InputBecomeVulnerable( inputdata_t &inputdata )
+{
+	m_bInvulnerable = false;
+}
+
 //------------------------------------------------------------------------------
 // Purpose : Shrink the gunship's bbox so that it fits in docking bays
 // Input   :
@@ -2411,6 +2428,16 @@ int	CNPC_CombineGunship::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 	CTakeDamageInfo info = inputInfo;
 	EmitSound( "NPC_CombineGunship.Pain" );
 
+	Vector	damageDir = info.GetDamageForce();
+	VectorNormalize( damageDir );
+
+	if ( !m_bIsGroundAttacking )
+		ApplyAbsVelocityImpulse( damageDir * 200.0f );
+
+	// The portal protects incoming ships until they emerge. Scripted SelfDestruct still applies.
+	if ( m_bInvulnerable )
+		return 0;
+
 	int hits = clamp( sk_gunship_health_increments.GetInt(), 1, m_iMaxHealth );
 	if ( g_iSkillLevel == SKILL_EASY )
 		hits = hits / 2 + hits % 2;
@@ -2456,12 +2483,6 @@ int	CNPC_CombineGunship::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 		m_pSmokeTrail->FollowEntity( entindex(), 9 );
 	}
 
-	Vector	damageDir = info.GetDamageForce();
-	VectorNormalize( damageDir );
-
-	if ( !m_bIsGroundAttacking )
-		ApplyAbsVelocityImpulse( damageDir * 200.0f );
-	
 	SetEnemy( info.GetAttacker() );
 
 	if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && info.GetDamage() < GetHealth() )
