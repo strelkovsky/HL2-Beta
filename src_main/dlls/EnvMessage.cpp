@@ -134,26 +134,30 @@ void CMessage::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useT
 
 
 // Retail maps use env_credits to start the opening logo and credit rolls.
-// The logo timing and messages follow SE2007; credit rolls can be added to
-// the client independently of this entity.
 class CCredits : public CPointEntity
 {
     DECLARE_CLASS( CCredits, CPointEntity );
 public:
     DECLARE_DATADESC();
-    CCredits() : m_flLogoLength(0) {}
+    CCredits() : m_flLogoLength(0), m_bRollingOutro(false) {}
     void Spawn() { SetSolid(SOLID_NONE); SetMoveType(MOVETYPE_NONE); }
     void InputShowLogo( inputdata_t &inputdata );
     void InputSetLogoLength( inputdata_t &inputdata ) { m_flLogoLength=inputdata.value.Float(); }
     void InputRollCredits( inputdata_t &inputdata );
     void InputRollOutroCredits( inputdata_t &inputdata );
+    virtual void OnRestore();
+    static void CreditsDone();
 private:
+    void RollOutro();
     float m_flLogoLength;
+    bool m_bRollingOutro;
     COutputEvent m_OnCreditsDone;
 };
 LINK_ENTITY_TO_CLASS( env_credits, CCredits );
 BEGIN_DATADESC( CCredits )
     DEFINE_FIELD( CCredits, m_flLogoLength, FIELD_FLOAT ),
+    DEFINE_FIELD( CCredits, m_bRollingOutro, FIELD_BOOLEAN ),
+    DEFINE_THINKFUNC( CCredits, RollOutro ),
     DEFINE_OUTPUT( CCredits, m_OnCreditsDone, "OnCreditsDone" ),
     DEFINE_INPUTFUNC( CCredits, FIELD_VOID, "ShowLogo", InputShowLogo ),
     DEFINE_INPUTFUNC( CCredits, FIELD_FLOAT, "SetLogoLength", InputSetLogoLength ),
@@ -178,7 +182,38 @@ void CCredits::InputRollCredits( inputdata_t &inputdata )
 }
 void CCredits::InputRollOutroCredits( inputdata_t &inputdata )
 {
+    RollOutro();
+}
+
+void CCredits::OnRestore()
+{
+    BaseClass::OnRestore();
+    // The client has lost the HUD panel. Restart only a pending roll, after signon.
+    if (m_bRollingOutro) {
+        SetThink(&CCredits::RollOutro);
+        SetNextThink(gpGlobals->curtime + 0.1f);
+    }
+}
+
+void CCredits::RollOutro()
+{
     CBasePlayer *player=UTIL_PlayerByIndex(1); if(!player) return;
     CSingleUserRecipientFilter recipient(player); recipient.MakeReliable();
+    m_bRollingOutro=true;
     UserMessageBegin(recipient,"CreditsMsg"); WRITE_BYTE(3); MessageEnd();
 }
+
+void CCredits::CreditsDone()
+{
+    if (gpGlobals->maxClients != 1) return;
+    CBaseEntity *entity=NULL;
+    while ((entity=gEntList.FindEntityByClassname(entity,"env_credits")) != NULL) {
+        CCredits *credits=static_cast<CCredits *>(entity);
+        if (!credits->m_bRollingOutro) continue;
+        credits->m_bRollingOutro=false;
+        credits->m_OnCreditsDone.FireOutput(credits,credits);
+        return;
+    }
+}
+
+static ConCommand creditsdone("creditsdone", CCredits::CreditsDone);

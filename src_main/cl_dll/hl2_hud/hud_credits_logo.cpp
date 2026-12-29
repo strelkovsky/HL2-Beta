@@ -1,4 +1,4 @@
-// Opening logo and train-ride credits, based on the SE2007 HUD.
+// Opening logo, train-ride credits and closing credits, based on the SE2007 HUD.
 #include "cbase.h"
 #include "hudelement.h"
 #include "hud.h"
@@ -13,7 +13,7 @@
 #include <vgui_controls/Panel.h>
 #include "tier0/memdbgon.h"
 
-struct IntroCreditLine
+struct CreditLine
 {
     char name[256], font[256];
     float x, y, start, end, extra;
@@ -36,9 +36,13 @@ private:
     void StartLogo( float hold );
     void StartIntroCredits();
     void DrawIntroCredits();
+    void StartOutroCredits();
+    void DrawOutroCredits();
+    void FinishOutroCredits();
+    float m_scrollTime, m_separation;
     float m_start, m_hold;
-    enum { MODE_NONE, MODE_LOGO, MODE_INTRO } m_mode;
-    CUtlVector<IntroCreditLine> m_lines;
+    enum { MODE_NONE, MODE_LOGO, MODE_INTRO, MODE_OUTRO } m_mode;
+    CUtlVector<CreditLine> m_lines;
     float m_fadeIn, m_fadeOut, m_fadeHold, m_nextStart, m_wavePause, m_logoTime;
     Color m_creditColor;
     char m_logo[256], m_logo2[256];
@@ -90,6 +94,7 @@ void CHudCreditsLogo::MsgFunc_CreditsMsg(const char *name,int size,void *data)
         StartLogo(opening ? 3.0f : 5.0f);
     }
     else if(type==2) StartIntroCredits();
+    else if(type==3) StartOutroCredits();
     else DevMsg("env_credits: credit roll type %d is not implemented yet\n",type);
 }
 void CHudCreditsLogo::MsgFunc_LogoTimeMsg(const char *name,int size,void *data)
@@ -99,6 +104,7 @@ void CHudCreditsLogo::MsgFunc_LogoTimeMsg(const char *name,int size,void *data)
 void CHudCreditsLogo::Paint()
 {
     if(!IsActive()) return;
+    if(m_mode==MODE_OUTRO) { DrawOutroCredits(); return; }
     if(m_mode==MODE_INTRO) { DrawIntroCredits(); return; }
     if(m_mode!=MODE_LOGO) return;
     const float elapsed=gpGlobals->curtime-m_start;
@@ -156,7 +162,7 @@ void CHudCreditsLogo::StartIntroCredits()
     if(!scheme) { credits->deleteThis(); return; }
     int slot=0;
     for(KeyValues *entry=names->GetFirstSubKey();entry;entry=entry->GetNextKey()) {
-        IntroCreditLine line={};
+        CreditLine line={};
         Q_strncpy(line.name,entry->GetName(),sizeof(line.name));
         Q_strncpy(line.font,entry->GetString(NULL,"Default"),sizeof(line.font));
         const vgui::HFont font=scheme->GetFont(line.font,false);
@@ -181,7 +187,7 @@ void CHudCreditsLogo::DrawIntroCredits()
     if(!scheme) return;
     int width,height; vgui::surface()->GetScreenSize(width,height); SetSize(width,height);
     for(int i=0;i<m_lines.Count();++i) {
-        IntroCreditLine &line=m_lines[i]; if(!line.active) continue;
+        CreditLine &line=m_lines[i]; if(!line.active) continue;
         const vgui::HFont font=scheme->GetFont(line.font,false);
         const float local=gpGlobals->curtime-line.start;
         float alpha=0;
@@ -199,7 +205,7 @@ void CHudCreditsLogo::DrawIntroCredits()
         vgui::surface()->DrawPrintText(text,wcslen(text));
         if(gpGlobals->curtime < m_logoTime) continue;
         if(line.end-m_nextStart<=gpGlobals->curtime && m_lines.IsValidIndex(i+3)) {
-            IntroCreditLine &next=m_lines[i+3];
+            CreditLine &next=m_lines[i+3];
             if(next.end==0) {
                 next.active=true; next.extra=i<3 ? (float)(i+1) : m_wavePause;
                 next.start=gpGlobals->curtime;
@@ -212,5 +218,98 @@ void CHudCreditsLogo::DrawIntroCredits()
             line.active=false;
             if(i==m_lines.Count()-1) { Reset(); return; }
         }
+    }
+}
+
+void CHudCreditsLogo::FinishOutroCredits()
+{
+    Reset();
+    engine->ClientCmd("creditsdone");
+}
+
+void CHudCreditsLogo::StartOutroCredits()
+{
+    Reset();
+    KeyValues *credits=new KeyValues("CreditsFile");
+    if (credits->LoadFromFile(filesystem,"scripts/credits.txt","GAME")) {
+        KeyValues *params=credits->FindKey("CreditsParams");
+        KeyValues *names=credits->FindKey("OutroCreditsNames");
+        m_scrollTime=params ? params->GetFloat("scrolltime",57) : 57;
+        if (m_scrollTime<=0) m_scrollTime=57;
+        m_separation=params ? params->GetFloat("separation",5) : 5;
+        // Repeated blank entries provide spacing. Read each value in file order.
+        for (KeyValues *entry=names ? names->GetFirstSubKey() : NULL;entry;entry=entry->GetNextKey()) {
+            CreditLine line={};
+            Q_strncpy(line.name,entry->GetName(),sizeof(line.name));
+            Q_strncpy(line.font,entry->GetString(NULL,"Default"),sizeof(line.font));
+            m_lines.AddToTail(line);
+        }
+    }
+    credits->deleteThis();
+    if (!m_lines.Count()) {
+        Warning("env_credits: no closing credits in scripts/credits.txt\n");
+        FinishOutroCredits();
+        return;
+    }
+    int width,height;
+    vgui::surface()->GetScreenSize(width,height);
+    SetBounds(0,0,width,height);
+    m_start=gpGlobals->curtime;
+    m_mode=MODE_OUTRO;
+    SetActive(true);
+    SetVisible(true);
+    DevMsg(1,"env_credits: starting %d closing credits, scroll %.1f seconds\n",m_lines.Count(),m_scrollTime);
+}
+
+void CHudCreditsLogo::DrawOutroCredits()
+{
+    vgui::IScheme *scheme=vgui::scheme()->GetIScheme(GetScheme());
+    if (!scheme) return;
+    int width,height;
+    vgui::ISurface *surface=vgui::surface();
+    surface->GetScreenSize(width,height);
+    SetSize(width,height);
+
+    // Recompute the layout from elapsed game time so a resolution change or
+    // a skipped paint does not alter the speed of the roll.
+    float total=height;
+    for (int i=0;i<m_lines.Count();++i) {
+        CreditLine &line=m_lines[i];
+        line.y=total;
+        total+=surface->GetFontTall(scheme->GetFont(line.font,true))+m_separation;
+    }
+    const float speed=total/m_scrollTime;
+    const float elapsed=gpGlobals->curtime-m_start;
+    for (int i=0;i<m_lines.Count();++i) {
+        const CreditLine &line=m_lines[i];
+        const vgui::HFont font=scheme->GetFont(line.font,true);
+        const int tall=surface->GetFontTall(font);
+        float y=line.y-speed*elapsed;
+        int alpha=255;
+        if (i==m_lines.Count()-1) {
+            const float center=(height-tall)*0.5f;
+            if (y<=center) {
+                y=center;
+                const float fade=elapsed-(line.y-center)/speed-10.0f;
+                if (fade>0) alpha=(int)(255-fade*m_scrollTime*2);
+                if (alpha<=0) {
+                    FinishOutroCredits();
+                    return;
+                }
+            }
+        }
+        if (y < -tall || y > height || !Q_strcmp(line.name," ")) continue;
+        wchar_t converted[256];
+        const wchar_t *text=line.name[0]=='#' ? vgui::localize()->Find(line.name) : NULL;
+        if (!text) {
+            vgui::localize()->ConvertANSIToUnicode(line.name,converted,sizeof(converted));
+            text=converted;
+        }
+        int textWidth,textHeight;
+        surface->GetTextSize(font,text,textWidth,textHeight);
+        surface->DrawSetTextFont(font);
+        surface->DrawSetTextColor(255,255,255,alpha);
+        surface->DrawSetTextPos((width-textWidth)/2,(int)y);
+        surface->DrawPrintText(text,wcslen(text));
     }
 }
