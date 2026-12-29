@@ -1094,7 +1094,7 @@ void CEnvSoundscape::WriteAudioParamsTo( audioparams_t &audio )
 // CONSIDER: if player in water state, autoset and underwater soundscape? 
 void CEnvSoundscape::Think( void )
 {
-	if ( m_bDisabled )
+	if ( m_bDisabled || !g_SoundscapeSystem.IsValidIndex( m_soundscapeIndex ) )
 		return;
 	// get pointer to client if visible; UTIL_FindClientInPVS will
 	// cycle through visible clients on consecutive calls.
@@ -1159,11 +1159,23 @@ void CEnvSoundscape::Spawn( )
 
 void CEnvSoundscape::Precache()
 {
-	m_soundscapeIndex = g_SoundscapeSystem.GetSoundscapeIndex( STRING(m_soundscapeName) );
-	if ( !g_SoundscapeSystem.IsValidIndex(m_soundscapeIndex) )
+	m_soundscapeIndex = -1;
+	if ( m_soundscapeName == NULL_STRING )
 	{
-		DevMsg("Can't find soundscape: %s\n", STRING(m_soundscapeName) );
+		DevMsg( "Found soundscape entity with no soundscape name.\n" );
+		return;
 	}
+
+	m_soundscapeIndex = g_SoundscapeSystem.GetSoundscapeIndex( STRING( m_soundscapeName ) );
+	if ( g_SoundscapeSystem.IsValidIndex( m_soundscapeIndex ) )
+		return;
+
+	// Some shipped maps (e.g. d1_canals_02) swapped soundscape and
+	// targetname. Keep the I/O name intact and resolve only a known preset.
+	if ( GetEntityName() != NULL_STRING )
+		m_soundscapeIndex = g_SoundscapeSystem.GetSoundscapeIndex( STRING( GetEntityName() ) );
+	if ( !g_SoundscapeSystem.IsValidIndex( m_soundscapeIndex ) )
+		DevWarning( "Can't find soundscape: %s\n", STRING( m_soundscapeName ) );
 }
 
 void CEnvSoundscape::DrawDebugGeometryOverlays( void )

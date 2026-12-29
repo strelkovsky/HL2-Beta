@@ -3825,6 +3825,15 @@ int CBasePlayer::Restore( IRestore &restore )
 	if ( !status )
 		return 0;
 
+	// Older saves can have a listener bound to an unresolved soundscape.
+	// Let the nearest valid entity write a fresh index before it owns the listener.
+	if ( m_Local.m_audio.soundscapeIndex < 0 )
+	{
+		m_Local.m_audio.ent.Set( NULL );
+		m_Local.m_audio.soundscapeIndex = 0;
+		m_Local.m_audio.localBits = 0;
+	}
+
 	CSaveRestoreData *pSaveData = gpGlobals->pSaveData;
 	// landmark isn't present.
 	if ( !pSaveData->levelInfo.fUseLandmark )
