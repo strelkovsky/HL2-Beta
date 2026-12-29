@@ -1055,12 +1055,19 @@ CAI_BaseNPC *CAI_ScriptedSchedule::FindScriptEntity( bool bCyclic )
 	while ( pEntity != NULL )
 	{
 		CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
+#ifdef HL2_DLL
+		if ( !pNPC && m_nSchedule == SCHED_SCRIPT_ENEMY_IS_GOAL && !m_nForceState )
+		{
+			extern CAI_BaseNPC *GetMountedTankOperator( CBaseEntity *pEntity );
+			pNPC = GetMountedTankOperator( pEntity );
+		}
+#endif
 		if ( pNPC && pNPC->IsAlive() && pNPC->IsInterruptable())
 		{
 			if ( bCyclic )
 			{
 				// next time this is called, start searching from the one found last time
-				m_hLastFoundEntity = pNPC;
+				m_hLastFoundEntity = pEntity; // Continue after the matched entity, even for a mounted gun.
 			}
 
 			return pNPC;
@@ -1128,7 +1135,9 @@ void CAI_ScriptedSchedule::StartSchedule( CAI_BaseNPC *pTarget )
 		pTarget->SetEnemy( pGoalEnt );
 		pTarget->UpdateEnemyMemory( pGoalEnt, pGoalEnt->GetAbsOrigin() );
 		pTarget->SetCondition( COND_NEW_ENEMY );
-		pTarget->SetCondition( COND_SCHEDULE_DONE );
+		// Finishing the mounted schedule would release the gun on its next think.
+		if ( m_nSchedule != SCHED_SCRIPT_ENEMY_IS_GOAL || !pTarget->IsCurSchedule( SCHED_OPERATE_TANK, false ) )
+			pTarget->SetCondition( COND_SCHEDULE_DONE );
 	}
 
 	bool bDidSetSchedule = false;
