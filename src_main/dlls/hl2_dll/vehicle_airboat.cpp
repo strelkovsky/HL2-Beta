@@ -21,6 +21,8 @@
 
 #define	VEHICLE_HITBOX_DRIVER	1
 
+#define AIRBOAT_LOCK_SPEED 10.0f // m_nSpeed is the absolute speed in mph.
+
 #define AIRBOAT_SPLASH_RIPPLE	0
 #define AIRBOAT_SPLASH_SPRAY	1
 #define AIRBOAT_SPLASH_RIPPLE_SIZE	20.0f
@@ -89,7 +91,10 @@ void CPropAirboat::Precache( void )
 int CPropAirboat::Restore( IRestore &restore )
 {
 	m_bRestoringBoat = true;
-	return BaseClass::Restore( restore );
+	int result = BaseClass::Restore( restore );
+	// Legacy saves inherit the driveable base's standstill-only default.
+	m_flMinimumSpeedToEnterExit = AIRBOAT_LOCK_SPEED;
+	return result;
 }
 
 // The raycast controller needs the current server's water traces. Recreate
@@ -122,6 +127,7 @@ void CPropAirboat::Spawn( void )
 	m_flHandbrakeTime = gpGlobals->curtime + 0.1;
 	m_bInitialHandbrake = false;
 	m_VehiclePhysics.SetHasBrakePedal( false );
+	m_flMinimumSpeedToEnterExit = AIRBOAT_LOCK_SPEED;
 
 	m_takedamage = DAMAGE_EVENTS_ONLY;
 
