@@ -322,6 +322,7 @@ void CNPC_MetroPolice::Spawn( void )
 	}
 
 	NPCInit();
+	ApplyMidRangeAttack();
 
 	m_hManhack = NULL;
 
@@ -338,6 +339,35 @@ void CNPC_MetroPolice::Spawn( void )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+// NPCInit resets the sight and attack distances. Reapply the map setting
+// on restore as well, since earlier saves contain the default ranges.
+void CNPC_MetroPolice::ApplyMidRangeAttack()
+{
+	if ( !( m_spawnflags & METROPOLICE_SF_MID_RANGE_ATTACK ) )
+		return;
+
+	const float range = 3500.0f;
+	m_flDistTooFar = range;
+	SetDistLook( range );
+	if ( CBaseCombatWeapon *weapon = GetActiveWeapon() )
+	{
+		weapon->m_fMaxRange1 = range;
+		weapon->m_fMaxRange2 = range;
+	}
+}
+
+void CNPC_MetroPolice::Weapon_Equip( CBaseCombatWeapon *pWeapon )
+{
+	BaseClass::Weapon_Equip( pWeapon );
+	ApplyMidRangeAttack();
+}
+
+void CNPC_MetroPolice::OnRestore()
+{
+	BaseClass::OnRestore();
+	ApplyMidRangeAttack();
+}
+
 bool CNPC_MetroPolice::CreateBehaviors()
 {
 	AddBehavior( &m_ActBusyBehavior );

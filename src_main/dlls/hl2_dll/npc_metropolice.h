@@ -24,6 +24,7 @@ class CBeam;
 #define METROPOLICE_SF_RAPPEL	0x00000040
 #define METROPOLICE_SF_SIMPLE	0x00020000
 #define METROPOLICE_SF_NOCHATTER	0x00100000
+#define METROPOLICE_SF_MID_RANGE_ATTACK	0x02000000
 
 //=========================================================
 //	>> CNPC_MetroPolice
@@ -36,6 +37,8 @@ public:
 	CNPC_MetroPolice();
 	bool CreateBehaviors();
 	void Spawn( void );
+	void OnRestore();
+	void Weapon_Equip( CBaseCombatWeapon *pWeapon );
 	void Precache( void );
 
 	Class_T		Classify( void );
@@ -90,6 +93,7 @@ public:
 	DECLARE_DATADESC();
 
 private:
+	void ApplyMidRangeAttack();
 
 	// Orange Box airboat bursts
 	enum
