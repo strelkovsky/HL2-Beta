@@ -19,7 +19,8 @@ SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'airboat', 'airboat02', 'airboat03', 'arlene_lookatplayer',
           'arlene_postidle', 'arlene_postidle_headup',
           'airboat_go_nag01', 'airboat_go_nag02', 'airboat_go_nag03',
-          'airboat_nag01', 'airboat_nag02', 'airboat_nag03')
+          'airboat_nag01', 'airboat_nag02', 'airboat_nag03',
+          'gman_watching')
 
 
 def add_canal_surfaces(current, retail):
