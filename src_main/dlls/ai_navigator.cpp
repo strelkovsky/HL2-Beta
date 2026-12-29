@@ -1222,6 +1222,22 @@ extern ConVar npc_vphysics;
 
 bool test_it = false;
 
+static bool CanPlantOnScript( CAI_BaseNPC *npc, const Vector &waypoint, float tolerance )
+{
+	CBaseEntity *target = npc->GetTarget();
+	if ( !target || !target->ClassMatches( "scripted_sequence" ) ||
+		 ( target->GetAbsOrigin() - waypoint ).Length2D() > tolerance ||
+		 fabsf( target->GetAbsOrigin().z - npc->GetAbsOrigin().z ) > npc->StepHeight() )
+		return false;
+
+	AIMoveTrace_t step;
+	npc->GetMoveProbe()->MoveLimit( NAV_GROUND, npc->GetAbsOrigin(), target->GetAbsOrigin(),
+		MASK_NPCSOLID, target, &step );
+	return !IsMoveBlocked( step ) &&
+		( step.vEndPosition - target->GetAbsOrigin() ).Length2D() <= tolerance &&
+		fabsf( step.vEndPosition.z - target->GetAbsOrigin().z ) <= npc->StepHeight();
+}
+
 bool CAI_Navigator::MoveUpdateWaypoint( AIMoveResult_t *pResult )
 {
 	// Note that goal & waypoint tolerances are handled in progress blockage cases (e.g., OnObstructionPreSteer)
@@ -1242,19 +1258,9 @@ bool CAI_Navigator::MoveUpdateWaypoint( AIMoveResult_t *pResult )
 		// Paired scripted actors can block each other's steering just short
 		// of their marks. Let TASK_PLANT_ON_SCRIPT finish only a clear,
 		// supported final step, never a shortcut through a wall or a peer.
-		CBaseEntity *target = GetOuter()->GetTarget();
 		if ( waypointDist > tolerance && waypointDist <= GetHullWidth() * 0.25f &&
-			target && target->ClassMatches( "scripted_sequence" ) &&
-			( target->GetAbsOrigin() - pCurWaypoint->GetPos() ).Length2D() <= tolerance )
-		{
-			AIMoveTrace_t step;
-			GetMoveProbe()->MoveLimit( NAV_GROUND, GetLocalOrigin(), target->GetAbsOrigin(),
-				MASK_NPCSOLID, target, &step );
-			if ( !IsMoveBlocked( step ) &&
-				( step.vEndPosition - target->GetAbsOrigin() ).Length2D() <= tolerance &&
-				fabsf( step.vEndPosition.z - target->GetAbsOrigin().z ) <= GetOuter()->StepHeight() )
-				tolerance = waypointDist;
-		}
+			 CanPlantOnScript( GetOuter(), pCurWaypoint->GetPos(), tolerance ) )
+			tolerance = waypointDist;
 	}
 
 	bool fHit = false;
@@ -1657,6 +1663,22 @@ void CAI_Navigator::Move( float flInterval )
 				// --------------------------------------------
 				if ( IsMoveBlocked( moveResult ) )
 				{
+					// Steering may reject the final stride at a ledge. Recover a
+					// blocked scripted arrival only if the hull can still walk
+					// directly to the mark. Normal arrival tolerances stay tight.
+					if ( GetOuter()->GetState() == NPC_STATE_SCRIPT && GetNavType() == NAV_GROUND &&
+						 GetPath()->GetCurWaypoint() && CurWaypointIsGoal() &&
+						 GetGoalTolerance() > 0 && GetGoalTolerance() <= 2.0f )
+					{
+						const Vector &mark = GetPath()->GetCurWaypoint()->GetPos();
+						if ( ( mark - GetLocalOrigin() ).Length2D() <= GetHullWidth() &&
+							 fabsf( mark.z - GetLocalOrigin().z ) <= GetOuter()->StepHeight() &&
+							 CanPlantOnScript( GetOuter(), mark, GetGoalTolerance() ) )
+						{
+							OnNavComplete();
+							return;
+						}
+					}
 					if (moveResult != AIMR_BLOCKED_NPC)
 						MarkCurWaypointFailedLink();
 					OnNavFailed( FAIL_NO_ROUTE );
