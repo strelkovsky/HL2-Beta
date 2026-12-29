@@ -399,6 +399,11 @@ bool CHL2_Player::HandleInteraction(int interactionType, void *data, CBaseCombat
 	}
 	else if (interactionType ==	g_interactionBarnacleVictimGrab)
 	{
+		// Adjacent tongues can touch the same hull. A second attachment would
+		// also clear the first one's movement lock when either tongue lets go.
+		if ( m_afPhysicsFlags & PFLAG_ONBARNACLE )
+			return false;
+
 		m_afPhysicsFlags |= PFLAG_ONBARNACLE;
 		ClearUseEntity();
 		return true;
