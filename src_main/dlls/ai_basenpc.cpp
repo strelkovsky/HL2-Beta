@@ -1043,7 +1043,7 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, const Vector &vecSrc,
 	const Vector &vecDirShooting, const Vector &vecSpread, float flDistance,
 	int iAmmoType, int iTracerFreq, int firingEntID, int attachmentID,
-	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate )
+	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate, CBaseEntity *additionalIgnore )
 {
 	static int	tracerCount;
 	bool		tracer;
@@ -1082,7 +1082,25 @@ void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, con
 
 		vecEnd = vecSrc + vecDir * flDistance;
 
-		AI_TraceLine(vecSrc, vecEnd, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr);
+		if ( additionalIgnore )
+		{
+			// A covered target may still be under the line of fire. Preserve
+			// world impacts and tracers after a controlled burst hits its cap.
+			CTraceFilterSimpleList filter( COLLISION_GROUP_NONE );
+			filter.AddEntityToIgnore( this );
+			filter.AddEntityToIgnore( additionalIgnore );
+			if ( additionalIgnore->IsPlayer() )
+			{
+				CBaseEntity *vehicle = static_cast<CBasePlayer *>( additionalIgnore )->GetVehicleEntity();
+				if ( vehicle )
+					filter.AddEntityToIgnore( vehicle );
+			}
+			UTIL_TraceLine( vecSrc, vecEnd, MASK_SHOT, &filter, &tr );
+		}
+		else
+		{
+			AI_TraceLine(vecSrc, vecEnd, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr);
+		}
 
 		// Now hit all triggers along the ray that respond to shots...
 		// Clip the ray to the first collided solid returned from traceline
