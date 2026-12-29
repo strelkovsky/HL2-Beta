@@ -2402,6 +2402,18 @@ void CNPC_CScanner::StartTask( const Task_t *pTask )
 			TaskComplete();
 			break;
 
+		case TASK_GET_PATH_TO_RANDOM_NODE:
+		{
+			// An inspection can leave us in an isolated pocket of air nodes.
+			// Try a short, collision-checked flight before giving up on patrol.
+			if ( GetNavigator()->SetRandomGoal( pTask->flTaskData, m_vLastPatrolDir ) ||
+				 GetNavigator()->SetWanderGoal( 96.0f, 256.0f ) )
+				TaskComplete();
+			else
+				TaskFail( FAIL_NO_REACHABLE_NODE );
+			return;
+		}
+
 		case TASK_SCANNER_GET_PATH_TO_INSPECT_TARGET:
 		{
 			if ( HaveInspectTarget() )
