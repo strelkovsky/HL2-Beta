@@ -285,6 +285,8 @@ void CVPhysicsParse::ParseFluid( fluid_t *pFluid, IVPhysicsKeyHandler *unknownKe
 {
 	char key[MAX_KEYVALUE], value[MAX_KEYVALUE];
 
+	int surface = -1;
+	bool explicitDensity = false;
 	key[0] = 0;
 	pFluid->index = -1;
 	if ( unknownKeyHandler )
@@ -301,6 +303,10 @@ void CVPhysicsParse::ParseFluid( fluid_t *pFluid, IVPhysicsKeyHandler *unknownKe
 		m_pText = ParseKeyvalue( m_pText, key, value );
 		if ( key[0] == '}' )
 		{
+			// Orange Box BSPs store a fluid surface instead of a numeric
+			// density. Resolve it here without changing the legacy fluid_t ABI.
+			if ( !explicitDensity && surface >= 0 )
+				physprops->GetPhysicsProperties( surface, &pFluid->params.density, NULL, NULL, NULL );
 			NextBlock();
 			return;
 		}
@@ -311,7 +317,14 @@ void CVPhysicsParse::ParseFluid( fluid_t *pFluid, IVPhysicsKeyHandler *unknownKe
 		}
 		else if ( !Q_stricmp( key, "density" ) )
 		{
+			explicitDensity = true;
 			pFluid->params.density = atof( value );
+		}
+		else if ( !Q_stricmp( key, "surfaceprop" ) )
+		{
+			surface = physprops->GetSurfaceIndex( value );
+			if ( unknownKeyHandler )
+				unknownKeyHandler->ParseKeyValue( pFluid, key, value );
 		}
 		else if ( !Q_stricmp( key, "damping" ) )
 		{
