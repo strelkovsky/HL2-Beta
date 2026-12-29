@@ -610,10 +610,10 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 	Vector origins[RAGDOLL_MAX_ELEMENTS];
 	QAngle angles[RAGDOLL_MAX_ELEMENTS];
 	const Vector up( 0, 0, 1 );
-	// A forearm can end up entirely below the surface after a high-speed
-	// throw. Probe far enough to find that floor, but never lift by more
-	// than eight units or into a ceiling.
+	// Preserve the shallow probe for buried limbs. Large parts such as cart
+	// wheels can straddle the floor even when this probe starts inside it.
 	const float maxDepth = 8.0f;
+	const float maxPartDepth = 16.0f;
 	float depth = 0;
 	for ( int i = 0; i < rag->listCount; ++i )
 	{
@@ -632,6 +632,15 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 		// furthest into the surface. Probe the support point along the
 		// plane normal and confirm that it lies over the same slope.
 		UTIL_TraceLine( bottom + up * (maxDepth + 0.5f), bottom - up * 2.0f, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+		if ( tr.startsolid && origins[i].z > bottom.z + maxDepth )
+		{
+			// Only extend to the part's own origin, never through an upper
+			// floor. A deeper correction requires a confirmed horizontal floor.
+			Vector start = bottom + up * min( origins[i].z - bottom.z, maxPartDepth );
+			UTIL_TraceLine( start, bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+			if ( tr.plane.normal.z < 0.999f || tr.endpos.z >= origins[i].z )
+				continue;
+		}
 		if ( !tr.DidHit() || tr.startsolid || tr.m_pEnt != world || tr.plane.normal.z < 0.7f )
 			continue;
 		if ( tr.plane.normal.z < 0.999f )
@@ -644,7 +653,7 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 		}
 		depth = max( depth, tr.endpos.z - bottom.z );
 	}
-	if ( depth < 0.5f || depth > maxDepth - 0.5f )
+	if ( depth < 0.5f || depth > maxPartDepth - 0.5f )
 		return false;
 
 	// Translate the entire articulated body to preserve joint offsets.
