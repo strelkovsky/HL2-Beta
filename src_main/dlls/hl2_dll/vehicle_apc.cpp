@@ -16,6 +16,11 @@
 #include "soundent.h"
 #include "ai_basenpc.h"
 #include "ndebugoverlay.h"
+#include "npc_vehicledriver.h"
+
+extern ConVar g_debug_vehicledriver;
+static const float APC_ROCKET_RANGE = 5500.0f;
+static const float APC_GUN_RANGE = 1250.0f;
 
 #define	COVER_TIME		( 15.0 )
 #define APC_MAX_HEALTH	5000.0
@@ -74,6 +79,10 @@ public:
 	virtual bool	CanControlVehicle( void );
 	virtual void	EnterVehicle( CBasePlayer *pPlayer );
 
+	void AimNPCGun( const Vector &target );
+	bool IsInPrimaryFiringCone() const { return m_bInFiringCone; }
+	void SetRocketTarget( CBaseEntity *target ) { m_hRocketTarget = target; }
+
 	// Weaponry
 	const Vector	&GetPrimaryGunOrigin( void ) { return m_vecGunOrigin; }
 	void			AimPrimaryWeapon( Vector vecForward ) { m_vecGunAimForward = vecForward; }
@@ -105,6 +114,8 @@ private:
 	int		m_APCHealth;
 	int		m_iCannonBurstLeft;
 	int		m_iGrenadeSalvoLeft;
+	bool	m_bInFiringCone;
+	EHANDLE	m_hRocketTarget;
 
 	DECLARE_DATADESC();
 };
@@ -114,6 +125,8 @@ LINK_ENTITY_TO_CLASS( prop_vehicle_apc, CPropAPC );
 
 BEGIN_DATADESC( CPropAPC )
 
+	DEFINE_FIELD( CPropAPC, m_hRocketTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CPropAPC, m_bInFiringCone, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CPropAPC, m_flCannonTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flGrenadeTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flCoverTime, FIELD_TIME ),
@@ -436,6 +449,25 @@ void CPropAPC::FireCannon( void )
 		return;
 
 	// If we're still firing the salvo, fire quickly
+	if ( m_hNPCDriver )
+	{
+		if ( !m_bInFiringCone || !GetAttachment( "muzzle", m_vecGunOrigin, &m_vecGunAimForward ) )
+			return;
+		m_flCannonTime = gpGlobals->curtime + 0.075f;
+		if ( --m_iCannonBurstLeft <= 0 )
+		{
+			m_iCannonBurstLeft = 10;
+			m_flCannonTime = gpGlobals->curtime + 2.0f;
+		}
+		FireBullets( 1, m_vecGunOrigin, m_vecGunAimForward, VECTOR_CONE_8DEGREES,
+			MAX_TRACE_LENGTH, GetAmmoDef()->Index( "AR2" ), 1 );
+		QAngle flash;
+		VectorAngles( m_vecGunAimForward, flash );
+		g_pEffects->MuzzleFlash( m_vecGunOrigin, flash, 2.0f, MUZZLEFLASH_TYPE_DEFAULT );
+		EmitSound( "PropAPC.FireCannon" );
+		return;
+	}
+
 	m_iCannonBurstLeft--;
 	if ( m_iCannonBurstLeft > 0 )
 	{
@@ -546,6 +578,11 @@ void CAPCFourWheelServerVehicle::NPC_AimPrimaryWeapon( Vector vecTarget )
 {
 	CPropAPC *pAPC = ((CPropAPC*)m_pVehicle);
 
+	if ( pAPC->m_hNPCDriver )
+	{
+		pAPC->AimNPCGun( vecTarget );
+		return;
+	}
 	Vector vecToTarget = ( vecTarget - pAPC->GetPrimaryGunOrigin() );
 	VectorNormalize( vecToTarget );
 	pAPC->AimPrimaryWeapon( vecToTarget );
@@ -566,8 +603,8 @@ void CAPCFourWheelServerVehicle::NPC_AimSecondaryWeapon( Vector vecTarget )
 //-----------------------------------------------------------------------------
 void CAPCFourWheelServerVehicle::Weapon_PrimaryRanges( float *flMinRange, float *flMaxRange )
 {
-	*flMinRange = 64;
-	*flMaxRange = 1024;
+	*flMinRange = 0;
+	*flMaxRange = APC_GUN_RANGE;
 }
 
 //-----------------------------------------------------------------------------
@@ -575,8 +612,8 @@ void CAPCFourWheelServerVehicle::Weapon_PrimaryRanges( float *flMinRange, float 
 //-----------------------------------------------------------------------------
 void CAPCFourWheelServerVehicle::Weapon_SecondaryRanges( float *flMinRange, float *flMaxRange )
 {
-	*flMinRange = 128;
-	*flMaxRange = 2048;
+	*flMinRange = APC_GUN_RANGE;
+	*flMaxRange = APC_ROCKET_RANGE;
 }
 
 //-----------------------------------------------------------------------------
@@ -595,3 +632,27 @@ float CAPCFourWheelServerVehicle::Weapon_SecondaryCanFireAt( void )
 	return ((CPropAPC*)m_pVehicle)->SecondaryWeaponFireTime();;
 }
 
+void CPropAPC::AimNPCGun( const Vector &target )
+{
+	m_bInFiringCone = false;
+	matrix3x4_t base;
+	Vector barrel;
+	if ( !GetAttachment( LookupAttachment( "gun_base" ), base ) || !GetAttachment( "gun_def", barrel ) )
+		return;
+
+	Vector local, offset;
+	VectorITransform( target, base, local );
+	VectorITransform( barrel, base, offset );
+	float d2 = local.LengthSqr();
+	if ( d2 <= offset.LengthSqr() )
+		return;
+
+	float yaw = RAD2DEG( atan2( local.y, local.x ) + atan2( offset.y, sqrt( d2 - offset.y * offset.y ) ) );
+	float pitch = -RAD2DEG( atan2( local.z, local.Length2D() ) + atan2( -offset.z, sqrt( d2 - offset.z * offset.z ) ) );
+	SetPoseParameter( "vehicle_weapon_yaw", yaw );
+	SetPoseParameter( "vehicle_weapon_pitch", pitch );
+	m_bInFiringCone = fabs( GetPoseParameter( "vehicle_weapon_pitch" ) - pitch ) < 1e-3f &&
+		fabs( GetPoseParameter( "vehicle_weapon_yaw" ) - yaw ) < 1e-3f;
+}
+
+#include "npc_apcdriver.inl"

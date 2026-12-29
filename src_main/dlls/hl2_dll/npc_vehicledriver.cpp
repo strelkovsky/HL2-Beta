@@ -95,7 +95,7 @@ void CNPC_VehicleDriver::Spawn( void )
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND );
 	CapabilitiesAdd( bits_CAP_MOVE_SHOOT );
 
-	SetModel( "models/roller.mdl" );
+	SetModel( "models/roller_vehicledriver.mdl" );
 	SetHullType(HULL_LARGE);
 	SetHullSizeNormal();
 	m_iMaxHealth = m_iHealth = 1;
@@ -135,7 +135,7 @@ void CNPC_VehicleDriver::Spawn( void )
 //-----------------------------------------------------------------------------
 void CNPC_VehicleDriver::Precache( void )
 {
-	engine->PrecacheModel( "models/roller.mdl" );
+	engine->PrecacheModel( "models/roller_vehicledriver.mdl" );
 }
 
 //-----------------------------------------------------------------------------
@@ -147,7 +147,11 @@ void CNPC_VehicleDriver::Activate( void )
 
 	// Restore doesn't need to do this
 	if ( m_hVehicleEntity )
+	{
+		// Activation can precede OnRestore. The interface is not serialized.
+		m_pVehicleInterface = m_hVehicleEntity->GetServerVehicle();
 		return;
+	}
 
 	// Make sure we've got a vehicle
 	if ( m_iszVehicleName == NULL_STRING )
