@@ -7219,6 +7219,18 @@ void CAI_BaseNPC::OnRestore()
 			AddRelationship( STRING( m_RelationshipString ), NULL, true );
 	}
 
+	// A stale combat overlay in older saves could interrupt a scripted
+	// move without releasing the actor. Resume only a still-owned move.
+	if ( m_NPCState == NPC_STATE_COMBAT && IsAlive() && IsInAScript() &&
+		 m_hCine && m_hCine->GetTarget() == this &&
+		 ( m_scriptState == SCRIPT_RUN_TO_MARK || m_scriptState == SCRIPT_WALK_TO_MARK ||
+		   m_scriptState == SCRIPT_CUSTOM_MOVE_TO_MARK ) )
+	{
+		m_bDoPostRestoreRefindPath = false;
+		ClearSchedule();
+		m_IdealNPCState = NPC_STATE_SCRIPT;
+	}
+
 	if ( m_bDoPostRestoreRefindPath )
 	{
 		if ( !GetNavigator()->RefindPathToGoal( false ) )
