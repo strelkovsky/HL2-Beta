@@ -338,6 +338,7 @@ protected:
 	// Entering / Exiting
 	bool		m_bLocked;
 	float		m_flMinimumSpeedToEnterExit;
+	float		m_flNoImpactDamageTime; // Reset on restore, never serialized.
 	CNetworkVar( bool, m_bEnterAnimOn );
 	CNetworkVar( bool, m_bExitAnimOn );
 

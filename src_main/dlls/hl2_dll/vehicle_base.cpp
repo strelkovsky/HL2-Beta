@@ -265,6 +265,7 @@ LINK_ENTITY_TO_CLASS( prop_vehicle_driveable, CPropVehicleDriveable );
 //-----------------------------------------------------------------------------
 CPropVehicleDriveable::CPropVehicleDriveable( void )
 {
+	m_flNoImpactDamageTime = 0.0f;
 	m_pServerVehicle = NULL;
 	m_hKeepUpright = NULL;
 	m_flTurnOffKeepUpright = 0;
@@ -337,7 +338,10 @@ int CPropVehicleDriveable::Restore( IRestore &restore )
 	// overridden by a derived class.
 	DestroyServerVehicle();
 	CreateServerVehicle();
-	return BaseClass::Restore( restore );
+	int result = BaseClass::Restore( restore );
+	// Allow the vehicle to settle after loading or changing levels.
+	m_flNoImpactDamageTime = gpGlobals->curtime + 5.0f;
+	return result;
 }
 
 
@@ -756,12 +760,12 @@ void CPropVehicleDriveable::VPhysicsCollision( int index, gamevcollisionevent_t 
 	// Over our skill's minimum crash level?
 	int damageType = 0;
 	float flDamage = CalculatePhysicsImpactDamage( index, pEvent, gDefaultPlayerVehicleImpactDamageTable, 1.0, true, damageType );
-	if ( flDamage > 0 )
+	if ( flDamage > 0 && gpGlobals->curtime > m_flNoImpactDamageTime )
 	{
 		Vector damagePos;
 		pEvent->pInternalData->GetContactPoint( damagePos );
 		Vector damageForce = pEvent->postVelocity[index] * pEvent->pObjects[index]->GetMass();
-		CTakeDamageInfo info( this, GetDriver(), damageForce, damagePos, flDamage, damageType );
+		CTakeDamageInfo info( this, GetDriver(), damageForce, damagePos, flDamage, damageType | DMG_VEHICLE );
 		GetDriver()->TakeDamage( info );
 	}
 }
