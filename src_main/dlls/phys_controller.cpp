@@ -125,6 +125,7 @@ protected:
 	EHANDLE			m_attachedObject;
 
 	CConstantForceController m_integrator;
+	bool m_wasRestored; // Transient: never serialize this flag.
 };
 
 BEGIN_DATADESC( CPhysForce )
@@ -150,6 +151,7 @@ END_DATADESC()
 CPhysForce::CPhysForce( void )
 {
 	m_pController = NULL;
+	m_wasRestored = false;
 }
 
 CPhysForce::~CPhysForce()
@@ -170,11 +172,6 @@ void CPhysForce::Spawn( void )
 	{
 		m_integrator.Init( IMotionEvent::SIM_GLOBAL_ACCELERATION );
 	}
-
-	if ( m_spawnflags & SF_THRUST_STARTACTIVE )
-	{
-		ForceOn();
-	}
 }
 
 void CPhysForce::OnRestore( )
@@ -185,12 +182,21 @@ void CPhysForce::OnRestore( )
 	{
 		m_pController->SetEventHandler( &m_integrator );
 	}
+	m_wasRestored = true;
 }
 
 void CPhysForce::Activate( void )
 {
 	BaseClass::Activate();
-	
+
+	// The saved controller already owns its attachments and force state.
+	if ( m_pController )
+	{
+		m_pController->WakeObjects();
+	}
+	if ( m_wasRestored )
+		return;
+
 	if ( m_attachedObject == NULL )
 	{
 		m_attachedObject = gEntList.FindEntityByName( NULL, m_nameAttach, NULL );
@@ -199,9 +205,9 @@ void CPhysForce::Activate( void )
 	// Let the derived class set up before we throw the switch
 	OnActivate();
 
-	if ( m_pController )
+	if ( m_spawnflags & SF_THRUST_STARTACTIVE )
 	{
-		ActivateForce();
+		ForceOn();
 	}
 }
 
@@ -252,8 +258,6 @@ void CPhysForce::ForceOn( void )
 
 void CPhysForce::ActivateForce( void )
 {
-	BaseClass::Activate();
-	
 	IPhysicsObject *pPhys = NULL;
 	if ( m_attachedObject )
 	{
