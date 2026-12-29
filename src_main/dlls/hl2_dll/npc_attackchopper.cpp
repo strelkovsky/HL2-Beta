@@ -78,6 +78,7 @@ public:
 
 	// Weaponry
 	bool	FireGun( void );
+	virtual float GetFarthestPathDistance() const { return CHOPPER_MAX_GUN_DIST; }
 
 	// Damage handling
 	void	TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
@@ -119,6 +120,7 @@ void CNPC_AttackHelicopter::Spawn( void )
 	BaseClass::Spawn();
 
 	InitPathingData( CHOPPER_LEAD_DISTANCE, CHOPPER_MIN_CHASE_DIST_DIFF, CHOPPER_AVOID_DIST );
+	SetPathPointPreference( true );
 
 	m_takedamage = DAMAGE_YES;
 

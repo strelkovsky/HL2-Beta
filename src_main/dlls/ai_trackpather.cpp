@@ -36,6 +36,7 @@ BEGIN_DATADESC( CAI_TrackPather )
 	DEFINE_FIELD( CAI_TrackPather, m_flPathLeadBias,		FIELD_FLOAT ),
 	DEFINE_FIELD( CAI_TrackPather, m_bForcedMove,			FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_TrackPather, m_bPatrolling,			FIELD_BOOLEAN ),
+	DEFINE_FIELD( CAI_TrackPather, m_bChooseFarthestPoint,	FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_TrackPather, m_bPatrolBreakable,		FIELD_BOOLEAN ),
 
 	// Derived class pathing data
@@ -45,6 +46,8 @@ BEGIN_DATADESC( CAI_TrackPather )
 
 	// Inputs
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "SetTrack", InputSetTrack ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "ChooseNearestPathPoint", InputChooseNearestPathPoint ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "ChooseFarthestPathPoint", InputChooseFarthestPathPoint ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "FlyToPathTrack", InputFlyToPathTrack ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "FlyToSpecificTrackViaPath", InputFlyToPathTrack ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "StartBreakableMovement", InputStartBreakableMovement ),
@@ -71,6 +74,7 @@ void CAI_TrackPather::InitPathingData( float flBaseLead, float flTargetDistance,
 	m_flPathLeadBias = 0.0f;
 	m_bForcedMove = false;
 	m_bPatrolling = false;
+	m_bChooseFarthestPoint = false;
 	m_bPatrolBreakable = false;
 }
 
@@ -202,11 +206,11 @@ void CAI_TrackPather::UpdateTargetPosition( void )
 		return;
 
 	// See if the target has moved enough to make us recheck
-	if ( ( targetPos - m_vecLastGoalCheckPosition ).Length() < m_flTargetDistanceThreshold )
+	if ( m_vecLastGoalCheckPosition != vec3_invalid && ( targetPos - m_vecLastGoalCheckPosition ).Length() < m_flTargetDistanceThreshold )
 		return;
 
 	// Find the best position to be on our path
-	CPathTrack *pDest = BestPointOnPath( targetPos, m_flAvoidDistance, true );
+	CPathTrack *pDest = BestPointOnPath( targetPos, m_flAvoidDistance, true, m_bChooseFarthestPoint );
 
 	if ( CPathTrack::ValidPath( pDest ) == NULL )
 	{
@@ -352,7 +356,7 @@ void CAI_TrackPather::UpdatePatrol( void )
 // Input  : &targetPos - 
 // Output : CBaseEntity
 //-----------------------------------------------------------------------------
-CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avoidRadius, bool visible )
+CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avoidRadius, bool visible, bool farthest )
 {
 	CPathTrack *pPath = CPathTrack::ValidPath( m_pCurrentPathTarget );
 
@@ -371,8 +375,10 @@ CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avo
 		}
 	}
 
-	CPathTrack *pNearestPath	= NULL;
-	float		flNearestDist	= 999999999;
+	CPathTrack *pBestPath	= NULL;
+	float		flBestDist	= FLT_MAX;
+	const float flMaxDist = max( 0.0f, GetFarthestPathDistance() - 2.0f * m_flTargetDistanceThreshold );
+	const float flMaxDistSqr = flMaxDist * flMaxDist;
 	float		flPathDist;
 	int			loopRuns = 0;
 
@@ -415,8 +421,14 @@ CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avo
 			// Find the distance between this test point and our goal point
 			flPathDist = ( pPath->GetAbsOrigin() - targetPos ).LengthSqr();
 
-			// See if it's closer and it's also not within our avoidance radius
-			if ( ( flPathDist < flNearestDist ) && ( ( pPath->GetAbsOrigin() - targetPos ).Length2D() > avoidRadius ) )
+			// Only enemy tracking uses the preference. Joining a new track still
+			// starts at the closest point, even when it coincides with our origin.
+			// Leave room for target movement between updates. If every point is
+			// beyond firing range, close the distance instead of backing away.
+			bool better = flPathDist < flBestDist;
+			if ( farthest && flBestDist <= flMaxDistSqr )
+				better = flPathDist <= flMaxDistSqr && flPathDist > flBestDist;
+			if ( better && ( avoidRadius <= 0 || ( pPath->GetAbsOrigin() - targetPos ).Length2D() > avoidRadius ) )
 			{
 				// If it has to be visible, run those checks
 				if ( visible )
@@ -432,14 +444,14 @@ CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avo
 					}
 					if ( tr.fraction == 1.0f || ( !m_bForcedMove && GetTrackPatherTargetEnt() && bHitTarget ) )
 					{
-						pNearestPath	= pPath;
-						flNearestDist	= flPathDist;
+						pBestPath	= pPath;
+						flBestDist	= flPathDist;
 					}
 				}
 				else
 				{
-					pNearestPath	= pPath;
-					flNearestDist	= flPathDist;
+					pBestPath	= pPath;
+					flBestDist	= flPathDist;
 				}
 			}
 
@@ -454,14 +466,14 @@ CPathTrack *CAI_TrackPather::BestPointOnPath( const Vector &targetPos, float avo
 
 			// Check for a cyclical path
 			if ( pPath == m_pCurrentPathTarget )
-				return pNearestPath;
+				return pBestPath;
 		}
 
 		pPath = pInitPath;
 
 	}
 
-	return pNearestPath;
+	return pBestPath;
 }
 
 //-----------------------------------------------------------------------------
@@ -762,6 +774,27 @@ void CAI_TrackPather::InputFlyToPathTrack( inputdata_t &inputdata )
 {
 	if ( SetTrack( MAKE_STRING( inputdata.value.String() ) ) )
 		m_bForcedMove = true;
+}
+
+void CAI_TrackPather::SetPathPointPreference( bool farthest )
+{
+	if ( m_bChooseFarthestPoint != farthest )
+	{
+		m_bChooseFarthestPoint = farthest;
+		// Invalidate the movement threshold even if the player stands still.
+		m_flEnemyPathUpdateTime = gpGlobals->curtime;
+		m_vecLastGoalCheckPosition = vec3_invalid;
+	}
+}
+
+void CAI_TrackPather::InputChooseNearestPathPoint( inputdata_t &inputdata )
+{
+	SetPathPointPreference( false );
+}
+
+void CAI_TrackPather::InputChooseFarthestPathPoint( inputdata_t &inputdata )
+{
+	SetPathPointPreference( true );
 }
 
 void CAI_TrackPather::InputStartBreakableMovement( inputdata_t &inputdata )

@@ -59,6 +59,10 @@ protected:
 	virtual void	InputSetTrack( inputdata_t &inputdata );
 	virtual void	InputFlyToPathTrack( inputdata_t &inputdata );
 	void InputStartBreakableMovement( inputdata_t &inputdata );
+	void InputChooseNearestPathPoint( inputdata_t &inputdata );
+	void InputChooseFarthestPathPoint( inputdata_t &inputdata );
+	void SetPathPointPreference( bool farthest );
+	virtual float GetFarthestPathDistance() const { return 1e10f; }
 	void InputStopBreakableMovement( inputdata_t &inputdata );
 	virtual void	InputStartPatrol( inputdata_t &inputdata );
 	virtual void	InputStartPatrolBreakable( inputdata_t &inputdata );
@@ -68,7 +72,7 @@ private:
 	virtual	void	UpdateTargetPosition( void );
 	virtual	void	UpdatePathCorner( void );
 	virtual void	UpdatePatrol( void );
-	CPathTrack		*BestPointOnPath( const Vector &targetPos, float avoidRadius, bool visible = false );
+	CPathTrack		*BestPointOnPath( const Vector &targetPos, float avoidRadius, bool visible = false, bool farthest = false );
 	CPathTrack		*FindNextPathPoint( CPathTrack *pStart, CPathTrack *pDest );
 	bool			ArrivedAtPathPoint( CPathTrack *pPathPoint, float goalThreshold );
 
@@ -91,6 +95,7 @@ private:
 	float			m_flPathLeadBias;			// Distance to lead or trail our desired position
 	bool			m_bForcedMove;				// Means the destination point must be reached regardless of enemy position
 	bool			m_bPatrolling;				// If set, move back and forth along the current track until we see an enemy
+	bool			m_bChooseFarthestPoint;
 	bool			m_bPatrolBreakable;			// It set, I'll stop patrolling if I see an enemy
 
 	// Derived class pathing data
