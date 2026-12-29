@@ -446,8 +446,18 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 					Msg( this, AIMF_IGNORE_SELECTED, "      (failed)\n" );
 				}
 				pNewSchedule = GetFailSchedule();
-				DevWarning( 2, "(%s #%d) Schedule (%s) Failed at %d!\n", GetDebugName(), entindex(),
-					GetCurSchedule() ? GetCurSchedule()->GetName() : "GetCurSchedule() == NULL", GetScheduleCurTaskIndex() );
+				if ( m_ScheduleState.taskFailureCode == FAIL_NO_COVER && m_failSchedule == SCHED_RELOAD && pNewSchedule )
+				{
+					// The reload schedule explicitly permits reloading in the open.
+					DevMsg( 2, "(%s #%d) No reachable cover, switching to %s\n",
+						GetDebugName(), entindex(), pNewSchedule->GetName() );
+				}
+				else
+				{
+					DevWarning( 2, "(%s #%d) Schedule (%s) Failed at %d! Switching to %s\n", GetDebugName(), entindex(),
+						GetCurSchedule() ? GetCurSchedule()->GetName() : "<none>", GetScheduleCurTaskIndex(),
+						pNewSchedule ? pNewSchedule->GetName() : "<none>" );
+				}
 				SetSchedule( pNewSchedule );
 			}
 			else

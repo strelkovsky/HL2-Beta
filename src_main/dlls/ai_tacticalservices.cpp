@@ -102,12 +102,6 @@ bool CAI_TacticalServices::FindCoverPos( const Vector &vNearPos, const Vector &v
 //-------------------------------------
 bool CAI_TacticalServices::TestLateralCover( const Vector &vecCheckStart, const Vector &vecCheckEnd )
 {
-	trace_t	tr;
-
-	// it's faster to check the SightEnt's visibility to the potential spot than to check the local move, so we do that first.
-	AI_TraceLine( vecCheckStart, vecCheckEnd + GetOuter()->GetViewOffset(),
-		MASK_OPAQUE, GetOuter(), COLLISION_GROUP_NONE, &tr);
-
 	if (GetOuter()->IsCoverPosition(vecCheckStart, vecCheckEnd + GetOuter()->GetViewOffset()))
 	{
 		if ( GetOuter()->IsValidCover ( vecCheckEnd, NULL ) )
@@ -141,19 +135,21 @@ bool CAI_TacticalServices::FindLateralCover ( const Vector &vecThreat, Vector *p
 	Vector  vecCheckStart;
 	int		i;
 
-	if ( TestLateralCover( vecThreat, GetLocalOrigin() ) )
+	const Vector &origin = GetOuter()->GetAbsOrigin();
+	if ( TestLateralCover( vecThreat, origin ) )
 	{
-		*pResult = GetLocalOrigin();
+		*pResult = origin;
 		return true;
 	}
 
-	Vector right;
-	AngleVectors( GetLocalAngles(), NULL, &right, NULL );
-	vecStepRight = right * COVER_DELTA;
-	vecStepRight.z = 0;
-
-	vecLeftTest = vecRightTest = GetLocalOrigin();
- 	vecCheckStart = vecThreat;
+	// Search across the line of fire, even while turning to face the threat.
+	Vector toThreat = vecThreat - origin;
+	toThreat.z = 0;
+	if ( VectorNormalize( toThreat ) == 0 )
+		return false;
+	vecStepRight.Init( -toThreat.y * COVER_DELTA, toThreat.x * COVER_DELTA, 0 );
+	vecLeftTest = vecRightTest = origin;
+	vecCheckStart = vecThreat;
 
 	for ( i = 0 ; i < COVER_CHECKS ; i++ )
 	{
