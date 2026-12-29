@@ -3157,6 +3157,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include=".\script_intro.cpp" />
+    <ClCompile Include=".\tesla.cpp" />
+    <ClCompile Include=".\hl2_dll\env_starfield.cpp" />
+    <ClCompile Include=".\hl2_dll\info_teleporter_countdown.cpp" />
+    <ClCompile Include=".\logic_measure_movement.cpp" />
+    <ClCompile Include=".\hl2_dll\info_camera_link.cpp" />
     <ClCompile Include="..\game_shared\script_intro_shared.cpp" />
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />

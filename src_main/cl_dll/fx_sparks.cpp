@@ -99,6 +99,8 @@ bool CTrailParticles::SimulateAndRender( Particle *pInParticle, ParticleDraw *pD
 	float	ramp;
 	
 	ramp = ( m_fFlags & bitsPARTICLE_TRAIL_FADE ) ? ( 1.0f - ( pParticle->m_flLifetime / pParticle->m_flDieTime  ) ) : 1.0f;
+	if ( ( m_fFlags & bitsPARTICLE_TRAIL_FADE_IN ) && pParticle->m_flLifetime <= 0.3f )
+		ramp = pParticle->m_flLifetime;
 
 	color[0] = pParticle->m_flColor[0]*ramp;
 	color[1] = pParticle->m_flColor[1]*ramp;

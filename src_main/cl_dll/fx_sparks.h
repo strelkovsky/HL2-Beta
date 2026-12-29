@@ -24,6 +24,7 @@
 #define	bitsPARTICLE_TRAIL_VELOCITY_DAMPEN	0x00000001	//Dampen the velocity as the particles move
 #define	bitsPARTICLE_TRAIL_COLLIDE			0x00000002	//Do collision with simulation
 #define	bitsPARTICLE_TRAIL_FADE				0x00000004	//Fade away
+#define bitsPARTICLE_TRAIL_FADE_IN              0x00000008
 
 class TrailParticle : public Particle
 {

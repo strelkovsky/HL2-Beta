@@ -2864,6 +2864,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include=".\c_script_intro.cpp" />
+    <ClCompile Include=".\c_tesla.cpp" />
+    <ClCompile Include=".\hl2_hud\c_env_starfield.cpp" />
+    <ClCompile Include=".\hl2_hud\c_info_teleporter_countdown.cpp" />
     <ClCompile Include="..\game_shared\script_intro_shared.cpp" />
   </ItemGroup>
   <ItemGroup><ClCompile Include=".\hl2_hud\hud_credits_logo.cpp" /></ItemGroup>

@@ -202,6 +202,7 @@ LINK_ENTITY_TO_CLASS( worldspawn, CWorld );
 
 BEGIN_DATADESC( CWorld )
 	DEFINE_FIELD( CWorld, m_bHasBallSpawners, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWorld, m_bHasFinaleEntities, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( CWorld, m_flWaveHeight, FIELD_FLOAT ),
 
@@ -356,6 +357,7 @@ void CWorld::RegisterSharedActivities( void )
 void CWorld::Spawn( void )
 {
 	m_bHasBallSpawners = true;
+	m_bHasFinaleEntities = true;
 	SetLocalOrigin( vec3_origin );
 	SetLocalAngles( vec3_angle );
 	// NOTE:  SHOULD NEVER BE ANYTHING OTHER THAN 1!!!
@@ -379,6 +381,12 @@ void CWorld::Activate( void )
 	{
 		m_bHasBallSpawners = true;
 		RestoreLegacyBallSpawners();
+	}
+	if ( !m_bHasFinaleEntities )
+	{
+		m_bHasFinaleEntities = true;
+		extern void RestoreLegacyFinaleEntities();
+		RestoreLegacyFinaleEntities();
 	}
 #endif
 

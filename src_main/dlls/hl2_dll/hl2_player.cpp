@@ -764,6 +764,8 @@ bool CHL2_Player::ShouldTransmit( const edict_t *recipient,
 }
 
 
+extern void IncludeLinkedCameraViews( edict_t *player, const void *pvs );
+
 void CHL2_Player::SetupVisibility( unsigned char *pvs, unsigned char *pas )
 {
 	BaseClass::SetupVisibility( pvs, pas );
@@ -779,6 +781,7 @@ void CHL2_Player::SetupVisibility( unsigned char *pvs, unsigned char *pas )
 	{
 		pCameraEnt->SetActive( false );
 	}
+	IncludeLinkedCameraViews( edict(), pvs );
 	
 	// FIXME: cache previously seen monitor as a first guess?  Probably doesn't make sense to
 	// optimize for the case where we are seeing a monitor.
@@ -922,6 +925,8 @@ int CHL2_Player::FlashlightIsOn( void )
 //-----------------------------------------------------------------------------
 void CHL2_Player::FlashlightTurnOn( void )
 {
+	if ( GetLaggedMovementValue() != 1.0f )
+		return;
 	if( !SuitPower_AddDevice( SuitDeviceFlashlight ) )
 		return;
 
