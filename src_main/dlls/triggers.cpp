@@ -203,6 +203,16 @@ void CBaseTrigger::InitTrigger( )
 // Purpose: Returns true if this entity passes the filter criterea, false if not.
 // Input  : pOther - The entity to be filtered.
 //-----------------------------------------------------------------------------
+static bool IsPhysicsTriggerObject( CBaseEntity *entity )
+{
+#ifdef HL2_DLL
+	// Launched combine balls use swept flight instead of a VPhysics body.
+	if ( entity->GetSolid() == SOLID_NONE && FClassnameIs( entity, "prop_combine_ball" ) )
+		return true;
+#endif
+	return entity->GetMoveType() == MOVETYPE_VPHYSICS;
+}
+
 bool CBaseTrigger::PassesTriggerFilters(CBaseEntity *pOther)
 {
 	// First test spawn flag filters
@@ -213,7 +223,7 @@ bool CBaseTrigger::PassesTriggerFilters(CBaseEntity *pOther)
 						SF_TRIGGER_ONLY_CLIENTS_OUT_OF_VEHICLES ) && (pOther->GetFlags() & FL_CLIENT)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_NPCS) && (pOther->GetFlags() & FL_NPC)) ||
 		(HasSpawnFlags(SF_TRIGGER_ALLOW_PUSHABLES) && FClassnameIs(pOther, "func_pushable")) ||
-		(HasSpawnFlags(SF_TRIGGER_ALLOW_PHYSICS) && pOther->GetMoveType() == MOVETYPE_VPHYSICS))
+		(HasSpawnFlags(SF_TRIGGER_ALLOW_PHYSICS) && IsPhysicsTriggerObject( pOther )))
 	{
 		if ( pOther->IsPlayer() )
 		{

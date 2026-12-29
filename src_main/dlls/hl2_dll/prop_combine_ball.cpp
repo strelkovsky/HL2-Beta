@@ -518,6 +518,52 @@ void CPropCombineBall::Deflect( const Vector &origin )
 
 // Sweep the entire distance each tick. Continue through NPCs and consume the
 // remainder of the same step after a rebound, even at a low server tick rate.
+// Non-solid projectiles bypass SV_LinkEdict's trigger pass. Sweep only the
+// part of each flight segment that was not blocked by a solid surface.
+class CBallTriggerTrace : public IEntityEnumerator
+{
+public:
+	explicit CBallTriggerTrace( const Ray_t &ray ) : m_ray( ray ) {}
+
+	bool EnumEntity( IHandleEntity *handle )
+	{
+		CBaseEntity *trigger = gEntList.GetBaseEntity( handle->GetRefEHandle() );
+		if ( !trigger || !trigger->IsSolidFlagSet( FSOLID_TRIGGER ) )
+			return true;
+
+		trace_t trace;
+		enginetrace->ClipRayToEntity( m_ray, MASK_ALL, handle, &trace );
+		if ( trace.DidHit() )
+		{
+			Hit &hit = m_hits[m_hits.AddToTail()];
+			hit.trigger = trigger;
+			hit.trace = trace;
+		}
+		return true;
+	}
+
+	void Touch( CBaseEntity *ball )
+	{
+		// Touch handlers can change the spatial partition during iteration.
+		enginetrace->EnumerateEntities( m_ray, true, this );
+		for ( int i = 0; i < m_hits.Count() && !ball->IsMarkedForDeletion(); ++i )
+		{
+			CBaseEntity *trigger = m_hits[i].trigger.Get();
+			if ( trigger && !trigger->IsMarkedForDeletion() && trigger->IsSolidFlagSet( FSOLID_TRIGGER ) )
+				ball->PhysicsMarkEntitiesAsTouching( trigger, m_hits[i].trace );
+		}
+	}
+
+private:
+	struct Hit
+	{
+		EHANDLE trigger;
+		trace_t trace;
+	};
+	const Ray_t &m_ray;
+	CUtlVector<Hit> m_hits;
+};
+
 void CPropCombineBall::FlyThink()
 {
 	if ( gpGlobals->curtime >= m_expire ) { Explode(); return; }
@@ -530,12 +576,19 @@ void CPropCombineBall::FlyThink()
 	filter.AddEntityToIgnore( this );
 	if ( owner ) filter.AddEntityToIgnore( owner );
 	if ( m_previousHit ) filter.AddEntityToIgnore( m_previousHit.Get() );
+	SetCheckUntouch( true );
 	for ( int i = 0; i < 8 && remaining > 0; ++i )
 	{
 		trace_t tr;
 		UTIL_TraceHull( pos, pos + remaining * m_velocity, -extent, extent, MASK_SHOT, &filter, &tr );
 		if ( m_fromField && gpGlobals->curtime >= m_captureAfter &&
 			 CFuncCombineBallSpawner::TryCapture( this, pos, tr.endpos ) )
+			return;
+		Ray_t segment;
+		segment.Init( pos, tr.endpos, -extent, extent );
+		CBallTriggerTrace triggers( segment );
+		triggers.Touch( this );
+		if ( IsMarkedForDeletion() )
 			return;
 		pos = tr.endpos;
 		if ( tr.fraction == 1.0f ) break;
@@ -605,7 +658,9 @@ void CPropCombineBall::FlyThink()
 			SetAbsOrigin( pos );
 			EmitSound( "NPC_CombineBall.Impact" );
 			Deflect( pos );
-			DevMsg( 2, "AR2 ball rebound at %.2f\n", gpGlobals->curtime );
+			DevMsg( 2, "AR2 ball rebound at %.2f on %s (%s) at %.1f %.1f %.1f\n",
+				gpGlobals->curtime, hit ? hit->GetClassname() : "world",
+				hit ? hit->GetDebugName() : "", pos.x, pos.y, pos.z );
 		}
 	}
 	SetAbsOrigin( pos );
