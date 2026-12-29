@@ -101,6 +101,8 @@ private:
 		BURST_NOT_ACTIVE, BURST_ACTIVE, BURST_LOCK_ON_AFTER_HIT,
 		BURST_LOCKED_ON, BURST_DELIBERATELY_MISS, BURST_TIGHT_GROUPING
 	};
+	Vector GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target );
+	float GetWeaponBias( CBaseCombatWeapon *weapon );
 	bool IsEnemyInAnAirboat() const;
 	bool TryToEnterPistolSlot( int slot );
 	bool CanStitchAirboat() const;

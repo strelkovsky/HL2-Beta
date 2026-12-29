@@ -23,6 +23,27 @@ bool CNPC_MetroPolice::IsEnemyInAnAirboat() const
 	return boat && FClassnameIs( boat, "prop_vehicle_airboat" );
 }
 
+// SE2007 uses POOR pistol and VERY_GOOD SMG proficiency. The legacy
+// proficiency table has different scales, so apply the OB values here.
+Vector CNPC_MetroPolice::GetWeaponSpread( CBaseCombatWeapon *weapon, CBaseEntity *target )
+{
+	if ( weapon && target == GetEnemy() && IsEnemyInAnAirboat() )
+	{
+		if ( FClassnameIs( weapon, "weapon_pistol" ) )
+			return VECTOR_CONE_5DEGREES * 2.5f;
+		if ( FClassnameIs( weapon, "weapon_smg1" ) )
+			return VECTOR_CONE_5DEGREES * ( 5.0f / 3.0f );
+	}
+	return BaseClass::GetWeaponSpread( weapon, target );
+}
+
+float CNPC_MetroPolice::GetWeaponBias( CBaseCombatWeapon *weapon )
+{
+	if ( weapon && FClassnameIs( weapon, "weapon_smg1" ) && IsEnemyInAnAirboat() )
+		return 0.75f;
+	return BaseClass::GetWeaponBias( weapon );
+}
+
 bool CNPC_MetroPolice::CanStitchAirboat() const
 {
 	return GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_smg1" ) &&
