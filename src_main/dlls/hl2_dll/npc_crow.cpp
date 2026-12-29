@@ -744,22 +744,24 @@ void CNPC_Crow::StartTask( const Task_t *pTask )
 				//
 				// Get our enemy's position in x/y.
 				//
-				Vector vecEnemyOrigin = GetEnemy()->GetLocalOrigin();
-				vecEnemyOrigin.z = GetLocalOrigin().z;
+				Vector vecEnemyOrigin = GetEnemy()->GetAbsOrigin();
+				vecEnemyOrigin.z = GetAbsOrigin().z;
 
 				//
 				// Pick a hop goal a random distance along a vector away from our enemy.
 				//
-				m_vSavePosition = GetLocalOrigin() - vecEnemyOrigin;
+				m_vSavePosition = GetAbsOrigin() - vecEnemyOrigin;
 				VectorNormalize( m_vSavePosition );
-				m_vSavePosition = GetLocalOrigin() + m_vSavePosition * ( 32 + random->RandomInt( 0, 32 ) );
+				m_vSavePosition = GetAbsOrigin() + m_vSavePosition * ( 32 + random->RandomInt( 0, 32 ) );
 
 				GetMotor()->SetIdealYawToTarget( m_vSavePosition );
 				TaskComplete();
 			}
 			else
 			{
-				TaskFail( "No enemy" );
+				// A restored hop can outlive its enemy. Take the normal escape
+				// schedule directly, without trying to evade a null target.
+				SetSchedule( SCHED_CROW_FLY_AWAY );
 			}
 			break;
 		}
@@ -775,7 +777,13 @@ void CNPC_Crow::StartTask( const Task_t *pTask )
 			// Overloaded because we search over a greater distance.
 			if ( !m_pHintNode )
 			{
-				m_pHintNode = CAI_Hint::FindHint( this, HINT_CROW_FLYTO_POINT, bits_HINT_NODE_VISIBLE | bits_HINT_NODE_NEAREST, 5000 );
+				// A flight destination can be behind cover or beyond the next bend.
+				CHintCriteria criteria;
+				criteria.SetHintType( HINT_CROW_FLYTO_POINT );
+				criteria.SetFlag( bits_HINT_NODE_NEAREST );
+				criteria.SetGroup( GetHintGroup() );
+				criteria.AddIncludePosition( GetAbsOrigin(), 10000 );
+				m_pHintNode = CAI_Hint::FindHint( this, &criteria );
 			}
 
 			if ( m_pHintNode )
@@ -1330,7 +1338,7 @@ AI_BEGIN_CUSTOM_NPC( npc_crow, CNPC_Crow )
 
 		"	Tasks"
 		"		TASK_CROW_FALL_TO_GROUND		0"
-		"		TASK_SET_SCHEDULE				SCHEDULE:SCHED_CROW_HOP_AWAY"
+		"		TASK_SET_SCHEDULE				SCHEDULE:SCHED_CROW_IDLE_WALK"
 		"	"
 		"	Interrupts"
 	)
