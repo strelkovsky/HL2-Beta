@@ -117,6 +117,14 @@ public:
 	float			GetDmgModExplosive( void ) { return m_flDmgModExplosive; }
 
 protected:
+	// Derived from the model on spawn/restore, including for legacy saves.
+	void ReadFireInteractions();
+	CBaseEntity *AttachedFlame();
+	bool IgniteProp( float lifetime );
+	bool m_bFlammable;
+	bool m_bIgniteHalfHealth;
+	bool m_bExplosiveResist;
+
 	unsigned int	m_createTick;
 	float			m_flPressureDelay;
 	EHANDLE			m_hBreaker;

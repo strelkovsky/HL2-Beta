@@ -10,7 +10,9 @@
 #pragma once
 #endif
 
-class CEntityFlame : public CBaseEntity 
+const float FLAME_DIRECT_DAMAGE_PER_SEC = 5.0f;
+
+class CEntityFlame : public CBaseEntity
 {
 public:
 	DECLARE_SERVERCLASS();

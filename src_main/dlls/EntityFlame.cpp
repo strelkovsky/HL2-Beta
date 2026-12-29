@@ -169,7 +169,7 @@ void CEntityFlame::FlameThink( void )
 		const float interval = 0.2f;
 		SetNextThink( gpGlobals->curtime + interval );
 		FireSystem_AddHeatInRadius( GetAbsOrigin(), m_flSize/2, 2.0f );
-		m_hEntAttached->TakeDamage( CTakeDamageInfo( this, this, 5.0f * interval, DMG_BURN ) );
+		m_hEntAttached->TakeDamage( CTakeDamageInfo( this, this, FLAME_DIRECT_DAMAGE_PER_SEC * interval, DMG_BURN ) );
 		return;
 	}
 

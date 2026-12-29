@@ -528,6 +528,8 @@ void CBreakableProp::Spawn()
 
 	BaseClass::Spawn();
 
+	ReadFireInteractions();
+
 	// Setup takedamage based upon the health we parsed earlier
 	SetMaxHealth( GetHealth() > 0 ? GetHealth() : 1 );
 	if ( m_iHealth == 0 )
@@ -549,41 +551,56 @@ void CBreakableProp::Spawn()
 	SetTouch( &CBreakableProp::BreakablePropTouch );
 }
 
-void CBreakableProp::InputIgnite( inputdata_t &inputdata )
+void CBreakableProp::ReadFireInteractions()
 {
-	if ( !GetModel() || IsMarkedForDeletion() )
-		return;
-
-	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
-	{
-		if ( child->ClassMatches( "entityflame" ) && !child->IsMarkedForDeletion() )
-			return;
-	}
-
-	// Read immutable fire interactions on demand, including for props from
-	// older saves. Re-parsing all prop_data here would reset health.
-	const char *text = modelinfo->GetModelKeyValueText( GetModel() );
+	m_bFlammable = m_bIgniteHalfHealth = m_bExplosiveResist = false;
+	const char *text = GetModel() ? modelinfo->GetModelKeyValueText( GetModel() ) : NULL;
 	if ( !text || !Q_stristr( text, "fire_interactions" ) )
 		return;
 
 	KeyValues *data = new KeyValues( "" );
-	bool flammable = data->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), text ) &&
-		!Q_stricmp( data->GetString( "fire_interactions/flammable", "" ), "yes" );
+	if ( data->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), text ) )
+	{
+		m_bFlammable = !Q_stricmp( data->GetString( "fire_interactions/flammable", "" ), "yes" );
+		m_bIgniteHalfHealth = !Q_stricmp( data->GetString( "fire_interactions/ignite", "" ), "halfhealth" );
+		m_bExplosiveResist = !Q_stricmp( data->GetString( "fire_interactions/explosive_resist", "" ), "yes" );
+	}
 	data->deleteThis();
-	if ( !flammable )
-		return;
+}
+
+CBaseEntity *CBreakableProp::AttachedFlame()
+{
+	for ( CBaseEntity *child = FirstMoveChild(); child; child = child->NextMovePeer() )
+	{
+		if ( child->ClassMatches( "entityflame" ) && !child->IsMarkedForDeletion() )
+			return child;
+	}
+	return NULL;
+}
+
+bool CBreakableProp::IgniteProp( float lifetime )
+{
+	if ( !m_bFlammable || IsMarkedForDeletion() || AttachedFlame() )
+		return false;
 
 	CEntityFlame *flame = CEntityFlame::Create( this, true );
-	if ( flame )
-	{
-		flame->SetLifetime( 30.0f );
-		m_OnIgnite.FireOutput( this, this );
-	}
+	if ( !flame )
+		return false;
+
+	flame->SetLifetime( lifetime );
+	m_OnIgnite.FireOutput( this, this );
+	return true;
+}
+
+void CBreakableProp::InputIgnite( inputdata_t &inputdata )
+{
+	IgniteProp( 30.0f );
 }
 
 void CBreakableProp::OnRestore()
 {
 	BaseClass::OnRestore();
+	ReadFireInteractions();
 
 	// Older saves have no record of the prop's starting health.
 	if ( GetMaxHealth() <= 0 )
@@ -695,6 +712,41 @@ int CBreakableProp::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		m_takedamage = saveFlags;
 
 		return ret;
+	}
+
+	if ( m_bFlammable && m_takedamage == DAMAGE_YES && m_iHealth > 0 && info.GetDamage() > 0 )
+	{
+		const int type = info.GetDamageType();
+		CBaseEntity *flame = AttachedFlame();
+		// In this engine the attached flame itself is the direct burn inflictor.
+		if ( flame && ( type & DMG_BURN ) && info.GetInflictor() != flame )
+			return 0;
+
+		if ( ( type & DMG_BLAST ) && m_bExplosiveResist && info.GetInflictor() && info.GetDamage() >= m_iHealth )
+		{
+			// Orange Box staggers chain explosions by the distance to the blast.
+			const float dist = ( WorldSpaceCenter() - info.GetInflictor()->WorldSpaceCenter() ).Length();
+			const float burnTime = dist < 32.0f ? random->RandomFloat( 0.1f, 0.2f ) :
+				clamp( 5.0f * dist / 256.0f, 0.5f, 5.0f ) + random->RandomFloat( 0.0f, 0.5f );
+			info.SetDamage( max( 0.0f, m_iHealth - FLAME_DIRECT_DAMAGE_PER_SEC * burnTime ) );
+		}
+
+		if ( info.GetDamage() < m_iHealth )
+		{
+			if ( type & ( DMG_BLAST | DMG_BURN ) )
+			{
+				if ( !flame )
+					IgniteProp( random->RandomFloat( 10, 15 ) );
+			}
+			else if ( ( type & DMG_BULLET ) && m_bIgniteHalfHealth )
+			{
+				if ( flame )
+					info.SetDamage( m_iHealth );
+				else if ( m_iHealth - info.GetDamage() <= GetMaxHealth() / 2 &&
+						  IgniteProp( random->RandomFloat( 10, 15 ) ) )
+					m_iHealth = GetMaxHealth();
+			}
+		}
 	}
 
 	int ret = BaseClass::OnTakeDamage( info );
