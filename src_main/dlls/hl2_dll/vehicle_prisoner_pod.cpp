@@ -47,6 +47,7 @@ public:
 	CPropVehiclePrisonerPod() { m_ServerVehicle.SetVehicle( this ); }
 	void Precache();
 	void Spawn();
+	void Activate() override;
 	void Think();
 	int ObjectCaps() { return BaseClass::ObjectCaps() | FCAP_IMPULSE_USE; }
 	bool OverridePropdata() { return true; }
@@ -154,6 +155,20 @@ void CPropVehiclePrisonerPod::Spawn()
 	NetworkStateManualMode( false );
 	m_takedamage = DAMAGE_EVENTS_ONLY;
 	SetNextThink( gpGlobals->curtime );
+}
+
+void CPropVehiclePrisonerPod::Activate()
+{
+	BaseClass::Activate();
+
+	// The arm drives the pod through its attachment. Use the same shadow
+	// as other parented solids once the map's parent links have resolved.
+	if ( GetMoveParent() && GetMoveType() == MOVETYPE_VPHYSICS )
+	{
+		VPhysicsDestroyObject();
+		SetMoveType( MOVETYPE_NONE );
+		VPhysicsInitShadow( false, false );
+	}
 }
 
 void CPropVehiclePrisonerPod::StartAnim( int nSequence )
