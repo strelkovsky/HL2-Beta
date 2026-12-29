@@ -39,6 +39,16 @@ int main(int argc,char **argv)
  std::memcpy(synthetic.data()+28,&endA,4);std::memcpy(synthetic.data()+36,&v0,4);std::memcpy(synthetic.data()+40,&v1,4);std::memcpy(synthetic.data()+48,&one,4);
  std::memcpy(synthetic.data()+72,&endB,4);std::memcpy(synthetic.data()+80,&v1,4);std::memcpy(synthetic.data()+84,&v2,4);std::memcpy(synthetic.data()+92,&one,4);
  Mdl44Animation::Descriptor test={};test.offset=0;test.frames=11;test.fps=10;
+ // Motion ends before the sequence. Crossing the last key must not drop
+ // the final displacement, and the following frames must remain stationary.
+ float first=15, last=25;
+ std::memcpy(synthetic.data()+60,&first,4);
+ std::memcpy(synthetic.data()+104,&last,4);
+ Mdl44Animation::Descriptor hold=test; hold.frames=21;
+ Mdl44Movement::Motion tail;
+ assert(Mdl44Movement::Delta(synthetic.data(),synthetic.size(),hold,0.25f,0.75f,tail,found) && found && tail.position[0]==10);
+ assert(Mdl44Movement::Delta(synthetic.data(),synthetic.size(),hold,0.5f,1,tail,found) && found && tail.position[0]==0);
+ assert(Mdl44Movement::Delta(synthetic.data(),synthetic.size(),hold,0,1.75f,tail,found) && found && tail.position[0]==50);
  float velocity[3],phase; bool moving=false;
  assert(Mdl44Movement::Velocity(synthetic.data(),synthetic.size(),test,0.25f,velocity,moving) && moving && std::fabs(velocity[0]-30)<0.001f);
  assert(Mdl44Movement::Velocity(synthetic.data(),synthetic.size(),test,0.75f,velocity,moving) && moving && std::fabs(velocity[0]-20)<0.001f);

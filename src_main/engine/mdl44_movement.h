@@ -46,7 +46,13 @@ namespace Mdl44Movement
             prevFrame=static_cast<float>(end); previous.yaw=angle;
             for(int k=0;k<3;++k) previous.position[k]=pos[k];
         }
-        return false;
+        // A clip may hold its final pose beyond the last movement key.
+        // Studio_AnimMovement uses the position accumulated by Studio_AnimPosition
+        // even in that tail (e.g. canals_matt_beglad ends motion at frame 51/95).
+        for(int k=0;k<3;++k) out.position[k]=previous.position[k]*(1+loops);
+        out.yaw=previous.yaw*(1+loops);
+        hasMovement=true;
+        return true;
     }
     inline bool Delta(const unsigned char *p,size_t size,const Mdl44Animation::Descriptor &clip,float from,float to,Motion &out,bool &hasMovement)
     {
