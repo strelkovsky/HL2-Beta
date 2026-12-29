@@ -1904,14 +1904,15 @@ void CBaseEntity::PhysicsRelinkChildren( void )
 		bool reTouch = child->IsSolidFlagSet(FSOLID_TRIGGER);
 		engine->RelinkEntity( child->pev, reTouch );
 
-		//
-		// Update their physics shadows. We should never have any children of
-		// movetype VPHYSICS.
-		//
-		ASSERT( child->GetMoveType() != MOVETYPE_VPHYSICS );
 		if ( child->GetMoveType() != MOVETYPE_VPHYSICS )
 		{
 			child->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
+		}
+		else
+		{
+			// As in Orange Box, an attached ragdoll follows its owner
+			// (e.g. a barnacle victim) but has no shadow to update.
+			ASSERT( child->GetOwnerEntity() == this );
 		}
 
 		if ( child->FirstMoveChild() )
