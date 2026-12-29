@@ -1804,13 +1804,13 @@ class CCanal03Entities : public CAutoGameSystem
 		}
 	}
 
-	static void RemoveConnection( CBaseEntityOutput *output, const char *target, const char *input )
+	static void RemoveConnection( CBaseEntityOutput *output, const char *target, const char *input, const char *parameter = "" )
 	{
 		for ( const CEventAction *a = output->GetFirstAction(), *next; a; a = next )
 		{
 			next = a->m_pNext;
 			if ( !Q_stricmp( STRING( a->m_iTarget ), target ) && !Q_stricmp( STRING( a->m_iTargetInput ), input )
-				&& !a->m_iParameter )
+				&& !Q_stricmp( STRING( a->m_iParameter ), parameter ) )
 				output->RemoveEventAction( a );
 		}
 	}
@@ -1820,7 +1820,7 @@ class CCanal03Entities : public CAutoGameSystem
 		// These destinations are absent from the shipped entity lump,
 		// including templates. Never prune arbitrary unresolved names:
 		// actors may be spawned later or carried across a transition.
-		static const struct { const char *source, *output, *target, *input; } links[] =
+		static const struct { const char *source, *output, *target, *input, *parameter; } links[] =
 		{
 			{ "trigger_once", "OnTrigger", "start_hall_manhack_template_rl", "Trigger" },
 			{ "prop_physics", "OnAwakened", "start_hall_manhack_template_rl", "Trigger" },
@@ -1829,6 +1829,15 @@ class CCanal03Entities : public CAutoGameSystem
 			{ "npc_metropolice", "OnFoundPlayer", "d1_canals_cop_combat", "PlaySound" },
 			{ "trigger_once", "OnTrigger", "underground_boards", "Break" },
 			{ "trigger_once", "OnTrigger", "gate_runner_cop_3_maker", "Enable" },
+			{ "path_corner", "OnPass", "barrel_truck_cop_2_bullseye_1", "Kill" },
+			{ "trigger_once", "OnStartTouch", "underground_maker_02canalcopter1", "Spawn" },
+			{ "trigger_once", "OnStartTouch", "underground_npc_02canalcopter1", "SetTrack", "underground_path_02canalcopter1_5" },
+			{ "trigger_once", "OnStartTouch", "underground_npc_02canalcopter1", "EnableRotorWash" },
+			{ "trigger_multiple", "OnStartTouch", "underground_npc_02canalcopter1", "ChooseNearestPathPoint" },
+			{ "trigger_multiple", "OnStartTouch", "underground_npc_02canalcopter1", "ResetIdleTime" },
+			{ "trigger_multiple", "OnStartTouch", "underground_npc_02canalcopter1", "ChooseFarthestPathPoint" },
+			{ "trigger_multiple", "OnStartTouch", "underground_relat_03canal2_1", "ApplyRelationship" },
+			{ "trigger_once", "OnTrigger", "underground_sched_gratehack2", "StartSchedule" },
 			{ "math_counter", "OnHitMax", "underground_sound_scannerpicture01", "StopSound" },
 			{ "func_door_rotating", "OnOpen", "underground_timer_floatinghack", "Enable" },
 			{ "trigger_once", "OnStartTouch", "underground_script_mc_smg1", "StartSchedule" }
@@ -1842,7 +1851,7 @@ class CCanal03Entities : public CAutoGameSystem
 			{
 				CBaseEntityOutput *out = Output( source, links[i].output );
 				if ( out )
-					RemoveConnection( out, links[i].target, links[i].input );
+					RemoveConnection( out, links[i].target, links[i].input, links[i].parameter ? links[i].parameter : "" );
 			}
 		}
 	}
@@ -1852,6 +1861,36 @@ public:
 	{
 		if ( Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_03" ) )
 			return;
+
+		// The second grate schedule would retry once per second forever.
+		// Also retire it in saves where the approach trigger already fired.
+		CBaseEntity *schedule = gEntList.FindEntityByName( NULL, "underground_sched_gratehack2", NULL );
+		variant_t actor;
+		if ( schedule && FClassnameIs( schedule, "aiscripted_schedule" )
+			&& schedule->ReadKeyField( "m_iszEntity", &actor )
+			&& !Q_stricmp( actor.String(), "manhack_behindgrate2" )
+			&& !gEntList.FindEntityByName( NULL, actor.String(), NULL ) )
+		{
+			schedule->SetName( NULL_STRING );
+			UTIL_Remove( schedule );
+		}
+
+		// logic_bustthrough removes the shutter and releases Matt. OnMapSpawn
+		// also fires on restore, so do not put him back into scripted mode
+		// after the manhacks have already breached the door.
+		if ( gpGlobals->eLoadType == MapLoad_LoadGame && !gEntList.FindEntityByName( NULL, "prop_doorslider", NULL ) )
+		{
+			CBaseEntity *logic = NULL;
+			while ( ( logic = gEntList.FindEntityByClassname( logic, "logic_auto" ) ) != NULL )
+			{
+				CBaseEntityOutput *spawn = Output( logic, "OnMapSpawn" );
+				if ( spawn )
+				{
+					RemoveConnection( spawn, "prop_doorslider", "SetAnimation", "closed" );
+					RemoveConnection( spawn, "matt", "StartScripting" );
+				}
+			}
+		}
 
 		FixFlyby();
 		FixOrphanConnections();
