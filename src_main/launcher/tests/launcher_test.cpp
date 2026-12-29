@@ -37,7 +37,8 @@ public:
 		CHECK( factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( SHADER_DEVICE_INTERFACE_VERSION, NULL ) );
 		const char *shaderAPI = CommandLine()->FindParm( "-noshaderapi" ) ? "shaderapiempty.dll" :
-			( CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll" );
+			CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" :
+			CommandLine()->FindParm( "-dx12" ) ? "shaderapidx12.dll" : "shaderapidx9.dll";
 		CHECK( GetModuleHandleA( shaderAPI ) );
 		fprintf( stderr, "[Connect]" );
 		if ( GetEnvironmentVariableA( "TEST_CONNECT_FAIL", NULL, 0 ) )
@@ -127,7 +128,7 @@ private:
 		CHECK( !_stricmp( cmd->ParmValue( "-defaultgamedir", "" ), "hl2" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "-game", "" ), "my mod" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "+map", "" ), "test" ) );
-		CHECK( cmd->FindParm( "-vulkan" ) );
+		CHECK( cmd->FindParm( "-vulkan" ) || cmd->FindParm( "-dx12" ) );
 		int count = 0;
 		for ( int i = 1; i < cmd->ParmCount(); ++i )
 			if ( !_stricmp( cmd->GetParm( i ), "-game" ) ) ++count;

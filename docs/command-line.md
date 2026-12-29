@@ -114,10 +114,11 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 ## DirectX и шейдеры
 
-Без `-vulkan` движок загружает `shaderapidx9.dll`. Ключи `-adapter` и `-shader` обрабатывает общая система материалов. Параметры Direct3D ниже описаны для штатного рендера.
+По умолчанию движок загружает `shaderapidx9.dll`. При нескольких ключах порядок выбора такой — `-noshaderapi`, `-vulkan`, `-dx12`. Ключи `-adapter` и `-shader` обрабатывает общая система материалов. Параметры Direct3D ниже описаны для штатного рендера.
 
 | Параметр | Действие |
 | --- | --- |
+| `-dx12` | Загружает `bin\shaderapidx12.dll`. Системный слой D3D9On12 выполняет команды Direct3D 9 на устройстве Direct3D 12. Шейдеры, материалы и настройки качества остаются штатными. |
 | `-adapter <индекс>` | Выбирает видеоадаптер. Нумерация с нуля, по умолчанию 0. |
 | `-shader <имя.dll>` | Явно выбирает библиотеку шейдеров, например `stdshader_dx9.dll`. Для пути HDR используется `stdshader_hdr_dx9.dll`. Если загрузить DLL не удалось, сохраняются уже загруженные шейдеры. |
 | `-dxlevel <уровень>` | Запрашивает уровень возможностей DirectX, например `80`, `81` или `90`. В конфигурации материалов значения ниже 60 сбрасываются в 0 для автовыбора. |
@@ -131,7 +132,9 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 | `-mat_quitafterpreload` | Завершает процесс после установки видеорежима. Для предварительной загрузки добавьте `-mat_preloadshaders`. |
 | `-testshaders` | Только Debug. Дополнительно загружает `shader_test.dll`. |
 
-См. [выбор рендера](../src_main/engine/gl_shader.cpp), [загрузку шейдеров](../src_main/materialsystem/shadersystem.cpp) и [настройку Direct3D](../src_main/materialsystem/shaderdx8/shaderapidx8.cpp).
+Для `hl2.exe -dx12` нужны поддержка D3D9On12 в Windows и адаптер с Direct3D 12. Проект [shaderdx12](../src_main/materialsystem/shaderdx8/shaderdx12.vcxproj) собирается в составе `HL2_Core_VS2022.sln` для Win32 с Windows SDK, содержащим `d3d9on12.h`. После создания устройства движок проверяет `GetD3D12Device` и выводит `DX12: D3D9On12 active` в консоль. Если режим недоступен, перезапустите игру без `-dx12`. Параметр `-dxlevel` по-прежнему задаёт возможности старых шейдеров.
+
+См. [выбор рендера](../src_main/common/shaderapi_selection.h), [загрузку шейдеров](../src_main/materialsystem/shadersystem.cpp) и [настройку Direct3D](../src_main/materialsystem/shaderdx8/shaderapidx8.cpp).
 
 ## Vulkan
 

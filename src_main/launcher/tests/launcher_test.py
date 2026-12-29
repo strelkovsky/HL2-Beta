@@ -13,7 +13,7 @@ src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
 modules = ["filesystem_stdio", "materialsystem", "engine", "vgui2", "vguimatsurface",
-           "shaderapidx9", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
+           "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
 
@@ -95,6 +95,9 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run("-game", "my mod", "+map", "test", "-vulkan")
     assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
     run("-game", "my mod", "+map", "test", "-vulkan", "-noshaderapi", calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", "-windowed", calls=lifecycle * 2)
+    run("-game", "my mod", "+map", "test", "-dx12", "-vulkan", calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", "-noshaderapi", calls=lifecycle)
     log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed", "-textmode",
               env={"TEST_INIT_RESTART": "1"}, calls=lifecycle[:3] + [b"Disconnect"] + lifecycle)
     assert log.count("Engine returned restart") == 1 and "Run VENGINE_LAUNCHER_API_VERSION004" in log, log
