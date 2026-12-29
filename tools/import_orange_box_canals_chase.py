@@ -1,5 +1,6 @@
-"""Install the Orange Box canal chase choreography using the retail sound aliases."""
+"""Install the Orange Box canal scenes and floating wood materials."""
 import argparse
+import re
 from pathlib import Path
 
 from import_orange_box_boxcar import install, open_gcf, read
@@ -10,6 +11,19 @@ SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'matt_01', 'matt_02', 'matt_03', 'matt_survived', 'matt_goodluck',
           'matt_go_nag01', 'matt_go_nag02', 'matt_go_nag03', 'matt_go_nag04',
           'matt_go_nag05')
+
+
+def add_floating_wood(current, retail):
+    # The legacy engine reads a single file. Keep all existing material indices.
+    for name in (b'Wood_lowdensity', b'Wood_Crate'):
+        pattern = rb'(?im)^[ \t]*"' + name + rb'"\s*\{[^{}]*\}'
+        if re.search(pattern, current):
+            continue
+        block = re.search(pattern, retail)
+        if not block or not re.search(rb'(?i)"base"\s*"wood"', block.group()):
+            raise ValueError(f'Missing Orange Box definition for {name!r}')
+        current = current.rstrip() + b'\r\n\r\n' + block.group() + b'\r\n'
+    return current
 
 
 def main():
@@ -28,6 +42,9 @@ def main():
             for cue in (b'help01', b'overhere01'):
                 data = data.replace(b'npc_citizen.' + cue, b'canals.massacre_' + cue)
         files[path] = data
+    engine = open_gcf(args.installation / 'steamapps/base source engine 2.gcf')
+    surfaces = 'scripts/surfaceproperties.txt'
+    files[surfaces] = add_floating_wood((args.output / surfaces).read_bytes(), read(engine, surfaces))
     install(files, args.output, args.backup)
 
 
