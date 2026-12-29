@@ -165,6 +165,7 @@ public:
 
 	// Inputs
 	void InputActivate( inputdata_t &inputdata );
+	void InputMoveTopSpeed( inputdata_t &inputdata );
 
 	// Outputs
 	COutputEvent	m_AtTarget;			// Fired when pathcorner has been reached

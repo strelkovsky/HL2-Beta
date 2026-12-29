@@ -86,6 +86,7 @@ BEGIN_DATADESC( CBaseHelicopter )
 
 	// Inputs
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "Activate", InputActivate),
+	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "MoveTopSpeed", InputMoveTopSpeed ),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "GunOn", InputGunOn ),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "GunOff", InputGunOff ),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "MissileOn", InputMissileOn ),
@@ -1004,6 +1005,21 @@ void CBaseHelicopter::InputActivate( inputdata_t &inputdata )
 		// subsequent calls.
 		m_spawnflags &= ~SF_AWAITINPUT;
 	}
+}
+
+// Apply the velocity immediately, including when a map issues this input
+// before the first flight update after switching tracks.
+void CBaseHelicopter::InputMoveTopSpeed( inputdata_t &inputdata )
+{
+	CBaseEntity *track = GetCurPathTarget();
+	float speed = track && track->m_flSpeed > 0.0f ? track->m_flSpeed : m_flMaxSpeed;
+	Vector direction = track ? GetPathGoalPoint( speed ) - GetAbsOrigin() : vec3_origin;
+	if ( VectorNormalize( direction ) < 1e-3f )
+		GetVectors( &direction, NULL, NULL );
+
+	SetAbsVelocity( direction * speed );
+	DevMsg( 2, "%s: MoveTopSpeed %.1f (%.1f %.1f %.1f)\n", GetDebugName(),
+		speed, GetAbsVelocity().x, GetAbsVelocity().y, GetAbsVelocity().z );
 }
 
 //------------------------------------------------------------------------------
