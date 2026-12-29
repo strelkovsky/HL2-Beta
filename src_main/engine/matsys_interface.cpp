@@ -30,7 +30,6 @@ int     d_lightstylevalue[256];
 
 IMaterialSystem *materialSystemInterface = NULL;
 IMaterialSystemStats *materialSystemStatsInterface = 0;
-IMaterialSystemHardwareConfig* g_pMaterialSystemHardwareConfig = 0;
 MatSortArray_t *g_pWorldStatic = NULL;
 int g_pFirstMatSort[MAX_MAT_SORT_GROUPS];
 

@@ -3,6 +3,8 @@
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
 #include "appframework/IAppSystemGroup.h"
+#include "tier3/tier3.h"
+#include "tgawriter.h"
 #include "eiface.h"
 #include "IHammer.h"
 #include "sys_dll.h"
@@ -285,8 +287,10 @@ bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 //-----------------------------------------------------------------------------
 // Main engine interface to launcher + tools
 //-----------------------------------------------------------------------------
-class CEngineAPI : public IEngineAPI, public IEngineAPI001
+class CEngineAPI : public CTier3AppSystem< IEngineAPI >, public IEngineAPI001
 {
+	typedef CTier3AppSystem< IEngineAPI > BaseClass;
+
 public:
 	virtual bool Connect( CreateInterfaceFn factory );
 	virtual void Disconnect();
@@ -368,11 +372,26 @@ EXPOSE_SINGLE_INTERFACE( CEngineAPI002, IEngineAPI002, VENGINE_LAUNCHER_API_VERS
 
 bool CEngineAPI::Connect( CreateInterfaceFn factory )
 {
-	if ( !factory || !factory( FILESYSTEM_INTERFACE_VERSION, NULL ) )
+	if ( !factory )
 		return false;
 
+	// Store off the app system factory...
 	g_AppSystemFactory = factory;
-	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
+
+	if ( !BaseClass::Connect( factory ) )
+		return false;
+
+	g_pFileSystem = g_pFullFileSystem;
+	if ( !g_pFileSystem )
+	{
+		BaseClass::Disconnect();
+		g_AppSystemFactory = NULL;
+		return false;
+	}
+
+	g_pFileSystem->SetWarningFunc( Warning );
+	TGAWriter::SetFileSystem( factory );
+
 	g_pHammer = (IHammer *)factory( INTERFACEVERSION_HAMMER, NULL );
 	return true;
 }
@@ -384,9 +403,13 @@ void CEngineAPI::Disconnect()
 	{
 		TRACESHUTDOWN( COM_ShutdownFileSystem() );
 	}
-	TRACESHUTDOWN( FileSystem_Shutdown() );
-	g_AppSystemFactory = NULL;
+
 	g_pHammer = NULL;
+	g_pFileSystem = NULL;
+
+	BaseClass::Disconnect();
+
+	g_AppSystemFactory = NULL;
 	m_StartupInfo = {};
 }
 
@@ -423,6 +446,10 @@ InitReturnVal_t CEngineAPI::Init()
 	if ( !g_AppSystemFactory || !m_StartupInfo.m_pBaseDirectory )
 		return INIT_FAILED;
 
+	InitReturnVal_t nRetVal = BaseClass::Init();
+	if ( nRetVal != INIT_OK )
+		return nRetVal;
+
 	m_hEditorHWnd = NULL;
 
 	return OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) ? INIT_OK : INIT_FAILED;
@@ -436,6 +463,7 @@ void CEngineAPI::Shutdown()
 		game->Shutdown();
 	}
 	VideoMode_Destroy();
+	BaseClass::Shutdown();
 }
 
 //-----------------------------------------------------------------------------

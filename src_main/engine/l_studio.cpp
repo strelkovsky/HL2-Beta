@@ -27,6 +27,7 @@
 #include "phyfile.h"
 #include "cdll_int.h"
 #include "istudiorender.h"
+#include "tier3/tier3.h"
 #include "client_class.h"
 #include "float.h"
 #include "r_local.h"
@@ -98,7 +99,6 @@ ConVar r_lod( "r_lod", "-1" );
 static ConVar r_drawmodelstatsoverlay( "r_drawmodelstatsoverlay", "0" );
 static ConVar r_drawmodelstatsoverlaydistance( "r_drawmodelstatsoverlaydistance", "0" );
 static ConVar r_lightinterp( "r_lightinterp", "5", 0, "Controls the speed of light interpolation, 0 turns off interpolation" );
-IStudioRender *g_pStudioRender = 0;
 // A legal RGBExp32 light can already be at exponent 127 before its
 // lightstyle is applied. Preserve the colour ratios at the format limit
 // instead of uploading infinities to the vertex shader.
@@ -825,7 +825,7 @@ void InitStudioRender( void )
 	{
 		Sys_Error( "Can't get factory for StudioRender.dll\n" );
 	}
-	g_pStudioRender = ( IStudioRender * )studioRenderFactory( STUDIO_RENDER_INTERFACE_VERSION, NULL );
+	g_pStudioRender = studiorender = ( IStudioRender * )studioRenderFactory( STUDIO_RENDER_INTERFACE_VERSION, NULL );
 	if (!g_pStudioRender)
 	{
 		Sys_Error( "Unable to init studio render system version %s\n", STUDIO_RENDER_INTERFACE_VERSION );
@@ -852,7 +852,7 @@ void ShutdownStudioRender( void )
 	{
 		g_pStudioRender->Shutdown();
 	}
-	g_pStudioRender = NULL;
+	g_pStudioRender = studiorender = NULL;
 
 	FileSystem_UnloadModule( g_pStudioRenderModule );
 	g_pStudioRenderModule = NULL;

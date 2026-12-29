@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include "vstdlib/icommandline.h"
 #include "tier1/strtools.h"
+#include "tier1/tier1.h"
+#include "tier2/tier2.h"
+#include "tier3/tier3.h"
 #include "engine_launcher_api.h"
 #include "tier0/vcrmode.h"
 #include "appframework/AppFramework.h"
@@ -186,7 +189,6 @@ private:
 	const char *m_pEngineVersion;
 	IEngineAPI002 *m_pEngineAPI002 = NULL;
 	IEngineAPI001 *m_pLegacyEngine = NULL;
-	vgui::ISurface *m_pSurface;
 };
 
 bool CSourceAppSystemGroup::Create()
@@ -253,6 +255,14 @@ bool CSourceAppSystemGroup::Create()
 
 bool CSourceAppSystemGroup::PreInit()
 {
+	CreateInterfaceFn factory = GetFactory();
+	ConnectTier1Libraries( &factory, 1 );
+	ConnectTier2Libraries( &factory, 1 );
+	ConnectTier3Libraries( &factory, 1 );
+
+	if ( !g_pFullFileSystem || !g_pMaterialSystem )
+		return false;
+
 	FileSystem_SetErrorMode( FS_ERRORMODE_NONE );
 	CFSSteamSetupInfo steamInfo;
 	steamInfo.m_bToolsMode = false;
@@ -266,7 +276,7 @@ bool CSourceAppSystemGroup::PreInit()
 	}
 
 	CFSMountContentInfo fsInfo;
-	fsInfo.m_pFileSystem = (IFileSystem *)FindSystem( FILESYSTEM_INTERFACE_VERSION );
+	fsInfo.m_pFileSystem = g_pFullFileSystem;
 	fsInfo.m_bToolsMode = false;
 	fsInfo.m_pDirectoryName = steamInfo.m_GameInfoPath;
 	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
@@ -278,8 +288,7 @@ bool CSourceAppSystemGroup::PreInit()
 	fsInfo.m_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
 
 	// Surface::Init requires the shader API, which this engine initializes itself.
-	m_pSurface = (vgui::ISurface *)FindSystem( VGUI_SURFACE_INTERFACE_VERSION );
-	if ( !m_pSurface || !m_pSurface->Connect( GetFactory() ) )
+	if ( !g_pVGuiSurface || !g_pVGuiSurface->Connect( factory ) )
 	{
 		ReportLauncherError( "Connect", VGUI_SURFACE_INTERFACE_VERSION );
 		return false;
@@ -322,16 +331,27 @@ int CSourceAppSystemGroup::Main()
 
 void CSourceAppSystemGroup::PostShutdown()
 {
-	m_pSurface->Disconnect();
+	g_pVGuiSurface->Disconnect();
 	COM_TimestampedLog( "Disconnect %s", VGUI_SURFACE_INTERFACE_VERSION );
+
+	DisconnectTier3Libraries();
+	DisconnectTier2Libraries();
+	DisconnectTier1Libraries();
 }
 
 void CSourceAppSystemGroup::Destroy()
 {
+	// AppSystemGroup skips PostShutdown if PreInit failed.
+	if ( GetErrorStage() == PREINITIALIZATION )
+	{
+		DisconnectTier3Libraries();
+		DisconnectTier2Libraries();
+		DisconnectTier1Libraries();
+	}
+
 	g_pEngineAPI = NULL;
 	m_pEngineAPI002 = NULL;
 	m_pLegacyEngine = NULL;
-	m_pSurface = NULL;
 }
 
 const char *CSourceAppSystemGroup::DetermineDefaultMod()

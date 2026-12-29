@@ -35,6 +35,7 @@
 
 #include "vgui_DebugSystemPanel.h"
 #include "vguimatsurface/IMatSystemSurface.h"
+#include "tier3/tier3.h"
 #include <vgui/IClientPanel.h>
 #include <vgui/ISurface.h>
 #include <vgui/Ilocalize.h>
@@ -81,7 +82,6 @@ extern CStaticPanel *staticPanel;
 extern CEnginePanel *staticGameUIPanel;
 
 
-IMatSystemSurface *g_pMatSystemSurface = NULL;
 extern IVEngineClient *engineClient;
 
 

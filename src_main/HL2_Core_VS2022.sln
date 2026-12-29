@@ -78,6 +78,10 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Worldcraft", "worldcraft\wo
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier1", "tier1\tier1.vcxproj", "{558B17DF-596B-4A90-8452-CC51C4DA60E1}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier2", "tier2\tier2.vcxproj", "{5EDC148B-ACF5-49DA-A05C-924E2B162750}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier3", "tier3\tier3.vcxproj", "{2016F937-136A-4182-BA4C-E179BE64AD52}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Win32 = Debug|Win32
@@ -88,6 +92,14 @@ Global
 		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Debug|Win32.Build.0 = Debug|Win32
 		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Release|Win32.ActiveCfg = Release|Win32
 		{558B17DF-596B-4A90-8452-CC51C4DA60E1}.Release|Win32.Build.0 = Release|Win32
+		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Debug|Win32.ActiveCfg = Debug|Win32
+		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Debug|Win32.Build.0 = Debug|Win32
+		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Release|Win32.ActiveCfg = Release|Win32
+		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Release|Win32.Build.0 = Release|Win32
+		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.ActiveCfg = Debug|Win32
+		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.Build.0 = Debug|Win32
+		{2016F937-136A-4182-BA4C-E179BE64AD52}.Release|Win32.ActiveCfg = Release|Win32
+		{2016F937-136A-4182-BA4C-E179BE64AD52}.Release|Win32.Build.0 = Release|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Debug|Win32.ActiveCfg = Debug|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Debug|Win32.Build.0 = Debug|Win32
 		{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}.Release|Win32.ActiveCfg = Release|Win32

@@ -792,6 +792,14 @@
     <None Include="..\lib\public\vtf.lib" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier3\tier3.vcxproj">
+      <Project>{2016F937-136A-4182-BA4C-E179BE64AD52}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\appframework\appframework.vcxproj">
       <Project>{086DD58B-0190-5B65-A95E-55EAB4DA943F}</Project>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
