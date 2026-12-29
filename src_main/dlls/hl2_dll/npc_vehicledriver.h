@@ -129,6 +129,7 @@ public:
 	virtual void	UpdateOnRemove( void );
 	
 	// AI
+	void NPCThink() override;
 	virtual void	PrescheduleThink( void );
 	virtual int		TranslateSchedule( int scheduleType );
 	virtual int		SelectSchedule( void );

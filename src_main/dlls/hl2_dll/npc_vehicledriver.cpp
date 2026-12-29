@@ -166,8 +166,7 @@ void CNPC_VehicleDriver::Activate( void )
 	}
 
 	m_pVehicleInterface = m_hVehicleEntity->GetServerVehicle();
-	Assert( m_pVehicleInterface );
-	if ( !m_pVehicleInterface->NPC_CanDrive() )
+	if ( !m_pVehicleInterface || !m_pVehicleInterface->NPC_CanDrive() )
 	{
 		Warning( "npc_vehicledriver %s doesn't know how to drive vehicle %s.\n", STRING(GetEntityName()), STRING(m_hVehicleEntity->GetEntityName()) );
 		UTIL_Remove( this );
@@ -184,22 +183,21 @@ void CNPC_VehicleDriver::Activate( void )
 
 void CNPC_VehicleDriver::OnRestore()
 {
-	if ( m_hVehicleEntity )
-	{
-		m_pVehicleInterface = m_hVehicleEntity->GetServerVehicle();
-		Assert( m_pVehicleInterface );
-	}
+	BaseClass::OnRestore();
+	m_pVehicleInterface = m_hVehicleEntity ? m_hVehicleEntity->GetServerVehicle() : NULL;
 }
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 void CNPC_VehicleDriver::UpdateOnRemove( void )
 {
 	// Leave our vehicle
-	if ( m_pVehicleInterface )
+	if ( m_hVehicleEntity && m_pVehicleInterface )
 	{
 		m_pVehicleInterface->NPC_SetDriver( NULL );
 	}
+	m_pVehicleInterface = NULL;
 
 	BaseClass::UpdateOnRemove();
 }
@@ -207,6 +205,20 @@ void CNPC_VehicleDriver::UpdateOnRemove( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CNPC_VehicleDriver::NPCThink()
+{
+	// A map can remove the vehicle without removing its driver. Check before
+	// gathering attack conditions or moving, both of which use the interface.
+	if ( !m_hVehicleEntity || m_hVehicleEntity->IsMarkedForDeletion() || !m_pVehicleInterface )
+	{
+		m_pVehicleInterface = NULL;
+		UTIL_Remove( this );
+		return;
+	}
+
+	BaseClass::NPCThink();
+}
+
 void CNPC_VehicleDriver::PrescheduleThink( void )
 {
 	// Keep up with my vehicle
