@@ -966,7 +966,17 @@ public:
 
 	int	GetSoundscapeIndex( const char *pName )
 	{
-		return m_soundscapes.GetStringID( pName );
+		int index = m_soundscapes.GetStringID( pName );
+		if ( IsValidIndex( index ) )
+			return index;
+
+		// Legacy names still used by two d1_canals_03 emitters. Reuse the
+		// release presets without changing the shared client/server indices.
+		if ( !Q_stricmp( pName, "underground_soundscape_03tunnel01" ) )
+			return m_soundscapes.GetStringID( "d1_canals.03entrytunnel" );
+		if ( !Q_stricmp( pName, "underground_soundscape_03steamtunn" ) )
+			return m_soundscapes.GetStringID( "d1_canals.steamtunnel" );
+		return index;
 	}
 
 	bool IsValidIndex( int index )
