@@ -16,6 +16,7 @@
 
 #if !defined( CLIENT_DLL )
 #include "entitylist.h"
+#include "vcollide_parse.h"
 #endif
 
 //-----------------------------------------------------------------------------
@@ -288,6 +289,31 @@ public:
 	
 	//---------------------------------
 
+#if !defined( CLIENT_DLL )
+	// Older saves serialized missing surface properties as "default".
+	// Only recover known wooden solids, leaving explicit materials alone.
+	static void RestoreWoodMaterial( CBaseEntity *entity, IPhysicsObject *object, int modelIndex )
+	{
+		if ( !entity || object->GetMaterialIndex() != 0 || !object->IsMoveable() ||
+			( !FClassnameIs( entity, "func_physbox" ) && !FClassnameIs( entity, "prop_physics" ) ) )
+			return;
+
+		solid_t solid;
+		if ( !PhysModelParseSolid( solid, entity, modelIndex ) ||
+			( Q_stricmp( solid.surfaceprop, "Wood_lowdensity" ) && Q_stricmp( solid.surfaceprop, "Wood_Crate" ) ) )
+			return;
+
+		int material = physprops->GetSurfaceIndex( solid.surfaceprop );
+		if ( material > 0 )
+		{
+			object->SetMaterialIndex( material );
+			// SetMass recalculates the volume-based buoyancy ratio.
+			object->SetMass( object->GetMass() );
+			object->Wake();
+		}
+	}
+#endif
+
 	void RestorePhysicsObjectAndModel( IRestore *pRestore, const PhysObjectHeader_t &header, CPhysSaveRestoreBlockHandler::QueuedItem_t *pItem, int nObjects )
 	{
 		if ( nObjects == 1 )
@@ -348,6 +374,9 @@ public:
 						if ( !fCustomCollide )
 						{
 							AssociateModel( pObject, modelIndex );
+#if !defined( CLIENT_DLL )
+							RestoreWoodMaterial( header.hEntity, pObject, modelIndex );
+#endif
 						}
 						else
 						{

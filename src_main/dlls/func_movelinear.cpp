@@ -187,6 +187,21 @@ void CFuncMoveLinear::MoveTo(Vector vPosition, float flSpeed)
 
 		LinearMove( vPosition, flSpeed );
 
+		// Orange Box wakes the fluid controller's sleeping contacts here.
+		// Our older physics interface only exposes the volume bounds.
+		if ( IsSolidFlagSet( FSOLID_VOLUME_CONTENTS ) )
+		{
+			CBaseEntity *entities[MAX_EDICTS];
+			int count = UTIL_EntitiesInBox( entities, ARRAYSIZE(entities), GetAbsMins(), GetAbsMaxs(), 0 );
+			for ( int i = 0; i < count; ++i )
+			{
+				IPhysicsObject *object = entities[i]->VPhysicsGetObject();
+				if ( object && object->IsMoveable() && object->IsAsleep() &&
+					!object->GetShadowController() && ( object->GetCallbackFlags() & CALLBACK_DO_FLUID_SIMULATION ) )
+					object->Wake();
+			}
+		}
+
 		// Clear think (that stops sounds)
 		SetThink(NULL);
 	}
