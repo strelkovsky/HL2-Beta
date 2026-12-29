@@ -68,6 +68,7 @@ public:
 	int NumberOfElements( void );
 	const CEventAction *GetFirstAction() const { return m_ActionList; }
 
+	void RemoveEventAction( const CEventAction *action );
 	float GetMaxDelay( void );
 
 	fieldtype_t ValueFieldType() { return m_Value.FieldType(); }

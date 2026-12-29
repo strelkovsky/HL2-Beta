@@ -341,6 +341,21 @@ void COutputEvent::FireOutput(CBaseEntity *pActivator, CBaseEntity *pCaller, flo
 }
 
 
+// Remove a single connection without changing the order or fire counts of its siblings.
+void CBaseEntityOutput::RemoveEventAction( const CEventAction *action )
+{
+	for ( CEventAction **link = &m_ActionList; *link; link = &(*link)->m_pNext )
+	{
+		if ( *link == action )
+		{
+			CEventAction *removed = *link;
+			*link = removed->m_pNext;
+			delete removed;
+			return;
+		}
+	}
+}
+
 void CBaseEntityOutput::ParseEventAction( const char *EventData )
 {
 	// create the new action

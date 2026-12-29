@@ -1755,16 +1755,108 @@ void CEnvSplash::InputSplash( inputdata_t &inputdata )
 	DispatchEffect( "watersplash", data );
 }
 
-// The retail BSP retains both valve timers but no longer contains their
-// env_splash targets. Repair only the missing pairs, including on old saves.
-class CCanalValveSplashes : public CAutoGameSystem
+// Keep the retail map's I/O repairs together. Work on the loaded outputs:
+// restores can contain a partially consumed list, and a revised BSP may
+// already provide some or all of the targets.
+class CCanal03Entities : public CAutoGameSystem
 {
+	static CBaseEntityOutput *Output( CBaseEntity *entity, const char *name )
+	{
+		for ( datamap_t *map = entity->GetDataDescMap(); map; map = map->baseMap )
+		{
+			for ( int i = 0; i < map->dataNumFields; ++i )
+			{
+				typedescription_t &field = map->dataDesc[i];
+				if ( ( field.flags & FTYPEDESC_OUTPUT ) && !Q_stricmp( field.externalName, name ) )
+					return reinterpret_cast<CBaseEntityOutput *>( (char *)entity + field.fieldOffset[TD_OFFSET_NORMAL] );
+			}
+		}
+		return NULL;
+	}
+
+	static void FixFlyby()
+	{
+		CBaseEntity *maker = gEntList.FindEntityByName( NULL, "underground_mh_template", NULL );
+		if ( !maker || !FClassnameIs( maker, "point_template" ) )
+			return;
+		CBaseEntityOutput *spawned = Output( maker, "OnEntitySpawned" );
+		if ( !spawned )
+			return;
+
+		// The door and the cop counter both call ForceSpawn. Start each
+		// sequence from OnEntitySpawned only, never from the earlier
+		// approach trigger. Leave its OnStartTouch stinger intact.
+		CBaseEntity *trigger = NULL;
+		while ( ( trigger = gEntList.FindEntityByClassname( trigger, "trigger_once" ) ) != NULL )
+		{
+			if ( !FStrEq( STRING( trigger->GetModelName() ), "*150" ) )
+				continue;
+			CBaseEntityOutput *approach = Output( trigger, "OnTrigger" );
+			if ( !approach )
+				continue;
+			for ( const CEventAction *a = spawned->GetFirstAction(); a; a = a->m_pNext )
+			{
+				if ( Q_strnicmp( STRING( a->m_iTarget ), "underground_script_mh_flyby1", sizeof("underground_script_mh_flyby1") - 1 )
+					|| Q_stricmp( STRING( a->m_iTargetInput ), "BeginSequence" ) )
+					continue;
+				RemoveConnection( approach, STRING( a->m_iTarget ), "BeginSequence" );
+			}
+		}
+	}
+
+	static void RemoveConnection( CBaseEntityOutput *output, const char *target, const char *input )
+	{
+		for ( const CEventAction *a = output->GetFirstAction(), *next; a; a = next )
+		{
+			next = a->m_pNext;
+			if ( !Q_stricmp( STRING( a->m_iTarget ), target ) && !Q_stricmp( STRING( a->m_iTargetInput ), input )
+				&& !a->m_iParameter )
+				output->RemoveEventAction( a );
+		}
+	}
+
+	static void FixOrphanConnections()
+	{
+		// These destinations are absent from the shipped entity lump,
+		// including templates. Never prune arbitrary unresolved names:
+		// actors may be spawned later or carried across a transition.
+		static const struct { const char *source, *output, *target, *input; } links[] =
+		{
+			{ "trigger_once", "OnTrigger", "start_hall_manhack_template_rl", "Trigger" },
+			{ "prop_physics", "OnAwakened", "start_hall_manhack_template_rl", "Trigger" },
+			{ "func_breakable", "OnBreak", "barrel_hall_1_steamjet_1_hurt", "Enable" },
+			{ "func_breakable", "OnBreak", "barrel_hall_2_steamjet_1_hurt", "Enable" },
+			{ "npc_metropolice", "OnFoundPlayer", "d1_canals_cop_combat", "PlaySound" },
+			{ "trigger_once", "OnTrigger", "underground_boards", "Break" },
+			{ "trigger_once", "OnTrigger", "gate_runner_cop_3_maker", "Enable" },
+			{ "math_counter", "OnHitMax", "underground_sound_scannerpicture01", "StopSound" },
+			{ "func_door_rotating", "OnOpen", "underground_timer_floatinghack", "Enable" },
+			{ "trigger_once", "OnStartTouch", "underground_script_mc_smg1", "StartSchedule" }
+		};
+		for ( int i = 0; i < ARRAYSIZE( links ); ++i )
+		{
+			if ( gEntList.FindEntityByName( NULL, links[i].target, NULL ) )
+				continue;
+			CBaseEntity *source = NULL;
+			while ( ( source = gEntList.FindEntityByClassname( source, links[i].source ) ) != NULL )
+			{
+				CBaseEntityOutput *out = Output( source, links[i].output );
+				if ( out )
+					RemoveConnection( out, links[i].target, links[i].input );
+			}
+		}
+	}
+
 public:
 	void LevelInitPostEntity()
 	{
 		if ( Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_03" ) )
 			return;
 
+		FixFlyby();
+		FixOrphanConnections();
+
+		// Both valve timers survive in the retail BSP, but not their env_splash targets.
 		CBaseEntity *water = gEntList.FindEntityByName( NULL, "underground_water_mhroom01", NULL );
 		if ( !water || !FClassnameIs( water, "func_water_analog" ) )
 			return;
@@ -1798,4 +1890,4 @@ public:
 	}
 };
 
-static CCanalValveSplashes g_CanalValveSplashes;
+static CCanal03Entities g_Canal03Entities;
