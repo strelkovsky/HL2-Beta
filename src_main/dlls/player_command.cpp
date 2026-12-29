@@ -299,6 +299,7 @@ void CPlayerMove::RunCommand ( CBasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 	player->m_Local.m_vecClientBaseVelocity.Init();
 
 	// Update player input button states
+	ucmd->buttons &= ~player->GetDisabledButtons();
 	player->UpdateButtonState( ucmd->buttons );
 
 	CheckMovingGround( player, ucmd->frametime );

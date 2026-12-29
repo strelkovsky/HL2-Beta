@@ -701,7 +701,10 @@ void CGameMovement::ProcessMovement( CBasePlayer *pPlayer, CMoveData *pMove )
 	m_bSpeedCropped = false;
 
 	// Run the recursive portion of the move
+	const float frameTime = gpGlobals->frametime;
+	gpGlobals->frametime *= pPlayer->GetLaggedMovementValue();
 	_ProcessMovement( pPlayer, pMove );
+	gpGlobals->frametime = frameTime;
 }
 
 //-----------------------------------------------------------------------------

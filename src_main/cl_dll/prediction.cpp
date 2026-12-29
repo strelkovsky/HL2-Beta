@@ -789,6 +789,7 @@ void CPrediction::RunCommand( C_BasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 //	VectorClear ( player->m_Local.m_vecClientBaseVelocity );
 
 	// Get button states
+	ucmd->buttons &= ~player->GetDisabledButtons();
 	player->UpdateButtonState( ucmd->buttons );
 
 // TODO

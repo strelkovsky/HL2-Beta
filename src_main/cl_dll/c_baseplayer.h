@@ -138,6 +138,9 @@ public:
 
 	void						SetMaxSpeed( float flMaxSpeed ) { m_flMaxspeed = flMaxSpeed; }
 	float						MaxSpeed() const		{ return m_flMaxspeed; }
+	// A zero delta in a pre-speedmod save means normal movement.
+	float GetLaggedMovementValue() const { return 1.0f + m_flMovementScaleDelta; }
+	int GetDisabledButtons() const { return m_nDisabledButtons; }
 
 	// Should this object cast shadows?
 	virtual ShadowType_t		ShadowCastType() { return SHADOWS_NONE; }
@@ -290,6 +293,8 @@ private:
 	EHANDLE			m_hOldVehicle;
 	
 	float			m_flMaxspeed;
+	float m_flMovementScaleDelta;
+	int m_nDisabledButtons;
 	int				m_iHealth;
 
 	CInterpolatedVar< Vector >	m_iv_vecViewOffset;

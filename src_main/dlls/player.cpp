@@ -122,6 +122,61 @@ BEGIN_SIMPLE_DATADESC( CPlayerState )
 	// DEFINE_FIELD( CPlayerState, anglechangefinal, FIELD_FLOAT ),
 END_DATADESC()
 
+class CMovementSpeedMod : public CPointEntity
+{
+	DECLARE_CLASS( CMovementSpeedMod, CPointEntity );
+	DECLARE_DATADESC();
+public:
+	void InputModifySpeed( inputdata_t &data )
+	{
+		CBasePlayer *player = ToBasePlayer( data.pActivator );
+		if ( !player && gpGlobals->maxClients == 1 )
+			player = UTIL_PlayerByIndex( 1 );
+		if ( player )
+			player->ApplySpeedMod( data.value.Float(), GetSpawnFlags() );
+	}
+};
+LINK_ENTITY_TO_CLASS( player_speedmod, CMovementSpeedMod );
+BEGIN_DATADESC( CMovementSpeedMod )
+	DEFINE_INPUTFUNC( CMovementSpeedMod, FIELD_FLOAT, "ModifySpeed", InputModifySpeed ),
+END_DATADESC()
+
+void CBasePlayer::ApplySpeedMod( float scale, int flags )
+{
+	const bool restore = scale == 1.0f;
+	m_flMovementScaleDelta = max( 0.0f, scale ) - 1.0f;
+	const int buttons[] = { IN_JUMP, IN_DUCK, IN_USE, IN_SPEED, IN_ATTACK | IN_ATTACK2 };
+	int mask = 0;
+	for ( int i = 0; i < ARRAYSIZE( buttons ); ++i )
+		if ( flags & ( 4 << i ) )
+			mask |= buttons[i];
+	if ( restore )
+		m_nDisabledButtons &= ~mask;
+	else
+		m_nDisabledButtons |= mask;
+	if ( flags & 1 )
+	{
+		if ( !restore && GetActiveWeapon() )
+		{
+			m_hLastWeapon = GetActiveWeapon();
+			GetActiveWeapon()->Holster();
+			ClearActiveWeapon();
+		}
+		else if ( restore && !GetActiveWeapon() && m_hLastWeapon.Get() )
+			Weapon_Switch( m_hLastWeapon.Get() );
+	}
+	if ( flags & 2 )
+	{
+		if ( restore )
+			m_Local.m_iHideHUD &= ~HIDEHUD_ALL;
+		else
+			m_Local.m_iHideHUD |= HIDEHUD_ALL;
+	}
+	if ( !restore && FlashlightIsOn() )
+		FlashlightTurnOff();
+}
+
+
 // Global Savedata for player
 BEGIN_DATADESC( CBasePlayer )
 	DEFINE_INPUTFUNC( CBasePlayer, FIELD_INTEGER, "SetHealth", InputSetHealth ),
@@ -222,6 +277,8 @@ BEGIN_DATADESC( CBasePlayer )
 
 	DEFINE_AUTO_ARRAY( CBasePlayer, m_hViewModel, FIELD_EHANDLE ),
 	DEFINE_FIELD( CBasePlayer, m_flMaxspeed, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, m_flMovementScaleDelta, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, m_nDisabledButtons, FIELD_INTEGER ),
 	DEFINE_FIELD( CBasePlayer, m_flWaterJumpTime, FIELD_TIME ),
 	DEFINE_FIELD( CBasePlayer, m_vecWaterJumpVel, FIELD_VECTOR ),
 	DEFINE_FIELD( CBasePlayer, m_nImpulse, FIELD_INTEGER ),
@@ -3599,6 +3656,8 @@ void CBasePlayer::Spawn( void )
 	SetMoveType( MOVETYPE_WALK );
 	m_iMaxHealth		= m_iHealth;
 	m_flMaxspeed		= 0.0f;
+	m_flMovementScaleDelta = 0;
+	m_nDisabledButtons = 0;
 
 	// Clear all flags except for FL_FULLEDICT
 	if ( GetFlags() & FL_FAKECLIENT )
@@ -5786,6 +5845,8 @@ void SendProxy_CropFlagsToPlayerFlagBitsLength( const void *pStruct, const void 
 		SendPropInt		(SENDINFO(m_iHealth), 10 ),
 
 		SendPropFloat		(SENDINFO(m_flMaxspeed), 12, SPROP_ROUNDDOWN, 0.0f, 2048.0f ),  // CL
+		SendPropFloat( SENDINFO(m_flMovementScaleDelta), 0, SPROP_NOSCALE ),
+		SendPropInt( SENDINFO(m_nDisabledButtons), 32, SPROP_UNSIGNED ),
 
 		// Data that only gets sent to the local player.
 		SendPropDataTable( "localdata", 0, &REFERENCE_SEND_TABLE(DT_LocalPlayerExclusive), SendProxy_SendLocalDataTable ),

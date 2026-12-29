@@ -408,6 +408,10 @@ public:
 	int		ArmorValue() const		{ return m_ArmorValue; }
 	bool	HUDNeedsRestart() const { return m_fInitHUD; }
 	float	MaxSpeed() const		{ return m_flMaxspeed; }
+	// A zero delta in a pre-speedmod save means normal movement.
+	float GetLaggedMovementValue() const { return 1.0f + m_flMovementScaleDelta; }
+	int GetDisabledButtons() const { return m_nDisabledButtons; }
+	void ApplySpeedMod( float scale, int flags );
 	Activity GetActivity( ) const	{ return m_Activity; }
 	inline void SetActivity( Activity eActivity ) { m_Activity = eActivity; }
 	bool	IsPlayerLockedInPlace() const { return m_iPlayerLocked != 0; }
@@ -635,6 +639,8 @@ private:
 
 // Replicated to all clients
 	CNetworkVar( float, m_flMaxspeed );
+	CNetworkVar( float, m_flMovementScaleDelta );
+	CNetworkVar( int, m_nDisabledButtons );
 	
 // Not transmitted
 	float					m_flWaterJumpTime;  // used to be called teleport_time
