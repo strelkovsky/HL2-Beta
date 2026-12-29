@@ -7178,8 +7178,12 @@ void CAI_BaseNPC::DiscardScheduleState()
 	// We don't save/restore routes yet
 	GetNavigator()->ClearGoal();
 
-	// We don't save/restore schedules yet
+	// A saved failure belongs to the discarded task. Do not select its
+	// fallback after the schedule changed or its route could not be restored.
 	ClearSchedule();
+	ClearCondition( COND_TASK_FAILED );
+	m_ScheduleState.taskFailureCode = NO_TASK_FAILURE;
+	m_failSchedule = SCHED_NONE;
 
 	// Reset animation
 	m_Activity = ACT_RESET;
