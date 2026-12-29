@@ -63,7 +63,6 @@ public:
 
 	void		CreateDropLine( void );
 
-	bool		IsUnreachable( CBaseEntity* pEntity );
 
 	bool		FInAimCone( const Vector &vecSpot );
 
@@ -84,6 +83,7 @@ public:
 	Activity NPC_TranslateActivity( Activity newActivity );
 	virtual int	SelectSchedule( void );
 	virtual int TranslateSchedule( int scheduleType );
+	virtual int SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t taskFailCode );
 
 	DECLARE_DATADESC();
 

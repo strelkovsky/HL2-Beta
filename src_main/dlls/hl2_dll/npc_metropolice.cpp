@@ -715,11 +715,8 @@ int CNPC_MetroPolice::SelectSchedule( void )
 					}
 					if ( HasCondition( COND_METROPOLICE_FACE_ENEMY ) )
 						return SCHED_METROPOLICE_FACE_ENEMY;
-					if ( !HasCondition( COND_ENEMY_UNREACHABLE ) )
-						return SCHED_CHASE_ENEMY;
+					return HasCondition( COND_ENEMY_UNREACHABLE ) ? SCHED_STANDOFF : SCHED_CHASE_ENEMY;
 				}
-
-				float flEnemyDist = ( GetEnemy()->GetLocalOrigin() - GetLocalOrigin() ).Length();
 
 				if( HasCondition( COND_NEW_ENEMY ) )
 				{
@@ -791,18 +788,16 @@ int CNPC_MetroPolice::SelectSchedule( void )
 				{
 					return SCHED_METROPOLICE_DEPLOY_MANHACK;
 				}
-				// If you can't see the enemy, but you're close, overwatch
-				else if( !HasCondition( COND_SEE_ENEMY ) && flEnemyDist <= 512 )
-				{
-					return SCHED_METROPOLICE_OVERWATCH_LOS;
-				}
-				else
-				{
-	#if 0
-					Msg("DIST:%f\n", flEnemyDist );
-	#endif
-					return SCHED_METROPOLICE_CHASE_ENEMY;
-				}
+				// A covered enemy is a firing-position problem, not a reason to run
+				// to the player's current (and potentially inaccessible) origin.
+				if ( ( HasCondition( COND_ENEMY_OCCLUDED ) || !HasCondition( COND_SEE_ENEMY ) ) &&
+					!( GetEnemy()->GetFlags() & FL_NOTARGET ) )
+					return SCHED_ESTABLISH_LINE_OF_FIRE;
+
+				if ( IsUnreachable( GetEnemy() ) )
+					return SCHED_STANDOFF;
+
+				return SCHED_METROPOLICE_CHASE_ENEMY;
 			}
 			break;
 		}
@@ -813,10 +808,25 @@ int CNPC_MetroPolice::SelectSchedule( void )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+int CNPC_MetroPolice::SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t taskFailCode )
+{
+	if ( failedSchedule == SCHED_METROPOLICE_CHASE_ENEMY )
+		return SCHED_ESTABLISH_LINE_OF_FIRE;
+
+	return BaseClass::SelectFailSchedule( failedSchedule, failedTask, taskFailCode );
+}
+
+//-----------------------------------------------------------------------------
 int CNPC_MetroPolice::TranslateSchedule( int scheduleType )
 {
 	switch( scheduleType )
 	{
+	case SCHED_ESTABLISH_LINE_OF_FIRE:
+		return SCHED_METROPOLICE_OVERWATCH_LOS;
+
+	case SCHED_FAIL_ESTABLISH_LINE_OF_FIRE:
+		return SCHED_STANDOFF;
+
 	case SCHED_CHASE_ENEMY:
 		if ( !IsRunningBehavior() && !( GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_stunstick" ) ) )
 			return SCHED_METROPOLICE_CHASE_ENEMY;
@@ -976,43 +986,80 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 		}
 		break;
 
-	case TASK_GET_PATH_TO_ENEMY_LOS:
+	case TASK_GET_PATH_TO_ENEMY:
+		if ( !IsCurSchedule( SCHED_METROPOLICE_CHASE_ENEMY, false ) || !GetEnemy() )
 		{
-			if ( GetEnemy() == NULL )
+			BaseClass::StartTask( pTask );
+			break;
+		}
+
+		// A target across a canal may be in sight but on another island.
+		// Try the pursuit once, then look for a firing position on our side.
+		if ( IsUnreachable( GetEnemy() ) )
+		{
+			SetSchedule( SCHED_STANDOFF );
+			break;
+		}
+		if ( GetNavigator()->SetGoal( GOALTYPE_ENEMY, AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL ) )
+		{
+			TaskComplete();
+		}
+		else
+		{
+			RememberUnreachable( GetEnemy() );
+			SetSchedule( SCHED_ESTABLISH_LINE_OF_FIRE );
+		}
+		break;
+
+	case TASK_GET_PATH_TO_ENEMY_LOS:
+	case TASK_GET_PATH_TO_ENEMY_LKP_LOS:
+		{
+			if ( !GetEnemy() )
 			{
-				TaskFail(FAIL_NO_ENEMY);
+				TaskFail( FAIL_NO_ENEMY );
 				return;
 			}
-		
-			float flMaxRange = 2000;
-			float flMinRange = 0;
-			if (GetActiveWeapon())
-			{
-				flMaxRange = max(GetActiveWeapon()->m_fMaxRange1,GetActiveWeapon()->m_fMaxRange2);
-				flMinRange = min(GetActiveWeapon()->m_fMinRange1,GetActiveWeapon()->m_fMinRange2);
-			}
 
-			// Check against NPC's max range
-			if (flMaxRange > m_flDistTooFar)
+			float maxRange = 2000.0f;
+			float minRange = 0.0f;
+			if ( GetActiveWeapon() )
 			{
-				flMaxRange = m_flDistTooFar;
+				maxRange = max( GetActiveWeapon()->m_fMaxRange1, GetActiveWeapon()->m_fMaxRange2 );
+				minRange = min( GetActiveWeapon()->m_fMinRange1, GetActiveWeapon()->m_fMinRange2 );
 			}
+			maxRange = min( maxRange, m_flDistTooFar );
 
+			// Check a local sidestep first, even on a ledge without navigation nodes.
+			// Use the last known position when the enemy has disappeared behind cover.
+			Vector target = pTask->iTask == TASK_GET_PATH_TO_ENEMY_LKP_LOS ? GetEnemyLKP() : GetEnemy()->GetAbsOrigin();
+			Vector eye = target + GetEnemy()->GetViewOffset();
 			Vector posLos;
-			Vector losTarget;
-
-			losTarget = GetEnemy()->WorldSpaceCenter();
-			losTarget.z = GetEnemy()->GetAbsMins().z;
-
-			if ( GetTacticalServices()->FindLos(GetEnemy()->GetLocalOrigin(), losTarget, flMinRange, flMaxRange, 1.0, &posLos) )
+			bool found = GetTacticalServices()->FindLateralLos( eye, &posLos );
+			if ( found )
 			{
-				AI_NavGoal_t goal( posLos, ACT_RUN, AIN_HULL_TOLERANCE );
-				GetNavigator()->SetGoal( goal );
+				float distance = ( posLos - eye ).Length();
+				found = distance > minRange && distance < maxRange;
+			}
+
+			if ( !found && GetNavigator()->GetNearestNode() != AIN_NO_NODE )
+				found = GetTacticalServices()->FindLos( target, eye, minRange, maxRange, 1.0f, &posLos );
+
+			if ( !found )
+			{
+				// Hold this position until the enemy is exposed or the situation changes.
+				SetSchedule( SCHED_STANDOFF );
+				return;
+			}
+
+			AI_NavGoal_t goal( posLos, ACT_RUN, AIN_HULL_TOLERANCE );
+			if ( GetNavigator()->SetGoal( goal, AIN_CLEAR_TARGET | AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL ) )
+			{
+				GetNavigator()->SetArrivalDirection( target - goal.dest );
+				TaskComplete();
 			}
 			else
 			{
-				// no coverwhatsoever.
-				TaskFail(FAIL_NO_SHOOT);
+				SetSchedule( SCHED_STANDOFF );
 			}
 			break;
 		}
@@ -1124,20 +1171,6 @@ void CNPC_MetroPolice::CreateDropLine( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Never consider my enemy unreachable if I have a manhack I could throw
-//-----------------------------------------------------------------------------
-bool CNPC_MetroPolice::IsUnreachable( CBaseEntity* pEntity )
-{
-	if( /*m_iManhacks > 0 &&*/ GetEnemy() == pEntity )
-	{
-		// My enemy is never unreachable.
-		return false;
-	}
-
-	return BaseClass::IsUnreachable( pEntity );
-}
-
-
 //-----------------------------------------------------------------------------
 bool CNPC_MetroPolice::FInAimCone( const Vector &vecSpot )
 {
@@ -1317,17 +1350,20 @@ DEFINE_SCHEDULE
 	SCHED_METROPOLICE_OVERWATCH_LOS,
 
 	"	Tasks"
-	"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_METROPOLICE_OVERWATCH"
-	"		TASK_GET_PATH_TO_ENEMY_LKP_LOS	0"
+	"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_FAIL_ESTABLISH_LINE_OF_FIRE"
+	"		TASK_FACE_ENEMY					0"
 	"		TASK_SET_TOLERANCE_DISTANCE		48"
+	"		TASK_GET_PATH_TO_ENEMY_LKP_LOS	0"
 	"		TASK_RUN_PATH					0"
 	"		TASK_WAIT_FOR_MOVEMENT			0"
-	"		TASK_SET_SCHEDULE				SCHEDULE:SCHED_METROPOLICE_OVERWATCH"
-	"	"
+	"		TASK_SET_SCHEDULE				SCHEDULE:SCHED_COMBAT_FACE"
 	"	Interrupts"
 	"		COND_CAN_RANGE_ATTACK1"
+	"		COND_CAN_MELEE_ATTACK1"
 	"		COND_NEW_ENEMY"
-	"		COND_HAVE_ENEMY_LOS"
+	"		COND_ENEMY_DEAD"
+	"		COND_LOST_ENEMY"
+	"		COND_HEAR_DANGER"
 );
 
 //=========================================================
@@ -1431,7 +1467,7 @@ DEFINE_SCHEDULE
 	SCHED_METROPOLICE_CHASE_ENEMY,
 
 	"	Tasks"
-	"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_METROPOLICE_OVERWATCH"
+	"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_ESTABLISH_LINE_OF_FIRE"
 	"		TASK_SET_TOLERANCE_DISTANCE		24"
 	"		TASK_GET_PATH_TO_ENEMY			0"
 //	"		TASK_RUN_PATH_TIMED				1"	
