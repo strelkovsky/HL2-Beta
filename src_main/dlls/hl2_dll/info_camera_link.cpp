@@ -82,6 +82,16 @@ void RestoreLegacyFinaleEntities()
 		char classname[MAPKEY_MAXLENGTH];
 		if ( block.ExtractValue( "classname", classname ) )
 		{
+			if ( !Q_stricmp( classname, "point_camera" ) )
+			{
+				char name[MAPKEY_MAXLENGTH], aspect[MAPKEY_MAXLENGTH];
+				if ( block.ExtractValue( "targetname", name ) && block.ExtractValue( "UseScreenAspectRatio", aspect ) )
+				{
+					CPointCamera *camera = dynamic_cast<CPointCamera *>( gEntList.FindEntityByName( NULL, name, NULL ) );
+					if ( camera )
+						camera->UseScreenAspectRatio( atoi( aspect ) != 0 );
+				}
+			}
 			for ( int i = 0; i < ARRAYSIZE( classes ); ++i )
 			{
 				if ( !missing[i] || Q_stricmp( classname, classes[i] ) )

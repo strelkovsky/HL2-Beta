@@ -28,6 +28,7 @@ public:
 
 	// Tell the client that this camera needs to be rendered
 	void SetActive( bool bActive );
+	void UseScreenAspectRatio( bool enabled ) { m_bUseScreenAspectRatio = enabled; }
 	bool ShouldTransmit( const edict_t *recipient, 
 						           const void *pvs, int clientArea );
 
@@ -45,6 +46,7 @@ private:
 	CNetworkVar( float, m_FOV );
 	CNetworkVar( float, m_Resolution );
 	CNetworkVar( bool, m_bActive );
+	CNetworkVar( bool, m_bUseScreenAspectRatio );
 	bool	m_bLastActive;
 
 	// Allows the mapmaker to control whether a camera is active or not

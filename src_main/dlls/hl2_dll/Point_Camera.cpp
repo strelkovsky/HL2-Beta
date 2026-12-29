@@ -182,6 +182,7 @@ void CPointCamera::InputSetOff( inputdata_t &inputdata )
 }
 
 BEGIN_DATADESC( CPointCamera )
+	DEFINE_KEYFIELD( CPointCamera, m_bUseScreenAspectRatio, FIELD_BOOLEAN, "UseScreenAspectRatio" ),
 
 	// Save/restore Keyvalue fields
 	DEFINE_KEYFIELD( CPointCamera, m_FOV,		FIELD_FLOAT, "FOV" ),
@@ -209,5 +210,6 @@ IMPLEMENT_SERVERCLASS_ST( CPointCamera, DT_PointCamera )
 	SendPropFloat( SENDINFO( m_FOV ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_Resolution ), 0, SPROP_NOSCALE ),
 	SendPropInt( SENDINFO( m_bActive ), 1, SPROP_UNSIGNED ),
+	SendPropInt( SENDINFO( m_bUseScreenAspectRatio ), 1, SPROP_UNSIGNED ),
 END_SEND_TABLE()
 

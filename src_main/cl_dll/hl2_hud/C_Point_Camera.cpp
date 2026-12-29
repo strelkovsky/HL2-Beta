@@ -12,11 +12,13 @@ IMPLEMENT_CLIENTCLASS_DT( C_PointCamera, DT_PointCamera, CPointCamera )
 	RecvPropFloat( RECVINFO( m_FOV ) ), 
 	RecvPropFloat( RECVINFO( m_Resolution ) ), 
 	RecvPropInt( RECVINFO( m_bActive ) ),
+	RecvPropInt( RECVINFO( m_bUseScreenAspectRatio ) ),
 END_RECV_TABLE()
 
 C_PointCamera::C_PointCamera()
 {
 	m_bActive = false;
+	m_bUseScreenAspectRatio = false;
 }
 
 bool C_PointCamera::ShouldDraw()

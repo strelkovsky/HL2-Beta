@@ -23,6 +23,7 @@ public:
 	C_PointCamera();
 
 	bool IsActive();
+	bool UseScreenAspectRatio() const { return m_bUseScreenAspectRatio; }
 	
 	// C_BaseEntity.
 	virtual bool	ShouldDraw();
@@ -34,6 +35,7 @@ private:
 	float m_FOV;
 	float m_Resolution;
 	bool m_bActive;
+	bool m_bUseScreenAspectRatio;
 };
 
 #endif // C_POINTCAMERA_H

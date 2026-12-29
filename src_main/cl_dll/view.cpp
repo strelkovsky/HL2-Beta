@@ -609,7 +609,7 @@ void CViewRender::DrawHighEndMonitors( CViewSetup cameraView )
 		cameraView.angles = pCameraEnt->GetAbsAngles();
 		cameraView.fov = pCameraEnt->GetFOV();
 		cameraView.m_bOrtho = false;
-		cameraView.m_bForceAspectRatio1To1 = true;
+		cameraView.m_bForceAspectRatio1To1 = !pCameraEnt->UseScreenAspectRatio();
 		ViewDrawScene( true, cameraView );
 		//			RenderView( cameraView, false );
 		cameraNum++;
@@ -661,6 +661,7 @@ void CViewRender::DrawLowEndMonitors( CViewSetup cameraView, const vrect_t *rect
 //			AddVisOrigin( cameraView.origin );
 			cameraView.angles = pCameraEnt->GetAbsAngles();
 			cameraView.fov = pCameraEnt->GetFOV();
+			cameraView.m_bForceAspectRatio1To1 = !pCameraEnt->UseScreenAspectRatio();
 			cameraView.m_bOrtho = false;
 			// Render world and all entities, particles, etc.
 			// Start view, clear frame/z buffer if necessary
