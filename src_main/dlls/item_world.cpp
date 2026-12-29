@@ -8,6 +8,7 @@
 #include "cbase.h"
 #include "player.h"
 #include "items.h"
+#include "iservervehicle.h"
 #include "gamerules.h"
 #include "engine/IEngineSound.h"
 
@@ -171,6 +172,14 @@ extern int gEvilImpulse101;
 //-----------------------------------------------------------------------------
 void CItem::ItemTouch( CBaseEntity *pOther )
 {
+	// Let the driver collect supplies when the vehicle touches them.
+	if ( IServerVehicle *pVehicle = pOther->GetServerVehicle() )
+	{
+		pOther = pVehicle->GetPassenger();
+		if ( !pOther )
+			return;
+	}
+
 	// if it's not a player, ignore
 	if ( !pOther->IsPlayer() )
 	{
