@@ -2097,37 +2097,68 @@ bool CGameMovement::LadderMove( void )
 	// Release maps use invisible, endpoint-based ladders. Their endpoints
 	// are networked so prediction and the server choose the same ladder.
 	CCompatLadder *usable = NULL;
-	float nearest = 40.0f * 40.0f;
+	const bool attached = player->GetMoveType() == MOVETYPE_LADDER;
+	const bool usePressed = (mv->m_nButtons & IN_USE) && !(mv->m_nOldButtons & IN_USE);
+	// A use mount can reach a raised endpoint (e.g. the spiral in d1_canals_05).
+	// Keep the normal walk-on range separate so passing a ladder won't grab it.
+	const bool reachEndpoint = usePressed || attached;
+	float nearest = reachEndpoint ? 64.0f * 64.0f : 40.0f * 40.0f;
+	Vector closest;
 	for (int i=0; i<CCompatLadder::s_ladders.Count(); ++i)
 	{
 		CCompatLadder *candidate=CCompatLadder::s_ladders[i];
 		if (!candidate || !candidate->Enabled()) continue;
 		const Vector bottom=candidate->Bottom(), top=candidate->Top();
-		if (mv->m_vecOrigin.z < bottom.z-18 || mv->m_vecOrigin.z > top.z+4) continue;
-		Vector delta=bottom-mv->m_vecOrigin; delta.z=0;
-		float dist=delta.LengthSqr();
-		if (dist < nearest) { nearest=dist; usable=candidate; }
+		if (!reachEndpoint && (mv->m_vecOrigin.z < bottom.z-18 || mv->m_vecOrigin.z > top.z+4)) continue;
+		Vector point;
+		CalcClosestPointOnLineSegment( mv->m_vecOrigin, bottom, top, point );
+		Vector delta = point - mv->m_vecOrigin;
+		if ( !reachEndpoint )
+			delta.z = 0;
+		float dist = delta.LengthSqr();
+		if ( dist >= nearest )
+			continue;
+		if ( !attached )
+		{
+			// Check both foot and half-hull height, as in CHL2GameMovement::Findladder.
+			trace_t tr;
+			UTIL_TraceLine( mv->m_vecOrigin, point, MASK_PLAYERSOLID, player, COLLISION_GROUP_NONE, &tr );
+			if ( tr.fraction < 1 && tr.m_pEnt != candidate )
+			{
+				Vector from = mv->m_vecOrigin;
+				const bool ducked = player->m_Local.m_bDucked;
+				from.z += ( GetPlayerMaxs( ducked ).z - GetPlayerMins( ducked ).z ) * 0.5f;
+				// A bottom endpoint can lie exactly on the step. Keep the trace
+				// above the floor so the plane tolerance doesn't reject it.
+				Vector to = point;
+				if ( point.z == bottom.z )
+					to.z += 1.0f;
+				UTIL_TraceLine( from, to, MASK_PLAYERSOLID, player, COLLISION_GROUP_NONE, &tr );
+				if ( tr.fraction < 1 && tr.m_pEnt != candidate )
+					continue;
+			}
+		}
+		nearest = dist;
+		usable = candidate;
+		closest = point;
 	}
 	if (usable)
 	{
-		Vector toward=usable->Bottom()-mv->m_vecOrigin; toward.z=0;
+		Vector toward=closest-mv->m_vecOrigin; toward.z=0;
 		float distance=VectorNormalize(toward);
 		Vector input=m_vecForward*mv->m_flForwardMove + m_vecRight*mv->m_flSideMove;
 		input.z=0;
-		const bool attached=player->GetMoveType()==MOVETYPE_LADDER;
-		bool canReach=true;
-		if (!attached)
-		{
-			// Like SE2007, do not mount through intervening world geometry.
-			Vector from=mv->m_vecOrigin+Vector(0,0,36);
-			Vector to=usable->Bottom(); to.z=from.z;
-			trace_t ladderTrace;
-			UTIL_TraceLine(from,to,MASK_PLAYERSOLID,player,COLLISION_GROUP_NONE,&ladderTrace);
-			canReach=(ladderTrace.fraction==1.0f);
-		}
-		if (attached || (canReach && distance>1 && DotProduct(input,toward)>0.0f))
+		Vector view = m_vecForward;
+		view.z = 0;
+		const bool useMount = usePressed && DotProduct( view, closest - mv->m_vecOrigin + view * 8.0f ) >= 0;
+		if (attached || useMount || (distance>1 && DotProduct(input,toward)>0.0f && !usePressed))
 		{
 			Vector normal = distance>1 ? -toward : player->m_vecLadderNormal;
+			if ( !attached && distance <= 1 )
+			{
+				normal = -view;
+				VectorNormalize( normal );
+			}
 			normal.z=0;
 			if (!attached)
 			{
@@ -2154,7 +2185,7 @@ bool CGameMovement::LadderMove( void )
 
 			// Prefer a map dismount to a step in the mount direction. A roof
 			// may also stop the hull short of the end of the ladder.
-			const bool useDismount = attached && ( mv->m_nButtons & IN_USE ) && !( mv->m_nOldButtons & IN_USE );
+			const bool useDismount = attached && usePressed;
 			if ( useDismount || ( up && mountSide > 0 && usable->Top().z - mv->m_vecOrigin.z <= 100.0f ) )
 			{
 				const bool atTop = mv->m_vecOrigin.z >= usable->Top().z - 8.0f;
@@ -2243,7 +2274,18 @@ bool CGameMovement::LadderMove( void )
 				}
 			}
 			mv->m_vecVelocity.Init();
-			if (up || down)
+			if ( ( ( !attached && useMount ) || mv->m_vecOrigin.z < usable->Bottom().z ) && gpGlobals->frametime > 0 )
+			{
+				// Clear the lip before moving the hull onto the axis. The
+				// endpoint itself can be flush with a solid step.
+				Vector goal = closest;
+				if ( mv->m_vecOrigin.z < usable->Bottom().z )
+					goal.z = usable->Bottom().z + 4.0f;
+				Vector approach = goal - mv->m_vecOrigin;
+				float travel = VectorNormalize( approach );
+				mv->m_vecVelocity = approach * min( MAX_CLIMB_SPEED, travel / gpGlobals->frametime );
+			}
+			else if (up || down)
 			{
 				// Entering from the top must pass the ladder axis before descent;
 				// otherwise the upper platform blocks downward movement.
