@@ -144,7 +144,10 @@ bool StandardFilterRules( IHandleEntity *pHandleEntity, int fContentsMask )
 	if ( !pCollide )
 		return true;
 
-	if ( pCollide->GetSolidFlags() & FSOLID_VOLUME_CONTENTS )
+	// Keep fluid volumes out of ordinary solid traces, but allow explicit
+	// water queries to reach moving brush models, as in Orange Box.
+	if ( ( pCollide->GetSolidFlags() & FSOLID_VOLUME_CONTENTS ) &&
+		 !( fContentsMask & ( CONTENTS_WATER | CONTENTS_SLIME ) ) )
 		return false;
 
 	// This code is used to cull out tests against moving entities
