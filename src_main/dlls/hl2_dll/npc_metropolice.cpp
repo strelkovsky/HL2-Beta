@@ -28,6 +28,8 @@
 #include "soundenvelope.h"
 #include "npc_manhack.h"
 #include "hl2_player.h"
+#include "collisionutils.h"
+#include "vmatrix.h"
 
 ConVar	sk_metropolice_health( "sk_metropolice_health","0");
 ConVar	metropolice_move_and_melee( "metropolice_move_and_melee", "1" );
@@ -56,6 +58,8 @@ enum SquadSlot_T
 	SQUAD_SLOT_POLICE_ATTACK_WAND1,
 	SQUAD_SLOT_POLICE_ATTACK_WAND2,
 	SQUAD_SLOT_POLICE_ADVANCE,
+	SQUAD_SLOT_POLICE_COVERING_FIRE1,
+	SQUAD_SLOT_POLICE_COVERING_FIRE2,
 };
 
 //=========================================================
@@ -108,6 +112,9 @@ enum
 	SCHED_METROPOLICE_ACTIVATE_BATON,
 	SCHED_METROPOLICE_FACE_ENEMY,
 	SCHED_METROPOLICE_CLEAR_RAPPEL_POINT,
+	SCHED_METROPOLICE_AIM_STITCH_TIGHTLY,
+	SCHED_METROPOLICE_AIM_STITCH_AT_AIRBOAT,
+	SCHED_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT,
 };
 
 //-----------------------------------------------------------------------------
@@ -121,6 +128,11 @@ enum
 	TASK_METROPOLICE_SPEAK_LOCATE,
 	TASK_METROPOLICE_RAPPEL,
 	TASK_METROPOLICE_DIE_INSTANTLY,
+	TASK_METROPOLICE_AIM_STITCH_TIGHTLY,
+	TASK_METROPOLICE_AIM_STITCH_AT_AIRBOAT,
+	TASK_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT,
+	TASK_METROPOLICE_RELOAD_FOR_BURST,
+	TASK_METROPOLICE_BURST_ATTACK,
 };
 
 //-----------------------------------------------------------------------------
@@ -136,6 +148,18 @@ enum MPolice_Conds
 LINK_ENTITY_TO_CLASS( npc_metropolice, CNPC_MetroPolice );
 
 BEGIN_DATADESC( CNPC_MetroPolice )
+	DEFINE_FIELD( CNPC_MetroPolice, m_vecBurstTargetPos, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_vecBurstDelta, FIELD_VECTOR ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_nBurstHits, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_nMaxBurstHits, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_nBurstReloadCount, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_vecBurstLineOfDeathDelta, FIELD_VECTOR ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_vecBurstLineOfDeathOrigin, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_nBurstMode, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_flBurstSteerDistance, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_flValidStitchTime, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_nBurstShots, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_flNextBurst, FIELD_TIME ),
 
 	DEFINE_FIELD( CNPC_MetroPolice, m_iPistolClips, FIELD_INTEGER ),
 	DEFINE_KEYFIELD( CNPC_MetroPolice, m_fWeaponDrawn, FIELD_BOOLEAN, "weapondrawn" ),
@@ -174,8 +198,13 @@ void CNPC_MetroPolice::NotifyDeadFriend ( CBaseEntity* pFriend )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
+#include "metropolice_airboat.inl"
+
 CNPC_MetroPolice::CNPC_MetroPolice()
 {
+	m_nBurstMode = BURST_NOT_ACTIVE;
+	m_nBurstReloadCount = 20;
+	m_LastShootSlot = SQUAD_SLOT_NONE;
 }
 
 
@@ -760,32 +789,26 @@ int CNPC_MetroPolice::SelectSchedule( void )
 
 				if( HasCondition( COND_CAN_RANGE_ATTACK1 ) )
 				{
-					if( ( m_LastShootSlot != SQUAD_SLOT_POLICE_ATTACK_PISTOL1 ||
-						  !m_TimeYieldShootSlot.Expired() ) &&
-						OccupyStrategySlot( SQUAD_SLOT_POLICE_ATTACK_PISTOL1 ) )
+					if ( CanStitchAirboat() )
 					{
-						if ( m_LastShootSlot != SQUAD_SLOT_POLICE_ATTACK_PISTOL1 )
-							m_TimeYieldShootSlot.Reset();
-						m_LastShootSlot = SQUAD_SLOT_POLICE_ATTACK_PISTOL1;
-						return SCHED_RANGE_ATTACK1;
+						m_LastShootSlot = SQUAD_SLOT_NONE;
+						return SelectStitchSchedule();
 					}
-					else if( ( m_LastShootSlot != SQUAD_SLOT_POLICE_ATTACK_PISTOL2 ||
-						  !m_TimeYieldShootSlot.Expired() ) &&
-						OccupyStrategySlot( SQUAD_SLOT_POLICE_ATTACK_PISTOL2 ) )
-					{
-						if ( m_LastShootSlot != SQUAD_SLOT_POLICE_ATTACK_PISTOL2 )
-							m_TimeYieldShootSlot.Reset();
-						m_LastShootSlot = SQUAD_SLOT_POLICE_ATTACK_PISTOL2;
+
+					// Airboat attackers share the two attack slots with SMGs.
+					bool boat = IsEnemyInAnAirboat();
+					int first = boat ? SQUAD_SLOT_ATTACK1 : SQUAD_SLOT_POLICE_ATTACK_PISTOL1;
+					int second = boat ? SQUAD_SLOT_ATTACK2 : SQUAD_SLOT_POLICE_ATTACK_PISTOL2;
+					if ( TryToEnterPistolSlot( first ) || TryToEnterPistolSlot( second ) )
 						return SCHED_RANGE_ATTACK1;
-					}
 					else if( CanDeployManhack() && OccupyStrategySlot( SQUAD_SLOT_POLICE_DEPLOY_MANHACK ) )
 					{
-						m_LastShootSlot = 0;
+						m_LastShootSlot = SQUAD_SLOT_NONE;
 						return SCHED_METROPOLICE_DEPLOY_MANHACK;
 					}
 					else
 					{
-						m_LastShootSlot = 0;
+						m_LastShootSlot = SQUAD_SLOT_NONE;
 						return SCHED_METROPOLICE_ADVANCE;
 					}
 				}
@@ -796,6 +819,9 @@ int CNPC_MetroPolice::SelectSchedule( void )
 				}
 				// A covered enemy is a firing-position problem, not a reason to run
 				// to the player's current (and potentially inaccessible) origin.
+				if ( CanStitchAirboat() && HasCondition( COND_SEE_ENEMY ) )
+					return SCHED_ESTABLISH_LINE_OF_FIRE;
+
 				if ( ( HasCondition( COND_ENEMY_OCCLUDED ) || !HasCondition( COND_SEE_ENEMY ) ) &&
 					!( GetEnemy()->GetFlags() & FL_NOTARGET ) )
 					return SCHED_ESTABLISH_LINE_OF_FIRE;
@@ -902,6 +928,8 @@ int CNPC_MetroPolice::TranslateSchedule( int scheduleType )
 		// Give the active behavior a chance to defer this task before
 		// replacing the shared schedule with the metropolice animation.
 		scheduleType = BaseClass::TranslateSchedule( scheduleType );
+		if ( scheduleType == SCHED_RANGE_ATTACK1 && CanStitchAirboat() )
+			return SelectStitchSchedule();
 		if ( scheduleType == SCHED_RANGE_ATTACK1 && Weapon_OwnsThisType( "weapon_pistol" ) )
 			return SCHED_METROPOLICE_RANGE_ATTACK_PISTOL;
 		return scheduleType;
@@ -917,6 +945,53 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 {
 	switch (pTask->iTask)
 	{	
+	case TASK_METROPOLICE_RELOAD_FOR_BURST:
+		{
+			if ( !CanStitchAirboat() )
+			{
+				TaskFail( FAIL_NO_TARGET );
+				break;
+			}
+
+			int extra = CountShotsInTime( pTask->flTaskData ) - GetActiveWeapon()->Clip1();
+			if ( extra > m_nBurstReloadCount )
+			{
+				m_nBurstReloadCount = 20;
+				Task_t reload = { TASK_RELOAD, 0 };
+				BaseClass::StartTask( &reload );
+				break;
+			}
+			if ( extra > 0 )
+			{
+				GetActiveWeapon()->m_iClip1 += extra;
+				m_nBurstReloadCount -= extra;
+			}
+			TaskComplete();
+			break;
+		}
+
+	case TASK_METROPOLICE_AIM_STITCH_AT_AIRBOAT:
+	case TASK_METROPOLICE_AIM_STITCH_TIGHTLY:
+	case TASK_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT:
+		if ( !CanStitchAirboat() || GetActiveWeapon()->Clip1() < 2 )
+		{
+			TaskFail( FAIL_NO_TARGET );
+			break;
+		}
+		if ( pTask->iTask == TASK_METROPOLICE_AIM_STITCH_TIGHTLY )
+			AimBurstTightGrouping( pTask->flTaskData );
+		else if ( pTask->iTask == TASK_METROPOLICE_AIM_STITCH_AT_AIRBOAT )
+			AimBurstAtEnemy( pTask->flTaskData );
+		else
+			AimBurstAlongSideOfEnemy( pTask->flTaskData );
+		TaskComplete();
+		break;
+
+	case TASK_METROPOLICE_BURST_ATTACK:
+		SetLastAttackTime( gpGlobals->curtime );
+		ResetIdealActivity( ACT_RANGE_ATTACK1 );
+		break;
+
 	case TASK_METROPOLICE_DIE_INSTANTLY:
 		{
 			CTakeDamageInfo info;
@@ -979,6 +1054,7 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 		break;
 
 	case TASK_METROPOLICE_RELOAD_WEAPON:
+		m_nBurstReloadCount = 20;
 		{
 			if (GetActiveWeapon())
 			{
@@ -1082,6 +1158,36 @@ void CNPC_MetroPolice::RunTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+	case TASK_METROPOLICE_RELOAD_FOR_BURST:
+		{
+			Task_t reload = { TASK_RELOAD, 0 };
+			BaseClass::RunTask( &reload );
+			break;
+		}
+
+	case TASK_METROPOLICE_BURST_ATTACK:
+		if ( !CanStitchAirboat() )
+		{
+			TaskFail( FAIL_NO_TARGET );
+			break;
+		}
+		AutoMovement();
+		GetMotor()->SetIdealYawToTargetAndUpdate( m_vecBurstTargetPos );
+		if ( IsActivityFinished() )
+		{
+			if ( m_nBurstShots <= 0 || !GetActiveWeapon()->Clip1() )
+			{
+				m_nBurstMode = BURST_NOT_ACTIVE;
+				TaskComplete();
+			}
+			else
+			{
+				SetLastAttackTime( gpGlobals->curtime );
+				ResetIdealActivity( ACT_RANGE_ATTACK1 );
+			}
+		}
+		break;
+
 	case TASK_METROPOLICE_RAPPEL:
 		if ( m_hRappelLine )
 			m_hRappelLine->RelinkBeam();
@@ -1243,6 +1349,14 @@ int CNPC_MetroPolice::CalcWeaponProficiency( CBaseCombatWeapon *pWeapon )
 //
 //-----------------------------------------------------------------------------
 AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
+
+	DECLARE_SQUADSLOT( SQUAD_SLOT_POLICE_COVERING_FIRE1 );
+	DECLARE_SQUADSLOT( SQUAD_SLOT_POLICE_COVERING_FIRE2 );
+	DECLARE_TASK( TASK_METROPOLICE_AIM_STITCH_TIGHTLY );
+	DECLARE_TASK( TASK_METROPOLICE_AIM_STITCH_AT_AIRBOAT );
+	DECLARE_TASK( TASK_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT );
+	DECLARE_TASK( TASK_METROPOLICE_RELOAD_FOR_BURST );
+	DECLARE_TASK( TASK_METROPOLICE_BURST_ATTACK );
 
 	DECLARE_SQUADSLOT( SQUAD_SLOT_POLICE_CHASE_ENEMY );
 	DECLARE_SQUADSLOT( SQUAD_SLOT_POLICE_HARASS );
@@ -1638,6 +1752,78 @@ DEFINE_SCHEDULE
 	"	Interrupts"
 );
 
+
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_AIM_STITCH_TIGHTLY,
+
+	"	Tasks"
+	"		TASK_STOP_MOVING		0"
+	"		TASK_FACE_ENEMY			0"
+	"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+	"		TASK_METROPOLICE_RELOAD_FOR_BURST	1.0"
+	"		TASK_METROPOLICE_AIM_STITCH_TIGHTLY	1.0"
+	"		TASK_METROPOLICE_BURST_ATTACK		0"
+	"		TASK_FACE_ENEMY			0"
+	""
+	"	Interrupts"
+	"		COND_ENEMY_DEAD"
+	"		COND_NEW_ENEMY"
+	"		COND_LIGHT_DAMAGE"
+	"		COND_HEAVY_DAMAGE"
+	"		COND_NO_PRIMARY_AMMO"
+	"		COND_HEAR_DANGER"
+	"		COND_WEAPON_BLOCKED_BY_FRIEND"
+
+);
+
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_AIM_STITCH_AT_AIRBOAT,
+
+	"	Tasks"
+	"		TASK_STOP_MOVING		0"
+	"		TASK_FACE_ENEMY			0"
+	"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+	"		TASK_METROPOLICE_RELOAD_FOR_BURST		2.5"
+	"		TASK_METROPOLICE_AIM_STITCH_AT_AIRBOAT	2.5"
+	"		TASK_METROPOLICE_BURST_ATTACK		0"
+	"		TASK_FACE_ENEMY			0"
+	""
+	"	Interrupts"
+	"		COND_ENEMY_DEAD"
+	"		COND_NEW_ENEMY"
+	"		COND_LIGHT_DAMAGE"
+	"		COND_HEAVY_DAMAGE"
+	"		COND_NO_PRIMARY_AMMO"
+	"		COND_HEAR_DANGER"
+	"		COND_WEAPON_BLOCKED_BY_FRIEND"
+
+);
+
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT,
+
+	"	Tasks"
+	"		TASK_STOP_MOVING		0"
+	"		TASK_FACE_ENEMY			0"
+	"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+	"		TASK_METROPOLICE_RELOAD_FOR_BURST		2.5"
+	"		TASK_METROPOLICE_AIM_STITCH_ALONG_SIDE_OF_AIRBOAT	2.5"
+	"		TASK_METROPOLICE_BURST_ATTACK		0"
+	"		TASK_FACE_ENEMY			0"
+	""
+	"	Interrupts"
+	"		COND_ENEMY_DEAD"
+	"		COND_NEW_ENEMY"
+	"		COND_LIGHT_DAMAGE"
+	"		COND_HEAVY_DAMAGE"
+	"		COND_NO_PRIMARY_AMMO"
+	"		COND_HEAR_DANGER"
+	"		COND_WEAPON_BLOCKED_BY_FRIEND"
+
+);
 
 AI_END_CUSTOM_NPC()
 

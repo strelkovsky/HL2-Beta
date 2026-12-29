@@ -90,6 +90,59 @@ public:
 	DECLARE_DATADESC();
 
 private:
+
+	// Orange Box airboat bursts
+	enum
+	{
+		BURST_NOT_ACTIVE, BURST_ACTIVE, BURST_LOCK_ON_AFTER_HIT,
+		BURST_LOCKED_ON, BURST_DELIBERATELY_MISS, BURST_TIGHT_GROUPING
+	};
+	bool IsEnemyInAnAirboat() const;
+	bool TryToEnterPistolSlot( int slot );
+	bool CanStitchAirboat() const;
+	CBaseEntity *GetShootTarget();
+	Vector StitchAimTarget( bool noisy );
+	int CountShotsInTime( float seconds );
+	int SetupBurstShotRegulator( float seconds );
+	void PredictShootTargetPosition( float flDeltaTime, float flMinLeadDist, float flAddVelocity, Vector *pVecTarget, Vector *pVecTargetVelocity );
+	float ComputeDistanceStitchModifier( float flDistanceToTarget ) const;
+	void AimBurstTightGrouping( float flShotTime );
+	float AimBurstAtReactionTime( float flReactionTime, float flDistToTarget, float flCurrentSpeed );
+	int AimBurstAtSetupHitCount( float flDistToTarget, float flCurrentSpeed );
+	void AimBurstAtEnemy( float flReactionTime );
+	void AimBurstAlongSideOfEnemy( float flFollowTime );
+	void SteerBurstWithinLineOfDeath( );
+	Vector ComputeBurstLockOnTrajectory( const Vector &shootOrigin );
+	Vector ComputeBurstDeliberatelyMissTrajectory( const Vector &shootOrigin );
+	Vector ComputeBurstTrajectory( const Vector &shootOrigin );
+	Vector AimCloseToTargetButMiss( CBaseEntity *pTarget, const Vector &shootOrigin );
+	Vector ComputeTightBurstTrajectory( const Vector &shootOrigin );
+	virtual Vector GetActualShootTrajectory( const Vector &shootOrigin );
+	bool CanEnemySeeMe( );
+	float StitchAtWeight( float flDist, float flSpeed, float flDot, float flReactionTime, const Vector &vecTargetToGun );
+	float StitchAlongSideWeight( float flDist, float flSpeed, float flDot );
+	float StitchTightWeight( float flDist, float flSpeed, const Vector &vecTargetToGun, const Vector &vecVelocity );
+	bool IsStrategySlotRangeOccupied( int first, int last );
+	int SelectStitchSchedule();
+	virtual bool ShouldMoveAndShoot();
+	virtual void OnScheduleChange();
+	virtual void FireBullets( int shots, const Vector &src, const Vector &dir,
+	const Vector &spread, float distance, int ammo, int tracer, int firingEntity,
+	int attachment, int damage, CBaseEntity *attacker, bool accurate );
+
+	Vector m_vecBurstTargetPos;
+	Vector m_vecBurstDelta;
+	int m_nBurstHits;
+	int m_nMaxBurstHits;
+	int m_nBurstReloadCount;
+	Vector m_vecBurstLineOfDeathDelta;
+	Vector m_vecBurstLineOfDeathOrigin;
+	int m_nBurstMode;
+	float m_flBurstSteerDistance;
+	float m_flValidStitchTime;
+	int m_nBurstShots;
+	float m_flNextBurst;
+
 	int				m_iPistolClips;		// How many clips the cop has in reserve
 	int				m_iManhacks;		// How many manhacks the cop has
 	bool			m_fWeaponDrawn;		// Is my weapon drawn? (ready to use)
