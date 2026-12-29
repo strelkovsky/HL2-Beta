@@ -19,6 +19,7 @@
 #include "grenade_homer.h"
 #include "ndebugoverlay.h"
 #include "CBaseHelicopter.h"
+#include "rotorwash_shooter.h"
 #include "soundflags.h"
 #include "rope.h"
 #include "saverestore_utlvector.h"
@@ -301,14 +302,30 @@ bool CBaseHelicopter::DoWashPush( washentity_t *pWash, Vector vecWashOrigin )
 	if ( flDist > BASECHOPPER_WASH_RADIUS )
 		return false;
 
-	IPhysicsObject *pPhysObject = pEntity->VPhysicsGetObject();
+	// Adding a new gib can reallocate the wash vector. Copy its timestamp first.
+	const float start = pWash->flWashStartTime;
+	const float flPushTime = gpGlobals->curtime - start;
+	IRotorWashShooter *shooter = GetRotorWashShooter( pEntity );
+	if ( shooter )
+	{
+		float push = RemapVal( clamp( flPushTime, 0.0f, BASECHOPPER_WASH_RAMP_TIME ), 0, BASECHOPPER_WASH_RAMP_TIME,
+			BASECHOPPER_WASH_PUSH_MIN, BASECHOPPER_WASH_PUSH_MAX );
+		pEntity = shooter->DoWashPush( start, vecToSpot * ( 0.15f * push * phys_pushscale.GetFloat() ) );
+		if ( !pEntity || !pEntity->VPhysicsGetObject() )
+			return true;
 
+		washentity_t gib;
+		gib.hEntity = pEntity;
+		gib.flWashStartTime = start;
+		m_hEntitiesPushedByWash.AddToTail( gib );
+	}
+
+	IPhysicsObject *pPhysObject = pEntity->VPhysicsGetObject();
 	if ( pPhysObject == NULL )
 		return false;
 
 	// Push it away from the center of the wash
 	float flMass = pPhysObject->GetMass();
-	float flPushTime = (gpGlobals->curtime - pWash->flWashStartTime);
 	float flMinPush = BASECHOPPER_WASH_PUSH_MIN * flMass;
 	float flMaxPush = BASECHOPPER_WASH_PUSH_MAX * flMass;
 	float flWashAmount = min( flMaxPush, RemapVal( flPushTime, 0, BASECHOPPER_WASH_RAMP_TIME, flMinPush, flMaxPush ) );
@@ -374,7 +391,9 @@ void CBaseHelicopter::DoRotorPhysicsPush( Vector &vecRotorOrigin, float flAltitu
 	float flLightestMass = 9999;
 	while ((pEntity = gEntList.FindEntityInSphere(pEntity, vecPhysicsOrigin, BASECHOPPER_WASH_RADIUS )) != NULL)
 	{
-		if ( pEntity->GetMoveType() == MOVETYPE_VPHYSICS || (pEntity->VPhysicsGetObject() && !pEntity->IsPlayer()) ) 
+		IRotorWashShooter *shooter = GetRotorWashShooter( pEntity );
+		IPhysicsObject *pPhysObject = pEntity->VPhysicsGetObject();
+		if ( shooter || ( pPhysObject && !pEntity->IsPlayer() ) )
 		{
 			// Make sure it's not already in our wash
 			bool bAlreadyPushing = false;
@@ -390,8 +409,7 @@ void CBaseHelicopter::DoRotorPhysicsPush( Vector &vecRotorOrigin, float flAltitu
 				continue;
 
 			// Don't try to push anything too big
-			IPhysicsObject *pPhysObject = pEntity->VPhysicsGetObject();
-			float flMass = pPhysObject->GetMass();
+			float flMass = shooter ? 1.0f : pPhysObject->GetMass();
 			if ( flMass > BASECHOPPER_WASH_MAX_MASS )
 				continue;
 			// Ignore anything bigger than the one we've already found
@@ -399,6 +417,8 @@ void CBaseHelicopter::DoRotorPhysicsPush( Vector &vecRotorOrigin, float flAltitu
 				continue;
 
 			Vector vecSpot = pEntity->BodyTarget( vecPhysicsOrigin );
+			if ( shooter && fabs( vecSpot.z - vecPhysicsOrigin.z ) > 96.0f )
+				continue;
 			Vector vecToSpot = ( vecSpot - vecPhysicsOrigin );
 			vecToSpot.z = 0;
 			float flDist = VectorNormalize( vecToSpot );

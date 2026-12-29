@@ -7,6 +7,7 @@
 
 #include "cbase.h"
 #include "gib.h"
+#include "rotorwash_shooter.h"
 #include "customentity.h"
 #include "beam_shared.h"
 #include "decals.h"
@@ -238,6 +239,7 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	void ShootThink( void );
+	CGib *SpawnGib( const Vector &vecShootDir );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void InitPointGib( CGib *pGib, const Vector &vecShootDir );
 
@@ -424,6 +426,26 @@ void CGibShooter :: ShootThink ( void )
 
 	VectorNormalize( vecShootDir );
 	
+	SpawnGib( vecShootDir );
+
+	if ( --m_iGibs <= 0 )
+	{
+		if ( HasSpawnFlags(SF_GIBSHOOTER_REPEATABLE) )
+		{
+			m_iGibs = m_iGibCapacity;
+			SetThink ( NULL );
+			SetNextThink( gpGlobals->curtime );
+		}
+		else
+		{
+			SetThink ( &CGibShooter::SUB_Remove );
+			SetNextThink( gpGlobals->curtime );
+		}
+	}
+}
+
+CGib *CGibShooter::SpawnGib( const Vector &vecShootDir )
+{
 	switch (m_nSimulationType)
 	{
 		case GIB_SIMULATE_RAGDOLL:
@@ -431,7 +453,7 @@ void CGibShooter :: ShootThink ( void )
 			// UNDONE: Assume a mass of 200 for now
 			Vector flForce = vecShootDir * m_flGibVelocity * 200;
 			CreateRagGib( STRING( GetModelName() ), GetAbsOrigin(), GetAbsAngles(), flForce);
-			break;
+			return NULL;
 		}
 		case GIB_SIMULATE_PHYSICS:
 		{
@@ -459,32 +481,20 @@ void CGibShooter :: ShootThink ( void )
 					InitPointGib( pGib, vecShootDir );
 				}
 			}
-			break;
+			return pGib;
 		}
 		case GIB_SIMULATE_POINT:
 		{
 			CGib *pGib = CreateGib();
+			if ( !pGib )
+				return NULL;
 			pGib->SetAbsAngles( m_angGibRotation );
 			
 			InitPointGib( pGib, vecShootDir );
-			break;
+			return pGib;
 		}
 	}
-
-	if ( --m_iGibs <= 0 )
-	{
-		if ( HasSpawnFlags(SF_GIBSHOOTER_REPEATABLE) )
-		{
-			m_iGibs = m_iGibCapacity;
-			SetThink ( NULL );
-			SetNextThink( gpGlobals->curtime );
-		}
-		else
-		{
-			SetThink ( &CGibShooter::SUB_Remove );
-			SetNextThink( gpGlobals->curtime );
-		}
-	}
+	return NULL;
 }
 
 #define	SF_SHOOTER_FLAMING	(1<<1)
@@ -599,7 +609,8 @@ CGib *CEnvShooter :: CreateGib ( void )
 	pGib->m_nRenderMode = m_nRenderMode;
 	pGib->m_clrRender = m_clrRender;
 	pGib->m_nRenderFX = m_nRenderFX;
-	pGib->m_flModelScale = m_flGibScale;
+	if ( m_flGibScale > 0.0f )
+		pGib->m_flModelScale = m_flGibScale;
 	pGib->m_nSkin = m_nSkin;
 	pGib->m_lifeTime = gpGlobals->curtime + m_flGibLife;
 		
@@ -617,6 +628,111 @@ CGib *CEnvShooter :: CreateGib ( void )
 	return pGib;
 }
 
+
+// An entity that shoots out junk when hit by a rotor wash
+//-----------------------------------------------------------------------------
+class CRotorWashShooter : public CEnvShooter, public IRotorWashShooter
+{
+public:
+	DECLARE_CLASS( CRotorWashShooter, CEnvShooter );
+	DECLARE_DATADESC();
+
+	virtual void Spawn();
+
+public:
+	// Inherited from IRotorWashShooter
+	virtual CBaseEntity *DoWashPush( float flTimeSincePushStarted, const Vector &vecForce );
+
+private:
+	// Amount of time we need to spend under the rotor before we shoot
+	float m_flTimeUnderRotor;
+	float m_flTimeUnderRotorVariance;
+
+	// Last time we were hit with a wash...
+	float m_flLastWashStartTime;
+	float m_flNextGibTime;
+};
+
+LINK_ENTITY_TO_CLASS( env_rotorshooter, CRotorWashShooter );
+
+//-----------------------------------------------------------------------------
+// Save/load
+//-----------------------------------------------------------------------------
+BEGIN_DATADESC( CRotorWashShooter )
+
+	DEFINE_KEYFIELD( CRotorWashShooter, m_flTimeUnderRotor,	FIELD_FLOAT ,"rotortime" ),
+	DEFINE_KEYFIELD( CRotorWashShooter, m_flTimeUnderRotorVariance,	FIELD_FLOAT ,"rotortimevariance" ),
+	DEFINE_FIELD( CRotorWashShooter, m_flLastWashStartTime,	FIELD_TIME ),
+	DEFINE_FIELD( CRotorWashShooter, m_flNextGibTime, FIELD_TIME ),
+
+END_DATADESC()
+
+//-----------------------------------------------------------------------------
+// Gets at the interface if the entity supports it
+//-----------------------------------------------------------------------------
+IRotorWashShooter *GetRotorWashShooter( CBaseEntity *pEntity )
+{
+	CRotorWashShooter *pShooter = dynamic_cast<CRotorWashShooter*>(pEntity);
+	return pShooter;
+}
+
+//-----------------------------------------------------------------------------
+// Inherited from IRotorWashShooter
+//-----------------------------------------------------------------------------
+void CRotorWashShooter::Spawn()
+{
+	BaseClass::Spawn();
+	m_flLastWashStartTime = -1;
+}
+
+//-----------------------------------------------------------------------------
+// Inherited from IRotorWashShooter
+//-----------------------------------------------------------------------------
+CBaseEntity *CRotorWashShooter::DoWashPush( float flWashStartTime, const Vector &vecForce )
+{
+	if ( flWashStartTime == m_flLastWashStartTime )
+	{
+		if ( m_flNextGibTime > gpGlobals->curtime )
+			return NULL;
+	}
+
+	m_flLastWashStartTime = flWashStartTime;
+	m_flNextGibTime	= gpGlobals->curtime + m_flTimeUnderRotor + random->RandomFloat( -1, 1) * m_flTimeUnderRotorVariance;
+	if ( m_flNextGibTime <= gpGlobals->curtime )
+	{
+		m_flNextGibTime = gpGlobals->curtime + 0.01f;
+	}
+
+	// Set the velocity to be what the force would cause it to accelerate to
+	// after one tick
+	Vector vecShootDir = vecForce;
+	VectorNormalize( vecShootDir );
+
+	vecShootDir.x += random->RandomFloat( -1, 1 ) * m_flVariance;
+	vecShootDir.y += random->RandomFloat( -1, 1 ) * m_flVariance;
+	vecShootDir.z += random->RandomFloat( -1, 1 ) * m_flVariance;
+
+	VectorNormalize( vecShootDir );
+
+	CBaseEntity *pGib = SpawnGib( vecShootDir );
+
+	if ( --m_iGibs <= 0 )
+	{
+		if ( HasSpawnFlags(SF_GIBSHOOTER_REPEATABLE) )
+		{
+			m_iGibs = m_iGibCapacity;
+		}
+		else
+		{
+			SetThink ( &CGibShooter::SUB_Remove );
+			SetNextThink( gpGlobals->curtime );
+		}
+	}
+
+	if ( pGib )
+		DevMsg( 2, "Rotor wash %d emitted %s at %.2f\n", entindex(), STRING( GetModelName() ), gpGlobals->curtime );
+	return pGib;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
