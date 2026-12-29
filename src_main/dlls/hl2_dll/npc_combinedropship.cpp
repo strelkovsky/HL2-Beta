@@ -25,6 +25,7 @@
 #include "soundent.h"
 #include "mapentities.h"
 
+#define SF_DROPSHIP_WAIT_FOR_DROPOFF_INPUT ( 1 << 15 )
 #define DROPSHIP_ACCEL_RATE				300
 
 // Timers
@@ -138,6 +139,11 @@ class CNPC_CombineDropship : public CBaseHelicopter
 
 	// Input handlers.
 	void	InputLandLeave( inputdata_t &inputdata );
+	void	InputStopWaitingForDropoff( inputdata_t &inputdata )
+	{
+		// Consume the saved flag even if the signal arrives before touchdown.
+		RemoveSpawnFlags( SF_DROPSHIP_WAIT_FOR_DROPOFF_INPUT );
+	}
 	void	InputLandTake( inputdata_t &inputdata );
 	void	InputDropMines( inputdata_t &inputdata );
 	void	InputPickup( inputdata_t &inputdata );
@@ -254,6 +260,7 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_SOUNDPATCH( CNPC_CombineDropship, m_pDescendingWarningSound ),
 	
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandLeaveCrate", InputLandLeave ),
+	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_VOID, "StopWaitingForDropoff", InputStopWaitingForDropoff ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandTakeCrate", InputLandTake ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "DropMines", InputDropMines ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_STRING, "Pickup", InputPickup ),
@@ -943,6 +950,9 @@ void CNPC_CombineDropship::PrescheduleThink( void )
 			{
 				SetActivity( (Activity)ACT_DROPSHIP_DESCEND_IDLE );
 			}
+
+			if ( HasSpawnFlags( SF_DROPSHIP_WAIT_FOR_DROPOFF_INPUT ) )
+				return;
 
 			m_iLandState = LANDING_UNLOADING;
 			m_flTroopDeployPause = gpGlobals->curtime + DROPSHIP_PAUSE_B4_TROOP_UNLOAD;
