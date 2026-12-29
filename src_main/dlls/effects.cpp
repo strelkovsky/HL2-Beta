@@ -1688,6 +1688,9 @@ void CEnvMuzzleFlash::InputFire( inputdata_t &inputdata )
 //=========================================================
 // Splash!
 //=========================================================
+#define SF_ENVSPLASH_FINDWATERSURFACE 0x01
+#define SF_ENVSPLASH_DIMINISH         0x02
+
 class CEnvSplash : public CPointEntity 
 {
 	DECLARE_CLASS( CEnvSplash, CPointEntity );
@@ -1717,12 +1720,36 @@ LINK_ENTITY_TO_CLASS( env_splash, CEnvSplash );
 //-----------------------------------------------------------------------------
 void CEnvSplash::InputSplash( inputdata_t &inputdata )
 {
-	CEffectData	data;
-
+	CEffectData data;
 	data.m_vOrigin = GetAbsOrigin();
-	data.m_vNormal = Vector( 0, 0, 1 );
-
+	data.m_vNormal.Init( 0, 0, 1 );
 	data.m_flScale = m_flScale;
+
+	const Vector down( 0, 0, 4096 );
+	if ( HasSpawnFlags( SF_ENVSPLASH_FINDWATERSURFACE ) )
+	{
+		// Once the source is submerged there is no falling stream.
+		if ( enginetrace->GetPointContents( GetAbsOrigin() ) & MASK_WATER )
+			return;
+
+		trace_t surface;
+		UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() - down, MASK_WATER | MASK_SOLID_BRUSHONLY,
+			this, COLLISION_GROUP_NONE, &surface );
+		if ( surface.startsolid || !( surface.contents & MASK_WATER ) )
+			return;
+		data.m_vOrigin = surface.endpos;
+	}
+
+	if ( HasSpawnFlags( SF_ENVSPLASH_DIMINISH ) )
+	{
+		trace_t bottom;
+		UTIL_TraceLine( data.m_vOrigin, data.m_vOrigin - down, MASK_SOLID_BRUSHONLY,
+			this, COLLISION_GROUP_NONE, &bottom );
+		const float factor = 1.0f - fabs( bottom.startpos.z - bottom.endpos.z ) / 120.0f;
+		if ( factor < 0.1f )
+			return;
+		data.m_flScale *= factor;
+	}
 
 	DispatchEffect( "watersplash", data );
 }
