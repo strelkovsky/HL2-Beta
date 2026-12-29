@@ -512,7 +512,8 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 			
 			StartTask( pTask );
 
-			if ( TaskIsRunning() && !HasCondition(COND_TASK_FAILED) )
+			// A chained scripted sequence can clear the task during its callback.
+				if ( GetTask() == pTask && TaskIsRunning() && !HasCondition(COND_TASK_FAILED) )
 				StartTaskOverlay();
 
 			g_AITaskTimings[curTiming].startTimer.End();
@@ -533,7 +534,7 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 				g_AITaskTimings[curTiming].runTimer.Start();
 
 				RunTask( pTask );
-				if ( TaskIsRunning() && !HasCondition(COND_TASK_FAILED) )
+				if ( GetTask() == pTask && TaskIsRunning() && !HasCondition(COND_TASK_FAILED) )
 					RunTaskOverlay();
 
 				g_AITaskTimings[curTiming].runTimer.End();
