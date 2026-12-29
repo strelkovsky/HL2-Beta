@@ -704,6 +704,15 @@ class CTriggerOnce : public CTriggerMultiple
 public:
 
 	void Spawn( void );
+	virtual void StartTouch( CBaseEntity *pOther )
+	{
+		// A save can capture the short delay between MultiTouch and removal.
+		// Restoring the contact must not enqueue the one-shot outputs again.
+		if ( m_pfnThink == &CBaseEntity::SUB_Remove )
+			return;
+
+		BaseClass::StartTouch( pOther );
+	}
 };
 
 LINK_ENTITY_TO_CLASS( trigger_once, CTriggerOnce );
