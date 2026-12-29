@@ -71,7 +71,7 @@ static ConVar rope_smooth_minalpha( "rope_smooth_minalpha", "0.2", 0, "Alpha for
 static ConVar rope_smooth_maxalphawidth( "rope_smooth_maxalphawidth", "1.75" );
 static ConVar rope_smooth_maxalpha( "rope_smooth_maxalpha", "0.5", 0, "Alpha for rope antialiasing effect" );
 
-static ConVar mat_fullbright( "mat_fullbright", "0" ); // get it from the engine
+static ConVar mat_fullbright( "mat_fullbright", "0", FCVAR_CHEAT ); // get it from the engine
 static ConVar r_speeds( "r_speeds", "0" ); // hook into engine's cvars..
 static ConVar r_drawropes( "r_drawropes", "1" );
 static ConVar r_ropetranslucent( "r_ropetranslucent", "1");

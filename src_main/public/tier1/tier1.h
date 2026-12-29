@@ -13,13 +13,14 @@
 #endif
 
 #include "appframework/IAppSystem.h"
-#include "convar.h"
+#include "tier1/convar.h"
 
 
 //-----------------------------------------------------------------------------
 // Forward declarations
 //-----------------------------------------------------------------------------
 class ICvar;
+class IProcessUtils;
 
 
 //-----------------------------------------------------------------------------
@@ -30,6 +31,7 @@ class ICvar;
 //-----------------------------------------------------------------------------
 extern ICvar *cvar;
 extern ICvar *g_pCVar;
+extern IProcessUtils *g_pProcessUtils;
 
 
 //-----------------------------------------------------------------------------
@@ -42,7 +44,6 @@ void DisconnectTier1Libraries();
 
 //-----------------------------------------------------------------------------
 // Helper empty implementation of an IAppSystem for tier1 libraries
-// Beta still registers its ConVars through ConCommandBaseMgr::OneTimeInit.
 //-----------------------------------------------------------------------------
 template< class IInterface, int ConVarFlag = 0 >
 class CTier1AppSystem : public CTier0AppSystem< IInterface >
@@ -73,6 +74,28 @@ public:
 			DisconnectTier1Libraries();
 		}
 		BaseClass::Disconnect();
+	}
+
+	virtual InitReturnVal_t Init()
+	{
+		InitReturnVal_t nRetVal = BaseClass::Init();
+		if ( nRetVal != INIT_OK )
+			return nRetVal;
+
+		if ( g_pCVar && this->IsPrimaryAppSystem() )
+		{
+			ConVar_Register( ConVarFlag );
+		}
+		return INIT_OK;
+	}
+
+	virtual void Shutdown()
+	{
+		if ( g_pCVar && this->IsPrimaryAppSystem() )
+		{
+			ConVar_Unregister( );
+		}
+		BaseClass::Shutdown( );
 	}
 };
 

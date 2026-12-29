@@ -15,6 +15,7 @@
 //=============================================================================
 
 #include "shaderlib/CShader.h"
+#include "materialsystem/imesh.h"
 
 BEGIN_SHADER( DebugModifyVertex, 
 			  "Help for DebugModifyVertex" )

@@ -76,6 +76,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include=".\commandline.cpp" />
+    <ClCompile Include=".\cvar.cpp" />
+    <ClCompile Include=".\processutils.cpp" />
+    <ClInclude Include="..\public\vstdlib\iprocessutils.h" />
+    <ClCompile Include="..\public\interface.cpp" />
+    <ClInclude Include="..\public\vstdlib\cvar.h" />
     <ClCompile Include=".\KeyValuesSystem.cpp" />
     <ClCompile Include="..\public\tier0\memoverride.cpp" />
     <ClCompile Include="..\public\mempool.cpp" />

@@ -85,7 +85,6 @@
     <ClCompile Include=".\BasePanel.cpp" />
     <ClCompile Include=".\ChangeGameDialog.cpp" />
     <ClCompile Include="..\public\checksum_md5.cpp" />
-    <ClCompile Include="..\public\convar.cpp" />
     <ClCompile Include=".\CreateMultiplayerGameBotPage.cpp" />
     <ClCompile Include=".\CreateMultiplayerGameDialog.cpp" />
     <ClCompile Include=".\CreateMultiplayerGameGameplayPage.cpp" />

@@ -582,12 +582,7 @@ void Cmd_Alias_f (void)
 =============================================================================
 */
 
-#define	MAX_ARGS		80
-
-static	int			cmd_argc;
-static	char		*cmd_argv[MAX_ARGS];
-static	char		*cmd_null_string = "";
-static	char		*cmd_args = NULL;
+static CCommand cmd_args;
 
 cmd_source_t	cmd_source;
 
@@ -640,7 +635,7 @@ Cmd_Argc
 */
 int	Cmd_Argc (void)
 {
-	return cmd_argc;
+	return cmd_args.ArgC();
 }
 
 /*
@@ -650,9 +645,7 @@ Cmd_Argv
 */
 char *Cmd_Argv (int arg)
 {
-	if ( (unsigned)arg >= (unsigned)cmd_argc )
-		return cmd_null_string;
-	return cmd_argv[arg];	
+	return const_cast<char *>( cmd_args.Arg( arg ) );
 }
 
 /*
@@ -662,7 +655,7 @@ Cmd_Args
 */
 char *Cmd_Args (void)
 {
-	return cmd_args;
+	return cmd_args.ArgC() > 1 ? const_cast<char *>( cmd_args.ArgS() ) : NULL;
 }
 
 
@@ -673,51 +666,10 @@ Cmd_TokenizeString
 Parses the given string into command line tokens.
 ============
 */
-void Cmd_TokenizeString (char *text)
+const CCommand &Cmd_TokenizeString( const char *text )
 {
-	int		i;
-	
-// clear the args from the last string
-	for (i=0 ; i<cmd_argc ; i++)
-	{
-		delete[] cmd_argv[i];
-	}
-		
-	cmd_argc = 0;
-	cmd_args = NULL;
-	
-	while (1)
-	{
-// skip whitespace up to a /n
-		while (*text && *text <= ' ' && *text != '\n')
-		{
-			text++;
-		}
-		
-		if (*text == '\n')
-		{	// a newline seperates commands in the buffer
-			text++;
-			break;
-		}
-
-		if (!*text)
-			return;
-	
-		if (cmd_argc == 1)
-			 cmd_args = text;
-			
-		text = COM_Parse (text);
-		if (!text)
-			return;
-
-		if (cmd_argc < MAX_ARGS)
-		{
-			cmd_argv[cmd_argc] = (char *)new char[ Q_strlen(com_token)+1 ];
-			Q_strcpy (cmd_argv[cmd_argc], com_token);
-			cmd_argc++;
-		}
-	}
-	
+	cmd_args.Tokenize( text );
+	return cmd_args;
 }
 
 /*
@@ -733,7 +685,7 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 	cmdalias_t		*a;
 
 	cmd_source = src;
-	Cmd_TokenizeString (text);
+	const CCommand &args = Cmd_TokenizeString( text );
 			
 // execute the command line
 	if (!Cmd_Argc())
@@ -742,7 +694,7 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 // check alias
 	for (a=cmd_alias ; a ; a=a->next)
 	{
-		if (!Q_strcasecmp (cmd_argv[0], a->name))
+		if (!Q_strcasecmp (args[0], a->name))
 		{
 			Cbuf_InsertText (a->value);
 			return;
@@ -750,10 +702,10 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 	}
 	
 // check ConCommands
-	ConCommandBase const *pCommand = ConCommandBase::FindCommand( cmd_argv[ 0 ] );
+	ConCommandBase const *pCommand = g_pCVar->FindCommandBase( args[0] );
 	if ( pCommand && pCommand->IsCommand() )
 	{
-		bool isServerCommand = ( pCommand->IsBitSet( FCVAR_EXTDLL ) && 
+		bool isServerCommand = ( pCommand->IsFlagSet( FCVAR_GAMEDLL ) &&
 								// Typed at console
 								cmd_source == src_command &&
 								// Not HLDS
@@ -792,7 +744,7 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 
 		// Allow cheat commands in singleplayer, debug, or multiplayer with sv_cheats on
 #ifndef _DEBUG
-		if ( pCommand->IsBitSet( FCVAR_CHEAT ) )
+		if ( pCommand->IsFlagSet( FCVAR_CHEAT ) )
 		{
 			if ( cl.maxclients > 1 && sv_cheats.GetInt() == 0 )
 			{
@@ -802,12 +754,12 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 		}
 #endif
 
-		(( ConCommand * )pCommand )->Dispatch();
+		(( ConCommand * )pCommand )->Dispatch( args );
 		return;
 	}
 
 	// check cvars
-	if ( cv->IsCommand() )
+	if ( cv->IsCommand( args ) )
 	{
 		return;
 	}

@@ -120,7 +120,7 @@ void R_LoadSkys( void )
 
 	char requestedsky[ 128 ];
 
-	ConVar *skyname = ( ConVar * )cv->FindVar( "sv_skyname" );
+	ConVar *skyname = ( ConVar * )g_pCVar->FindVar( "sv_skyname" );
 	if ( skyname )
 	{
 		strcpy( requestedsky, skyname->GetString() );

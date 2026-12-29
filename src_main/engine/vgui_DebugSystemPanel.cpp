@@ -73,7 +73,7 @@ public:
 	CDebugCommandCheckbox( vgui::Panel *parent, char const *panelName, char const *labelText, char const *command )
 		: BaseClass( parent, panelName, labelText )
 	{
-		m_pVar = ( ConVar * )cv->FindVar( command );
+		m_pVar = ( ConVar * )g_pCVar->FindVar( command );
 		SetCommand( command );
 		AddActionSignalTarget( this );
 	}
@@ -102,7 +102,7 @@ public:
 		m_pVar = NULL;
 		if ( Cmd_Argc() >= 4 )
 		{
-			m_pVar = ( ConVar * )cv->FindVar( Cmd_Argv(0) );
+			m_pVar = ( ConVar * )g_pCVar->FindVar( Cmd_Argv(0) );
 
 			m_flMinvalue = (float)atof( Cmd_Argv(1) );
 			m_flMaxvalue = (float)atof( Cmd_Argv(2) );

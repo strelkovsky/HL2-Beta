@@ -46,7 +46,7 @@ CBudgetPanel *GetBudgetPanel( void )
 	return g_pBudgetPanel;
 }
 
-static void PanelGeometryChangedCallBack( ConVar *var, const char *pOldString )
+static void PanelGeometryChangedCallBack( IConVar *var, const char *pOldString, float flOldValue )
 {
 	GetBudgetPanel()->InvalidateLayout();
 }

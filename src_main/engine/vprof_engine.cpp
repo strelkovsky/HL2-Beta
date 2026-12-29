@@ -106,7 +106,7 @@ DEFERRED_CON_COMMAND(vprof_on, "Turn on VProf profiler")
 
 void VProfOn( void )
 {
-	vprof_on();
+	vprof_on( CCommand() );
 }
 
 DEFERRED_CON_COMMAND(vprof_off, "Turn off VProf profiler")

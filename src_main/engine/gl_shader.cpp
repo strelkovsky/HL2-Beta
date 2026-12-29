@@ -60,7 +60,6 @@ void Shader_Shutdown( void )
 	if ( !materialSystemInterface )
 		return;
 
-	cv->UnlinkMatSysVars();
 	materialSystemInterface->Shutdown( );
 	materialSystemInterface = NULL;
 	TRACESHUTDOWN( UnloadMaterialSystemInterface() );
@@ -115,7 +114,7 @@ void Shader_Init( void )
 
 	// assume that IFileSystem paths have already been set via g_pFileSystem 
 	g_MaterialSystemClientFactory = materialSystemInterface->Init( 
-		pDLLName, &s_MaterialProxyFactory, g_AppSystemFactory, Sys_GetFactoryThis() );
+		pDLLName, &s_MaterialProxyFactory, g_AppSystemFactory );
 	if (!g_MaterialSystemClientFactory)
 	{
 		Shader_Shutdown();

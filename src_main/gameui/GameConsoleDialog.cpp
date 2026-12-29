@@ -378,7 +378,7 @@ void CGameConsoleDialog::RebuildCompletionList(const char *text)
 
 		normalbuild = false;
 
-		char commands[ COMMAND_COMPLETION_MAXITEMS ][ COMMAND_COMPLETION_ITEM_LENGTH ];
+		CUtlVector< CUtlString > commands;
 		int count = command->AutoCompleteSuggest( text, commands );
 		int i;
 
@@ -389,7 +389,7 @@ void CGameConsoleDialog::RebuildCompletionList(const char *text)
 			CompletionItem *item = &m_CompletionList[node];
 			item->iscommand = false;
 			item->cmd.cmd = NULL;
-			item->m_text = new CHistoryItem( commands[ i ] );
+			item->m_text = new CHistoryItem( commands[ i ].Get() );
 		}
 	}
 

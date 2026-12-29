@@ -12,6 +12,7 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "tier1/tier1.h"
 #include "gamestringpool.h"
 #include "entitymapdata.h"
 #include "game.h"
@@ -63,7 +64,6 @@ IMdl44ModelInfo *g_pServerMdl44ModelInfo = NULL;
 // Engine interfaces.
 IVEngineServer	*engine = NULL;
 IVoiceServer	*g_pVoiceServer = NULL;
-ICvar			*cvar = NULL;
 IFileSystem		*filesystem = NULL;
 INetworkStringTableServer *networkstringtable = NULL;
 IStaticPropMgrServer *staticpropmgr = NULL;
@@ -289,9 +289,10 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 		CreateInterfaceFn physicsFactory, CreateInterfaceFn fileSystemFactory, 
 		CGlobalVars *pGlobals)
 {
+	ConnectTier1Libraries( &engineFactory, 1 );
 	if(!(engine = (IVEngineServer*)engineFactory(INTERFACEVERSION_VENGINESERVER, NULL)) ||
 		!(g_pVoiceServer = (IVoiceServer*)engineFactory(INTERFACEVERSION_VOICESERVER, NULL)) ||
-		!(cvar = (ICvar*)engineFactory(VENGINE_CVAR_INTERFACE_VERSION, NULL)) ||
+		!cvar ||
 		!(networkstringtable = (INetworkStringTableServer *)engineFactory(INTERFACENAME_NETWORKSTRINGTABLESERVER,NULL)) ||
 		!(staticpropmgr = (IStaticPropMgrServer *)engineFactory(INTERFACEVERSION_STATICPROPMGR_SERVER,NULL)) ||
 		!(random = (IUniformRandomStream *)engineFactory(VENGINE_SERVER_RANDOM_INTERFACE_VERSION, NULL)) ||
@@ -365,6 +366,9 @@ void CServerGameDLL::DLLShutdown( void )
 	g_TextStatsMgr.WriteFile( filesystem );
 
 	IGameSystem::ShutdownAllSystems();
+
+	ConVar_Unregister();
+	DisconnectTier1Libraries();
 }
 
 // This is called when a new game is started. (restart, map)

@@ -4,6 +4,7 @@
 #include "engine_launcher_api.h"
 #include "appframework/IAppSystemGroup.h"
 #include "tier3/tier3.h"
+#include "vstdlib/cvar.h"
 #include "tgawriter.h"
 #include "eiface.h"
 #include "IHammer.h"
@@ -230,7 +231,7 @@ public:
 	// constructor
 	CModAppSystemGroup( bool bServerOnly, CAppSystemGroup *pParentAppSystem = NULL )
 		: BaseClass( pParentAppSystem ),
-		m_bServerOnly( bServerOnly )
+		m_bServerOnly( bServerOnly ), m_bOwnsCvar( !g_pCVar )
 	{
 		// 001, 002 and the dedicated launcher supply a factory instead of a parent group.
 		if ( !pParentAppSystem )
@@ -259,6 +260,7 @@ private:
 
 	bool AddLegacySystems();
 	bool	m_bServerOnly;
+	bool	m_bOwnsCvar;
 };
 
 //-----------------------------------------------------------------------------
@@ -794,6 +796,14 @@ bool CModAppSystemGroup::AddLegacySystems()
 //-----------------------------------------------------------------------------
 bool CModAppSystemGroup::Create()
 {
+	// Older launchers and the dedicated server do not provide ICvar.
+	if ( m_bOwnsCvar )
+	{
+		if ( !AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) ||
+			 !AddSystem( LoadModule( Sys_GetFactoryThis() ), CVAR_QUERY_INTERFACE_VERSION ) )
+			return false;
+	}
+
 #ifndef SWDS
 	if ( !IsServerOnly() )
 	{
@@ -896,6 +906,13 @@ bool CModAppSystemGroup::ModuleAlreadyInList( CUtlVector< AppSystemInfo_t >& lis
 
 bool CModAppSystemGroup::PreInit()
 {
+	if ( m_bOwnsCvar )
+	{
+		CreateInterfaceFn factory = GetFactory();
+		DisconnectTier1Libraries();
+		ConnectTier1Libraries( &factory, 1 );
+		ConVar_Register();
+	}
 	return true;
 }
 
@@ -940,6 +957,11 @@ int CModAppSystemGroup::Main()
 
 void CModAppSystemGroup::PostShutdown()
 {
+	if ( m_bOwnsCvar )
+	{
+		ConVar_Unregister();
+		DisconnectTier1Libraries();
+	}
 }
 
 void CModAppSystemGroup::Destroy()

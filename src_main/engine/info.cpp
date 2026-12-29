@@ -405,7 +405,7 @@ void Info_WriteVars( char *s, FileHandle_t  fp )
 		}
 		*o = 0;
 
-		pcvar = cv->FindVar( pkey );
+		pcvar = g_pCVar->FindVar( pkey );
 		if ( !pcvar && pkey[0] != '*' )  // Don't store out * keys
 		{
 			g_pFileSystem->FPrintf( fp, "setinfo \"%s\" \"%s\"\n", 

@@ -35,6 +35,7 @@
 #include <vgui_controls/Controls.h>
 #include <vgui/ISystem.h>
 #include "icvar.h"
+#include "tier1/tier1.h"
 #include "vguimatsurfacestats.h"
 #include "mathlib.h"
 #include <vgui/ILocalize.h>
@@ -66,7 +67,6 @@ vgui::IInputInternal *g_pIInput;
 vgui::ISurface *g_pISurface;
 vgui::IVGui *g_pIVGUI;
 static CFontTextureCache g_FontTextureCache;
-ICvar	*g_pICvar = NULL;
 ConVar const *g_pCVr_speeds = NULL;
 int g_nCVr_speeds = 0;
 static bool g_bInDrawing;
@@ -170,13 +170,6 @@ bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 		return false;
 	}
 
-	// It's okay if this comes back null
-	g_pICvar = ( ICvar *)factory( VENGINE_CVAR_INTERFACE_VERSION, NULL );
-	if ( g_pICvar )
-	{
-		g_pCVr_speeds = g_pICvar->FindVar( "r_speeds" );
-	}
-
 	g_pIVGUI = ( IVGui *)factory( VGUI_IVGUI_INTERFACE_VERSION, NULL );
 	if ( !g_pIVGUI )
 	{
@@ -190,11 +183,20 @@ bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 	if (!vgui::VGui_InitInterfacesList( "MATSURFACE", &factory, 1 ))
 		return false;
 
-	return true;	
+	// It's okay if this comes back null
+	ConnectTier1Libraries( &factory, 1 );
+	if ( g_pCVar )
+	{
+		g_pCVr_speeds = g_pCVar->FindVar( "r_speeds" );
+	}
+
+	return true;
 }
 
 void CMatSystemSurface::Disconnect()
 {
+	g_pCVr_speeds = NULL;
+	DisconnectTier1Libraries();
 	g_pMaterialSystem = NULL;
 	g_pFileSystem = NULL;
 	g_pIPanel = NULL;

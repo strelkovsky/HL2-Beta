@@ -15,6 +15,7 @@
 #define UTLBUFFER_H
 
 #include "utlmemory.h"
+#include "characterset.h"
 #include <stdarg.h>
 
 //-----------------------------------------------------------------------------
@@ -63,6 +64,8 @@ public:
 
 	// Eats white space, advances Get index
 	void			EatWhiteSpace();
+	bool			EatCPPComment();
+	int				ParseToken( characterset_t *pBreaks, char *pTokenBuf, int nMaxLen, bool bParseComments = true );
 
 	// Write stuff in
 	// Binary mode: it'll just write the bits directly in, and strings will be
@@ -91,6 +94,7 @@ public:
 	// Where am I writing (put)/reading (get)?
 	int  TellPut( ) const;
 	int  TellGet( ) const;
+	void Purge();
 
 	// Change where I'm writing (put)/reading (get)
 	void SeekPut( SeekType_t type, int offset );
@@ -337,5 +341,12 @@ inline int CUtlBuffer::Size() const
 }
 
 
-#endif // UTLBUFFER_H
+inline void CUtlBuffer::Purge()
+{
+	m_Get = 0;
+	m_Put = 0;
+	m_Error = 0;
+	m_Memory.Purge();
+}
 
+#endif // UTLBUFFER_H

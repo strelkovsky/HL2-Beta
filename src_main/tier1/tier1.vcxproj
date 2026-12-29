@@ -17,6 +17,14 @@
   <ItemGroup>
     <ClCompile Include="strtools.cpp" />
     <ClCompile Include="tier1.cpp" />
+    <ClCompile Include="convar.cpp" />
+    <ClCompile Include="utlstring.cpp" />
+    <ClCompile Include="..\public\characterset.cpp" />
+    <ClCompile Include="..\public\utlbuffer.cpp" />
+    <ClInclude Include="..\public\tier1\convar.h" />
+    <ClInclude Include="..\public\tier1\convar_serverbounded.h" />
+    <ClInclude Include="..\public\tier1\iconvar.h" />
+    <ClInclude Include="..\public\tier1\utlstring.h" />
     <ClInclude Include="..\public\tier1\strtools.h" />
     <ClInclude Include="..\public\tier1\tier1.h" />
   </ItemGroup>

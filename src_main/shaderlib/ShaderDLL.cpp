@@ -20,6 +20,7 @@
 #include "materialsystem/IShaderSystem.h"
 #include "materialsystem/ishaderapi.h"
 #include "shaderlib_cvar.h"
+#include "tier1/tier1.h"
 
 
 //-----------------------------------------------------------------------------
@@ -158,13 +159,17 @@ bool CShaderDLL::Connect( CreateInterfaceFn factory )
 	g_pHardwareConfig =  (IMaterialSystemHardwareConfig*)factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
 	g_pConfig = (const MaterialSystem_Config_t*)factory( MATERIALSYSTEM_CONFIG_VERSION, NULL );
 	g_pSLShaderSystem =  (IShaderSystem*)factory( SHADERSYSTEM_INTERFACE_VERSION, NULL );
-  	InitShaderLibCVars( factory );
+	ConnectTier1Libraries( &factory, 1 );
+	InitShaderLibCVars( factory );
 
 	return ( g_pConfig != NULL ) && (g_pHardwareConfig != NULL) && ( g_pSLShaderSystem != NULL );
 }
 
 void CShaderDLL::Disconnect()
 {
+	ConVar_Unregister();
+	DisconnectTier1Libraries();
+
 	g_pHardwareConfig = NULL;
 	g_pConfig = NULL;
 	g_pSLShaderSystem = NULL;

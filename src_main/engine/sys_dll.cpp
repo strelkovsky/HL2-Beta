@@ -650,10 +650,10 @@ SpewRetval_t Sys_SpewFunc( SpewType_t spewType, const char *pMsg )
 	return SPEW_CONTINUE;
 }
 
-void DeveloperChangeCallback( ConVar *var, const char *pOldString )
+void DeveloperChangeCallback( IConVar *var, const char *pOldString, float flOldValue )
 {
 	// Set the "developer" spew group to the value...
-	int val = var->GetInt();
+	int val = static_cast<ConVar *>( var )->GetInt();
 	SpewActivate( "developer", val );
 }
 
@@ -1190,9 +1190,6 @@ void UnloadEntityDLLs( void )
 {
 	if ( !g_GameDLL )
 		return;
-
-	// Unlink the cvars associated with game DLL
-	cv->UnlinkExternals();		
 
 	FileSystem_UnloadModule( g_GameDLL );
 	g_ServerFactory = NULL;

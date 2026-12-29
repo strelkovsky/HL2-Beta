@@ -203,6 +203,7 @@ bool CSourceAppSystemGroup::Create()
 
 	AppSystemInfo_t appSystems[] =
 	{
+		{ "engine.dll", CVAR_QUERY_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
 		{ "", "" }
 	};
@@ -257,6 +258,7 @@ bool CSourceAppSystemGroup::PreInit()
 {
 	CreateInterfaceFn factory = GetFactory();
 	ConnectTier1Libraries( &factory, 1 );
+	ConVar_Register( );
 	ConnectTier2Libraries( &factory, 1 );
 	ConnectTier3Libraries( &factory, 1 );
 
@@ -336,6 +338,7 @@ void CSourceAppSystemGroup::PostShutdown()
 
 	DisconnectTier3Libraries();
 	DisconnectTier2Libraries();
+	ConVar_Unregister( );
 	DisconnectTier1Libraries();
 }
 
@@ -346,6 +349,7 @@ void CSourceAppSystemGroup::Destroy()
 	{
 		DisconnectTier3Libraries();
 		DisconnectTier2Libraries();
+		ConVar_Unregister( );
 		DisconnectTier1Libraries();
 	}
 

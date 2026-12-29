@@ -94,7 +94,7 @@ ConVar cl_drawhud( "cl_drawhud","1", 0, "Enable the rendering of the hud" );
 
 
 // (the engine owns this cvar).
-ConVar mat_wireframe( "mat_wireframe", "0" );
+ConVar mat_wireframe( "mat_wireframe", "0", FCVAR_CHEAT );
 
 CViewRender::CViewRender()
 {

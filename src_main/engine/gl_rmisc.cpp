@@ -251,7 +251,7 @@ void Cubemap_CreateDefaultCubemap( const char *pMapName, IBSPPack *iBSPPack )
 {
 	// NOTE: This implementation depends on the fact that all VTF files contain
 	// all mipmap levels
-	ConVar *pSkyboxBaseNameConVar = ( ConVar * )cv->FindVar( "sv_skyname" );
+	ConVar *pSkyboxBaseNameConVar = ( ConVar * )g_pCVar->FindVar( "sv_skyname" );
 
 	IVTFTexture *pSrcVTFTextures[6];
 
@@ -363,21 +363,21 @@ void Cubemap_CreateDefaultCubemap( const char *pMapName, IBSPPack *iBSPPack )
 void R_BuildCubemapSamples( int numIterations )
 {
 	// disable the mouse so that it won't be recentered all the bloody time.
-	ConVar *cl_mouseenable = ( ConVar * )cv->FindVar( "cl_mouseenable" );
+	ConVar *cl_mouseenable = ( ConVar * )g_pCVar->FindVar( "cl_mouseenable" );
 	if( cl_mouseenable )
 	{
 		cl_mouseenable->SetValue( 0 );
 	}
 	// disable mat_bloom since it screws up buildcubemaps.
 	// FIXME FIXME FIXME
-	ConVar *mat_bloom = ( ConVar * )cv->FindVar( "mat_bloom" );
+	ConVar *mat_bloom = ( ConVar * )g_pCVar->FindVar( "mat_bloom" );
 	bool saveBloom = true;
 	if( mat_bloom )
 	{
 		saveBloom = mat_bloom->GetBool();
 		mat_bloom->SetValue( 0 );
 	}
-	ConVar *r_shadows = ( ConVar * )cv->FindVar( "r_shadows" );
+	ConVar *r_shadows = ( ConVar * )g_pCVar->FindVar( "r_shadows" );
 	bool saveShadows = true;
 	if( r_shadows )
 	{
@@ -387,8 +387,8 @@ void R_BuildCubemapSamples( int numIterations )
 	
 	bool bSaveMatSpecular = mat_specular.GetBool();
 
-	ConVar *r_drawtranslucentworld = ( ConVar * )cv->FindVar( "r_drawtranslucentworld" );
-	ConVar *r_drawtranslucentrenderables = ( ConVar * )cv->FindVar( "r_drawtranslucentrenderables" );
+	ConVar *r_drawtranslucentworld = ( ConVar * )g_pCVar->FindVar( "r_drawtranslucentworld" );
+	ConVar *r_drawtranslucentrenderables = ( ConVar * )g_pCVar->FindVar( "r_drawtranslucentrenderables" );
 
 	bool bSaveDrawTranslucentWorld = true;
 	bool bSaveDrawTranslucentRenderables = true;
@@ -446,7 +446,7 @@ void R_BuildCubemapSamples( int numIterations )
 		}
 		
 		int oldDrawMRMModelsVal = 1;
-		ConVar *pDrawMRMModelsCVar = ( ConVar * )cv->FindVar( "r_drawmrmmodels" );
+		ConVar *pDrawMRMModelsCVar = ( ConVar * )g_pCVar->FindVar( "r_drawmrmmodels" );
 		if( pDrawMRMModelsCVar )
 		{
 			oldDrawMRMModelsVal = pDrawMRMModelsCVar->GetInt();

@@ -10,7 +10,7 @@
 #include <crtmemdebug.h>
 #include "vgui_int.h"
 #include "clientmode.h"
-#include "cdll_convar.h"
+#include "tier1/tier1.h"
 #include "iinput.h"
 #include "iviewrender.h"
 #include "ivieweffects.h"
@@ -68,7 +68,6 @@ extern ConVar	cl_predict;
 IVEngineClient	*engine = NULL;
 IVModelRender *modelrender = NULL;
 IVEfx *effects = NULL;
-ICvar *cvar = NULL;
 IVRenderView *render = NULL;
 IVDebugOverlay *debugoverlay = NULL;
 IMaterialSystem *materials = NULL;
@@ -132,7 +131,6 @@ class IMoveHelper;
 static ConVar g_CV_ShowParticleCounts("showparticlecounts", "0", 0, "Display number of particles drawn per frame");
 
 // Console variable accessor.
-static CDLL_ConVarAccessor g_ConVarAccessor;
 
 // Physics system
 bool	g_bLevelInitialized;
@@ -271,6 +269,7 @@ extern IGameSystem *ViewportClientSystem();
 //-----------------------------------------------------------------------------
 int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physicsFactory, CGlobalVarsBase *pGlobals )
 {
+	ConnectTier1Libraries( &appSystemFactory, 1 );
 	InitCRTMemDebug();
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
@@ -282,7 +281,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 		!(engine = (IVEngineClient *)appSystemFactory( VENGINE_CLIENT_INTERFACE_VERSION, NULL )) ||
 		!(modelrender = (IVModelRender *)appSystemFactory( VENGINE_HUDMODEL_INTERFACE_VERSION, NULL )) ||
 		!(effects = (IVEfx *)appSystemFactory( VENGINE_EFFECTS_INTERFACE_VERSION, NULL )) ||
-		!(cvar = (ICvar *)appSystemFactory( VENGINE_CVAR_INTERFACE_VERSION, NULL )) ||
+		!cvar ||
 		!(enginetrace = (IEngineTrace *)appSystemFactory( INTERFACEVERSION_ENGINETRACE_CLIENT, NULL )) ||
 		!(render = (IVRenderView *)appSystemFactory( VENGINE_RENDERVIEW_INTERFACE_VERSION, NULL )) ||
 		!(debugoverlay = (IVDebugOverlay *)appSystemFactory( VDEBUG_OVERLAY_INTERFACE_VERSION, NULL )) ||
@@ -320,7 +319,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	s_GaussianRandomStream.AttachToStream( random );
 
 	// Initialize the console variables.
-	ConCommandBaseMgr::OneTimeInit(&g_ConVarAccessor);
+	ConVar_Register( FCVAR_CLIENTDLL );
 
 	if(!Initializer::InitializeAllObjects())
 		return false;
@@ -433,6 +432,9 @@ void CHLClient::Shutdown( void )
 
 	gHUD.Shutdown();
 	VGui_Shutdown();
+
+	ConVar_Unregister();
+	DisconnectTier1Libraries();
 
 	g_pMatSystemSurface = NULL;
 }

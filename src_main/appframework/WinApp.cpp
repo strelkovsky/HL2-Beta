@@ -9,6 +9,7 @@
 #include "appframework/appframework.h"
 #include "tier0/dbg.h"
 #include "vstdlib/icommandline.h"
+#include "vstdlib/cvar.h"
 #include "interface.h"
 #include "filesystem.h"
 #include "appframework/iappsystemgroup.h"
@@ -165,6 +166,10 @@ bool CSteamApplication::Create()
 
 	char pFileSystemDLL[MAX_PATH];
 	if ( FileSystem_GetFileSystemDLLName( pFileSystemDLL, MAX_PATH, m_bSteam ) != FS_OK )
+		return false;
+
+	AppModule_t cvarModule = LoadModule( VStdLib_GetICVarFactory() );
+	if ( !AddSystem( cvarModule, CVAR_INTERFACE_VERSION ) )
 		return false;
 
 	AppModule_t fileSystemModule = LoadModule( pFileSystemDLL );

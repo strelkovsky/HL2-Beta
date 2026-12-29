@@ -1558,7 +1558,7 @@ void Host_IncrementCVar_f( void )
 		return;
 	}
 
-	ConVar *var = ( ConVar * )cv->FindVar( varName );
+	ConVar *var = ( ConVar * )g_pCVar->FindVar( varName );
 	if( !var )
 	{
 		Con_DPrintf( "cvar \"%s\" not found\n", varName );

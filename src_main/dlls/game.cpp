@@ -51,22 +51,16 @@ class CGameDLL_ConVarAccessor : public IConCommandBaseAccessor
 public:
 	virtual bool	RegisterConCommandBase( ConCommandBase *pCommand )
 	{
-		// Mark for easy removal
-		pCommand->AddFlags( FCVAR_EXTDLL );
-
 		// Remember "unlinked" default value for replicated cvars
-		bool replicated = pCommand->IsBitSet( FCVAR_REPLICATED );
+		bool replicated = pCommand->IsFlagSet( FCVAR_REPLICATED );
 		const char *defvalue = NULL;
 		if ( replicated && !pCommand->IsCommand() )
 		{
 			defvalue = ( ( ConVar * )pCommand)->GetDefault();
 		}
 
-		// Unlink from client .dll only list
-		pCommand->SetNext( NULL );
-
 		// Link to engine's list instead
-		cvar->RegisterConCommandBase( pCommand );
+		cvar->RegisterConCommand( pCommand );
 
 		// Apply any command-line values.
 		const char *pValue = cvar->GetCommandLineValue( pCommand->GetName() );
@@ -103,9 +97,7 @@ static CGameDLL_ConVarAccessor g_ConVarAccessor;
 void InitializeCvars( void )
 {
 	// Register cvars here:
-
-	// Initialize the console variables.
-	ConCommandBaseMgr::OneTimeInit(&g_ConVarAccessor);
+	ConVar_Register( FCVAR_GAMEDLL, &g_ConVarAccessor );
 
 	g_pDeveloper	= cvar->FindVar( "developer" );
 }

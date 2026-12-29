@@ -342,13 +342,13 @@ void CRender::ViewSetupVis( bool novis, int numorigins, const Vector origin[] )
 
 static float g_ViewportScale = 1.0f;
 static float g_ViewportOOScale = 1.0f;
-static void ScaleChangeCallback_f( ConVar *var, char const *pOldString );
+static void ScaleChangeCallback_f( IConVar *var, const char *pOldString, float flOldValue );
 
 static ConVar mat_viewportscale( "mat_viewportscale", "1.0", 0, "debugging viewport scale", false, 0.0f, true, 1.0f, ScaleChangeCallback_f );
 
 static int g_nFrameBuffersToClear = 0;
 
-static void ScaleChangeCallback_f( ConVar *var, char const *pOldString )
+static void ScaleChangeCallback_f( IConVar *var, const char *pOldString, float flOldValue )
 {
 	g_ViewportScale = mat_viewportscale.GetFloat();
 	g_ViewportOOScale = 1.0f / g_ViewportScale;

@@ -2181,10 +2181,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include=".\..\public\convar.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="..\Public\crtmemdebug.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
@@ -2532,7 +2528,6 @@
     <ClInclude Include="..\Public\cache_user.h" />
     <ClInclude Include=".\cbase.h" />
     <ClInclude Include=".\cdll_client_int.h" />
-    <ClInclude Include=".\cdll_convar.h" />
     <ClInclude Include=".\..\Public\cdll_int.h" />
     <ClInclude Include=".\cdll_util.h" />
     <ClInclude Include="..\Public\characterset.h" />

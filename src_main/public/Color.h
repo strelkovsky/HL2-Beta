@@ -59,6 +59,16 @@ public:
 		a = _color[3];
 	}
 	
+	void SetRawColor( int color32 )
+	{
+		*((int *)this) = color32;
+	}
+
+	int GetRawColor() const
+	{
+		return *((int *)this);
+	}
+
 	unsigned char &operator[](int index)
 	{
 		return _color[index];

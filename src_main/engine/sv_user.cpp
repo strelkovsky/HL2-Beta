@@ -214,14 +214,16 @@ void SV_ParseStringCommand(client_t *cl)
 		break;
 	default:
 
-		Cmd_TokenizeString(s);
+		const CCommand &args = Cmd_TokenizeString( s );
+		if ( !args.ArgC() )
+			break;
 
-		ConCommandBase const *pCommand = ConCommandBase::FindCommand( Cmd_Argv( 0 ) );
-		if ( pCommand && pCommand->IsCommand() && pCommand->IsBitSet( FCVAR_EXTDLL ) )
+		ConCommandBase const *pCommand = g_pCVar->FindCommandBase( args[0] );
+		if ( pCommand && pCommand->IsCommand() && pCommand->IsFlagSet( FCVAR_GAMEDLL ) )
 		{
 			// Allow cheat commands in singleplayer, debug, or multiplayer with sv_cheats on
 #ifndef _DEBUG
-			if ( pCommand->IsBitSet( FCVAR_CHEAT ) )
+			if ( pCommand->IsFlagSet( FCVAR_CHEAT ) )
 			{
 				if ( svs.maxclients > 1 && sv_cheats.GetInt() == 0 )
 					break;
@@ -229,7 +231,7 @@ void SV_ParseStringCommand(client_t *cl)
 #endif
 
 			serverGameClients->SetCommandClient( host_client - svs.clients );
-			( ( ConCommand * )pCommand )->Dispatch();
+			( ( ConCommand * )pCommand )->Dispatch( args );
 		}
 		else
 		{

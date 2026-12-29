@@ -20,7 +20,7 @@
 
 // engine interface
 #include "cdll_int.h"
-#include "icvar.h"
+#include "tier1/convar.h"
 
 // engine interface singleton accessor
 extern IVEngineClient *engine;

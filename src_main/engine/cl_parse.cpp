@@ -555,14 +555,14 @@ void CL_UpdateUserinfo (void)
 static void CL_RevertConVarsWithFlag( int flag )
 {
 	const ConCommandBase *var;
-	for (var= ConCommandBase::GetCommands() ; var ; var=var->GetNext())
+	for (var= g_pCVar->GetCommands() ; var ; var=var->GetNext())
 	{
 		if ( var->IsCommand() )
 			continue;
 
 		ConVar *cvar = ( ConVar * )var;
 
-		if ( !cvar->IsBitSet( flag ) )
+		if ( !cvar->IsFlagSet( flag ) )
 			continue;
 
 		// It's == to the default value, don't count
@@ -615,7 +615,7 @@ void CL_Parse_SetConVar( void )
 		}
 
 		// De-constify
-		ConVar *var = ( ConVar * )cv->FindVar( cvarname );
+		ConVar *var = ( ConVar * )g_pCVar->FindVar( cvarname );
 		if ( !var )
 		{
 			Con_Printf( "CL_Parse_SetConVar:  No such cvar ( %s set to %s), skipping\n",
@@ -624,7 +624,7 @@ void CL_Parse_SetConVar( void )
 		}
 
 		// Make sure server is only setting replicated ConVars
-		if ( !var->IsBitSet( FCVAR_REPLICATED ) )
+		if ( !var->IsFlagSet( FCVAR_REPLICATED ) )
 		{
 			Con_Printf( "CL_Parse_SetConVar:  Can't set cvar %s to %s, not marked FCVAR_REPLICATED on client\n",
 				cvarname, value );
@@ -874,7 +874,7 @@ void CL_ParseServerInfo (void)
 	Q_strncpy( cl.levelname, str, sizeof( cl.levelname ) );
 
 	str							= MSG_ReadString();
-	ConVar *skyname = ( ConVar * )cv->FindVar( "sv_skyname" );
+	ConVar *skyname = ( ConVar * )g_pCVar->FindVar( "sv_skyname" );
 	if ( skyname )
 	{
 		skyname->SetValue( str );

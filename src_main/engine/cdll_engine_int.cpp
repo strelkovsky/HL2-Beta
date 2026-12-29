@@ -1225,7 +1225,6 @@ void ClientDLL_Shutdown( void )
 
 	g_ClientDLL->Shutdown();
 
-	cv->RemoveHudCvars();
 	// Unhook the clientstats interface
 	g_EngineStats.RemoveClientStats(s_pClientStats);
 

@@ -42,6 +42,7 @@
 #include "tier0/vprof.h"
 #include "vstdlib/strtools.h"
 #include "icvar.h"
+#include "tier1/tier1.h"
 #include "stdshaders/common_hlsl_cpp_consts.h" // hack hack hack!
 #include "vstdlib/ICommandLine.h"
 
@@ -572,12 +573,11 @@ EXPOSE_INTERFACE_FN( GetHardwareConfig, IMaterialSystemHardwareConfig, MATERIALS
 //-----------------------------------------------------------------------------
 // Necessary to allow the shader DLLs to get ahold of ICvar
 //-----------------------------------------------------------------------------
-static ICvar *s_pCVar;
 static void *GetICVar()
 {
-	return s_pCVar;
+	return g_pCVar;
 }
-EXPOSE_INTERFACE_FN( GetICVar, ICVar, VENGINE_CVAR_INTERFACE_VERSION );
+EXPOSE_INTERFACE_FN( GetICVar, ICVar, CVAR_INTERFACE_VERSION );
 
 
 static void FixSlashes( char *str )
@@ -880,6 +880,7 @@ InitReturnVal_t CMaterialSystem::Init()
 	config.maxFrameLatency = 1;
 	UpdateConfig( &config, false );
 
+	ConVar_Register();
 	return INIT_OK;
 }
 
@@ -892,20 +893,19 @@ CreateInterfaceFn CMaterialSystem::Init( char const* pShaderAPIDLL,
 										CreateInterfaceFn fileSystemFactory,
 										CreateInterfaceFn cvarFactory )
 {
-	// Hook cvars?
-	if ( cvarFactory )
-	{
-		s_pCVar = (ICvar*)cvarFactory( VENGINE_CVAR_INTERFACE_VERSION, NULL );
-	}
-	
 	if (!Connect(fileSystemFactory))
 		return 0;
+
+	ConnectTier1Libraries( cvarFactory ? &cvarFactory : &fileSystemFactory, 1 );
 
 	if (pShaderAPIDLL)
 		SetShaderAPI(pShaderAPIDLL);
 
 	if (Init() != INIT_OK)
+	{
+		DisconnectTier1Libraries();
 		return NULL;
+	}
 
 	// save the proxy factory
 	m_pMaterialProxyFactory = pMaterialProxyFactory;
@@ -945,6 +945,9 @@ void CMaterialSystem::Shutdown( )
 
 	// FIXME: Could dump list here...
 	m_MissingList.RemoveAll();
+
+	ConVar_Unregister();
+	DisconnectTier1Libraries();
 }
 
 IMaterialSystemHardwareConfig *CMaterialSystem::GetHardwareConfig( const char *pVersion, int *returnCode )

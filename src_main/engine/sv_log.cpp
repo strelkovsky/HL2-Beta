@@ -186,12 +186,12 @@ void CLog::PrintServerVars( void )
 
 	Printf( "server cvars start\n" );
 	// Loop through cvars...
-	for (var= ConCommandBase::GetCommands() ; var ; var=var->GetNext() )
+	for (var= g_pCVar->GetCommands() ; var ; var=var->GetNext() )
 	{
 		if ( var->IsCommand() )
 			continue;
 
-		if ( !( var->IsBitSet( FCVAR_SERVER ) ) )
+		if ( !( var->IsFlagSet( FCVAR_SERVER ) ) )
 			continue;
 
 		Printf( "\"%s\" = \"%s\"\n", var->GetName(), ((ConVar*)var)->GetString() );

@@ -3,9 +3,23 @@
 #include <stdio.h>
 #include <string.h>
 #include "engine_launcher_api.h"
+#include "icvar.h"
 #include "vstdlib/icommandline.h"
 
 #define CHECK(x) do { if ( !(x) ) { fprintf( stderr, "line %d: %s\n", __LINE__, #x ); ExitProcess( 90 ); } } while (0)
+
+class TestCvarQuery : public CBaseAppSystem< ICvarQuery >
+{
+public:
+	bool Connect( CreateInterfaceFn factory ) override
+	{
+		ICvar *pCVar = (ICvar *)factory( CVAR_INTERFACE_VERSION, NULL );
+		CHECK( pCVar && pCVar->FindCommand( "find" ) );
+		pCVar->InstallCVarQuery( this );
+		return true;
+	}
+	bool AreConVarsLinkable( const ConVar *, const ConVar * ) override { return true; }
+};
 
 class TestEngine : public IEngineAPI, public IEngineAPI002, public IEngineAPI001
 {
@@ -105,9 +119,12 @@ private:
 extern "C" __declspec(dllexport) void *CreateInterface( const char *name, int *status )
 {
 	static TestEngine engine;
+	static TestCvarQuery query;
 	void *result = NULL;
 	if ( !GetEnvironmentVariableA( "TEST_NO_ENGINE", NULL, 0 ) )
 	{
+		if ( !strcmp( name, CVAR_QUERY_INTERFACE_VERSION ) )
+			result = &query;
 		if ( !GetEnvironmentVariableA( "TEST_LEGACY", NULL, 0 ) )
 		{
 			if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION004" ) && !GetEnvironmentVariableA( "TEST_002", NULL, 0 ) )

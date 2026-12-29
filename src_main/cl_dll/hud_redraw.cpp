@@ -33,11 +33,11 @@ const int CHud::HUDPB_VERTICAL = 1;
 const int CHud::HUDPB_HORIZONTAL_INV = 2;
 
 // Called when a ConVar changes value
-static void FovChanged_Callback( ConVar *var, const char *pOldString )
+static void FovChanged_Callback( IConVar *var, const char *pOldString, float flOldValue )
 {
 	if ( engine->IsInGame() )
 	{
-		engine->ServerCmd( VarArgs( "fov %f\n", var->GetFloat() ) );
+		engine->ServerCmd( VarArgs( "fov %f\n", static_cast<ConVar *>( var )->GetFloat() ) );
 	}
 }
 

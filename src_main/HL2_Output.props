@@ -31,11 +31,11 @@
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
   </ItemDefinitionGroup>
-  <!-- Build tier1 for every game module; tier0 and vstdlib bootstrap it separately. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'tier1' And '$(MSBuildProjectName)' != 'tier0' And '$(MSBuildProjectName)' != 'vstdlib'">
+  <!-- Build tier1 for every game module; tier0 bootstraps it separately. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'tier1' And '$(MSBuildProjectName)' != 'tier0'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)tier1\tier1.vcxproj"><LinkLibraryDependencies>false</LinkLibraryDependencies></ProjectReference>
   </ItemGroup>
-  <ItemDefinitionGroup Condition="('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(MSBuildProjectName)' != 'vstdlib' And '$(MSBuildProjectName)' != 'tier0'">
+  <ItemDefinitionGroup Condition="('$(ConfigurationType)' == 'DynamicLibrary' Or '$(ConfigurationType)' == 'Application') And '$(MSBuildProjectName)' != 'tier0'">
     <Link><AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\tier1.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <Target Name="PrepareHL2OutputDirectories" BeforeTargets="PrepareForBuild">

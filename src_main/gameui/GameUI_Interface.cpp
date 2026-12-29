@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <io.h>
 #include <tier0/dbg.h>
+#include "tier1/tier1.h"
 #include <direct.h>
 
 #ifdef SendMessage
@@ -97,7 +98,6 @@ IFriendsUser *g_pFriendsUser = NULL;
 
 IVEngineClient *engine = NULL;
 IEngineSound *enginesound = NULL;
-ICvar *cvar = NULL;
 
 
 
@@ -189,7 +189,8 @@ void CGameUI::Initialize( CreateInterfaceFn *factories, int count )
 
 
 	enginesound = (IEngineSound *)factory(IENGINESOUND_CLIENT_INTERFACE_VERSION, NULL);
-	cvar		= (ICvar *)factory( VENGINE_CVAR_INTERFACE_VERSION, NULL );
+	ConnectTier1Libraries( &factory, 1 );
+	ConVar_Register();
 	engine		= (IVEngineClient *)factory( VENGINE_CLIENT_INTERFACE_VERSION, NULL );
 
 	m_FactoryList[ 0 ] = Sys_GetFactoryThis();
@@ -772,6 +773,9 @@ void CGameUI::Shutdown()
 	{
 		Sys_ReleaseMutex(g_hWaitMutex);
 	}
+
+	ConVar_Unregister();
+	DisconnectTier1Libraries();
 }
 
 //-----------------------------------------------------------------------------

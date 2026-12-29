@@ -18,6 +18,7 @@
 
 #include "server.h"
 #include "host_jmp.h"
+#include "utlbuffer.h"
 #include "screen.h"
 #include "kbutton.h"
 #include "keys.h"
@@ -482,7 +483,9 @@ void Host_WriteConfiguration( char const *filename )
 		g_pFileSystem->FPrintf( f, "unbindall\n" );
 
 		Key_WriteBindings (f);
-		cv->WriteVariables (f);
+		CUtlBuffer configBuff( 0, 0, true );
+		cv->WriteVariables( configBuff );
+		g_pFileSystem->Write( configBuff.Base(), configBuff.TellPut(), f );
 		Info_WriteVars( cls.userinfo, f );
 
 		ml = g_ClientDLL->IN_FindKey( "in_mlook" );
@@ -1764,7 +1767,6 @@ void Host_Init( void )
 
 	TRACEINIT( Cmd_Init(), Cmd_Shutdown() );	
 
-	TRACEINIT( cv->Init(), cv->Shutdown() ); // So we can list cvars with "cvarlst"
 
 #ifndef SWDS
 	TRACEINIT( V_Init(), V_Shutdown() );
@@ -2273,7 +2275,6 @@ void Host_Shutdown(void)
 	TRACESHUTDOWN( V_Shutdown() );
 #endif
 
-	TRACESHUTDOWN( cv->Shutdown() );
 
 	TRACESHUTDOWN( Cmd_Shutdown() );
 

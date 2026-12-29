@@ -37,6 +37,7 @@ public:
 	// constructor, destructor
 	CUtlMemory( int nGrowSize = 0, int nInitSize = 0 );
 	CUtlMemory( T* pMemory, int numElements );
+	CUtlMemory( const T* pMemory, int numElements );
 	~CUtlMemory();
 
 	// element access
@@ -70,6 +71,7 @@ public:
 
 	// is the memory externally allocated?
 	bool IsExternallyAllocated() const;
+	bool IsReadOnly() const { return m_nGrowSize == EXTERNAL_CONST_BUFFER_MARKER; }
 
 	// Set the size by which the memory grows
 	void SetGrowSize( int size );
@@ -78,6 +80,7 @@ private:
 	enum
 	{
 		EXTERNAL_BUFFER_MARKER = -1,
+		EXTERNAL_CONST_BUFFER_MARKER = -2,
 	};
 
 	T* m_pMemory;
@@ -106,6 +109,12 @@ CUtlMemory<T>::CUtlMemory( T* pMemory, int numElements ) : m_pMemory(pMemory),
 {
 	// Special marker indicating externally supplied memory
 	m_nGrowSize = EXTERNAL_BUFFER_MARKER;
+}
+
+template< class T >
+CUtlMemory<T>::CUtlMemory( const T* pMemory, int numElements ) : m_pMemory( const_cast<T*>( pMemory ) ),
+	m_nAllocationCount( numElements ), m_nGrowSize( EXTERNAL_CONST_BUFFER_MARKER )
+{
 }
 
 template< class T >
@@ -170,7 +179,7 @@ inline T const& CUtlMemory<T>::Element( int i ) const
 template< class T >
 bool CUtlMemory<T>::IsExternallyAllocated() const
 {
-	return m_nGrowSize == EXTERNAL_BUFFER_MARKER;
+	return m_nGrowSize < 0;
 }
 
 

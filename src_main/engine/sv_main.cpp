@@ -1127,7 +1127,7 @@ char const *CleanupConVarStringValue( char const *invalue )
 void SV_ReplicateConVarChange( ConVar const *var, char const *newValue )
 {
 	Assert( var );
-	Assert( var->IsBitSet( FCVAR_REPLICATED ) );
+	Assert( var->IsFlagSet( FCVAR_REPLICATED ) );
 	Assert( newValue );
 
 	char		data[ 256 ];
@@ -1167,14 +1167,14 @@ static int SV_CountNonDefaultVariablesWithFlags( int flags )
 	int i = 0;
 	const ConCommandBase *var;
 	
-	for (var= ConCommandBase::GetCommands() ; var ; var=var->GetNext())
+	for (var= g_pCVar->GetCommands() ; var ; var=var->GetNext())
 	{
 		if ( var->IsCommand() )
 			continue;
 
 		const ConVar *cvar = ( const ConVar * )var;
 
-		if ( !cvar->IsBitSet( flags ) )
+		if ( !cvar->IsFlagSet( flags ) )
 			continue;
 
 		// It's == to the default value, don't count
@@ -1215,14 +1215,14 @@ void SV_WriteReplicatedConVarsToBuffer( bf_write& msg )
 	int i = 0;
 	const ConCommandBase *var;
 	
-	for (var= ConCommandBase::GetCommands() ; var ; var=var->GetNext())
+	for (var= g_pCVar->GetCommands() ; var ; var=var->GetNext())
 	{
 		if ( var->IsCommand() )
 			continue;
 
 		const ConVar *cvar = ( const ConVar * )var;
 
-		if ( !cvar->IsBitSet( FCVAR_REPLICATED ) )
+		if ( !cvar->IsFlagSet( FCVAR_REPLICATED ) )
 			continue;
 
 		// It's == to the default value, don't count
@@ -1297,7 +1297,7 @@ void SV_SendServerinfo (client_t *client)
 	// Write the map name so client can crc check it.
 	msg.WriteString ( sv.modelname );
 
-	ConVar const *skyname = cv->FindVar( "sv_skyname" );
+	ConVar const *skyname = g_pCVar->FindVar( "sv_skyname" );
 	msg.WriteString( skyname ? skyname->GetString() : "" );
 	
 	// send game event system CRC to enforce using the same description file
@@ -2434,18 +2434,18 @@ void SVC_RuleInfo (void)
 
 	// Need to respond with game directory, game name, and any server variables that have been set that
 	//  effect rules.  Also, probably need a hook into the .dll to respond with additional rule information.
-	for ( var = ConCommandBase::GetCommands() ; var ; var=var->GetNext() )
+	for ( var = g_pCVar->GetCommands() ; var ; var=var->GetNext() )
 	{
 		if ( var->IsCommand() )
 			continue;
 
-		if (!(var->IsBitSet( FCVAR_SERVER ) ) )
+		if (!(var->IsFlagSet( FCVAR_SERVER ) ) )
 			continue;
 
 		buf.WriteString( var->GetName() );   // Cvar Name
 
 		// For protected cvars, don't send the string
-		if ( var->IsBitSet( FCVAR_PROTECTED ) )
+		if ( var->IsFlagSet( FCVAR_PROTECTED ) )
 		{
 			// If it has a value string and the string is not "none"
 			if ( ( strlen( ((ConVar*)var)->GetString() ) > 0 ) &&

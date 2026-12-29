@@ -770,7 +770,7 @@ void CSaveRestore::SaveGameStateGlobals( CSaveRestoreData *pSaveData )
 	header.skillLevel 		= skill.GetInt();	// This is created from an int even though it's a float
 	header.connectionCount 	= pSaveData->levelInfo.connectionCount;
 	header.time 			= sv.gettime();
-	ConVar const *skyname = cv->FindVar( "sv_skyname" );
+	ConVar const *skyname = g_pCVar->FindVar( "sv_skyname" );
 	if ( skyname )
 	{
 		strcpy( header.skyName, skyname->GetString() );
@@ -1456,7 +1456,7 @@ int CSaveRestore::LoadGameState( char const *level, bool createPlayers )
 	EntityPatchRead( pSaveData, level );
 	skill.SetValue( header.skillLevel );
 	strcpy( sv.name, header.mapName );
-	ConVar *skyname = ( ConVar * )cv->FindVar( "sv_skyname" );
+	ConVar *skyname = ( ConVar * )g_pCVar->FindVar( "sv_skyname" );
 	if ( skyname )
 	{
 		skyname->SetValue( header.skyName );
