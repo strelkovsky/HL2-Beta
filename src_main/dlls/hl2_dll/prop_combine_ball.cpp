@@ -491,6 +491,10 @@ CBaseEntity *CreateCombineBall( const Vector &origin, const Vector &velocity,
 
 void CPropCombineBall::Explode()
 {
+	// Several overlapping props can queue Explode for the same ball in one tick.
+	if ( IsMarkedForDeletion() )
+		return;
+
 	EmitSound( "NPC_CombineBall.Explosion" );
 	g_pEffects->Sparks( GetAbsOrigin(), 3, 3 );
 	UTIL_ScreenShake( GetAbsOrigin(), 20, 150, 1, 200, SHAKE_START );
