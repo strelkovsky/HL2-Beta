@@ -158,6 +158,7 @@ BEGIN_DATADESC( CNPC_Manhack )
 
 	// Function Pointers
 	DEFINE_ENTITYFUNC( CNPC_Manhack, CrashTouch ),
+	DEFINE_INPUTFUNC( CNPC_Manhack, FIELD_VOID, "Unpack", InputUnpack ),
 
 END_DATADESC()
 
@@ -675,12 +676,24 @@ Activity CNPC_Manhack::NPC_TranslateActivity( Activity baseAct )
 	return BaseClass::NPC_TranslateActivity( baseAct );
 }
 
+// Wake the script wait without applying damage. Animation events start
+// the motor and open the blades in sequence.
+void CNPC_Manhack::InputUnpack( inputdata_t &inputdata )
+{
+	if ( m_spawnflags & SF_MANHACK_PACKED_UP )
+		SetCondition( COND_LIGHT_DAMAGE );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : Type - 
 //-----------------------------------------------------------------------------
 int CNPC_Manhack::TranslateSchedule( int scheduleType ) 
 {
+	// An alerted manhack can select a chase or combat schedule directly.
+	if ( ( m_spawnflags & SF_MANHACK_PACKED_UP ) && scheduleType != SCHED_WAIT_FOR_SCRIPT )
+		return SCHED_MANHACK_DEPLOY;
+
 	switch ( scheduleType )
 	{
 	case SCHED_MELEE_ATTACK1:
@@ -716,17 +729,7 @@ int CNPC_Manhack::TranslateSchedule( int scheduleType )
 			break;
 		}
 	case SCHED_WAKE_ANGRY:
-		{
-			if( m_spawnflags & SF_MANHACK_PACKED_UP )
-			{
-				return SCHED_MANHACK_DEPLOY;
-			}
-			else
-			{
-				return TranslateSchedule( SCHED_CHASE_ENEMY );
-			}
-			break;
-		}
+		return TranslateSchedule( SCHED_CHASE_ENEMY );
 
 	case SCHED_IDLE_STAND:
 	case SCHED_ALERT_STAND:
