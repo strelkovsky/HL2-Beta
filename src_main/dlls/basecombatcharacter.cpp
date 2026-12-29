@@ -823,7 +823,9 @@ Vector CBaseCombatCharacter::CalcDamageForceVector( const CTakeDamageInfo &info 
 
 bool CBaseCombatCharacter::BecomeRagdoll( const CTakeDamageInfo &info, const Vector &forceVector )
 {
-	if ( (info.GetDamageType() & DMG_VEHICLE) && !g_pGameRules->IsMultiplayer() )
+	// A fatal passenger impact also carries DMG_VEHICLE. Keep the player's
+	// edict for death handling and reload instead of replacing it with a body.
+	if ( !IsPlayer() && (info.GetDamageType() & DMG_VEHICLE) && !g_pGameRules->IsMultiplayer() )
 	{
 		CTakeDamageInfo info2 = info;
 		info2.SetDamageForce( forceVector );
