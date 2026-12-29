@@ -23,6 +23,7 @@
 #include "basetempentity.h"
 #include "measure_section.h"
 #include "world.h"
+#include "filesystem.h"
 #ifdef HL2_DLL
 #include "hl2_dll/prop_combine_ball.h"
 #endif
@@ -177,6 +178,13 @@ bool CDecal::KeyValue( const char *szKeyName, const char *szValue )
 {
 	if (FStrEq(szKeyName, "texture"))
 	{
+		// An infodecal on the wall over the canal SMG requests the missing
+		// model variant. Use the shipped world decal on this brush.
+		if ( !Q_stricmp( szValue, "decals/blood4model" )
+			&& !filesystem->FileExists( "materials/decals/blood4model.vmt" )
+			&& filesystem->FileExists( "materials/decals/blood4.vmt" ) )
+			szValue = "decals/blood4";
+
 		// FIXME:  should decals all be preloaded?
 		m_nTexture = UTIL_PrecacheDecal( szValue, true );
 		
