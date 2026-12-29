@@ -112,6 +112,8 @@ def choreography(game, archives, scripts_only=False):
         raise FileNotFoundError(rules)
     # The office also emits spark, furniture break and shutter sounds at runtime.
     events.update({b"ambient.electrical_random_zap_2", b"wood_furniture.break", b"doors.fullclose18"})
+    # The reactor uses the helicopter alarm for citadel_sound_coretakingdamage1.
+    events.add(b"npc_attackhelicopter.badlydamagedalert")
     entries, waves = sound_entries(game, archives, events, set(), "game_sounds_breen_missing.txt")
     files.update(entries)
     if not scripts_only:
