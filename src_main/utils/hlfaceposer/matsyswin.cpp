@@ -93,9 +93,9 @@ static void RestoreMaterialSystemObjects()
 	models->RestoreModels();
 }
 
-void InitMaterialSystemConfig(MaterialSystem_Config_t *pConfig)
+void InitMaterialSystemConfig(MaterialSystem_Config001_t *pConfig)
 {
-	memset( pConfig, 0, sizeof(MaterialSystem_Config_t) );
+	memset( pConfig, 0, sizeof(MaterialSystem_Config001_t) );
 	pConfig->screenGamma = 2.2f;
 	pConfig->texGamma = 2.2;
 	pConfig->overbright = 2;
@@ -214,7 +214,7 @@ MatSysWindow::MatSysWindow (mxWindow *parent, int x, int y, int w, int h, const 
 
 	Con_Printf( "Calling UpdateConfig\n" );
 
-	MaterialSystem_Config_t config;
+	MaterialSystem_Config001_t config;
 	InitMaterialSystemConfig(&config);
 	g_pMaterialSystem->UpdateConfig(&config, false);
 	

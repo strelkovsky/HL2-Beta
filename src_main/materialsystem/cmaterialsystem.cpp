@@ -42,6 +42,7 @@
 #include "tier0/vprof.h"
 #include "vstdlib/strtools.h"
 #include "icvar.h"
+#include "KeyValues.h"
 #include "tier2/tier2.h"
 #include "stdshaders/common_hlsl_cpp_consts.h" // hack hack hack!
 #include "vstdlib/ICommandLine.h"
@@ -177,7 +178,16 @@ public:
 
 	IMaterial* GetCurrentMaterial() { return m_pCurrentMaterial; }
 
-	bool				UpdateConfig( MaterialSystem_Config_t *config, bool forceUpdate );
+	bool				UpdateConfig( MaterialSystem_Config001_t *config, bool forceUpdate );
+	// Video configuration (VMaterialSystemConfig002).
+	virtual bool				UpdateConfig( bool bForceUpdate );
+	virtual bool				OverrideConfig( const MaterialSystem_Config_t &config, bool bForceUpdate );
+	virtual const MaterialSystem_Config_t &GetCurrentConfigForVideoCard() const;
+	virtual bool				GetRecommendedConfigurationInfo( int nDXLevel, KeyValues * pKeyValues );
+	virtual int					GetCurrentAdapter() const;
+	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config );
+	virtual void				GetDXLevelDefaults(uint &max_dxlevel,uint &recommended_dxlevel);
 	MaterialHandle_t	FirstMaterial() const;
 	MaterialHandle_t	NextMaterial( MaterialHandle_t h ) const;
 	MaterialHandle_t	InvalidMaterial() const;
@@ -363,7 +373,7 @@ public:
 	IMaterial *CreateMaterial();
 
 	// Method to allow clients access to the MaterialSystem_Config
-	MaterialSystem_Config_t& GetConfig();
+	MaterialSystem_Config001_t& GetConfig();
 
 	// Gets image format info
 	ImageFormatInfo_t const& ImageFormatInfo( ImageFormat fmt) const;
@@ -533,6 +543,13 @@ private:
 
 	int m_nAdapter;
 	int m_nAdapterFlags;
+	bool m_bGeneratedConfig;
+	bool SetMode( void* hwnd, const ShaderDeviceInfo_t &info );
+
+	void GenerateConfigFromConfigKeyValues( MaterialSystem_Config_t *pConfig, bool bOverwriteCommandLineValues );
+	void ReadConfigFromConVars( MaterialSystem_Config_t *pConfig );
+	void WriteConfigurationInfoToConVars( bool bOverwriteCommandLineValues = true );
+	void WriteConfigIntoConVars( const MaterialSystem_Config_t &config );
 
 	CreateInterfaceFn m_ShaderAPIFactory;
 
@@ -558,10 +575,13 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CMaterialSystem, IMaterialSystem,
 //-----------------------------------------------------------------------------
 // Material system config
 //-----------------------------------------------------------------------------
-MaterialSystem_Config_t g_config;
+MaterialSystem_Config001_t g_config;
 
 // Expose this to the external shader DLLs
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR( MaterialSystem_Config_t, MaterialSystem_Config_t, MATERIALSYSTEM_CONFIG_VERSION, g_config );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( MaterialSystem_Config001_t, MaterialSystem_Config001_t, MATERIALSYSTEM_CONFIG_VERSION_001, g_config );
+
+static MaterialSystem_Config_t g_MaterialSystemConfig;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( MaterialSystem_Config_t, MaterialSystem_Config_t, MATERIALSYSTEM_CONFIG_VERSION, g_MaterialSystemConfig );
 
 
 //-----------------------------------------------------------------------------
@@ -732,6 +752,7 @@ CMaterialSystem::CMaterialSystem() :
 	m_pShaderDLL = NULL;
 	m_nAdapter = 0;
 	m_nAdapterFlags = 0;
+	m_bGeneratedConfig = false;
 }
 
 CMaterialSystem::~CMaterialSystem()
@@ -1034,22 +1055,10 @@ void CMaterialSystem::Shutdown( )
 
 void CMaterialSystem::ModInit()
 {
+	g_MaterialSystemConfig = MaterialSystem_Config_t();
 	// Set up a default material system config
-	MaterialSystem_Config_t config;
-	memset( &config, 0, sizeof(MaterialSystem_Config_t) );
-	config.texGamma = 2.2f;
-	config.screenGamma = 2.2f;
-	config.overbright = 2.0f;
-	config.bFilterLightmaps = true;
-	config.bFilterTextures = true;
-	config.bMipMapTextures = true;
-	config.bBumpmap = true;
-	config.bShowSpecular = true;
-	config.bShowDiffuse = true;
-	config.bCompressedTextures = true; // (UpdateConfig gives us the actual value for this).
-	config.bBufferPrimitives = true;
-	config.maxFrameLatency = 1;
-	UpdateConfig( &config, false );
+	GenerateConfigFromConfigKeyValues( &g_MaterialSystemConfig, false );
+	UpdateConfig( false );
 
 	// Shader system!
 	ShaderSystem()->ModInit();
@@ -1057,6 +1066,7 @@ void CMaterialSystem::ModInit()
 
 void CMaterialSystem::ModShutdown()
 {
+	m_bGeneratedConfig = false;
 	// Shader system!
 	ShaderSystem()->ModShutdown();
 }
@@ -1098,6 +1108,24 @@ void CMaterialSystem::Get3DDriverInfo( Material3DDriverInfo_t& info ) const
 	g_pShaderAPI->Get3DDriverInfo( info );
 }
 
+int CMaterialSystem::GetCurrentAdapter() const
+{
+	return m_nAdapter;
+}
+
+void CMaterialSystem::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+{
+	g_pShaderDeviceMgr->GetAdapterInfo( adapter, info );
+}
+
+void CMaterialSystem::GetDXLevelDefaults( uint &max_dxlevel, uint &recommended_dxlevel )
+{
+	MaterialAdapterInfo_t info;
+	g_pShaderDeviceMgr->GetAdapterInfo( m_nAdapter, info );
+	max_dxlevel = info.m_nMaxDXSupportLevel;
+	recommended_dxlevel = info.m_nDXSupportLevel;
+}
+
 // Returns the number of modes
 int	 CMaterialSystem::GetModeCount( int adapter ) const
 {
@@ -1105,8 +1133,31 @@ int	 CMaterialSystem::GetModeCount( int adapter ) const
 }
 
 //-----------------------------------------------------------------------------
-// Compatibility with VMaterialSystem060
+// Converts material system video modes to shader device modes
 //-----------------------------------------------------------------------------
+static void ConvertModeStruct( ShaderDeviceInfo_t *pMode, const MaterialSystem_Config_t &config )
+{
+	pMode->m_DisplayMode.m_nWidth = config.m_VideoMode.m_Width;
+	pMode->m_DisplayMode.m_nHeight = config.m_VideoMode.m_Height;
+	pMode->m_DisplayMode.m_Format = config.m_VideoMode.m_Format;
+	pMode->m_DisplayMode.m_nRefreshRateNumerator = config.m_VideoMode.m_RefreshRate;
+	pMode->m_DisplayMode.m_nRefreshRateDenominator = config.m_VideoMode.m_RefreshRate ? 1 : 0;
+	pMode->m_nBackBufferCount = 1;
+	pMode->m_nAASamples = config.m_nAASamples;
+	pMode->m_nAAQuality = config.m_nAAQuality;
+	pMode->m_nDXLevel = config.dxSupportLevel;
+	pMode->m_nWindowedSizeLimitWidth = (int)config.m_WindowedSizeLimitWidth;
+	pMode->m_nWindowedSizeLimitHeight = (int)config.m_WindowedSizeLimitHeight;
+
+	pMode->m_bWindowed = config.Windowed();
+	pMode->m_bResizing = config.Resizing();
+	pMode->m_bUseStencil = config.Stencil();
+	pMode->m_bLimitWindowedSize = config.LimitWindowedSize();
+	pMode->m_bWaitForVSync = config.WaitForVSync();
+	pMode->m_bScaleToOutputResolution = config.ScaleToOutputResolution();
+	pMode->m_bUsingMultipleWindows = config.UsingMultipleWindows();
+}
+
 static void ConvertModeStruct( MaterialVideoMode_t *pMode, const ShaderDisplayMode_t &info )
 {
 	pMode->m_Width = info.m_nWidth;
@@ -1162,11 +1213,40 @@ void CMaterialSystem::GetDisplayMode( MaterialVideoMode_t& info ) const
 
 //-----------------------------------------------------------------------------
 // Sets the mode...
+//-----------------------------------------------------------------------------
+bool CMaterialSystem::SetMode( void* hwnd, const MaterialSystem_Config_t &config )
+{
+	Assert( m_bGeneratedConfig );
+	ShaderDeviceInfo_t info;
+	ConvertModeStruct( &info, config );
+	info.m_bSoftwareTL = CommandLine()->FindParm( "-mat_softwaretl" ) != 0;
+	info.m_bPreloadShaders = CommandLine()->FindParm( "-mat_preloadshaders" ) != 0;
+	info.m_bQuitAfterPreload = CommandLine()->FindParm( "-mat_quitafterpreload" ) != 0;
+
+	if ( !SetMode( hwnd, info ) )
+		return false;
+
+	g_pShaderDevice->SetHardwareGammaRamp( config.m_fMonitorGamma, config.m_fGammaTVRangeMin, config.m_fGammaTVRangeMax,
+		config.m_fGammaTVExponent, config.m_bGammaTVEnabled );
+
+	// Copy over that state which isn't stored currently in convars
+	g_MaterialSystemConfig.m_VideoMode = config.m_VideoMode;
+	g_MaterialSystemConfig.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, config.Windowed() );
+	g_MaterialSystemConfig.SetFlag( MATSYS_VIDCFG_FLAGS_STENCIL, config.Stencil() );
+	WriteConfigIntoConVars( config );
+
+	return true;
+}
+
 bool CMaterialSystem::SetMode( void* hwnd, MaterialVideoMode_t const& mode, int flags, int nSuperSamples )
 {
 	ShaderDeviceInfo_t info;
 	ConvertModeStruct( &info, mode, flags, nSuperSamples );
+	return SetMode( hwnd, info );
+}
 
+bool CMaterialSystem::SetMode( void* hwnd, const ShaderDeviceInfo_t &info )
+{
 	bool bPreviouslyUsingGraphics = g_pShaderDevice->IsUsingGraphics();
 	CreateInterfaceFn shaderFactory = g_pShaderDeviceMgr->SetMode( hwnd, m_nAdapter, info );
 	if ( !shaderFactory )
@@ -1418,7 +1498,493 @@ int CMaterialSystem::GetMemRequired( int width, int height, ImageFormat format, 
 //-----------------------------------------------------------------------------
 // Method to allow clients access to the MaterialSystem_Config
 //-----------------------------------------------------------------------------
-MaterialSystem_Config_t& CMaterialSystem::GetConfig()
+void CMaterialSystem::GenerateConfigFromConfigKeyValues( MaterialSystem_Config_t *pConfig, bool bOverwriteCommandLineValues )
+{
+	// Look for the default recommended dx support level
+	MaterialAdapterInfo_t adapterInfo;
+	g_pShaderDeviceMgr->GetAdapterInfo( m_nAdapter, adapterInfo );
+
+	pConfig->dxSupportLevel = CommandLine()->ParmValue( "-dxlevel", adapterInfo.m_nDXSupportLevel );
+	m_bGeneratedConfig = true;
+	KeyValues *pKeyValues = new KeyValues( "config" );
+	if ( !GetRecommendedConfigurationInfo( pConfig->dxSupportLevel, pKeyValues ) )
+	{
+		pKeyValues->deleteThis();
+		return;
+	}
+
+	pConfig->m_Flags = 0;
+
+	pConfig->m_VideoMode.m_Width = pKeyValues->GetInt( "DefaultRes", 640 );
+	pConfig->m_VideoMode.m_Height = ( pConfig->m_VideoMode.m_Width * 3 ) / 4;
+
+	pKeyValues->deleteThis();
+
+	WriteConfigurationInfoToConVars( bOverwriteCommandLineValues );
+}
+
+ConVar mat_supportflashlight( "mat_supportflashlight", "-1", 0, "0 - do not support flashlight (don't load flashlight shader combos), 1 - flashlight is supported" );
+//-----------------------------------------------------------------------------
+// Convars that control the config record
+//-----------------------------------------------------------------------------
+static ConVar mat_vsync(			"mat_vsync", "0", 0, "Force sync to vertical retrace", true, 0.0, true, 1.0 );
+static ConVar mat_forcehardwaresync( "mat_forcehardwaresync", "1" );
+
+// Texture-related
+static ConVar mat_trilinear(		"mat_trilinear", "0" );
+static ConVar mat_forceaniso(		"mat_forceaniso", "1" );
+static ConVar mat_filterlightmaps(	"mat_filterlightmaps", "1" );
+static ConVar mat_filtertextures(	"mat_filtertextures", "1" );
+static ConVar mat_mipmaptextures(	"mat_mipmaptextures", "1" );
+
+static void mat_showmiplevels_Callback_f( IConVar *var, const char *pOldValue, float flOldValue )
+{
+	// turn off texture filtering if we are showing mip levels.
+	mat_filtertextures.SetValue( ( ( ConVar * )var )->GetInt() == 0 );
+}
+// Debugging textures
+static ConVar mat_showmiplevels(	"mat_showmiplevels", "0", 0, "color-code miplevels 2: normalmaps, 1: everything else", mat_showmiplevels_Callback_f );
+
+static ConVar mat_specular(			"mat_specular", "1", 0, "Enable/Disable specularity for perf testing.  Will cause a material reload upon change." );
+static ConVar mat_bumpmap(			"mat_bumpmap", "1" );
+static ConVar mat_parallaxmap(		"mat_parallaxmap", "1" );
+static ConVar mat_reducefillrate(	"mat_reducefillrate", "0" );
+static ConVar mat_dxlevel(			"mat_dxlevel", "0" );
+extern ConVar mat_picmip;
+static ConVar mat_slopescaledepthbias_normal( "mat_slopescaledepthbias_normal", "0.0f", FCVAR_CHEAT );
+static ConVar mat_depthbias_normal( "mat_depthbias_normal", "0.0f", FCVAR_CHEAT );
+static ConVar mat_slopescaledepthbias_decal( "mat_slopescaledepthbias_decal", "-1.0f", FCVAR_CHEAT );
+static ConVar mat_depthbias_decal(	"mat_depthbias_decal", "-0.001f", FCVAR_CHEAT  );
+
+static ConVar mat_slopescaledepthbias_shadowmap( "mat_slopescaledepthbias_shadowmap", "16", FCVAR_CHEAT );
+static ConVar mat_depthbias_shadowmap(	"mat_depthbias_shadowmap", "0.0005", FCVAR_CHEAT  );
+
+static ConVar mat_monitorgamma(		"mat_monitorgamma", "2.2", 0, "monitor gamma (typically 2.2 for CRT and 1.7 for LCD)", true, 1.6f, true, 2.6f  );
+static ConVar mat_monitorgamma_tv_range_min( "mat_monitorgamma_tv_range_min", "16" );
+static ConVar mat_monitorgamma_tv_range_max( "mat_monitorgamma_tv_range_max", "255" );
+// TV's generally have a 2.5 gamma, so we need to convert our 2.2 frame buffer into a 2.5 frame buffer for display on a TV
+static ConVar mat_monitorgamma_tv_exp( "mat_monitorgamma_tv_exp", "2.5", 0, "", true, 1.0f, true, 4.0f );
+#ifdef _X360
+static ConVar mat_monitorgamma_tv_enabled( "mat_monitorgamma_tv_enabled", "1", FCVAR_ARCHIVE, "" );
+#else
+static ConVar mat_monitorgamma_tv_enabled( "mat_monitorgamma_tv_enabled", "0", FCVAR_ARCHIVE, "" );
+#endif
+
+static ConVar mat_antialias(		"mat_antialias", "0" );
+static ConVar mat_aaquality(		"mat_aaquality", "0" );
+static ConVar mat_diffuse(			"mat_diffuse", "1" );
+static ConVar mat_showlowresimage(	"mat_showlowresimage", "0" );
+static ConVar mat_fullbright(		"mat_fullbright","0", FCVAR_CHEAT );
+static ConVar mat_normalmaps(		"mat_normalmaps", "0", FCVAR_CHEAT );
+static ConVar mat_measurefillrate(	"mat_measurefillrate", "0", FCVAR_CHEAT );
+static ConVar mat_fillrate(			"mat_fillrate", "0", FCVAR_CHEAT );
+static ConVar mat_reversedepth(		"mat_reversedepth", "0", FCVAR_CHEAT );
+static ConVar mat_bufferprimitives( "mat_bufferprimitives", "1" );
+static ConVar mat_drawflat(			"mat_drawflat","0", FCVAR_CHEAT );
+static ConVar mat_softwarelighting( "mat_softwarelighting", "0" );
+static ConVar mat_proxy(			"mat_proxy", "0", FCVAR_CHEAT );
+static ConVar mat_norendering(		"mat_norendering", "0", FCVAR_CHEAT );
+static ConVar mat_compressedtextures(  "mat_compressedtextures", "1", FCVAR_ARCHIVE );
+static ConVar mat_fastspecular(		"mat_fastspecular", "1", 0, "Enable/Disable specularity for visual testing.  Will not reload materials and will not affect perf." );
+static ConVar mat_fastnobump(		"mat_fastnobump", "0", FCVAR_CHEAT ); // Binds 1-texel normal map for quick internal testing
+
+// These are not controlled by the material system, but are limited by settings in the material system
+static ConVar r_shadowrendertotexture(		"r_shadowrendertotexture", "0" );
+static ConVar r_flashlightdepthtexture(		"r_flashlightdepthtexture", "1" );
+#ifndef _X360
+static ConVar r_waterforceexpensive(		"r_waterforceexpensive", "0" );
+#endif
+static ConVar r_waterforcereflectentities(	"r_waterforcereflectentities", "0" );
+static ConVar mat_motion_blur_enabled( "mat_motion_blur_enabled", "1" );
+
+// Settings specific to the VMaterialSystemConfig001 renderers.
+static ConVar mat_maxframelatency( "mat_maxframelatency", "1" );
+static ConVar mat_showbadnormals( "mat_showbadnormals", "0" );
+static ConVar mat_bilinear( "mat_bilinear", "0" );
+static ConVar	mat_polyoffset(  "mat_polyoffset", "4", FCVAR_ARCHIVE );
+static ConVar	mat_overbright(  "mat_overbright", "2" );
+static ConVar		v_gamma( "gamma", "2.2" );
+static ConVar		v_texgamma( "texgamma", "2.2" );
+static ConVar		v_linearFrameBuffer( "linearFrameBuffer", "0" );
+static ConVar mat_numtextureunits( "mat_numtextureunits", "0" );
+
+static ConVar s_PerfWorldTexHiEnd( "perf_worldtexhiend", "15" );
+static ConVar s_PerfWorldTexLowEnd( "perf_worldtexlowend", "4" );
+static ConVar s_PerfOtherTexHiEnd( "perf_scenetexhiend", "3" );
+static ConVar s_PerfOtherTexLowEnd( "perf_scenetexlowend", "2" );
+static ConVar s_PerfDepthComplexity( "perf_depthcomplexity", "5.0" );
+static ConVar s_PerfMaxTextureMemory( "perf_maxtexturememory", "90" );
+static ConVar s_PerfMaxLightmapMemory( "perf_maxlightmapmemory", "6" );
+static ConVar s_PerfMaxModelMemory( "perf_maxmodelmemory", "16" );
+static ConVar s_PerfNewTextureMemoryPerFrame( "perf_newtexturememory", "1" );
+
+void CMaterialSystem::ReadConfigFromConVars( MaterialSystem_Config_t *pConfig )
+{
+	if ( !g_pCVar )
+		return;
+
+	// video panel config items
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_NO_WAIT_FOR_VSYNC, !mat_vsync.GetBool() );
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_FORCE_TRILINEAR, mat_trilinear.GetBool() );
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR, !mat_specular.GetBool() );
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_BUMPMAP, !mat_bumpmap.GetBool() );
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING, mat_parallaxmap.GetBool() );
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_REDUCE_FILLRATE, mat_reducefillrate.GetBool() );
+	pConfig->m_nForceAnisotropicLevel = max( mat_forceaniso.GetInt(), 1 );
+	if ( mat_dxlevel.GetInt() > 0 )
+		pConfig->dxSupportLevel = mat_dxlevel.GetInt();
+	pConfig->skipMipLevels = mat_picmip.GetInt();
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_FORCE_HWSYNC, mat_forcehardwaresync.GetBool() );
+	pConfig->m_SlopeScaleDepthBias_Decal = mat_slopescaledepthbias_decal.GetFloat();
+	pConfig->m_DepthBias_Decal = mat_depthbias_decal.GetFloat();
+	pConfig->m_SlopeScaleDepthBias_Normal = mat_slopescaledepthbias_normal.GetFloat();
+	pConfig->m_DepthBias_Normal = mat_depthbias_normal.GetFloat();
+	pConfig->m_SlopeScaleDepthBias_ShadowMap = mat_slopescaledepthbias_shadowmap.GetFloat();
+	pConfig->m_DepthBias_ShadowMap = mat_depthbias_shadowmap.GetFloat();
+
+	pConfig->m_fMonitorGamma = mat_monitorgamma.GetFloat();
+	pConfig->m_fGammaTVRangeMin = mat_monitorgamma_tv_range_min.GetFloat();
+	pConfig->m_fGammaTVRangeMax = mat_monitorgamma_tv_range_max.GetFloat();
+	pConfig->m_fGammaTVExponent = mat_monitorgamma_tv_exp.GetFloat();
+	pConfig->m_bGammaTVEnabled = mat_monitorgamma_tv_enabled.GetBool();
+
+	pConfig->m_nAASamples = mat_antialias.GetInt();
+	pConfig->m_nAAQuality = mat_aaquality.GetInt();
+	pConfig->bShowDiffuse = mat_diffuse.GetInt() ? true : false;
+//	pConfig->bAllowCheats = false; // hack
+	pConfig->bShowNormalMap = mat_normalmaps.GetInt() ? true : false;
+	pConfig->bShowLowResImage = mat_showlowresimage.GetInt() ? true : false;
+	pConfig->bMeasureFillRate = mat_measurefillrate.GetInt() ? true : false;
+	pConfig->bVisualizeFillRate = mat_fillrate.GetInt() ? true : false;
+	pConfig->bFilterLightmaps = mat_filterlightmaps.GetInt() ? true : false;
+	pConfig->bFilterTextures = mat_filtertextures.GetInt() ? true : false;
+	pConfig->bMipMapTextures = mat_mipmaptextures.GetInt() ? true : false;
+	pConfig->nShowMipLevels = mat_showmiplevels.GetInt();
+	pConfig->bReverseDepth = mat_reversedepth.GetInt() ? true : false;
+	pConfig->bBufferPrimitives = mat_bufferprimitives.GetInt() ? true : false;
+	pConfig->bDrawFlat = mat_drawflat.GetInt() ? true : false;
+	pConfig->bSoftwareLighting = mat_softwarelighting.GetInt() ? true : false;
+	pConfig->proxiesTestMode = mat_proxy.GetInt();
+	pConfig->m_bSuppressRendering = mat_norendering.GetInt() != 0;
+	pConfig->bCompressedTextures = mat_compressedtextures.GetBool();
+	pConfig->bShowSpecular = mat_fastspecular.GetInt() ? true : false;
+	pConfig->nFullbright = mat_fullbright.GetInt();
+	pConfig->m_bFastNoBump = mat_fastnobump.GetInt() != 0;
+	pConfig->m_bMotionBlur = mat_motion_blur_enabled.GetBool();
+	pConfig->m_bSupportFlashlight = mat_supportflashlight.GetInt() != 0;
+	pConfig->m_bShadowDepthTexture = r_flashlightdepthtexture.GetBool();
+
+	pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_HDR, HardwareConfig() && HardwareConfig()->SupportsHDR() );
+
+	// Render-to-texture shadows are disabled for dxlevel 70 because of material issues
+	if ( pConfig->dxSupportLevel < 80 )
+	{
+		r_shadowrendertotexture.SetValue( 0 );
+#ifndef _X360
+		r_waterforceexpensive.SetValue( 0 );
+#endif
+		r_waterforcereflectentities.SetValue( 0 );
+	}
+	if ( pConfig->dxSupportLevel < 90 )
+	{
+		r_flashlightdepthtexture.SetValue( 0 );
+		mat_motion_blur_enabled.SetValue( 0 );
+		pConfig->m_bShadowDepthTexture = false;
+		pConfig->m_bMotionBlur = false;
+		pConfig->SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_HDR, false );
+	}
+}
+
+static bool WasConVarSpecifiedOnCommandLine( const char *pConfigName )
+{
+	// mat_dxlevel cannot be used on the command-line. Use -dxlevel instead.
+	if ( !Q_stricmp( pConfigName, "mat_dxlevel" ) )
+		return false;
+
+	return ( g_pCVar->GetCommandLineValue( pConfigName ) != NULL);
+}
+
+
+static const char *pConvarsAllowedInDXSupport[]={
+	"cl_detaildist",
+	"cl_detailfade",
+	"cl_ejectbrass",
+	"dsp_off",
+	"dsp_slow_cpu",
+	"mat_antialias",
+	"mat_aaquality",
+	"mat_bumpmap",
+	"mat_colorcorrection",
+	"mat_depthbias_decal",
+	"mat_depthbias_normal",
+	"mat_disable_ps_patch",
+	"mat_forceaniso",
+	"mat_forcehardwaresync",
+	"mat_forcemanagedtextureintohardware",
+	"mat_hdr_level",
+	"mat_parallaxmap",
+	"mat_picmip",
+	"mat_reducefillrate",
+	"mat_slopescaledepthbias_decal",
+	"mat_slopescaledepthbias_normal",
+	"mat_softwarelighting",
+	"mat_specular",
+	"mat_trilinear",
+	"mat_vsync",
+	"props_break_max_pieces",
+	"r_VehicleViewDampen",
+	"r_decal_cullsize",
+	"r_dopixelvisibility",
+	"r_drawdetailprops",
+	"r_drawflecks",
+	"r_drawmodeldecals",
+	"r_dynamic",
+	"r_lightcache_zbuffercache",
+	"r_fastzreject",
+	"r_overlayfademax",
+	"r_overlayfademin",
+	"r_rootlod",
+	"r_screenfademaxsize",
+	"r_screenfademinsize",
+	"r_shadowrendertotexture",
+	"r_shadows",
+	"r_waterforceexpensive",
+	"r_waterforcereflectentities",
+	"sv_alternateticks",
+	"mat_dxlevel",
+	"mat_fallbackEyeRefract20",
+	"r_shader_srgb",
+	"mat_motion_blur_enabled",
+	"r_flashlightdepthtexture",
+	"mat_disablehwmorph",
+	"r_portal_stencil_depth",
+	"cl_blobbyshadows",
+	"r_flex",
+	"r_drawropes",
+	"props_break_max_pieces",
+	"cl_ragdoll_fade_time",
+	"cl_ragdoll_forcefade",
+	"tf_impactwatertimeenable",
+	"fx_drawimpactdebris",
+	"fx_drawimpactdust",
+	"fx_drawmetalspark",
+	"mem_min_heapsize",
+	"mem_max_heapsize",
+	"mem_max_heapsize_dedicated",
+	"snd_spatialize_roundrobin",
+	"snd_cull_duplicates",
+	"cl_particle_retire_cost"
+};
+
+//-----------------------------------------------------------------------------
+// Write dxsupport info to configvars
+//-----------------------------------------------------------------------------
+void CMaterialSystem::WriteConfigurationInfoToConVars( bool bOverwriteCommandLineValues )
+{
+	if ( !g_pCVar )
+		return;
+
+	KeyValues *pKeyValues = new KeyValues( "config" );
+	if ( !GetRecommendedConfigurationInfo( g_MaterialSystemConfig.dxSupportLevel, pKeyValues ) )
+	{
+		pKeyValues->deleteThis();
+		return;
+	}
+
+	for( KeyValues *pKey = pKeyValues->GetFirstSubKey(); pKey; pKey = pKey->GetNextKey() )
+	{
+		const char *pConfigName = pKey->GetName();
+		if ( Q_strnicmp( pConfigName, "convar.", 7 ))
+			continue;
+
+		pConfigName += 7;
+		// check if legal
+		bool bLegalVar = false;
+		for(int i=0; i< ARRAYSIZE( pConvarsAllowedInDXSupport ) ; i++)
+		{
+			if (! stricmp( pConvarsAllowedInDXSupport[i], pConfigName ) )
+			{
+				bLegalVar = true;
+				break;
+			}
+		}
+		if (! bLegalVar )
+		{
+			Msg(" Bad convar found in dxsupport - %s\n", pConfigName );
+			continue;
+		}
+
+		if ( bOverwriteCommandLineValues || !WasConVarSpecifiedOnCommandLine( pConfigName ) )
+		{
+			ConVar *pConVar = g_pCVar->FindVar( pConfigName );
+			if ( !pConVar )
+				continue;
+			pConVar->SetValue( pKey->GetString() );
+		}
+	}
+
+	pKeyValues->deleteThis();
+}
+
+
+//-----------------------------------------------------------------------------
+// This is called when the config changes
+//-----------------------------------------------------------------------------
+void CMaterialSystem::WriteConfigIntoConVars( const MaterialSystem_Config_t &config )
+{
+	if ( !g_pCVar )
+		return;
+
+	mat_vsync.SetValue( config.WaitForVSync() );
+	mat_trilinear.SetValue( config.ForceTrilinear() );
+	mat_specular.SetValue( config.UseSpecular() );
+	mat_bumpmap.SetValue( config.UseBumpmapping() );
+	mat_parallaxmap.SetValue( config.UseParallaxMapping() );
+	mat_reducefillrate.SetValue( config.ReduceFillrate() );
+	mat_forceaniso.SetValue( config.m_nForceAnisotropicLevel );
+	mat_dxlevel.SetValue( config.dxSupportLevel );
+	mat_picmip.SetValue( config.skipMipLevels );
+	mat_forcehardwaresync.SetValue( config.ForceHWSync() );
+	mat_slopescaledepthbias_normal.SetValue( config.m_SlopeScaleDepthBias_Normal );
+	mat_depthbias_normal.SetValue( config.m_DepthBias_Normal );
+	mat_slopescaledepthbias_decal.SetValue( config.m_SlopeScaleDepthBias_Decal );
+	mat_depthbias_decal.SetValue( config.m_DepthBias_Decal );
+	mat_slopescaledepthbias_shadowmap.SetValue( config.m_SlopeScaleDepthBias_ShadowMap );
+	mat_depthbias_shadowmap.SetValue( config.m_DepthBias_ShadowMap );
+
+	mat_monitorgamma.SetValue( config.m_fMonitorGamma );
+	mat_monitorgamma_tv_range_min.SetValue( config.m_fGammaTVRangeMin );
+	mat_monitorgamma_tv_range_max.SetValue( config.m_fGammaTVRangeMax );
+	mat_monitorgamma_tv_exp.SetValue( config.m_fGammaTVExponent );
+	mat_monitorgamma_tv_enabled.SetValue( config.m_bGammaTVEnabled );
+
+	mat_antialias.SetValue( config.m_nAASamples );
+	mat_aaquality.SetValue( config.m_nAAQuality );
+	mat_diffuse.SetValue( config.bShowDiffuse ? 1 : 0 );
+//	config.bAllowCheats = false; // hack
+	mat_normalmaps.SetValue( config.bShowNormalMap ? 1 : 0 );
+	mat_showlowresimage.SetValue( config.bShowLowResImage ? 1 : 0 );
+	mat_measurefillrate.SetValue( config.bMeasureFillRate ? 1 : 0 );
+	mat_fillrate.SetValue( config.bVisualizeFillRate ? 1 : 0 );
+	mat_filterlightmaps.SetValue( config.bFilterLightmaps ? 1 : 0 );
+	mat_filtertextures.SetValue( config.bFilterTextures ? 1 : 0 );
+	mat_mipmaptextures.SetValue( config.bMipMapTextures ? 1 : 0 );
+	mat_showmiplevels.SetValue( config.nShowMipLevels );
+	mat_reversedepth.SetValue( config.bReverseDepth ? 1 : 0 );
+	mat_bufferprimitives.SetValue( config.bBufferPrimitives ? 1 : 0 );
+	mat_drawflat.SetValue( config.bDrawFlat ? 1 : 0 );
+	mat_softwarelighting.SetValue( config.bSoftwareLighting ? 1 : 0 );
+	mat_proxy.SetValue( config.proxiesTestMode );
+	mat_norendering.SetValue( config.m_bSuppressRendering ? 1 : 0 );
+	mat_compressedtextures.SetValue( config.bCompressedTextures ? 1 : 0 );
+	mat_fastspecular.SetValue( config.bShowSpecular ? 1 : 0 );
+	mat_fullbright.SetValue( config.nFullbright );
+	mat_fastnobump.SetValue( config.m_bFastNoBump ? 1 : 0 );
+
+	r_flashlightdepthtexture.SetValue( config.m_bShadowDepthTexture ? 1 : 0 );
+	mat_motion_blur_enabled.SetValue( config.m_bMotionBlur ? 1 : 0 );
+	mat_supportflashlight.SetValue( config.m_bSupportFlashlight ? 1 : 0 );
+}
+
+const MaterialSystem_Config_t &CMaterialSystem::GetCurrentConfigForVideoCard() const
+{
+	Assert( m_bGeneratedConfig );
+	return g_MaterialSystemConfig;
+}
+
+bool CMaterialSystem::GetRecommendedConfigurationInfo( int nDXLevel, KeyValues *pKeyValues )
+{
+	return g_pShaderDeviceMgr->GetRecommendedConfigurationInfo( m_nAdapter, nDXLevel, pKeyValues );
+}
+
+bool CMaterialSystem::UpdateConfig( bool forceUpdate )
+{
+	MaterialSystem_Config_t config = g_MaterialSystemConfig;
+	ReadConfigFromConVars( &config );
+	return OverrideConfig( config, forceUpdate );
+}
+
+// Keep the original shader DLLs and their texture/lighting update path on Config001.
+bool CMaterialSystem::OverrideConfig( const MaterialSystem_Config_t &_config, bool forceUpdate )
+{
+	Assert( m_bGeneratedConfig );
+	MaterialSystem_Config_t config = _config;
+	if ( config.dxSupportLevel != g_MaterialSystemConfig.dxSupportLevel )
+	{
+		g_MaterialSystemConfig.dxSupportLevel = config.dxSupportLevel;
+		WriteConfigurationInfoToConVars();
+		ReadConfigFromConVars( &config );
+	}
+
+	if ( HardwareConfig() )
+	{
+		config.m_nForceAnisotropicLevel = max( 1, min( config.m_nForceAnisotropicLevel, HardwareConfig()->MaximumAnisotropicLevel() ) );
+	}
+
+	bool bMonitorGammaChanged = config.m_fMonitorGamma != g_MaterialSystemConfig.m_fMonitorGamma;
+	g_MaterialSystemConfig = config;
+
+	MaterialSystem_Config001_t legacy = {};
+	legacy.screenGamma = v_gamma.GetFloat();
+	legacy.texGamma = v_texgamma.GetFloat();
+	legacy.overbright = mat_overbright.GetFloat() == 1.0f ? 1.0f : 2.0f;
+	legacy.bLinearFrameBuffer = v_linearFrameBuffer.GetBool();
+	legacy.polyOffset = mat_polyoffset.GetFloat();
+	legacy.lightScale = 1.0f;
+	legacy.bBumpmap = config.UseBumpmapping();
+	legacy.bShowSpecular = config.UseSpecular() && config.bShowSpecular;
+	legacy.bLightingOnly = config.nFullbright == 2 || mat_showbadnormals.GetBool();
+	legacy.bShowMipLevels = config.nShowMipLevels != 0;
+	legacy.maxFrameLatency = mat_maxframelatency.GetInt();
+	legacy.numTextureUnits = mat_numtextureunits.GetInt();
+	legacy.m_bForceBilinear = mat_bilinear.GetBool();
+	legacy.m_bForceTrilinear = config.ForceTrilinear() && !legacy.m_bForceBilinear;
+	legacy.m_bForceHardwareSync = config.ForceHWSync();
+	legacy.bAllowCheats = config.bAllowCheats;
+	legacy.skipMipLevels = config.skipMipLevels;
+	legacy.bFilterLightmaps = config.bFilterLightmaps;
+	legacy.bFilterTextures = config.bFilterTextures;
+	legacy.bMipMapTextures = config.bMipMapTextures;
+	legacy.bShowDiffuse = config.bShowDiffuse;
+	legacy.bShowNormalMap = config.bShowNormalMap;
+	legacy.bCompressedTextures = config.bCompressedTextures;
+	legacy.bShowLowResImage = config.bShowLowResImage;
+	legacy.bReverseDepth = config.bReverseDepth;
+	legacy.bBufferPrimitives = config.bBufferPrimitives;
+	legacy.bDrawFlat = config.bDrawFlat;
+	legacy.bMeasureFillRate = config.bMeasureFillRate;
+	legacy.bVisualizeFillRate = config.bVisualizeFillRate;
+	legacy.bSoftwareLighting = config.bSoftwareLighting;
+	legacy.bNoTransparency = config.bNoTransparency;
+	legacy.proxiesTestMode = config.proxiesTestMode;
+	legacy.bEditMode = config.bEditMode;
+	legacy.dxSupportLevel = config.dxSupportLevel;
+	legacy.m_SlopeScaleDepthBias_Decal = config.m_SlopeScaleDepthBias_Decal;
+	legacy.m_SlopeScaleDepthBias_Normal = config.m_SlopeScaleDepthBias_Normal;
+	legacy.m_DepthBias_Decal = config.m_DepthBias_Decal;
+	legacy.m_DepthBias_Normal = config.m_DepthBias_Normal;
+	legacy.m_bFastNoBump = config.m_bFastNoBump;
+	legacy.m_bSuppressRendering = config.m_bSuppressRendering;
+	legacy.m_nForceAnisotropicLevel = config.m_nForceAnisotropicLevel;
+	legacy.m_MaxWorldMegabytes	= s_PerfWorldTexHiEnd.GetInt();
+	legacy.m_MaxOtherMegabytes	= s_PerfOtherTexHiEnd.GetInt();
+	legacy.m_MaxDepthComplexity = s_PerfDepthComplexity.GetFloat();
+	legacy.m_MaxTextureMemory	= s_PerfMaxTextureMemory.GetInt();
+	legacy.m_MaxLightmapMemory	= s_PerfMaxLightmapMemory.GetInt();
+	legacy.m_MaxModelMemory		= s_PerfMaxModelMemory.GetInt();
+	legacy.m_NewTextureMemoryPerFrame = s_PerfNewTextureMemoryPerFrame.GetInt();
+
+	if ( bMonitorGammaChanged && g_pShaderDevice->IsUsingGraphics() )
+	{
+		g_pShaderDevice->SetHardwareGammaRamp( config.m_fMonitorGamma, config.m_fGammaTVRangeMin, config.m_fGammaTVRangeMax,
+			config.m_fGammaTVExponent, config.m_bGammaTVEnabled );
+	}
+
+	return UpdateConfig( &legacy, forceUpdate );
+}
+
+
+MaterialSystem_Config001_t& CMaterialSystem::GetConfig()
 {
 	return g_config;
 }
@@ -1436,7 +2002,7 @@ ImageFormatInfo_t const& CMaterialSystem::ImageFormatInfo( ImageFormat fmt) cons
 //-----------------------------------------------------------------------------
 // This is called when the config changes
 //-----------------------------------------------------------------------------
-bool CMaterialSystem::UpdateConfig( MaterialSystem_Config_t *config, bool forceUpdate )
+bool CMaterialSystem::UpdateConfig( MaterialSystem_Config001_t *config, bool forceUpdate )
 {
 	bool bRedownloadLightmaps = false;
 	bool bRedownloadTextures = false;

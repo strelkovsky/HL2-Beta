@@ -63,7 +63,7 @@ void LoadMaterialSystemInterface( CreateInterfaceFn fileSystemFactory )
 
 void InitMaterialSystem( const char *materialBaseDirPath, CreateInterfaceFn fileSystemFactory )
 {
-	MaterialSystem_Config_t config;
+	MaterialSystem_Config001_t config;
 
 	memset( &config, 0, sizeof(config) );
 	config.screenGamma = 2.2f;

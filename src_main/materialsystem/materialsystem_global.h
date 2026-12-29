@@ -51,7 +51,7 @@ class IShaderSystemInternal;
 //-----------------------------------------------------------------------------
 // Global structures
 //-----------------------------------------------------------------------------
-extern MaterialSystem_Config_t g_config;
+extern MaterialSystem_Config001_t g_config;
 
 //extern MaterialSystem_ErrorFunc_t	Error;
 //extern MaterialSystem_WarningFunc_t Warning;

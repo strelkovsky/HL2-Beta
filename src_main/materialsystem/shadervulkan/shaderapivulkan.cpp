@@ -998,7 +998,8 @@ public:
         info.m_VendorID = gpu.vendor;
         info.m_DeviceID = gpu.device;
         info.m_nDriverVersionLow = gpu.driver;
-        info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = shaderAPI.GetDXSupportLevel();
+        info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = 90;
+        ReadDXSupportLevels(info);
     }
 };
 

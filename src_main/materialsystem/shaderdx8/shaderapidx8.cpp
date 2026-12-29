@@ -555,6 +555,7 @@ public:
 	int	 MaxBlendMatrixIndices() const;
 	int	 MaxVertexShaderBlendMatrices() const;
 	int	 GetDXSupportLevel() const;
+	int  GetMaxDXSupportLevel() const { return m_Caps.m_DXSupportLevel; }
 	const char *GetShaderDLLName() const;
 	int	 MaxUserClipPlanes() const;
 	bool UseFastClipping() const;
@@ -1517,8 +1518,8 @@ bool CShaderAPIDX8::ValidateMode( void* hwnd,
 		MaterialVideoMode_t displayMode;
 		GetDisplayMode( displayMode );
 
-		if ((mode.m_Width >= displayMode.m_Width) ||
-			(mode.m_Height >= displayMode.m_Height))
+		if ((mode.m_Width > displayMode.m_Width) ||
+			(mode.m_Height > displayMode.m_Height))
 			return false;
 	}
 	else
@@ -2820,7 +2821,6 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	ComputeDXSupportLevel();
 
 	// Hardware-specific overrides
-	int nForcedDXLevel = CommandLine()->ParmValue( "-dxlevel", 0 );
 	KeyValues *pCfg = g_pShaderDeviceMgrDx8->ReadDXSupportKeyValues( g_pFileSystem );
 	KeyValues *pInfo = pCfg ? g_pShaderDeviceMgrDx8->FindCardSpecificConfig( pCfg, m_nVendorId, m_nDeviceId ) : NULL;
 	if ( pInfo )
@@ -2830,16 +2830,6 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 		m_Caps.m_bNeedsATICentroidHack = pInfo->GetInt( "CentroidHack", 0 ) != 0;
 		m_DeviceSupportsCreateQuery = pInfo->GetInt( "CreateQuery", -1 ) != 0;
 		Q_strncpy( m_Caps.m_pShaderDLL, pInfo->GetString( "ShaderDLL", "" ), sizeof( m_Caps.m_pShaderDLL ) );
-
-		int nDXSupportLevel = pInfo->GetInt( "DXLevel", 0 );
-		if ( nForcedDXLevel > 0 )
-		{
-			m_Caps.m_DXSupportLevel = max( nForcedDXLevel, m_Caps.m_DXSupportLevel );
-		}
-		else if ( nDXSupportLevel > 0 )
-		{
-			m_Caps.m_DXSupportLevel = nDXSupportLevel;
-		}
 	}
 	if ( !g_pShaderDeviceMgrDx8->D3D() )
 		g_pShaderDeviceMgrDx8->ReleaseDXSupportKeyValues();
@@ -4366,7 +4356,7 @@ double CShaderAPIDX8::CurrentTime() const
 //-----------------------------------------------------------------------------
 void CShaderAPIDX8::ApplyZBias( ShadowState_t const& shaderState )
 {
-	MaterialSystem_Config_t &config = ShaderUtil()->GetConfig();
+	MaterialSystem_Config001_t &config = ShaderUtil()->GetConfig();
     float a = config.m_SlopeScaleDepthBias_Decal;
     float b = config.m_SlopeScaleDepthBias_Normal;
     float c = config.m_DepthBias_Decal;

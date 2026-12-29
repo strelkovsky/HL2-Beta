@@ -29,6 +29,8 @@
 //-----------------------------------------------------------------------------
 class IMaterial;
 class IMesh;
+class KeyValues;
+struct MaterialSystem_Config001_t;
 struct MaterialSystem_Config_t;
 class VMatrix;
 
@@ -336,7 +338,7 @@ class IMaterialProxyFactory;
 class ITexture;
 class IMaterialSystemHardwareConfig;
 
-class IMaterialSystem : public IAppSystem
+class IMaterialSystem060 : public IAppSystem
 {
 public:
 
@@ -399,7 +401,7 @@ public:
 	// for the material system.
 	// Will do whatever is necessary to get the material system into the correct state
 	// upon configuration change. .doesn't much else otherwise.
-	virtual bool				UpdateConfig( MaterialSystem_Config_t *config, bool forceUpdate ) = 0;
+	virtual bool				UpdateConfig( MaterialSystem_Config001_t *config, bool forceUpdate ) = 0;
 
 	// This is the interface for knowing what materials are available
 	// is to use the following functions to get a list of materials.  The
@@ -708,6 +710,25 @@ public:
 	virtual void				ModInit() = 0;
 	virtual void				ModShutdown() = 0;
 	virtual void				SetMaterialProxyFactory( IMaterialProxyFactory* pFactory ) = 0;
+};
+
+// MSVC groups virtual overloads together. Keep the 060 vtable intact.
+class IMaterialSystem : public IMaterialSystem060
+{
+public:
+	using IMaterialSystem060::UpdateConfig;
+	using IMaterialSystem060::GetDisplayAdapterInfo;
+	using IMaterialSystem060::SetMode;
+
+	// Video configuration (VMaterialSystemConfig002).
+	virtual bool				UpdateConfig( bool bForceUpdate ) = 0;
+	virtual bool				OverrideConfig( const MaterialSystem_Config_t &config, bool bForceUpdate ) = 0;
+	virtual const MaterialSystem_Config_t &GetCurrentConfigForVideoCard() const = 0;
+	virtual bool				GetRecommendedConfigurationInfo( int nDXLevel, KeyValues * pKeyValues ) = 0;
+	virtual int					GetCurrentAdapter() const = 0;
+	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const = 0;
+	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config ) = 0;
+	virtual void				GetDXLevelDefaults(uint &max_dxlevel,uint &recommended_dxlevel) = 0;
 };
 
 extern IMaterialSystem *materials;

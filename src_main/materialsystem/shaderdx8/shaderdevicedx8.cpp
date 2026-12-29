@@ -9,6 +9,7 @@
 #include <windows.h>
 #include "shaderdevicedx8.h"
 #include "shaderapidx8_global.h"
+#include "shaderapidx8.h"
 #include "colorformatdx8.h"
 #include "imeshdx8.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
@@ -77,8 +78,8 @@ void CShaderDeviceMgrDx8::GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &i
 	info.m_Revision = ident.Revision;
 	info.m_nDriverVersionHigh = ident.DriverVersion.HighPart;
 	info.m_nDriverVersionLow = ident.DriverVersion.LowPart;
-	if ( ShaderUtil() )
-		info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = HardwareConfig()->GetDXSupportLevel();
+	info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = ShaderAPI()->GetMaxDXSupportLevel();
+	ReadDXSupportLevels( info );
 }
 
 int CShaderDeviceMgrDx8::GetModeCount( int nAdapter ) const

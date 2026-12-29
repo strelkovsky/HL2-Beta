@@ -48,12 +48,13 @@ public:
 	virtual void RemoveModeChangeCallback( ShaderModeChangeCallbackFunc_t func );
 	KeyValues *ReadDXSupportKeyValues( IBaseFileSystem *pFileSystem );
 	void ReleaseDXSupportKeyValues();
-	KeyValues *FindCardSpecificConfig( KeyValues *pKeyValues, int nVendorID, int nDeviceID );
+	static KeyValues *FindCardSpecificConfig( KeyValues *pKeyValues, int nVendorID, int nDeviceID );
 	int GetClosestActualDXLevel( int nDxLevel ) const;
 	void InvokeModeChangeCallbacks();
 	static void* ShaderInterfaceFactory( const char *pInterfaceName, int *pReturnCode );
 
 protected:
+	void ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const;
 	IShaderAPI *m_pShaderAPI;
 	IShaderUtil *m_pShaderUtil;
 	IBaseFileSystem *m_pFileSystem;

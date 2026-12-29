@@ -78,6 +78,7 @@ bool CShaderDeviceMgrBase::SetAdapter( int nAdapter, int nFlags )
 
 InitReturnVal_t CShaderDeviceMgrBase::Init()
 {
+	ReadDXSupportKeyValues( m_pFileSystem );
 	if ( !m_pShaderAPI->Init( m_pShaderUtil, m_pFileSystem, m_nAdapter, m_nAdapterFlags ) )
 	{
 		m_pShaderAPI->Shutdown();
@@ -156,6 +157,10 @@ CreateInterfaceFn CShaderDeviceMgrBase::SetMode( void *hWnd, int nAdapter, const
 
 static inline int ReadHexValue( KeyValues *pVal, const char *pName )
 {
+	// The UCRT strtod used by KeyValues also accepts 0x-prefixed IDs.
+	if ( pVal->GetDataType( pName ) == KeyValues::TYPE_FLOAT )
+		return pVal->GetInt( pName );
+
 	const char *pString = pVal->GetString( pName, NULL );
 	if (!pString)
 	{
@@ -433,6 +438,36 @@ KeyValues *CShaderDeviceMgrBase::ReadDXSupportKeyValues( IBaseFileSystem *pFileS
 
 	m_pDXSupport = pCfg;
 	return pCfg;
+}
+
+void CShaderDeviceMgrBase::ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const
+{
+	// See if the file tells us otherwise
+	KeyValues *pCfg = m_pDXSupport;
+	if ( !pCfg )
+		return;
+
+	KeyValues *pDeviceKeyValues = FindCardSpecificConfig( pCfg, caps.m_VendorID, caps.m_DeviceID );
+	if ( pDeviceKeyValues )
+	{
+		// First, set the max dx level
+		int nMaxDXSupportLevel = pDeviceKeyValues->GetInt( "MaxDXLevel", 0 );
+		if ( nMaxDXSupportLevel != 0 )
+		{
+			caps.m_nMaxDXSupportLevel = nMaxDXSupportLevel;
+		}
+
+		// Next, set the preferred dx level
+		int nDXSupportLevel = pDeviceKeyValues->GetInt( "DXLevel", 0 );
+		if ( nDXSupportLevel != 0 )
+		{
+			caps.m_nDXSupportLevel = nDXSupportLevel;
+		}
+		else
+		{
+			caps.m_nDXSupportLevel = caps.m_nMaxDXSupportLevel;
+		}
+	}
 }
 
 void CShaderDeviceMgrBase::LoadConfig( KeyValues *pKeyValues, KeyValues *pConfiguration )

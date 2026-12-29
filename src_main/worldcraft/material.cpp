@@ -45,7 +45,7 @@ IMaterialSystem *g_pMaterialSystemInterface = NULL;
 IMaterialSystemHardwareConfig *g_pMaterialSystemHardwareConfig = NULL;
 CreateInterfaceFn g_MaterialSystemFactory = NULL;
 CreateInterfaceFn g_MaterialSystemClientFactory = NULL;
-MaterialSystem_Config_t g_materialSystemConfig;
+MaterialSystem_Config001_t g_materialSystemConfig;
 static bool g_bMaterialSystemLoaded = false;
 static MaterialHandle_t g_CurrMaterial;
 

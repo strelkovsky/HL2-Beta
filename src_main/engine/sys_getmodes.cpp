@@ -14,6 +14,7 @@
 
 #include "winquake.h"
 #include "gl_matsysiface.h"
+#include "materialsystem/materialsystem_config.h"
 #include "vmodes.h"
 #include "modes.h"
 #include "ivideomode.h"
@@ -229,11 +230,8 @@ bool CVideoMode_Common::Init( void *pvInstance )
 {
 	bool bret = true;
 
-	int x = 640;
-	int y = 480;
-
-	x = registry->ReadInt( "ScreenWidth", 640 );
-	y = registry->ReadInt( "ScreenHeight", 480 );
+	int x = g_pMaterialSystemConfig->m_VideoMode.m_Width;
+	int y = g_pMaterialSystemConfig->m_VideoMode.m_Height;
 
 	// Default to 16 BPP Unless we're asked to change
 	int		bitsperpixel = 16;
@@ -261,7 +259,7 @@ bool CVideoMode_Common::Init( void *pvInstance )
 		allowsmallmodes = true;
 	}
 
-	int adapter = 0; // materialSystemInterface->GetDisplayAdapterCount();
+	int adapter = materialSystemInterface->GetCurrentAdapter();
 
 	m_nNumModes = materialSystemInterface->GetModeCount( adapter );
 	if ( m_nNumModes > MAX_MODE_LIST )
@@ -304,38 +302,8 @@ bool CVideoMode_Common::Init( void *pvInstance )
 	// Try and match mode based on w,h
 	int iOK = -1;
 
-	// Is the user trying to force a mode
-	const char *pArg;
-	pArg = CommandLine()->ParmValue( "-width" );
-	if ( pArg )
-	{
-		x = atoi( pArg );
-	}
-	
-	pArg = CommandLine()->ParmValue( "-w" );
-	if ( pArg )
-	{
-		x = atoi( pArg );
-	}
-
-	pArg = CommandLine()->ParmValue( "-height" );
-	if ( pArg )
-	{
-		y = atoi( pArg );
-	}
-	
-	pArg = CommandLine()->ParmValue( "-h" );
-	if ( pArg )
-	{
-		y = atoi( pArg );
-	}
-
-	Assert( m_nNumModes + 1 < MAX_MODE_LIST );
-	// This allows you to have a window of any size.  Requires you to set both width and height for the window.
-	if( m_bWindowed && 
-		( m_nNumModes + 1 < MAX_MODE_LIST ) &&
-		( CommandLine()->FindParm ( "-width" ) || CommandLine()->FindParm ( "-w" ) ) &&
-		( CommandLine()->FindParm ( "-height" ) || CommandLine()->FindParm ( "-h" ) ) )
+	// The requested window size need not be a fullscreen display mode.
+	if ( ( m_bWindowed || !m_nNumModes ) && m_nNumModes < MAX_MODE_LIST && x > 0 && y > 0 )
 	{
 		m_rgModeList[ m_nNumModes ].width = x;
 		m_rgModeList[ m_nNumModes ].height = y;
@@ -380,8 +348,6 @@ bool CVideoMode_Common::Init( void *pvInstance )
 
 	m_nGameMode = i;
 
-	registry->WriteInt( "ScreenWidth", m_rgModeList[ i ].width );
-	registry->WriteInt( "ScreenHeight", m_rgModeList[ i ].height );
 	registry->WriteInt( "ScreenBPP",  m_rgModeList[ i ].bpp );
 
 	// Fill in vid structure for the mode
@@ -689,31 +655,7 @@ IVideoMode *videomode = ( IVideoMode * )NULL;
 
 void VideoMode_Create()
 {
-	// Assume full screen
-	bool windowed = false;
-
-	// Get last setting
-	windowed = registry->ReadInt( "ScreenWindowed", 0 ) ? true : false;
-
-	// Check for windowed mode command line override
-	if ( CommandLine()->FindParm( "-sw" ) || 
-		 CommandLine()->FindParm( "-startwindowed" ) ||
-		 CommandLine()->FindParm( "-windowed" ) ||
-		 CommandLine()->FindParm( "-window" ) )
-	{
-		windowed = true;
-	}
-	// Check for fullscreen override
-	else if ( CommandLine()->FindParm( "-full" ) ||
-		CommandLine()->FindParm( "-fullscreen" ) )
-	{
-		windowed = false;
-	}
-
-	// Store actual mode back out to registry
-	registry->WriteInt( "ScreenWindowed", windowed ? 1 : 0 );
-
-	videomode = new CVideoMode_MaterialSystem( windowed );
+	videomode = new CVideoMode_MaterialSystem( g_pMaterialSystemConfig->Windowed() );
 
 	assert( videomode );
 }

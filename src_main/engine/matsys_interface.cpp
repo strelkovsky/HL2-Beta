@@ -23,6 +23,8 @@
 #include "vstdlib/random.h"
 #include "gl_texture.h"
 #include "vstdlib/ICommandLine.h"
+#include "iregistry.h"
+#include "icvar.h"
 
 // Start the frame count at one so stuff gets updated the first frame
 int                     r_framecount = 1;               // used for dlight + lightstyle push checking
@@ -33,7 +35,7 @@ IMaterialSystemStats *materialSystemStatsInterface = 0;
 MatSortArray_t *g_pWorldStatic = NULL;
 int g_pFirstMatSort[MAX_MAT_SORT_GROUPS];
 
-MaterialSystem_Config_t g_materialSystemConfig;
+const MaterialSystem_Config_t *g_pMaterialSystemConfig = NULL;
 
 static CSysModule			*g_MaterialsDLL = NULL;
 bool g_LostVideoMemory = false;
@@ -43,45 +45,14 @@ IMaterial*	g_materialEmpty;	// purple checkerboard for missing textures
 void ReleaseMaterialSystemObjects();
 void RestoreMaterialSystemObjects();
 
-static ConVar mat_shadowstate( "mat_shadowstate", "1" );
-static ConVar mat_bufferprimitives( "mat_bufferprimitives", "1" );
-static ConVar mat_filtertextures( "mat_filtertextures", "1" );
-static ConVar mat_mipmaptextures( "mat_mipmaptextures", "1" );
-static ConVar mat_showmiplevels(  "mat_showmiplevels", "0" );
-static ConVar mat_filterlightmaps( "mat_filterlightmaps", "1" );
-static ConVar mat_bumpmap(  "mat_bumpmap", "1" );
 ConVar mat_specular(  "mat_specular", "1" );
-static ConVar mat_diffuse(  "mat_diffuse", "1" );
-static ConVar mat_compressedtextures(  "mat_compressedtextures", "1", FCVAR_ARCHIVE );
 ConVar mat_softwarelighting( "mat_softwarelighting", "0" );
-static ConVar mat_measurefillrate( "mat_measurefillrate", "0" );
-static ConVar mat_fillrate( "mat_fillrate", "0" );
-static ConVar mat_normalmaps( "mat_normalmaps", "0" );
-static ConVar mat_showlowresimage( "mat_showlowresimage", "0" );
-static ConVar mat_maxframelatency( "mat_maxframelatency", "1" );
 ConVar mat_showbadnormals( "mat_showbadnormals", "0" );
-static ConVar mat_forceaniso( "mat_forceaniso", "0" );
 ConVar mat_trilinear( "mat_trilinear", "0" );
 ConVar mat_bilinear( "mat_bilinear", "0" );
 
-// in megatexels
-static ConVar s_PerfWorldTexHiEnd( "perf_worldtexhiend", "15" );
-static ConVar s_PerfWorldTexLowEnd( "perf_worldtexlowend", "4" );
-static ConVar s_PerfOtherTexHiEnd( "perf_scenetexhiend", "3" );
-static ConVar s_PerfOtherTexLowEnd( "perf_scenetexlowend", "2" );
-static ConVar s_PerfDepthComplexity( "perf_depthcomplexity", "5.0" );
-static ConVar s_PerfMaxTextureMemory( "perf_maxtexturememory", "90" );
-static ConVar s_PerfMaxLightmapMemory( "perf_maxlightmapmemory", "6" );
-static ConVar s_PerfMaxModelMemory( "perf_maxmodelmemory", "16" );
-static ConVar s_PerfNewTextureMemoryPerFrame( "perf_newtexturememory", "1" );
-static ConVar mat_proxy("mat_proxy", "0");
 void WorldStaticMeshCreate( void );
 void WorldStaticMeshDestroy( void );
-static ConVar mat_slopescaledepthbias_decal( "mat_slopescaledepthbias_decal", "-1.0f" );
-static ConVar mat_slopescaledepthbias_normal( "mat_slopescaledepthbias_normal", "0.0f" );
-static ConVar mat_depthbias_decal( "mat_depthbias_decal", "-0.001f" );
-static ConVar mat_depthbias_normal( "mat_depthbias_normal", "0.0f" );
-static ConVar mat_fastnobump( "mat_fastnobump", "0" );
 ConVar mat_norendering( "mat_norendering", "0" );
 
 ConVar	r_norefresh( "r_norefresh","0");
@@ -113,29 +84,13 @@ ConVar  mat_levelflush( "mat_levelflush", "1" );
 ConVar		v_gamma( "gamma", "2.2" );
 ConVar		v_brightness( "brightness", "0" );
 ConVar		v_texgamma( "texgamma", "2.2" );
-ConVar		v_linearFrameBuffer( "linearFrameBuffer", "0" );
 
-
-ConVar mat_numtextureunits( "mat_numtextureunits", "0", 0, 
-						   "Set to 0 to let the hardware/driver decide how many texture units are available.  Set to a positive integer to limit the number of texture units." );
-ConVar mat_forcehardwaresync( "mat_forcehardwaresync", "1" );
+static ConVar mat_monitorgamma( "mat_monitorgamma", "2.2", FCVAR_ARCHIVE, "monitor gamma (typically 2.2 for CRT and 1.7 for LCD)", true, 1.6f, true, 2.6f  );
 
 MaterialSystem_SortInfo_t *materialSortInfoArray = 0;
 int g_NumMaterialSortBins;
 static bool s_bConfigLightingChanged = false;
 
-
-//-----------------------------------------------------------------------------
-// Initialize the material system configuration for the current mod.
-//-----------------------------------------------------------------------------
-void InitMaterialSystemConfig( bool bInEditMode )
-{
-	g_materialSystemConfig.bEditMode = bInEditMode;
-	if ( bInEditMode )
-		return;
-
-	UpdateMaterialSystemConfig();
-}
 
 //-----------------------------------------------------------------------------
 // return true if lightmaps need to be redownloaded
@@ -150,148 +105,412 @@ void ClearMaterialConfigLightingChanged()
 	s_bConfigLightingChanged = false;
 }
 
-void UpdateMaterialSystemConfig( void )
+static const char *s_pRegistryConVars[] =
 {
-	if( host_state.worldmodel && !host_state.worldmodel->brush.lightdata )
-	{
-		mat_fullbright.SetValue( 1 );
-	}
-	
-	bool bEditMode = g_materialSystemConfig.bEditMode;
-	memset( &g_materialSystemConfig, 0, sizeof(g_materialSystemConfig) );
-	g_materialSystemConfig.screenGamma = v_gamma.GetFloat();
-	g_materialSystemConfig.texGamma = v_texgamma.GetFloat();
-	g_materialSystemConfig.bEditMode = bEditMode;
-
-	if ( g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->SupportsOverbright())
-		g_materialSystemConfig.overbright = mat_overbright.GetFloat();
-	else
-		g_materialSystemConfig.overbright = 0.0f;
-	if ((g_materialSystemConfig.overbright != 2) && (g_materialSystemConfig.overbright != 1))
-	{
-		mat_overbright.SetValue( 2.0f );
-		g_materialSystemConfig.overbright = 2;
-	}
-
-	g_materialSystemConfig.bAllowCheats = false; // hack
-	g_materialSystemConfig.bLinearFrameBuffer = v_linearFrameBuffer.GetInt() ? true : false;
-	g_materialSystemConfig.polyOffset = mat_polyoffset.GetFloat();
-	g_materialSystemConfig.skipMipLevels = mat_picmip.GetInt();
-	g_materialSystemConfig.bShowNormalMap = mat_normalmaps.GetInt() ? true : false;
-	g_materialSystemConfig.bShowLowResImage = mat_showlowresimage.GetInt() ? true : false;
-	if (materialSystemInterface)
-	{
-		int skipMipLevels = 0;
-		if (g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->TextureMemorySize() <= 4 * 1024 * 1024) 
-			skipMipLevels = 2;
-		else if ( g_pMaterialSystemHardwareConfig && g_pMaterialSystemHardwareConfig->TextureMemorySize() <= 8 * 1024 * 1024)
-			skipMipLevels = 1;
-		if (g_materialSystemConfig.skipMipLevels < skipMipLevels)
-			g_materialSystemConfig.skipMipLevels = skipMipLevels;
-	}						    
-	g_materialSystemConfig.bMeasureFillRate = mat_measurefillrate.GetInt() ? true : false;
-	g_materialSystemConfig.bVisualizeFillRate = mat_fillrate.GetInt() ? true : false;
-	g_materialSystemConfig.lightScale = 1.0f;
-	g_materialSystemConfig.bFilterLightmaps = mat_filterlightmaps.GetInt() ? true : false;
-	g_materialSystemConfig.bFilterTextures = mat_filtertextures.GetInt() ? true : false;
-	g_materialSystemConfig.bMipMapTextures = mat_mipmaptextures.GetInt() ? true : false;
-	g_materialSystemConfig.bShowMipLevels = mat_showmiplevels.GetInt() ? true : false;
-	g_materialSystemConfig.bReverseDepth = mat_reversedepth.GetInt() ? true : false;
-	g_materialSystemConfig.bBufferPrimitives = mat_bufferprimitives.GetInt() ? true : false;
-	g_materialSystemConfig.bDrawFlat = mat_drawflat.GetInt() ? true : false;
-	g_materialSystemConfig.bSoftwareLighting = mat_softwarelighting.GetInt() ? true : false;
-	g_materialSystemConfig.proxiesTestMode = mat_proxy.GetInt();
-	g_materialSystemConfig.m_bSuppressRendering = mat_norendering.GetInt() != 0;
-
-	int dxlevel = CommandLine()->ParmValue( "-dxlevel", 0 );
-	if ( dxlevel < 60 )
-	{
-		dxlevel = 0;
-	}
-
-	g_materialSystemConfig.dxSupportLevel = dxlevel;
-
-	if( mat_compressedtextures.GetInt() )
-	{
-		g_materialSystemConfig.bCompressedTextures = true;
-	}
-	else
-	{
-		g_materialSystemConfig.bCompressedTextures = false;
-	}
-	g_materialSystemConfig.bShowSpecular = mat_specular.GetInt() ? true : false;
-	g_materialSystemConfig.bShowDiffuse = mat_diffuse.GetInt() ? true : false;
-	g_materialSystemConfig.maxFrameLatency = mat_maxframelatency.GetInt();
-
-#ifdef BENCHMARK
-	if ( g_materialSystemConfig.maxFrameLatency == 666 )
-	{
-		g_materialSystemConfig.maxFrameLatency = -1;
-	}
-
-	if( g_materialSystemConfig.dxSupportLevel != 0 && g_materialSystemConfig.dxSupportLevel < 80 )
-	{
-		Error( "dx6 and dx7 hardware not supported by this benchmark!" );
-	}
+	"mat_forceaniso",
+	"mat_picmip",
+//	"mat_dxlevel",
+	"mat_trilinear",
+	"mat_vsync",
+	"mat_forcehardwaresync",
+	"mat_parallaxmap",
+	"mat_reducefillrate",
+	"r_shadowrendertotexture",
+	"r_rootlod",
+#ifndef _X360
+	"r_waterforceexpensive",
 #endif
+	"r_waterforcereflectentities",
+	"mat_antialias",
+	"mat_aaquality",
+	"mat_specular",
+	"mat_bumpmap",
+	"mat_hdr_level",
+	"mat_colorcorrection",
 
-	if( mat_bumpmap.GetInt() )
-	{
-		g_materialSystemConfig.bBumpmap = true;
-	}
-	else
-	{
-		g_materialSystemConfig.bBumpmap = false;
-	}
-	if( mat_fullbright.GetInt() == 2 || mat_showbadnormals.GetInt() != 0 )
-	{
-		g_materialSystemConfig.bLightingOnly = true;
-	}
-	else
-	{
-		g_materialSystemConfig.bLightingOnly = false;
-	}
-	g_materialSystemConfig.numTextureUnits = mat_numtextureunits.GetInt();
-	
-	g_materialSystemConfig.m_MaxWorldMegabytes	= s_PerfWorldTexHiEnd.GetInt();
-	g_materialSystemConfig.m_MaxOtherMegabytes	= s_PerfOtherTexHiEnd.GetInt();
-	g_materialSystemConfig.m_MaxDepthComplexity = s_PerfDepthComplexity.GetFloat();
-	g_materialSystemConfig.m_MaxTextureMemory	= s_PerfMaxTextureMemory.GetInt();
-	g_materialSystemConfig.m_MaxLightmapMemory	= s_PerfMaxLightmapMemory.GetInt();
-	g_materialSystemConfig.m_MaxModelMemory		= s_PerfMaxModelMemory.GetInt();
-	g_materialSystemConfig.m_NewTextureMemoryPerFrame = s_PerfNewTextureMemoryPerFrame.GetInt();
+	// NOTE: Empty string must always be last!
+	""
+};
 
-	g_materialSystemConfig.m_nForceAnisotropicLevel = max( mat_forceaniso.GetInt(), 1 );
-	g_materialSystemConfig.m_bForceTrilinear = mat_trilinear.GetBool();
-	g_materialSystemConfig.m_bForceBilinear = mat_bilinear.GetBool();
+//-----------------------------------------------------------------------------
+// Reads convars from the registry
+//-----------------------------------------------------------------------------
+static void ReadMaterialSystemConfigFromRegistry( MaterialSystem_Config_t &config )
+{
+#ifndef SWDS
 
-	// Force trilinear on for high-end systems
-	if ( (!g_materialSystemConfig.m_bForceBilinear) && (g_pMaterialSystemHardwareConfig->GetDXSupportLevel() >= 80) )
-	{
-		g_materialSystemConfig.m_bForceTrilinear = true;
-	}
+#define READ_VIDCFG_ENTRY(name,entry) \
+	if( registry->ReadInt( name, -1 ) != -1 ) \
+	{ \
+		entry = registry->ReadInt( name, 0 ); \
+	} \
 
-#ifdef BENCHMARK
-	if ( g_materialSystemConfig.m_nForceAnisotropicLevel )
+	READ_VIDCFG_ENTRY( "ScreenWidth", config.m_VideoMode.m_Width );
+	READ_VIDCFG_ENTRY( "ScreenHeight", config.m_VideoMode.m_Height );
+	config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, registry->ReadInt( "ScreenWindowed", 0 ) != 0 );
+
+	// Special case...
+	const char *szMonitorGamma = registry->ReadString( "ScreenMonitorGamma", "2.2" );
+	if ( szMonitorGamma && strlen(szMonitorGamma) > 0 )
 	{
-		if ( g_materialSystemConfig.m_nForceAnisotropicLevel > g_pMaterialSystemHardwareConfig->MaximumAnisotropicLevel() )
+		float flMonitorGamma = atof( szMonitorGamma );
+		// temp, to make sure people with gamma values saved in the old format don't max out
+		if (flMonitorGamma > 3.0f)
 		{
-			Error("This hardware does not support that level of anisotropic filtering!\n");
+			flMonitorGamma = 2.2f;
+		}
+		mat_monitorgamma.SetValue( flMonitorGamma );
+		config.m_fMonitorGamma = mat_monitorgamma.GetFloat();
+	}
+
+	for ( int i = 0; s_pRegistryConVars[i][0]; ++i )
+	{
+		int nValue = registry->ReadInt( s_pRegistryConVars[i], 0x80000000 );
+		if ( nValue == 0x80000000 )
+			continue;
+
+		ConVarRef conVar( s_pRegistryConVars[i], true );
+		if ( conVar.IsValid() )
+		{
+			conVar.SetValue( nValue );
 		}
 	}
+
+	int nValue = registry->ReadInt( "DXLevel_V1", -1 );
+	if ( nValue != -1 )
+	{
+		ConVarRef conVar( "mat_dxlevel" );
+		if ( conVar.IsValid() )
+		{
+			conVar.SetValue( nValue );
+		}
+	}
+
+	nValue = registry->ReadInt( "MotionBlur", -1 );
+	if ( nValue != -1 )
+	{
+		ConVarRef conVar( "mat_motion_blur_enabled" );
+		if ( conVar.IsValid() )
+		{
+			conVar.SetValue( nValue );
+			config.m_bMotionBlur = registry->ReadInt( "MotionBlur", 0 ) != 0;
+		}
+	}
+
+	nValue = registry->ReadInt( "ShadowDepthTexture", -1 );
+	if ( nValue != -1 )
+	{
+		ConVarRef conVar( "r_flashlightdepthtexture" );
+		if ( conVar.IsValid() )
+		{
+			conVar.SetValue( nValue );
+			config.m_bShadowDepthTexture = registry->ReadInt( "ShadowDepthTexture", 0 ) != 0;
+		}
+	}
+
+#undef READ_VIDCFG_ENTRY
 #endif
+}
 
-	g_materialSystemConfig.m_SlopeScaleDepthBias_Decal = mat_slopescaledepthbias_decal.GetFloat();
-	g_materialSystemConfig.m_SlopeScaleDepthBias_Normal = mat_slopescaledepthbias_normal.GetFloat();
-	g_materialSystemConfig.m_DepthBias_Decal = mat_depthbias_decal.GetFloat();
-	g_materialSystemConfig.m_DepthBias_Normal = mat_depthbias_normal.GetFloat();
-	g_materialSystemConfig.m_bFastNoBump = mat_fastnobump.GetInt() != 0;
-	g_materialSystemConfig.m_bForceHardwareSync = mat_forcehardwaresync.GetBool();
+//-----------------------------------------------------------------------------
+// Writes convars into the registry
+//-----------------------------------------------------------------------------
+static void WriteMaterialSystemConfigToRegistry( const MaterialSystem_Config_t &config )
+{
+#ifndef SWDS
 
-	bool bLightmapsNeedReloading = materialSystemInterface->UpdateConfig( &g_materialSystemConfig, false );
+#define WRITE_VIDCFG_ENTRY(name,entry) \
+	registry->WriteInt( name, entry )
+
+	WRITE_VIDCFG_ENTRY( "ScreenWidth", config.m_VideoMode.m_Width );
+	WRITE_VIDCFG_ENTRY( "ScreenHeight", config.m_VideoMode.m_Height );
+	WRITE_VIDCFG_ENTRY( "ScreenWindowed", config.Windowed() );
+	WRITE_VIDCFG_ENTRY( "ScreenMSAA", config.m_nAASamples );
+	WRITE_VIDCFG_ENTRY( "ScreenMSAAQuality", config.m_nAAQuality );
+	WRITE_VIDCFG_ENTRY( "MotionBlur", config.m_bMotionBlur ? 1 : 0 );
+	WRITE_VIDCFG_ENTRY( "ShadowDepthTexture", config.m_bShadowDepthTexture ? 1 : 0 );
+
+	// Registry only stores ints, so divide/multiply by 100 when reading/writing.
+	registry->WriteString( "ScreenMonitorGamma", mat_monitorgamma.GetString() );
+
+	for ( int i = 0; s_pRegistryConVars[i][0]; ++i )
+	{
+		ConVarRef conVar( s_pRegistryConVars[i], true );
+		if ( !conVar.IsValid() )
+			continue;
+
+		registry->WriteInt( s_pRegistryConVars[i], conVar.GetInt() );
+	}
+
+#undef WRITE_VIDCFG_ENTRY
+#endif
+}
+
+//-----------------------------------------------------------------------------
+// Override config with command line params
+//-----------------------------------------------------------------------------
+static void OverrideMaterialSystemConfigFromCommandLine( MaterialSystem_Config_t &config )
+{
+	// Apply +mat_* overrides before creating the device.
+	for ( int i = 0; g_pCVar && s_pRegistryConVars[i][0]; ++i )
+	{
+		const char *pValue = g_pCVar->GetCommandLineValue( s_pRegistryConVars[i] );
+		if ( pValue )
+		{
+			ConVarRef conVar( s_pRegistryConVars[i], true );
+			if ( conVar.IsValid() )
+				conVar.SetValue( pValue );
+		}
+	}
+
+	if ( CommandLine()->FindParm( "-dxlevel" ) )
+	{
+		config.dxSupportLevel = CommandLine()->ParmValue( "-dxlevel", config.dxSupportLevel );
+
+		// hack, mat_dxlevel is a special case, since it's saved in the registry
+		// but has a special different command-line override
+		// we need to re-apply the cvar
+		ConVarRef conVar( "mat_dxlevel" );
+		if ( conVar.IsValid() )
+		{
+			conVar.SetValue( config.dxSupportLevel );
+		}
+	}
+
+	// Check for windowed mode command line override
+	if ( CommandLine()->FindParm( "-sw" ) ||
+		CommandLine()->FindParm( "-startwindowed" ) ||
+		CommandLine()->FindParm( "-windowed" ) ||
+		CommandLine()->FindParm( "-window" ) )
+	{
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, true );
+	}
+	// Check for fullscreen override
+	else if ( CommandLine()->FindParm( "-full" ) ||	CommandLine()->FindParm( "-fullscreen" ) )
+	{
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, false );
+	}
+
+	// Get width and height
+	if ( CommandLine()->FindParm( "-width" ) || CommandLine()->FindParm( "-w" ) )
+	{
+		config.m_VideoMode.m_Width = CommandLine()->ParmValue( "-width", config.m_VideoMode.m_Width );
+		config.m_VideoMode.m_Width = CommandLine()->ParmValue( "-w", config.m_VideoMode.m_Width );
+		if( !( CommandLine()->FindParm( "-height" ) || CommandLine()->FindParm( "-h" ) ) )
+		{
+			config.m_VideoMode.m_Height = ( config.m_VideoMode.m_Width * 3 ) / 4;
+		}
+	}
+	if ( CommandLine()->FindParm( "-height" ) || CommandLine()->FindParm( "-h" ) )
+	{
+		config.m_VideoMode.m_Height = CommandLine()->ParmValue( "-height", config.m_VideoMode.m_Height );
+		config.m_VideoMode.m_Height = CommandLine()->ParmValue( "-h", config.m_VideoMode.m_Height );
+	}
+
+	if ( CommandLine()->FindParm( "-resizing" ) )
+	{
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_RESIZING, CommandLine()->CheckParm( "-resizing" ) ? true : false );
+	}
+
+	if ( CommandLine()->FindParm( "-mat_vsync" ) )
+	{
+		int vsync = CommandLine()->ParmValue( "-mat_vsync", 1 );
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_NO_WAIT_FOR_VSYNC, vsync == 0 );
+	}
+
+	if ( CommandLine()->FindParm( "-mat_novsync" ) )
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_NO_WAIT_FOR_VSYNC, true );
+
+	config.m_nAASamples = CommandLine()->ParmValue( "-mat_antialias", config.m_nAASamples );
+	config.m_nAAQuality = CommandLine()->ParmValue( "-mat_aaquality", config.m_nAAQuality );
+
+	// safe mode
+	if ( CommandLine()->FindParm( "-safe" ) )
+	{
+		config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, true );
+		config.m_VideoMode.m_Width = 640;
+		config.m_VideoMode.m_Height = 480;
+		config.m_VideoMode.m_RefreshRate = 0;
+		config.m_nAASamples = 0;
+		config.m_nAAQuality = 0;
+	}
+
+	if ( CommandLine()->FindParm( "-mat_vsync" ) || CommandLine()->FindParm( "-mat_novsync" ) )
+		ConVarRef( "mat_vsync" ).SetValue( config.WaitForVSync() );
+	if ( CommandLine()->FindParm( "-mat_antialias" ) || CommandLine()->FindParm( "-safe" ) )
+		ConVarRef( "mat_antialias" ).SetValue( config.m_nAASamples );
+	if ( CommandLine()->FindParm( "-mat_aaquality" ) || CommandLine()->FindParm( "-safe" ) )
+		ConVarRef( "mat_aaquality" ).SetValue( config.m_nAAQuality );
+}
+
+
+//-----------------------------------------------------------------------------
+// Updates the material system config
+//-----------------------------------------------------------------------------
+void OverrideMaterialSystemConfig( MaterialSystem_Config_t &config )
+{
+	// enable/disable flashlight support based on mod (user can also set this explicitly)
+	// FIXME: this is only here because dxsupport_override.cfg is currently broken
+	ConVarRef mat_supportflashlight( "mat_supportflashlight" );
+	if ( mat_supportflashlight.GetInt() == -1 )
+	{
+		const char *gameName = CommandLine()->ParmValue( "-game", "hl2" );
+		if ( !Q_stricmp( gameName, "portal" ) ||
+			 !Q_stricmp( gameName, "tf" ) )
+		{
+			mat_supportflashlight.SetValue( false );
+		}
+		else
+		{
+			mat_supportflashlight.SetValue( true );
+		}
+	}
+	config.m_bSupportFlashlight = mat_supportflashlight.GetBool();
+
+	// apply the settings in the material system
+	bool bLightmapsNeedReloading = materialSystemInterface->OverrideConfig( config, false );
 	if ( bLightmapsNeedReloading )
 	{
 		s_bConfigLightingChanged = true;
+	}
+}
+
+#define AUTOCONFIG_VERSION 1
+
+//-----------------------------------------------------------------------------
+// Purpose: Initializes configuration
+//-----------------------------------------------------------------------------
+void InitMaterialSystemConfig( bool bInEditMode )
+{
+	// get the default config for the current card as a starting point.
+	g_pMaterialSystemConfig = &materialSystemInterface->GetCurrentConfigForVideoCard();
+	if ( !g_pMaterialSystemConfig )
+	{
+		Sys_Error( "Could not get the material system config record!" );
+	}
+	if ( bInEditMode )
+		return;
+
+	MaterialSystem_Config_t config = *g_pMaterialSystemConfig;
+
+#if !defined(SWDS)
+	// see if they've changed video card, or have no settings present
+	MaterialAdapterInfo_t driverInfo;
+	materialSystemInterface->GetDisplayAdapterInfo( materialSystemInterface->GetCurrentAdapter(), driverInfo );
+
+	// see if the user has changed video cards or dx levels
+	uint currentVendorID = registry->ReadInt( "VendorID", -1 );
+	uint currentDeviceID = registry->ReadInt( "DeviceID", -1 );
+
+	uint autoConfigVersion = registry->ReadInt( "AutoConfigVersion", -1 );
+
+	if ( autoConfigVersion != AUTOCONFIG_VERSION )
+	{
+		uint max_dxlevel, recommended_dxlevel;
+		materialSystemInterface->GetDXLevelDefaults( max_dxlevel, recommended_dxlevel );
+		uint currentDXLevel = registry->ReadInt( "DXLevel_V1", -1 );
+		if ((max_dxlevel != recommended_dxlevel) && (currentDXLevel != recommended_dxlevel))
+		{
+			ConVarRef conVar( "mat_dxlevel" );
+			if ( conVar.IsValid() )
+			{
+				conVar.SetValue( (int)recommended_dxlevel );
+			}
+		}
+	}
+
+	if ( driverInfo.m_VendorID == currentVendorID &&
+		 driverInfo.m_DeviceID == currentDeviceID &&
+		 !CommandLine()->FindParm( "-autoconfig" ) &&
+		 !CommandLine()->FindParm( "-dxlevel" ))
+	{
+		// the stored configuration looks like it will be valid, load it in
+		ReadMaterialSystemConfigFromRegistry( config );
+	}
+#endif
+
+	OverrideMaterialSystemConfigFromCommandLine( config );
+	OverrideMaterialSystemConfig( config );
+	UpdateMaterialSystemConfig();
+
+	// Don't smack registry if dxlevel is overridden
+	if ( !CommandLine()->FindParm( "-dxlevel" ) && !CommandLine()->FindParm( "-safe" ) )
+	{
+		WriteMaterialSystemConfigToRegistry( *g_pMaterialSystemConfig );
+#if !defined(SWDS)
+		registry->WriteInt( "AutoConfigVersion", AUTOCONFIG_VERSION );
+		registry->WriteInt( "VendorID", driverInfo.m_VendorID );
+		registry->WriteInt( "DeviceID", driverInfo.m_DeviceID );
+		registry->WriteInt( "DXLevel_V1", g_pMaterialSystemConfig->dxSupportLevel );
+#endif
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Updates the material system config
+//-----------------------------------------------------------------------------
+void UpdateMaterialSystemConfig( void )
+{
+	if ( host_state.worldmodel && !host_state.worldmodel->brush.lightdata )
+	{
+		mat_fullbright.SetValue( 1 );
+	}
+
+	// apply the settings in the material system
+	bool bLightmapsNeedReloading = materialSystemInterface->UpdateConfig( false );
+	if ( bLightmapsNeedReloading )
+	{
+		s_bConfigLightingChanged = true;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Dumps the specified config info to the console
+//-----------------------------------------------------------------------------
+void PrintMaterialSystemConfig( const MaterialSystem_Config_t &config )
+{
+	Warning( "width: %d\n", config.m_VideoMode.m_Width );
+	Warning( "height: %d\n", config.m_VideoMode.m_Height );
+	Warning( "m_nForceAnisotropicLevel: %d\n", config.m_nForceAnisotropicLevel );
+	Warning( "aasamples: %d\n", config.m_nAASamples );
+	Warning( "aaquality: %d\n", config.m_nAAQuality );
+
+	Warning( "skipMipLevels: %d\n", config.skipMipLevels );
+	Warning( "dxSupportLevel: %d\n", config.dxSupportLevel );
+	Warning( "monitorGamma: %f\n", config.m_fMonitorGamma );
+	Warning( "MATSYS_VIDCFG_FLAGS_WINDOWED: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_WINDOWED ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_FORCE_TRILINEAR: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_FORCE_TRILINEAR ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_FORCE_HWSYNC: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_FORCE_HWSYNC ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_USE_Z_PREFILL: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_USE_Z_PREFILL ) ? "true" : "false" );
+	Warning( "MATSYS_VIDCFG_FLAGS_REDUCE_FILLRATE: %s\n", ( config.m_Flags & MATSYS_VIDCFG_FLAGS_REDUCE_FILLRATE ) ? "true" : "false" );
+	Warning( "r_shadowrendertotexture: %s\n", ConVarRef( "r_shadowrendertotexture" ).GetInt() ? "true" : "false" );
+	Warning( "motionblur: %s\n", config.m_bMotionBlur ? "true" : "false" );
+	Warning( "shadowdepthtexture: %s\n", config.m_bShadowDepthTexture ? "true" : "false" );
+#ifndef _X360
+	Warning( "r_waterforceexpensive: %s\n", ConVarRef( "r_waterforceexpensive" ).GetInt() ? "true" : "false" );
+#endif
+	Warning( "r_waterforcereflectentities: %s\n", ConVarRef( "r_waterforcereflectentities" ).GetInt() ? "true" : "false" );
+}
+
+CON_COMMAND( mat_configcurrent, "show the current video control panel config for the material system" )
+{
+	const MaterialSystem_Config_t &config = materialSystemInterface->GetCurrentConfigForVideoCard();
+	PrintMaterialSystemConfig( config );
+}
+
+CON_COMMAND( mat_savechanges, "saves current video configuration to the registry" )
+{
+	// if the user has got to the point where they can adjust and apply video changes, then we can clear safe mode
+	CommandLine()->RemoveParm( "-safe" );
+
+	// write out config
+	UpdateMaterialSystemConfig();
+	if ( !CommandLine()->FindParm( "-dxlevel" ) )
+	{
+		WriteMaterialSystemConfigToRegistry( *g_pMaterialSystemConfig );
 	}
 }
 

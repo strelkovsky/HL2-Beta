@@ -16,7 +16,7 @@ public:
 					CRegistry( void );
 	virtual			~CRegistry( void );
 
-	void			Init( void );
+	bool			Init( const char *platformName );
 	void			Shutdown( void );
 	
 	int				ReadInt( const char *key, int defaultValue = 0);
@@ -184,22 +184,16 @@ void CRegistry::WriteString( const char *key, const char *value )
 		dwSize );  // size of data buffer
 }
 
-// FIXME:  SHould be "steam"
-static char *GetPlatformName( void )
-{
-	return "Half-Life";
-}
-
 //-----------------------------------------------------------------------------
 // Purpose: Open default launcher key based on game directory
 //-----------------------------------------------------------------------------
-void CRegistry::Init( void )
+bool CRegistry::Init( const char *platformName )
 {
 	LONG lResult;           // Registry function result code
 	DWORD dwDisposition;    // Type of key opening event
 
 	char szModelKey[ 1024 ];
-	wsprintf( szModelKey, "Software\\Valve\\%s\\Settings\\", GetPlatformName() );
+	wsprintf( szModelKey, "Software\\Valve\\%s\\Settings\\", platformName );
 
 	lResult = RegCreateKeyEx(
 		HKEY_CURRENT_USER,	// handle of open key 
@@ -215,11 +209,12 @@ void CRegistry::Init( void )
 	if ( lResult != ERROR_SUCCESS )
 	{
 		m_bValid = false;
-		return;
+		return false;
 	}
 	
 	// Success
 	m_bValid = true;
+	return true;
 }
 
 //-----------------------------------------------------------------------------

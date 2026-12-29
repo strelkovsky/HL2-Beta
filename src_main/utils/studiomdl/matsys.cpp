@@ -53,7 +53,7 @@ static void LoadMaterialSystem( void )
 
 void InitMaterialSystem( const char *materialBaseDirPath )
 {
-	MaterialSystem_Config_t config;
+	MaterialSystem_Config001_t config;
 
 	memset( &config, 0, sizeof(config) );
 	config.screenGamma = 2.2f;

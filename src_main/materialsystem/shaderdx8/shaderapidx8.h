@@ -47,6 +47,8 @@ struct BufferedState_t
 class IShaderAPIDX8 : public IShaderAPI
 {
 public:
+	virtual int GetMaxDXSupportLevel() const = 0;
+
 	// Draws the mesh
 	virtual void DrawMesh( IMeshDX8* pMesh ) = 0;
 

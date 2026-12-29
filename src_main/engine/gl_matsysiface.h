@@ -40,7 +40,7 @@ struct model_t;
 // global interfaces
 //-----------------------------------------------------------------------------
 
-extern MaterialSystem_Config_t g_materialSystemConfig;
+extern const MaterialSystem_Config_t *g_pMaterialSystemConfig;
 
 extern IMaterialSystem *materialSystemInterface;
 extern IMaterialSystemStats *materialSystemStatsInterface;

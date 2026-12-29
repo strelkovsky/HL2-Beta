@@ -233,7 +233,7 @@ public:
 		: BaseClass( pParentAppSystem ),
 		m_bServerOnly( bServerOnly ), m_bOwnsCvar( !g_pCVar )
 	{
-		// 001, 002 and the dedicated launcher supply a factory instead of a parent group.
+		// The dedicated launcher supplies a factory instead of a parent group.
 		if ( !pParentAppSystem )
 			LoadModule( g_AppSystemFactory );
 	}
@@ -287,6 +287,33 @@ const char *GetModDirFromPath( const char *pszPath )
 bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 
 //-----------------------------------------------------------------------------
+// 001 and 002 have no parent group. ICvar must be available before ModInit
+// so the material system can register and configure its own ConVars.
+//-----------------------------------------------------------------------------
+class CLegacyAppSystemGroup : public CDefaultAppSystemGroup< CAppSystemGroup >
+{
+public:
+	using CAppSystemGroup::GetFactory;
+
+	virtual bool Create()
+	{
+		LoadModule( g_AppSystemFactory );
+		return AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) &&
+			AddSystem( LoadModule( Sys_GetFactoryThis() ), CVAR_QUERY_INTERFACE_VERSION );
+	}
+
+	virtual bool PreInit()
+	{
+		CreateInterfaceFn factory = GetFactory();
+		DisconnectTier1Libraries();
+		ConnectTier1Libraries( &factory, 1 );
+		return g_pCVar != NULL;
+	}
+
+	virtual int Main() { return 0; }
+};
+
+//-----------------------------------------------------------------------------
 // Main engine interface to launcher + tools
 //-----------------------------------------------------------------------------
 class CEngineAPI : public CTier3AppSystem< IEngineAPI >, public IEngineAPI001
@@ -327,6 +354,8 @@ public:
 private:
 	int RunListenServer();
 
+	bool InitRegistry( const char *pModName );
+	void ShutdownRegistry();
 	bool OnStartup( void *pInstance, const char *pStartupModName );
 	void OnShutdown();
 
@@ -340,6 +369,7 @@ private:
 	void *m_hEditorHWnd;
 	StartupInfo_t m_StartupInfo;
 	bool m_bOwnsMaterialSystem;
+	CLegacyAppSystemGroup *m_pLegacySystems;
 };
 
 static CEngineAPI s_EngineAPI;
@@ -399,6 +429,18 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
 	if ( m_bOwnsMaterialSystem )
 	{
+		if ( !g_pCVar )
+		{
+			m_pLegacySystems = new CLegacyAppSystemGroup;
+			if ( m_pLegacySystems->Startup() != INIT_OK )
+			{
+				m_bOwnsMaterialSystem = false;
+				Disconnect();
+				return false;
+			}
+			factory = m_pLegacySystems->GetFactory();
+		}
+
 		const char *pDLLName = CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll";
 		if ( CommandLine()->FindParm( "-noshaderapi" ) )
 			pDLLName = "shaderapiempty.dll";
@@ -438,6 +480,12 @@ void CEngineAPI::Disconnect()
 		materials->Disconnect();
 		m_bOwnsMaterialSystem = false;
 	}
+	if ( m_pLegacySystems )
+	{
+		m_pLegacySystems->Shutdown();
+		delete m_pLegacySystems;
+		m_pLegacySystems = NULL;
+	}
 
 	g_pFileSystem = NULL;
 
@@ -460,6 +508,8 @@ void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
 
 	// Copy off all the startup info
 	m_StartupInfo = info;
+	if ( m_pLegacySystems )
+		m_StartupInfo.m_pParentAppSystemGroup = m_pLegacySystems;
 
 	// 001 and 002 only supply the instance and base directory.
 	if ( !m_StartupInfo.m_pInitialGame )
@@ -694,6 +744,21 @@ bool CEngineAPI::MainLoop()
 }
 
 //-----------------------------------------------------------------------------
+// Registry settings are per mod. Keep Beta separate from installed Source games.
+//-----------------------------------------------------------------------------
+bool CEngineAPI::InitRegistry( const char *pModName )
+{
+	char szRegSubPath[MAX_PATH];
+	Q_snprintf( szRegSubPath, sizeof(szRegSubPath), "%s\\%s", "Half-Life", pModName );
+	return registry->Init( szRegSubPath );
+}
+
+void CEngineAPI::ShutdownRegistry( )
+{
+	registry->Shutdown( );
+}
+
+//-----------------------------------------------------------------------------
 // One-time setup, based on the initially selected mod
 //-----------------------------------------------------------------------------
 bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
@@ -704,8 +769,19 @@ bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
 	if ( !game->Init( pInstance ) )
 		return false;
 
+	char szPath[MAX_PATH];
+	Q_strncpy( szPath, pStartupModName, sizeof( szPath ) );
+	V_FixSlashes( szPath );
+	COM_StripTrailingSlash( szPath );
+	if ( !InitRegistry( GetModDirFromPath( szPath ) ) )
+	{
+		game->Shutdown();
+		return false;
+	}
+
 	materials->ModInit();
 	InitMaterialSystemConfig( InEditMode() );
+	ShutdownRegistry();
 	return true;
 }
 
@@ -736,10 +812,11 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 	Q_strncpy( szPath, pModName, sizeof( szPath ) );
 	V_FixSlashes( szPath );
 	COM_StripTrailingSlash( szPath );
+	if ( !InitRegistry( GetModDirFromPath( szPath ) ) )
+		return false;
 	host_parms.mod = COM_StringCopy( GetModDirFromPath( szPath ) );
 	host_parms.game = COM_StringCopy( pGameDir );
 
-	registry->Init();
 	VideoMode_Create();
 
 	Con_BeginEarlyCapture();
@@ -767,7 +844,7 @@ void CEngineAPI::ModShutdown()
 
 	// Stop accepting input from the window
 	game->InputDetachFromGameWindow();
-	registry->Shutdown();
+	ShutdownRegistry();
 }
 
 //-----------------------------------------------------------------------------
@@ -845,7 +922,7 @@ bool CModAppSystemGroup::AddLegacySystems()
 //-----------------------------------------------------------------------------
 bool CModAppSystemGroup::Create()
 {
-	// Older launchers and the dedicated server do not provide ICvar.
+	// The dedicated server does not provide ICvar.
 	if ( m_bOwnsCvar )
 	{
 		if ( !AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) ||

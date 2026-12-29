@@ -24,6 +24,7 @@
 #include "enginestats.h"
 #include "editor_sendcommand.h"
 #include "gl_matsysiface.h"
+#include "materialsystem/materialsystem_config.h"
 #include "vmodes.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/strtools.h"
@@ -139,27 +140,15 @@ void Shader_ForceDXLevelDefaults( void )
 
 void Shader_SetMode( void *mainWindow, bool windowed )
 {
-	int modeFlags = 0;
-	if ( windowed )
-		modeFlags |= MATERIAL_VIDEO_MODE_WINDOWED;
-	if ( CommandLine()->CheckParm( "-resizing" ) )
-		modeFlags |= MATERIAL_VIDEO_MODE_RESIZING;
-	if ( CommandLine()->CheckParm( "-mat_softwaretl" ) )
-		modeFlags |= MATERIAL_VIDEO_MODE_SOFTWARE_TL;
-	if ( CommandLine()->CheckParm( "-mat_novsync" ) )
-		modeFlags |= MATERIAL_VIDEO_MODE_NO_WAIT_FOR_VSYNC;
-	if ( CommandLine()->CheckParm( "-mat_preloadshaders" ) )
-		modeFlags |= MATERIAL_VIDEO_MODE_PRELOAD_SHADERS;
-	if ( CommandLine()->CheckParm( "-mat_quitafterpreload" ) )
-		modeFlags |= MATERIAL_VIDEO_MODE_QUIT_AFTER_PRELOAD;
-
-	int nAntialias = CommandLine()->ParmValue( "-mat_antialias", -1 );
-	if ( nAntialias != -1 )
-		modeFlags |= MATERIAL_VIDEO_MODE_ANTIALIAS;
-
-	MaterialVideoMode_t mode;
-	mode.m_Width = mode.m_Height = 0;
-	bool modeSet = materialSystemInterface->SetMode( (void*)mainWindow, mode, modeFlags, nAntialias );
+	MaterialSystem_Config_t config = *g_pMaterialSystemConfig;
+	config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, windowed );
+	config.m_VideoMode.m_Width = vid.width;
+	config.m_VideoMode.m_Height = vid.height;
+	MaterialVideoMode_t displayMode;
+	materialSystemInterface->GetDisplayMode( displayMode );
+	config.m_VideoMode.m_Format = displayMode.m_Format;
+	config.m_VideoMode.m_RefreshRate = 0;
+	bool modeSet = materialSystemInterface->SetMode( mainWindow, config );
 	if (!modeSet)
 	{
 		Sys_Error( "Unable to set mode\n" );
