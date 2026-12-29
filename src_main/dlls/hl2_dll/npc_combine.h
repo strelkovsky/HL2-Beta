@@ -34,7 +34,6 @@ public:
 	void Event_Killed( const CTakeDamageInfo &info );
 	void UpdateOnRemove();
 	void CutRappelLine();
-	void UpdateRappelSpeed();
 
 	bool m_bWaitingToRappel;
 	bool m_bRappelling;

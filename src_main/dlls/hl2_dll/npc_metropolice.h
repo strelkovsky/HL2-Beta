@@ -19,7 +19,7 @@
 #include "ai_behavior_police.h"
 #include "ai_behavior_actbusy.h"
 
-class CRopeKeyframe;
+class CBeam;
 
 #define METROPOLICE_SF_RAPPEL	0x00000040
 #define METROPOLICE_SF_SIMPLE	0x00020000
@@ -61,7 +61,9 @@ public:
 
 	void		PrescheduleThink( void );
 
-	void		CreateDropLine( void );
+	void		CutRappelLine();
+	void		Event_Killed( const CTakeDamageInfo &info );
+	void		UpdateOnRemove();
 
 
 	bool		FInAimCone( const Vector &vecSpot );
@@ -97,7 +99,9 @@ private:
 	float			m_flNextBatonSwing;
 	float			m_flNextFlinchTime;
 
-	CHandle<CRopeKeyframe>	m_hRappelLine;
+	bool m_bWaitingToRappel;
+	bool m_bRappelling;
+	CHandle<CBeam>	m_hRappelLine;
 
 	// Outputs
 	COutputEvent	m_OnRappelTouchdown;

@@ -16,8 +16,7 @@
 #include "EntityList.h"
 #include "globalstate.h"
 #include "basecombatweapon.h"
-#include "rope.h"
-#include "rope_shared.h"
+#include "ai_rappel.h"
 #include "npc_metropolice.h"
 #include "AI_Task.h"
 #include "activitylist.h"
@@ -108,6 +107,7 @@ enum
 	SCHED_METROPOLICE_BURNING_STAND,
 	SCHED_METROPOLICE_ACTIVATE_BATON,
 	SCHED_METROPOLICE_FACE_ENEMY,
+	SCHED_METROPOLICE_CLEAR_RAPPEL_POINT,
 };
 
 //-----------------------------------------------------------------------------
@@ -129,7 +129,6 @@ enum
 enum MPolice_Conds
 {
 	COND_METROPOLICE_ZAPPED	= LAST_SHARED_CONDITION,
-	COND_METROPOLICE_BEGIN_RAPPEL,
 	COND_METROPOLICE_ON_FIRE,
 	COND_METROPOLICE_FACE_ENEMY,
 };
@@ -146,6 +145,8 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 	DEFINE_FIELD( CNPC_MetroPolice, m_flNextBatonSwing, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_flNextFlinchTime, FIELD_TIME ),
 
+	DEFINE_KEYFIELD( CNPC_MetroPolice, m_bWaitingToRappel, FIELD_BOOLEAN, "waitingtorappel" ),
+	DEFINE_FIELD( CNPC_MetroPolice, m_bRappelling, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_hRappelLine, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_MetroPolice, m_hManhack, FIELD_EHANDLE ),
 	//								m_StandoffBehavior (auto saved by AI)
@@ -245,6 +246,8 @@ void CNPC_MetroPolice::Precache( void )
 	engine->PrecacheModel("models/Police.mdl");
 
 	UTIL_PrecacheOther( "npc_manhack" );
+	if ( m_bWaitingToRappel || m_bRappelling || (m_spawnflags & METROPOLICE_SF_RAPPEL) )
+		PrecacheModel( "cable/cable.vmt" );
 
 	BaseClass::Precache();
 }
@@ -280,10 +283,12 @@ void CNPC_MetroPolice::Spawn( void )
 
 	m_iPistolClips = METROPOLICE_NUM_CLIPS;
 
-	if( m_spawnflags & METROPOLICE_SF_RAPPEL )
+	// Accept the legacy spawn flag as well as Orange Box's waitingtorappel.
+	if ( m_spawnflags & METROPOLICE_SF_RAPPEL )
+		m_bWaitingToRappel = true;
+	if ( m_bWaitingToRappel )
 	{
-		// If this guy's supposed to rappel, keep him from
-		// falling to the ground when he spawns.
+		AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 		AddFlag( FL_FLY );
 	}
 
@@ -345,12 +350,14 @@ void CNPC_MetroPolice::InputSetPoliceGoal( inputdata_t &inputdata )
 
 void CNPC_MetroPolice::InputBeginRappel( inputdata_t &inputdata )
 {
-	if( m_spawnflags & METROPOLICE_SF_RAPPEL )
-	{
-		// Send the message to begin rappeling!
-		m_spawnflags &= ~METROPOLICE_SF_RAPPEL;
-		SetCondition( COND_METROPOLICE_BEGIN_RAPPEL );
-	}
+	if ( !IsAlive() || !( m_bWaitingToRappel || (m_spawnflags & METROPOLICE_SF_RAPPEL) ) )
+		return;
+
+	m_spawnflags &= ~METROPOLICE_SF_RAPPEL;
+	m_bWaitingToRappel = false;
+	m_bRappelling = true;
+	ClearSchedule();
+	Rappel::WarnBelow( this );
 }
 
 //-----------------------------------------------------------------------------
@@ -630,13 +637,12 @@ Activity CNPC_MetroPolice::NPC_TranslateActivity( Activity newActivity )
 //-----------------------------------------------------------------------------
 int CNPC_MetroPolice::SelectSchedule( void )
 {
-	if ( m_spawnflags & METROPOLICE_SF_RAPPEL )
+	if ( IsAlive() )
 	{
-		return SCHED_METROPOLICE_RAPPEL_WAIT;
-	}
-	else if( HasCondition( COND_METROPOLICE_BEGIN_RAPPEL ) )
-	{
-		return SCHED_METROPOLICE_RAPPEL;
+		if ( m_bWaitingToRappel || (m_spawnflags & METROPOLICE_SF_RAPPEL) )
+			return SCHED_METROPOLICE_RAPPEL_WAIT;
+		if ( m_bRappelling )
+			return SCHED_METROPOLICE_RAPPEL;
 	}
 
 	if ( HasCondition(COND_METROPOLICE_ON_FIRE) )
@@ -909,7 +915,6 @@ int CNPC_MetroPolice::TranslateSchedule( int scheduleType )
 //-----------------------------------------------------------------------------
 void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 {
-	Vector vecNewVelocity;
 	switch (pTask->iTask)
 	{	
 	case TASK_METROPOLICE_DIE_INSTANTLY:
@@ -929,10 +934,9 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 		break;
 
 	case TASK_METROPOLICE_RAPPEL:
-		CreateDropLine();
-		vecNewVelocity = GetAbsVelocity();
-		vecNewVelocity.z = random->RandomFloat( -300, -400 );
-		SetAbsVelocity( vecNewVelocity );
+		if ( !m_hRappelLine )
+			m_hRappelLine = Rappel::CreateLine( this );
+		Rappel::UpdateSpeed( this );
 		break;
 
 	case TASK_METROPOLICE_SPEAK_LOCATE:
@@ -1079,21 +1083,16 @@ void CNPC_MetroPolice::RunTask( const Task_t *pTask )
 	switch( pTask->iTask )
 	{
 	case TASK_METROPOLICE_RAPPEL:
-		if( GetAbsVelocity().z == 0.0 )
-		{
-			// something stopped us, try to get started again
-			Vector vecNewVelocity = GetAbsVelocity();
-			vecNewVelocity.z = random->RandomFloat( -300, -400 );
-			SetAbsVelocity( vecNewVelocity );
-		}
+		if ( m_hRappelLine )
+			m_hRappelLine->RelinkBeam();
+		if ( GetEnemy() )
+			GetMotor()->SetIdealYawToTargetAndUpdate( GetEnemyLKP() );
+		if ( !Rappel::HasLanded( this ) )
+			return;
 
-		if( GetFlags() & FL_ONGROUND )
-		{
-			Msg("TOUCHDOWN!\n");
-			m_OnRappelTouchdown.FireOutput( this, this, 0 );
-			RemoveFlag( FL_FLY );
-			TaskComplete();
-		}
+		CutRappelLine();
+		TaskComplete();
+		m_OnRappelTouchdown.FireOutput( this, this );
 		break;
 
 	default:
@@ -1138,36 +1137,28 @@ int CNPC_MetroPolice::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Create the rope line used to rappel down.
-//-----------------------------------------------------------------------------
-void CNPC_MetroPolice::CreateDropLine( void )
+void CNPC_MetroPolice::CutRappelLine()
 {
-/*
-	// Establish the length of the rope by tracing down.
-	
-	// Create hook for end of tripwire
-	CBaseEntity *pHook1 = CBaseEntity::Create( "tripwire_hook", GetLocalOrigin() + Vector( 0, 0, 80 ), GetLocalAngles() );
-	CBaseEntity *pHook2 = CBaseEntity::Create( "tripwire_hook", GetLocalOrigin() - Vector( 0, 0, 32 ), GetLocalAngles() );
-
-	if (pHook1 && pHook2)
+	if ( m_bWaitingToRappel || m_bRappelling )
+		RemoveFlag( FL_FLY );
+	m_bWaitingToRappel = m_bRappelling = false;
+	if ( m_hRappelLine )
 	{
-		pHook1->SetOwnerEntity( this );
-		pHook2->SetOwnerEntity( this );
-
-		m_hRappelLine = CRopeKeyframe::Create(pHook1, pHook2,0,0);
-		if (m_hRappelLine)
-		{
-			m_hRappelLine->m_Width		= 1;
-			m_hRappelLine->m_RopeLength	= 3;
-			m_hRappelLine->m_Slack		= 100;
-
-			//CPASAttenuationFilter filter( this );
-			//EmitSound( filter, entindex(), CHAN_BODY, "weapons/tripwire/ropeshoot.wav", 1.0, ATTN_NORM, 1.0, 100 );
-		}
-
-		pHook2->m_vecVelocity.z = -200;
+		UTIL_Remove( m_hRappelLine );
+		m_hRappelLine = NULL;
 	}
-*/
+}
+
+void CNPC_MetroPolice::Event_Killed( const CTakeDamageInfo &info )
+{
+	CutRappelLine();
+	BaseClass::Event_Killed( info );
+}
+
+void CNPC_MetroPolice::UpdateOnRemove()
+{
+	CutRappelLine();
+	BaseClass::UpdateOnRemove();
 }
 
 //-----------------------------------------------------------------------------
@@ -1292,7 +1283,6 @@ AI_BEGIN_CUSTOM_NPC( npc_metropolice, CNPC_MetroPolice )
 	DECLARE_TASK( TASK_METROPOLICE_DIE_INSTANTLY );
 
 	DECLARE_CONDITION( COND_METROPOLICE_ZAPPED );
-	DECLARE_CONDITION( COND_METROPOLICE_BEGIN_RAPPEL );
 	DECLARE_CONDITION( COND_METROPOLICE_ON_FIRE );
 	DECLARE_CONDITION( COND_METROPOLICE_FACE_ENEMY );
 
@@ -1566,7 +1556,6 @@ DEFINE_SCHEDULE
 	"		TASK_WAIT_INDEFINITE			0"
 	""
 	"	Interrupts"
-	"		COND_METROPOLICE_BEGIN_RAPPEL"
 );
 
 //===============================================
@@ -1576,9 +1565,19 @@ DEFINE_SCHEDULE
 	SCHED_METROPOLICE_RAPPEL,
 
 	"	Tasks"
-	"		TASK_WAIT							4" // let the rope fall
 	"		TASK_SET_ACTIVITY					ACTIVITY:ACT_RAPPEL_LOOP"
 	"		TASK_METROPOLICE_RAPPEL				0"
+	"		TASK_SET_SCHEDULE SCHEDULE:SCHED_METROPOLICE_CLEAR_RAPPEL_POINT"
+	"	Interrupts"
+);
+
+DEFINE_SCHEDULE
+(
+	SCHED_METROPOLICE_CLEAR_RAPPEL_POINT,
+	"	Tasks"
+	"		TASK_MOVE_AWAY_PATH 128"
+	"		TASK_RUN_PATH 0"
+	"		TASK_WAIT_FOR_MOVEMENT 0"
 	""
 	"	Interrupts"
 	""

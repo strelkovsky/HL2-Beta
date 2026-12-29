@@ -22,7 +22,7 @@
 #include "grenade_frag.h"
 
 #define COMBINE_GRENADE_TIMER 3.5f
-#include "beam_shared.h"
+#include "ai_rappel.h"
 #include "vstdlib/random.h"
 #include "engine/IEngineSound.h"
 #include "globals.h"
@@ -336,23 +336,7 @@ void CNPC_Combine::InputBeginRappel( inputdata_t &data )
 	m_bRappelling = true;
 	ClearSchedule();
 
-	trace_t tr;
-	UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin() - Vector( 0, 0, 4096 ), MASK_SHOT, &tr );
-	if ( tr.m_pEnt && tr.m_pEnt->MyNPCPointer() )
-	{
-		Vector forward;
-		GetVectors( &forward, NULL, NULL );
-		CSoundEnt::InsertSound( SOUND_DANGER, tr.m_pEnt->EarPosition() - forward * 12, 32, 0.2f, this );
-	}
-}
-
-void CNPC_Combine::UpdateRappelSpeed()
-{
-	trace_t tr;
-	AI_TraceLine( GetAbsOrigin(), GetAbsOrigin() - Vector( 0, 0, 8192 ), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
-	// Slow down over the last twenty feet.
-	float speed = clamp( ( GetAbsOrigin().z - tr.endpos.z ) * ( 600.0f / 240.0f ), 60.0f, 600.0f );
-	SetAbsVelocity( Vector( 0, 0, -speed ) );
+	Rappel::WarnBelow( this );
 }
 
 void CNPC_Combine::CutRappelLine()
@@ -441,21 +425,8 @@ void CNPC_Combine::StartTask( const Task_t *pTask )
 	case TASK_COMBINE_RAPPEL:
 		{
 			if ( !m_hRappelLine )
-			{
-				int attachment = LookupAttachment( "zipline" );
-				CBeam *line = CBeam::BeamCreate( "cable/cable.vmt", 1 );
-				if ( line )
-				{
-					line->SetColor( 150, 150, 150 );
-					line->SetWidth( 0.3f );
-					line->SetEndWidth( 0.3f );
-					line->PointEntInit( GetAbsOrigin() + Vector( 0, 0, 80 ), this );
-					if ( attachment > 0 )
-						line->SetEndAttachment( attachment );
-					m_hRappelLine = line;
-				}
-			}
-			UpdateRappelSpeed();
+				m_hRappelLine = Rappel::CreateLine( this );
+			Rappel::UpdateSpeed( this );
 			return;
 		}
 
@@ -675,21 +646,8 @@ void CNPC_Combine::RunTask( const Task_t *pTask )
 				}
 			}
 		}
-		if ( !( GetFlags() & FL_ONGROUND ) )
-		{
-			UpdateRappelSpeed();
+		if ( !Rappel::HasLanded( this ) )
 			return;
-		}
-
-		CBaseEntity *ground = GetGroundEntity();
-		if ( ground && ground->IsPlayer() )
-		{
-			Vector forward;
-			ground->GetVectors( &forward, NULL, NULL );
-			ground->SetAbsVelocity( forward * -500 );
-			return;
-		}
-		SetAbsVelocity( vec3_origin );
 		CutRappelLine();
 		TaskComplete();
 		m_OnRappelTouchdown.FireOutput( this, this );
