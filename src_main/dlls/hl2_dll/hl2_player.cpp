@@ -1482,7 +1482,20 @@ Vector CHL2_Player::EyeDirection3D( void )
 {
 	Vector vecForward;
 
-	AngleVectors( pl.v_angle, &vecForward );
+	// A driver's pl.v_angle is local to the vehicle. Use the same
+	// world-space camera as EyePosition, including pitch and roll damping.
+	IServerVehicle *vehicle = GetVehicle();
+	if ( vehicle )
+	{
+		Vector origin;
+		QAngle angles;
+		vehicle->GetVehicleViewPosition( vehicle->GetPassengerRole( this ), &origin, &angles );
+		AngleVectors( angles, &vecForward );
+	}
+	else
+	{
+		AngleVectors( EyeAngles(), &vecForward );
+	}
 
 	return vecForward;
 }

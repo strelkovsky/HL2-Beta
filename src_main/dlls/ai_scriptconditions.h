@@ -39,7 +39,7 @@ public:
 	{
 		if ( m_distSq != 0 )
 		{
-			float distSq = ( pEntity1->GetLocalOrigin() - pEntity2->GetLocalOrigin() ).LengthSqr();
+			float distSq = ( pEntity1->GetAbsOrigin() - pEntity2->GetAbsOrigin() ).LengthSqr();
 			bool fInside = ( distSq < m_distSq );
 			
 			return ( m_fInside == fInside );
