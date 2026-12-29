@@ -52,6 +52,15 @@ def main():
                 data = data.replace(b'npc_citizen.' + cue, b'canals.massacre_' + cue)
         files[path] = data
     engine = open_gcf(args.installation / 'steamapps/base source engine 2.gcf')
+    # Station 6 uses a named ambient_generic with a nested rndwave block.
+    bank = 'scripts/game_sounds_canals_retail_missing.txt'
+    sounds = (args.output / bank).read_bytes()
+    if not re.search(rb'(?im)^\s*"LoudSpark"\s*\{', sounds):
+        ambient = read(engine, 'scripts/game_sounds_ambient_generic.txt')
+        spark = re.search(rb'(?im)^"LoudSpark"\s*\{(?:[^{}]|\{[^{}]*\})*\}', ambient)
+        if not spark:
+            raise ValueError('Missing Orange Box LoudSpark sound')
+        files[bank] = sounds.rstrip() + b'\r\n\r\n' + spark.group() + b'\r\n'
     surfaces = 'scripts/surfaceproperties.txt'
     files[surfaces] = add_floating_wood((args.output / surfaces).read_bytes(), read(engine, surfaces))
     install(files, args.output, args.backup)
