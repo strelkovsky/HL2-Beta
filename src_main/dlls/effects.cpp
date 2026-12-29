@@ -14,6 +14,7 @@
 #include "func_break.h"
 #include "EntityFlame.h"
 #include "entitylist.h"
+#include "igamesystem.h"
 #include "basecombatweapon.h"
 #include "model_types.h"
 #include "player.h"
@@ -1729,13 +1730,13 @@ void CEnvSplash::InputSplash( inputdata_t &inputdata )
 	if ( HasSpawnFlags( SF_ENVSPLASH_FINDWATERSURFACE ) )
 	{
 		// Once the source is submerged there is no falling stream.
-		if ( enginetrace->GetPointContents( GetAbsOrigin() ) & MASK_WATER )
+		if ( enginetrace->GetPointContents( GetAbsOrigin() ) & ( CONTENTS_WATER | CONTENTS_SLIME ) )
 			return;
 
 		trace_t surface;
 		UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() - down, MASK_WATER | MASK_SOLID_BRUSHONLY,
 			this, COLLISION_GROUP_NONE, &surface );
-		if ( surface.startsolid || !( surface.contents & MASK_WATER ) )
+		if ( !surface.DidHit() || !( surface.contents & ( CONTENTS_WATER | CONTENTS_SLIME ) ) )
 			return;
 		data.m_vOrigin = surface.endpos;
 	}
@@ -1753,3 +1754,48 @@ void CEnvSplash::InputSplash( inputdata_t &inputdata )
 
 	DispatchEffect( "watersplash", data );
 }
+
+// The retail BSP retains both valve timers but no longer contains their
+// env_splash targets. Repair only the missing pairs, including on old saves.
+class CCanalValveSplashes : public CAutoGameSystem
+{
+public:
+	void LevelInitPostEntity()
+	{
+		if ( Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_03" ) )
+			return;
+
+		CBaseEntity *water = gEntList.FindEntityByName( NULL, "underground_water_mhroom01", NULL );
+		if ( !water || !FClassnameIs( water, "func_water_analog" ) )
+			return;
+
+		for ( int i = 1; i <= 2; ++i )
+		{
+			char name[16], timerName[24], action[64];
+			Q_snprintf( name, sizeof(name), "splash%d", i );
+			Q_snprintf( timerName, sizeof(timerName), "splash_timer%d", i );
+			CBaseEntity *timer = gEntList.FindEntityByName( NULL, timerName, NULL );
+			if ( !timer || !FClassnameIs( timer, "logic_timer" ) || gEntList.FindEntityByName( NULL, name, NULL ) )
+				continue;
+
+			CBaseEntity *splash = CreateEntityByName( "env_splash" );
+			if ( !splash )
+				continue;
+			splash->SetName( AllocPooledString( name ) );
+			// Both timers are behind the pipework. Project from the
+			// exposed side of the wheel so the trace reaches the pool.
+			splash->SetAbsOrigin( timer->GetAbsOrigin() - Vector( 0, 112, 0 ) );
+			splash->KeyValue( "scale", "4" );
+			splash->AddSpawnFlags( SF_ENVSPLASH_FINDWATERSURFACE );
+			if ( DispatchSpawn( splash ) < 0 )
+				continue;
+			splash->Activate();
+
+			// The valve only opens once. Stop the repeating outputs at full height.
+			Q_snprintf( action, sizeof(action), "%s,Disable,,0,-1", timerName );
+			water->KeyValue( "OnFullyOpen", action );
+		}
+	}
+};
+
+static CCanalValveSplashes g_CanalValveSplashes;
