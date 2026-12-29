@@ -224,6 +224,13 @@ int main(int argc, char **argv)
     for (const char *id : { "GAMEBIN", "MOD", "EXECUTABLE_PATH", "DEFAULT_WRITE_PATH" }) {
         fs->AddSearchPath(primary.c_str(), id, PATH_ADD_TO_HEAD);
         CHECK(fs->FileExists("primary.dem", id));
+        std::string qualified = std::string("//") + id + "/primary.dem";
+        char path[MAX_PATH];
+        int length = fs->GetLocalPathLen(qualified.c_str());
+        CHECK(length > 0 && length < MAX_PATH);
+        CHECK(fs->GetLocalPath(qualified.c_str(), path) == path);
+        CHECK(std::strlen(path) == length && _access(path, 0) == 0);
+        CHECK(!fs->GetLocalPathLen("primary.dem") && !fs->GetLocalPath("primary.dem", path));
         CHECK(!fs->FileExists("primary.dem") && !fs->Open("primary.dem", "rb"));
         CHECK(fs->FindFirst("primary.dem", &missing) == NULL);
         CHECK(fs->RemoveSearchPath(primary.c_str(), id));

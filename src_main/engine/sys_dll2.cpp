@@ -17,6 +17,7 @@
 #include "tier0/vcrmode.h"
 #include "engine_hlds_api.h"
 #include "filesystem_engine.h"
+#include "filesystem_init.h"
 #include "filesystem.h"
 #include "console.h"
 #include "vstdlib/ICommandLine.h"
@@ -258,10 +259,6 @@ private:
 	bool	m_bServerOnly;
 };
 
-#ifndef SWDS
-
-bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
-
 //-----------------------------------------------------------------------------
 // The SDK launches the game with the full path to gameinfo.txt, so we need
 // to strip off the path.
@@ -281,6 +278,9 @@ const char *GetModDirFromPath( const char *pszPath )
 	// Must just be a mod directory already.
 	return pszPath;
 }
+
+#ifndef SWDS
+bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 
 //-----------------------------------------------------------------------------
 // Main engine interface to launcher + tools
@@ -372,12 +372,19 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 		return false;
 
 	g_AppSystemFactory = factory;
+	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
 	g_pHammer = (IHammer *)factory( INTERFACEVERSION_HAMMER, NULL );
 	return true;
 }
 
 void CEngineAPI::Disconnect()
 {
+	// A failed startup can skip RunListenServer and OnShutdown.
+	if ( g_AppSystemFactory && m_StartupInfo.m_pBaseDirectory )
+	{
+		TRACESHUTDOWN( COM_ShutdownFileSystem() );
+	}
+	TRACESHUTDOWN( FileSystem_Shutdown() );
 	g_AppSystemFactory = NULL;
 	g_pHammer = NULL;
 	m_StartupInfo = {};
@@ -402,6 +409,13 @@ void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
 		m_StartupInfo.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
 	if ( !m_StartupInfo.m_pInitialMod )
 		m_StartupInfo.m_pInitialMod = CommandLine()->ParmValue( "-game", m_StartupInfo.m_pInitialGame );
+
+	if ( m_StartupInfo.m_pBaseDirectory )
+	{
+		// Needs to be done prior to init material system config
+		Q_strncpy( com_defaultgamedir, m_StartupInfo.m_pInitialGame, sizeof( com_defaultgamedir ) );
+		TRACEINIT( COM_InitFilesystem( m_StartupInfo.m_pInitialMod ), COM_ShutdownFileSystem() );
+	}
 }
 
 InitReturnVal_t CEngineAPI::Init()
@@ -420,7 +434,6 @@ void CEngineAPI::Shutdown()
 	if ( g_AppSystemFactory )
 	{
 		game->Shutdown();
-		TRACESHUTDOWN( FileSystem_Shutdown() );
 	}
 	VideoMode_Destroy();
 }
@@ -613,7 +626,6 @@ bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
 	if ( !game->Init( pInstance ) )
 		return false;
 
-	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
 	return true;
 }
 
@@ -632,7 +644,6 @@ void CEngineAPI::OnShutdown()
 
 	TRACESHUTDOWN( Shader_Shutdown() );
 	TRACESHUTDOWN( COM_ShutdownFileSystem() );
-	TRACESHUTDOWN( FileSystem_Shutdown() );
 }
 
 //-----------------------------------------------------------------------------
@@ -640,27 +651,16 @@ void CEngineAPI::OnShutdown()
 //-----------------------------------------------------------------------------
 bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 {
-	// Hammer passes an absolute path. Relative mod names use the beta base directory.
-	char szPath[MAX_PATH];
-	if ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) )
-	{
-		Q_strncpy( szPath, pModName, sizeof( szPath ) );
-		V_FixSlashes( szPath );
-		size_t len = strlen( szPath );
-		while ( len && szPath[len - 1] == '\\' )
-			szPath[--len] = 0;
-		pModName = GetModDirFromPath( szPath );
-	}
-
 	// Set up the engineparms_t which contains global information about the mod
-	host_parms.mod = COM_StringCopy( pModName );
+	char szPath[MAX_PATH];
+	Q_strncpy( szPath, pModName, sizeof( szPath ) );
+	V_FixSlashes( szPath );
+	COM_StripTrailingSlash( szPath );
+	host_parms.mod = COM_StringCopy( GetModDirFromPath( szPath ) );
 	host_parms.game = COM_StringCopy( pGameDir );
 
 	registry->Init();
 	VideoMode_Create();
-
-	// This sets up the game search path, depends on host_parms
-	TRACEINIT( COM_InitFilesystem( host_parms.mod ), COM_ShutdownFileSystem() );
 
 	Con_BeginEarlyCapture();
 	TRACEINIT( Shader_Init(), Shader_Shutdown() );
@@ -1062,6 +1062,16 @@ bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherF
 	info.m_pBaseDirectory = rootdir;
 	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
 	info.m_pInitialMod = CommandLine()->ParmValue( "-game", info.m_pInitialGame );
+	CFSMountContentInfo fsInfo;
+	fsInfo.m_pFileSystem = g_pFileSystem;
+	fsInfo.m_bToolsMode = false;
+	fsInfo.m_pDirectoryName = info.m_pInitialMod;
+	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
+	{
+		TRACESHUTDOWN( FileSystem_Shutdown() );
+		return false;
+	}
+
 	if ( ModInit( info ) )
 		return true;
 
@@ -1086,9 +1096,10 @@ bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
 
 	// Set up the engineparms_t which contains global information about the mod
 	host_parms.basedir = const_cast<char*>(info.m_pBaseDirectory);
-	host_parms.mod = const_cast<char*>(info.m_pInitialMod);
+	host_parms.mod = const_cast<char*>(GetModDirFromPath(info.m_pInitialMod));
 	host_parms.game = const_cast<char*>(info.m_pInitialGame);
 
+	Q_strncpy( com_defaultgamedir, info.m_pInitialGame, sizeof( com_defaultgamedir ) );
 	TRACEINIT( COM_InitFilesystem( info.m_pInitialMod ), COM_ShutdownFileSystem() );
 	TRACEINIT( Shader_InitDedicated(), Shader_Shutdown() );
 

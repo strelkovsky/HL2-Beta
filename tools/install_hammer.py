@@ -92,8 +92,8 @@ def configure(base):
         "SteamAppId" "220"
         "SearchPaths"
         {
-            "Game" "|gameinfo_path|."
-            "Game" "../../ob_content"
+            "Game" "hl2"
+            "Game" "|gameinfo_path|../../../ob_content"
             "Game" "platform"
         }
     }

@@ -523,16 +523,7 @@ void CSteamAppSystemGroup::Setup( IFileSystem *pFileSystem, CAppSystemGroup *pPa
 //-----------------------------------------------------------------------------
 CSysModule *CSteamAppSystemGroup::LoadModuleDLL( const char *pDLLName )
 {
-	// VFileSystem009 loads relative names from the current directory.
-	// Keep DLLs in the executable directory when -basedir points elsewhere.
-	if ( Q_strrchr( pDLLName, '\\' ) || Q_strrchr( pDLLName, '/' ) )
-		return m_pFileSystem->LoadModule( pDLLName );
-
-	char executablePath[MAX_PATH], path[MAX_PATH];
-	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) ||
-		 _snprintf_s( path, sizeof( path ), _TRUNCATE, "%s\\%s", executablePath, pDLLName ) < 0 )
-		return NULL;
-	return m_pFileSystem->LoadModule( path );
+	return m_pFileSystem->LoadModule( pDLLName );
 }
 
 
@@ -550,18 +541,29 @@ const char *CSteamAppSystemGroup::GetGameInfoPath()	const
 //-----------------------------------------------------------------------------
 bool CSteamAppSystemGroup::SetupSearchPaths( const char *pStartingDir, bool bOnlyUseStartingDir, bool bIsTool )
 {
-	char gameInfoPath[MAX_PATH];
-	if ( LocateGameInfoFile( pStartingDir, bOnlyUseStartingDir, gameInfoPath, sizeof( gameInfoPath ) ) != FS_OK )
+	CFSSteamSetupInfo steamInfo;
+	steamInfo.m_pDirectoryName = pStartingDir;
+	steamInfo.m_bOnlyUseDirectoryName = bOnlyUseStartingDir;
+	steamInfo.m_bToolsMode = bIsTool;
+	if ( FileSystem_SetupSteamEnvironment( steamInfo ) != FS_OK )
+		return false;
+
+	CFSMountContentInfo fsInfo;
+	fsInfo.m_pFileSystem = m_pFileSystem;
+	fsInfo.m_bToolsMode = bIsTool;
+	fsInfo.m_pDirectoryName = steamInfo.m_GameInfoPath;
+
+	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
 		return false;
 
 	// Finally, load the search paths for the "GAME" path.
 	CFSSearchPathsInit searchPathsInit;
-	searchPathsInit.m_pDirectoryName = gameInfoPath;
-	searchPathsInit.m_pFileSystem = m_pFileSystem;
+	searchPathsInit.m_pDirectoryName = steamInfo.m_GameInfoPath;
+	searchPathsInit.m_pFileSystem = fsInfo.m_pFileSystem;
 	if ( FileSystem_LoadSearchPaths( searchPathsInit ) != FS_OK )
 		return false;
 
-	FileSystem_AddSearchPath_Platform( m_pFileSystem, gameInfoPath );
-	Q_strncpy( m_pGameInfoPath, gameInfoPath, sizeof(m_pGameInfoPath) );
+	FileSystem_AddSearchPath_Platform( fsInfo.m_pFileSystem, steamInfo.m_GameInfoPath );
+	Q_strncpy( m_pGameInfoPath, steamInfo.m_GameInfoPath, sizeof(m_pGameInfoPath) );
 	return true;
 }

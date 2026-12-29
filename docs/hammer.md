@@ -51,7 +51,9 @@ $root = (Resolve-Path build\hammer\Release).Path
 
 В стандартном профиле `GameDir` указывает на каталог редактора `build\hammer\Release\hl2`, `GameExe` — на `build\hl2.exe`, а `BSPDir` — на `build\hl2\maps`. Оставьте `GameDir` редактора для загрузки ресурсов и запуска компиляторов.
 
-При запуске карты [Hammer](../src_main/hammer/runcommands.cpp) подставляет в `$gamedir` полный путь из `GameDir`. [Движок](../src_main/engine/sys_dll2.cpp) берёт из него имя мода. Например, для `build\hammer\Release\hl2` игра ищет карту в `build\hl2\maps`. Каталог `BSPDir` определяет, куда Hammer копирует BSP.
+При запуске карты [Hammer](../src_main/hammer/runcommands.cpp) подставляет в `$gamedir` полный путь из `GameDir`. В [шаблоне GameInfo](../tools/install_hammer.py) первый путь `"Game" "hl2"` отсчитывается от корня запущенного приложения. Редактор открывает `build\hammer\Release\hl2`, а игра ищет карту в `build\hl2\maps`. Каталог `BSPDir` определяет, куда Hammer копирует BSP.
+
+Если в старом профиле первым стоит `"Game" "|gameinfo_path|."`, замените его в `gameinfo.txt` редактора на `"Game" "hl2"`, а путь `"../../ob_content"` на `"|gameinfo_path|../../../ob_content"`. Конфигурацию самой игры в `build\hl2` менять не нужно.
 
 Если имя мода отличается от имени каталога редактора, в режиме Expert задайте его явно в параметрах `$game_exe`, например `-game hl2 +map $file`.
 

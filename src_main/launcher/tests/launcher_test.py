@@ -85,7 +85,8 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
         calls=[b"Connect", b"SetStartupInfo", b"Init", b"Disconnect"])
     lifecycle = [b"Connect", b"SetStartupInfo", b"Init", b"Run", b"Shutdown", b"Disconnect"]
     log = run("-basedir", "content root", "-game", "hl2", "-GAME", "my mod",
-              "-game", "+map", "test", "-windowed", "-vulkan", calls=lifecycle * 2)
+              "-game", "+map", "test", "-windowed", "-vulkan", "-vproject", "unrelated",
+              env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
     assert log.count("] Disconnect ") == 2 and log.count("] Shutdown ") == 2, log

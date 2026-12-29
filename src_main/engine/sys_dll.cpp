@@ -22,6 +22,7 @@
 #include "server.h"
 #include "vengineserver_impl.h"
 #include "filesystem_engine.h"
+#include "KeyValues.h"
 #include "sys.h"
 #include "tier1/strtools.h"
 #include "ivideomode.h"
@@ -792,7 +793,7 @@ static bool LoadThisDll( char *szDllFilename )
 {
 	CSysModule *pDLL = NULL;
 	// Load DLL, ignore if cannot
-	if ((pDLL = FileSystem_LoadModule(szDllFilename)) == NULL)
+	if ((pDLL = FileSystem_LoadModule( szDllFilename, "GAMEBIN" )) == NULL)
 	{
 		Con_Printf("Failed to load %s\n", szDllFilename);
 		goto IgnoreThisDLL;
@@ -848,12 +849,12 @@ void DLL_SetModKey( modinfo_t *pinfo, char *pkey, char *pvalue )
 	if ( !stricmp( pkey, "url_info" ) )
 	{
 		pinfo->bIsMod = true;
-		strcpy( pinfo->szInfo, pvalue );
+		Q_strncpy( pinfo->szInfo, pvalue, sizeof( pinfo->szInfo ) );
 	}
 	else if ( !stricmp( pkey, "url_dl" ) )
 	{
 		pinfo->bIsMod = true;
-		strcpy( pinfo->szDL, pvalue );
+		Q_strncpy( pinfo->szDL, pvalue, sizeof( pinfo->szDL ) );
 	}
 	else if ( !stricmp( pkey, "version" ) )
 	{
@@ -877,7 +878,7 @@ void DLL_SetModKey( modinfo_t *pinfo, char *pkey, char *pvalue )
 	}
 	else if ( !stricmp( pkey, "hlversion" ) )
 	{
-		strcpy( pinfo->szHLVersion, pvalue );
+		Q_strncpy( pinfo->szHLVersion, pvalue, sizeof( pinfo->szHLVersion ) );
 	}
 }
 
@@ -952,12 +953,12 @@ void LoadEntityDLLs( const char *szBaseDir )
 			if ( strlen ( com_token ) <= 0 )  // Done
 				break;
 
-			strcpy( szKey, com_token );
+			Q_strncpy( szKey, com_token, sizeof( szKey ) );
 
 			pStreamPos = COM_Parse(pStreamPos);			// Read key value
 
 			// Second token can be "blank"
-			strcpy( szValue, com_token );
+			Q_strncpy( szValue, com_token, sizeof( szValue ) );
 
 			DLL_SetModKey( &gmodinfo, szKey, szValue );
 		}	
@@ -968,16 +969,32 @@ void LoadEntityDLLs( const char *szBaseDir )
 		g_pFileSystem->Close(hLibListFile);
 	}
 	
+	// Listing file for this game.
+	KeyValues *modinfo = new KeyValues("modinfo");
+	if (modinfo->LoadFromFile( g_pFileSystem, "gameinfo.txt", "MOD" ))
+	{
+		if ( modinfo->FindKey( "url_info" ) )
+			Q_strncpy( gmodinfo.szInfo, modinfo->GetString( "url_info" ), sizeof( gmodinfo.szInfo ) );
+		if ( modinfo->FindKey( "url_dl" ) )
+			Q_strncpy( gmodinfo.szDL, modinfo->GetString( "url_dl" ), sizeof( gmodinfo.szDL ) );
+		gmodinfo.version = modinfo->GetInt( "version", gmodinfo.version );
+		gmodinfo.size = modinfo->GetInt( "size", gmodinfo.size );
+		gmodinfo.svonly = modinfo->GetInt( "svonly", gmodinfo.svonly ) ? true : false;
+		gmodinfo.cldll = modinfo->GetInt( "cldll", gmodinfo.cldll ) ? true : false;
+		if ( modinfo->FindKey( "hlversion" ) )
+			Q_strncpy( gmodinfo.szHLVersion, modinfo->GetString( "hlversion" ), sizeof( gmodinfo.szHLVersion ) );
+	}
+	modinfo->deleteThis();
+
 	// Load the game .dll
 #ifdef _WIN32
-	Q_snprintf( szDllFilename, sizeof( szDllFilename ), "%s\\%s\\bin\\server.dll", szBaseDir, szGameDir );
+	Q_snprintf( szDllFilename, sizeof( szDllFilename ), "server.dll" );
 #elif _LINUX
-	Q_snprintf( szDllFilename, sizeof( szDllFilename ), "%s/%s/bin/server_i486.so", szBaseDir, szGameDir );
+	Q_snprintf( szDllFilename, sizeof( szDllFilename ), "server_i486.so" );
 #else
 #error "define server.dll type"
 #endif
 
-	Con_DPrintf( "Adding:  %s\n",szDllFilename );
 	LoadThisDll( szDllFilename );
 
 	if ( serverGameDLL && gmodinfo.bIsMod )

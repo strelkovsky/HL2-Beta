@@ -253,6 +253,30 @@ bool CSourceAppSystemGroup::Create()
 
 bool CSourceAppSystemGroup::PreInit()
 {
+	FileSystem_SetErrorMode( FS_ERRORMODE_NONE );
+	CFSSteamSetupInfo steamInfo;
+	steamInfo.m_bToolsMode = false;
+	steamInfo.m_bOnlyUseDirectoryName = true;
+	steamInfo.m_bNoGameInfo = true; // Older beta mods can run without gameinfo.txt.
+	steamInfo.m_pDirectoryName = DetermineDefaultMod();
+	if ( FileSystem_SetupSteamEnvironment( steamInfo ) != FS_OK )
+	{
+		ReportLauncherError( "GameInfo", FileSystem_GetLastErrorString() );
+		return false;
+	}
+
+	CFSMountContentInfo fsInfo;
+	fsInfo.m_pFileSystem = (IFileSystem *)FindSystem( FILESYSTEM_INTERFACE_VERSION );
+	fsInfo.m_bToolsMode = false;
+	fsInfo.m_pDirectoryName = steamInfo.m_GameInfoPath;
+	if ( FileSystem_MountContent( fsInfo ) != FS_OK )
+	{
+		ReportLauncherError( "FileSystem_MountContent", FileSystem_GetLastErrorString() );
+		return false;
+	}
+
+	fsInfo.m_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
+
 	// Surface::Init requires the shader API, which this engine initializes itself.
 	m_pSurface = (vgui::ISurface *)FindSystem( VGUI_SURFACE_INTERFACE_VERSION );
 	if ( !m_pSurface || !m_pSurface->Connect( GetFactory() ) )

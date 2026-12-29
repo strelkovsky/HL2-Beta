@@ -1110,16 +1110,10 @@ static void *ClientInitPhysicsFactory( const char *name, int *returnCode )
 //-----------------------------------------------------------------------------
 bool ClientDLL_Load()
 {
-	char szDllName[512];
-
 	Assert ( !g_ClientDLLModule );
 
-	Q_snprintf( szDllName, sizeof( szDllName ), "bin\\client.dll" );
-
-	COM_ExpandFilename( szDllName );
-	COM_FixSlashes(szDllName);  // Otherwise Sys_GetFactory() fails sometimes(on net drives for instance)
-
-	g_ClientDLLModule = FileSystem_LoadModule(szDllName);
+	const char *szDllName = "client.dll";
+	g_ClientDLLModule = FileSystem_LoadModule( szDllName, "GAMEBIN" );
 	if ( g_ClientDLLModule )
 	{
 		g_ClientFactory = Sys_GetFactory( g_ClientDLLModule );

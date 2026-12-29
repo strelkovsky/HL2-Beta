@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <io.h>
 #include <share.h>
+#include <process.h>
+#include "appframework/IAppSystemGroup.h"
 #include "KeyValues.h"
 #include "utlvector.h"
 #include "filesystem_init.h"
@@ -16,6 +18,16 @@
 #include "vstdlib/icommandline.h"
 
 #define GAMEINFO_FILENAME "gameinfo.txt"
+
+static char g_FileSystemError[256];
+static bool s_bUseVProjectBinDir = false;
+static FSErrorMode_t g_FileSystemErrorMode = FS_ERRORMODE_VCONFIG;
+
+// Call this to use a bin directory relative to VPROJECT
+void FileSystem_UseVProjectBinDir( bool bEnable )
+{
+	s_bUseVProjectBinDir = bEnable;
+}
 
 CFSSearchPathsInit::CFSSearchPathsInit()
 {
@@ -27,102 +39,36 @@ CFSSearchPathsInit::CFSSearchPathsInit()
 	m_ModPath[0] = 0;
 }
 
-
-static bool Sys_GetExecutableName( char *out, int len )
+CFSSteamSetupInfo::CFSSteamSetupInfo()
 {
-	DWORD length = ::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, len );
-	return length && length < (DWORD)len;
+	m_pDirectoryName = NULL;
+	m_bOnlyUseDirectoryName = false;
+	m_bToolsMode = true;
+	m_bNoGameInfo = false;
+	m_GameInfoPath[0] = 0;
 }
 
-bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
+
+CFSLoadModuleInfo::CFSLoadModuleInfo()
 {
-	if ( !Sys_GetExecutableName( exedir, exeDirLen ) )
-		return false;
-
-	V_FixSlashes( exedir );
-	char *pSlash = Q_strrchr( exedir, '\\' );
-	if ( !pSlash )
-		return false;
-	*pSlash = 0;
-
-	// Return the bin directory even if the executable is one level up.
-	int len = strlen( exedir );
-	if ( len < 4 || Q_stricmp( exedir + len - 4, "\\bin" ) )
-	{
-		if ( len + 4 >= exeDirLen )
-			return false;
-		V_strncat( exedir, "\\bin", exeDirLen, COPY_ALL_CHARACTERS );
-	}
-	return true;
+	m_pFileSystemDLLName = NULL;
+	m_ConnectFactory = NULL;
+	m_pFileSystem = NULL;
+	m_pModule = NULL;
 }
 
-FSReturnCode_t FileSystem_SetBasePaths( IFileSystem *pFileSystem )
-{
-	char executablePath[MAX_PATH];
-	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) )
-		return FS_INVALID_PARAMETERS;
 
-	pFileSystem->RemoveSearchPath( NULL, "EXECUTABLE_PATH" );
-	pFileSystem->AddSearchPath( executablePath, "EXECUTABLE_PATH" );
-	return FS_OK;
+CFSMountContentInfo::CFSMountContentInfo()
+{
+	m_bToolsMode = true;
+	m_pDirectoryName = NULL;
+	m_pFileSystem = NULL;
 }
 
-//-----------------------------------------------------------------------------
-// Returns the name of the file system DLL to use
-//-----------------------------------------------------------------------------
-FSReturnCode_t FileSystem_GetFileSystemDLLName( char *pFileSystemDLL, int nMaxLen, bool &bSteam )
+
+const char *FileSystem_GetLastErrorString()
 {
-	char executablePath[MAX_PATH];
-	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) )
-		return FS_INVALID_PARAMETERS;
-
-	if ( _snprintf_s( pFileSystemDLL, nMaxLen, _TRUNCATE, "%s\\filesystem_stdio.dll", executablePath ) < 0 )
-		return FS_INVALID_PARAMETERS;
-
-	bSteam = CommandLine()->FindParm( "-steam" ) || CommandLine()->FindParm( "-steamlocal" ) || _access( pFileSystemDLL, 0 ) != 0;
-	if ( bSteam )
-		Q_snprintf( pFileSystemDLL, nMaxLen, "%s\\filesystem_steam.dll", executablePath );
-
-	return FS_OK;
-}
-
-static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
-{
-	if ( FileSystem_GetExecutableDir( baseDir, baseDirLen ) )
-	{
-		char *pSlash = Q_strrchr( baseDir, '\\' );
-		if ( !pSlash )
-			return false;
-		*pSlash = 0;
-		return true;
-	}
-
-	return false;
-}
-
-// The engine uses only the selected mod. Tools may start below the project root.
-FSReturnCode_t LocateGameInfoFile( const char *pStartingDir, bool bOnlyUseStartingDir, char *pOutDir, int outDirLen )
-{
-	if ( !pStartingDir || !*pStartingDir || !pOutDir || outDirLen <= 0 )
-		return FS_INVALID_PARAMETERS;
-
-	DWORD len = GetFullPathNameA( pStartingDir, outDirLen, pOutDir, NULL );
-	if ( !len || len >= (DWORD)outDirLen )
-		return FS_INVALID_PARAMETERS;
-
-	for ( ;; )
-	{
-		char filename[MAX_PATH];
-		if ( _snprintf_s( filename, sizeof( filename ), _TRUNCATE, "%s\\" GAMEINFO_FILENAME, pOutDir ) < 0 )
-			return FS_INVALID_PARAMETERS;
-		if ( !_access( filename, 0 ) )
-			return FS_OK;
-
-		char *pSlash = Q_strrchr( pOutDir, '\\' );
-		if ( bOnlyUseStartingDir || !pSlash || pSlash <= pOutDir + 2 )
-			return FS_MISSING_GAMEINFO_FILE;
-		*pSlash = 0;
-	}
+	return g_FileSystemError;
 }
 
 void AddLanguageGameDir( IFileSystem *pFileSystem, const char *pLocation, const char *pLanguage )
@@ -191,6 +137,103 @@ KeyValues* ReadKeyValuesFile( const char *pFilename )
 	return kv;
 }
 
+static bool Sys_GetExecutableName( char *out, int len )
+{
+	DWORD length = ::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, len );
+	return length && length < (DWORD)len;
+}
+
+bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
+{
+	if ( !exedir || exeDirLen <= 0 )
+		return false;
+	exedir[0] = 0;
+
+	if ( s_bUseVProjectBinDir )
+	{
+		const char *pProject = GetVProjectCmdLineValue();
+		if ( !pProject )
+		{
+			pProject = getenv( GAMEDIR_TOKEN );
+		}
+		return pProject && _snprintf_s( exedir, exeDirLen, _TRUNCATE, "%s\\..\\bin", pProject ) >= 0;
+	}
+
+	if ( !Sys_GetExecutableName( exedir, exeDirLen ) )
+		return false;
+
+	V_FixSlashes( exedir );
+	char *pSlash = Q_strrchr( exedir, '\\' );
+	if ( !pSlash )
+		return false;
+	*pSlash = 0;
+
+	// Return the bin directory even if the executable is one level up.
+	int len = strlen( exedir );
+	if ( len < 4 || Q_stricmp( exedir + len - 4, "\\bin" ) )
+	{
+		if ( len + 4 >= exeDirLen )
+			return false;
+		V_strncat( exedir, "\\bin", exeDirLen, COPY_ALL_CHARACTERS );
+	}
+	return true;
+}
+
+static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
+{
+	if ( FileSystem_GetExecutableDir( baseDir, baseDirLen ) )
+	{
+		char *pSlash = Q_strrchr( baseDir, '\\' );
+		if ( !pSlash )
+			return false;
+		*pSlash = 0;
+		return true;
+	}
+
+	return false;
+}
+
+void LaunchVConfig()
+{
+	char vconfigExe[MAX_PATH];
+	if ( !FileSystem_GetExecutableDir( vconfigExe, sizeof( vconfigExe ) ) ||
+		 strlen( vconfigExe ) + sizeof( "\\vconfig.exe" ) > sizeof( vconfigExe ) )
+		return;
+	strcat_s( vconfigExe, "\\vconfig.exe" );
+
+	const char *argv[] = { vconfigExe, "-allowdebug", NULL };
+	_spawnv( _P_NOWAIT, vconfigExe, argv );
+}
+
+const char* GetVProjectCmdLineValue()
+{
+	return CommandLine()->ParmValue( "-vproject", CommandLine()->ParmValue( "-game" ) );
+}
+
+FSReturnCode_t SetupFileSystemError( bool bRunVConfig, FSReturnCode_t retVal, const char *pMsg, ... )
+{
+	va_list marker;
+	va_start( marker, pMsg );
+	Q_vsnprintf( g_FileSystemError, sizeof( g_FileSystemError ), pMsg, marker );
+	va_end( marker );
+
+	Warning( "%s\n", g_FileSystemError );
+
+	// Run vconfig?
+	// Don't do it if they specifically asked for it not to, or if they manually specified a vconfig with -game or -vproject.
+	if ( bRunVConfig && g_FileSystemErrorMode == FS_ERRORMODE_VCONFIG && !CommandLine()->FindParm( CMDLINEOPTION_NOVCONFIG ) && !GetVProjectCmdLineValue() )
+	{
+		LaunchVConfig();
+	}
+
+	if ( g_FileSystemErrorMode == FS_ERRORMODE_AUTO || g_FileSystemErrorMode == FS_ERRORMODE_VCONFIG )
+	{
+		Error( "%s\n", g_FileSystemError );
+	}
+
+	return retVal;
+}
+
 FSReturnCode_t LoadGameInfoFile(
 	const char *pDirectoryName,
 	KeyValues *&pMainFile,
@@ -201,17 +244,21 @@ FSReturnCode_t LoadGameInfoFile(
 	// All the filesystem mappings will be in this file.
 	char gameinfoFilename[MAX_PATH];
 	if ( _snprintf_s( gameinfoFilename, sizeof( gameinfoFilename ), _TRUNCATE, "%s\\" GAMEINFO_FILENAME, pDirectoryName ) < 0 )
-		return FS_INVALID_PARAMETERS;
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "GameInfo path too long." );
 
 	pMainFile = ReadKeyValuesFile( gameinfoFilename );
 	if ( !pMainFile )
-		return _access( gameinfoFilename, 0 ) ? FS_MISSING_GAMEINFO_FILE : FS_INVALID_GAMEINFO_FILE;
+	{
+		if ( _access( gameinfoFilename, 0 ) )
+			return SetupFileSystemError( true, FS_MISSING_GAMEINFO_FILE, "%s is missing.", gameinfoFilename );
+		return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "%s is not a valid format.", gameinfoFilename );
+	}
 
 	pFileSystemInfo = pMainFile->FindKey( "FileSystem" );
 	if ( Q_stricmp( pMainFile->GetName(), "GameInfo" ) || !pFileSystemInfo )
 	{
 		pMainFile->deleteThis();
-		return FS_INVALID_GAMEINFO_FILE;
+		return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "%s is not a valid format.", gameinfoFilename );
 	}
 
 	// Now read in all the search paths.
@@ -219,7 +266,7 @@ FSReturnCode_t LoadGameInfoFile(
 	if ( !pSearchPaths )
 	{
 		pMainFile->deleteThis();
-		return FS_INVALID_GAMEINFO_FILE;
+		return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "%s is not a valid format.", gameinfoFilename );
 	}
 	return FS_OK;
 }
@@ -276,14 +323,14 @@ static void FileSystem_AddLoadedSearchPath(
 FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 {
 	if ( !initInfo.m_pFileSystem || !initInfo.m_pDirectoryName )
-		return FS_INVALID_PARAMETERS;
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_LoadSearchPaths: Invalid parameters specified." );
 
 	initInfo.m_ModPath[0] = 0;
 	char baseDir[MAX_PATH];
 	if ( initInfo.m_pBaseDir )
 		Q_strncpy( baseDir, initInfo.m_pBaseDir, sizeof( baseDir ) );
 	else if ( !FileSystem_GetBaseDir( baseDir, sizeof( baseDir ) ) )
-		return FS_INVALID_PARAMETERS;
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_GetBaseDir failed." );
 
 	KeyValues *pMainFile, *pFileSystemInfo, *pSearchPaths;
 	FSReturnCode_t retVal = LoadGameInfoFile( initInfo.m_pDirectoryName, pMainFile, pFileSystemInfo, pSearchPaths );
@@ -312,7 +359,7 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 		else if ( !*pLocation || *pLocation == '|' )
 		{
 			pMainFile->deleteThis();
-			return FS_INVALID_GAMEINFO_FILE;
+			return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "Invalid search path in %s\\gameinfo.txt.", initInfo.m_pDirectoryName );
 		}
 
 		char path[MAX_PATH * 2], fullLocationPath[MAX_PATH];
@@ -323,7 +370,7 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 		if ( !len || len >= sizeof( fullLocationPath ) )
 		{
 			pMainFile->deleteThis();
-			return FS_INVALID_GAMEINFO_FILE;
+			return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "Invalid search path in %s\\gameinfo.txt.", initInfo.m_pDirectoryName );
 		}
 		while ( len > 3 && fullLocationPath[len-1] == '\\' )
 			fullLocationPath[--len] = 0;
@@ -335,7 +382,7 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 	if ( !bHasGamePath )
 	{
 		pMainFile->deleteThis();
-		return FS_INVALID_GAMEINFO_FILE;
+		return SetupFileSystemError( true, FS_INVALID_GAMEINFO_FILE, "No Game search path in %s\\gameinfo.txt.", initInfo.m_pDirectoryName );
 	}
 
 	bool bFirstGamePath = true;
@@ -348,6 +395,220 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 	// Older VFileSystem009 DLLs write to the first path, ignoring its ID.
 	initInfo.m_pFileSystem->AddSearchPath( initInfo.m_ModPath, "DEFAULT_WRITE_PATH", PATH_ADD_TO_HEAD );
 	return FS_OK;
+}
+
+bool DoesFileExistIn( const char *pDirectoryName, const char *pFilename )
+{
+	char filename[MAX_PATH];
+	if ( _snprintf_s( filename, sizeof( filename ), _TRUNCATE, "%s\\%s", pDirectoryName, pFilename ) < 0 )
+		return false;
+
+	DWORD attributes = GetFileAttributesA( filename );
+	return attributes != INVALID_FILE_ATTRIBUTES && !( attributes & FILE_ATTRIBUTE_DIRECTORY );
+}
+
+namespace
+{
+	SuggestGameInfoDirFn_t & GetSuggestGameInfoDirFn( void )
+	{
+		static SuggestGameInfoDirFn_t s_pfnSuggestGameInfoDir = NULL;
+		return s_pfnSuggestGameInfoDir;
+	}
+}; // `anonymous` namespace
+
+SuggestGameInfoDirFn_t SetSuggestGameInfoDirFn( SuggestGameInfoDirFn_t pfnNewFn )
+{
+	SuggestGameInfoDirFn_t &rfn = GetSuggestGameInfoDirFn();
+	SuggestGameInfoDirFn_t pfnOldFn = rfn;
+	rfn = pfnNewFn;
+	return pfnOldFn;
+}
+
+static FSReturnCode_t TryLocateGameInfoFile( char *pOutDir, int outDirLen, bool bBubbleDir )
+{
+	char path[MAX_PATH];
+	DWORD len = GetFullPathNameA( pOutDir, sizeof( path ), path, NULL );
+	if ( !len || len >= sizeof( path ) || len >= (DWORD)outDirLen )
+		return FS_INVALID_PARAMETERS;
+
+	// Try the supplied directory, then the matching content -> game directory.
+	for ( ;; )
+	{
+		Q_strncpy( pOutDir, path, outDirLen );
+		for ( ;; )
+		{
+			if ( DoesFileExistIn( pOutDir, GAMEINFO_FILENAME ) )
+				return FS_OK;
+
+			char *pSlash = Q_strrchr( pOutDir, '\\' );
+			if ( !bBubbleDir || !pSlash || pSlash <= pOutDir + 2 )
+				break;
+			*pSlash = 0;
+		}
+
+		char *pchContentFix = Q_stristr( path, "\\content\\" );
+		if ( !pchContentFix )
+			return FS_MISSING_GAMEINFO_FILE;
+		memcpy( pchContentFix, "\\game\\", 6 );
+		memmove( pchContentFix + 6, pchContentFix + 9, strlen( pchContentFix + 9 ) + 1 );
+	}
+}
+
+FSReturnCode_t LocateGameInfoFile( const CFSSteamSetupInfo &fsInfo, char *pOutDir, int outDirLen )
+{
+	// Engine and Hammer don't want to search around for it.
+	const char *pProject = fsInfo.m_bOnlyUseDirectoryName ? fsInfo.m_pDirectoryName : GetVProjectCmdLineValue();
+	if ( fsInfo.m_bOnlyUseDirectoryName || pProject )
+	{
+		if ( !pProject || !*pProject )
+			return SetupFileSystemError( false, FS_MISSING_GAMEINFO_FILE, "No game directory specified." );
+
+		DWORD len = GetFullPathNameA( pProject, outDirLen, pOutDir, NULL );
+		if ( !len || len >= (DWORD)outDirLen || len + sizeof( "\\" GAMEINFO_FILENAME ) > MAX_PATH )
+			return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "Invalid game directory: %s", pProject );
+		if ( DoesFileExistIn( pOutDir, GAMEINFO_FILENAME ) )
+			return FS_OK;
+		if ( fsInfo.m_bNoGameInfo )
+		{
+			// A beta launcher can specify an old mod without gameinfo.txt.
+			if ( !fsInfo.m_bOnlyUseDirectoryName )
+				pOutDir[0] = 0;
+			return FS_OK;
+		}
+		return SetupFileSystemError( true, FS_MISSING_GAMEINFO_FILE, "Setup file '%s' doesn't exist in subdirectory '%s'.", GAMEINFO_FILENAME, pProject );
+	}
+
+	if ( fsInfo.m_bNoGameInfo )
+	{
+		pOutDir[0] = 0;
+		return FS_OK;
+	}
+
+	// Ask the application if it can provide us with a game info directory
+	{
+		bool bBubbleDir = true;
+		SuggestGameInfoDirFn_t pfnSuggestGameInfoDirFn = GetSuggestGameInfoDirFn();
+		if ( pfnSuggestGameInfoDirFn &&
+			( * pfnSuggestGameInfoDirFn )( &fsInfo, pOutDir, outDirLen, &bBubbleDir ) &&
+			FS_OK == TryLocateGameInfoFile( pOutDir, outDirLen, bBubbleDir ) )
+			return FS_OK;
+	}
+
+	// Try the VProject environment variable.
+	pProject = getenv( GAMEDIR_TOKEN );
+	if ( pProject && *pProject && (int)strlen( pProject ) < outDirLen )
+	{
+		Q_strncpy( pOutDir, pProject, outDirLen );
+		if ( TryLocateGameInfoFile( pOutDir, outDirLen, false ) == FS_OK )
+			return FS_OK;
+	}
+
+	if ( fsInfo.m_pDirectoryName && (int)strlen( fsInfo.m_pDirectoryName ) < outDirLen )
+	{
+		Q_strncpy( pOutDir, fsInfo.m_pDirectoryName, outDirLen );
+		if ( TryLocateGameInfoFile( pOutDir, outDirLen, true ) == FS_OK )
+			return FS_OK;
+	}
+
+	Q_strncpy( pOutDir, ".", outDirLen );
+	if ( TryLocateGameInfoFile( pOutDir, outDirLen, true ) == FS_OK )
+		return FS_OK;
+
+	return SetupFileSystemError( true, FS_MISSING_GAMEINFO_FILE, "Unable to find %s. Specify -game or -vproject.", GAMEINFO_FILENAME );
+}
+
+FSReturnCode_t FileSystem_SetBasePaths( IFileSystem *pFileSystem )
+{
+	char executablePath[MAX_PATH];
+	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) )
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_GetExecutableDir failed." );
+
+	pFileSystem->RemoveSearchPath( NULL, "EXECUTABLE_PATH" );
+	pFileSystem->AddSearchPath( executablePath, "EXECUTABLE_PATH" );
+	return FS_OK;
+}
+
+//-----------------------------------------------------------------------------
+// Returns the name of the file system DLL to use
+//-----------------------------------------------------------------------------
+FSReturnCode_t FileSystem_GetFileSystemDLLName( char *pFileSystemDLL, int nMaxLen, bool &bSteam )
+{
+	char executablePath[MAX_PATH];
+	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) )
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_GetExecutableDir failed." );
+
+	bSteam = CommandLine()->FindParm( "-steam" ) || CommandLine()->FindParm( "-steamlocal" );
+	const char *pDLLName = bSteam ? "filesystem_steam.dll" : "filesystem_stdio.dll";
+	if ( _snprintf_s( pFileSystemDLL, nMaxLen, _TRUNCATE, "%s\\%s", executablePath, pDLLName ) < 0 )
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "File system DLL path too long." );
+
+	return FS_OK;
+}
+
+FSReturnCode_t FileSystem_SetupSteamEnvironment( CFSSteamSetupInfo &fsInfo )
+{
+	// First, locate the directory with gameinfo.txt.
+	FSReturnCode_t ret = LocateGameInfoFile( fsInfo, fsInfo.m_GameInfoPath, sizeof( fsInfo.m_GameInfoPath ) );
+	if ( ret != FS_OK )
+		return ret;
+
+	// This is so that processes spawned by this application will have the same VPROJECT
+	if ( _putenv_s( GAMEDIR_TOKEN, fsInfo.m_GameInfoPath ) != 0 )
+		return SetupFileSystemError( false, FS_UNABLE_TO_INIT, "Unable to set VProject." );
+
+	return FS_OK;
+}
+
+//-----------------------------------------------------------------------------
+// Loads the file system module
+//-----------------------------------------------------------------------------
+FSReturnCode_t FileSystem_LoadFileSystemModule( CFSLoadModuleInfo &fsInfo )
+{
+	if ( !fsInfo.m_pFileSystemDLLName )
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "No file system DLL specified." );
+
+	// First, locate the directory with gameinfo.txt.
+	FSReturnCode_t ret = FileSystem_SetupSteamEnvironment( fsInfo );
+	if ( ret != FS_OK )
+		return ret;
+
+	// Now that the environment is setup, load the filesystem module.
+	if ( !Sys_LoadInterface(
+		fsInfo.m_pFileSystemDLLName,
+		FILESYSTEM_INTERFACE_VERSION,
+		&fsInfo.m_pModule,
+		(void**)&fsInfo.m_pFileSystem ) )
+	{
+		return SetupFileSystemError( false, FS_UNABLE_TO_INIT, "Can't load %s.", fsInfo.m_pFileSystemDLLName );
+	}
+
+	bool bConnected = fsInfo.m_pFileSystem->Connect( fsInfo.m_ConnectFactory );
+	if ( !bConnected || fsInfo.m_pFileSystem->Init() != INIT_OK )
+	{
+		if ( bConnected )
+			fsInfo.m_pFileSystem->Disconnect();
+		Sys_UnloadModule( fsInfo.m_pModule );
+		fsInfo.m_pModule = NULL;
+		fsInfo.m_pFileSystem = NULL;
+		return SetupFileSystemError( false, FS_UNABLE_TO_INIT, "%s IFileSystem::%s failed.",
+			fsInfo.m_pFileSystemDLLName, bConnected ? "Init" : "Connect" );
+	}
+
+	return FS_OK;
+}
+
+
+FSReturnCode_t FileSystem_MountContent( CFSMountContentInfo &mountContentInfo )
+{
+	if ( !mountContentInfo.m_pFileSystem )
+		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_MountContent: Invalid parameters specified." );
+
+	return FileSystem_SetBasePaths( mountContentInfo.m_pFileSystem );
+}
+
+void FileSystem_SetErrorMode( FSErrorMode_t errorMode )
+{
+	g_FileSystemErrorMode = errorMode;
 }
 
 void FileSystem_AddSearchPath_Platform( IFileSystem *pFileSystem, const char *szGameInfoPath )

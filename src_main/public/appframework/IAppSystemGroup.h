@@ -227,4 +227,34 @@ public:
 	virtual void Destroy() {}
 };
 
+class CFSSteamSetupInfo;	// Forward declaration
+
+//
+// SuggestGameInfoDirFn_t
+//		Game info suggestion function.
+//		Provided by the application to possibly detect the suggested game info
+//		directory and initialize all the game-info-related systems appropriately.
+// Parameters:
+//		pFsSteamSetupInfo		steam file system setup information if available.
+//		pchPathBuffer			buffer to hold game info directory path on return.
+//		nBufferLength			length of the provided buffer to hold game info directory path.
+//		pbBubbleDirectories		should contain "true" on return to bubble the directories up searching for game info file.
+// Return values:
+//		Returns "true" if the game info directory path suggestion is available and
+//		was successfully copied into the provided buffer.
+//		Returns "false" otherwise, interpreted that no suggestion will be used.
+//
+typedef bool ( * SuggestGameInfoDirFn_t ) ( CFSSteamSetupInfo const *pFsSteamSetupInfo, char *pchPathBuffer, int nBufferLength, bool *pbBubbleDirectories );
+
+//
+// SetSuggestGameInfoDirFn
+//		Installs the supplied game info directory suggestion function.
+// Parameters:
+//		pfnNewFn				the new game info directory suggestion function.
+// Returns:
+//		The previously installed suggestion function or NULL if none was installed before.
+//		This function never fails.
+//
+SuggestGameInfoDirFn_t SetSuggestGameInfoDirFn( SuggestGameInfoDirFn_t pfnNewFn );
+
 #endif // IAPPSYSTEMGROUP_H

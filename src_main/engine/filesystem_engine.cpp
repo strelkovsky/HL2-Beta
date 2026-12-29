@@ -87,19 +87,34 @@ static ConCommand fs_warning_level( "fs_warning_level", FileSystem_Warning_Level
 //-----------------------------------------------------------------------------
 void FileSystem_Shutdown( void )
 {
+	g_pFileSystem = NULL;
+	g_FileSystemFactory = NULL;
 }
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Wrap Sys_LoadModule() with a filesystem GetLocalCopy() call to
-//			ensure have the file to load when running Steam.
+// VFileSystem009 passes the path ID in the filename.
 //-----------------------------------------------------------------------------
-CSysModule *FileSystem_LoadModule(const char *path)
+CSysModule *FileSystem_LoadModule( const char *path, const char *pPathID )
 {
-	if ( g_pFileSystem )
+	if ( !g_pFileSystem )
+		return Sys_LoadModule( path );
+	if ( !pPathID )
 		return g_pFileSystem->LoadModule( path );
-	else
-		return Sys_LoadModule(path);
+
+	char name[MAX_PATH];
+	if ( _snprintf_s( name, sizeof( name ), _TRUNCATE, "//%s/%s", pPathID, path ) < 0 )
+		return NULL;
+
+	// Old filesystem_stdio builds pass //GAMEBIN straight to LoadLibrary as a UNC path.
+	if ( !g_pFileSystem->GetLocalPathLen( name ) )
+	{
+		if ( Q_stricmp( pPathID, "GAMEBIN" ) ||
+			 _snprintf_s( name, sizeof( name ), _TRUNCATE, "%s\\bin\\%s", com_gamedir, path ) < 0 )
+			return NULL;
+	}
+
+	return g_pFileSystem->LoadModule( name );
 }
 
 //-----------------------------------------------------------------------------

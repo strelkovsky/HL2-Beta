@@ -249,5 +249,37 @@ CreateInterfaceFn Sys_GetFactory( const char *pModuleName )
 #endif
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: get the interface for the specified module and version
+// Input  :
+// Output :
+//-----------------------------------------------------------------------------
+bool Sys_LoadInterface(
+	const char *pModuleName,
+	const char *pInterfaceVersionName,
+	CSysModule **pOutModule,
+	void **pOutInterface )
+{
+	CSysModule *pMod = Sys_LoadModule( pModuleName );
+	if ( !pMod )
+		return false;
 
+	CreateInterfaceFn fn = Sys_GetFactory( pMod );
+	if ( !fn )
+	{
+		Sys_UnloadModule( pMod );
+		return false;
+	}
 
+	*pOutInterface = fn( pInterfaceVersionName, NULL );
+	if ( !( *pOutInterface ) )
+	{
+		Sys_UnloadModule( pMod );
+		return false;
+	}
+
+	if ( pOutModule )
+		*pOutModule = pMod;
+
+	return true;
+}

@@ -21,7 +21,7 @@ extern IFileSystem *g_pFileSystem;
 
 void FileSystem_Init( CreateInterfaceFn fileSystemFactory );
 void FileSystem_Shutdown( void );
-CSysModule *FileSystem_LoadModule(const char *path);
+CSysModule *FileSystem_LoadModule( const char *path, const char *pPathID = NULL );
 void FileSystem_UnloadModule(CSysModule *pModule);
 
 #endif // FILESYSTEM_ENGINE_H

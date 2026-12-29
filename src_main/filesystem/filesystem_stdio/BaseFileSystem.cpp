@@ -1984,12 +1984,19 @@ void CBaseFileSystem::GetLocalCopy( const char *pFileName )
 //-----------------------------------------------------------------------------
 int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 {
+	char tempPathID[MAX_PATH];
+	const char *pPathID = NULL;
+	ParsePathID( pFileName, pPathID, tempPathID );
+	CUtlSymbol lookup;
+	if ( pPathID )
+		lookup = g_PathIDTable.AddString( pPathID );
+
 	struct	_stat buf;
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], CUtlSymbol() ) )
+		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
 		char *pTmpFileName;
@@ -2014,12 +2021,19 @@ int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPath )
 {
+	char tempPathID[MAX_PATH];
+	const char *pPathID = NULL;
+	ParsePathID( pFileName, pPathID, tempPathID );
+	CUtlSymbol lookup;
+	if ( pPathID )
+		lookup = g_PathIDTable.AddString( pPathID );
+
 	struct	_stat buf;
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], CUtlSymbol() ) )
+		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
 		char *pTmpFileName;
@@ -2342,9 +2356,48 @@ CBaseFileSystem::CSearchPath::~CSearchPath( void )
 // Purpose: Load/unload a DLL
 // Input  : *path 
 //-----------------------------------------------------------------------------
-CSysModule * CBaseFileSystem::LoadModule( const char *path )
+CSysModule *CBaseFileSystem::LoadModule( const char *pFileName )
 {
-	return Sys_LoadModule( path );
+	if ( !pFileName || !*pFileName )
+		return NULL;
+
+	// VFileSystem009 passes explicit path IDs as //GAMEBIN/client.dll.
+	char tempPathID[MAX_PATH];
+	const char *pPathID = NULL;
+	if ( pFileName[0] == '/' && pFileName[1] == '/' )
+		ParsePathID( pFileName, pPathID, tempPathID );
+	else if ( FS_IsAbsolutePath( pFileName ) )
+		return Sys_LoadModule( pFileName );
+
+	bool bExplicitPathID = pPathID != NULL;
+	if ( !pPathID )
+		pPathID = "EXECUTABLE_PATH";
+
+	CUtlSymbol lookup = g_PathIDTable.AddString( pPathID );
+
+	// a pathID has been specified, find the first match in the path list
+	int c = m_SearchPaths.Count();
+	for ( int i = 0; i < c; i++ )
+	{
+		// pak files don't have modules
+		if ( m_SearchPaths[i].m_bIsPackFile )
+			continue;
+
+		if ( FilterByPathID( &m_SearchPaths[i], lookup ) )
+			continue;
+
+		if ( _snprintf_s( tempPathID, sizeof( tempPathID ), _TRUNCATE, "%s%s", m_SearchPaths[i].GetPathString(), pFileName ) < 0 )
+			continue;
+		CSysModule *pModule = Sys_LoadModule( tempPathID );
+		if ( pModule )
+		{
+			// we found the binary in one of our search paths
+			return pModule;
+		}
+	}
+
+	// couldn't load it from any of the search paths, let LoadLibrary try
+	return bExplicitPathID ? NULL : Sys_LoadModule( pFileName );
 }
 
 void CBaseFileSystem::UnloadModule( CSysModule *pModule )

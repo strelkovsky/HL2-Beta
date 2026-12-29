@@ -1406,10 +1406,16 @@ void COM_AddGameDirectory ( const char *pszBaseDir, const char *pszDir )
 	char dir[ MAX_OSPATH ];
 	char platdir [MAX_OSPATH];
 
-	Q_snprintf( dir, sizeof( dir ), "%s/%s", pszBaseDir, pszDir );
+	if ( pszDir[0] == '/' || pszDir[0] == '\\' || ( pszDir[0] && pszDir[1] == ':' ) )
+		Q_strncpy( dir, pszDir, sizeof( dir ) );
+	else
+		Q_snprintf( dir, sizeof( dir ), "%s/%s", pszBaseDir, pszDir );
 	strcpy ( com_gamedir, dir );
 
 	g_pFileSystem->AddSearchPath( dir, "GAME", PATH_ADD_TO_HEAD );
+	char binDir[MAX_OSPATH];
+	if ( _snprintf_s( binDir, sizeof( binDir ), _TRUNCATE, "%s/bin", dir ) >= 0 )
+		g_pFileSystem->AddSearchPath( binDir, "GAMEBIN", PATH_ADD_TO_HEAD );
 
 	// Imported Orange Box assets provide a fallback below the active game and base.
 	if ( !stricmp( pszDir, com_defaultgamedir ) )
@@ -1572,13 +1578,18 @@ void COM_ParseDirectoryFromCmd( const char *pCmdName, char *pDirName, const char
 COM_InitFilesystem
 ================
 */
-void COM_InitFilesystem( const char *pszGameDir )
+void COM_InitFilesystem( const char *pFullModPath )
 {
-	Q_strncpy( com_defaultgamedir, host_parms.game, sizeof( com_defaultgamedir ) );
 	COM_StripTrailingSlash( com_defaultgamedir );
 
 	char gameDir[MAX_OSPATH];
-	Q_snprintf( gameDir, sizeof( gameDir ), "%s/%s", host_parms.basedir, pszGameDir );
+	if ( pFullModPath[0] == '\\' || pFullModPath[0] == '/' || ( pFullModPath[0] && pFullModPath[1] == ':' ) )
+		Q_strncpy( gameDir, pFullModPath, sizeof( gameDir ) );
+	else if ( _snprintf_s( gameDir, sizeof( gameDir ), _TRUNCATE, "%s/%s", host_parms.basedir, pFullModPath ) < 0 )
+	{
+		Sys_Error( "Game directory is too long: %s", pFullModPath );
+		return;
+	}
 
 	CFSSearchPathsInit initInfo;
 	initInfo.m_pFileSystem = g_pFileSystem;
@@ -1593,23 +1604,22 @@ void COM_InitFilesystem( const char *pszGameDir )
 		initInfo.m_nDXLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
 
 	// Load gameinfo.txt and setup all the search paths, just like the tools do.
+	FileSystem_SetErrorMode( FS_ERRORMODE_NONE );
 	FSReturnCode_t retVal = FileSystem_LoadSearchPaths( initInfo );
 	if ( retVal == FS_OK )
 	{
 		// The mod path becomes com_gamedir.
 		Q_strncpy( com_gamedir, initInfo.m_ModPath, sizeof( com_gamedir ) );
 		V_FixSlashes( com_gamedir, '/' );
-		FileSystem_AddSearchPath_Platform( g_pFileSystem, gameDir );
 	}
 	else
 	{
 		// Older beta mods do not have a FileSystem section.
-		if ( retVal != FS_MISSING_GAMEINFO_FILE )
-			Warning( "Invalid %s/gameinfo.txt. Using the beta search paths.\n", gameDir );
+		COM_TimestampedLog( "%s Using the beta search paths.", FileSystem_GetLastErrorString() );
 
 		COM_AddGameDirectory( host_parms.basedir, com_defaultgamedir );
-		if ( stricmp( pszGameDir, com_defaultgamedir ) )
-			COM_AddGameDirectory( host_parms.basedir, pszGameDir );
+		if ( stricmp( pFullModPath, com_defaultgamedir ) )
+			COM_AddGameDirectory( host_parms.basedir, pFullModPath );
 
 		g_pFileSystem->AddSearchPath( com_gamedir, "MOD", PATH_ADD_TO_TAIL );
 		g_pFileSystem->AddSearchPath( gameDir, "PLATFORM" );
@@ -1626,6 +1636,7 @@ void COM_ChangeGameDir( const char *pszGameDir )
 {
 	g_pFileSystem->RemoveAllSearchPaths();
 	FileSystem_SetBasePaths( g_pFileSystem );
+	g_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
 	COM_InitFilesystem( pszGameDir );
 }
 

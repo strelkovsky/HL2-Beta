@@ -84,6 +84,10 @@ private:
 		ICommandLine *cmd = CommandLine();
 		char cwd[MAX_PATH];
 		CHECK( GetCurrentDirectoryA( MAX_PATH, cwd ) && !_stricmp( baseDir, cwd ) );
+		char project[MAX_PATH], expected[MAX_PATH];
+		CHECK( GetEnvironmentVariableA( "VProject", project, sizeof( project ) ) );
+		CHECK( GetFullPathNameA( "my mod", sizeof( expected ), expected, NULL ) );
+		CHECK( !_stricmp( project, expected ) );
 		CHECK( !_stricmp( cmd->ParmValue( "-defaultgamedir", "" ), "hl2" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "-game", "" ), "my mod" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "+map", "" ), "test" ) );

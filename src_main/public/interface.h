@@ -131,8 +131,10 @@ extern void					Sys_UnloadModule( CSysModule *pModule );
 
 extern CreateInterfaceFn	Sys_GetFactory( CSysModule *pModule );
 
+bool Sys_LoadInterface(
+	const char *pModuleName,
+	const char *pInterfaceVersionName,
+	CSysModule **pOutModule,
+	void **pOutInterface );
 
 #endif
-
-
-
