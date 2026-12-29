@@ -628,9 +628,21 @@ static bool ResolveRagdollFloorContact( CBaseEntity *world, CBaseEntity *entity 
 		part->GetPosition( &origins[i], &angles[i] );
 		Vector bottom = physcollision->CollideGetExtent( part->GetCollide(), origins[i], angles[i], -up );
 		trace_t tr;
-		UTIL_TraceLine( bottom + up * (maxDepth + 0.5f), bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
-		if ( tr.DidHit() && !tr.startsolid && tr.m_pEnt == world && tr.plane.normal.z > 0.99f )
-			depth = max( depth, tr.endpos.z - bottom.z );
+		// On a sloping brush the lowest point is not necessarily the one
+		// furthest into the surface. Probe the support point along the
+		// plane normal and confirm that it lies over the same slope.
+		UTIL_TraceLine( bottom + up * (maxDepth + 0.5f), bottom - up * 2.0f, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+		if ( !tr.DidHit() || tr.startsolid || tr.m_pEnt != world || tr.plane.normal.z < 0.7f )
+			continue;
+		if ( tr.plane.normal.z < 0.999f )
+		{
+			Vector normal = tr.plane.normal;
+			bottom = physcollision->CollideGetExtent( part->GetCollide(), origins[i], angles[i], -normal );
+			UTIL_TraceLine( bottom + up * (maxDepth + 0.5f), bottom, MASK_SOLID_BRUSHONLY, prop, COLLISION_GROUP_NONE, &tr );
+			if ( !tr.DidHit() || tr.startsolid || tr.m_pEnt != world || DotProduct( normal, tr.plane.normal ) < 0.999f )
+				continue;
+		}
+		depth = max( depth, tr.endpos.z - bottom.z );
 	}
 	if ( depth < 0.5f || depth > maxDepth - 0.5f )
 		return false;
@@ -794,6 +806,19 @@ penetrateevent_t &CCollisionEvent::FindOrAddPenetrateEvent( CBaseEntity *pEntity
 
 
 #ifdef HL2_DLL
+// A scripted actor leaning over a fixed railing may overlap it with
+// the standing shadow hull. Neither object can be separated by IVP.
+// Re-evaluate on every callback so ordinary contacts resume on movement.
+static bool IsScriptedRailingContact( CBaseEntity *actor, IPhysicsObject *shadow, IPhysicsObject *obstacle )
+{
+	if ( !obstacle->IsStatic() || obstacle == g_PhysWorldObject || !shadow->GetShadowController() ||
+		 actor->GetMoveType() != MOVETYPE_STEP || actor->GetAbsVelocity().LengthSqr() > 1.0f )
+		return false;
+
+	CAI_BaseNPC *npc = actor->MyNPCPointer();
+	return npc && npc->IsAlive() && npc->GetState() == NPC_STATE_SCRIPT;
+}
+
 // Seated actors can straddle fixed furniture with their standing shadow hull.
 // Neither body can be pushed apart until the pose ends or the prop is released.
 static bool IsFixedPoseContact( CBaseEntity *actor, CBaseEntity *prop, IPhysicsObject *body )
@@ -820,6 +845,8 @@ int CCollisionEvent::ShouldSolvePenetration( IPhysicsObject *pObj0, IPhysicsObje
 		return 1;
 
 #ifdef HL2_DLL
+	if ( IsScriptedRailingContact( pEntity0, pObj0, pObj1 ) || IsScriptedRailingContact( pEntity1, pObj1, pObj0 ) )
+		return 0;
 	if ( IsFixedPoseContact( pEntity0, pEntity1, pObj1 ) || IsFixedPoseContact( pEntity1, pEntity0, pObj0 ) )
 		return 0;
 #endif
