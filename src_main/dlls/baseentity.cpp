@@ -1119,6 +1119,14 @@ void CBaseEntity::SetParent( const CBaseEntity *pParentEntity, int iAttachment )
 		SetLocalAngles( angles );
 		UTIL_SetOrigin( this, localOrigin );
 	}
+
+	// As in VPhysicsInitStatic, a child follows its parent through a shadow.
+	// A template can spawn the parent after the child's static body was built.
+	if ( VPhysicsGetObject() && VPhysicsGetObject()->IsStatic() )
+	{
+		VPhysicsDestroyObject();
+		VPhysicsInitShadow( false, false );
+	}
 }
 
 void CBaseEntity::Activate( void )
