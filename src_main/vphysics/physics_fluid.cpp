@@ -25,7 +25,42 @@ public:
 	float m_density;
 };
 
-CPhysicsFluidController::CPhysicsFluidController( CBuoyancyAttacher *pBuoy, IVP_Liquid_Surface_Descriptor_Simple *pLiquid, CPhysicsObject *pObject )
+// A linear water brush translates its surface together with its collision
+// volume. Keep the original plane as the reference to avoid accumulating drift.
+class CFluidSurface : public IVP_Liquid_Surface_Descriptor_Simple
+{
+public:
+	CFluidSurface( const IVP_U_Float_Hesse *plane, const IVP_U_Float_Point *current, CPhysicsObject *object )
+		: IVP_Liquid_Surface_Descriptor_Simple( plane, current ), m_object( object )
+	{
+		m_object->GetPosition( &m_origin, NULL );
+		ConvertPlaneToHL( surface, &m_normal, NULL );
+	}
+
+	void GetPlane( IVP_U_Float_Hesse *plane ) const
+	{
+		plane->set( &surface );
+		plane->hesse_val = surface.hesse_val;
+		if ( !m_object->IsStatic() )
+		{
+			Vector pos;
+			m_object->GetPosition( &pos, NULL );
+			plane->hesse_val -= ConvertDistanceToIVP( DotProduct( pos - m_origin, m_normal ) );
+		}
+	}
+
+	void calc_liquid_surface( IVP_Environment *, IVP_Core *, IVP_U_Float_Hesse *plane, IVP_U_Float_Point *current )
+	{
+		GetPlane( plane );
+		current->set( &abs_speed_of_current );
+	}
+
+private:
+	CPhysicsObject *m_object;
+	Vector m_origin, m_normal;
+};
+
+CPhysicsFluidController::CPhysicsFluidController( CBuoyancyAttacher *pBuoy, CFluidSurface *pLiquid, CPhysicsObject *pObject )
 {
 	m_pBuoyancy = pBuoy;
 	m_pLiquidSurface = pLiquid;
@@ -49,7 +84,9 @@ void *CPhysicsFluidController::GetGameData( void ) const
 
 void CPhysicsFluidController::GetSurfacePlane( Vector *pNormal, float *pDist )
 {
-	ConvertPlaneToHL( m_pLiquidSurface->surface, pNormal, pDist );
+	IVP_U_Float_Hesse plane;
+	m_pLiquidSurface->GetPlane( &plane );
+	ConvertPlaneToHL( plane, pNormal, pDist );
 	if ( pNormal )
 	{
 		*pNormal *= -1;
@@ -132,7 +169,7 @@ CPhysicsFluidController *CreateFluidController( IVP_Environment *pEnvironment, C
     IVP_U_Float_Point abs_speed_of_current_ws;
 	ConvertPositionToIVP( pParams->currentVelocity, abs_speed_of_current_ws );
 
-    IVP_Liquid_Surface_Descriptor_Simple *lsd = new IVP_Liquid_Surface_Descriptor_Simple(&water_surface, &abs_speed_of_current_ws);
+    CFluidSurface *lsd = new CFluidSurface( &water_surface, &abs_speed_of_current_ws, pFluidObject );
 
     // ---------------------------------------------
     // create parameter template for Buoyancy_Solver

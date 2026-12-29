@@ -15,14 +15,13 @@ class IVP_Compact_Surface;
 class IVP_Environment;
 class IVP_Listener_Phantom;
 class CBuoyancyAttacher;
-class IVP_Liquid_Surface_Descriptor_Simple;
-class CPhysicsObject;
+class CFluidSurface;
 class CPhysicsObject;
 
 class CPhysicsFluidController : public IPhysicsFluidController
 {
 public:
-	CPhysicsFluidController( CBuoyancyAttacher *pBuoy, IVP_Liquid_Surface_Descriptor_Simple *pLiquid, CPhysicsObject *pObject );
+	CPhysicsFluidController( CBuoyancyAttacher *pBuoy, CFluidSurface *pLiquid, CPhysicsObject *pObject );
 	~CPhysicsFluidController( void );
 
 	void SetGameData( void *pGameData );
@@ -35,7 +34,7 @@ public:
 
 private:
 	CBuoyancyAttacher					*m_pBuoyancy;
-	IVP_Liquid_Surface_Descriptor_Simple *m_pLiquidSurface;
+	CFluidSurface *m_pLiquidSurface;
 	CPhysicsObject						*m_pObject;
 	void *m_pGameData;
 };
