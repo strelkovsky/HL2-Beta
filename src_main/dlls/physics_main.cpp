@@ -318,6 +318,30 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 		pBlocker->PhysicsSolidMaskForEntity(), &filter, &info.m_Trace );
 	RelinkPusherList(pPusherHandles);
 
+	// SE2007 sets FL_UNBLOCKABLE_BY_PLAYER at spawn. Read the train flag
+	// directly here so pre-existing saves also carry riders through a pinch.
+	CBaseEntity *pRoot = m_rgPusher[0].m_pEntity;
+	if ( pRoot->HasSpawnFlags( SF_TRACKTRAIN_UNBLOCKABLE_BY_PLAYER ) &&
+		 dynamic_cast<CFuncTrackTrain *>( pRoot ) && ( pBlocker->IsPlayer() || pBlocker->MyNPCPointer() ) )
+	{
+		const Vector dest = pBlocker->GetAbsOrigin() + vecAbsPush;
+		pBlocker->SetAbsOrigin( dest );
+		info.m_bBlocked = IsPushedPositionBlocked( pBlocker );
+		// Try half a unit on either side of each horizontal train axis
+		// before allowing the full push through the obstruction.
+		for ( int i = 0; info.m_bBlocked && i < 4; ++i )
+		{
+			Vector axis;
+			MatrixGetColumn( pRoot->EntityToWorldTransform(), i >> 1, axis );
+			pBlocker->SetAbsOrigin( dest + axis * ( ( i & 1 ) ? -0.5f : 0.5f ) );
+			info.m_bBlocked = IsPushedPositionBlocked( pBlocker );
+		}
+		if ( info.m_bBlocked )
+			pBlocker->SetAbsOrigin( dest );
+		engine->RelinkEntity( pBlocker->edict(), false );
+		return true;
+	}
+
 	// Move the blocker into its new position
 	if ( info.m_Trace.fraction )
 	{
