@@ -335,6 +335,39 @@ void CBaseTrigger::InputToggle( inputdata_t &inputdata )
 }
 
 
+// Orange Box cleanup volumes remove objects left behind after a scene.
+class CTriggerRemove : public CBaseTrigger
+{
+public:
+	DECLARE_CLASS( CTriggerRemove, CBaseTrigger );
+	DECLARE_DATADESC();
+
+	void Spawn() override
+	{
+		BaseClass::Spawn();
+		InitTrigger();
+	}
+
+	void Touch( CBaseEntity *pOther ) override
+	{
+		// ALLOW_ALL is common on cleanup brushes. A connected player cannot
+		// be deleted like a prop, even if the player revisits the volume.
+		if ( m_bDisabled || pOther->IsPlayer() || !PassesTriggerFilters( pOther ) )
+			return;
+
+		UTIL_Remove( pOther );
+	}
+
+	COutputEvent m_OnRemove;
+};
+
+BEGIN_DATADESC( CTriggerRemove )
+	DEFINE_OUTPUT( CTriggerRemove, m_OnRemove, "OnRemove" ),
+END_DATADESC()
+
+LINK_ENTITY_TO_CLASS( trigger_remove, CTriggerRemove );
+
+
 //-----------------------------------------------------------------------------
 // Purpose: Hurts anything that touches it. If the trigger has a targetname,
 //			firing it will toggle state.
