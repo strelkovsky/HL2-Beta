@@ -24,6 +24,7 @@
 #include "animation.h"
 #include "scripted.h"
 #include "entitylist.h"
+#include "TemplateEntities.h"
 
 
 //
@@ -563,6 +564,14 @@ void CAI_ScriptedSequence::ScriptThink( void )
 	{
 		StartScript( );
 		DevMsg( 2,  "scripted_sequence \"%s\" using NPC \"%s\"(%s)\n", GetDebugName(), STRING( m_iszEntity ), GetTarget()->GetEntityName() );
+	}
+	else if ( m_bWaitForBeginSequence && m_iszEntity != NULL_STRING &&
+		Templates_FindByTargetName( STRING( m_iszEntity ) ) != NULL_STRING &&
+		!gEntList.FindEntityByName( NULL, m_iszEntity, this ) )
+	{
+		// Pre-idle may be armed before the map spawns the actor. Keep waiting
+		// without cancelling other sequences in the same synchronization group.
+		SetNextThink( gpGlobals->curtime + 1.0f );
 	}
 	else
 	{
