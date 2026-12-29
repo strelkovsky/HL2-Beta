@@ -178,12 +178,24 @@ bool CDecal::KeyValue( const char *szKeyName, const char *szValue )
 {
 	if (FStrEq(szKeyName, "texture"))
 	{
-		// An infodecal on the wall over the canal SMG requests the missing
-		// model variant. Use the shipped world decal on this brush.
-		if ( !Q_stricmp( szValue, "decals/blood4model" )
-			&& !filesystem->FileExists( "materials/decals/blood4model.vmt" )
-			&& filesystem->FileExists( "materials/decals/blood4.vmt" ) )
-			szValue = "decals/blood4";
+		// Canal infodecals can name a model-only variant absent from the
+		// shipped materials. Keep the matching stain on the world brush.
+		static const char prefix[] = "decals/blood";
+		const int len = sizeof( prefix ) - 1;
+		char stain[sizeof( prefix ) + 1];
+		if ( !Q_strnicmp( szValue, prefix, len ) && szValue[len] >= '1' && szValue[len] <= '8'
+			&& !Q_stricmp( szValue + len + 1, "model" ) )
+		{
+			char path[MAX_PATH];
+			Q_snprintf( path, sizeof( path ), "materials/%s.vmt", szValue );
+			if ( !filesystem->FileExists( path ) )
+			{
+				Q_snprintf( stain, sizeof( stain ), "%s%c", prefix, szValue[len] );
+				Q_snprintf( path, sizeof( path ), "materials/%s.vmt", stain );
+				if ( filesystem->FileExists( path ) )
+					szValue = stain;
+			}
+		}
 
 		// FIXME:  should decals all be preloaded?
 		m_nTexture = UTIL_PrecacheDecal( szValue, true );
