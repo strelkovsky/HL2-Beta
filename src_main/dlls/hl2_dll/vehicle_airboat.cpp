@@ -34,6 +34,8 @@ class CPropAirboat : public CPropVehicleDriveable
 
 public:
 
+	virtual Vector BodyTarget( const Vector &posSrc, bool bNoisy );
+	virtual Vector GetSmoothedVelocity();
 	CPropAirboat() : m_bRestoringBoat( false ) {}
 	virtual int ObjectCaps() { return BaseClass::ObjectCaps() | FCAP_USE_IN_RADIUS; }
 	bool ShouldSavePhysics() { return false; }
@@ -150,6 +152,37 @@ void CPropAirboat::Spawn( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+Vector CPropAirboat::BodyTarget( const Vector &posSrc, bool bNoisy )
+{
+	IServerVehicle *vehicle = GetServerVehicle();
+	if ( !vehicle || !vehicle->GetPassenger() )
+		return WorldSpaceCenter();
+
+	Vector eyes;
+	QAngle angles;
+	vehicle->GetVehicleViewPosition( VEHICLE_DRIVER, &eyes, &angles );
+	return eyes;
+}
+
+// At low speed the hull can drift sideways. Predict travel along its bow
+// until measured velocity becomes reliable, as in the Orange Box airboat.
+Vector CPropAirboat::GetSmoothedVelocity()
+{
+	Vector velocity = BaseClass::GetSmoothedVelocity();
+	float speed = velocity.Length();
+	if ( speed >= 150.0f )
+		return velocity;
+
+	Vector forward;
+	GetVectors( &forward, NULL, NULL );
+	forward *= max( speed, 1.0f );
+	if ( speed <= 75.0f )
+		return forward;
+
+	float blend = SimpleSplineRemapVal( speed, 75.0f, 150.0f, 0.0f, 1.0f );
+	return forward + ( velocity - forward ) * blend;
+}
+
 void CPropAirboat::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
 {
 	if ( ptr->hitbox == VEHICLE_HITBOX_DRIVER )
