@@ -690,6 +690,8 @@ const VulkanRenderer::Adapter &VulkanRenderer::AdapterInfo(int index) const { re
 void VulkanRenderer::SetWindow(void *window)
 {
     impl->display.reset();
+    if (!window)
+        return;
     impl->display = std::make_unique<Display>(impl->instance, impl->devices[impl->selected], HWND(window));
 }
 

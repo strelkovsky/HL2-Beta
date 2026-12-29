@@ -1385,7 +1385,7 @@ bool CShaderSystem::IsUsingGraphics() const
 	if ( m_bForceUsingGraphicsReturnTrue )
 		return true;
 
-	return g_pShaderAPI->IsUsingGraphics();
+	return g_pShaderDevice->IsUsingGraphics();
 }
 
 
@@ -1716,7 +1716,7 @@ void CShaderSystem::LoadTexture( IMaterialVar *pTextureVar )
 
 	if( !pTexture )
 	{
-		if( !g_pShaderAPI->IsUsingGraphics() && ( stricmp( pName, "env_cubemap" ) != 0 ) )
+		if( !g_pShaderDevice->IsUsingGraphics() && ( stricmp( pName, "env_cubemap" ) != 0 ) )
 		{
 			Warning( "Shader_t::LoadTexture: texture \"%s.vtf\" doesn't exist\n", pName );
 		}

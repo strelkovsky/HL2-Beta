@@ -114,7 +114,7 @@ public:
 	int	 GetDisplayAdapterCount() const;
 
 	// Returns info about each adapter
-	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const;
 
 	// Returns the number of modes
 	int	 GetModeCount( int adapter ) const;

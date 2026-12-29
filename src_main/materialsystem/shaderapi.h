@@ -30,7 +30,7 @@ class IShaderUtil;
 class IBaseFileSystem;
 class CPixelWriter;
 class CMeshBuilder;
-struct MaterialAdapterInfo_t;
+struct MaterialAdapterInfo060_t;
 struct Material3DDriverInfo_t;
 struct MaterialVideoMode_t;
 class IMesh;
@@ -98,7 +98,7 @@ public:
 	virtual int	 GetDisplayAdapterCount() const = 0;
 
 	// Returns info about each adapter
-	virtual void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const = 0;
+	virtual void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const = 0;
 
 	// Returns the number of modes
 	virtual int	 GetModeCount( int adapter ) const = 0;

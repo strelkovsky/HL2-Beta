@@ -10,6 +10,7 @@
 #include <DirectXMath.h>
 #undef ARRAYSIZE
 #include "shaderempty/shaderapiempty.h"
+#include "shaderdx8/shaderdevicebase.h"
 #include "vulkanmesh.h"
 #include "ishaderutil.h"
 #include "itextureinternal.h"
@@ -80,8 +81,10 @@ public:
 VulkanStats stats;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(VulkanStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
-class CShaderAPIVulkan final : public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
+class CShaderAPIVulkan final : public CShaderDeviceBase, public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
 {
+    friend class CShaderDeviceMgrVulkan;
+    void *renderWindow = nullptr;
     std::unique_ptr<VulkanRenderer> renderer;
     VulkanFrame frame;
     IShaderUtil *shaderUtil = nullptr;
@@ -200,6 +203,7 @@ public:
         shaderUtil = nullptr;
         materials = nullptr;
         renderer.reset();
+        renderWindow = nullptr;
         modes.clear();
         color = background = {0.025f, 0.04f, 0.075f, 1.0f};
         ResetView();
@@ -208,7 +212,7 @@ public:
 
     int GetDisplayAdapterCount() const override { return renderer ? renderer->AdapterCount() : 0; }
 
-    void GetDisplayAdapterInfo(int adapter, MaterialAdapterInfo_t &info) const override
+    void GetDisplayAdapterInfo(int adapter, MaterialAdapterInfo060_t &info) const override
     {
         info = {};
         if (adapter < 0 || adapter >= GetDisplayAdapterCount())
@@ -278,6 +282,7 @@ public:
         {
             frame.Clear();
             renderer->SetWindow(window);
+            renderWindow = window;
             active = true;
             ResetView();
             GetWindowSize(frame.state.width, frame.state.height);
@@ -290,7 +295,31 @@ public:
         }
     }
 
+    int GetCurrentAdapter() const override
+    {
+        return renderer ? renderer->SelectedAdapter() : 0;
+    }
+
+    void ReleaseResources() override
+    {
+        if (active)
+        {
+            active = false;
+            frame.Clear();
+            renderer->SetWindow(nullptr);
+        }
+    }
+
+    void ReacquireResources() override
+    {
+        if (renderWindow && !active)
+            SetMode(renderWindow, {}, MATERIAL_VIDEO_MODE_WINDOWED, 0);
+    }
+
     bool AddView(void *) override { return false; }
+    void RemoveView(void *) override {}
+    void SetView(void *) override {}
+    void SetHardwareGammaRamp(float, float, float, float, bool) override {}
     bool IsUsingGraphics() const override { return active; }
     const char *GetShaderDLLName() const override { return "shaderapivulkan"; }
     bool SupportsHDR() const override { return false; }
@@ -759,6 +788,13 @@ public:
         return VERTEX_POSITION | VERTEX_NORMAL | VERTEX_COLOR | VERTEX_TEXCOORD_SIZE(0, 2);
     }
 
+    IMesh *CreateStaticMesh(uint64 format, const char *, IMaterial *material) override
+    {
+        if (material)
+            return CreateStaticMesh(material, false);
+        return format <= UINT32_MAX ? CreateStaticMesh(VertexFormat_t(format), false) : nullptr;
+    }
+
     IMesh *CreateStaticMesh(IMaterial *material, bool) override
     {
         return CreateStaticMesh(material ? material->GetVertexFormat() : VertexFormat_t(0), false);
@@ -914,7 +950,9 @@ public:
         frame.draws.push_back({VulkanPrimitive::Count, 0, 0, 0, s, clearColor, clearDepth, color});
     }
 
-    void SwapBuffers() override
+    void SwapBuffers() override { Present(); }
+
+    void Present() override
     {
         if (!active)
         {
@@ -945,6 +983,28 @@ public:
 };
 
 CShaderAPIVulkan shaderAPI;
+
+class CShaderDeviceMgrVulkan final : public CShaderDeviceMgrBase
+{
+public:
+    void GetAdapterInfo(int adapter, MaterialAdapterInfo_t &info) const override
+    {
+        info = {};
+        if (adapter < 0 || adapter >= GetAdapterCount())
+            return;
+
+        const auto &gpu = shaderAPI.renderer->AdapterInfo(adapter);
+        strcpy_s(info.m_pDriverName, gpu.name);
+        info.m_VendorID = gpu.vendor;
+        info.m_DeviceID = gpu.device;
+        info.m_nDriverVersionLow = gpu.driver;
+        info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = shaderAPI.GetDXSupportLevel();
+    }
+};
+
+EXPOSE_SINGLE_INTERFACE(CShaderDeviceMgrVulkan, IShaderDeviceMgr, SHADER_DEVICE_MGR_INTERFACE_VERSION)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderDevice, SHADER_DEVICE_INTERFACE_VERSION, shaderAPI)
+
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IWaterRenderTargetConfig, WATER_RENDER_TARGET_CONFIG_VERSION, shaderAPI)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)

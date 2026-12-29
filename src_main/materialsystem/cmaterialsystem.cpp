@@ -114,7 +114,7 @@ public:
 	int	 GetDisplayAdapterCount() const;
 
 	// Returns info about each adapter
-	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const;
 
 	// Returns the number of modes
 	int	 GetModeCount( int adapter ) const;
@@ -611,6 +611,30 @@ IShaderUtil* ShaderUtil()
 	return &g_MaterialSystem;
 }
 
+void *ShaderFactory( const char *pName, int *pReturnCode )
+{
+	if (pReturnCode)
+	{
+		*pReturnCode = IFACE_OK;
+	}
+
+	if ( !Q_stricmp( pName, FILESYSTEM_INTERFACE_VERSION ))
+		return g_pFullFileSystem;
+
+	if ( !Q_stricmp( pName, SHADER_UTIL_INTERFACE_VERSION ))
+		return ShaderUtil();
+
+	void * pInterface = g_MaterialSystem.QueryInterface( pName );
+	if ( pInterface )
+		return pInterface;
+
+	if ( pReturnCode )
+	{
+		*pReturnCode = IFACE_FAILED;
+	}
+	return NULL;
+}
+
 
 //-----------------------------------------------------------------------------
 // Shared material types used for debugging....
@@ -811,10 +835,13 @@ bool CMaterialSystem::Connect( CreateInterfaceFn factory )
 	TGAWriter::SetFileSystem( factory );
 
 	// Get at the interfaces exported by the shader DLL
+	g_pShaderDeviceMgr = (IShaderDeviceMgr*)m_ShaderAPIFactory( SHADER_DEVICE_MGR_INTERFACE_VERSION, 0 );
 	g_pHWConfig = (IHardwareConfigInternal*)m_ShaderAPIFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, 0 );
 	g_pShaderAPI = (IShaderAPI*)m_ShaderAPIFactory( SHADERAPI_INTERFACE_VERSION, 0 );
+	g_pShaderDevice = (IShaderDevice*)m_ShaderAPIFactory( SHADER_DEVICE_INTERFACE_VERSION, 0 );
 	g_pShaderShadow = (IShaderShadow*)m_ShaderAPIFactory( SHADERSHADOW_INTERFACE_VERSION, 0 );
-	if ( !g_pHWConfig || !g_pShaderAPI || !g_pShaderShadow )
+	if ( !g_pShaderDeviceMgr || !g_pHWConfig || !g_pShaderAPI || !g_pShaderDevice || !g_pShaderShadow ||
+		 !g_pShaderDeviceMgr->Connect( ShaderFactory ) )
 	{
 		Disconnect();
 		return false;
@@ -824,6 +851,12 @@ bool CMaterialSystem::Connect( CreateInterfaceFn factory )
 
 void CMaterialSystem::Disconnect()
 {
+	if ( g_pShaderDeviceMgr )
+	{
+		g_pShaderDeviceMgr->Disconnect();
+		g_pShaderDeviceMgr = NULL;
+	}
+	g_pShaderDevice = NULL;
 	DestroyShaderAPI();
 	g_pFileSystem = NULL;
 	m_pMaterialProxyFactory = NULL;
@@ -883,12 +916,13 @@ InitReturnVal_t CMaterialSystem::Init()
 	// NOTE! : Overbright is 1.0 so that Hammer will work properly with the white bumped and unbumped lightmaps.
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
-	if (!g_pShaderAPI->Init( this, g_pFileSystem, m_nAdapter, m_nAdapterFlags ))
+	if ( !g_pShaderDeviceMgr->SetAdapter( m_nAdapter, m_nAdapterFlags ) || g_pShaderDeviceMgr->Init( ) != INIT_OK )
 	{
 		BaseClass::Shutdown();
 		return INIT_FAILED;
 	}
 
+	m_nAdapter = g_pShaderDevice->GetCurrentAdapter();
 	g_OcclusionQueryManager.SetBackend( (IShaderOcclusionQuery *)m_ShaderAPIFactory( SHADER_OCCLUSION_QUERY_INTERFACE_VERSION, NULL ) );
 
 	// For statistics...
@@ -985,11 +1019,11 @@ void CMaterialSystem::Shutdown( )
 	// Texture manager...
 	TextureManager()->Shutdown();
 
-	if ( g_pShaderAPI )
+	if ( g_pShaderDeviceMgr )
 	{
 		// D3D queries must be released before the shader destroys its device.
 		g_OcclusionQueryManager.Shutdown();
-		g_pShaderAPI->Shutdown();
+		g_pShaderDeviceMgr->Shutdown();
 	}
 
 	// FIXME: Could dump list here...
@@ -1049,11 +1083,11 @@ IMaterialSystemHardwareConfig *CMaterialSystem::GetHardwareConfig( const char *p
 // Gets the number of adapters...
 int	 CMaterialSystem::GetDisplayAdapterCount() const
 {
-	return g_pShaderAPI->GetDisplayAdapterCount( );
+	return g_pShaderDeviceMgr->GetAdapterCount( );
 }
 
 // Returns info about each adapter
-void CMaterialSystem::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+void CMaterialSystem::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const
 {
 	g_pShaderAPI->GetDisplayAdapterInfo( adapter, info );
 }
@@ -1067,28 +1101,80 @@ void CMaterialSystem::Get3DDriverInfo( Material3DDriverInfo_t& info ) const
 // Returns the number of modes
 int	 CMaterialSystem::GetModeCount( int adapter ) const
 {
-	return g_pShaderAPI->GetModeCount( adapter );
+	return g_pShaderDeviceMgr->GetModeCount( adapter );
 }
 
-// Returns mode information..
-void CMaterialSystem::GetModeInfo( int adapter, int mode, MaterialVideoMode_t& info ) const
+//-----------------------------------------------------------------------------
+// Compatibility with VMaterialSystem060
+//-----------------------------------------------------------------------------
+static void ConvertModeStruct( MaterialVideoMode_t *pMode, const ShaderDisplayMode_t &info )
 {
-	g_pShaderAPI->GetModeInfo( adapter, mode, info );
+	pMode->m_Width = info.m_nWidth;
+	pMode->m_Height = info.m_nHeight;
+	pMode->m_Format = info.m_Format;
+	pMode->m_RefreshRate = info.m_nRefreshRateDenominator ? info.m_nRefreshRateNumerator / info.m_nRefreshRateDenominator : 0;
 }
 
+static void ConvertModeStruct( ShaderDeviceInfo_t *pMode, const MaterialVideoMode_t &mode, int flags, int nSuperSamples )
+{
+	pMode->m_DisplayMode.m_nWidth = mode.m_Width;
+	pMode->m_DisplayMode.m_nHeight = mode.m_Height;
+	if ( mode.m_Width && mode.m_Height )
+	{
+		pMode->m_DisplayMode.m_Format = mode.m_Format;
+		pMode->m_DisplayMode.m_nRefreshRateNumerator = mode.m_RefreshRate;
+		pMode->m_DisplayMode.m_nRefreshRateDenominator = mode.m_RefreshRate ? 1 : 0;
+	}
+
+	pMode->m_nBackBufferCount = 1;
+	pMode->m_nAASamples = ( flags & MATERIAL_VIDEO_MODE_ANTIALIAS ) ? nSuperSamples : 0;
+	pMode->m_bWindowed = ( flags & MATERIAL_VIDEO_MODE_WINDOWED ) != 0;
+	pMode->m_bResizing = ( flags & MATERIAL_VIDEO_MODE_RESIZING ) != 0;
+	pMode->m_bWaitForVSync = ( flags & MATERIAL_VIDEO_MODE_NO_WAIT_FOR_VSYNC ) == 0;
+	pMode->m_bUsingMultipleWindows = ( flags & MATERIAL_VIDEO_MODE_PARENT_WINDOW ) != 0;
+	pMode->m_bSoftwareTL = ( flags & MATERIAL_VIDEO_MODE_SOFTWARE_TL ) != 0;
+	pMode->m_bPreloadShaders = ( flags & MATERIAL_VIDEO_MODE_PRELOAD_SHADERS ) != 0;
+	pMode->m_bQuitAfterPreload = ( flags & MATERIAL_VIDEO_MODE_QUIT_AFTER_PRELOAD ) != 0;
+}
+
+
+//-----------------------------------------------------------------------------
+// Returns mode information..
+//-----------------------------------------------------------------------------
+void CMaterialSystem::GetModeInfo( int nAdapter, int nMode, MaterialVideoMode_t& info ) const
+{
+	ShaderDisplayMode_t shaderInfo;
+	g_pShaderDeviceMgr->GetModeInfo( &shaderInfo, nAdapter, nMode );
+	ConvertModeStruct( &info, shaderInfo );
+}
+
+
+//-----------------------------------------------------------------------------
 // Returns the mode info for the current display device
+//-----------------------------------------------------------------------------
 void CMaterialSystem::GetDisplayMode( MaterialVideoMode_t& info ) const
 {
-	g_pShaderAPI->GetDisplayMode( info );
+	ShaderDisplayMode_t shaderInfo;
+	g_pShaderDeviceMgr->GetCurrentModeInfo( &shaderInfo, m_nAdapter );
+	ConvertModeStruct( &info, shaderInfo );
 }
 
+
+//-----------------------------------------------------------------------------
 // Sets the mode...
 bool CMaterialSystem::SetMode( void* hwnd, MaterialVideoMode_t const& mode, int flags, int nSuperSamples )
 {
-	bool bPreviouslyUsingGraphics = g_pShaderAPI->IsUsingGraphics();
-	bool bOk = g_pShaderAPI->SetMode( hwnd, mode, flags, nSuperSamples );
-	if (!bOk)
+	ShaderDeviceInfo_t info;
+	ConvertModeStruct( &info, mode, flags, nSuperSamples );
+
+	bool bPreviouslyUsingGraphics = g_pShaderDevice->IsUsingGraphics();
+	CreateInterfaceFn shaderFactory = g_pShaderDeviceMgr->SetMode( hwnd, m_nAdapter, info );
+	if ( !shaderFactory )
 		return false;
+
+	g_pShaderAPI = (IShaderAPI*)shaderFactory( SHADERAPI_INTERFACE_VERSION, NULL );
+	g_pShaderDevice = (IShaderDevice*)shaderFactory( SHADER_DEVICE_INTERFACE_VERSION, NULL );
+	g_pShaderShadow = (IShaderShadow*)shaderFactory( SHADERSHADOW_INTERFACE_VERSION, NULL );
 
 	// FIXME: There's gotta be a better way of doing this?
 	// After the first mode set, make sure to download any textures created
@@ -1113,18 +1199,18 @@ bool CMaterialSystem::SetMode( void* hwnd, MaterialVideoMode_t const& mode, int 
 // Creates/ destroys a child window
 bool CMaterialSystem::AddView( void* hwnd )
 {
-	return g_pShaderAPI->AddView( hwnd );
+	return g_pShaderDevice->AddView( hwnd );
 }
 
 void CMaterialSystem::RemoveView( void* hwnd )
 {
-	g_pShaderAPI->RemoveView( hwnd );
+	g_pShaderDevice->RemoveView( hwnd );
 }
 
 // Activates a view
 void CMaterialSystem::SetView( void* hwnd )
 {
-	g_pShaderAPI->SetView( hwnd );
+	g_pShaderDevice->SetView( hwnd );
 }
 
 
@@ -1209,7 +1295,7 @@ IMesh* CMaterialSystem::CreateStaticMesh( MaterialVertexFormat_t vertexFormat, b
 
 void CMaterialSystem::DestroyStaticMesh( IMesh* pMesh )
 {
-	g_pShaderAPI->DestroyStaticMesh( pMesh );
+	g_pShaderDevice->DestroyStaticMesh( pMesh );
 }
 
 IMesh* CMaterialSystem::GetDynamicMesh( 
@@ -1233,7 +1319,7 @@ IMesh* CMaterialSystem::GetDynamicMesh(
 void CMaterialSystem::SpewDriverInfo() const
 {
 	Warning( "ShaderAPI: %s\n", m_pShaderDLL );
-	g_pShaderAPI->SpewDriverInfo();
+	g_pShaderDevice->SpewDriverInfo();
 }
 
 
@@ -1359,7 +1445,7 @@ bool CMaterialSystem::UpdateConfig( MaterialSystem_Config_t *config, bool forceU
 	bool bReloadMaterials = false;
 	bool bResetAnisotropy = false;
 
-	if( g_pShaderAPI->IsUsingGraphics() )
+	if( g_pShaderDevice->IsUsingGraphics() )
 	{
 		// set the default state since we might be changing the number of
 		// texture units, etc. (ie. we don't want to leave unit 2 in overbright mode
@@ -1876,7 +1962,7 @@ void CMaterialSystem::GetRenderTargetDimensions( int &width, int &height ) const
 	}
 	else
 	{
-		g_pShaderAPI->GetWindowSize( width, height );
+		g_pShaderDevice->GetWindowSize( width, height );
 	}
 }
 
@@ -3779,7 +3865,7 @@ void CMaterialSystem::SetNumBoneWeights( int numBones )
 void CMaterialSystem::SwapBuffers( void )
 {
 	VPROF_BUDGET( "CMaterialSystem::SwapBuffers", VPROF_BUDGETGROUP_SWAP_BUFFERS );
-	g_pShaderAPI->SwapBuffers();
+	g_pShaderDevice->Present();
 	g_FrameNum++;
 }
 
@@ -4031,12 +4117,12 @@ MaterialFogMode_t CMaterialSystem::GetFogMode( void )
 
 ImageFormat	CMaterialSystem::GetBackBufferFormat() const
 {
-	return g_pShaderAPI->GetBackBufferFormat();
+	return g_pShaderDevice->GetBackBufferFormat();
 }
 
 void CMaterialSystem::GetBackBufferDimensions( int &width, int &height ) const
 {
-	g_pShaderAPI->GetBackBufferDimensions( width, height );
+	g_pShaderDevice->GetBackBufferDimensions( width, height );
 }
 
 bool CMaterialSystem::KeepLightmapAlphaSeparate()

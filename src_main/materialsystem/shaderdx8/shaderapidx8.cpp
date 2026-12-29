@@ -32,6 +32,7 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 
 
 #include "shaderapidx8.h"
+#include "shaderdevicedx8.h"
 #include "ShaderShadowDX8.h"
 #include "locald3dtypes.h"												   
 #include "UtlVector.h"
@@ -258,7 +259,7 @@ private:
 //-----------------------------------------------------------------------------
 // The DX8 implementation of the shader API
 //-----------------------------------------------------------------------------
-class CShaderAPIDX8 : public IShaderAPIDX8, public IHardwareConfigInternal
+class CShaderAPIDX8 : public CShaderDeviceDx8, public IShaderAPIDX8, public IHardwareConfigInternal
 {
 public:
 	virtual void EnableSRGBRead( TextureStage_t stage, bool bEnable );
@@ -275,7 +276,7 @@ public:
 	int	 GetDisplayAdapterCount() const;
 
 	// Returns info about each adapter
-	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	void GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const;
 
 	// Returns the number of modes
 	int	 GetModeCount( int adapter ) const;
@@ -317,7 +318,8 @@ public:
 	VertexFormat_t ComputeVertexUsage( int num, StateSnapshot_t* pIds ) const;
 
 	// Page flip
-	void SwapBuffers( );
+	void SwapBuffers( ) { Present(); }
+	virtual void Present();
 
 	// Uses a state snapshot
 	void UseSnapshot( StateSnapshot_t snapshot );
@@ -783,20 +785,6 @@ private:
 		};
 	};
 
-	// Allow us to override support level based on device + vendor id
-	struct DeviceSupportLevels_t
-	{
-		int m_nVendorId;
-		int m_nDeviceIdMin;
-		int m_nDeviceIdMax;
-		int m_nDXSupportLevel;
-		int m_nCreateQuery;		// Whether the card supports CreateQuery or not.  -1 = detect, 1 = yes, 0 = no.
-		char m_pShaderDLL[32];
-		bool m_bFastZReject;
-		bool m_bFastClipping;
-		bool m_bNeedsATICentroidHack;
-	};
-
 	enum CompressedTextureState_t
 	{
 		COMPRESSED_TEXTURES_ON,
@@ -1113,12 +1101,6 @@ private:
 	// Compute the effective DX support level based on all the other caps
 	void ComputeDXSupportLevel();
 
-	// Read dx support levels
-	void ReadDXSupportLevels();
-
-	// Gets the hardware-specific info for the current card
-	const DeviceSupportLevels_t *GetCardSpecificInfo();
-
 	// Gets the surface associated with a texture (refcount of surface is increased)
 	IDirect3DSurface* GetTextureSurface( unsigned int tex );
 	IDirect3DSurface* GetDepthTextureSurface( unsigned int tex );
@@ -1168,7 +1150,6 @@ private:
 
 	// Mode info
 	MaterialVideoMode_t		m_Mode;
-	D3DPRESENT_PARAMETERS	m_PresentParameters;
 	int						m_DeviceSupportsCreateQuery;
 
 	int			m_ModeFlags;
@@ -1186,10 +1167,6 @@ private:
 	bool		m_UsingTextureRenderTarget;
 	int			m_ViewportMaxWidth;
 	int			m_ViewportMaxHeight;
-
-	// Which device are we using?
-	UINT		m_DisplayAdapter;
-	D3DDEVTYPE	m_DeviceType;
 
 	// Ambient cube map ok?
 	int m_CachedAmbientLightCube;
@@ -1215,9 +1192,6 @@ private:
 	{
 		return m_Textures[ index ];
 	}
-
-	// Various support levels
-	CUtlVector< DeviceSupportLevels_t >	m_DeviceSupportLevels;
 
 	// Stores all textures...
 	CUtlVector< Texture_t >	m_Textures;
@@ -1320,6 +1294,9 @@ IMaterialSystemHardwareConfig *g_pHardwareConfig = &g_ShaderAPIDX8;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderAPIDX8, IShaderAPI, 
 									SHADERAPI_INTERFACE_VERSION, g_ShaderAPIDX8 )
 
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderAPIDX8, IShaderDevice,
+				SHADER_DEVICE_INTERFACE_VERSION, g_ShaderAPIDX8 )
+
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderAPIDX8, IMaterialSystemHardwareConfig, 
 				MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, g_ShaderAPIDX8 )
 
@@ -1405,13 +1382,14 @@ bool CShaderAPIDX8::Init( IShaderUtil* pShaderUtil, IBaseFileSystem* pFileSystem
 	g_pShaderUtil = pShaderUtil;
 	g_pFileSystem = pFileSystem;
 
-	// Read dx support levels
-	ReadDXSupportLevels();
-
-	// Create the main interface
-	m_pD3D = Direct3DCreate9(D3D_SDK_VERSION);
-    if (!m_pD3D)
-        return false;
+	// ShaderApi022 can also be initialized directly by older tools.
+	m_pD3D = g_pShaderDeviceMgrDx8->D3D();
+	if ( m_pD3D )
+		m_pD3D->AddRef();
+	else
+		m_pD3D = Direct3DCreate9(D3D_SDK_VERSION);
+	if ( !m_pD3D )
+		return false;
 
 	// Set up hardware information for this adapter...
 	m_DeviceType = (nAdapterFlags & MATERIAL_INIT_REFERENCE_RASTERIZER) ? 
@@ -1453,7 +1431,7 @@ int CShaderAPIDX8::GetDisplayAdapterCount() const
 //-----------------------------------------------------------------------------
 // Returns info about each adapter
 //-----------------------------------------------------------------------------
-void CShaderAPIDX8::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+void CShaderAPIDX8::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const
 {
 	Assert( m_pD3D && (adapter < GetDisplayAdapterCount()) );
 	
@@ -2551,103 +2529,6 @@ void CShaderAPIDX8::CreateMatrixStacks()
 
 
 //-----------------------------------------------------------------------------
-// Read dx support levels
-//-----------------------------------------------------------------------------
-static inline int ReadHexValue( KeyValues *pVal, const char *pName )
-{
-	const char *pString = pVal->GetString( pName, NULL );
-	if (!pString)
-	{
-		return -1;
-	}
-
-	char *pTemp;
-	int nVal = strtol( pString, &pTemp, 16 );
-	return (pTemp != pString) ? nVal : -1;
-}
-
-
-//-----------------------------------------------------------------------------
-// Read dx support levels
-//-----------------------------------------------------------------------------
-#define SUPPORT_CFG_FILE "dxsupport.cfg"
-
-void CShaderAPIDX8::ReadDXSupportLevels()
-{
-	m_DeviceSupportLevels.RemoveAll();
-
-	if( CommandLine()->CheckParm( "-ignoredxsupportcfg" ) )
-	{
-		return;
-	}
-	
-	KeyValues * cfg = new KeyValues("dxsupport");
-	if (!cfg->LoadFromFile( g_pFileSystem, SUPPORT_CFG_FILE, "EXECUTABLE_PATH" ))
-		return;
-
-	KeyValues *pGroup = cfg->GetFirstSubKey();
-	for( pGroup = cfg->GetFirstSubKey(); pGroup; pGroup = pGroup->GetNextKey() )
-	{
-		DeviceSupportLevels_t info;
-		info.m_nVendorId = ReadHexValue( pGroup, "VendorID" );
-		if ( info.m_nVendorId == -1 )
-			continue;
-
-		info.m_nDeviceIdMin = ReadHexValue( pGroup, "MinDeviceID" );
-		if ( info.m_nDeviceIdMin == -1 )
-			continue;
-
-		info.m_nDeviceIdMax = ReadHexValue( pGroup, "MaxDeviceID" );
-		if ( info.m_nDeviceIdMax == -1 )
-			continue;
-
-		info.m_nDXSupportLevel = pGroup->GetInt( "DXLevel", 0 );
-		const char *pShaderDLL = pGroup->GetString( "ShaderDLL", NULL );
-		if ( pShaderDLL )
-		{
-			Q_strncpy( info.m_pShaderDLL, pShaderDLL, 32 );
-		}
-		else
-		{
-			info.m_pShaderDLL[0] = 0;
-		}
-
-		info.m_bFastZReject = pGroup->GetInt( "FastZReject", 0 ) != 0;
-		info.m_bFastClipping = pGroup->GetInt( "FastClip", 0 ) != 0;
-		info.m_nCreateQuery = pGroup->GetInt( "CreateQuery", -1 ) != 0;
-		info.m_bNeedsATICentroidHack = pGroup->GetInt( "CentroidHack", 0 ) != 0;
-
-		m_DeviceSupportLevels.AddToTail( info );
-	}
-
-	cfg->deleteThis();
-}
-
-
-  
-//-----------------------------------------------------------------------------
-// Gets the hardware-specific info for the current card
-//-----------------------------------------------------------------------------
-const CShaderAPIDX8::DeviceSupportLevels_t *CShaderAPIDX8::GetCardSpecificInfo()
-{
-	int nCount = m_DeviceSupportLevels.Count();
-	for ( int i = 0; i < nCount; ++ i)
-	{
-		const DeviceSupportLevels_t &info = m_DeviceSupportLevels[i];
-		if ( ( info.m_nVendorId == m_nVendorId ) &&
-			 ( info.m_nDeviceIdMax >= m_nDeviceId ) &&
-			 ( info.m_nDeviceIdMin <= m_nDeviceId ) )
-		{
-			return &info;
-		}
-	}
-
-	return NULL;
-}
-
-
-
-//-----------------------------------------------------------------------------
 // Compute the effective DX support level based on all the other caps
 //-----------------------------------------------------------------------------
 void CShaderAPIDX8::ComputeDXSupportLevel()
@@ -2940,24 +2821,28 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 
 	// Hardware-specific overrides
 	int nForcedDXLevel = CommandLine()->ParmValue( "-dxlevel", 0 );
-	const DeviceSupportLevels_t *pInfo = GetCardSpecificInfo();
+	KeyValues *pCfg = g_pShaderDeviceMgrDx8->ReadDXSupportKeyValues( g_pFileSystem );
+	KeyValues *pInfo = pCfg ? g_pShaderDeviceMgrDx8->FindCardSpecificConfig( pCfg, m_nVendorId, m_nDeviceId ) : NULL;
 	if ( pInfo )
 	{
-		m_Caps.m_UseFastClipping = pInfo->m_bFastClipping;
-		m_Caps.m_bFastZReject = pInfo->m_bFastZReject;
-		m_Caps.m_bNeedsATICentroidHack = pInfo->m_bNeedsATICentroidHack;
-		m_DeviceSupportsCreateQuery = pInfo->m_nCreateQuery;
+		m_Caps.m_UseFastClipping = pInfo->GetInt( "FastClip", 0 ) != 0;
+		m_Caps.m_bFastZReject = pInfo->GetInt( "FastZReject", 0 ) != 0;
+		m_Caps.m_bNeedsATICentroidHack = pInfo->GetInt( "CentroidHack", 0 ) != 0;
+		m_DeviceSupportsCreateQuery = pInfo->GetInt( "CreateQuery", -1 ) != 0;
+		Q_strncpy( m_Caps.m_pShaderDLL, pInfo->GetString( "ShaderDLL", "" ), sizeof( m_Caps.m_pShaderDLL ) );
 
-		strcpy( m_Caps.m_pShaderDLL, pInfo->m_pShaderDLL );
-		if( nForcedDXLevel > 0 )
+		int nDXSupportLevel = pInfo->GetInt( "DXLevel", 0 );
+		if ( nForcedDXLevel > 0 )
 		{
 			m_Caps.m_DXSupportLevel = max( nForcedDXLevel, m_Caps.m_DXSupportLevel );
 		}
-		else if ( pInfo->m_nDXSupportLevel > 0 )
+		else if ( nDXSupportLevel > 0 )
 		{
-			m_Caps.m_DXSupportLevel = pInfo->m_nDXSupportLevel; 
+			m_Caps.m_DXSupportLevel = nDXSupportLevel;
 		}
 	}
+	if ( !g_pShaderDeviceMgrDx8->D3D() )
+		g_pShaderDeviceMgrDx8->ReleaseDXSupportKeyValues();
 
 	// HACK HACK HACK!!
 	// If we aren't using stdshader_hdr_dx9.dll, don't bother trying to use hdr.
@@ -4165,6 +4050,9 @@ void CShaderAPIDX8::EndFrame()
 
 void CShaderAPIDX8::ReleaseResources()
 {
+	if ( !m_pD3DDevice )
+		return;
+
 	FreeFrameSyncObjects();
 	ReleaseAmbientCubeTexture();
 	MeshMgr()->ReleaseBuffers();
@@ -4217,6 +4105,9 @@ void CShaderAPIDX8::ReleaseResources()
 
 void CShaderAPIDX8::ReacquireResources()
 {
+	if ( !m_pD3DDevice )
+		return;
+
 	AcquireRenderTargets();
 	CreateAmbientCubeTexture();
 	MeshMgr()->RestoreBuffers();
@@ -4377,7 +4268,7 @@ void CShaderAPIDX8::ComputeFillRate()
 // Page Flipc
 //-----------------------------------------------------------------------------
 
-void CShaderAPIDX8::SwapBuffers( )
+void CShaderAPIDX8::Present()
 {
 	// need to flush the dynamic buffer
 	FlushBufferedPrimitives();

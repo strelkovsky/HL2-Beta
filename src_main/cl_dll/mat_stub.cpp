@@ -212,7 +212,7 @@ public:
 	}
 
 	// Returns info about each adapter
-	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const
 	{
 	}
 

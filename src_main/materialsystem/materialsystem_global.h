@@ -20,6 +20,7 @@
 #endif
 
 #include "imaterialsysteminternal.h"
+#include "shaderapi/IShaderDevice.h"
 #include "tier0/dbg.h"
 
 //-----------------------------------------------------------------------------
@@ -58,6 +59,8 @@ extern MaterialSystem_Config_t g_config;
 extern float			g_ooOverbright;
 extern int				g_FrameNum;
 
+extern IShaderDeviceMgr *g_pShaderDeviceMgr;
+extern IShaderDevice *g_pShaderDevice;
 extern IShaderAPI*	g_pShaderAPI;
 extern IShaderShadow* g_pShaderShadow;
 extern IFileSystem *g_pFileSystem;

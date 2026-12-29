@@ -826,7 +826,7 @@ int CMaterial::ParseMaterialVars( IShader* pShader, KeyValues& keyValues,
 	while( pVar )
 	{
 		// Variables preceeded by a '%' are used by the tools only
-		if ((pVar->GetName()[0] == '%') && (g_pShaderAPI->IsUsingGraphics()) && (!g_config.bEditMode) )
+		if ((pVar->GetName()[0] == '%') && (g_pShaderDevice->IsUsingGraphics()) && (!g_config.bEditMode) )
 			goto nextVar;
 
 		// See if the var is a flag...
@@ -985,7 +985,7 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 		// Now that the material vars are parsed, see if there's a fallback
 		// But only if we're not in the tools
 /*
-		if (!g_pShaderAPI->IsUsingGraphics())
+		if (!g_pShaderDevice->IsUsingGraphics())
 			break;
 */
 
@@ -1538,7 +1538,7 @@ void CMaterial::Uncache( bool bForceUncacheVars )
 //-----------------------------------------------------------------------------
 void CMaterial::Refresh()
 {
-	if ( g_pShaderAPI->IsUsingGraphics() )
+	if ( g_pShaderDevice->IsUsingGraphics() )
 	{
 		Uncache();
 		Precache();
@@ -1651,7 +1651,7 @@ void CMaterial::SetShader( const char *pShaderName )
 
 		// Now that the material vars are parsed, see if there's a fallback
 		// But only if we're not in the tools
-		if (!g_pShaderAPI->IsUsingGraphics())
+		if (!g_pShaderDevice->IsUsingGraphics())
 			break;
 
 		// Check for a fallback; if not, we're done

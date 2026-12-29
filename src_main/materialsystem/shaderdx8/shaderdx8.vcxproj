@@ -75,6 +75,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include=".\shaderdevicebase.cpp" />
+    <ClInclude Include=".\shaderdevicebase.h" />
+    <ClCompile Include=".\shaderdevicedx8.cpp" />
+    <ClInclude Include=".\shaderdevicedx8.h" />
     <ClCompile Include="..\..\engine\ucrt_memimports.cpp" />
     <ClCompile Include="..\..\public\characterset.cpp" />
     <ClCompile Include=".\CMaterialSystemStats.cpp" />

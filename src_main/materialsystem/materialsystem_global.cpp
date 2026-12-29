@@ -19,6 +19,8 @@
 
 float g_ooOverbright;														  
 int g_FrameNum;
+IShaderDeviceMgr *g_pShaderDeviceMgr = NULL;
+IShaderDevice *g_pShaderDevice = NULL;
 IShaderAPI *g_pShaderAPI = 0;
 IShaderShadow* g_pShaderShadow = 0;
 IFileSystem *g_pFileSystem = 0;

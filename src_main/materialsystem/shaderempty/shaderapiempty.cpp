@@ -12,6 +12,8 @@
 //=============================================================================
 
 #include "shaderapiempty.h"
+#include "shaderapi/IShaderDevice.h"
+#include "vstdlib/strtools.h"
 
 //-----------------------------------------------------------------------------
 // The empty shader shadow
@@ -128,6 +130,87 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderShadowEmpty, IShaderShadow,
 
 #ifndef SHADERAPI_CUSTOM_BACKEND
 static CShaderAPIEmpty g_ShaderAPIEmpty;
+
+class CShaderDeviceEmpty : public IShaderDevice
+{
+public:
+	// Methods of IShaderDevice
+	virtual int GetCurrentAdapter() const { return 0; }
+	virtual bool IsUsingGraphics() const { return false; }
+	virtual void SpewDriverInfo() const;
+	virtual ImageFormat GetBackBufferFormat() const { return IMAGE_FORMAT_RGB888; }
+	virtual void GetBackBufferDimensions( int& width, int& height ) const;
+	virtual int  StencilBufferBits() const { return 0; }
+	virtual bool IsAAEnabled() const { return false; }
+	virtual void Present( ) {}
+	virtual void GetWindowSize( int &width, int &height ) const;
+	virtual bool AddView( void* hwnd );
+	virtual void RemoveView( void* hwnd );
+	virtual void SetView( void* hwnd );
+	virtual void ReleaseResources();
+	virtual void ReacquireResources();
+	virtual IMesh* CreateStaticMesh( uint64 fmt, const char *pTextureBudgetGroup, IMaterial * pMaterial = NULL );
+	virtual void DestroyStaticMesh( IMesh* mesh );
+	virtual IShaderBuffer* CompileShader( const char *pProgram, size_t nBufLen, const char *pShaderVersion ) { return NULL; }
+	virtual VertexShaderHandle_t CreateVertexShader( IShaderBuffer* pShaderBuffer ) { return VERTEX_SHADER_HANDLE_INVALID; }
+	virtual void DestroyVertexShader( VertexShaderHandle_t hShader ) {}
+	virtual GeometryShaderHandle_t CreateGeometryShader( IShaderBuffer* pShaderBuffer ) { return GEOMETRY_SHADER_HANDLE_INVALID; }
+	virtual void DestroyGeometryShader( GeometryShaderHandle_t hShader ) {}
+	virtual PixelShaderHandle_t CreatePixelShader( IShaderBuffer* pShaderBuffer ) { return PIXEL_SHADER_HANDLE_INVALID; }
+	virtual void DestroyPixelShader( PixelShaderHandle_t hShader ) {}
+	virtual IVertexBuffer *CreateVertexBuffer( ShaderBufferType_t type, uint64 fmt, int nVertexCount, const char *pBudgetGroup );
+	virtual void DestroyVertexBuffer( IVertexBuffer *pVertexBuffer );
+	virtual IIndexBuffer *CreateIndexBuffer( ShaderBufferType_t bufferType, MaterialIndexFormat_t fmt, int nIndexCount, const char *pBudgetGroup );
+	virtual void DestroyIndexBuffer( IIndexBuffer *pIndexBuffer );
+	virtual IVertexBuffer *GetDynamicVertexBuffer( int streamID, uint64 vertexFormat, bool bBuffered );
+	virtual IIndexBuffer *GetDynamicIndexBuffer( MaterialIndexFormat_t fmt, bool bBuffered );
+	virtual void SetHardwareGammaRamp( float fGamma, float fGammaTVRangeMin, float fGammaTVRangeMax, float fGammaTVExponent, bool bTVEnabled ) {}
+	virtual void EnableNonInteractiveMode( MaterialNonInteractiveMode_t mode, ShaderNonInteractiveInfo_t *pInfo ) {}
+	virtual void RefreshFrontBufferNonInteractive( ) {}
+
+private:
+	CEmptyMesh m_Mesh;
+};
+
+static CShaderDeviceEmpty s_ShaderDeviceEmpty;
+
+// FIXME: Remove; it's for backward compat with the materialsystem only for now
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderDeviceEmpty, IShaderDevice,
+								  SHADER_DEVICE_INTERFACE_VERSION, s_ShaderDeviceEmpty )
+
+
+//-----------------------------------------------------------------------------
+// The empty implementation of the shader device manager
+//-----------------------------------------------------------------------------
+class CShaderDeviceMgrEmpty : public IShaderDeviceMgr
+{
+public:
+	// Methods of IAppSystem
+	virtual bool Connect( CreateInterfaceFn factory );
+	virtual void Disconnect();
+	virtual void *QueryInterface( const char *pInterfaceName );
+	virtual InitReturnVal_t Init();
+	virtual void Shutdown();
+
+public:
+	// Methods of IShaderDeviceMgr
+	virtual int	 GetAdapterCount() const;
+	virtual void GetAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	virtual bool GetRecommendedConfigurationInfo( int nAdapter, int nDXLevel, KeyValues *pKeyValues );
+	virtual int	 GetModeCount( int adapter ) const;
+	virtual void GetModeInfo( ShaderDisplayMode_t *pInfo, int nAdapter, int mode ) const;
+	virtual void GetCurrentModeInfo( ShaderDisplayMode_t* pInfo, int nAdapter ) const;
+	virtual bool SetAdapter( int nAdapter, int nFlags );
+	virtual CreateInterfaceFn SetMode( void *hWnd, int nAdapter, const ShaderDeviceInfo_t& mode );
+	virtual void AddModeChangeCallback( ShaderModeChangeCallbackFunc_t func ) {}
+	virtual void RemoveModeChangeCallback( ShaderModeChangeCallbackFunc_t func ) {}
+};
+
+static CShaderDeviceMgrEmpty s_ShaderDeviceMgrEmpty;
+
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderDeviceMgrEmpty, IShaderDeviceMgr,
+								  SHADER_DEVICE_MGR_INTERFACE_VERSION, s_ShaderDeviceMgrEmpty )
+
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderAPIEmpty, IShaderAPI,
                                 SHADERAPI_INTERFACE_VERSION, g_ShaderAPIEmpty )
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CShaderAPIEmpty, IMaterialSystemHardwareConfig,
@@ -143,6 +226,202 @@ IShaderUtil* ShaderUtil()
 {
 	return g_pShaderUtil;
 }
+
+#ifndef SHADERAPI_CUSTOM_BACKEND
+//-----------------------------------------------------------------------------
+// Factory to return from SetMode
+//-----------------------------------------------------------------------------
+static void* ShaderInterfaceFactory( const char *pInterfaceName, int *pReturnCode )
+{
+	if ( pReturnCode )
+	{
+		*pReturnCode = IFACE_OK;
+	}
+	if ( !Q_stricmp( pInterfaceName, SHADER_DEVICE_INTERFACE_VERSION ) )
+		return static_cast< IShaderDevice* >( &s_ShaderDeviceEmpty );
+	if ( !Q_stricmp( pInterfaceName, SHADERAPI_INTERFACE_VERSION ) )
+		return static_cast< IShaderAPI* >( &g_ShaderAPIEmpty );
+	if ( !Q_stricmp( pInterfaceName, SHADERSHADOW_INTERFACE_VERSION ) )
+		return static_cast< IShaderShadow* >( &g_ShaderShadow );
+
+	if ( pReturnCode )
+	{
+		*pReturnCode = IFACE_FAILED;
+	}
+	return NULL;
+}
+
+
+//-----------------------------------------------------------------------------
+//
+// CShaderDeviceMgrEmpty
+//
+//-----------------------------------------------------------------------------
+bool CShaderDeviceMgrEmpty::Connect( CreateInterfaceFn factory )
+{
+	// So others can access it
+	g_pShaderUtil = (IShaderUtil*)factory( SHADER_UTIL_INTERFACE_VERSION, NULL );
+
+	return true;
+}
+
+void CShaderDeviceMgrEmpty::Disconnect()
+{
+	g_pShaderUtil = NULL;
+}
+
+void *CShaderDeviceMgrEmpty::QueryInterface( const char *pInterfaceName )
+{
+	if ( !Q_stricmp( pInterfaceName, SHADER_DEVICE_MGR_INTERFACE_VERSION ) )
+		return static_cast< IShaderDeviceMgr* >( this );
+	if ( !Q_stricmp( pInterfaceName, MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION ) )
+		return static_cast< IMaterialSystemHardwareConfig* >( &g_ShaderAPIEmpty );
+	return NULL;
+}
+
+InitReturnVal_t CShaderDeviceMgrEmpty::Init()
+{
+	return INIT_OK;
+}
+
+void CShaderDeviceMgrEmpty::Shutdown()
+{
+
+}
+
+// Sets the adapter
+bool CShaderDeviceMgrEmpty::SetAdapter( int nAdapter, int nFlags )
+{
+	return true;
+}
+
+// FIXME: Is this a public interface? Might only need to be private to shaderapi
+CreateInterfaceFn CShaderDeviceMgrEmpty::SetMode( void *hWnd, int nAdapter, const ShaderDeviceInfo_t& mode )
+{
+	return ShaderInterfaceFactory;
+}
+
+// Gets the number of adapters...
+int	 CShaderDeviceMgrEmpty::GetAdapterCount() const
+{
+	return 0;
+}
+
+bool CShaderDeviceMgrEmpty::GetRecommendedConfigurationInfo( int nAdapter, int nDXLevel, KeyValues *pKeyValues )
+{
+	return true;
+}
+
+// Returns info about each adapter
+void CShaderDeviceMgrEmpty::GetAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+{
+	memset( &info, 0, sizeof( info ) );
+	info.m_nDXSupportLevel = 90;
+}
+
+// Returns the number of modes
+int	 CShaderDeviceMgrEmpty::GetModeCount( int nAdapter ) const
+{
+	return 0;
+}
+
+// Returns mode information..
+void CShaderDeviceMgrEmpty::GetModeInfo( ShaderDisplayMode_t *pInfo, int nAdapter, int nMode ) const
+{
+}
+
+void CShaderDeviceMgrEmpty::GetCurrentModeInfo( ShaderDisplayMode_t* pInfo, int nAdapter ) const
+{
+}
+
+
+//-----------------------------------------------------------------------------
+//
+// Shader device empty
+//
+//-----------------------------------------------------------------------------
+void CShaderDeviceEmpty::GetWindowSize( int &width, int &height ) const
+{
+	width = 0;
+	height = 0;
+}
+
+void CShaderDeviceEmpty::GetBackBufferDimensions( int& width, int& height ) const
+{
+	width = 1024;
+	height = 768;
+}
+
+// Use this to spew information about the 3D layer
+void CShaderDeviceEmpty::SpewDriverInfo() const
+{
+	Warning("Empty shader\n");
+}
+
+// Creates/ destroys a child window
+bool CShaderDeviceEmpty::AddView( void* hwnd )
+{
+	return true;
+}
+
+void CShaderDeviceEmpty::RemoveView( void* hwnd )
+{
+}
+
+// Activates a view
+void CShaderDeviceEmpty::SetView( void* hwnd )
+{
+}
+
+void CShaderDeviceEmpty::ReleaseResources()
+{
+}
+
+void CShaderDeviceEmpty::ReacquireResources()
+{
+}
+
+// Creates/destroys Mesh
+IMesh* CShaderDeviceEmpty::CreateStaticMesh( uint64 fmt, const char *pTextureBudgetGroup, IMaterial * pMaterial )
+{
+	return &m_Mesh;
+}
+
+void CShaderDeviceEmpty::DestroyStaticMesh( IMesh* mesh )
+{
+}
+
+// Creates/destroys static vertex + index buffers
+IVertexBuffer *CShaderDeviceEmpty::CreateVertexBuffer( ShaderBufferType_t type, uint64 fmt, int nVertexCount, const char *pTextureBudgetGroup )
+{
+	return NULL;
+}
+
+void CShaderDeviceEmpty::DestroyVertexBuffer( IVertexBuffer *pVertexBuffer )
+{
+
+}
+
+IIndexBuffer *CShaderDeviceEmpty::CreateIndexBuffer( ShaderBufferType_t bufferType, MaterialIndexFormat_t fmt, int nIndexCount, const char *pTextureBudgetGroup )
+{
+	return NULL;
+}
+
+void CShaderDeviceEmpty::DestroyIndexBuffer( IIndexBuffer *pIndexBuffer )
+{
+
+}
+
+IVertexBuffer *CShaderDeviceEmpty::GetDynamicVertexBuffer( int streamID, uint64 vertexFormat, bool bBuffered )
+{
+	return NULL;
+}
+
+IIndexBuffer *CShaderDeviceEmpty::GetDynamicIndexBuffer( MaterialIndexFormat_t fmt, bool bBuffered )
+{
+	return NULL;
+}
+#endif
   
 
 //-----------------------------------------------------------------------------
@@ -569,7 +848,7 @@ int	 CShaderAPIEmpty::GetDisplayAdapterCount() const
 }
 
 // Returns info about each adapter
-void CShaderAPIEmpty::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+void CShaderAPIEmpty::GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const
 {
 }
 
@@ -1609,4 +1888,3 @@ void CShaderAPIEmpty::SetShaderDLL( ShaderDLL_t hShaderDLL )
 void CShaderAPIEmpty::SyncToken( const char *pToken )
 {
 }
-

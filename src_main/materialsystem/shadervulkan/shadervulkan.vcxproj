@@ -43,6 +43,10 @@
     <ClCompile><PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization></ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\public\KeyValues.cpp" />
+    <ClCompile Include="..\..\public\utlbuffer.cpp" />
+    <ClCompile Include="..\shaderdx8\shaderdevicebase.cpp" />
+    <ClInclude Include="..\shaderdx8\shaderdevicebase.h" />
     <ClCompile Include="..\..\public\interface.cpp" />
     <ClCompile Include="..\shaderempty\shaderapiempty.cpp">
       <PreprocessorDefinitions>SHADERAPI_CUSTOM_BACKEND;%(PreprocessorDefinitions)</PreprocessorDefinitions>

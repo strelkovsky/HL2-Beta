@@ -936,7 +936,7 @@ void CTexture::SetFilterState()
 void CTexture::DownloadTexture( Rect_t *pRect )
 {
 	// No downloading necessary if there's no graphics
-	if( !g_pShaderAPI->IsUsingGraphics() )
+	if( !g_pShaderDevice->IsUsingGraphics() )
 		return;
 
 	// We don't know the actual size of the texture at this stage...
@@ -968,7 +968,7 @@ void CTexture::Download( Rect_t *pRect )
 //-----------------------------------------------------------------------------
 void CTexture::Bind( TextureStage_t stage, int iFrame )
 {	
-	if( g_pShaderAPI->IsUsingGraphics() )
+	if( g_pShaderDevice->IsUsingGraphics() )
 	{
 		if( iFrame < 0 || iFrame >= m_nFrameCount )
 		{
@@ -1386,7 +1386,7 @@ bool CTexture::SetupDebuggingTextures( IVTFTexture *pTexture )
 //-----------------------------------------------------------------------------
 void CTexture::ConvertToActualFormat( IVTFTexture *pVTFTexture )
 {
-	if( !g_pShaderAPI->IsUsingGraphics() )
+	if( !g_pShaderDevice->IsUsingGraphics() )
 	{
 		return;
 	}

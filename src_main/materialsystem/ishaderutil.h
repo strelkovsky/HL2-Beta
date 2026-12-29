@@ -29,6 +29,7 @@ struct ImageFormatInfo_t;
 enum TextureStage_t;
 
 
+#define SHADER_UTIL_INTERFACE_VERSION "VShaderUtil001"
 class IShaderUtil
 {
 public:

@@ -11,6 +11,7 @@
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "materialsystem/imaterialsystemstats.h"
 #include "shaderapi.h"
+#include "shaderapi/IShaderDevice.h"
 #include "materialsystem/imesh.h"
 #include "pixelwriter.h"
 #include "materialsystem/ivulkanlights.h"
@@ -1099,6 +1100,8 @@ int main(int argc, char **argv)
     auto api = static_cast<IShaderAPI *>(factory(SHADERAPI_INTERFACE_VERSION, nullptr));
     auto config = static_cast<IMaterialSystemHardwareConfig *>(factory(MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, nullptr));
     CHECK(api && config && factory(SHADERSHADOW_INTERFACE_VERSION, nullptr));
+    auto device = static_cast<IShaderDevice *>(factory(SHADER_DEVICE_INTERFACE_VERSION, nullptr));
+    CHECK(device && factory(SHADER_DEVICE_MGR_INTERFACE_VERSION, nullptr));
     auto stats = static_cast<IMaterialSystemStats *>(factory(MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, nullptr));
     CHECK(stats);
     HWND window = CreateWindowA("STATIC", "Vulkan smoke", WS_POPUP, 0, 0, 320, 240,
@@ -1162,8 +1165,13 @@ int main(int argc, char **argv)
     api->GetViewport(left, top, width, height);
     CHECK(!left && !top && width == 480 && height == 270);
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
+    CHECK(device->GetCurrentAdapter() == 0);
+    device->ReleaseResources();
+    CHECK(!device->IsUsingGraphics());
+    device->ReacquireResources();
+    CHECK(device->IsUsingGraphics());
     DrawDemo(api);
-    api->SwapBuffers();
+    device->Present();
     CHECK(api->IsUsingGraphics());
     if (argc > 1 && !strcmp(argv[1], "--show"))
     {

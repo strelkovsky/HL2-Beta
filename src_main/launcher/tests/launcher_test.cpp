@@ -5,6 +5,7 @@
 #include "engine_launcher_api.h"
 #include "icvar.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "shaderapi/IShaderDevice.h"
 #include "vstdlib/icommandline.h"
 
 #define CHECK(x) do { if ( !(x) ) { fprintf( stderr, "line %d: %s\n", __LINE__, #x ); ExitProcess( 90 ); } } while (0)
@@ -33,6 +34,8 @@ public:
 			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
 		CHECK( factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL ) );
+		CHECK( factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL ) );
+		CHECK( factory( SHADER_DEVICE_INTERFACE_VERSION, NULL ) );
 		const char *shaderAPI = CommandLine()->FindParm( "-noshaderapi" ) ? "shaderapiempty.dll" :
 			( CommandLine()->FindParm( "-vulkan" ) ? "shaderapivulkan.dll" : "shaderapidx9.dll" );
 		CHECK( GetModuleHandleA( shaderAPI ) );
@@ -61,6 +64,19 @@ public:
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
+		IShaderDeviceMgr *mgr = (IShaderDeviceMgr*)m_factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL );
+		IShaderDevice *device = (IShaderDevice*)m_factory( SHADER_DEVICE_INTERFACE_VERSION, NULL );
+		if ( !CommandLine()->FindParm( "-noshaderapi" ) )
+		{
+			int adapter = device->GetCurrentAdapter();
+			CHECK( adapter >= 0 && adapter < mgr->GetAdapterCount() );
+			MaterialAdapterInfo_t info;
+			mgr->GetAdapterInfo( adapter, info );
+			CHECK( info.m_pDriverName[0] && mgr->GetModeCount( adapter ) > 0 );
+			ShaderDisplayMode_t mode;
+			mgr->GetCurrentModeInfo( &mode, adapter );
+			CHECK( mode.m_nWidth > 0 && mode.m_nHeight > 0 );
+		}
 		fprintf( stderr, "[Init]" );
 		if ( GetEnvironmentVariableA( "TEST_INIT_RESTART", NULL, 0 ) && CommandLine()->FindParm( "-windowed" ) )
 			return (InitReturnVal_t)INIT_RESTART;

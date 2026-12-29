@@ -138,6 +138,13 @@ enum MaterialVertexFormat_t
 	MATERIAL_VERTEX_FORMAT_COLOR,
 };
 
+enum MaterialIndexFormat_t
+{
+	MATERIAL_INDEX_FORMAT_UNKNOWN = -1,
+	MATERIAL_INDEX_FORMAT_16BIT = 0,
+	MATERIAL_INDEX_FORMAT_32BIT,
+};
+
 enum MaterialFogMode_t
 {
 	MATERIAL_FOG_NONE,
@@ -150,6 +157,15 @@ enum MaterialHeightClipMode_t
 	MATERIAL_HEIGHTCLIPMODE_DISABLE,
 	MATERIAL_HEIGHTCLIPMODE_RENDER_ABOVE_HEIGHT,
 	MATERIAL_HEIGHTCLIPMODE_RENDER_BELOW_HEIGHT
+};
+
+enum MaterialNonInteractiveMode_t
+{
+	MATERIAL_NON_INTERACTIVE_MODE_NONE = -1,
+	MATERIAL_NON_INTERACTIVE_MODE_STARTUP = 0,
+	MATERIAL_NON_INTERACTIVE_MODE_LEVEL_LOAD,
+
+	MATERIAL_NON_INTERACTIVE_MODE_COUNT,
 };
 
 //-----------------------------------------------------------------------------
@@ -219,6 +235,20 @@ enum
 };
 
 struct MaterialAdapterInfo_t
+{
+	char m_pDriverName[MATERIAL_ADAPTER_NAME_LENGTH];
+	unsigned int m_VendorID;
+	unsigned int m_DeviceID;
+	unsigned int m_SubSysID;
+	unsigned int m_Revision;
+	int m_nDXSupportLevel;			// This is the *preferred* dx support level
+	int m_nMaxDXSupportLevel;
+	unsigned int m_nDriverVersionHigh;
+	unsigned int m_nDriverVersionLow;
+};
+
+// Adapter record used by VMaterialSystem060 and ShaderApi022.
+struct MaterialAdapterInfo060_t
 {
 	char m_pDriverName[MATERIAL_ADAPTER_NAME_LENGTH];
 	char m_pDriverDescription[MATERIAL_ADAPTER_NAME_LENGTH];
@@ -341,7 +371,7 @@ public:
 	virtual int					GetDisplayAdapterCount() const = 0;
 
 	// Returns info about each adapter
-	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const = 0;
+	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo060_t& info ) const = 0;
 
 	// Returns the number of modes
 	virtual int					GetModeCount( int adapter ) const = 0;
