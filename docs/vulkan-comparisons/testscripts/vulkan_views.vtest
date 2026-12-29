@@ -1,0 +1,51 @@
+map d1_canals_06
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+r_waterdrawreflection 1
+r_waterdrawrefraction 1
+r_cheapwaterend 7000
+r_cheapwaterstart 6000
+Test_Wait 0.2
+noclip
+setpos 5696 5760 -472
+setang 6 257 0
+Test_Wait 0.5
+clear
+screenshot vulkan_tow
+Test_Wait 0.2
+setpos 5656 5500 -474
+setang 4 239 0
+Test_Wait 0.5
+clear
+screenshot vulkan_tow2
+Test_Wait 0.2
+setpos 5620 5080 -450
+setang 7 263 0
+Test_Wait 0.5
+clear
+screenshot vulkan_tow3
+Test_Wait 0.2
+setpos 384 1472 -473
+setang 5 6 0
+Test_Wait 0.5
+clear
+screenshot vulkan_canal6
+Test_Wait 0.2
+setpos 3800 1400 -474
+setang 5 180 0
+Test_Wait 0.5
+clear
+screenshot vulkan_canal7
+Test_Wait 0.2
+setpos 5560 1720 -478
+setang 6 110 0
+Test_Wait 0.5
+clear
+screenshot vulkan_canal8
+Test_Wait 0.2
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit

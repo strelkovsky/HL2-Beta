@@ -1,0 +1,163 @@
+host_framerate 60
+map d2_coast_03
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+mat_fullbright 0
+mat_specular 1
+mat_fastnobump 0
+mat_normalmaps 0
+r_shadows 1
+noclip
+setpos -1600 800 24
+setang 6 142 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_override_d2_coast_030
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1280 600 90
+setang 10 212 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_override_d2_coast_031
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1600 800 -100
+setang -12 142 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_override_d2_coast_032
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+r_drawvgui 1
+cl_drawhud 1
+host_framerate 0
+sv_cheats 0
+quit

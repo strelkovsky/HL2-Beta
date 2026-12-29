@@ -1,0 +1,143 @@
+host_framerate 60
+map d2_prison_02
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+mat_fullbright 0
+mat_specular 1
+mat_fastnobump 0
+mat_normalmaps 0
+r_shadows 1
+noclip
+setpos -1130 3473 385
+setang -4 270 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_ssao_d2_prison_020
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1114 3150 420
+setang 9 290 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_ssao_d2_prison_021
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+r_drawvgui 1
+cl_drawhud 1
+host_framerate 0
+sv_cheats 0
+quit

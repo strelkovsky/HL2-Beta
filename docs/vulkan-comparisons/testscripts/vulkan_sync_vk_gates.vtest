@@ -1,0 +1,223 @@
+host_framerate 60
+map d1_trainstation_02
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+mat_fullbright 0
+mat_specular 1
+mat_fastnobump 0
+mat_normalmaps 0
+r_shadows 1
+noclip
+setpos -2224 -2328 -16
+setang 4 28 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1270 -1785 166
+setang -4 0 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates1
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1140 -1604 172
+setang -3 1 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates2
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -3050 -4440 36
+setang 0 180 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates3
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -2080 -2260 0
+setang 7 90 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates4
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+setpos -1400 -1960 10
+setang -8 14 0
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+clear
+screenshot vulkan_sync_vk_gates5
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+Test_RunFrame
+r_drawvgui 1
+cl_drawhud 1
+host_framerate 0
+sv_cheats 0
+quit

@@ -1,0 +1,45 @@
+map d2_coast_03
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+r_waterdrawreflection 1
+r_waterdrawrefraction 1
+r_cheapwaterend 7000
+r_cheapwaterstart 6000
+Test_Wait 0.2
+noclip
+setpos -1400 850 55
+setang 7 185 0
+Test_Wait 0.5
+clear
+screenshot vulkan_ocean
+Test_Wait 0.2
+setpos -1600 800 24
+setang 6 142 0
+Test_Wait 0.5
+clear
+screenshot vulkan_ocean2
+Test_Wait 0.2
+setpos -1900 900 34
+setang 5 200 0
+Test_Wait 0.5
+clear
+screenshot vulkan_ocean3
+Test_Wait 0.2
+setpos -2180 600 35
+setang 7 173 0
+Test_Wait 0.5
+clear
+screenshot vulkan_ocean4
+Test_Wait 0.2
+setpos -1740 -4500 42
+setang 7 145 0
+Test_Wait 0.5
+clear
+screenshot vulkan_ocean5
+Test_Wait 0.2
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit

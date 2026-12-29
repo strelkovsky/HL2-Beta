@@ -1,0 +1,40 @@
+map d2_coast_03
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+r_WaterDrawReflection 1
+r_WaterDrawRefraction 1
+Test_Wait 0.2
+noclip
+setpos -1600 800 24
+setang 6 142 0
+Test_Wait 0.7
+clear
+screenshot vulkan_water
+Test_Wait 0.5
+clear
+screenshot vulkan_ripple
+Test_Wait 0.3
+r_WaterDrawReflection 0
+Test_Wait 0.5
+clear
+screenshot vulkan_no_planar
+Test_Wait 0.3
+r_WaterDrawReflection 1
+setpos -1280 600 90
+setang 10 212 0
+Test_Wait 0.7
+clear
+screenshot vulkan_bay
+Test_Wait 0.3
+setpos -1400 850 55
+setang 7 185 0
+Test_Wait 0.6
+clear
+screenshot vulkan_cliffs
+Test_Wait 0.3
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit

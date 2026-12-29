@@ -1,0 +1,58 @@
+map d1_trainstation_02
+Test_Wait 0.8
+sv_cheats 1
+cl_drawhud 0
+r_drawvgui 0
+Test_Wait 0.2
+noclip
+r_shadowcolor 255 255 255
+r_shadows 1
+r_vk_shadow_quality 2
+r_vk_shadow_radius 3
+vk_dlight -2140 -2200 94 570 255 230 195 16
+setpos -2224 -2328 50
+setang 36 9 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade0
+Test_Wait 0.25
+setpos -2224 -2328 22
+setang 22 8 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade1
+Test_Wait 0.25
+setpos -2265 -2300 34
+setang 25 -5 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade2
+Test_Wait 0.25
+setpos -2290 -2430 30
+setang 18 26 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade3
+Test_Wait 0.25
+setpos -2175 -2420 24
+setang 22 53 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade4
+Test_Wait 0.25
+setpos -2250 -2328 95
+setang 42 10 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade5
+Test_Wait 0.25
+setpos -2240 -2328 0
+setang 15 12 0
+Test_Wait 0.45
+clear
+screenshot vulkan_shade6
+Test_Wait 0.25
+r_drawvgui 1
+cl_drawhud 1
+sv_cheats 0
+quit
