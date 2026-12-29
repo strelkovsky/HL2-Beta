@@ -81,7 +81,7 @@ bool MD5_Hash_File(unsigned char digest[16], char *pszFileName )
 	
 	int nSize;
 
-	fp = g_pFileSystem->Open( pszFileName, "rb" );
+	fp = g_pFileSystem->Open( pszFileName, "rb", "EXECUTABLE_PATH" );
 	if ( fp == FILESYSTEM_INVALID_HANDLE )
 		return false;
 
@@ -168,7 +168,7 @@ int CheckExeChecksum( void )
 	strcat( datfile, ".dat" );
 
 	// Check .dat file ( or write a new one if running with -newdat )
-	FileHandle_t fp = g_pFileSystem->Open( datfile, "rb" );
+	FileHandle_t fp = g_pFileSystem->Open( datfile, "rb", "EXECUTABLE_PATH" );
 	if ( fp == FILESYSTEM_INVALID_HANDLE || CommandLine()->CheckParm( "-newdat" ) )  // No existing file, or we are asked to create a new one
 	{
 		if ( fp != FILESYSTEM_INVALID_HANDLE )
@@ -177,7 +177,7 @@ int CheckExeChecksum( void )
 		}
 
 		newdat = *(unsigned int *)&g_MD5[0];
-		fp = g_pFileSystem->Open( datfile, "wb" );
+		fp = g_pFileSystem->Open( datfile, "wb", "EXECUTABLE_PATH" );
 		if ( fp != FILESYSTEM_INVALID_HANDLE )
 		{
 			g_pFileSystem->Write( &newdat, sizeof( unsigned int ), fp );

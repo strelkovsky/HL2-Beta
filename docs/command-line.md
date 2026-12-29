@@ -73,6 +73,8 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 [Интерфейс движка](../src_main/common/engine_launcher_api.h) версии `004` из SE2007 наследует `IAppSystem`. [CSteamApplication](../src_main/appframework/WinApp.cpp) сначала запускает файловую систему. Затем [CSourceAppSystemGroup](../src_main/launcher/launcher.cpp) загружает библиотеки MaterialSystem и VGUI через `LoadModule`, регистрирует движок через [CAppSystemGroup::AddSystems](../src_main/appframework/AppSystemGroup.cpp), подключает его, передаёт `StartupInfo_t` и выполняет `Init`, `Run`, `Shutdown` и `Disconnect`. В Beta инициализацией MaterialSystem и VGUI по-прежнему управляет движок.
 
+Внутри `Run()` движок вызывает `ModInit` и запускает [CModAppSystemGroup](../src_main/engine/sys_dll2.cpp). Группа загружает `client.dll` и `server.dll`, объединяет их списки общих систем и подключает каждую запрошенную обеими DLL систему один раз. Штатные DLL Beta работают без этих списков, поскольку звуковая система уже встроена в них. После выгрузки DLL движок вызывает `ModShutdown`. Выделенный сервер пропускает загрузку `client.dll`.
+
 Лаунчер запрашивает версии в порядке `004` → `002` → `001`. В `launcher.log` выбранную версию показывает строка `Run VENGINE_LAUNCHER_API_VERSION...`. Новый `engine.dll` также работает со старыми лаунчерами.
 
 | Версия | Данные запуска | Завершение и перезапуск |
@@ -188,7 +190,7 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 ```bat
 set "PATH=%CD%\bin;%PATH%"
-dedicated.exe -game hl2 -port 27015 -maxplayers 4 +map d1_trainstation_01
+dedicated.exe -game hl2 -port 27015 -maxplayers 1 +map d1_trainstation_01
 ```
 
 | Параметр | Действие |

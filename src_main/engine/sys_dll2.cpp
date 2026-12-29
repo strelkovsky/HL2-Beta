@@ -2,6 +2,8 @@
 #include "quakedef.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
+#include "appframework/IAppSystemGroup.h"
+#include "eiface.h"
 #include "IHammer.h"
 #include "sys_dll.h"
 #include "ivideomode.h"
@@ -26,7 +28,7 @@
 
 IHammer *g_pHammer = NULL;
 static IDedicatedExports *dedicated = NULL;
-extern CreateInterfaceFn g_AppSystemFactory;
+extern CreateInterfaceFn g_ClientFactory;
 	
 extern void	(*VID_FlipScreen)( void );
 int		(*D_SurfaceCacheForRes)(int width, int height);
@@ -42,7 +44,6 @@ char *Key_KeynumToString (int keynum);
 int			LoadGame(const char *pName);
 BOOL		SaveGame(const char *pszSlot, const char *pszComment);
 void COM_ShutdownFileSystem( void );
-void COM_InitFilesystem( void );
 void COM_InitFilesystem( const char *pFullModPath );
 
 #ifdef _WIN32
@@ -212,15 +213,52 @@ void ClearIOStates( void )
 #endif
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *instance - 
-//			*basedir - 
-//			*cmdline - 
-//			launcherFactory - 
-//-----------------------------------------------------------------------------
 #ifndef SWDS
 #include "gl_matsysiface.h"
+#endif
+
+//-----------------------------------------------------------------------------
+// Inner loop: initialize and shut down the systems shared by the game DLLs.
+//-----------------------------------------------------------------------------
+class CModAppSystemGroup : public CAppSystemGroup
+{
+	typedef CAppSystemGroup BaseClass;
+public:
+	// constructor
+	CModAppSystemGroup( bool bServerOnly, CAppSystemGroup *pParentAppSystem = NULL )
+		: BaseClass( pParentAppSystem ),
+		m_bServerOnly( bServerOnly )
+	{
+		// 001, 002 and the dedicated launcher supply a factory instead of a parent group.
+		if ( !pParentAppSystem )
+			LoadModule( g_AppSystemFactory );
+	}
+
+	CreateInterfaceFn GetFactory()
+	{
+		return CAppSystemGroup::GetFactory();
+	}
+
+	// Methods of IAppSystemGroup
+	virtual bool Create();
+	virtual bool PreInit();
+	virtual int Main();
+	virtual void PostShutdown();
+	virtual void Destroy();
+
+private:
+
+	bool IsServerOnly() const
+	{
+		return m_bServerOnly;
+	}
+	bool ModuleAlreadyInList( CUtlVector< AppSystemInfo_t >& list, const char *moduleName, const char *interfaceName );
+
+	bool AddLegacySystems();
+	bool	m_bServerOnly;
+};
+
+#ifndef SWDS
 
 bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 
@@ -284,7 +322,12 @@ private:
 	int RunListenServer();
 
 	bool OnStartup( void *pInstance, const char *pStartupModName );
-	void OnShutdown( bool videoInitialized );
+	void OnShutdown();
+
+	// Initialization, shutdown of a mod.
+	bool ModInit( const char *pModName, const char *pGameDir );
+	void ModShutdown();
+
 	void PumpMessages();
 	void PumpMessagesEditMode( bool &bIdle, long &lIdleCount );
 
@@ -367,68 +410,24 @@ InitReturnVal_t CEngineAPI::Init()
 		return INIT_FAILED;
 
 	m_hEditorHWnd = NULL;
-	eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
-	registry->Init();
-	VideoMode_Create();
+
 	return OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) ? INIT_OK : INIT_FAILED;
 }
 
-bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
+void CEngineAPI::Shutdown()
 {
-	// Hammer passes an absolute path. Relative mod names are based on the executable.
-	char szPath[MAX_PATH];
-	const char *pModName = pStartupModName;
-	if ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) )
+	// The parent may fail its own startup after Init and never enter Run.
+	if ( g_AppSystemFactory )
 	{
-		Q_strncpy( szPath, pModName, sizeof( szPath ) );
-		V_FixSlashes( szPath );
-		size_t len = strlen( szPath );
-		while ( len && szPath[len - 1] == '\\' )
-			szPath[--len] = 0;
-		pModName = GetModDirFromPath( szPath );
+		game->Shutdown();
+		TRACESHUTDOWN( FileSystem_Shutdown() );
 	}
-
-	host_parms.mod = COM_StringCopy( pModName );
-	host_parms.game = COM_StringCopy( m_StartupInfo.m_pInitialGame );
-	Q_strncpy( com_defaultgamedir, host_parms.game, sizeof( com_defaultgamedir ) );
-	COM_StripTrailingSlash( com_defaultgamedir );
-
-	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
-	TRACEINIT( COM_InitFilesystem( host_parms.mod ), COM_ShutdownFileSystem() );
-
-	Con_BeginEarlyCapture();
-	TRACEINIT( Shader_Init(), Shader_Shutdown() );
-
-	const bool videoInitialized = videomode->Init( pInstance );
-	if ( videoInitialized && ( InEditMode() || PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) ) )
-	{
-		Shader_SetMode( game->GetMainWindow(), videomode->IsWindowedMode() );
-		if ( game->Init( pInstance ) )
-		{
-			Con_EndEarlyCapture();
-			return true;
-		}
-	}
-
-	// A failed Init is not followed by Shutdown in the app framework.
-	Con_EndEarlyCapture();
-	OnShutdown( videoInitialized );
-	return false;
+	VideoMode_Destroy();
 }
 
-void CEngineAPI::OnShutdown( bool videoInitialized )
-{
-	if ( videoInitialized )
-		videomode->Shutdown();
-	TRACESHUTDOWN( Shader_Shutdown() );
-	TRACESHUTDOWN( COM_ShutdownFileSystem() );
-	TRACESHUTDOWN( FileSystem_Shutdown() );
-	registry->Shutdown();
-	COM_StringFree( host_parms.mod );
-	COM_StringFree( host_parms.game );
-	host_parms.mod = host_parms.game = NULL;
-}
-
+//-----------------------------------------------------------------------------
+// Sets the engine to run in a particular editor window
+//-----------------------------------------------------------------------------
 void CEngineAPI::SetEngineWindow( void *hWnd )
 {
 	if ( !InEditMode() || !videomode || !game->GetMainWindow() || ( hWnd && !IsWindow( (HWND)hWnd ) ) )
@@ -603,29 +602,136 @@ bool CEngineAPI::MainLoop()
 	return false;
 }
 
+//-----------------------------------------------------------------------------
+// One-time setup, based on the initially selected mod
+//-----------------------------------------------------------------------------
+bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
+{
+	COM_TimestampedLog( "game->Init" );
+
+	// This has to happen before CreateGameWindow to set up the instance.
+	if ( !game->Init( pInstance ) )
+		return false;
+
+	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// One-time shutdown (shuts down stuff set up in OnStartup)
+//-----------------------------------------------------------------------------
+void CEngineAPI::OnShutdown()
+{
+	if ( videomode )
+	{
+		videomode->Shutdown();
+	}
+
+	// Shut down the game
+	game->Shutdown();
+
+	TRACESHUTDOWN( Shader_Shutdown() );
+	TRACESHUTDOWN( COM_ShutdownFileSystem() );
+	TRACESHUTDOWN( FileSystem_Shutdown() );
+}
+
+//-----------------------------------------------------------------------------
+// Initialization, shutdown of a mod.
+//-----------------------------------------------------------------------------
+bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
+{
+	// Hammer passes an absolute path. Relative mod names use the beta base directory.
+	char szPath[MAX_PATH];
+	if ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) )
+	{
+		Q_strncpy( szPath, pModName, sizeof( szPath ) );
+		V_FixSlashes( szPath );
+		size_t len = strlen( szPath );
+		while ( len && szPath[len - 1] == '\\' )
+			szPath[--len] = 0;
+		pModName = GetModDirFromPath( szPath );
+	}
+
+	// Set up the engineparms_t which contains global information about the mod
+	host_parms.mod = COM_StringCopy( pModName );
+	host_parms.game = COM_StringCopy( pGameDir );
+
+	registry->Init();
+	VideoMode_Create();
+
+	// This sets up the game search path, depends on host_parms
+	TRACEINIT( COM_InitFilesystem( host_parms.mod ), COM_ShutdownFileSystem() );
+
+	Con_BeginEarlyCapture();
+	TRACEINIT( Shader_Init(), Shader_Shutdown() );
+
+	COM_TimestampedLog( "videomode->Init" );
+
+	// Beta's video mode initialization also creates the game window.
+	if ( !videomode->Init( m_StartupInfo.m_pInstance ) ||
+		 ( !InEditMode() && !PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) ) )
+	{
+		Con_EndEarlyCapture();
+		return false;
+	}
+
+	Shader_SetMode( game->GetMainWindow(), videomode->IsWindowedMode() );
+	Con_EndEarlyCapture();
+	return true;
+}
+
+void CEngineAPI::ModShutdown()
+{
+	COM_StringFree( host_parms.mod );
+	COM_StringFree( host_parms.game );
+	host_parms.mod = host_parms.game = NULL;
+
+	// Stop accepting input from the window
+	game->InputDetachFromGameWindow();
+	registry->Shutdown();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Main loop for non-dedicated servers
+//-----------------------------------------------------------------------------
 int CEngineAPI::RunListenServer()
 {
-	if ( !eng->Load( false, host_parms.basedir ) )
-		return -1;
+	//
+	// NOTE: Systems set up here should depend on the mod
+	// Systems which are mod-independent should be set up in the launcher or Init()
+	//
 
-	bool bRestart = MainLoop();
+	int nRunResult = -1;
+
+	// Happens every time we start up and shut down a mod
+	if ( ModInit( m_StartupInfo.m_pInitialMod, m_StartupInfo.m_pInitialGame ) )
+	{
+		CModAppSystemGroup modAppSystemGroup( false, m_StartupInfo.m_pParentAppSystemGroup );
+
+		// Store off the app system factory...
+		g_AppSystemFactory = modAppSystemGroup.GetFactory();
+
+		nRunResult = modAppSystemGroup.Run();
+	}
+
+	g_AppSystemFactory = NULL;
+
+	// Shuts down the mod, including a partially created game window.
+	ModShutdown();
+
+	// Disconnects from the editor window
 	if ( m_hEditorHWnd )
-		SetEngineWindow( NULL );
-	eng->Unload();
-	return bRestart ? RUN_RESTART : RUN_OK;
+		videomode->SetGameWindow( NULL );
+
+	// Closes down things that were set up in OnStartup
+	OnShutdown();
+
+	return nRunResult;
 }
 
 int CEngineAPI::Run()
 {
 	return RunListenServer();
-}
-
-void CEngineAPI::Shutdown()
-{
-	if ( m_hEditorHWnd )
-		SetEngineWindow( NULL );
-	game->Shutdown();
-	OnShutdown( true );
 }
 
 // Compatibility entry point for launcher.dll built against version 001.
@@ -648,6 +754,179 @@ bool CEngineAPI::Run( void *instance, char *basedir, CreateInterfaceFn launcherF
 #endif
 
 //-----------------------------------------------------------------------------
+// Beta links its sound emitter into the game DLLs and has no separate tool framework.
+//-----------------------------------------------------------------------------
+bool CModAppSystemGroup::AddLegacySystems()
+{
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Instantiate all main libraries
+//-----------------------------------------------------------------------------
+bool CModAppSystemGroup::Create()
+{
+#ifndef SWDS
+	if ( !IsServerOnly() )
+	{
+		if ( !ClientDLL_Load() )
+			return false;
+	}
+#endif
+
+	if ( !ServerDLL_Load() )
+		return false;
+
+	IClientDLLSharedAppSystems *clientSharedSystems = 0;
+
+#ifndef SWDS
+	if ( !IsServerOnly() )
+	{
+		clientSharedSystems = ( IClientDLLSharedAppSystems * )g_ClientFactory( CLIENT_DLL_SHARED_APPSYSTEMS, NULL );
+		if ( !clientSharedSystems )
+			return AddLegacySystems();
+	}
+#endif
+
+	IServerDLLSharedAppSystems *serverSharedSystems = ( IServerDLLSharedAppSystems * )g_ServerFactory( SERVER_DLL_SHARED_APPSYSTEMS, NULL );
+	if ( !serverSharedSystems )
+	{
+		Assert( IsServerOnly() || !"Expected both game and client .dlls to have or not have shared app systems interfaces!!!" );
+		return AddLegacySystems();
+	}
+
+	// Load game and client .dlls and build list then
+	CUtlVector< AppSystemInfo_t >	systems;
+
+	int i;
+	int serverCount = serverSharedSystems->Count();
+	for ( i = 0 ; i < serverCount; ++i )
+	{
+		const char *dllName = serverSharedSystems->GetDllName( i );
+		const char *interfaceName = serverSharedSystems->GetInterfaceName( i );
+
+		AppSystemInfo_t info;
+		info.m_pModuleName = dllName;
+		info.m_pInterfaceName = interfaceName;
+
+		systems.AddToTail( info );
+	}
+
+	if ( !IsServerOnly() )
+	{
+		int clientCount = clientSharedSystems->Count();
+		for ( i = 0 ; i < clientCount; ++i )
+		{
+			const char *dllName = clientSharedSystems->GetDllName( i );
+			const char *interfaceName = clientSharedSystems->GetInterfaceName( i );
+
+			if ( ModuleAlreadyInList( systems, dllName, interfaceName ) )
+				continue;
+
+			AppSystemInfo_t info;
+			info.m_pModuleName = dllName;
+			info.m_pInterfaceName = interfaceName;
+
+			systems.AddToTail( info );
+		}
+	}
+
+	AppSystemInfo_t info;
+	info.m_pModuleName = "";
+	info.m_pInterfaceName = "";
+	systems.AddToTail( info );
+
+	if ( !AddSystems( systems.Base() ) )
+		return false;
+
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Fixme, we might need to verify if the interface names differ for the client versus the server
+// Input  : list -
+//			*moduleName -
+// Output : Returns true on success, false on failure.
+//-----------------------------------------------------------------------------
+bool CModAppSystemGroup::ModuleAlreadyInList( CUtlVector< AppSystemInfo_t >& list, const char *moduleName, const char *interfaceName )
+{
+	for ( int i = 0; i < list.Count(); ++i )
+	{
+		if ( !Q_stricmp( list[ i ].m_pModuleName, moduleName ) )
+		{
+			if ( Q_stricmp( list[ i ].m_pInterfaceName, interfaceName ) )
+			{
+				Error( "Game and client .dlls requesting different versions '%s' vs. '%s' from '%s'\n",
+					list[ i ].m_pInterfaceName, interfaceName, moduleName );
+			}
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool CModAppSystemGroup::PreInit()
+{
+	return true;
+}
+
+int CModAppSystemGroup::Main()
+{
+	int nRunResult = RUN_OK;
+
+	if ( IsServerOnly() )
+	{
+		// Start up the game engine
+		// VENGINE_HLDS_API_VERSION001 drives RunFrame outside the group.
+		if ( !eng->Load( true, host_parms.basedir ) )
+			return -1;
+	}
+	else
+	{
+		eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
+
+		COM_TimestampedLog( "eng->Load" );
+
+		// Start up the game engine
+		if ( eng->Load( false, host_parms.basedir ) )
+		{
+#if !defined(SWDS)
+			if ( s_EngineAPI.MainLoop() )
+			{
+				nRunResult = RUN_RESTART;
+			}
+
+			// unload systems
+			eng->Unload();
+#endif
+		}
+		else
+		{
+			return -1;
+		}
+	}
+
+	return nRunResult;
+}
+
+void CModAppSystemGroup::PostShutdown()
+{
+}
+
+void CModAppSystemGroup::Destroy()
+{
+	// unload game and client .dlls
+	ServerDLL_Unload();
+#ifndef SWDS
+	if ( !IsServerOnly() )
+	{
+		ClientDLL_Unload();
+	}
+#endif
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Expose engine interface to launcher
 //-----------------------------------------------------------------------------
 class CDedicatedServerAPI : public IDedicatedServerAPI
@@ -660,6 +939,12 @@ public:
 
 	void		AddConsoleText( char *text );
 	void		UpdateStatus(float *fps, int *nActive, int *nMaxPlayers, char *pszMap);
+
+private:
+	bool ModInit( ModInfo_t &info );
+	void ModShutdown( void );
+
+	CModAppSystemGroup *m_pDedicatedServer = NULL;
 };
 
 
@@ -771,66 +1056,70 @@ bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherF
 	if ( !dedicated )
 		return false;
 
-	eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
+	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
 
-	// AR: does the dedicated server need registry access? Probably not, so leave this commented out for now...
-	//	registry->Init();
+	ModInfo_t info = {};
+	info.m_pBaseDirectory = rootdir;
+	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
+	info.m_pInitialMod = CommandLine()->ParmValue( "-game", info.m_pInitialGame );
+	if ( ModInit( info ) )
+		return true;
 
-	TRACEINIT( FileSystem_Init(g_AppSystemFactory), FileSystem_Shutdown() );
-
-	host_parms.basedir = (char *)rootdir;
-
-	TRACEINIT( COM_InitFilesystem(), COM_ShutdownFileSystem() );
-
-	TRACEINIT( Shader_InitDedicated(), Shader_Shutdown() );
-
-	// Initialize general game stuff and create the main window
-	if ( game->Init( NULL ) )
-	{
-		// Start up the game engine
-		if ( eng->Load( 
-			true,  // dedicated?
-			rootdir ) )				   // rootdir ( d:\\hl2 )
-		{
-
-			// If we're using STEAM, pass the map cycle list as resource hints...
-#if LATER
-			if ( COM_CheckParm(STEAM_PARM) )
-			{
-				char *hints;
-				if ( BuildMapCycleListHints(&hints) )
-				{
-					g_pFileSystem->HintResourceNeed(hints, true);
-				}
-				if ( hints )
-				{
-					free(hints);
-				}
-			}
-#endif
-			return true;
-		}
-	}
-
+	ModShutdown();
+	TRACESHUTDOWN( FileSystem_Shutdown() );
 	return false;
 }
 
 void CDedicatedServerAPI::Shutdown( void )
 {
-	// Unload GL, Sound, etc.
+	if ( !m_pDedicatedServer )
+		return;
+
 	eng->Unload();
-
-	// Shut down memory, etc.
-	game->Shutdown();
-
-	TRACESHUTDOWN( Shader_Shutdown() );
-
-	TRACESHUTDOWN( COM_ShutdownFileSystem() );
-
+	ModShutdown();
 	TRACESHUTDOWN( FileSystem_Shutdown() );
+}
 
-	// AR: does the dedicated server need registry access? Probably not, so leave this commented out for now...
-	//	registry->Shutdown();
+bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
+{
+	eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
+
+	// Set up the engineparms_t which contains global information about the mod
+	host_parms.basedir = const_cast<char*>(info.m_pBaseDirectory);
+	host_parms.mod = const_cast<char*>(info.m_pInitialMod);
+	host_parms.game = const_cast<char*>(info.m_pInitialGame);
+
+	TRACEINIT( COM_InitFilesystem( info.m_pInitialMod ), COM_ShutdownFileSystem() );
+	TRACEINIT( Shader_InitDedicated(), Shader_Shutdown() );
+
+	// Initialize general game stuff and create the main window
+	if ( game->Init( NULL ) )
+	{
+		m_pDedicatedServer = new CModAppSystemGroup( true, info.m_pParentAppSystemGroup );
+
+		// Store off the app system factory...
+		g_AppSystemFactory = m_pDedicatedServer->GetFactory();
+
+		return m_pDedicatedServer->Startup() == INIT_OK && m_pDedicatedServer->Main() == RUN_OK;
+	}
+
+	return false;
+}
+
+void CDedicatedServerAPI::ModShutdown( void )
+{
+	if ( m_pDedicatedServer )
+	{
+		m_pDedicatedServer->Shutdown();
+		delete m_pDedicatedServer;
+		m_pDedicatedServer = NULL;
+		game->Shutdown();
+	}
+
+	g_AppSystemFactory = NULL;
+	TRACESHUTDOWN( Shader_Shutdown() );
+	TRACESHUTDOWN( COM_ShutdownFileSystem() );
+	host_parms.mod = host_parms.game = NULL;
 }
 
 bool CDedicatedServerAPI::RunFrame( void )

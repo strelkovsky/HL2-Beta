@@ -636,9 +636,6 @@ void SV_TermSendTables( ServerClass *pClasses )
 }
 
 
-//-----------------------------------------------------------------------------
-// Purpose: Loads the game .dll
-//-----------------------------------------------------------------------------
 static void *ServerInitAppFactory( const char *name, int *returnCode )
 {
 	void *result = g_AppSystemFactory( name, returnCode );
@@ -653,6 +650,21 @@ static void *ServerInitPhysicsFactory( const char *name, int *returnCode )
 	return result;
 }
 
+bool ServerDLL_Load()
+{
+	// Load in the game .dll
+	LoadEntityDLLs( host_parms.basedir );
+	return serverGameDLL != NULL;
+}
+
+void ServerDLL_Unload()
+{
+	UnloadEntityDLLs();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Loads the game .dll
+//-----------------------------------------------------------------------------
 void SV_InitGameDLL( void )
 {
 	// Clear out the command buffer.
@@ -663,9 +675,6 @@ void SV_InitGameDLL( void )
 	{
 		return;
 	}
-
-	// Load in the game .dll
-	LoadEntityDLLs( host_parms.basedir );
 
 	if ( !serverGameDLL )
 	{

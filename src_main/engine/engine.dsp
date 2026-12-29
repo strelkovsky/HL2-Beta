@@ -4475,6 +4475,10 @@ SOURCE=.\audio\private\vox_private.h
 # End Group
 # Begin Source File
 
+SOURCE=..\lib\public\appframework.lib
+# End Source File
+# Begin Source File
+
 SOURCE=..\lib\public\vgui_controls.lib
 
 !IF  "$(CFG)" == "engine - Win32 Debug"

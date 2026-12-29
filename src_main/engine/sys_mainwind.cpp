@@ -949,8 +949,8 @@ bool CGame::Init( void *pvInstance )
 bool CGame::Shutdown( void )
 {
 #ifndef SWDS
-	if (NULL != m_pcdinput)
-		delete(m_pcdinput);
+	delete m_pcdinput;
+	m_pcdinput = NULL;
 
 	thread->Shutdown();
 #endif

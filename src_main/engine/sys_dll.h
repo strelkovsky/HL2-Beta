@@ -24,14 +24,17 @@ inline bool InEditMode()
 	return g_pHammer != NULL;
 }
 
-
-
-void LoadEntityDLLs( char *szBaseDir );
+void LoadEntityDLLs( const char *szBaseDir );
 void UnloadEntityDLLs( void );
 
 // This returns true if someone called Error() or Sys_Error() and we're exiting.
 // Since we call exit() from inside those, some destructors need to be safe and not crash.
 bool IsInErrorExit();
+
+bool ServerDLL_Load();
+void ServerDLL_Unload();
+
+extern CreateInterfaceFn g_ServerFactory;
 
 #endif
 

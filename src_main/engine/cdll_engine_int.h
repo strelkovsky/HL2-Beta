@@ -17,6 +17,8 @@
 class IVModelRender;
 class IClientLeafSystemEngine;
 
+bool ClientDLL_Load( void );
+void ClientDLL_Unload ( void );
 void ClientDLL_Init( void );
 void ClientDLL_Shutdown( void );
 void ClientDLL_HudVidInit( void );

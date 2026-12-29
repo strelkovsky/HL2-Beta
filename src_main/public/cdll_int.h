@@ -441,4 +441,17 @@ public:
 #define CLIENT_DLL_INTERFACE_VERSION		"VClient007"
 
 
+//-----------------------------------------------------------------------------
+// Purpose: Interface exposed from the client .dll back to the engine for specifying shared .dll IAppSystems (e.g., ISoundEmitterSystem)
+//-----------------------------------------------------------------------------
+class IClientDLLSharedAppSystems
+{
+public:
+	virtual int	Count() = 0;
+	virtual char const *GetDllName( int idx ) = 0;
+	virtual char const *GetInterfaceName( int idx ) = 0;
+};
+
+#define CLIENT_DLL_SHARED_APPSYSTEMS		"VClientDllSharedAppSystems001"
+
 #endif // CDLL_INT_H

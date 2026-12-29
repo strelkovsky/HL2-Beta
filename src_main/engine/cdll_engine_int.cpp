@@ -86,6 +86,7 @@ extern bool scr_drawloading;
 // globals
 //-----------------------------------------------------------------------------
 static CSysModule		*g_ClientDLLModule = NULL;
+CreateInterfaceFn g_ClientFactory = NULL;
 static ConVar vcollide_axes( "vcollide_axes", "0" );
 
 
@@ -1104,7 +1105,10 @@ static void *ClientInitPhysicsFactory( const char *name, int *returnCode )
     return ClientInitQueryInterface( physicsFactory, "physics", name, returnCode );
 }
 
-void ClientDLL_Init( void )
+//-----------------------------------------------------------------------------
+// Purpose: Loads the client DLL
+//-----------------------------------------------------------------------------
+bool ClientDLL_Load()
 {
 	char szDllName[512];
 
@@ -1115,72 +1119,88 @@ void ClientDLL_Init( void )
 	COM_ExpandFilename( szDllName );
 	COM_FixSlashes(szDllName);  // Otherwise Sys_GetFactory() fails sometimes(on net drives for instance)
 
-	// clear the pic pointers
 	g_ClientDLLModule = FileSystem_LoadModule(szDllName);
 	if ( g_ClientDLLModule )
 	{
-		CreateInterfaceFn clientFactory = Sys_GetFactory( g_ClientDLLModule );
-		if ( clientFactory )
+		g_ClientFactory = Sys_GetFactory( g_ClientDLLModule );
+		if ( g_ClientFactory )
 		{
-			g_ClientDLL = (IBaseClientDLL *)clientFactory( CLIENT_DLL_INTERFACE_VERSION, NULL );
+			g_ClientDLL = (IBaseClientDLL *)g_ClientFactory( CLIENT_DLL_INTERFACE_VERSION, NULL );
 			if ( !g_ClientDLL )
 			{
-				Sys_Error( "Could not get client.dll interface from library %s", szDllName );
-			}
-
-			s_ClientInitMissingInterfaces[0] = '\0';
-			s_RecordClientInitInterfaces = true;
-			int clientInitResult = g_ClientDLL->Init( g_AppSystemFactory ? ClientInitAppFactory : NULL,
-				physicsFactory ? ClientInitPhysicsFactory : NULL, &g_ClientGlobalVariables );
-			s_RecordClientInitInterfaces = false;
-			if ( !clientInitResult )
-			{
-				Sys_Error( "Client.dll Init() in library %s failed.\n\nUnresolved interface requests (some may be optional):\n%s",
-					szDllName, s_ClientInitMissingInterfaces[0] ? s_ClientInitMissingInterfaces : "None recorded." );
-			}
-
-			// Load the prediction interface from the client .dll
-			g_pClientSidePrediction = (IPrediction *)clientFactory( VCLIENT_PREDICTION_INTERFACE_VERSION, NULL );
-			if ( !g_pClientSidePrediction )
-			{
-				Sys_Error( "Could not get IPrediction interface from library %s", szDllName );
-			}
-			g_pClientSidePrediction->Init();
-
-			s_pClientStats = (IClientStats *)clientFactory( INTERFACEVERSION_CLIENTSTATS, NULL );
-			if ( !s_pClientStats )
-			{
-				Sys_Error( "Could not get client stats interface from library %s", szDllName );
-			}
-			g_EngineStats.InstallClientStats( s_pClientStats ); 			
-
-			entitylist = ( IClientEntityList  *)clientFactory( VCLIENTENTITYLIST_INTERFACE_VERSION, NULL );
-			if ( !entitylist )
-			{
-				Sys_Error( "Could not get client entity list interface from library %s", szDllName );
-			}
-
-			centerprint = ( ICenterPrint * )clientFactory( VCENTERPRINT_INTERFACE_VERSION, NULL );
-			if ( !centerprint )
-			{
-				Sys_Error( "Could not get centerprint interface from library %s", szDllName );
-			}
-
-			clientleafsystem = ( IClientLeafSystemEngine *)clientFactory( CLIENTLEAFSYSTEM_INTERFACE_VERSION, NULL );
-			if ( !clientleafsystem )
-			{
-				Sys_Error( "Could not get client leaf system interface from library %s", szDllName );
+				Warning( "Could not get client.dll interface from library %s\n", szDllName );
+				return false;
 			}
 		}
 		else
 		{
-			Sys_Error( "Could not find factory interface in library %s", szDllName );
+			Warning( "Could not find factory interface in library %s\n", szDllName );
+			return false;
 		}
 	}
 	else
-	{	
+	{
 		// library failed to load
-		Sys_Error( "Could not load library %s", szDllName );
+		Warning( "Could not load library %s\n", szDllName );
+		return false;
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Inits the client .dll
+//-----------------------------------------------------------------------------
+void ClientDLL_Init( void )
+{
+	Assert ( g_ClientDLL );
+	Assert ( g_ClientFactory );
+
+	COM_TimestampedLog( "g_ClientDLL->Init" );
+
+	s_ClientInitMissingInterfaces[0] = '\0';
+	s_RecordClientInitInterfaces = true;
+	int clientInitResult = g_ClientDLL->Init( g_AppSystemFactory ? ClientInitAppFactory : NULL,
+		physicsFactory ? ClientInitPhysicsFactory : NULL, &g_ClientGlobalVariables );
+	s_RecordClientInitInterfaces = false;
+	if ( !clientInitResult )
+	{
+		Sys_Error( "Client.dll Init() failed.\n\nUnresolved interface requests (some may be optional):\n%s",
+			s_ClientInitMissingInterfaces[0] ? s_ClientInitMissingInterfaces : "None recorded." );
+	}
+
+	COM_TimestampedLog( "g_pClientSidePrediction->Init" );
+
+	// Load the prediction interface from the client .dll
+	g_pClientSidePrediction = (IPrediction *)g_ClientFactory( VCLIENT_PREDICTION_INTERFACE_VERSION, NULL );
+	if ( !g_pClientSidePrediction )
+	{
+		Sys_Error( "Could not get IPrediction interface from library client" );
+	}
+	g_pClientSidePrediction->Init();
+
+	s_pClientStats = (IClientStats *)g_ClientFactory( INTERFACEVERSION_CLIENTSTATS, NULL );
+	if ( !s_pClientStats )
+	{
+		Sys_Error( "Could not get client stats interface from library client" );
+	}
+	g_EngineStats.InstallClientStats( s_pClientStats );
+
+	entitylist = ( IClientEntityList  *)g_ClientFactory( VCLIENTENTITYLIST_INTERFACE_VERSION, NULL );
+	if ( !entitylist )
+	{
+		Sys_Error( "Could not get client entity list interface from library client" );
+	}
+
+	centerprint = ( ICenterPrint * )g_ClientFactory( VCENTERPRINT_INTERFACE_VERSION, NULL );
+	if ( !centerprint )
+	{
+		Sys_Error( "Could not get centerprint interface from library client" );
+	}
+
+	clientleafsystem = ( IClientLeafSystemEngine *)g_ClientFactory( CLIENTLEAFSYSTEM_INTERFACE_VERSION, NULL );
+	if ( !clientleafsystem )
+	{
+		Sys_Error( "Could not get client leaf system interface from library client" );
 	}
 
 	if ( CommandLine()->FindParm( "-showlogo" ) )
@@ -1190,11 +1210,12 @@ void ClientDLL_Init( void )
 		DispatchDirectUserMsg("Logo", 1, (void *)&i);
 	}
 
+	COM_TimestampedLog( "ClientDLL_InitRecvTableMgr" );
 	ClientDLL_InitRecvTableMgr();
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Unloads the client .dll
+// Purpose: Shuts down the client .dll
 //-----------------------------------------------------------------------------
 void ClientDLL_Shutdown( void )
 {
@@ -1214,13 +1235,24 @@ void ClientDLL_Shutdown( void )
 	// Unhook the clientstats interface
 	g_EngineStats.RemoveClientStats(s_pClientStats);
 
-	FileSystem_UnloadModule( g_ClientDLLModule );
-	g_ClientDLLModule = NULL;
-
-	g_ClientDLL = NULL;
 	entitylist = NULL;
 	g_pClientSidePrediction = NULL;
 	centerprint = NULL;
+	clientleafsystem = NULL;
+	s_pClientStats = NULL;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Unloads the client .dll
+//-----------------------------------------------------------------------------
+void ClientDLL_Unload()
+{
+	if ( g_ClientDLLModule )
+		FileSystem_UnloadModule( g_ClientDLLModule );
+
+	g_ClientDLL = NULL;
+	g_ClientFactory = NULL;
+	g_ClientDLLModule = NULL;
 }
 
 //-----------------------------------------------------------------------------

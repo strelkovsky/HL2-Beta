@@ -689,8 +689,6 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 	// Remember that this is a dedicated server
 	isDedicated = bIsDedicated;
 
-	memset( &gmodinfo, 0, sizeof( modinfo_t ) );
-
 	static char s_pBaseDir[256];
 	strcpy( s_pBaseDir, pBaseDir );
 	host_parms.basedir = s_pBaseDir;
@@ -785,11 +783,13 @@ void Sys_ShutdownGame( void )
 // Try to load a single DLL.  If it conforms to spec, keep it loaded, and add relevant
 // info to the DLL directory.  If not, ignore it entirely.
 //
+
+CreateInterfaceFn g_ServerFactory;
+
+
 #pragma optimize( "g", off )
 static bool LoadThisDll( char *szDllFilename )
 {
-	CreateInterfaceFn serverFactory;
-
 	CSysModule *pDLL = NULL;
 	// Load DLL, ignore if cannot
 	if ((pDLL = FileSystem_LoadModule(szDllFilename)) == NULL)
@@ -799,22 +799,22 @@ static bool LoadThisDll( char *szDllFilename )
 	}
 
 	// Load interface factory and any interfaces exported by the game .dll
-	serverFactory = Sys_GetFactory( pDLL );
-	if ( serverFactory )
+	g_ServerFactory = Sys_GetFactory( pDLL );
+	if ( g_ServerFactory )
 	{
-		serverGameDLL = (IServerGameDLL*)serverFactory(INTERFACEVERSION_SERVERGAMEDLL, NULL);
+		serverGameDLL = (IServerGameDLL*)g_ServerFactory(INTERFACEVERSION_SERVERGAMEDLL, NULL);
 		if ( !serverGameDLL )
 		{
 			Con_Printf( "Could not get IServerGameDLL interface from library %s", szDllFilename );
 			goto IgnoreThisDLL;
 		}
-		serverGameEnts = (IServerGameEnts*)serverFactory(INTERFACEVERSION_SERVERGAMEENTS, NULL);
+		serverGameEnts = (IServerGameEnts*)g_ServerFactory(INTERFACEVERSION_SERVERGAMEENTS, NULL);
 		if ( !serverGameEnts )
 		{
 			Con_Printf( "Could not get IServerGameEnts interface from library %s", szDllFilename );
 			goto IgnoreThisDLL;
 		}
-		serverGameClients = (IServerGameClients*)serverFactory(INTERFACEVERSION_SERVERGAMECLIENTS, NULL);
+		serverGameClients = (IServerGameClients*)g_ServerFactory(INTERFACEVERSION_SERVERGAMECLIENTS, NULL);
 		if ( !serverGameClients )
 		{
 			Con_Printf( "Could not get IServerGameClients interface from library %s", szDllFilename );
@@ -834,6 +834,7 @@ IgnoreThisDLL:
 	if (pDLL != NULL)
 	{
 		FileSystem_UnloadModule(pDLL);
+		g_ServerFactory = NULL;
 		serverGameDLL = NULL;
 		serverGameEnts = NULL;
 		serverGameClients = NULL;
@@ -883,7 +884,7 @@ void DLL_SetModKey( modinfo_t *pinfo, char *pkey, char *pvalue )
 //
 // Scan DLL directory, load all DLLs that conform to spec.
 //
-void LoadEntityDLLs( char *szBaseDir )
+void LoadEntityDLLs( const char *szBaseDir )
 {
 	char szDllFilename[ MAX_PATH ];
 
@@ -904,8 +905,6 @@ void LoadEntityDLLs( char *szBaseDir )
 
 	// Check for modified game
 	const char *szGameDir = host_parms.mod;
-	if ( !szGameDir )
-		szGameDir = CommandLine()->ParmValue( "-game", com_defaultgamedir );
 
 	if ( Q_stricmp( szGameDir, com_defaultgamedir ) )
 	{
@@ -1172,10 +1171,14 @@ void Sys_CreateFileAssociations( int count, FileAssociationInfo *list )
 //-----------------------------------------------------------------------------
 void UnloadEntityDLLs( void )
 {
+	if ( !g_GameDLL )
+		return;
+
 	// Unlink the cvars associated with game DLL
 	cv->UnlinkExternals();		
 
 	FileSystem_UnloadModule( g_GameDLL );
+	g_ServerFactory = NULL;
 	g_GameDLL = NULL;
 	serverGameDLL = NULL;
 	serverGameEnts = NULL;

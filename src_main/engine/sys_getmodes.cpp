@@ -481,10 +481,6 @@ void CVideoMode_Common::Shutdown( void )
 	SetInitialized( false );
 
 	m_nGameMode = 0;
-
-	// REMOVE INTERFACE
-	videomode = NULL;
-	delete this;
 }
 
 void CVideoMode_Common::FlipScreen( void )
@@ -720,6 +716,16 @@ void VideoMode_Create()
 	videomode = new CVideoMode_MaterialSystem( windowed );
 
 	assert( videomode );
+}
+
+void VideoMode_Destroy()
+{
+	if ( videomode )
+	{
+		CVideoMode_MaterialSystem *pVideoMode_MS = static_cast<CVideoMode_MaterialSystem*>(videomode);
+		delete pVideoMode_MS;
+		videomode = NULL;
+	}
 }
 
 void VideoMode_SwitchMode( int windowed )

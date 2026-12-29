@@ -54,6 +54,7 @@ public:
 extern IVideoMode *videomode;
 
 void VideoMode_Create();
+void VideoMode_Destroy();
 void VideoMode_GetVideoModes( struct vmode_s **liststart, int *count );
 void VideoMode_GetCurrentVideoMode( int *wide, int *tall, int *bpp );
 void VideoMode_GetCurrentRenderer( char *name, int namelen, int *windowed );

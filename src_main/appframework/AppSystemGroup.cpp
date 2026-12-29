@@ -257,10 +257,10 @@ void *CAppSystemGroup::FindSystem( const char *pSystemName )
 			return pInterface;
 	}
 
-	// VGUI and MaterialSystem are initialized by the beta engine.
+	// A legacy launcher can supply a factory directly, without a module handle.
 	for ( int j = 0; j < m_Modules.Count(); ++j )
 	{
-		if ( m_Modules[j].m_pModule && m_Modules[j].m_Factory )
+		if ( m_Modules[j].m_Factory )
 		{
 			void *pInterface = m_Modules[j].m_Factory( pSystemName, NULL );
 			if ( pInterface )

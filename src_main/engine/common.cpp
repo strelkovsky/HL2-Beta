@@ -1574,6 +1574,9 @@ COM_InitFilesystem
 */
 void COM_InitFilesystem( const char *pszGameDir )
 {
+	Q_strncpy( com_defaultgamedir, host_parms.game, sizeof( com_defaultgamedir ) );
+	COM_StripTrailingSlash( com_defaultgamedir );
+
 	char gameDir[MAX_OSPATH];
 	Q_snprintf( gameDir, sizeof( gameDir ), "%s/%s", host_parms.basedir, pszGameDir );
 
@@ -1614,12 +1617,6 @@ void COM_InitFilesystem( const char *pszGameDir )
 
 	COM_AddRussianVoiceDirectory();
 	COM_SetupLogDir( NULL );
-}
-
-void COM_InitFilesystem( void )
-{
-	COM_ParseDirectoryFromCmd( "-defaultgamedir", com_defaultgamedir, "hl2" );
-	COM_InitFilesystem( CommandLine()->ParmValue( "-game", com_defaultgamedir ) );
 }
 
 //-----------------------------------------------------------------------------
