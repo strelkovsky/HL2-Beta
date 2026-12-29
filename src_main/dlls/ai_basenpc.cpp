@@ -8242,6 +8242,9 @@ bool CAI_BaseNPC::IsCoverPosition( const Vector &vecThreat, const Vector &vecPos
 
 //=========================================================
 //=========================================================
+static ConVar ai_debug_relationships( "ai_debug_relationships", "0", FCVAR_CHEAT,
+	"Report relationship rule resolution after map activation and template spawn." );
+
 class CAI_Relationship : public CBaseEntity, public IEntityListener
 {
 	DECLARE_CLASS( CAI_Relationship, CBaseEntity );
@@ -8423,6 +8426,10 @@ void CAI_Relationship::ChangeRelationships( int disposition, bool fReverting )
 			!numSubjects ? "subject" : "target", STRING( !numSubjects ? m_iszSubject : m_target ) );
 		return;
 	}
+
+	if ( ai_debug_relationships.GetBool() )
+		DevMsg( "ai_relationship %s: %s (%d) -> %s (%d), disposition %d, rank %d\n",
+			GetDebugName(), STRING( m_iszSubject ), numSubjects, STRING( m_target ), numTargets, disposition, m_iRank );
 
 	// Ok, lists are populated. Apply all relationships.
 	if( fTargetIsClass )
