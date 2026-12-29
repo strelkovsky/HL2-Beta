@@ -36,6 +36,27 @@ def add_canal_surfaces(current, retail):
         # Our surface parser has no acoustic reflectivity field.
         data = re.sub(rb'(?im)^[ \t]*"audioreflectivity"[^\r\n]*\r?\n', b'', block.group())
         current = current.rstrip() + b'\r\n\r\n' + data + b'\r\n'
+    # Keep both the base and the buoyant variant. Legacy sound slots inherit
+    # from plastic except for the barrel impact bank already in the game.
+    for name in (b'plastic_barrel', b'plastic_barrel_buoyant'):
+        pattern = rb'(?im)^[ \t]*"' + name + rb'"\s*\{[^{}]*\}'
+        if re.search(pattern, current):
+            continue
+        block = re.search(pattern, retail)
+        if not block:
+            raise ValueError(f'Missing Orange Box definition for {name!r}')
+        fields = dict(re.findall(rb'(?m)^\s*"([^"]+)"\s*"([^"]+)"', block.group()))
+        if name == b'plastic_barrel':
+            props = [(b'base', b'plastic')]
+            props.extend((key, fields[key]) for key in
+                         (b'density', b'thickness', b'elasticity', b'friction', b'gamematerial'))
+            props.append((b'impact', fields[b'impacthard']))
+        else:
+            if fields[b'base'].lower() != b'plastic_barrel':
+                raise ValueError('Unexpected buoyant barrel base')
+            props = [(key, fields[key]) for key in (b'base', b'density')]
+        body = b''.join(b'\t"%s"\t"%s"\r\n' % pair for pair in props)
+        current = current.rstrip() + b'\r\n\r\n"' + name + b'"\r\n{\r\n' + body + b'}\r\n'
     return current
 
 
