@@ -1093,18 +1093,19 @@ static void DrawDemo(IShaderAPI *api)
 int main(int argc, char **argv)
 {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    auto module = LoadLibraryA("shaderapivulkan.dll");
+    auto module = LoadLibraryA(FRAME_API_DLL ".dll");
     CHECK(module);
     auto factory = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(module, CREATEINTERFACE_PROCNAME));
     CHECK(factory);
     auto api = static_cast<IShaderAPI *>(factory(SHADERAPI_INTERFACE_VERSION, nullptr));
     auto config = static_cast<IMaterialSystemHardwareConfig *>(factory(MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, nullptr));
+    CHECK(config && !strcmp(config->GetShaderDLLName(), FRAME_API_DLL));
     CHECK(api && config && factory(SHADERSHADOW_INTERFACE_VERSION, nullptr));
     auto device = static_cast<IShaderDevice *>(factory(SHADER_DEVICE_INTERFACE_VERSION, nullptr));
     CHECK(device && factory(SHADER_DEVICE_MGR_INTERFACE_VERSION, nullptr));
     auto stats = static_cast<IMaterialSystemStats *>(factory(MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, nullptr));
     CHECK(stats);
-    HWND window = CreateWindowA("STATIC", "Vulkan smoke", WS_POPUP, 0, 0, 320, 240,
+    HWND window = CreateWindowA("STATIC", FRAME_API_NAME " smoke", WS_POPUP, 0, 0, 320, 240,
                                 nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
     CHECK(window);
     puts("Checking rejection of invalid adapter -1");
@@ -1120,6 +1121,11 @@ int main(int argc, char **argv)
     CHECK(!api->SetMode(nullptr, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(api->SetMode(window, mode, MATERIAL_VIDEO_MODE_WINDOWED));
     CHECK(config->GetFrameBufferColorDepth() == 4 && api->GetBackBufferFormat() == IMAGE_FORMAT_BGRA8888);
+#ifdef SHADERAPIDX12
+    CHECK(GetModuleHandleA("d3d12.dll") && GetModuleHandleA("dxgi.dll"));
+    CHECK(!GetModuleHandleA("d3d9on12.dll") && !GetModuleHandleA("shaderapidx9.dll") &&
+          !GetModuleHandleA("shaderapivulkan.dll"));
+#endif
     CHECK(TestTextures(api) == 0);
     CHECK(TestSRGBReads(api) == 0);
     CHECK(config->MaximumAnisotropicLevel() >= 1);
@@ -1201,6 +1207,6 @@ int main(int argc, char **argv)
     CHECK(!api->IsUsingGraphics());
     if (IsWindow(window)) DestroyWindow(window);
     FreeLibrary(module);
-    puts("Vulkan smoke passed: texture and lightmap sampling, indexed draws, resize and mode reset");
+    puts(FRAME_API_NAME " smoke passed: texture and lightmap sampling, indexed draws, resize and mode reset");
     return 0;
 }

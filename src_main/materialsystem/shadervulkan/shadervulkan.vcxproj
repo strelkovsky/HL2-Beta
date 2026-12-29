@@ -62,6 +62,7 @@
     <ClInclude Include="vulkanpost.h" />
     <None Include="post.glsl" />
     <ClInclude Include="vulkanshadows.h" />
+    <ClInclude Include="shadowcaster.h" />
     <ClCompile Include="vulkanrenderer.cpp" />
     <ClInclude Include="vulkanrenderer.h" />
     <CustomBuild Include="mesh.vert;mesh.frag;shadow.frag">

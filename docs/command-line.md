@@ -118,7 +118,7 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 | Параметр | Действие |
 | --- | --- |
-| `-dx12` | Загружает `bin\shaderapidx12.dll`. Системный слой D3D9On12 выполняет команды Direct3D 9 на устройстве Direct3D 12. Шейдеры, материалы и настройки качества остаются штатными. |
+| `-dx12` | Загружает `bin\shaderapidx12.dll`. Нативный Direct3D 12 использует классический путь материалов без дополнительных эффектов. |
 | `-adapter <индекс>` | Выбирает видеоадаптер. Нумерация с нуля, по умолчанию 0. |
 | `-shader <имя.dll>` | Явно выбирает библиотеку шейдеров, например `stdshader_dx9.dll`. Для пути HDR используется `stdshader_hdr_dx9.dll`. Если загрузить DLL не удалось, сохраняются уже загруженные шейдеры. |
 | `-dxlevel <уровень>` | Запрашивает уровень возможностей DirectX, например `80`, `81` или `90`. В конфигурации материалов значения ниже 60 сбрасываются в 0 для автовыбора. |
@@ -132,7 +132,7 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 | `-mat_quitafterpreload` | Завершает процесс после установки видеорежима. Для предварительной загрузки добавьте `-mat_preloadshaders`. |
 | `-testshaders` | Только Debug. Дополнительно загружает `shader_test.dll`. |
 
-Для `hl2.exe -dx12` нужны поддержка D3D9On12 в Windows и адаптер с Direct3D 12. Проект [shaderdx12](../src_main/materialsystem/shaderdx8/shaderdx12.vcxproj) собирается в составе `HL2_Core_VS2022.sln` для Win32 с Windows SDK, содержащим `d3d9on12.h`. После создания устройства движок проверяет `GetD3D12Device` и выводит `DX12: D3D9On12 active` в консоль. Если режим недоступен, перезапустите игру без `-dx12`. Параметр `-dxlevel` по-прежнему задаёт возможности старых шейдеров.
+Для `hl2.exe -dx12` нужны Direct3D 12 и Shader Model 6.0. Проект `shaderdx12` собирается отдельно. См. [сборку, ограничения и проверку DX12](dx12.md).
 
 См. [выбор рендера](../src_main/common/shaderapi_selection.h), [загрузку шейдеров](../src_main/materialsystem/shadersystem.cpp) и [настройку Direct3D](../src_main/materialsystem/shaderdx8/shaderapidx8.cpp).
 

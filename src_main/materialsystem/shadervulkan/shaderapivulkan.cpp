@@ -39,7 +39,7 @@ MaterialVideoMode_t VideoMode(const DEVMODEA &mode)
 
 // The engine requests VMaterialSystemStats005 from the ShaderAPI factory at startup.
 // Report aggregate counters and keep the world group for geometry diagnostics.
-class VulkanStats final : public IMaterialSystemStats
+class FrameStats final : public IMaterialSystemStats
 {
     int group = MATERIAL_SYSTEM_STATS_OTHER;
     int worldCalls = 0;
@@ -52,7 +52,7 @@ public:
     }
     void SetStatGroup(int id) override { group = id; }
     int GetNumStatGroups() const override { return 1; }
-    const char *GetStatGroupName(int) const override { return "Vulkan"; }
+    const char *GetStatGroupName(int) const override { return FRAME_API_NAME; }
     const char *GetCountedStatName(int id) const override
     {
         if (id == MATERIAL_SYSTEM_STATS_NUM_INDEX_PRIMITIVE_CALLS) return "Indexed draws";
@@ -63,7 +63,7 @@ public:
     void DisplayStats(IClientStatsTextDisplay *display, int category) override
     {
         if (category == 1)
-            display->DrawStatsText("Vulkan: %d indexed draws (%d world), %d primitives\n",
+            display->DrawStatsText(FRAME_API_NAME ": %d indexed draws (%d world), %d primitives\n",
                 CountedStatInFrame(MATERIAL_SYSTEM_STATS_NUM_INDEX_PRIMITIVE_CALLS),
                 worldCalls, CountedStatInFrame(MATERIAL_SYSTEM_STATS_NUM_PRIMITIVES));
     }
@@ -78,14 +78,14 @@ public:
     }
 };
 
-VulkanStats stats;
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(VulkanStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
+FrameStats stats;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(FrameStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
-class CShaderAPIVulkan final : public CShaderDeviceBase, public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
+class CFrameShaderAPI final : public CShaderDeviceBase, public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
 {
-    friend class CShaderDeviceMgrVulkan;
+    friend class CFrameShaderDeviceMgr;
     void *renderWindow = nullptr;
-    std::unique_ptr<VulkanRenderer> renderer;
+    std::unique_ptr<FrameRenderer> renderer;
     VulkanFrame frame;
     IShaderUtil *shaderUtil = nullptr;
     IMaterialSystemInternal *materials = nullptr;
@@ -148,10 +148,14 @@ public:
                     materials = static_cast<IMaterialSystemInternal *>(static_cast<IMaterialSystem *>(
                         factory(MATERIAL_SYSTEM_INTERFACE_VERSION, nullptr)));
             }
-            renderer = std::make_unique<VulkanRenderer>(adapter);
+            renderer = std::make_unique<FrameRenderer>(adapter);
             // New visual effects must opt in here. Never infer the profile from saved video settings.
+#ifdef SHADERAPIDX12
+            enhanced = false;
+#else
             enhanced = util && CommandLine()->FindParm("-vulkan") && CommandLine()->FindParm("-vkgfx")
                 && !CommandLine()->FindParm("-vkclassic");
+#endif
             frame.enhancedWater = enhanced && CommandLine()->ParmValue("-vkwater", 1) != 0;
             fxaa = enhanced && CommandLine()->ParmValue("-vkfxaa", 1) != 0;
             ssao = enhanced ? std::clamp(CommandLine()->ParmValue("-vkssao", 1.f), 0.f, 2.f) : 0.f;
@@ -185,7 +189,7 @@ public:
         }
         catch (const std::exception &error)
         {
-            Warning("Vulkan Init: %s\n", error.what());
+            Warning(FRAME_API_NAME " Init: %s\n", error.what());
             Shutdown();
             return false;
         }
@@ -217,7 +221,7 @@ public:
         info = {};
         if (adapter < 0 || adapter >= GetDisplayAdapterCount())
             return;
-        strcpy_s(info.m_pDriverName, "Vulkan");
+        strcpy_s(info.m_pDriverName, FRAME_API_NAME);
         strcpy_s(info.m_pDriverDescription, renderer->AdapterInfo(adapter).name);
     }
 
@@ -227,7 +231,7 @@ public:
         if (!renderer)
             return;
         const auto &gpu = renderer->AdapterInfo(renderer->SelectedAdapter());
-        strcpy_s(info.m_pDriverName, "Vulkan");
+        strcpy_s(info.m_pDriverName, FRAME_API_NAME);
         strcpy_s(info.m_pDriverDescription, gpu.name);
         sprintf_s(info.m_pDriverVersion, "%u", gpu.driver);
         info.m_VendorID = gpu.vendor;
@@ -238,7 +242,7 @@ public:
     {
         Material3DDriverInfo_t info;
         Get3DDriverInfo(info);
-        Msg("Vulkan: %s (driver %s), profile %s\n",
+        Msg(FRAME_API_NAME ": %s (driver %s), profile %s\n",
             info.m_pDriverDescription, info.m_pDriverVersion, enhanced ? "enhanced" : "classic");
     }
 
@@ -290,7 +294,7 @@ public:
         }
         catch (const std::exception &error)
         {
-            Warning("Vulkan SetMode: %s\n", error.what());
+            Warning(FRAME_API_NAME " SetMode: %s\n", error.what());
             return false;
         }
     }
@@ -321,7 +325,7 @@ public:
     void SetView(void *) override {}
     void SetHardwareGammaRamp(float, float, float, float, bool) override {}
     bool IsUsingGraphics() const override { return active; }
-    const char *GetShaderDLLName() const override { return "shaderapivulkan"; }
+    const char *GetShaderDLLName() const override { return FRAME_API_DLL; }
     bool SupportsHDR() const override { return false; }
     bool Prefer16BitTextures() const override { return false; }
     bool HasAlphaBuffer() const override { return true; }
@@ -713,7 +717,7 @@ public:
         else if (!shaderUtil || !shaderUtil->ConvertImageFormat(bytes, src, dst, IMAGE_FORMAT_BGRA8888,
                                                                 w, h, pitch, stride))
         {
-            Warning("Vulkan: unsupported texture upload format %d\n", int(src));
+            Warning(FRAME_API_NAME ": unsupported texture upload format %d\n", int(src));
             return;
         }
         ++modified->revision;
@@ -831,13 +835,13 @@ public:
         GetWindowSize(bw, bh);
         if (!active || !data || left < 0 || top < 0 || width <= 0 || height <= 0 ||
             width > bw - left || height > bh - top) return;
-        if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
+        if (width >= 640 && GetEnvironmentVariableA(FRAME_STATS_ENV, nullptr, 0))
         {
             const auto &maps = frame.shadows;
             unsigned tiles = 0;
             for (int i = 0; i < int(maps.control[0]) && maps.control[1] > 0; ++i)
                 tiles += maps.sources[i].params[3] > 0 ? 1 : 6;
-            Msg("Vulkan depth maps: %d lights, %u faces, quality %d, radius %.1f\n",
+            Msg(FRAME_API_NAME " depth maps: %d lights, %u faces, quality %d, radius %.1f\n",
                 int(maps.control[0]), tiles, int(maps.control[1]), maps.control[2]);
             unsigned casters = 0, shadows = 0, spots = 0;
             for (auto &set : frame.lights)
@@ -883,22 +887,22 @@ public:
                     if (page && page->width > 1 && first.lightStep > 0) ++directional;
                 }
             }
-            Msg("Vulkan lighting: %u lit, %u spot, %u caster, %u shadow, %u underwater (z %.1f, fog %.1f..%.1f)\n",
+            Msg(FRAME_API_NAME " lighting: %u lit, %u spot, %u caster, %u shadow, %u underwater (z %.1f, fog %.1f..%.1f)\n",
                 unsigned(frame.lights.size()), spots, casters, shadows, unsigned(frame.composite != SIZE_MAX),
                 scene.height, scene.start, scene.end);
-            Msg("Vulkan scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
+            Msg(FRAME_API_NAME " scene: %u skinned draws, %u water (%u planar, %u refraction), %u offscreen draws\n",
                 skinned, water, mirrors, refracted, offscreen);
-            Msg("Vulkan filtering: %dx, water refraction %ux%u, enhanced %d\n",
+            Msg(FRAME_API_NAME " filtering: %dx, water refraction %ux%u, enhanced %d\n",
                 frame.anisotropy, waterWidth, waterHeight, int(frame.enhancedWater));
-            Msg("Vulkan framebuffer: %u copies, %u refractive draws\n", copies, shields);
-            Msg("Vulkan capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
+            Msg(FRAME_API_NAME " framebuffer: %u copies, %u refractive draws\n", copies, shields);
+            Msg(FRAME_API_NAME " capture: %u normal mapped (%u directional), %u reflection, %u detail draws\n",
                 normals, directional, reflections, details);
         }
         try
         {
             VulkanPostProcess post(frame, bw, bh, fxaa, ssao, bloom);
-            if (width >= 640 && GetEnvironmentVariableA("HL2_VULKAN_STATS", nullptr, 0))
-                Msg("Vulkan post: FXAA %d, SSAO %.2f, begin %d, draws %u, bloom %.2f\n", int(fxaa),
+            if (width >= 640 && GetEnvironmentVariableA(FRAME_STATS_ENV, nullptr, 0))
+                Msg(FRAME_API_NAME " post: FXAA %d, SSAO %.2f, begin %d, draws %u, bloom %.2f\n", int(fxaa),
                     frame.occlusion ? ssao : 0.f, int(frame.postBegin), unsigned(frame.draws.size()),
                     frame.postBegin != SIZE_MAX && frame.bloom.back() ? bloom : 0.f);
             if (format == IMAGE_FORMAT_BGRA8888)
@@ -919,7 +923,7 @@ public:
         }
         catch (const std::exception &error)
         {
-            Warning("Vulkan ReadPixels: %s\n", error.what());
+            Warning(FRAME_API_NAME " ReadPixels: %s\n", error.what());
         }
     }
 
@@ -974,7 +978,7 @@ public:
         catch (const std::exception &error)
         {
             active = false;
-            Warning("Vulkan SwapBuffers: %s\n", error.what());
+            Warning(FRAME_API_NAME " SwapBuffers: %s\n", error.what());
         }
         frame.experimental = false;
         frame.shadows = {};
@@ -982,9 +986,9 @@ public:
     }
 };
 
-CShaderAPIVulkan shaderAPI;
+CFrameShaderAPI shaderAPI;
 
-class CShaderDeviceMgrVulkan final : public CShaderDeviceMgrBase
+class CFrameShaderDeviceMgr final : public CShaderDeviceMgrBase
 {
 public:
     void GetAdapterInfo(int adapter, MaterialAdapterInfo_t &info) const override
@@ -1002,13 +1006,13 @@ public:
     }
 };
 
-EXPOSE_SINGLE_INTERFACE(CShaderDeviceMgrVulkan, IShaderDeviceMgr, SHADER_DEVICE_MGR_INTERFACE_VERSION)
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderDevice, SHADER_DEVICE_INTERFACE_VERSION, shaderAPI)
+EXPOSE_SINGLE_INTERFACE(CFrameShaderDeviceMgr, IShaderDeviceMgr, SHADER_DEVICE_MGR_INTERFACE_VERSION)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IShaderDevice, SHADER_DEVICE_INTERFACE_VERSION, shaderAPI)
 
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IWaterRenderTargetConfig, WATER_RENDER_TARGET_CONFIG_VERSION, shaderAPI)
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CShaderAPIVulkan, IMaterialSystemHardwareConfig,
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IWaterRenderTargetConfig, WATER_RENDER_TARGET_CONFIG_VERSION, shaderAPI)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IShaderAPI, SHADERAPI_INTERFACE_VERSION, shaderAPI)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IMaterialSystemHardwareConfig,
                                   MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, shaderAPI)
 }
 

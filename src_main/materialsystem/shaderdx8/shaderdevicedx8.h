@@ -13,11 +13,6 @@
 
 #include "locald3dtypes.h"
 
-IDirect3D9 *CreateShaderD3D();
-#ifdef SHADERAPIDX12
-bool VerifyD3D12Device( IDirect3DDevice9 *pDevice );
-#endif
-
 class CShaderDeviceMgrDx8 : public CShaderDeviceMgrBase
 {
 	typedef CShaderDeviceMgrBase BaseClass;

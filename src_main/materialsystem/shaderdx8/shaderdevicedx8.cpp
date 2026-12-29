@@ -25,23 +25,15 @@ CShaderDeviceMgrDx8::CShaderDeviceMgrDx8()
 	m_pD3D = NULL;
 }
 
-#ifndef SHADERAPIDX12
-IDirect3D9 *CreateShaderD3D()
-{
-	return Direct3DCreate9( D3D_SDK_VERSION );
-}
-#endif
-
 bool CShaderDeviceMgrDx8::Connect( CreateInterfaceFn factory )
 {
 	if ( !BaseClass::Connect( factory ) )
 		return false;
 
-	m_pD3D = CreateShaderD3D();
+	m_pD3D = Direct3DCreate9(D3D_SDK_VERSION);
 	if ( !m_pD3D )
 	{
-		Warning( "Failed to initialize Direct3D.\n" );
-		BaseClass::Disconnect();
+		Warning( "Failed to create D3D9!\n" );
 		return false;
 	}
 

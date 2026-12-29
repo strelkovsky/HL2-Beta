@@ -1,4 +1,5 @@
 #include "vulkanrenderer.h"
+#include "shadowcaster.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -647,7 +648,7 @@ struct Display
 };
 }
 
-struct VulkanRenderer::Impl
+struct FrameRenderer::Impl
 {
     Loader loader;
     raii::Context context{loader.Entry()};
@@ -681,13 +682,13 @@ struct VulkanRenderer::Impl
     }
 };
 
-VulkanRenderer::VulkanRenderer(int adapter) : impl(std::make_unique<Impl>(adapter)) {}
-VulkanRenderer::~VulkanRenderer() = default;
-int VulkanRenderer::AdapterCount() const { return int(impl->adapters.size()); }
-int VulkanRenderer::SelectedAdapter() const { return impl->selected; }
-const VulkanRenderer::Adapter &VulkanRenderer::AdapterInfo(int index) const { return impl->adapters[index]; }
+FrameRenderer::FrameRenderer(int adapter) : impl(std::make_unique<Impl>(adapter)) {}
+FrameRenderer::~FrameRenderer() = default;
+int FrameRenderer::AdapterCount() const { return int(impl->adapters.size()); }
+int FrameRenderer::SelectedAdapter() const { return impl->selected; }
+const FrameRenderer::Adapter &FrameRenderer::AdapterInfo(int index) const { return impl->adapters[index]; }
 
-void VulkanRenderer::SetWindow(void *window)
+void FrameRenderer::SetWindow(void *window)
 {
     impl->display.reset();
     if (!window)
@@ -695,7 +696,7 @@ void VulkanRenderer::SetWindow(void *window)
     impl->display = std::make_unique<Display>(impl->instance, impl->devices[impl->selected], HWND(window));
 }
 
-void VulkanRenderer::Dimensions(int &width, int &height) const
+void FrameRenderer::Dimensions(int &width, int &height) const
 {
     const auto &display = impl->display;
     const auto extent = display && display->buffers ? display->buffers->extent : vk::Extent2D{};
@@ -703,12 +704,12 @@ void VulkanRenderer::Dimensions(int &width, int &height) const
     height = extent.height;
 }
 
-void VulkanRenderer::Present(const std::array<float, 4> &clearColor, const VulkanFrame &frame)
+void FrameRenderer::Present(const std::array<float, 4> &clearColor, const VulkanFrame &frame)
 {
     impl->display->Present(clearColor, frame);
 }
 
-void VulkanRenderer::ReadPixels(const std::array<float, 4> &clearColor, const VulkanFrame &frame,
+void FrameRenderer::ReadPixels(const std::array<float, 4> &clearColor, const VulkanFrame &frame,
                                 int x, int y, int width, int height, unsigned char *bgra)
 {
     impl->display->ReadPixels(clearColor, frame, x, y, width, height, bgra);

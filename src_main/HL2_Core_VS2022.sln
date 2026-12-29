@@ -32,7 +32,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shadervulkan", "materialsys
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderdx8", "materialsystem\shaderdx8\shaderdx8.vcxproj", "{15837363-5924-5DB9-8110-4DC78448479E}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderdx12", "materialsystem\shaderdx8\shaderdx12.vcxproj", "{E7C486B7-992B-4006-A782-F8E975F8ED92}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "shaderdx12", "materialsystem\shaderdx12\shaderdx12.vcxproj", "{E7C486B7-992B-4006-A782-F8E975F8ED92}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "playback", "materialsystem\shaderdx8\playback\playback.vcxproj", "{03F4F966-97DB-5546-8C49-9FBF8B383CE9}"
 EndProject
@@ -161,9 +161,7 @@ Global
 		{15837363-5924-5DB9-8110-4DC78448479E}.Release|Win32.ActiveCfg = Release|Win32
 		{15837363-5924-5DB9-8110-4DC78448479E}.Release|Win32.Build.0 = Release|Win32
 		{E7C486B7-992B-4006-A782-F8E975F8ED92}.Debug|Win32.ActiveCfg = Debug|Win32
-		{E7C486B7-992B-4006-A782-F8E975F8ED92}.Debug|Win32.Build.0 = Debug|Win32
 		{E7C486B7-992B-4006-A782-F8E975F8ED92}.Release|Win32.ActiveCfg = Release|Win32
-		{E7C486B7-992B-4006-A782-F8E975F8ED92}.Release|Win32.Build.0 = Release|Win32
 		{03F4F966-97DB-5546-8C49-9FBF8B383CE9}.Debug|Win32.ActiveCfg = Debug|Win32
 		{03F4F966-97DB-5546-8C49-9FBF8B383CE9}.Debug|Win32.Build.0 = Debug|Win32
 		{03F4F966-97DB-5546-8C49-9FBF8B383CE9}.Release|Win32.ActiveCfg = Release|Win32

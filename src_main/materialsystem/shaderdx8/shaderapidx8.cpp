@@ -1387,7 +1387,7 @@ bool CShaderAPIDX8::Init( IShaderUtil* pShaderUtil, IBaseFileSystem* pFileSystem
 	if ( m_pD3D )
 		m_pD3D->AddRef();
 	else
-		m_pD3D = CreateShaderD3D();
+		m_pD3D = Direct3DCreate9(D3D_SDK_VERSION);
 	if ( !m_pD3D )
 		return false;
 
@@ -2471,17 +2471,6 @@ bool CShaderAPIDX8::CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode
 #endif
 
 	}
-
-#ifdef SHADERAPIDX12
-	if ( !VerifyD3D12Device( pD3DDevice ) )
-	{
-		pD3DDevice->Release();
-		SendIPCMessage( false );
-		Warning( "DX12: D3D9On12 unavailable on this adapter. Restart without -dx12.\n" );
-		return false;
-	}
-	Msg( "DX12: D3D9On12 active on adapter %u (%s).\n", m_DisplayAdapter, ident.Description );
-#endif
 
 #ifdef STUBD3D
 	m_pD3DDevice = new CStubD3DDevice( pD3DDevice, g_pFileSystem );

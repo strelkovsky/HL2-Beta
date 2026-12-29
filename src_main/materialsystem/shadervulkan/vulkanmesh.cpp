@@ -100,7 +100,7 @@ void VulkanMesh::LockMesh(int nv, int ni, MeshDesc_t &d)
     const int i = append ? int(indices.size()) : 0;
     if (lock != Lock::None || !Range(v, nv, 65536) || ni < -1 || ni > INT_MAX - i)
     {
-        Warning("Vulkan: invalid mesh lock (%d vertices, %d indices)\n", nv, ni);
+        Warning(FRAME_API_NAME ": invalid mesh lock (%d vertices, %d indices)\n", nv, ni);
         Discard(d, ni);
         return;
     }
@@ -128,7 +128,7 @@ void VulkanMesh::UnlockMesh(int nv, int ni, MeshDesc_t &)
         return;
     if (!Range(firstV, nv, vertices.size()) || (!keepIndices && !Range(firstI, ni, indices.size())))
     {
-        Warning("Vulkan: mesh unlock exceeds reservation\n");
+        Warning(FRAME_API_NAME ": mesh unlock exceeds reservation\n");
         nv = ni = 0;
     }
     vertices.resize(firstV + nv);
@@ -142,7 +142,7 @@ void VulkanMesh::ModifyBegin(int v, int nv, int i, int ni, MeshDesc_t &d)
     if (nv == -1 && Range(v, 0, vertices.size())) nv = int(vertices.size()) - v;
     if (lock != Lock::None || !Range(v, nv, vertices.size()) || !Range(i, ni, indices.size()))
     {
-        Warning("Vulkan: mesh modification out of range\n");
+        Warning(FRAME_API_NAME ": mesh modification out of range\n");
         Discard(d, ni);
         return;
     }
@@ -253,7 +253,7 @@ void VulkanMesh::Queue(int first, int count)
     if (lock != Lock::None || vb.lock != Lock::None || ib.lock != Lock::None ||
         (colors && (colors->lock != Lock::None || colors->vertices.size() < vb.vertices.size())))
     {
-        Warning("Vulkan: incompatible or locked mesh streams\n");
+        Warning(FRAME_API_NAME ": incompatible or locked mesh streams\n");
         return;
     }
     VulkanPrimitive topology;
@@ -263,7 +263,7 @@ void VulkanMesh::Queue(int first, int count)
     case MATERIAL_LINES: topology = VulkanPrimitive::Lines; break;
     case MATERIAL_TRIANGLES: topology = VulkanPrimitive::Triangles; break;
     case MATERIAL_TRIANGLE_STRIP: topology = VulkanPrimitive::TriangleStrip; break;
-    default: Warning("Vulkan: select a concrete primitive type before Draw\n"); return;
+    default: Warning(FRAME_API_NAME ": select a concrete primitive type before Draw\n"); return;
     }
 
     // CMeshBuilder leaves the index array unwritten for points.
@@ -274,7 +274,7 @@ void VulkanMesh::Queue(int first, int count)
     if (!Range(first, count, available) || (primitive == MATERIAL_TRIANGLES && count % 3) ||
         (primitive == MATERIAL_LINES && count % 2) || (primitive == MATERIAL_TRIANGLE_STRIP && count < 3))
     {
-        Warning("Vulkan: invalid draw range %d + %d\n", first, count);
+        Warning(FRAME_API_NAME ": invalid draw range %d + %d\n", first, count);
         return;
     }
 
@@ -289,7 +289,7 @@ void VulkanMesh::Queue(int first, int count)
         auto begin = ib.indices.begin() + first;
         if (*std::max_element(begin, begin + count) >= vb.vertices.size())
         {
-            Warning("Vulkan: index outside vertex stream\n");
+            Warning(FRAME_API_NAME ": index outside vertex stream\n");
             return;
         }
         frame.indices.insert(frame.indices.end(), begin, begin + count);
@@ -456,7 +456,7 @@ void VulkanMesh::CallSoftwareVertexShader(CMeshBuilder *builder)
 
 void VulkanMesh::Spew(int nv, int ni, const MeshDesc_t &d)
 {
-    Msg("Vulkan mesh: primitive %d, first vertex %d, %d vertices, %d indices\n",
+    Msg(FRAME_API_NAME " mesh: primitive %d, first vertex %d, %d vertices, %d indices\n",
         int(primitive), d.m_FirstVertex, nv, ni);
 }
 
@@ -464,5 +464,5 @@ void VulkanMesh::ValidateData(int nv, int ni, const MeshDesc_t &d)
 {
     if (lock == Lock::None || !Range(d.m_FirstVertex, nv, vertices.size()) ||
         (ni > 0 && !d.m_pIndices && primitive != MATERIAL_POINTS))
-        Warning("Vulkan: invalid mesh descriptor\n");
+        Warning(FRAME_API_NAME ": invalid mesh descriptor\n");
 }
