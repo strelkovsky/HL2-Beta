@@ -746,11 +746,9 @@ int CNPC_Manhack::TranslateSchedule( int scheduleType )
 		}
 
 	case SCHED_CHASE_ENEMY_FAILED:
-		{
-			// Relentless bastard! Doesn't fail (fail not valid anyway)
-			return TranslateSchedule( SCHED_CHASE_ENEMY );
-			break;
-		}
+		// Give the flyer a swarm movement cycle to clear the obstacle before
+		// attempting the same chase again. Melee can interrupt this immediately.
+		return SCHED_MANHACK_SWARM;
 
 	}
 	return BaseClass::TranslateSchedule(scheduleType);
@@ -1678,16 +1676,18 @@ void CNPC_Manhack::RunTask( const Task_t *pTask )
 	case TASK_WAIT_FOR_MOVEMENT:
 		{
 			CBaseEntity *pEnemy = GetEnemy();
-			if (pEnemy												&&
-				GetCurSchedule()->GetId()	== SCHED_CHASE_ENEMY	&& 
-				GetNavigator()->IsGoalActive()										)
+			if ( pEnemy && IsCurSchedule( SCHED_CHASE_ENEMY, false ) &&
+				 GetNavigator()->IsGoalActive() && GetNavigator()->GetGoalType() == GOALTYPE_ENEMY &&
+				 GetNavigator()->GetGoalTarget() == pEnemy )
 			{
-				Vector flEnemyLKP = GetEnemyLKP();
-				if ((GetNavigator()->GetGoalPos() - pEnemy->EyePosition()).Length() > 40 )
-				{
-					GetNavigator()->UpdateGoalPos(pEnemy->EyePosition());
-				}
-			}				
+				// Enemy goals are rebuilt from the last known position by the navigator.
+				// Compare in the same space so flying above the feet never triggers a repath.
+				Vector chasePosition = GetEnemyLKP();
+				float tolerance = GetNavigator()->GetGoalTolerance();
+				TranslateEnemyChasePosition( pEnemy, chasePosition, tolerance );
+				if ( ( GetNavigator()->GetGoalPos() - chasePosition ).LengthSqr() > 40 * 40 )
+					GetNavigator()->RefindPathToGoal();
+			}
 			BaseClass::RunTask(pTask);
 			break;
 		}
