@@ -153,6 +153,7 @@ enum
 	TASK_SCANNER_SPOT_INSPECT_WAIT,
 	TASK_SCANNER_SPOT_INSPECT_OFF,
 	TASK_SCANNER_CLEAR_INSPECT_TARGET,
+	TASK_SCANNER_GET_PATH_TO_INSPECT_TARGET,
 };
 
 
@@ -2401,26 +2402,25 @@ void CNPC_CScanner::StartTask( const Task_t *pTask )
 			TaskComplete();
 			break;
 
-		case TASK_GET_PATH_TO_TARGET:
+		case TASK_SCANNER_GET_PATH_TO_INSPECT_TARGET:
 		{
-			if (!HaveInspectTarget())
+			if ( HaveInspectTarget() )
 			{
-				TaskFail(FAIL_NO_TARGET);
+				// Track moving actors instead of navigating to a stale eye position.
+				AI_NavGoal_t goal = GetTarget()
+					? AI_NavGoal_t( GOALTYPE_TARGETENT, vec3_origin )
+					: AI_NavGoal_t( GOALTYPE_LOCATION, InspectTargetPosition() );
+				if ( GetNavigator()->SetGoal( goal, AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL ) )
+				{
+					TaskComplete();
+					return;
+				}
 			}
-			else if (m_pHintNode)
-			{
-				Vector vNodePos;
-				m_pHintNode->GetPosition(this,&vNodePos);
 
-				GetNavigator()->SetGoal( vNodePos );
-			}
-			else 
-			{
-				AI_NavGoal_t goal( InspectTargetPosition() );
-				goal.pTarget = GetTarget();
-				GetNavigator()->SetGoal( goal );
-			}
-			break;
+			// A scripted photo target can be behind a grate with no air path.
+			// Patrol releases the inspection target and any reserved hint.
+			SetSchedule( SCHED_SCANNER_PATROL );
+			return;
 		}
 		default:
 		{
@@ -3346,6 +3346,7 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 	DECLARE_TASK(TASK_SCANNER_SPOT_INSPECT_WAIT)
 	DECLARE_TASK(TASK_SCANNER_SPOT_INSPECT_OFF)
 	DECLARE_TASK(TASK_SCANNER_CLEAR_INSPECT_TARGET)
+	DECLARE_TASK(TASK_SCANNER_GET_PATH_TO_INSPECT_TARGET)
 
 	DECLARE_CONDITION(COND_SCANNER_FLY_CLEAR)
 	DECLARE_CONDITION(COND_SCANNER_FLY_BLOCKED)
@@ -3617,9 +3618,9 @@ AI_BEGIN_CUSTOM_NPC( npc_cscanner, CNPC_CScanner )
 		SCHED_SCANNER_CHASE_TARGET,
 
 		"	Tasks"
-		"		 TASK_SCANNER_SET_FLY_CHASE			0"
-		"		 TASK_SET_TOLERANCE_DISTANCE		120"
-		"		 TASK_GET_PATH_TO_TARGET			0"
+		"		 TASK_SET_FAIL_SCHEDULE						SCHEDULE:SCHED_SCANNER_PATROL"
+		"		 TASK_SET_TOLERANCE_DISTANCE				128"
+		"		 TASK_SCANNER_GET_PATH_TO_INSPECT_TARGET	0"
 		"		 TASK_RUN_PATH						0"
 		"		 TASK_WAIT_FOR_MOVEMENT				0"
 		""
