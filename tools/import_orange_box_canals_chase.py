@@ -6,7 +6,10 @@ from import_orange_box_boxcar import install, open_gcf, read
 
 
 SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
-          'massacre_scene01d', 'massacre_scene02', 'massacre_scene_die01')
+          'massacre_scene01d', 'massacre_scene02', 'massacre_scene_die01',
+          'matt_01', 'matt_02', 'matt_03', 'matt_survived', 'matt_goodluck',
+          'matt_go_nag01', 'matt_go_nag02', 'matt_go_nag03', 'matt_go_nag04',
+          'matt_go_nag05')
 
 
 def main():
