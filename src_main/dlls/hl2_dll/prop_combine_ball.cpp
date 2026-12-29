@@ -4,6 +4,7 @@
 #include "player.h"
 #include "IEffects.h"
 #include "prop_combine_ball.h"
+#include "props.h"
 #include "physics.h"
 #include "collisionutils.h"
 #include "mapentities.h"
@@ -24,6 +25,13 @@ public:
 	void Precache();
 	void Spawn();
 	void FlyThink();
+	virtual Vector GetSmoothedVelocity()
+	{
+		// Released balls are advanced by FlyThink, not by a VPhysics body.
+		if ( !m_spawner && GetMoveType() == MOVETYPE_NONE )
+			return m_velocity;
+		return BaseClass::GetSmoothedVelocity();
+	}
 	void FieldThink();
 	// The visual model's hitboxes do not describe the field's pickup volume.
 	virtual bool TestHitboxes( const Ray_t &, unsigned int, trace_t & ) { return false; }
@@ -638,6 +646,15 @@ void CPropCombineBall::FlyThink()
 				DevMsg( 2, "AR2 ball hit %s hp %d\n", hit->GetClassname(), hit->GetHealth() );
 			}
 			continue;
+		}
+		// Trace-driven motion bypasses the normal solid contact callback. Let
+		// break-on-touch props apply their own damage filter and OnBreak outputs.
+		if ( hit && hit->HasSpawnFlags( SF_PHYSPROP_TOUCH ) && dynamic_cast<CBreakableProp *>( hit ) )
+		{
+			SetAbsOrigin( pos );
+			hit->Touch( this );
+			if ( IsMarkedForDeletion() )
+				return;
 		}
 		if ( tr.startsolid || tr.allsolid || tr.plane.normal.LengthSqr() < 0.5f )
 		{
