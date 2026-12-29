@@ -40,6 +40,14 @@ public:
 	bool CreateVPhysics();
 	int Restore( IRestore &restore );
 
+	// Blast damage arrives through the hull. Do not also damage the driver
+	// via the direct radius trace or contacts with the boat itself.
+	virtual bool PassengerShouldReceiveDamage( CTakeDamageInfo &info )
+	{
+		int type = info.GetDamageType();
+		return ( type & DMG_VEHICLE ) || !( type & ( DMG_CRUSH | DMG_BLAST | DMG_RADIATION ) );
+	}
+
 	// CPropVehicle
 	virtual void	ProcessMovement( CBasePlayer *pPlayer, CMoveData *pMoveData );
 	virtual void	DriveVehicle( CBasePlayer *pPlayer, CUserCmd *ucmd );
@@ -161,18 +169,15 @@ int CPropAirboat::OnTakeDamage( const CTakeDamageInfo &info )
 	//Do scaled up physic damage to the car
 	CTakeDamageInfo physDmg = info;
 	physDmg.ScaleDamage( 5 );
+	if ( info.GetDamageType() & DMG_BLAST )
+		physDmg.SetDamageForce( info.GetDamageForce() * 10 );
 	VPhysicsTakeDamage( physDmg );
 
-	//Check to do damage to driver
-	if ( m_hPlayer != NULL )
+	if ( m_hPlayer && !( info.GetDamageType() & ( DMG_CRUSH | DMG_RADIATION ) ) )
 	{
-		//Take no damage from physics damages
-		if ( info.GetDamageType() & DMG_CRUSH )
-			return 0;
-
-		//Take the damage
-		physDmg.ScaleDamage( 1 );
-		m_hPlayer->TakeDamage( info );
+		CTakeDamageInfo passengerDamage = info;
+		passengerDamage.SetDamageType( info.GetDamageType() | DMG_VEHICLE );
+		m_hPlayer->TakeDamage( passengerDamage );
 	}
 
 	return 0;

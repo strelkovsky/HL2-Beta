@@ -77,6 +77,7 @@ public:
 	virtual void			Weapon_SecondaryRanges( float *flMinRange, float *flMaxRange ) = 0;	
 	virtual float			Weapon_PrimaryCanFireAt( void ) = 0;	// Return the time at which this vehicle's primary weapon can fire again
 	virtual float			Weapon_SecondaryCanFireAt( void ) = 0;	// Return the time at which this vehicle's secondary weapon can fire again
+	virtual bool PassengerShouldReceiveDamage( CTakeDamageInfo &info ) { return true; }
 };
 
 // This is an interface to derive from if your class contains an IServerVehicle 
@@ -98,6 +99,7 @@ public:
 	virtual void			EnterVehicle( CBasePlayer *pPlayer ) = 0;
 	virtual void			ExitVehicle( int iRole ) = 0;
 	virtual bool			PlayExitAnimation( void ) = 0;
+	virtual bool PassengerShouldReceiveDamage( CTakeDamageInfo &info ) { return true; }
 };
 
 #endif // IVEHICLE_H

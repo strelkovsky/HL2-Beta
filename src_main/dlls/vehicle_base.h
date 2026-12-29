@@ -58,6 +58,10 @@ public:
 	virtual void			GetPassengerStartPoint( int nRole, Vector *pPoint, QAngle *pAngles );
 	virtual void			GetPassengerExitPoint( int nRole, Vector *pPoint, QAngle *pAngles );
 	virtual Class_T			ClassifyPassenger( CBasePlayer *pPassenger, Class_T defaultClassification ) { return defaultClassification; }
+	virtual bool PassengerShouldReceiveDamage( CTakeDamageInfo &info )
+	{
+		return !m_pDrivableVehicle || m_pDrivableVehicle->PassengerShouldReceiveDamage( info );
+	}
 	virtual float			DamageModifier ( CTakeDamageInfo &info ) { return 1.0; }
 	virtual const vehicleparams_t	*GetVehicleParams( void ) { return NULL; }
 

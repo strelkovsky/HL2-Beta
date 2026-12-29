@@ -803,7 +803,11 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 
 	IServerVehicle *pVehicle = GetVehicle();
 	if ( pVehicle )
-		info.ScaleDamage(pVehicle->DamageModifier(info));
+	{
+		if ( !pVehicle->PassengerShouldReceiveDamage( info ) )
+			return 0;
+		info.ScaleDamage( pVehicle->DamageModifier( info ) );
+	}
 
 	if ( GetFlags() & FL_GODMODE )
 	{
