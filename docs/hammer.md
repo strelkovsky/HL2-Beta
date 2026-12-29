@@ -51,9 +51,9 @@ $root = (Resolve-Path build\hammer\Release).Path
 
 В стандартном профиле `GameDir` указывает на каталог редактора `build\hammer\Release\hl2`, `GameExe` — на `build\hl2.exe`, а `BSPDir` — на `build\hl2\maps`. Оставьте `GameDir` редактора для загрузки ресурсов и запуска компиляторов.
 
-При выполнении команды `$game_exe` редактор [определяет каталог игры](../src_main/hammer/run_game_path.h) по месту назначения BSP. Если `BSPDir` имеет вид `<папка EXE>\<мод>\maps`, в параметрах процесса игры `$gamedir` раскрывается в имя мода. Например, для `build\hl2\maps` шаблон `-game $gamedir +map $file` даёт `-game hl2 +map d1_trainstation_01` для одноимённой карты. Правило работает и в Expert при использовании `$game_exe`.
+При запуске карты [Hammer](../src_main/hammer/runcommands.cpp) подставляет в `$gamedir` полный путь из `GameDir`. [Движок](../src_main/engine/sys_dll2.cpp) берёт из него имя мода. Например, для `build\hammer\Release\hl2` игра ищет карту в `build\hl2\maps`. Каталог `BSPDir` определяет, куда Hammer копирует BSP.
 
-Если каталоги расположены иначе, сохраняется прежняя подстановка `GameDir`. В этом случае для беты укажите в параметрах запуска явный относительный каталог, например `-game hl2 +map $file`. Запуск игры требует уже скомпилированный BSP в каталоге карт.
+Если имя мода отличается от имени каталога редактора, в режиме Expert задайте его явно в параметрах `$game_exe`, например `-game hl2 +map $file`.
 
 ## Совместимость
 

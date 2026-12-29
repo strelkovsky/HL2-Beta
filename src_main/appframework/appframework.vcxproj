@@ -69,7 +69,9 @@
     <ClCompile Include="..\public\interface.cpp" />
     <ClCompile Include="..\public\utlsymbol.cpp" />
     <ClCompile Include=".\WinApp.cpp" />
-    <ClInclude Include=".\AppSystemGroup.h" />
+    <ClInclude Include="..\public\appframework\IAppSystemGroup.h" />
+    <ClCompile Include="..\public\filesystem_init.cpp" />
+    <ClInclude Include="..\public\filesystem_init.h" />
     <ClInclude Include="..\public\appframework\AppFramework.h" />
     <ClInclude Include="..\public\appframework\IAppSystem.h" />
   </ItemGroup>

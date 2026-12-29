@@ -48,7 +48,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>..\lib\public\vstdlib.lib;..\lib\public\tier0.lib;winmm.lib;wsock32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;..\dx8sdk\lib\dinput8.lib;..\dx8sdk\lib\ddraw.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>..\lib\public\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;winmm.lib;wsock32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;..\dx8sdk\lib\dinput8.lib;..\dx8sdk\lib\ddraw.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\public;..\lib\common;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -73,14 +73,13 @@
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>..\lib\public\vstdlib.lib;..\lib\public\tier0.lib;winmm.lib;wsock32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;..\dx8sdk\lib\dinput8.lib;..\dx8sdk\lib\ddraw.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>..\lib\public\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;winmm.lib;wsock32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;..\dx8sdk\lib\dinput8.lib;..\dx8sdk\lib\ddraw.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\public;..\lib\common;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include=".\filesystem.cpp" />
     <ClCompile Include="..\Public\interface.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
@@ -93,7 +92,7 @@
     <ClCompile Include="..\public\registry.cpp" />
     <ClInclude Include="..\Public\basetypes.h" />
     <ClInclude Include="..\Public\dbg\dbg.h" />
-    <ClInclude Include="..\Public\engine_launcher_api.h" />
+    <ClInclude Include="..\common\engine_launcher_api.h" />
     <ClInclude Include="..\Public\platform\fasttimer.h" />
     <ClInclude Include="..\Public\FileSystem.h" />
     <ClInclude Include="..\public\appframework\IAppSystem.h" />
@@ -111,7 +110,16 @@
     <ClInclude Include="..\public\vgui\VGUI.h" />
     <ClInclude Include="..\public\vstdlib\vstdlib.h" />
     <None Include="..\lib\public\vstdlib.lib" />
-    <None Include="..\lib\public\tier0.lib" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tier0\tier0.vcxproj">
+      <Project>{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\appframework\appframework.vcxproj">
+      <Project>{086DD58B-0190-5B65-A95E-55EAB4DA943F}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -19,6 +19,8 @@
 #include <direct.h>
 
 
+const char *UTIL_GetExecutableDir( );
+const char *UTIL_GetBaseDir( void );
 bool InitInstance( );
 void ProcessConsoleInput( void );
 
@@ -467,79 +469,6 @@ void NET_Shutdown( void )
 	WSACleanup();
 }
 
-int Sys_GetExecutableName( char *out )
-{
-#ifdef _WIN32
-	if ( !::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, 256 ) )
-	{
-		return 0;
-	}
-#else
-	strcpy( out, g_szEXEName );
-#endif
-	return 1;
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Return the directory where this .exe is running from
-// Output : char
-//-----------------------------------------------------------------------------
-static const char *UTIL_GetExecutableDir( )
-{
-	static char	exedir[ MAX_PATH ];
-
-	exedir[ 0 ] = 0;
-	if ( !Sys_GetExecutableName( exedir ) )
-		return NULL;
-
-	char *pSlash;
-	char *pSlash2;
-	pSlash = strrchr( exedir,'\\' );
-	pSlash2 = strrchr( exedir,'/' );
-	if ( pSlash2 > pSlash )
-	{
-		pSlash = pSlash2;
-	}
-	if (pSlash)
-	{
-		*pSlash = 0;
-	}
-
-	return exedir;
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Return the directory where this .exe is running from
-// Output : char
-//-----------------------------------------------------------------------------
-const char *UTIL_GetBaseDir( void )
-{
-	static char	basedir[ MAX_PATH ];
-
-	char const *pOverrideDir = CommandLine()->CheckParm( "-basedir" );
-	if ( pOverrideDir )
-		return pOverrideDir;
-
-	basedir[ 0 ] = 0;
-	const char *pExeDir = UTIL_GetExecutableDir( );
-	if ( pExeDir )
-	{
-		strcpy( basedir, pExeDir );
-		char *p = Q_stristr( basedir, "bin" );
-		if ( p && ( p - basedir ) == (int)(strlen( basedir ) - 3 ) )
-		{
-			--p;
-			*p = 0;
-		}
-	}
-
-	return basedir;
-}
-
-
-
 class CDedicatedExports : public IDedicatedExports
 {
 public:
@@ -613,15 +542,25 @@ int PASCAL WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpszCmdL
 	// Rehook the command line through VCR mode.
 	CommandLine()->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
 
-	// Required for DLL loading to happen
-	// But actually, we're fucked if this hasn't already happened, since 
-	// we've got statically linked DLLs...
+	// Resolve a relative -basedir before changing the DLL search directory.
+	const char *pBaseDir = UTIL_GetBaseDir();
 	const char *pExeDir = UTIL_GetExecutableDir();
-	_chdir( pExeDir );
+	if ( !pBaseDir || !pExeDir || _chdir( pExeDir ) != 0 )
+	{
+		fprintf( stderr, "Invalid -basedir or executable directory.\n" );
+		return 1;
+	}
 
-	// Set default game directory
-	const char *pGameDir = NULL;
-	CommandLine()->CheckParm( "-game", &pGameDir );
+	const char *pGameDir = CommandLine()->ParmValue( "-game" );
+	const char *pDefaultGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
+	size_t nBaseLen = strlen( pBaseDir ) + 1;
+	if ( ( CommandLine()->FindParm( "-game" ) && ( !pGameDir || !*pGameDir ) ) ||
+		 nBaseLen + strlen( pDefaultGame ) >= MAX_PATH || ( pGameDir && nBaseLen + strlen( pGameDir ) >= MAX_PATH ) )
+	{
+		fprintf( stderr, "Invalid or excessively long game directory.\n" );
+		return 1;
+	}
+
 	if ( !CommandLine()->CheckParm( "-defaultgamedir" ) )
 	{
 		CommandLine()->AppendParm( "-defaultgamedir", "hl2" );
@@ -653,7 +592,7 @@ int PASCAL WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpszCmdL
 		goto cleanup;
 	}
 
-	if ( !engine->Init( UTIL_GetBaseDir(), DedicatedFactory ) )
+	if ( !engine->Init( pBaseDir, DedicatedFactory ) )
 	{
 		goto cleanup;
 	}

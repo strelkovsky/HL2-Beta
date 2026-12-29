@@ -199,7 +199,7 @@ SOURCE=..\Public\dll_state.h
 # End Source File
 # Begin Source File
 
-SOURCE=..\Public\engine_launcher_api.h
+SOURCE=..\common\engine_launcher_api.h
 # End Source File
 # Begin Source File
 

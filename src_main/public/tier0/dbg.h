@@ -295,6 +295,7 @@ DBG_INTERFACE SpewRetval_t   _DSpewMessage( char const *pGroupName, int level, c
 
 
 /* These are always compiled in */
+DBG_INTERFACE void COM_TimestampedLog( char const *fmt, ... );
 DBG_INTERFACE void Msg( char const* pMsg, ... );
 DBG_INTERFACE void DMsg( char const *pGroupName, int level, char const *pMsg, ... );
 

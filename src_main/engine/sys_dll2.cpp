@@ -13,6 +13,7 @@
 #include "tier0/vcrmode.h"
 #include "engine_hlds_api.h"
 #include "filesystem_engine.h"
+#include "filesystem.h"
 #include "console.h"
 #include "vstdlib/ICommandLine.h"
 #ifndef SWDS
@@ -67,9 +68,9 @@ HWND				*pmainwindow = NULL;
 // Purpose: exports an interface that can be used by the launcher to run the engine
 //			this is the exported function when compiled as a blob
 //-----------------------------------------------------------------------------
-void EXPORT F( IEngineAPI **api )
+void EXPORT F( IEngineAPI001 **api )
 {
-	*api = ( IEngineAPI * )(Sys_GetFactoryThis()(VENGINE_LAUNCHER_API_VERSION, NULL));
+	*api = ( IEngineAPI001 * )(Sys_GetFactoryThis()(VENGINE_LAUNCHER_API_VERSION_001, NULL));
 }
 
 #endif // SWDS
@@ -219,121 +220,206 @@ void ClearIOStates( void )
 
 bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 
-bool RunListenServer( void *instance, char *basedir, CreateInterfaceFn launcherFactory )
+//-----------------------------------------------------------------------------
+// The SDK launches the game with the full path to gameinfo.txt, so we need
+// to strip off the path.
+//-----------------------------------------------------------------------------
+const char *GetModDirFromPath( const char *pszPath )
 {
-	// Store off the app system factory...
-	g_AppSystemFactory = launcherFactory;
+	char *pszSlash = Q_strrchr( pszPath, '\\' );
+	if ( pszSlash )
+	{
+		return pszSlash + 1;
+	}
+	else if ( ( pszSlash  = Q_strrchr( pszPath, '/' ) ) != NULL )
+	{
+		return pszSlash + 1;
+	}
 
-	bool restart = false;
+	// Must just be a mod directory already.
+	return pszPath;
+}
+
+//-----------------------------------------------------------------------------
+// The app system group manages the client engine. Both launch contracts use
+// the same instance and the same startup / shutdown sequence.
+//-----------------------------------------------------------------------------
+class CEngineAPI : public IEngineAPI, public IEngineAPI001
+{
+public:
+	virtual bool Connect( CreateInterfaceFn factory );
+	virtual void Disconnect();
+	virtual void *QueryInterface( const char *pInterfaceName );
+	virtual InitReturnVal_t Init();
+	virtual void Shutdown();
+
+	virtual void SetStartupInfo( StartupInfo_t &info );
+	virtual int Run();
+	virtual bool Run( void *instance, char *basedir, CreateInterfaceFn launcherFactory );
+
+private:
+	bool OnStartup( void *pInstance );
+	void OnShutdown( bool videoInitialized );
+	void PumpMessages();
+	bool MainLoop();
+	StartupInfo_t m_StartupInfo;
+};
+
+static CEngineAPI g_EngineAPI;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI, VENGINE_LAUNCHER_API_VERSION, g_EngineAPI );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI001, VENGINE_LAUNCHER_API_VERSION_001, g_EngineAPI );
+
+bool CEngineAPI::Connect( CreateInterfaceFn factory )
+{
+	if ( !factory || !factory( FILESYSTEM_INTERFACE_VERSION, NULL ) )
+		return false;
+
+	g_AppSystemFactory = factory;
+	return true;
+}
+
+void CEngineAPI::Disconnect()
+{
+	g_AppSystemFactory = NULL;
+	m_StartupInfo = {};
+}
+
+void *CEngineAPI::QueryInterface( const char *pInterfaceName )
+{
+	CreateInterfaceFn factory = Sys_GetFactoryThis();
+	return factory( pInterfaceName, NULL );
+}
+
+void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
+{
+	m_StartupInfo = info;
+	host_parms.basedir = const_cast<char *>( info.m_pBaseDirectory );
+
+	// Beta reads -game again in COM_InitFilesystem and LoadEntityDLLs.
+	const char *pModName = CommandLine()->ParmValue( "-game" );
+	if ( pModName && ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) ) )
+	{
+		char szPath[MAX_PATH], szMod[MAX_PATH + 2];
+		Q_strncpy( szPath, pModName, sizeof( szPath ) );
+		V_FixSlashes( szPath );
+		size_t len = strlen( szPath );
+		while ( len && szPath[len - 1] == '\\' )
+			szPath[--len] = 0;
+		Q_snprintf( szMod, sizeof( szMod ), "\"%s\"", GetModDirFromPath( szPath ) );
+		CommandLine()->AppendParm( "-game", szMod );
+	}
+}
+
+InitReturnVal_t CEngineAPI::Init()
+{
+	if ( !g_AppSystemFactory || !m_StartupInfo.m_pBaseDirectory )
+		return INIT_FAILED;
 
 	eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
-
 	registry->Init();
-
 	VideoMode_Create();
+	return OnStartup( m_StartupInfo.m_pInstance ) ? INIT_OK : INIT_FAILED;
+}
 
-	TRACEINIT( FileSystem_Init(g_AppSystemFactory), FileSystem_Shutdown() );
-
-	host_parms.basedir = basedir;
-
+bool CEngineAPI::OnStartup( void *pInstance )
+{
+	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
 	TRACEINIT( COM_InitFilesystem(), COM_ShutdownFileSystem() );
 
 	Con_BeginEarlyCapture();
 	TRACEINIT( Shader_Init(), Shader_Shutdown() );
 
-	const bool videoInitialized = videomode->Init( (void *)instance );
+	const bool videoInitialized = videomode->Init( pInstance );
 	if ( videoInitialized && PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) )
 	{
 		Shader_SetMode( game->GetMainWindow(), videomode->IsWindowedMode() );
-
-		// Initialize general game stuff and create the main window
-		if ( game->Init( ( void *)instance ) )
+		if ( game->Init( pInstance ) )
 		{
-			// Hand spew output over to the engine before it initializes its own console.
 			Con_EndEarlyCapture();
-			// Start up the game engine
-			if ( eng->Load( 
-				false,				// dedicated?
-				basedir ) )			// basedir ( d:\\hl1 )					
-			{
-
-				// Main message pump
-				while ( 1 )
-				{
-					MSG msg;
-
-					// Pump messages
-					while ( PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ) )
-					{
-						TranslateMessage( &msg );
-						DispatchMessageW( &msg );
-					}
-
-					game->DispatchAllStoredGameMessages();
-
-					// Bail if someone wants to quit.
-					if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
-					{
-						if ( eng->GetQuitting() != IEngine::QUIT_TODESKTOP )
-						{
-							restart = true;
-						}
-						break;
-					}
-
-					// Run engine frame
-					g_pVCR->SyncToken( "Frame" );
-					eng->Frame();
-				}
-
-				// Unload GL, Sound, etc.
-				eng->Unload();
-			}
-
-			// Shut down memory, etc.
-			game->Shutdown();
+			return true;
 		}
-
 	}
 
+	// A failed Init is not followed by Shutdown in the app framework.
 	Con_EndEarlyCapture();
+	OnShutdown( videoInitialized );
+	return false;
+}
+
+void CEngineAPI::OnShutdown( bool videoInitialized )
+{
 	if ( videoInitialized )
 		videomode->Shutdown();
-
 	TRACESHUTDOWN( Shader_Shutdown() );
-
 	TRACESHUTDOWN( COM_ShutdownFileSystem() );
-
 	TRACESHUTDOWN( FileSystem_Shutdown() );
-
 	registry->Shutdown();
-
-	return restart;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Expose engine interface to launcher
-//-----------------------------------------------------------------------------
-class CEngineAPI : public IEngineAPI
+void CEngineAPI::PumpMessages()
 {
-public:
-	bool Run( void *instance, char *basedir, CreateInterfaceFn launcherFactory );
-};
+	MSG msg;
+	while ( PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ) )
+	{
+		TranslateMessage( &msg );
+		DispatchMessageW( &msg );
+	}
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : type - 0 == normal, 1 == dedicated server
-//			*instance - 
-//			*basedir - 
-//			*cmdline - 
-//			launcherFactory - 
-//-----------------------------------------------------------------------------
+	game->DispatchAllStoredGameMessages();
+}
+
+bool CEngineAPI::MainLoop()
+{
+	// Main message pump
+	while ( true )
+	{
+		// Pump messages unless someone wants to quit
+		if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
+		{
+			if ( eng->GetQuitting() != IEngine::QUIT_TODESKTOP )
+				return true;
+			return false;
+		}
+
+		PumpMessages();
+		g_pVCR->SyncToken( "Frame" );
+		eng->Frame();
+	}
+}
+
+int CEngineAPI::Run()
+{
+	if ( !eng->Load( false, host_parms.basedir ) )
+		return -1;
+
+	bool bRestart = MainLoop();
+	eng->Unload();
+	return bRestart ? RUN_RESTART : RUN_OK;
+}
+
+void CEngineAPI::Shutdown()
+{
+	game->Shutdown();
+	OnShutdown( true );
+}
+
+// Compatibility entry point for launcher.dll built against version 001.
 bool CEngineAPI::Run( void *instance, char *basedir, CreateInterfaceFn launcherFactory )
 {
-	return RunListenServer( instance, basedir, launcherFactory );
-}
+	if ( !Connect( launcherFactory ) )
+		return false;
 
-EXPOSE_SINGLE_INTERFACE( CEngineAPI, IEngineAPI, VENGINE_LAUNCHER_API_VERSION );
+	StartupInfo_t info = { instance, basedir };
+	SetStartupInfo( info );
+	bool restart = false;
+	if ( Init() == INIT_OK )
+	{
+		restart = Run() == RUN_RESTART;
+		Shutdown();
+	}
+	Disconnect();
+	return restart;
+}
 #endif
 
 //-----------------------------------------------------------------------------

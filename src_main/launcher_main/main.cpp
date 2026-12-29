@@ -58,27 +58,28 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 
 	// Use the .EXE name to determine the root directory
 	char moduleName[ MAX_PATH ];
-	char szBuffer[ 4096 ];
+	char szBuffer[ 32768 ];
 	DWORD moduleLength = GetModuleFileName( hInstance, moduleName, MAX_PATH );
 	if ( !moduleLength || moduleLength >= MAX_PATH )
 	{
 		MessageBox( 0, "Failed calling GetModuleFileName", "Launcher Error", MB_OK );
-		return 0;
+		return 1;
 	}
 
 	// Get the root directory the .exe is in
 	char* pRootDir = GetBaseDir( moduleName );
+	const char *pSlash = strrchr( pRootDir, '\\' );
+	const char *pBin = pSlash && !_stricmp( pSlash + 1, "bin" ) ? "" : "\\bin";
 
-	int len = _snprintf( szBuffer, sizeof(szBuffer), "PATH=%s\\bin\\;%s", pRootDir, pPath );
-	if ( len < 0 || static_cast<size_t>( len ) >= sizeof(szBuffer) )
+	int len = _snprintf( szBuffer, sizeof(szBuffer), "PATH=%s%s\\;%s", pRootDir, pBin, pPath );
+	if ( len < 0 || static_cast<size_t>( len ) >= sizeof(szBuffer) || _putenv( szBuffer ) )
 	{
-		MessageBox( 0, "The PATH environment variable is too long.", "Launcher Error", MB_OK );
+		MessageBox( 0, "Failed to set the DLL search path.", "Launcher Error", MB_OK );
 		return 1;
 	}
-	_putenv( szBuffer );
 
 	// Assemble the full path to our "launcher.dll"
-	_snprintf(szBuffer, sizeof(szBuffer), "%s\\bin\\launcher.dll", pRootDir);
+	_snprintf(szBuffer, sizeof(szBuffer), "%s%s\\launcher.dll", pRootDir, pBin);
 	szBuffer[sizeof(szBuffer) - 1] = '\0';
 
 	// STEAM OK ... filesystem not mounted yet
@@ -94,7 +95,7 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
 
 		LocalFree(pszError);
-		return 0;
+		return 1;
 	}
 
 	LauncherMain_t main = (LauncherMain_t)GetProcAddress( launcher, "LauncherMain" );

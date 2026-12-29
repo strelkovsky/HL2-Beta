@@ -409,7 +409,7 @@
     <ClInclude Include=".\dt_stack.h" />
     <ClInclude Include=".\dt_test.h" />
     <ClInclude Include="..\public\engine_hlds_api.h" />
-    <ClInclude Include="..\Public\engine_launcher_api.h" />
+    <ClInclude Include="..\common\engine_launcher_api.h" />
     <ClInclude Include=".\enginesingleuserfilter.h" />
     <ClInclude Include=".\EngineSoundInternal.h" />
     <ClInclude Include=".\EngineStats.h" />

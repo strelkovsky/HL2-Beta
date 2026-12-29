@@ -282,3 +282,90 @@ void ProcessConsoleInput( void )
 		}
 	} while (s);
 }
+
+#ifdef _WIN32
+int Sys_GetExecutableName( char *out )
+{
+	DWORD length = ::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, MAX_PATH );
+	return length && length < MAX_PATH;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Return the directory where this .exe is running from
+// Output : char
+//-----------------------------------------------------------------------------
+const char *UTIL_GetExecutableDir( )
+{
+	static char	exedir[ MAX_PATH ];
+
+	exedir[ 0 ] = 0;
+	if ( !Sys_GetExecutableName(exedir) )
+		return NULL;
+
+	char *pSlash;
+	char *pSlash2;
+	pSlash = strrchr( exedir,'\\' );
+	pSlash2 = strrchr( exedir,'/' );
+	if ( pSlash2 > pSlash )
+	{
+		pSlash = pSlash2;
+	}
+	if ( !pSlash )
+		return NULL;
+	*pSlash = 0;
+
+	// Return the bin directory as the executable dir if it's not in there
+	// because that's really where we're running from...
+	int exeLen = strlen( exedir );
+	if ( exeLen < 4 || Q_stricmp( exedir + exeLen - 4, "\\bin" ) )
+	{
+		if ( exeLen + sizeof( "\\bin" ) > sizeof( exedir ) )
+			return NULL;
+		V_strncat( exedir, "\\bin", sizeof( exedir ), COPY_ALL_CHARACTERS );
+		V_FixSlashes( exedir );
+	}
+
+	return exedir;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Return the directory where this .exe is running from
+// Output : char
+//-----------------------------------------------------------------------------
+const char *UTIL_GetBaseDir( void )
+{
+	static char	basedir[ MAX_PATH ];
+
+	const char *pOverrideDir = CommandLine()->ParmValue( "-basedir" );
+	if ( CommandLine()->FindParm( "-basedir" ) )
+	{
+		if ( !pOverrideDir || !*pOverrideDir )
+			return NULL;
+		DWORD dirlen = GetFullPathName( pOverrideDir, sizeof( basedir ), basedir, NULL );
+		if ( !dirlen || dirlen >= sizeof( basedir ) )
+			return NULL;
+		while ( dirlen > 3 && basedir[dirlen-1] == '\\' )
+			basedir[--dirlen] = 0;
+	}
+	else
+	{
+		const char *pExeDir = UTIL_GetExecutableDir();
+		if ( !pExeDir )
+			return NULL;
+		Q_strncpy( basedir, pExeDir, sizeof( basedir ) );
+		// Strip the final "\bin", preserving the slash at a drive root.
+		char *pSlash = strrchr( basedir, '\\' );
+		if ( !pSlash )
+			return NULL;
+		if ( pSlash == basedir + 2 && basedir[1] == ':' )
+			++pSlash;
+		*pSlash = 0;
+	}
+
+	DWORD attributes = GetFileAttributes( basedir );
+	if ( attributes == INVALID_FILE_ATTRIBUTES || !( attributes & FILE_ATTRIBUTE_DIRECTORY ) )
+		return NULL;
+	return basedir;
+}
+#endif

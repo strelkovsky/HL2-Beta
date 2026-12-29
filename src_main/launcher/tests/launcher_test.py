@@ -1,0 +1,106 @@
+"""Run from an x86 VS developer prompt after building the launcher and game DLLs.
+python src_main/launcher/tests/launcher_test.py [directory containing hl2.exe and bin/launcher.dll]
+"""
+from pathlib import Path
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+src = Path(__file__).resolve().parents[2]
+build = src.parent / "build"
+candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
+modules = ["filesystem_stdio", "materialsystem", "engine", "vgui2", "vguimatsurface"]
+
+
+def run(*args, expected="", env=None, calls=None, exe=None):
+    exe = exe or root / "hl2.exe"
+    process = subprocess.run([exe, *args], cwd=work, capture_output=True,
+                             env={**os.environ, **(env or {})}, timeout=15)
+    log = (exe.parent / "launcher.log").read_text(encoding="mbcs")
+    assert process.returncode == int(bool(expected)), (process.returncode, process.stderr, log)
+    assert expected in log and log.rstrip().endswith("Exit " + str(process.returncode)), log
+    if calls is not None:
+        assert re.findall(rb"\[([a-zA-Z]+)\]", process.stderr) == calls, (process.stderr, log)
+    pending = []
+    for line in log.splitlines():
+        if "] Load " in line:
+            pending.append(Path(line.split("] Load ")[1].split(" [")[0]).name)
+        if "] FAILED Load:" in line:
+            pending.pop()
+        if "] Unload " in line:
+            assert pending.pop() == line.split("] Unload ")[1], log
+    assert not pending, log
+    return log
+
+
+with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
+    work = Path(temp)
+    root = work / "game"
+    binary = root / "bin"
+    binary.mkdir(parents=True)
+    (work / "content root").mkdir()
+    shutil.copyfile(candidate / "hl2.exe", root / "hl2.exe")
+    shutil.copyfile(candidate / "bin/launcher.dll", binary / "launcher.dll")
+    for module in ["tier0", "vstdlib", *modules]:
+        source = candidate if module in ("engine", "tier0") and (candidate / "bin" / (module + ".dll")).exists() else build
+        shutil.copyfile(source / "bin" / (module + ".dll"), binary / (module + ".dll"))
+    subprocess.run(["cl", "/nologo", "/EHsc", "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
+                    Path(__file__).with_suffix(".cpp"), src / "lib/public/vstdlib.lib",
+                    "/Fe:test_engine.dll"], cwd=work, check=True)
+
+    run("-basedir", "+map", "test", expected="-basedir requires", env={"PATH": os.environ["PATH"] + ";C:\\short" * 550})
+    run("-basedir", "missing", expected="Base directory does not exist")
+    run("-game", "-windowed", expected="-game requires")
+    # A valid DLL without a CreateInterface export.
+    (work / "no_factory.cpp").write_text('extern "C" __declspec(dllexport) int Test() { return 0; }')
+    subprocess.run(["cl", "/nologo", "/MD", "/LD", "no_factory.cpp"], cwd=work, check=True)
+    shutil.copyfile(work / "no_factory.dll", binary / "filesystem_steam.dll")
+    run("-steamlocal", expected="FAILED CreateInterface export missing")
+    (binary / "filesystem_steam.dll").unlink()
+    run("-steam", expected="FAILED Load")
+    run("-game", "x" * 270, expected="Game directory is too long")
+    log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
+    assert "] Shutdown " not in log, log
+
+    # Load the real engine factory but stop before entering the game.
+    shutil.copyfile(work / "test_engine.dll", binary / "vgui2.dll")
+    log = run(expected="FAILED Connect", env={"TEST_INCOMPLETE_VGUI": "1", "TEST_NO_ENGINE": "1"})
+    assert "Ready engine.dll [VENGINE_LAUNCHER_API_VERSION002]" in log, log
+    shutil.copyfile(build / "bin/vgui2.dll", binary / "vgui2.dll")
+    (binary / "engine.dll").rename(work / "real_engine.dll")
+    run(expected="FAILED Load: engine.dll", calls=[])
+    shutil.copyfile(work / "test_engine.dll", binary / "engine.dll")
+    run(expected="FAILED Interface missing: engine.dll", env={"TEST_NO_ENGINE": "1"})
+    shutil.copyfile(work / "test_engine.dll", binary / "vgui2.dll")
+    run(expected="FAILED Interface missing")
+    (binary / "vgui2.dll").rename(work / "vgui.dll")
+    log = run(expected="FAILED Load")
+    assert "] Disconnect " not in log and "] Shutdown " in log, log
+    shutil.copyfile(build / "bin/vgui2.dll", binary / "vgui2.dll")
+    run(expected="FAILED Connect: VENGINE", env={"TEST_CONNECT_FAIL": "1"}, calls=[b"Connect"])
+    run(expected="FAILED Init: VENGINE", env={"TEST_INIT_FAIL": "1"},
+        calls=[b"Connect", b"SetStartupInfo", b"Init", b"Disconnect"])
+    lifecycle = [b"Connect", b"SetStartupInfo", b"Init", b"Run", b"Shutdown", b"Disconnect"]
+    log = run("-basedir", "content root", "-game", "hl2", "-GAME", "my mod",
+              "-game", "+map", "test", "-windowed", "-vulkan", calls=lifecycle * 2)
+    assert "Base=" + str(work / "content root") in log, log
+    assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
+    assert log.count("] Disconnect ") == 2 and log.count("] Shutdown ") == 2, log
+    log = run("-game", "my mod", "+map", "test", "-vulkan")
+    assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
+    run("-game", "my mod", "+map", "test", "-vulkan", env={"TEST_LEGACY": "1"}, calls=[b"Legacy"])
+
+    # The bootstrap also runs directly from bin. Content stays one level up.
+    shutil.copyfile(root / "hl2.exe", binary / "hl2.exe")
+    log = run("-game", "my mod", "+map", "test", "-vulkan", exe=binary / "hl2.exe")
+    assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
+    log = run("-basedir", "content root/.", "-game", "-game", "my mod", "+map", "test",
+              "-vulkan", exe=binary / "hl2.exe", calls=lifecycle)
+    assert "Base=" + str(work / "content root") + " Bin=" + str(binary) in log, log
+    shutil.copyfile(root / "hl2.exe", root / "tf2.exe")
+    log = run(exe=root / "tf2.exe", env={"TEST_NO_ENGINE": "1"}, expected="FAILED Interface missing")
+    assert " Game=tf2" in log, log
+    print("Launcher tests passed")

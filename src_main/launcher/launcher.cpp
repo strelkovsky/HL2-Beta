@@ -1,44 +1,42 @@
-// launcher.cpp : Defines the entry point for the application.
-//
-
+// Windows client launcher.
 #include <windows.h>
 #include <stdio.h>
 #include "vstdlib/icommandline.h"
+#include "tier1/strtools.h"
 #include "engine_launcher_api.h"
-#include "iengine.h"
 #include "tier0/vcrmode.h"
-#include "IFileSystem.h"
-#include "interface.h"
+#include "appframework/AppFramework.h"
+#include "filesystem_init.h"
 #include "tier0/dbg.h"
 #include "iregistry.h"
-#include "appframework/iappsystem.h"
 #include <vgui/VGUI.h>
 #include <vgui/ISurface.h>
+#include <vgui/IVGui.h>
 #include "tier0/platform.h"
 #include "tier0/memalloc.h"
 #include "filesystem.h"
-#include <direct.h>
+#include "materialsystem/imaterialsystem.h"
 
+static char g_szBasedir[MAX_PATH];
+static char g_szGamedir[MAX_PATH];
+static IEngineAPI *g_pEngineAPI;
 
+static void ReportLauncherError( const char *stage, const char *detail, DWORD code = 0 )
+{
+	char message[1024];
+	if ( code )
+		_snprintf_s( message, sizeof( message ), _TRUNCATE, "%s: %s (Windows error %lu)", stage, detail, code );
+	else
+		_snprintf_s( message, sizeof( message ), _TRUNCATE, "%s%s%s", stage, *detail ? ": " : "", detail );
+	COM_TimestampedLog( "FAILED %s", message );
+	HANDLE err = GetStdHandle( STD_ERROR_HANDLE );
+	DWORD written;
+	if ( err && err != INVALID_HANDLE_VALUE && WriteFile( err, message, (DWORD)strlen( message ), &written, NULL ) )
+		WriteFile( err, "\r\n", 2, &written, NULL );
+	else
+		MessageBox( NULL, message, "Launcher Error", MB_OK | MB_ICONERROR );
+}
 
-//-----------------------------------------------------------------------------
-// Modules...
-//-----------------------------------------------------------------------------
-static CSysModule *s_hMatSystemModule;	
-static CSysModule *s_hVguiMatSurfaceModule;	
-static CSysModule *s_hEngineModule;
-static CSysModule *s_hVGuiModule;
-
-static CreateInterfaceFn s_MaterialSystemFactory;
-static CreateInterfaceFn s_VGuiMatSurfaceFactory;
-static CreateInterfaceFn s_EngineFactory;
-static CreateInterfaceFn s_VGuiFactory;
-
-static char g_szBasedir[ MAX_PATH ];
-static char g_szGamedir[ MAX_PATH ];
-//-----------------------------------------------------------------------------
-// Spew function!
-//-----------------------------------------------------------------------------
 SpewRetval_t LauncherDefaultSpewFunc( SpewType_t spewType, char const *pMsg )
 {
 	OutputDebugString( pMsg );
@@ -47,7 +45,6 @@ SpewRetval_t LauncherDefaultSpewFunc( SpewType_t spewType, char const *pMsg )
 	case SPEW_MESSAGE:
 	case SPEW_WARNING:
 	case SPEW_LOG:
-		OutputDebugString( pMsg );
 		return SPEW_CONTINUE;
 
 	case SPEW_ASSERT:
@@ -81,10 +78,8 @@ public:
 
 static CVCRHelpers g_VCRHelpers;
 
-
-
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose: Return the game directory
 // Output : char
 //-----------------------------------------------------------------------------
 char *GetGameDirectory( void )
@@ -92,8 +87,22 @@ char *GetGameDirectory( void )
 	return g_szGamedir;
 }
 
+void SetGameDirectory( const char *game )
+{
+	Q_strncpy( g_szGamedir, game, sizeof(g_szGamedir) );
+}
+
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Gets the executable name
+//-----------------------------------------------------------------------------
+bool GetExecutableName( char *out, int outSize )
+{
+	DWORD length = ::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, outSize );
+	return length && length < (DWORD)outSize;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Return the base directory
 // Output : char
 //-----------------------------------------------------------------------------
 char *GetBaseDirectory( void )
@@ -101,424 +110,313 @@ char *GetBaseDirectory( void )
 	return g_szBasedir;
 }
 
-
 //-----------------------------------------------------------------------------
-// Gets the executable name
+// Purpose: Determine the directory where this .exe is running from
 //-----------------------------------------------------------------------------
-static bool GetExecutableName( char *out )
+bool UTIL_ComputeBaseDir()
 {
-	if ( !::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, MAX_PATH ) )
+	g_szBasedir[0] = 0;
+	if ( !GetExecutableName( g_szBasedir, sizeof( g_szBasedir ) ) )
 	{
+		ReportLauncherError( "Cannot determine executable path.", "" );
+		return false;
+	}
+
+	char *pBuffer = strrchr( g_szBasedir, '\\' );
+	if ( !pBuffer )
+	{
+		ReportLauncherError( "Missing executable directory.", g_szBasedir );
+		return false;
+	}
+
+	// Beta also ships this executable as tf2.exe.
+	V_FileBase( g_szBasedir, g_szGamedir, sizeof( g_szGamedir ) );
+	*pBuffer = 0;
+
+	char *pDir = strrchr( g_szBasedir, '\\' );
+	if ( pDir && !Q_stricmp( pDir + 1, "bin" ) )
+		*pDir = 0;
+	if ( strlen( g_szBasedir ) == 2 && g_szBasedir[1] == ':' )
+		strcat_s( g_szBasedir, "\\" );
+
+	if ( CommandLine()->FindParm( "-basedir" ) )
+	{
+		char const *pOverrideDir = CommandLine()->ParmValue( "-basedir" );
+		if ( !pOverrideDir || !*pOverrideDir )
+		{
+			ReportLauncherError( "-basedir requires a directory.", "" );
+			return false;
+		}
+		DWORD j = GetFullPathName( pOverrideDir, sizeof( g_szBasedir ), g_szBasedir, NULL );
+		if ( !j || j >= sizeof( g_szBasedir ) )
+		{
+			ReportLauncherError( "Invalid or excessively long base directory.", pOverrideDir );
+			return false;
+		}
+		while ( j > 3 && g_szBasedir[j-1] == '\\' )
+			g_szBasedir[--j] = 0;
+	}
+
+	V_FixSlashes( g_szBasedir );
+	DWORD attributes = GetFileAttributes( g_szBasedir );
+	if ( attributes == INVALID_FILE_ATTRIBUTES || !( attributes & FILE_ATTRIBUTE_DIRECTORY ) )
+	{
+		ReportLauncherError( "Base directory does not exist or is inaccessible", g_szBasedir );
 		return false;
 	}
 	return true;
 }
 
-
 //-----------------------------------------------------------------------------
-// Purpose: Return the directory where this .exe is running from
-// Output : char
+// Source application system group (SE2007 launcher/launcher.cpp).
 //-----------------------------------------------------------------------------
-static const char *UTIL_GetExecutableDir( )
+class CSourceAppSystemGroup : public CSteamAppSystemGroup
 {
-	static char	exedir[ MAX_PATH ];
+public:
+	virtual bool Create();
+	virtual bool PreInit();
+	virtual int Main();
+	virtual void PostShutdown();
+	virtual void Destroy();
 
-	exedir[ 0 ] = 0;
-	if ( !GetExecutableName( exedir ) )
-		return NULL;
+private:
+	IEngineAPI001 *m_pLegacyEngine;
+	vgui::ISurface *m_pSurface;
+};
 
-	char *pSlash;
-	char *pSlash2;
-	pSlash = strrchr( exedir,'\\' );
-	pSlash2 = strrchr( exedir,'/' );
-	if ( pSlash2 > pSlash )
-	{
-		pSlash = pSlash2;
-	}
-	if (pSlash)
-	{
-		*pSlash = 0;
-	}
-
-	// Return the bin directory as the executable dir if it's not in there
-	// because that's really where we're running from...
-	char *p = Q_stristr( exedir, "bin" );
-	if ( !p )
-	{
-		strcat( exedir, "\\bin" );
-	}
-
-	return exedir;
-}
-
-
-//-----------------------------------------------------------------------------
-// An aggregate class factory encompassing all factories in all loaded DLLs
-//-----------------------------------------------------------------------------
-void* LauncherFactory(const char *pName, int *pReturnCode)
+bool CSourceAppSystemGroup::Create()
 {
-	void *pRetVal = NULL;
+	unsigned long st = Plat_MSTime();
 
-	// FIXME: Really, we should just load the DLLs in order
-	// and search in the order loaded. This is sort of a half-measure hack
-	// to get to where we need to go
-
-	// First ask ourselves
-	pRetVal = Sys_GetFactoryThis()( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// First ask the file system...
-	pRetVal = GetFileSystemFactory()( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Next the material system...
-	pRetVal = s_MaterialSystemFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Next the mat surface
-	pRetVal = s_VGuiMatSurfaceFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Next the engine
-	pRetVal = s_EngineFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Next vgui2
-	pRetVal = s_VGuiFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	return NULL;
-}
-
-
-//-----------------------------------------------------------------------------
-// Loads, unloads major systems
-//-----------------------------------------------------------------------------
-static bool LoadAppSystems( )
-{
-	// Start up the file system
-	FileSystem_LoadFileSystemModule();
-	if (!FileSystem_Init( ))
+	// The beta engine owns MaterialSystem and VGUI initialization.
+	if ( LoadModule( "materialsystem.dll" ) == APP_MODULE_INVALID ||
+		 LoadModule( "vguimatsurface.dll" ) == APP_MODULE_INVALID ||
+		 LoadModule( "vgui2.dll" ) == APP_MODULE_INVALID )
 		return false;
 
-	// Load up the material system
-	s_hMatSystemModule = FileSystem_LoadModule("materialsystem.dll");
-	if (!s_hMatSystemModule)
+	AppSystemInfo_t appSystems[] =
 	{
-		Error( "Unable to load materialsystem.dll" );
-		return false;
-	}
+		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
+		{ "", "" }
+	};
 
-	s_MaterialSystemFactory = Sys_GetFactory(s_hMatSystemModule);
-	if (!s_MaterialSystemFactory)
+	if ( !AddSystems( appSystems ) )
 	{
-		Error( "Unable to get materialsystem factory" );
-		return false;
-	}
-
-	// Load up the engine
-	s_hEngineModule = FileSystem_LoadModule( "engine.dll" );
-	if ( !s_hEngineModule )
-	{
-		Error( "Unable to load engine.dll" );
-		return false;
-	}
-
-	s_EngineFactory = Sys_GetFactory( s_hEngineModule );
-	if ( !s_EngineFactory )
-	{
-		Error( "Unable to get engine factory" );
-		return false;
-	}
-
-	// Load up vgui2
-	s_hVGuiModule = FileSystem_LoadModule( "vgui2.dll" );
-	if ( !s_hVGuiModule )
-	{
-		Error( "Unable to load vgui2.dll" );
-		return false;
-	}
-
-	s_VGuiFactory = Sys_GetFactory( s_hVGuiModule );
-	if ( !s_VGuiFactory )
-	{
-		Error( "Unable to get vgui2 factory" );
-		return false;
-	}
-
-	// Load up the mat system surface
-	s_hVguiMatSurfaceModule = FileSystem_LoadModule("vguimatsurface.dll");
-	if (!s_hVguiMatSurfaceModule)
-	{
-		Error( "Unable to load vguimatsurface.dll" );
-		return false;
-	}
-
-	s_VGuiMatSurfaceFactory = Sys_GetFactory(s_hVguiMatSurfaceModule);
-	if (!s_VGuiMatSurfaceFactory)
-	{
-		Error( "Unable to get vguimatsurface factory" );
-		return false;
-	}
-
-	return true;
-}
-
-
-static void UnloadAppSystems()
-{
-	if (s_hVguiMatSurfaceModule)
-	{
-		FileSystem_UnloadModule(s_hVguiMatSurfaceModule);
-		s_VGuiMatSurfaceFactory = NULL;
-		s_hVguiMatSurfaceModule = 0;
-	}
-
-	if ( s_hVGuiModule )
-	{
-		FileSystem_UnloadModule( s_hVGuiModule );
-		s_VGuiFactory = NULL;
-		s_hVGuiModule = 0;
-	}
-
-	if ( s_hEngineModule )
-	{
-		FileSystem_UnloadModule( s_hEngineModule );
-		s_EngineFactory = NULL;
-		s_hEngineModule = 0;
-	}
-
-	if (s_hMatSystemModule)
-	{
-		FileSystem_UnloadModule(s_hMatSystemModule);
-
-		s_MaterialSystemFactory = NULL;
-		s_hMatSystemModule = 0;
-	}
-
-	FileSystem_UnloadFileSystemModule();
-}
-
-
-//-----------------------------------------------------------------------------
-// System connection...
-//-----------------------------------------------------------------------------
-static bool InitAppSystems( void* hInstance )
-{
-	vgui::ISurface *matsurf = static_cast<vgui::ISurface *>( s_VGuiMatSurfaceFactory( VGUI_SURFACE_INTERFACE_VERSION, NULL ) );
-	if ( matsurf )
-	{
-		matsurf->Connect( LauncherFactory );
+		// 001 has only Run and must never be registered as an IAppSystem.
+		CreateInterfaceFn engineFactory = Sys_GetFactory( "engine.dll" );
+		if ( !engineFactory )
+			return false;
+		m_pLegacyEngine = (IEngineAPI001 *)engineFactory( VENGINE_LAUNCHER_API_VERSION_001, NULL );
+		if ( !m_pLegacyEngine )
+		{
+			ReportLauncherError( "Interface missing", "engine.dll [" VENGINE_LAUNCHER_API_VERSION "]" );
+			return false;
+		}
 	}
 	else
 	{
-		Error( "Unable to get vguimatsurface IAppSystem * interface" );
+		g_pEngineAPI = (IEngineAPI *)FindSystem( VENGINE_LAUNCHER_API_VERSION );
+	}
+	COM_TimestampedLog( "Ready engine.dll [%s]", g_pEngineAPI ? VENGINE_LAUNCHER_API_VERSION : VENGINE_LAUNCHER_API_VERSION_001 );
+
+	if ( !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) )
+	{
+		ReportLauncherError( "Interface missing", "materialsystem.dll [" MATERIAL_SYSTEM_INTERFACE_VERSION "]" );
+		return false;
+	}
+	if ( !FindSystem( VGUI_IVGUI_INTERFACE_VERSION ) )
+	{
+		ReportLauncherError( "Interface missing", "vgui2.dll [" VGUI_IVGUI_INTERFACE_VERSION "]" );
+		return false;
 	}
 
+	COM_TimestampedLog( "LoadAppSystems: Took %.4f secs to load libraries and get factories.", ( Plat_MSTime() - st ) * 0.001 );
 	return true;
 }
 
-static void ShutdownAppSystems()
+bool CSourceAppSystemGroup::PreInit()
 {
-	// Shut down the file system
-	FileSystem_Shutdown();
+	// Surface::Init requires the shader API, which this engine initializes itself.
+	m_pSurface = (vgui::ISurface *)FindSystem( VGUI_SURFACE_INTERFACE_VERSION );
+	if ( !m_pSurface || !m_pSurface->Connect( GetFactory() ) )
+	{
+		ReportLauncherError( "Connect", VGUI_SURFACE_INTERFACE_VERSION );
+		return false;
+	}
+	COM_TimestampedLog( "Connect %s OK", VGUI_SURFACE_INTERFACE_VERSION );
+
+	if ( g_pEngineAPI )
+	{
+		StartupInfo_t info;
+		info.m_pInstance = GetAppInstance();
+		info.m_pBaseDirectory = GetBaseDirectory();
+		g_pEngineAPI->SetStartupInfo( info );
+	}
+	return true;
 }
 
-#define HARDWARE_ENGINE "engine.dll"
-
-// This is a big chunk of uninitialized memory that we reserve for loading blobs into.
-// For more information, see LoadBlob.cpp in the engine
-//char g_rgchBlob[0x03800000];
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Return the directory where this .exe is running from
-// Output : char
-//-----------------------------------------------------------------------------
-void UTIL_GetBaseAndGameDir( char *basedir, char *gamedir )
+int CSourceAppSystemGroup::Main()
 {
-	int j;
-	char *pBuffer = NULL;
+	COM_TimestampedLog( "Run %s", g_pEngineAPI ? VENGINE_LAUNCHER_API_VERSION : VENGINE_LAUNCHER_API_VERSION_001 );
+	if ( !g_pEngineAPI )
+		return m_pLegacyEngine->Run( GetAppInstance(), GetBaseDirectory(), GetFactory() ) ? RUN_RESTART : RUN_OK;
 
-	basedir[ 0 ] = 0;
-	gamedir[ 0 ] = 0;
+	int nRetval = g_pEngineAPI->Run();
+	if ( nRetval < 0 )
+		ReportLauncherError( "Run", VENGINE_LAUNCHER_API_VERSION );
+	return nRetval;
+}
 
-	if ( GetExecutableName( basedir ) )
+void CSourceAppSystemGroup::PostShutdown()
+{
+	m_pSurface->Disconnect();
+	COM_TimestampedLog( "Disconnect %s", VGUI_SURFACE_INTERFACE_VERSION );
+}
+
+void CSourceAppSystemGroup::Destroy()
+{
+	g_pEngineAPI = NULL;
+	m_pLegacyEngine = NULL;
+	m_pSurface = NULL;
+}
+
+// Remove all but the last -game parameter.
+// This is for mods based off something other than Half-Life 2 (like HL2MP mods).
+// The Steam UI does 'steam -applaunch 320 -game c:\steam\steamapps\sourcemods\modname', but applaunch inserts
+// its own -game parameter, which would supercede the one we really want if we didn't intercede here.
+bool RemoveSpuriousGameParameters()
+{
+	// Find the last -game parameter.
+	int nGameArgs = 0;
+	const char *pGame = NULL;
+	for ( int i=1; i < CommandLine()->ParmCount(); i++ )
 	{
-		_splitpath
-		( 
-			basedir, // Input
-			NULL,  // drive
-			NULL,  // dir
-			gamedir, // filename
-			NULL // extension
-		);
-
-		pBuffer = strrchr( basedir,'\\' );
-		if ( *pBuffer )
+		if ( Q_stricmp( CommandLine()->GetParm( i ), "-game" ) == 0 )
 		{
-			*(pBuffer+1) = '\0';
-		}
-
-		j = strlen( basedir );
-		if (j > 0)
-		{
-			if ( ( basedir[ j-1 ] == '\\' ) || 
-				 ( basedir[ j-1 ] == '/' ) )
-			{
-				basedir[ j-1 ] = 0;
-			}
+			++nGameArgs;
+			if ( i + 1 == CommandLine()->ParmCount() )
+				break;
+			const char *pArg = CommandLine()->GetParm( i+1 );
+			if ( !*pArg || *pArg == '-' || *pArg == '+' )
+				continue;
+			pGame = pArg;
+			++i;
 		}
 	}
 
-	char const *pOverrideDir = CommandLine()->CheckParm( "-basedir" );
-	if ( pOverrideDir )
+	if ( nGameArgs && !pGame )
 	{
-		strcpy( basedir, pOverrideDir );
+		ReportLauncherError( "-game requires a game directory.", "" );
+		return false;
 	}
+
+	const char *pDefaultGame = CommandLine()->ParmValue( "-defaultgamedir", GetGameDirectory() );
+	size_t nBaseLen = strlen( GetBaseDirectory() ) + 1;
+	if ( nBaseLen + strlen( pDefaultGame ) >= MAX_PATH || ( pGame && nBaseLen + strlen( pGame ) >= MAX_PATH ) )
+	{
+		ReportLauncherError( "Game directory is too long.", GetBaseDirectory() );
+		return false;
+	}
+
+	// We only care if > 1 was specified.
+	if ( nGameArgs > 1 )
+	{
+		char lastGameArg[MAX_PATH + 2];
+		Q_snprintf( lastGameArg, sizeof( lastGameArg ), "\"%s\"", pGame );
+		CommandLine()->RemoveParm( "-game" );
+		CommandLine()->AppendParm( "-game", lastGameArg );
+	}
+	return true;
 }
 
-
 //-----------------------------------------------------------------------------
-// Purpose: The real entry point for the application
-// Input  : hInstance - 
-//			hPrevInstance - 
-//			lpCmdLine - 
-//			nCmdShow - 
-// Output : int APIENTRY
+// Main launcher entry point.
 //-----------------------------------------------------------------------------
-extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
+extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANCE, LPSTR, int )
 {
-	// Register myself as the primary thread.
-	//Plat_RegisterPrimaryThread();
+	SetAppInstance( hInstance );
+	if ( !Plat_VerifyHardwareKeyPrompt() )
+		return 1;
 
-	// Hook the debug output stuff.
+	SpewOutputFunc_t previous = GetSpewOutputFunc();
 	SpewOutputFunc( LauncherDefaultSpewFunc );
-
-	// Quickly check the hardware key, essentially a warning shot.  
-	if( !Plat_VerifyHardwareKeyPrompt() )
+	ICommandLine *cmd = CommandLine();
+	cmd->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
+	const bool record = cmd->FindParm( "-vcrrecord" ) != 0;
+	if ( record || cmd->FindParm( "-vcrplayback" ) )
 	{
-		return -1;
-	}
-
-	// Start VCR mode?
-	const char *filename;
-	CommandLine()->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
-	if( CommandLine()->CheckParm( "-vcrrecord", &filename ) )
-	{
-		if ( !g_pVCR->Start( filename, true, &g_VCRHelpers ) )
+		const char *filename = cmd->ParmValue( record ? "-vcrrecord" : "-vcrplayback" );
+		if ( !filename || !g_pVCR->Start( filename, record, &g_VCRHelpers ) )
 		{
-			Error( "-vcrrecord: can't open '%s' for writing.\n", filename );
-			return -1;
+			g_pVCR->End();
+			ReportLauncherError( "Cannot start VCR recording or playback.", "" );
+			SpewOutputFunc( previous );
+			return 1;
 		}
-	}
-	else if( CommandLine()->CheckParm( "-vcrplayback", &filename ) )
-	{
-		if ( !g_pVCR->Start( filename, false, &g_VCRHelpers ) )
-		{
-			Error( "-vcrplayback: can't open '%s' for reading.\n", filename );
-			return -1;
-		}
+		cmd->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
 	}
 
-	// initialize winsock
-	WSAData wsaData;
-	int nReturnCode = ::WSAStartup( MAKEWORD(2,0), &wsaData );
+	int nRetval = -1;
+	char executablePath[MAX_PATH];
+	if ( !UTIL_ComputeBaseDir() || !RemoveSpuriousGameParameters() )
+		goto exit;
 
-	registry->Init();
-
-	CommandLine()->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
-
-	UTIL_GetBaseAndGameDir( GetBaseDirectory(), GetGameDirectory() );
-
-	// Set default game directory
 	if ( !CommandLine()->CheckParm( "-defaultgamedir" ) )
 	{
-		CommandLine()->AppendParm( "-defaultgamedir", GetGameDirectory() );
+		char quoted[MAX_PATH + 2];
+		Q_snprintf( quoted, sizeof( quoted ), "\"%s\"", GetGameDirectory() );
+		CommandLine()->AppendParm( "-defaultgamedir", quoted );
+	}
+	SetGameDirectory( cmd->ParmValue( "-game", cmd->ParmValue( "-defaultgamedir", "hl2" ) ) );
+	if ( !FileSystem_GetExecutableDir( executablePath, sizeof( executablePath ) ) )
+	{
+		ReportLauncherError( "Cannot determine executable directory.", "" );
+		goto exit;
+	}
+	COM_TimestampedLog( "Base=%s Bin=%s Game=%s", GetBaseDirectory(), executablePath, GetGameDirectory() );
+
+	if ( !SetCurrentDirectoryA( GetBaseDirectory() ) )
+	{
+		ReportLauncherError( "SetCurrentDirectory", GetBaseDirectory(), GetLastError() );
+		goto exit;
 	}
 
-	bool memdump = CommandLine()->CheckParm( "-leakcheck" ) ? true : false;
-
-	_chdir( GetBaseDirectory() );
-
-	bool restart = true;
-	while ( restart )
+	WSADATA wsaData;
+	if ( int nError = WSAStartup( MAKEWORD( 2, 0 ), &wsaData ) )
 	{
-		// Set engine string (from registry or command line override), 
-		//  remove -gl, -d3d, etc. from command line and write current value
-		//  into registry
-		restart = false;
+		ReportLauncherError( "WSAStartup", "Cannot start Winsock", nError );
+		goto exit;
+	}
 
-		if ( LoadAppSystems() )
+	registry->Init();
+	do
+	{
+		CSourceAppSystemGroup sourceSystems;
+		CSteamApplication steamApplication( &sourceSystems );
+		nRetval = steamApplication.Run();
+
+		if ( nRetval < 0 )
+			break;
+		COM_TimestampedLog( "Engine returned %s", nRetval == RUN_RESTART ? "restart" : "exit" );
+		if ( nRetval == RUN_RESTART )
 		{
-			// NOTE: This is sort of a hack required because we're running hl2/hl2.exe
-			// instead of running directly from the bin directory
-			g_pFileSystem->RemoveSearchPath( NULL, "EXECUTABLE_PATH" );
-			g_pFileSystem->AddSearchPath( UTIL_GetExecutableDir(), "EXECUTABLE_PATH" );
-
-			if ( InitAppSystems( (void *)hInstance ) )
-			{
-#if 1 // #ifdef LAUNCHER_LOADS_ENGINE_AS_DLL
-				// running in debug mode, load engine via normal interface
-				IEngineAPI *engineAPI = ( IEngineAPI * )LauncherFactory( VENGINE_LAUNCHER_API_VERSION, NULL );
-				if ( engineAPI )
-				{
-					restart = engineAPI->Run( ( void * )hInstance, GetBaseDirectory(), LauncherFactory );
-				}
-#else  
-
-				// blob unload information
-				BlobFootprint_t g_blobfootprintClient;
-
-				// running securely, load blob'd engine
-				IEngineAPI *engineAPI = NULL;
-				
-				NLoadBlobFile(enginedll, &g_blobfootprintClient, &engineAPI, FALSE);
-
-				if (engineAPI)
-				{
-					// Unmount and remount the filesystem as the engine will mount it on its own.
-					restart = engineAPI->Run( ( void * )hInstance, UTIL_GetBaseDir(), (char *)CommandLine()->GetCmdLine(), Sys_GetFactoryThis() );
-				}
-
-				// free the blob
-				FreeBlob(&g_blobfootprintClient);
-
-			
-#endif	// LAUNCHER_LOADS_ENGINE_AS_DLL
-				ShutdownAppSystems();
-			}
-
-			UnloadAppSystems();
+			CommandLine()->RemoveParm( "-sw" );
+			CommandLine()->RemoveParm( "-startwindowed" );
+			CommandLine()->RemoveParm( "-windowed" );
+			CommandLine()->RemoveParm( "-window" );
+			CommandLine()->RemoveParm( "-full" );
+			CommandLine()->RemoveParm( "-fullscreen" );
 		}
-		
-		// Remove any overrides in case settings changed
-		CommandLine()->RemoveParm( "-sw" );
-		CommandLine()->RemoveParm( "-startwindowed" );
-		CommandLine()->RemoveParm( "-windowed" );
-		CommandLine()->RemoveParm( "-window" );
-		CommandLine()->RemoveParm( "-full" );
-		CommandLine()->RemoveParm( "-fullscreen" );
-	};
+	} while ( nRetval == RUN_RESTART );
 
 	registry->Shutdown();
-
-	// shutdown winsock
-	::WSACleanup();
-
-	if ( memdump )
-	{
+	WSACleanup();
+	if ( cmd->FindParm( "-leakcheck" ) )
 		g_pMemAlloc->DumpStats();
-	}
 
-	return 0;
+exit:
+	COM_TimestampedLog( "Exit %d", nRetval == RUN_OK ? 0 : 1 );
+	g_pVCR->End();
+	SpewOutputFunc( previous );
+	return nRetval == RUN_OK ? 0 : 1;
 }
-
-
-

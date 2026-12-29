@@ -19,6 +19,7 @@
 #include <assert.h>
 #include <malloc.h>
 #include <stdio.h>
+#include <share.h>
 #include <string.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -444,4 +445,39 @@ void* Plat_SimpleLog( const char* file, int line )
 	fclose(f);
 
 	return NULL;
+}
+//-----------------------------------------------------------------------------
+// Time-stamped startup diagnostics. Plat_MSTime does not record VCR events.
+//-----------------------------------------------------------------------------
+void COM_TimestampedLog( char const *fmt, ... )
+{
+	static bool s_bFirstWrite = true;
+	static char s_LogFile[MAX_PATH];
+
+	if ( s_bFirstWrite )
+	{
+		DWORD length = GetModuleFileName( NULL, s_LogFile, sizeof( s_LogFile ) );
+		if ( !length || length >= sizeof( s_LogFile ) )
+			return;
+		char *pSlash = strrchr( s_LogFile, '\\' );
+		if ( !pSlash || pSlash - s_LogFile + sizeof( "\\launcher.log" ) > sizeof( s_LogFile ) )
+			return;
+		strcpy_s( pSlash, sizeof( s_LogFile ) - (pSlash - s_LogFile), "\\launcher.log" );
+	}
+
+	char string[1024], line[1100];
+	va_list argptr;
+	va_start( argptr, fmt );
+	_vsnprintf_s( string, sizeof( string ), _TRUNCATE, fmt, argptr );
+	va_end( argptr );
+
+	sprintf_s( line, "[%9lu ms] %s\r\n", Plat_MSTime(), string );
+	OutputDebugStringA( line );
+	FILE *fp = _fsopen( s_LogFile, s_bFirstWrite ? "wb" : "ab", _SH_DENYWR );
+	if ( fp )
+	{
+		s_bFirstWrite = false;
+		fputs( line, fp );
+		fclose( fp );
+	}
 }

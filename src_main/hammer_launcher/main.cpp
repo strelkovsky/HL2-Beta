@@ -51,7 +51,6 @@ struct _EXCEPTION_POINTERS * pExceptionInfo
 class CHammerApp : public CAppSystemGroup
 {
 public:
-	// Methods of IApplication
 	virtual bool Create( );
 	virtual bool PreInit( );
 	virtual int Main( );

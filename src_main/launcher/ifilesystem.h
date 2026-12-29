@@ -34,8 +34,6 @@ void FileSystem_UnloadModule( CSysModule *pModule );
 bool FileSystem_Init( );
 void FileSystem_Shutdown( void );
 
-CreateInterfaceFn GetFileSystemFactory();
-
 // Sets the file system search path based on the game directory
 bool FileSystem_SetGameDirectory( char const* pGameDir );
 

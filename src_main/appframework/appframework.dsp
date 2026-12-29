@@ -121,6 +121,10 @@ SOURCE=..\public\utlsymbol.cpp
 # End Source File
 # Begin Source File
 
+SOURCE=..\public\filesystem_init.cpp
+# End Source File
+# Begin Source File
+
 SOURCE=.\WinApp.cpp
 # End Source File
 # End Group
@@ -129,7 +133,7 @@ SOURCE=.\WinApp.cpp
 # PROP Default_Filter "h;hpp;hxx;hm;inl"
 # Begin Source File
 
-SOURCE=.\AppSystemGroup.h
+SOURCE=..\public\appframework\IAppSystemGroup.h
 # End Source File
 # End Group
 # Begin Group "Interface"

@@ -115,10 +115,6 @@ SOURCE="$(InputPath)"
 # PROP Default_Filter "cpp;c;cxx;rc;def;r;odl;idl;hpj;bat"
 # Begin Source File
 
-SOURCE=.\filesystem.cpp
-# End Source File
-# Begin Source File
-
 SOURCE=..\Public\interface.cpp
 # SUBTRACT CPP /YX /Yc /Yu
 # End Source File
@@ -149,7 +145,7 @@ SOURCE=..\Public\dbg\dbg.h
 # End Source File
 # Begin Source File
 
-SOURCE=..\Public\engine_launcher_api.h
+SOURCE=..\common\engine_launcher_api.h
 # End Source File
 # Begin Source File
 
@@ -223,6 +219,10 @@ SOURCE=..\public\vstdlib\vstdlib.h
 # Begin Source File
 
 SOURCE=..\lib\public\vstdlib.lib
+# End Source File
+# Begin Source File
+
+SOURCE=..\lib\public\appframework.lib
 # End Source File
 # Begin Source File
 
