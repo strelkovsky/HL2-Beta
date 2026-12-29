@@ -89,6 +89,7 @@ void CNPC_APCDriver::Activate( void )
 	if ( IsMarkedForDeletion() )
 		return;
 
+	bool restored = m_hAPC != NULL;
 	m_hAPC = dynamic_cast<CPropAPC *>( m_hVehicleEntity.Get() );
 	if ( !m_hAPC || !m_pVehicleInterface )
 	{
@@ -96,6 +97,8 @@ void CNPC_APCDriver::Activate( void )
 		UTIL_Remove( this );
 		return;
 	}
+	if ( !restored )
+		m_hAPC->InitNPCWeapons();
 	SetParent( m_hAPC.Get() );
 	SetAbsOrigin( m_hAPC->WorldSpaceCenter() );
 	SetLocalAngles( vec3_angle );
