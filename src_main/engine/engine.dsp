@@ -2676,6 +2676,10 @@ SOURCE=..\common\engine_launcher_api.h
 # End Source File
 # Begin Source File
 
+SOURCE=..\public\IHammer.h
+# End Source File
+# Begin Source File
+
 SOURCE=.\enginesingleuserfilter.h
 # End Source File
 # Begin Source File

@@ -48,8 +48,8 @@ public:
 	bool			Load( bool dedicated, const char *basedir );
 
 	void			Unload( void );
-	void			SetState(int iState);
-	int				GetState( void );
+	virtual void	SetNextState( EngineState_t iNextState );
+	virtual EngineState_t GetState( void );
 	int				Frame( void );
 
 	double			GetFrameTime( void );
@@ -68,7 +68,8 @@ public:
 private:
 	int				m_nQuitting;
 
-	int				m_nDLLState;
+	EngineState_t	m_nDLLState;
+	EngineState_t	m_nNextDLLState;
 
 	double			m_fCurTime;
 	double			m_fFrameTime;
@@ -91,7 +92,7 @@ IEngine *eng = ( IEngine * )&g_Engine;
 //-----------------------------------------------------------------------------
 CEngine::CEngine( void )
 {
-	m_nDLLState			= 0;
+	m_nDLLState = m_nNextDLLState = DLL_INACTIVE;
 
 	m_fFrameTime		= 0.0f;
 	m_fOldTime			= 0.0f;
@@ -118,7 +119,7 @@ void CEngine::Unload( void )
 {
 	Sys_ShutdownGame();
 
-	m_nDLLState			= DLL_INACTIVE;
+	m_nDLLState = m_nNextDLLState = DLL_INACTIVE;
 }
 
 //-----------------------------------------------------------------------------
@@ -130,7 +131,8 @@ bool CEngine::Load( bool dedicated, const char *rootdir )
 	bool success = false;
 
 	// Activate engine
-	SetState( DLL_ACTIVE );
+	m_nDLLState = m_nNextDLLState = InEditMode() ? DLL_PAUSED : DLL_ACTIVE;
+	GameSetState( m_nDLLState );
 
 	if ( Sys_InitGame( 
 		g_AppSystemFactory,
@@ -196,27 +198,37 @@ int CEngine::Frame( void )
 	// Remember old time
 	m_fOldTime		= m_fCurTime;
 
-	if ( m_nDLLState )
+	switch( m_nDLLState )
 	{
-		// Run the engine frame
-		int iState = ::HostState_Frame( m_fFrameTime, m_nDLLState );
+	case DLL_PAUSED:
+	case DLL_INACTIVE:
+		break;
 
-		// Has the state changed?
-		if ( iState != m_nDLLState )
+	case DLL_ACTIVE:
+	case DLL_CLOSE:
+	case DLL_RESTART:
 		{
-			SetState( iState );
+			int iState = ::HostState_Frame( m_fFrameTime, m_nDLLState );
+			if ( iState != m_nDLLState )
+				SetNextState( (EngineState_t)iState );
+		}
+		break;
+	}
 
-			switch( m_nDLLState )
-			{
-			case DLL_INACTIVE:
-				break;
-			case DLL_CLOSE:
-				SetQuitting( QUIT_TODESKTOP );
-				break;
-			case DLL_RESTART:
-				SetQuitting( QUIT_RESTART );
-				break;
-			}
+	// Has the state changed?
+	if ( m_nNextDLLState != m_nDLLState )
+	{
+		m_nDLLState = m_nNextDLLState;
+		GameSetState( m_nDLLState );
+
+		switch( m_nDLLState )
+		{
+		case DLL_CLOSE:
+			SetQuitting( QUIT_TODESKTOP );
+			break;
+		case DLL_RESTART:
+			SetQuitting( QUIT_RESTART );
+			break;
 		}
 	}
 
@@ -229,17 +241,16 @@ int CEngine::Frame( void )
 // Purpose: 
 // Input  : iState - 
 //-----------------------------------------------------------------------------
-void CEngine::SetState( int iState )
+void CEngine::SetNextState( EngineState_t iNextState )
 {
-	m_nDLLState = iState;
-	GameSetState( iState );
+	m_nNextDLLState = iNextState;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Output : int
 //-----------------------------------------------------------------------------
-int CEngine::GetState( void )
+IEngine::EngineState_t CEngine::GetState( void )
 {
 	return m_nDLLState;
 }

@@ -577,6 +577,7 @@ public:
 
 	virtual bool		Init( void *pvInstance );
 
+	virtual void		SetGameWindow( void *hWnd );
 	virtual void		ReleaseVideo( void );
 	virtual void		RestoreVideo( void );
 
@@ -597,6 +598,27 @@ bool CVideoMode_MaterialSystem::Init( void *pvInstance )
 	SetInitialized( bret );
 
 	return bret;
+}
+
+void CVideoMode_MaterialSystem::SetGameWindow( void *hWnd )
+{
+	if ( hWnd == NULL )
+	{
+		// No longer confine rendering into this view
+		game->SetGameWindow( NULL );
+		materialSystemInterface->SetView( game->GetMainWindow() );
+		return;
+	}
+
+	// When running in edit mode, just use hammer's window
+	game->SetGameWindow( (HWND)hWnd );
+
+	RECT rect;
+	if ( GetClientRect( (HWND)hWnd, &rect ) )
+		game->SetWindowSize( rect.right, rect.bottom );
+	m_bWindowed = true;
+
+	materialSystemInterface->SetView( game->GetMainWindow() );
 }
 
 void CVideoMode_MaterialSystem::ReleaseVideo( void )

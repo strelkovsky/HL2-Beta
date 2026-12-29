@@ -326,7 +326,8 @@ InitReturnVal_t CAppSystemGroup::InitSystems()
 		InitReturnVal_t nRetVal = m_Systems[i]->Init();
 		if ( nRetVal != INIT_OK )
 		{
-			ReportStartupFailure( INITIALIZATION, i );
+			if ( nRetVal == INIT_FAILED )
+				ReportStartupFailure( INITIALIZATION, i );
 			return nRetVal;
 		}
 		++m_nInitialized;
@@ -455,7 +456,7 @@ int CAppSystemGroup::OnStartup()
 	if ( nRetVal != INIT_OK )
 	{
 		m_nErrorStage = INITIALIZATION;
-		return -1;
+		return nRetVal == INIT_FAILED ? -1 : nRetVal;
 	}
 
 	return nRetVal;

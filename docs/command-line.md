@@ -71,11 +71,21 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 Например, при `hl2.exe -game hl2 -game "my mod" +map test` игра выберет `my mod` и сохранит команду `+map test`. Если после `-game` идёт другой ключ или команда с плюсом, используется предыдущее значение. При отсутствии подходящего значения запуск завершится с ошибкой.
 
-[Интерфейс движка](../src_main/common/engine_launcher_api.h) версии `002` наследует `IAppSystem`. [CSteamApplication](../src_main/appframework/WinApp.cpp) сначала запускает файловую систему. Затем [CSourceAppSystemGroup](../src_main/launcher/launcher.cpp) загружает библиотеки MaterialSystem и VGUI через `LoadModule`, регистрирует движок через [CAppSystemGroup::AddSystems](../src_main/appframework/AppSystemGroup.cpp), подключает его, передаёт `StartupInfo_t` и выполняет `Init`, `Run`, `Shutdown` и `Disconnect`. В Beta инициализацией MaterialSystem и VGUI по-прежнему управляет движок. Интерфейс `002` поддерживает запуск клиента беты без методов управления редактором из версии `004`.
+[Интерфейс движка](../src_main/common/engine_launcher_api.h) версии `004` из SE2007 наследует `IAppSystem`. [CSteamApplication](../src_main/appframework/WinApp.cpp) сначала запускает файловую систему. Затем [CSourceAppSystemGroup](../src_main/launcher/launcher.cpp) загружает библиотеки MaterialSystem и VGUI через `LoadModule`, регистрирует движок через [CAppSystemGroup::AddSystems](../src_main/appframework/AppSystemGroup.cpp), подключает его, передаёт `StartupInfo_t` и выполняет `Init`, `Run`, `Shutdown` и `Disconnect`. В Beta инициализацией MaterialSystem и VGUI по-прежнему управляет движок.
 
-Для совместимости `engine.dll` также предоставляет прежний `001`. Если движок не поддерживает `002`, новый лаунчер вызывает `001`. В `launcher.log` фактически выбранную версию показывает строка `Run VENGINE_LAUNCHER_API_VERSION...`. Для сборки клиента нужны проекты `tier0`, `appframework`, `engine`, `launcher` и `launcher_main`. При обновлении `launcher.dll` обновите и `tier0.dll`, которая экспортирует `COM_TimestampedLog`.
+Лаунчер запрашивает версии в порядке `004` → `002` → `001`. В `launcher.log` выбранную версию показывает строка `Run VENGINE_LAUNCHER_API_VERSION...`. Новый `engine.dll` также работает со старыми лаунчерами.
 
-После сборки клиента запустите `python src_main\launcher\tests\launcher_test.py` из корня репозитория в командной строке разработчика VS для x86. [Тесты](../src_main/launcher/tests/launcher_test.py) работают с временными копиями DLL и проверяют загрузку, обработку отказов и перезапуск для обеих версий интерфейса.
+| Версия | Данные запуска | Завершение и перезапуск |
+| --- | --- | --- |
+| `004` | `StartupInfo_t` содержит экземпляр приложения, базовый каталог, мод, основную игру, родительскую группу систем и флаг текстового режима. | `Run()` возвращает `3` при выходе и `4` при перезапуске. Из `Init()` можно запросить перезапуск кодом `2`. |
+| `002` | `StartupInfo002_t` содержит только экземпляр приложения и базовый каталог. | `Run()` возвращает `0` при выходе и `1` при перезапуске. |
+| `001` | Единственный метод `Run(instance, basedir, factory)` сам управляет запуском и завершением движка. | `false` означает выход, `true` означает перезапуск. |
+
+В версии `004` движок принимает команды через `PostConsoleCommand` и загружает карту через `SetMap`. Если приложение предоставляет [Hammer001](../src_main/public/IHammer.h), оно может передать окно через `SetEngineWindow`, управлять симуляцией через `ActivateSimulation` и проверять её состояние через `IsRunningSimulation`. Обычный запуск клиента не загружает Hammer. Лаунчер передаёт `-textmode` в `StartupInfo_t`. В Beta пока нет текстового режима SE2007 без графики и звука. Для пропуска вступительных роликов используйте `-novid`.
+
+Для сборки клиента нужны проекты `tier0`, `appframework`, `engine`, `launcher` и `launcher_main`. При обновлении `launcher.dll` обновите и `tier0.dll`, которая экспортирует `COM_TimestampedLog`.
+
+После сборки клиента запустите `python src_main\launcher\tests\launcher_test.py` из корня репозитория в командной строке разработчика VS для x86. [Тесты](../src_main/launcher/tests/launcher_test.py) работают с временными копиями DLL и проверяют загрузку, обработку отказов и перезапуск для всех трёх версий интерфейса.
 
 Код выбора каталогов и языка находится в [лаунчере](../src_main/launcher/launcher.cpp), [common.cpp](../src_main/engine/common.cpp), [GameUI](../src_main/gameui/GameUI_Interface.cpp) и [клиентском HUD](../src_main/cl_dll/hl2_hud/clientmode_hlnormal.cpp). Пропуск вступления реализован в [logic_auto](../src_main/dlls/logicauto.cpp).
 

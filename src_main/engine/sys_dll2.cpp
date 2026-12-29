@@ -2,6 +2,8 @@
 #include "quakedef.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
+#include "IHammer.h"
+#include "sys_dll.h"
 #include "ivideomode.h"
 #include "common.h"
 #include "iregistry.h"
@@ -22,6 +24,7 @@
 #include "vgui_controls/controls.h"
 #endif
 
+IHammer *g_pHammer = NULL;
 static IDedicatedExports *dedicated = NULL;
 extern CreateInterfaceFn g_AppSystemFactory;
 	
@@ -40,6 +43,7 @@ int			LoadGame(const char *pName);
 BOOL		SaveGame(const char *pszSlot, const char *pszComment);
 void COM_ShutdownFileSystem( void );
 void COM_InitFilesystem( void );
+void COM_InitFilesystem( const char *pFullModPath );
 
 #ifdef _WIN32
 void VGui_GetMouse();
@@ -241,8 +245,7 @@ const char *GetModDirFromPath( const char *pszPath )
 }
 
 //-----------------------------------------------------------------------------
-// The app system group manages the client engine. Both launch contracts use
-// the same instance and the same startup / shutdown sequence.
+// Main engine interface to launcher + tools
 //-----------------------------------------------------------------------------
 class CEngineAPI : public IEngineAPI, public IEngineAPI001
 {
@@ -253,21 +256,72 @@ public:
 	virtual InitReturnVal_t Init();
 	virtual void Shutdown();
 
+	// This function must be called before init
 	virtual void SetStartupInfo( StartupInfo_t &info );
-	virtual int Run();
+
+	virtual int Run( );
+
+	// Sets the engine to run in a particular editor window
+	virtual void SetEngineWindow( void *hWnd );
+
+	// Posts a console command
+	virtual void PostConsoleCommand( const char *pConsoleCommand );
+
+	// Are we running the simulation?
+	virtual bool IsRunningSimulation( ) const;
+
+	// Start/stop running the simulation
+	virtual void ActivateSimulation( bool bActive );
+
+	// Reset the map we're on
+	virtual void SetMap( const char *pMapName );
+
 	virtual bool Run( void *instance, char *basedir, CreateInterfaceFn launcherFactory );
 
+	bool MainLoop();
+
 private:
-	bool OnStartup( void *pInstance );
+	int RunListenServer();
+
+	bool OnStartup( void *pInstance, const char *pStartupModName );
 	void OnShutdown( bool videoInitialized );
 	void PumpMessages();
-	bool MainLoop();
+	void PumpMessagesEditMode( bool &bIdle, long &lIdleCount );
+
+	void *m_hEditorHWnd;
 	StartupInfo_t m_StartupInfo;
 };
 
-static CEngineAPI g_EngineAPI;
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI, VENGINE_LAUNCHER_API_VERSION, g_EngineAPI );
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI001, VENGINE_LAUNCHER_API_VERSION_001, g_EngineAPI );
+static CEngineAPI s_EngineAPI;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI, VENGINE_LAUNCHER_API_VERSION, s_EngineAPI );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineAPI, IEngineAPI001, VENGINE_LAUNCHER_API_VERSION_001, s_EngineAPI );
+
+// 002 shares the engine instance, but has its own startup record and Run results.
+class CEngineAPI002 : public IEngineAPI002
+{
+public:
+	bool Connect( CreateInterfaceFn factory ) override { return s_EngineAPI.Connect( factory ); }
+	void Disconnect() override { s_EngineAPI.Disconnect(); }
+	void *QueryInterface( const char *pName ) override { return s_EngineAPI.QueryInterface( pName ); }
+	InitReturnVal_t Init() override { return s_EngineAPI.Init(); }
+	void Shutdown() override { s_EngineAPI.Shutdown(); }
+
+	void SetStartupInfo( StartupInfo002_t &info ) override
+	{
+		StartupInfo_t startup = { info.m_pInstance, info.m_pBaseDirectory };
+		s_EngineAPI.SetStartupInfo( startup );
+	}
+
+	int Run() override
+	{
+		int result = s_EngineAPI.Run();
+		if ( result == RUN_RESTART )
+			return RUN_RESTART_002;
+		return result == RUN_OK ? RUN_OK_002 : result;
+	}
+};
+
+EXPOSE_SINGLE_INTERFACE( CEngineAPI002, IEngineAPI002, VENGINE_LAUNCHER_API_VERSION_002 );
 
 bool CEngineAPI::Connect( CreateInterfaceFn factory )
 {
@@ -275,12 +329,14 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 		return false;
 
 	g_AppSystemFactory = factory;
+	g_pHammer = (IHammer *)factory( INTERFACEVERSION_HAMMER, NULL );
 	return true;
 }
 
 void CEngineAPI::Disconnect()
 {
 	g_AppSystemFactory = NULL;
+	g_pHammer = NULL;
 	m_StartupInfo = {};
 }
 
@@ -292,22 +348,17 @@ void *CEngineAPI::QueryInterface( const char *pInterfaceName )
 
 void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
 {
-	m_StartupInfo = info;
-	host_parms.basedir = const_cast<char *>( info.m_pBaseDirectory );
+	// Set up the engineparms_t which contains global information about the mod
+	host_parms.basedir = const_cast<char*>( info.m_pBaseDirectory );
 
-	// Beta reads -game again in COM_InitFilesystem and LoadEntityDLLs.
-	const char *pModName = CommandLine()->ParmValue( "-game" );
-	if ( pModName && ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) ) )
-	{
-		char szPath[MAX_PATH], szMod[MAX_PATH + 2];
-		Q_strncpy( szPath, pModName, sizeof( szPath ) );
-		V_FixSlashes( szPath );
-		size_t len = strlen( szPath );
-		while ( len && szPath[len - 1] == '\\' )
-			szPath[--len] = 0;
-		Q_snprintf( szMod, sizeof( szMod ), "\"%s\"", GetModDirFromPath( szPath ) );
-		CommandLine()->AppendParm( "-game", szMod );
-	}
+	// Copy off all the startup info
+	m_StartupInfo = info;
+
+	// 001 and 002 only supply the instance and base directory.
+	if ( !m_StartupInfo.m_pInitialGame )
+		m_StartupInfo.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
+	if ( !m_StartupInfo.m_pInitialMod )
+		m_StartupInfo.m_pInitialMod = CommandLine()->ParmValue( "-game", m_StartupInfo.m_pInitialGame );
 }
 
 InitReturnVal_t CEngineAPI::Init()
@@ -315,22 +366,41 @@ InitReturnVal_t CEngineAPI::Init()
 	if ( !g_AppSystemFactory || !m_StartupInfo.m_pBaseDirectory )
 		return INIT_FAILED;
 
+	m_hEditorHWnd = NULL;
 	eng->SetQuitting( IEngine::QUIT_NOTQUITTING );
 	registry->Init();
 	VideoMode_Create();
-	return OnStartup( m_StartupInfo.m_pInstance ) ? INIT_OK : INIT_FAILED;
+	return OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) ? INIT_OK : INIT_FAILED;
 }
 
-bool CEngineAPI::OnStartup( void *pInstance )
+bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
 {
+	// Hammer passes an absolute path. Relative mod names are based on the executable.
+	char szPath[MAX_PATH];
+	const char *pModName = pStartupModName;
+	if ( pModName[0] == '\\' || pModName[0] == '/' || ( pModName[0] && pModName[1] == ':' ) )
+	{
+		Q_strncpy( szPath, pModName, sizeof( szPath ) );
+		V_FixSlashes( szPath );
+		size_t len = strlen( szPath );
+		while ( len && szPath[len - 1] == '\\' )
+			szPath[--len] = 0;
+		pModName = GetModDirFromPath( szPath );
+	}
+
+	host_parms.mod = COM_StringCopy( pModName );
+	host_parms.game = COM_StringCopy( m_StartupInfo.m_pInitialGame );
+	Q_strncpy( com_defaultgamedir, host_parms.game, sizeof( com_defaultgamedir ) );
+	COM_StripTrailingSlash( com_defaultgamedir );
+
 	TRACEINIT( FileSystem_Init( g_AppSystemFactory ), FileSystem_Shutdown() );
-	TRACEINIT( COM_InitFilesystem(), COM_ShutdownFileSystem() );
+	TRACEINIT( COM_InitFilesystem( host_parms.mod ), COM_ShutdownFileSystem() );
 
 	Con_BeginEarlyCapture();
 	TRACEINIT( Shader_Init(), Shader_Shutdown() );
 
 	const bool videoInitialized = videomode->Init( pInstance );
-	if ( videoInitialized && PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) )
+	if ( videoInitialized && ( InEditMode() || PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) ) )
 	{
 		Shader_SetMode( game->GetMainWindow(), videomode->IsWindowedMode() );
 		if ( game->Init( pInstance ) )
@@ -354,8 +424,97 @@ void CEngineAPI::OnShutdown( bool videoInitialized )
 	TRACESHUTDOWN( COM_ShutdownFileSystem() );
 	TRACESHUTDOWN( FileSystem_Shutdown() );
 	registry->Shutdown();
+	COM_StringFree( host_parms.mod );
+	COM_StringFree( host_parms.game );
+	host_parms.mod = host_parms.game = NULL;
 }
 
+void CEngineAPI::SetEngineWindow( void *hWnd )
+{
+	if ( !InEditMode() || !videomode || !game->GetMainWindow() || ( hWnd && !IsWindow( (HWND)hWnd ) ) )
+		return;
+
+	// Detach input from the previous editor window
+	game->InputDetachFromGameWindow();
+
+	m_hEditorHWnd = hWnd;
+	videomode->SetGameWindow( m_hEditorHWnd );
+}
+
+
+//-----------------------------------------------------------------------------
+// Posts a console command
+//-----------------------------------------------------------------------------
+void CEngineAPI::PostConsoleCommand( const char *pCommand )
+{
+	if ( !pCommand || !*pCommand )
+		return;
+
+	Cbuf_AddText( pCommand );
+	if ( pCommand[strlen( pCommand ) - 1] != '\n' )
+		Cbuf_AddText( "\n" );
+}
+
+
+//-----------------------------------------------------------------------------
+// Is the engine currently running?
+//-----------------------------------------------------------------------------
+bool CEngineAPI::IsRunningSimulation() const
+{
+	return (eng->GetState() == IEngine::DLL_ACTIVE);
+}
+
+
+//-----------------------------------------------------------------------------
+// Reset the map we're on
+//-----------------------------------------------------------------------------
+void CEngineAPI::SetMap( const char *pMapName )
+{
+	if ( !pMapName || !*pMapName )
+		return;
+
+	char buf[MAX_PATH];
+	Q_snprintf( buf, MAX_PATH, "map %s", pMapName );
+	PostConsoleCommand( buf );
+}
+
+
+//-----------------------------------------------------------------------------
+// Start/stop running the simulation
+//-----------------------------------------------------------------------------
+void CEngineAPI::ActivateSimulation( bool bActive )
+{
+	// FIXME: Not sure what will happen in this case
+	if ( ( eng->GetState() != IEngine::DLL_ACTIVE )	&&
+		 ( eng->GetState() != IEngine::DLL_PAUSED ) )
+	{
+		return;
+	}
+
+	bool bCurrentlyActive = (eng->GetState() != IEngine::DLL_PAUSED);
+	if ( bActive == bCurrentlyActive )
+		return;
+
+	// FIXME: Should attachment/detachment be part of the state machine in IEngine?
+	if ( !bActive )
+	{
+		eng->SetNextState( IEngine::DLL_PAUSED );
+
+		// Detach input from the previous editor window
+		game->InputDetachFromGameWindow();
+	}
+	else
+	{
+		// Start accepting input from the new window
+		if ( game->InputAttachToGameWindow() )
+			eng->SetNextState( IEngine::DLL_ACTIVE );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Message pump when running stand-alone
+//-----------------------------------------------------------------------------
 void CEngineAPI::PumpMessages()
 {
 	MSG msg;
@@ -368,8 +527,45 @@ void CEngineAPI::PumpMessages()
 	game->DispatchAllStoredGameMessages();
 }
 
+void CEngineAPI::PumpMessagesEditMode( bool &bIdle, long &lIdleCount )
+{
+	MSG msg;
+
+	if ( bIdle && !g_pHammer->HammerOnIdle( lIdleCount++ ) )
+	{
+		bIdle = false;
+	}
+
+	while ( PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE) )
+	{
+		if ( msg.message == WM_QUIT )
+		{
+			eng->SetQuitting( IEngine::QUIT_TODESKTOP );
+			break;
+		}
+
+		if ( !g_pHammer->HammerPreTranslateMessage(&msg) )
+		{
+			TranslateMessage(&msg);
+			DispatchMessageW(&msg);
+		}
+
+		// Reset idle state after pumping idle message.
+		if ( g_pHammer->HammerIsIdleMessage(&msg) )
+		{
+			bIdle = true;
+			lIdleCount = 0;
+		}
+	}
+
+	game->DispatchAllStoredGameMessages();
+}
+
 bool CEngineAPI::MainLoop()
 {
+	bool bIdle = true;
+	long lIdleCount = 0;
+
 	// Main message pump
 	while ( true )
 	{
@@ -381,24 +577,53 @@ bool CEngineAPI::MainLoop()
 			return false;
 		}
 
-		PumpMessages();
-		g_pVCR->SyncToken( "Frame" );
-		eng->Frame();
+		// Pump the message loop
+		if ( !InEditMode() )
+		{
+			PumpMessages();
+		}
+		else
+		{
+			PumpMessagesEditMode( bIdle, lIdleCount );
+		}
+
+		// Run engine frame + hammer frame
+		if ( !InEditMode() || m_hEditorHWnd )
+		{
+			g_pVCR->SyncToken( "Frame" );
+			eng->Frame();
+		}
+
+		if ( InEditMode() )
+		{
+			g_pHammer->RunFrame();
+		}
 	}
+
+	return false;
 }
 
-int CEngineAPI::Run()
+int CEngineAPI::RunListenServer()
 {
 	if ( !eng->Load( false, host_parms.basedir ) )
 		return -1;
 
 	bool bRestart = MainLoop();
+	if ( m_hEditorHWnd )
+		SetEngineWindow( NULL );
 	eng->Unload();
 	return bRestart ? RUN_RESTART : RUN_OK;
 }
 
+int CEngineAPI::Run()
+{
+	return RunListenServer();
+}
+
 void CEngineAPI::Shutdown()
 {
+	if ( m_hEditorHWnd )
+		SetEngineWindow( NULL );
 	game->Shutdown();
 	OnShutdown( true );
 }

@@ -7,12 +7,15 @@
 
 #define CHECK(x) do { if ( !(x) ) { fprintf( stderr, "line %d: %s\n", __LINE__, #x ); ExitProcess( 90 ); } } while (0)
 
-class TestEngine : public IEngineAPI, public IEngineAPI001
+class TestEngine : public IEngineAPI, public IEngineAPI002, public IEngineAPI001
 {
 public:
 	bool Connect( CreateInterfaceFn factory ) override
 	{
-		CHECK( factory( "VENGINE_LAUNCHER_API_VERSION002", NULL ) == static_cast<IEngineAPI *>( this ) );
+		if ( GetEnvironmentVariableA( "TEST_002", NULL, 0 ) )
+			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION002", NULL ) == static_cast<IEngineAPI002 *>( this ) );
+		else
+			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
 		fprintf( stderr, "[Connect]" );
 		if ( GetEnvironmentVariableA( "TEST_CONNECT_FAIL", NULL, 0 ) )
@@ -23,21 +26,41 @@ public:
 	void SetStartupInfo( StartupInfo_t &info ) override
 	{
 		CHECK( m_factory && info.m_pInstance && info.m_pBaseDirectory );
+		CHECK( info.m_pParentAppSystemGroup );
+		CHECK( !_stricmp( info.m_pInitialGame, "hl2" ) );
+		CHECK( !_stricmp( info.m_pInitialMod, CommandLine()->ParmValue( "-game", "hl2" ) ) );
+		CHECK( info.m_bTextMode == ( CommandLine()->CheckParm( "-textmode" ) != NULL ) );
 		m_info = info;
+		fprintf( stderr, "[SetStartupInfo]" );
+	}
+	void SetStartupInfo( StartupInfo002_t &info ) override
+	{
+		CHECK( m_factory && info.m_pInstance && info.m_pBaseDirectory );
+		m_info = { info.m_pInstance, info.m_pBaseDirectory };
 		fprintf( stderr, "[SetStartupInfo]" );
 	}
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
 		fprintf( stderr, "[Init]" );
+		if ( GetEnvironmentVariableA( "TEST_INIT_RESTART", NULL, 0 ) && CommandLine()->FindParm( "-windowed" ) )
+			return (InitReturnVal_t)INIT_RESTART;
 		return GetEnvironmentVariableA( "TEST_INIT_FAIL", NULL, 0 ) ? INIT_FAILED : INIT_OK;
 	}
 	void *QueryInterface( const char * ) override { return NULL; }
 	int Run() override
 	{
 		fprintf( stderr, "[Run]" );
-		return CheckCommand( m_info.m_pBaseDirectory ) ? RUN_RESTART : RUN_OK;
+		bool restart = CheckCommand( m_info.m_pBaseDirectory );
+		if ( GetEnvironmentVariableA( "TEST_002", NULL, 0 ) )
+			return restart ? 1 : 0;
+		return restart ? RUN_RESTART : RUN_OK;
 	}
+	void SetEngineWindow( void * ) override {}
+	void PostConsoleCommand( const char * ) override {}
+	bool IsRunningSimulation() const override { return false; }
+	void ActivateSimulation( bool ) override {}
+	void SetMap( const char * ) override {}
 	void Shutdown() override { fprintf( stderr, "[Shutdown]" ); }
 	void Disconnect() override
 	{
@@ -81,8 +104,13 @@ extern "C" __declspec(dllexport) void *CreateInterface( const char *name, int *s
 	void *result = NULL;
 	if ( !GetEnvironmentVariableA( "TEST_NO_ENGINE", NULL, 0 ) )
 	{
-		if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION002" ) && !GetEnvironmentVariableA( "TEST_LEGACY", NULL, 0 ) )
-			result = static_cast<IEngineAPI *>( &engine );
+		if ( !GetEnvironmentVariableA( "TEST_LEGACY", NULL, 0 ) )
+		{
+			if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION004" ) && !GetEnvironmentVariableA( "TEST_002", NULL, 0 ) )
+				result = static_cast<IEngineAPI *>( &engine );
+			if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION002" ) )
+				result = static_cast<IEngineAPI002 *>( &engine );
+		}
 		if ( !strcmp( name, "VENGINE_LAUNCHER_API_VERSION001" ) )
 			result = static_cast<IEngineAPI001 *>( &engine );
 	}

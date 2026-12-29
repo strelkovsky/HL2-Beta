@@ -180,7 +180,12 @@ public:
 	virtual void Destroy();
 
 private:
-	IEngineAPI001 *m_pLegacyEngine;
+	const char *DetermineDefaultMod();
+	const char *DetermineDefaultGame();
+
+	const char *m_pEngineVersion;
+	IEngineAPI002 *m_pEngineAPI002 = NULL;
+	IEngineAPI001 *m_pLegacyEngine = NULL;
 	vgui::ISurface *m_pSurface;
 };
 
@@ -200,24 +205,36 @@ bool CSourceAppSystemGroup::Create()
 		{ "", "" }
 	};
 
-	if ( !AddSystems( appSystems ) )
+	if ( AddSystems( appSystems ) )
 	{
-		// 001 has only Run and must never be registered as an IAppSystem.
-		CreateInterfaceFn engineFactory = Sys_GetFactory( "engine.dll" );
-		if ( !engineFactory )
-			return false;
-		m_pLegacyEngine = (IEngineAPI001 *)engineFactory( VENGINE_LAUNCHER_API_VERSION_001, NULL );
-		if ( !m_pLegacyEngine )
-		{
-			ReportLauncherError( "Interface missing", "engine.dll [" VENGINE_LAUNCHER_API_VERSION "]" );
-			return false;
-		}
+		g_pEngineAPI = (IEngineAPI *)FindSystem( VENGINE_LAUNCHER_API_VERSION );
+		m_pEngineVersion = VENGINE_LAUNCHER_API_VERSION;
 	}
 	else
 	{
-		g_pEngineAPI = (IEngineAPI *)FindSystem( VENGINE_LAUNCHER_API_VERSION );
+		CreateInterfaceFn engineFactory = Sys_GetFactory( "engine.dll" );
+		if ( !engineFactory )
+			return false;
+
+		m_pEngineAPI002 = (IEngineAPI002 *)engineFactory( VENGINE_LAUNCHER_API_VERSION_002, NULL );
+		if ( m_pEngineAPI002 )
+		{
+			m_pEngineVersion = VENGINE_LAUNCHER_API_VERSION_002;
+			AddSystem( m_pEngineAPI002, m_pEngineVersion );
+		}
+		else
+		{
+			// 001 has only Run and must never be registered as an IAppSystem.
+			m_pEngineVersion = VENGINE_LAUNCHER_API_VERSION_001;
+			m_pLegacyEngine = (IEngineAPI001 *)engineFactory( m_pEngineVersion, NULL );
+			if ( !m_pLegacyEngine )
+			{
+				ReportLauncherError( "Interface missing", "engine.dll [" VENGINE_LAUNCHER_API_VERSION ", 002, 001]" );
+				return false;
+			}
+		}
 	}
-	COM_TimestampedLog( "Ready engine.dll [%s]", g_pEngineAPI ? VENGINE_LAUNCHER_API_VERSION : VENGINE_LAUNCHER_API_VERSION_001 );
+	COM_TimestampedLog( "Ready engine.dll [%s]", m_pEngineVersion );
 
 	if ( !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) )
 	{
@@ -250,20 +267,32 @@ bool CSourceAppSystemGroup::PreInit()
 		StartupInfo_t info;
 		info.m_pInstance = GetAppInstance();
 		info.m_pBaseDirectory = GetBaseDirectory();
+		info.m_pInitialMod = DetermineDefaultMod();
+		info.m_pInitialGame = DetermineDefaultGame();
+		info.m_pParentAppSystemGroup = this;
+		info.m_bTextMode = CommandLine()->CheckParm( "-textmode" ) != NULL;
+
 		g_pEngineAPI->SetStartupInfo( info );
+	}
+	else if ( m_pEngineAPI002 )
+	{
+		StartupInfo002_t info = { GetAppInstance(), GetBaseDirectory() };
+		m_pEngineAPI002->SetStartupInfo( info );
 	}
 	return true;
 }
 
 int CSourceAppSystemGroup::Main()
 {
-	COM_TimestampedLog( "Run %s", g_pEngineAPI ? VENGINE_LAUNCHER_API_VERSION : VENGINE_LAUNCHER_API_VERSION_001 );
-	if ( !g_pEngineAPI )
+	COM_TimestampedLog( "Run %s", m_pEngineVersion );
+	if ( m_pLegacyEngine )
 		return m_pLegacyEngine->Run( GetAppInstance(), GetBaseDirectory(), GetFactory() ) ? RUN_RESTART : RUN_OK;
 
-	int nRetval = g_pEngineAPI->Run();
+	int nRetval = g_pEngineAPI ? g_pEngineAPI->Run() : m_pEngineAPI002->Run();
 	if ( nRetval < 0 )
-		ReportLauncherError( "Run", VENGINE_LAUNCHER_API_VERSION );
+		ReportLauncherError( "Run", m_pEngineVersion );
+	else if ( m_pEngineAPI002 )
+		return nRetval == RUN_RESTART_002 ? RUN_RESTART : RUN_OK;
 	return nRetval;
 }
 
@@ -276,8 +305,19 @@ void CSourceAppSystemGroup::PostShutdown()
 void CSourceAppSystemGroup::Destroy()
 {
 	g_pEngineAPI = NULL;
+	m_pEngineAPI002 = NULL;
 	m_pLegacyEngine = NULL;
 	m_pSurface = NULL;
+}
+
+const char *CSourceAppSystemGroup::DetermineDefaultMod()
+{
+	return CommandLine()->ParmValue( "-game", DetermineDefaultGame() );
+}
+
+const char *CSourceAppSystemGroup::DetermineDefaultGame()
+{
+	return CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
 }
 
 // Remove all but the last -game parameter.
@@ -394,6 +434,8 @@ extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANC
 		CSourceAppSystemGroup sourceSystems;
 		CSteamApplication steamApplication( &sourceSystems );
 		nRetval = steamApplication.Run();
+		if ( nRetval == INIT_RESTART && sourceSystems.GetErrorStage() == CAppSystemGroup::INITIALIZATION )
+			nRetval = RUN_RESTART;
 
 		if ( nRetval < 0 )
 			break;

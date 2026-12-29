@@ -257,6 +257,9 @@ extern qboolean com_ignorecolons;
 
 void COM_Init (void);
 void COM_Shutdown( void );
+char *COM_StringCopy(const char *text);	// allocates memory and copys text
+void COM_StringFree(const char *text);	// frees memory allocated by COM_StringCopy
+
 void COM_ParseDirectoryFromCmd( const char *pCmdName, char *pDirName, const char *pDefault );
 void COM_StripTrailingSlash( char *ppath );
 

@@ -1463,6 +1463,20 @@ static void COM_AddRussianVoiceDirectory()
 		Warning( "Russian voice directory is missing: %s\n", voiceDir );
 }
 
+char *COM_StringCopy(const char *in)
+{
+	int len = Q_strlen(in)+1;
+	char *out = (char *)new char[ len ];
+	Q_strncpy (out, in, len );
+	return out;
+}
+
+void COM_StringFree(const char *in)
+{
+	delete [] in;
+}
+
+
 void COM_SetupLogDir( const char *mapname )
 {
 	char gameDir[MAX_OSPATH];
@@ -1558,7 +1572,7 @@ void COM_ParseDirectoryFromCmd( const char *pCmdName, char *pDirName, const char
 COM_InitFilesystem
 ================
 */
-static void COM_InitFilesystem( const char *pszGameDir )
+void COM_InitFilesystem( const char *pszGameDir )
 {
 	char gameDir[MAX_OSPATH];
 	Q_snprintf( gameDir, sizeof( gameDir ), "%s/%s", host_parms.basedir, pszGameDir );

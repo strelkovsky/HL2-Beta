@@ -33,6 +33,16 @@ public:
 
 	virtual bool	CreateGameWindow( void ) = 0;
 
+#ifdef _WIN32
+	// This is used in edit mode to specify a particular game window (created by hammer)
+	virtual void	SetGameWindow( void* hWnd ) = 0;
+
+	// This is used in edit mode to override the default wnd proc associated w/
+	// the game window specified in SetGameWindow.
+	virtual bool	InputAttachToGameWindow() = 0;
+	virtual void	InputDetachFromGameWindow() = 0;
+#endif
+
 	virtual void	SleepUntilInput( int time ) = 0;
 
 	virtual HWND	GetMainWindow( void ) = 0;

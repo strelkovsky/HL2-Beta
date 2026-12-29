@@ -72,6 +72,9 @@ public:
 	bool			Shutdown( void );
 
 	bool			CreateGameWindow( void );
+	void			SetGameWindow( void *hWnd );
+	bool			InputAttachToGameWindow();
+	void			InputDetachFromGameWindow();
 
 	void			HandleDInputEvents();
 	void			SleepUntilInput( int time );
@@ -132,6 +135,8 @@ private:
 
 	HANDLE			m_hEvent;
 	HWND			m_hWindow;
+	HWND			m_hGameWindow;
+	WNDPROC			m_ChainedWindowProc;
 	RECT			m_LastRestoredClientRect;
 	HINSTANCE		m_hInstance;
 
@@ -639,6 +644,12 @@ LRESULT CGame::WindowProc (
 	//
 
 
+	// The editor still owns non-input messages, including painting and close.
+	const bool bEditorWindow = m_ChainedWindowProc && hWnd == m_hWindow;
+	if ( bEditorWindow && !( uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST ) &&
+		 !( uMsg >= WM_MOUSEFIRST && uMsg <= WM_MOUSELAST ) )
+		return CallWindowProcW( m_ChainedWindowProc, hWnd, uMsg, wParam, lParam );
+
 	if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
 	{
 		return DefWindowProcW( hWnd, uMsg, wParam, lParam );
@@ -655,6 +666,9 @@ LRESULT CGame::WindowProc (
 
 		m_StoredGameMessages.AddToTail( stored );
 	}
+
+	if ( bEditorWindow )
+		return 0;
 
 	//
 	// Note: NO engine state should be changed in here while in VCR record or playback. 
@@ -886,6 +900,8 @@ CGame::CGame( void )
 {
 	m_bWindowsNT = false;
 	m_hWindow = 0;
+	m_hGameWindow = NULL;
+	m_ChainedWindowProc = NULL;
 	SetRectEmpty( &m_LastRestoredClientRect );
 	m_x = m_y = 0;
 	m_width = m_height = 0;
@@ -950,6 +966,56 @@ bool CGame::Shutdown( void )
 	UnregisterClassW( CLASSNAME, m_hInstance );
 	m_hInstance = 0;
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Hammer owns the editor window. Keep the beta's device window for shutdown.
+//-----------------------------------------------------------------------------
+void CGame::SetGameWindow( void *hWnd )
+{
+	if ( hWnd )
+	{
+		if ( !m_hGameWindow )
+			m_hGameWindow = m_hWindow;
+		SetMainWindow( (HWND)hWnd );
+	}
+	else if ( m_hGameWindow )
+	{
+		SetMainWindow( m_hGameWindow );
+		m_hGameWindow = NULL;
+	}
+}
+
+bool CGame::InputAttachToGameWindow()
+{
+	if ( !m_hGameWindow || m_ChainedWindowProc )
+		return true;
+
+	m_ChainedWindowProc = (WNDPROC)GetWindowLongPtrW( m_hWindow, GWLP_WNDPROC );
+	if ( !m_ChainedWindowProc || m_ChainedWindowProc == HLEngineWindowProc ||
+		 !SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)HLEngineWindowProc ) )
+	{
+		m_ChainedWindowProc = NULL;
+		return false;
+	}
+
+	// We don't get WM_ACTIVATEAPP messages in this case; simulate one.
+	AppActivate( true );
+	SetCapture( m_hWindow );
+	return true;
+}
+
+void CGame::InputDetachFromGameWindow()
+{
+	if ( !m_ChainedWindowProc )
+		return;
+
+	if ( GetCapture() == m_hWindow )
+		ReleaseCapture();
+	AppActivate( false );
+	if ( (WNDPROC)GetWindowLongPtrW( m_hWindow, GWLP_WNDPROC ) == HLEngineWindowProc )
+		SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)m_ChainedWindowProc );
+	m_ChainedWindowProc = NULL;
 }
 
 HWND CGame::GetMainWindow( void )

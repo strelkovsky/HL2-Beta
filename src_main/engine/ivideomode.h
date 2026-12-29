@@ -30,6 +30,7 @@ public:
 
 	virtual	bool			Init( void *pvInstance ) = 0;
 	virtual void			Shutdown( void ) = 0;
+	virtual void			SetGameWindow( void *hWnd ) = 0;
 
 	virtual struct vmode_s	*AddMode( void ) = 0;
 

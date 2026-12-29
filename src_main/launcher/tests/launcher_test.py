@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     # Load the real engine factory but stop before entering the game.
     shutil.copyfile(work / "test_engine.dll", binary / "vgui2.dll")
     log = run(expected="FAILED Connect", env={"TEST_INCOMPLETE_VGUI": "1", "TEST_NO_ENGINE": "1"})
-    assert "Ready engine.dll [VENGINE_LAUNCHER_API_VERSION002]" in log, log
+    assert "Ready engine.dll [VENGINE_LAUNCHER_API_VERSION004]" in log, log
     shutil.copyfile(build / "bin/vgui2.dll", binary / "vgui2.dll")
     (binary / "engine.dll").rename(work / "real_engine.dll")
     run(expected="FAILED Load: engine.dll", calls=[])
@@ -91,7 +91,15 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     assert log.count("] Disconnect ") == 2 and log.count("] Shutdown ") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")
     assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
-    run("-game", "my mod", "+map", "test", "-vulkan", env={"TEST_LEGACY": "1"}, calls=[b"Legacy"])
+    log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed", "-textmode",
+              env={"TEST_INIT_RESTART": "1"}, calls=lifecycle[:3] + [b"Disconnect"] + lifecycle)
+    assert log.count("Engine returned restart") == 1 and "Run VENGINE_LAUNCHER_API_VERSION004" in log, log
+    log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed",
+              env={"TEST_002": "1"}, calls=lifecycle * 2)
+    assert log.count("Run VENGINE_LAUNCHER_API_VERSION002") == 2, log
+    log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed",
+              env={"TEST_LEGACY": "1"}, calls=[b"Legacy"] * 2)
+    assert log.count("Run VENGINE_LAUNCHER_API_VERSION001") == 2, log
 
     # The bootstrap also runs directly from bin. Content stays one level up.
     shutil.copyfile(root / "hl2.exe", binary / "hl2.exe")

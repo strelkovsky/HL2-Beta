@@ -51,7 +51,9 @@
 // available for the program to use
 typedef struct engineparms_s
 {
-	char	*basedir;		// Base / Mod game directory
+	char	*basedir;	// Executable directory ("c:/program files/half-life 2", for example)
+	char	*mod;		// Mod name ("cstrike", for example)
+	char	*game;		// Root game name ("hl2", for example, in the case of cstrike)
 	int		argc;
 	char	**argv;
 	void	*membase;

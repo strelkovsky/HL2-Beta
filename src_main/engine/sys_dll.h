@@ -16,6 +16,14 @@ extern CreateInterfaceFn physicsFactory;
 // including the material system, vgui, vgui surface, the file system.
 extern CreateInterfaceFn g_AppSystemFactory;
 
+class IHammer;
+extern IHammer *g_pHammer;
+
+inline bool InEditMode()
+{
+	return g_pHammer != NULL;
+}
+
 
 
 void LoadEntityDLLs( char *szBaseDir );

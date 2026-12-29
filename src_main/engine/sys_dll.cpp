@@ -71,7 +71,6 @@ void				Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMa
 #endif
 
 void COM_ShutdownFileSystem( void );
-void COM_InitFilesystem( void );
 
 modinfo_t			gmodinfo;
 qboolean			Win32AtLeastV4; 
@@ -895,7 +894,6 @@ void LoadEntityDLLs( char *szBaseDir )
 	int  nFileSize = -1;
 	int  nBytesRead;
 	FileHandle_t  hLibListFile;
-	char szGameDir[64];
 	char szKey[64];
 	char szValue[256];
 
@@ -905,15 +903,9 @@ void LoadEntityDLLs( char *szBaseDir )
 	g_GameDLL = NULL;
 
 	// Check for modified game
-	const char *pGame = CommandLine()->ParmValue( "-game" );
-	if (pGame)
-	{
-		strcpy(szGameDir, pGame);
-	}
-	else
-	{
-		strcpy(szGameDir, com_defaultgamedir);  // resolves to VALVE by default
-	}
+	const char *szGameDir = host_parms.mod;
+	if ( !szGameDir )
+		szGameDir = CommandLine()->ParmValue( "-game", com_defaultgamedir );
 
 	if ( Q_stricmp( szGameDir, com_defaultgamedir ) )
 	{
