@@ -80,6 +80,12 @@ public:
 	void			LostPrey( bool bRemoveRagdoll );
 	void			UpdateTongue( void );
 	void			BitePrey( void );
+	void GrabPhysicsProp( CBaseEntity *prop );
+	void LiftPhysicsProp();
+	void ReleasePhysicsProp( bool spit );
+	EHANDLE m_hPhysicsProp;
+	EHANDLE m_hLastSpitProp;
+	float m_flPropReleaseTime;
 
 	CNetworkVar( float, m_flAltitude );
 	int				m_cGibs;				// barnacle loads up on gibs each time it kills something.

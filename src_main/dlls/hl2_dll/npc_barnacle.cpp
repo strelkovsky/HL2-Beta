@@ -32,6 +32,7 @@ ConVar	sk_barnacle_health( "sk_barnacle_health","0");
 //-----------------------------------------------------------------------------
 // Private activities.
 //-----------------------------------------------------------------------------
+int ACT_BARNACLE_TASTE_SPIT;
 int ACT_BARNACLE_BITE_SMALL_THINGS;
 int ACT_BARNACLE_CHEW_SMALL_THINGS;
 int ACT_BARNACLE_SLURP;			// Pulling the tongue up with prey on the end
@@ -82,6 +83,9 @@ BEGIN_DATADESC( CNPC_Barnacle )
 	DEFINE_FIELD( CNPC_Barnacle, m_flAltitude, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_Barnacle, m_cGibs, FIELD_INTEGER ),// barnacle loads up on gibs each time it kills something.
 	DEFINE_FIELD( CNPC_Barnacle, m_fTongueExtended, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_Barnacle, m_hPhysicsProp, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Barnacle, m_hLastSpitProp, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_Barnacle, m_flPropReleaseTime, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Barnacle, m_bLiftingPrey, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Barnacle, m_bSwallowingPrey, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CNPC_Barnacle, m_flDigestFinish, FIELD_TIME ),
@@ -140,6 +144,12 @@ void CNPC_Barnacle::SetObjectCollisionBox( void )
 //=========================================================
 bool CNPC_Barnacle::HandleNamedModelEvent( const char *name, animevent_t *pEvent )
 {
+	if ( !Q_stricmp( name, "AE_BARNACLE_SPIT" ) )
+	{
+		if ( m_hPhysicsProp )
+			ReleasePhysicsProp( true );
+		return true;
+	}
 	if ( !Q_stricmp( name, "AE_BARNACLE_BITE" ) )
 	{
 		BitePrey();
@@ -209,9 +219,31 @@ void CNPC_Barnacle::Spawn()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+static IPhysicsConstraint *CreateTongueConstraint( IPhysicsObject *tip, IPhysicsObject *target )
+{
+	if ( !tip || !target )
+		return NULL;
+	constraint_fixedparams_t fixed;
+	fixed.Defaults();
+	fixed.InitWithCurrentObjectState( tip, target );
+	fixed.constraint.Defaults();
+	return physenv->CreateFixedConstraint( tip, target, NULL, fixed );
+}
+
 void CNPC_Barnacle::Activate( void )
 {
 	BaseClass::Activate();
+
+	// The tongue and its target can be restored without their fixed joint.
+	// Reconnect at the saved transforms, never restart the grab animation.
+	if ( m_hTongueTip && !m_pConstraint && m_lifeState == LIFE_ALIVE )
+	{
+		CBaseEntity *target = m_hPhysicsProp.Get();
+		if ( !target && GetEnemy() && GetEnemy()->IsPlayer() )
+			target = GetEnemy();
+		if ( target )
+			m_pConstraint = CreateTongueConstraint( m_hTongueTip->VPhysicsGetObject(), target->VPhysicsGetObject() );
+	}
 
 	// Restored barnacles already own their tongue. Dead ones no longer need one.
 	if ( m_hTongueRoot || m_lifeState != LIFE_ALIVE )
@@ -277,8 +309,18 @@ void CNPC_Barnacle::BarnacleThink ( void )
 	if ( CAI_BaseNPC::m_nDebugBits & bits_debugDisableAI )
 		return;
 	
-	// Do we have an enemy?
-	if ( GetEnemy() )
+	// The old AI enemy slot assumes combat characters. A physics prop
+	// uses the same fixed constraint as a player but never runs combat AI.
+	if ( m_hPhysicsProp )
+	{
+		LiftPhysicsProp();
+	}
+	else if ( m_pConstraint && !GetEnemy() )
+	{
+		// The prop may have exploded between thinks.
+		ReleasePhysicsProp( false );
+	}
+	else if ( GetEnemy() )
 	{
 		if ( m_bLiftingPrey )
 		{	
@@ -355,6 +397,9 @@ void CNPC_Barnacle::BarnacleThink ( void )
 		{
 			// tongue is fully extended, and is touching someone.
 			CBaseCombatCharacter *pBCC = dynamic_cast<CBaseCombatCharacter *>(pTouchEnt);
+
+			if ( !pBCC )
+				GrabPhysicsProp( pTouchEnt );
 
 			// FIXME: humans should return neck position
 			Vector vecGrabPos = pTouchEnt->EyePosition();
@@ -542,6 +587,74 @@ void CNPC_Barnacle::LiftPrey( void )
 //-----------------------------------------------------------------------------
 // Purpose: Grab the specified target with our tongue
 //-----------------------------------------------------------------------------
+void CNPC_Barnacle::GrabPhysicsProp( CBaseEntity *prop )
+{
+	IPhysicsObject *body = prop->VPhysicsGetObject();
+	IPhysicsObject *tip = m_hTongueTip->VPhysicsGetObject();
+	if ( !body || !tip || m_pConstraint || !body->GetCollide() )
+		return;
+
+	Vector direction = m_vecTip.Get() - prop->GetAbsOrigin();
+	VectorNormalize( direction );
+	Vector contact = physcollision->CollideGetExtent( body->GetCollide(), prop->GetAbsOrigin(), prop->GetAbsAngles(), direction );
+	m_hTongueTip->Teleport( &contact, NULL, NULL );
+	m_pConstraint = CreateTongueConstraint( tip, body );
+	if ( !m_pConstraint )
+		return;
+
+	m_hPhysicsProp = prop;
+	m_flAltitude = ( contact - GetAbsOrigin() ).Length();
+	m_fTongueExtended = false;
+	m_flPropReleaseTime = gpGlobals->curtime + 5.0f + m_flAltitude / ( BARNACLE_PULL_SPEED * 5.0f );
+	m_hTongueTip->m_pSpring->SetSpringConstant( BARNACLE_TONGUE_SPRING_CONSTANT_LIFTING );
+	body->Wake();
+	SetActivity( (Activity)ACT_BARNACLE_SLURP );
+	EmitSound( "NPC_Barnacle.TongueStretch" );
+	DevMsg( 2, "Barnacle %d grabbed prop %d at %.1f\n", entindex(), prop->entindex(), contact.z );
+}
+
+void CNPC_Barnacle::LiftPhysicsProp()
+{
+	IPhysicsObject *body = m_hPhysicsProp->VPhysicsGetObject();
+	if ( !m_pConstraint || !body || m_hPhysicsProp->IsMarkedForDeletion() ||
+		 ( body->GetGameFlags() & FVPHYSICS_PLAYER_HELD ) || gpGlobals->curtime > m_flPropReleaseTime )
+	{
+		ReleasePhysicsProp( false );
+		return;
+	}
+	if ( GetActivity() == ACT_BARNACLE_TASTE_SPIT )
+	{
+		if ( IsActivityFinished() )
+			ReleasePhysicsProp( true );
+		return;
+	}
+	if ( GetAbsOrigin().z - m_vecTip.Get().z < 55.0f )
+	{
+		SetActivity( (Activity)ACT_BARNACLE_TASTE_SPIT );
+		return;
+	}
+	float pull = fabs( sin( gpGlobals->curtime * 5 ) ) * BARNACLE_PULL_SPEED;
+	m_flAltitude = max( 8.0f, m_flAltitude.Get() - pull );
+}
+
+void CNPC_Barnacle::ReleasePhysicsProp( bool spit )
+{
+	CBaseEntity *prop = m_hPhysicsProp.Get();
+	m_hLastSpitProp = prop;
+	m_hPhysicsProp = NULL;
+	RemoveRagdoll( false );
+	m_fTongueExtended = false;
+	m_hTongueTip->m_pSpring->SetSpringConstant( BARNACLE_TONGUE_SPRING_CONSTANT_LOWERING );
+	if ( spit && prop && prop->VPhysicsGetObject() )
+	{
+		IPhysicsObject *body = prop->VPhysicsGetObject();
+		Vector direction;
+		GetVectors( &direction, NULL, NULL );
+		body->ApplyForceCenter( direction * ( body->GetMass() * 50.0f ) );
+	}
+	DevMsg( 2, "Barnacle %d released prop at %.1f\n", entindex(), m_vecTip.Get().z );
+}
+
 void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrabPos )
 {
 	if ( RandomFloat(0,1) > 0.5 )
@@ -577,11 +690,7 @@ void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrab
 			Vector vecGrabPos = pTouchEnt->EyePosition();
 			m_hTongueTip->Teleport( &vecGrabPos, NULL, NULL );
 
-			constraint_fixedparams_t fixed;
-			fixed.Defaults();
-			fixed.InitWithCurrentObjectState( pTonguePhys, pPlayerPhys );
-			fixed.constraint.Defaults();
-			m_pConstraint = physenv->CreateFixedConstraint( pTonguePhys, pPlayerPhys, NULL, fixed );
+			m_pConstraint = CreateTongueConstraint( pTonguePhys, pPlayerPhys );
 
 			// Increase the tongue's spring constant while lifting 
 			m_hTongueTip->m_pSpring->SetSpringConstant( BARNACLE_TONGUE_SPRING_CONSTANT_LIFTING );
@@ -853,6 +962,9 @@ void CNPC_Barnacle::Event_Killed( const CTakeDamageInfo &info )
 
 	Relink();
 
+	if ( m_hPhysicsProp )
+		ReleasePhysicsProp( false );
+
 	// Are we lifting prey?
 	if ( GetEnemy() )
 	{
@@ -957,13 +1069,35 @@ CBaseEntity *CNPC_Barnacle::TongueTouchEnt ( float *pflLength )
 	maxs.z = GetAbsOrigin().z;
 	mins.z -= length;
 
-	CBaseEntity *pList[10];
-	int count = UTIL_EntitiesInBox( pList, 10, mins, maxs, (FL_CLIENT|FL_NPC) );
+	CBaseEntity *pList[32];
+	int count = UTIL_EntitiesInBox( pList, ARRAYSIZE( pList ), mins, maxs, 0 );
 	if ( count )
 	{
 		for ( int i = 0; i < count; i++ )
 		{
-			CBaseCombatCharacter *pVictim = ToBaseCombatCharacter( pList[ i ] );
+			CBaseEntity *prop = pList[i];
+			CBaseCombatCharacter *pVictim = ToBaseCombatCharacter( prop );
+			if ( !pVictim )
+			{
+				if ( prop == m_hLastSpitProp.Get() || prop->IsMarkedForDeletion() ||
+					 prop->GetMoveType() != MOVETYPE_VPHYSICS || prop->GetMoveParent() ||
+					 !prop->ClassMatches( "prop_physics" ) )
+					continue;
+				IPhysicsObject *body = prop->VPhysicsGetObject();
+				if ( !body || !body->IsMoveable() || body->GetMass() > 70.0f ||
+					 ( body->GetGameFlags() & FVPHYSICS_PLAYER_HELD ) )
+					continue;
+				// Adjacent tongues can overlap the same prop.
+				CNPC_Barnacle *other = NULL;
+				while ( ( other = gEntList.NextEntByClass( other ) ) != NULL )
+				{
+					if ( other->m_hPhysicsProp.Get() == prop )
+						break;
+				}
+				if ( !other )
+					return prop;
+				continue;
+			}
 
 			// only clients and monsters
 			if (	pList[i]					!= this				&& 
@@ -1124,6 +1258,7 @@ AI_BEGIN_CUSTOM_NPC( npc_barnacle, CNPC_Barnacle )
 	DECLARE_ACTIVITY( ACT_BARNACLE_TONGUE_WRAP )	// Wrapping the tongue around a target
 	DECLARE_ACTIVITY( ACT_BARNACLE_BITE_SMALL_THINGS )
 	DECLARE_ACTIVITY( ACT_BARNACLE_CHEW_SMALL_THINGS )
+	DECLARE_ACTIVITY( ACT_BARNACLE_TASTE_SPIT )
 
 	// Schedules
 
