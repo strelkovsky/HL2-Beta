@@ -78,6 +78,7 @@ public:
 
 	// Weaponry
 	bool	FireGun( void );
+	void	InputResetIdleTime( inputdata_t &inputdata );
 	virtual float GetFarthestPathDistance() const { return CHOPPER_MAX_GUN_DIST; }
 
 	// Damage handling
@@ -94,6 +95,8 @@ LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
 
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "ResetIdleTime", InputResetIdleTime ),
+
 	DEFINE_ENTITYFUNC( CNPC_AttackHelicopter, FlyTouch ),
 
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_flForce,				FIELD_FLOAT ),
@@ -107,6 +110,13 @@ BEGIN_DATADESC( CNPC_AttackHelicopter )
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_flLastCorpseFall,	FIELD_TIME ),
 
 END_DATADESC()
+
+void CNPC_AttackHelicopter::InputResetIdleTime( inputdata_t &inputdata )
+{
+	// This gun fires single rounds. Only cancel the wait between shots,
+	// leaving target acquisition, range and alignment checks in FireGun.
+	m_flNextAttack = gpGlobals->curtime;
+}
 
 //------------------------------------------------------------------------------
 // Purpose :

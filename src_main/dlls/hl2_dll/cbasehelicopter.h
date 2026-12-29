@@ -122,7 +122,7 @@ public:
 
 	virtual bool FireGun( void );
 
-	virtual float GetRotorVolume( void ) { return 1.0; }
+	virtual float GetRotorVolume( void ) { return m_bSuppressSound ? 0.0f : 1.0f; }
 	virtual void InitializeRotorSound( void );
 	virtual void UpdateRotorSoundPitch( int iPitch );
 
@@ -140,6 +140,7 @@ public:
 	void			DoRotorPhysicsPush( Vector &vecRotorOrigin, float flAltitude );
 	bool			DoWashPush( washentity_t *pWash, Vector vecWashOrigin );
 
+	bool			m_bSuppressSound;
 	CSoundPatch		*m_pRotorSound;				// Rotor loop played when the player can see the helicopter
 	CSoundPatch		*m_pRotorBlast;				// Sound played when the helicopter's pushing around physics objects
 
@@ -166,6 +167,8 @@ public:
 	// Inputs
 	void InputActivate( inputdata_t &inputdata );
 	void InputMoveTopSpeed( inputdata_t &inputdata );
+	void InputEnableRotorSound( inputdata_t &inputdata ) { m_bSuppressSound = false; }
+	void InputDisableRotorSound( inputdata_t &inputdata ) { m_bSuppressSound = true; }
 
 	// Outputs
 	COutputEvent	m_AtTarget;			// Fired when pathcorner has been reached

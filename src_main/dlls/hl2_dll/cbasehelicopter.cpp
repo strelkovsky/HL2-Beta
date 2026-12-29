@@ -84,7 +84,11 @@ BEGIN_DATADESC( CBaseHelicopter )
 
 	DEFINE_UTLVECTOR( CBaseHelicopter, m_hEntitiesPushedByWash, FIELD_EMBEDDED ),
 
+	DEFINE_FIELD( CBaseHelicopter, m_bSuppressSound, FIELD_BOOLEAN ),
+
 	// Inputs
+	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "EnableRotorSound", InputEnableRotorSound ),
+	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "DisableRotorSound", InputDisableRotorSound ),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "Activate", InputActivate),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "MoveTopSpeed", InputMoveTopSpeed ),
 	DEFINE_INPUTFUNC( CBaseHelicopter, FIELD_VOID, "GunOn", InputGunOn ),
