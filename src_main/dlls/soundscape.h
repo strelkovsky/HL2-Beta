@@ -25,6 +25,10 @@ public:
 	void WriteAudioParamsTo( audioparams_t &audio );
 	bool InRangeOfPlayer( CBasePlayer *pPlayer );
 	void DrawDebugGeometryOverlays( void );
+	void InputEnable( inputdata_t &data ) { SetDisabled( false ); }
+	void InputDisable( inputdata_t &data ) { SetDisabled( true ); }
+	void InputToggleEnabled( inputdata_t &data ) { SetDisabled( !m_bDisabled ); }
+	void SetDisabled( bool disabled );
 
 	DECLARE_DATADESC();
 
@@ -32,6 +36,7 @@ public:
 	float	m_flRange;
 	string_t m_soundscapeName;
 	int		m_soundscapeIndex;
+	bool m_bDisabled;
 	string_t m_positionNames[4];	
 };
 

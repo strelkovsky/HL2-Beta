@@ -987,6 +987,10 @@ static CSoundscapeSystem g_SoundscapeSystem;
 LINK_ENTITY_TO_CLASS( env_soundscape, CEnvSoundscape );
 
 BEGIN_DATADESC( CEnvSoundscape )
+	DEFINE_KEYFIELD( CEnvSoundscape, m_bDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "Disable", InputDisable ),
+	DEFINE_INPUTFUNC( CEnvSoundscape, FIELD_VOID, "ToggleEnabled", InputToggleEnabled ),
 
 	DEFINE_KEYFIELD( CEnvSoundscape, m_flRadius, FIELD_FLOAT, "radius" ),
 	DEFINE_FIELD( CEnvSoundscape, m_flRange, FIELD_FLOAT ),
@@ -1004,8 +1008,17 @@ BEGIN_DATADESC( CEnvSoundscape )
 
 END_DATADESC()
 
+void CEnvSoundscape::SetDisabled( bool disabled )
+{
+	m_bDisabled = disabled;
+	// Release the current listener so the next enabled soundscape can take over.
+	m_flRange = 0;
+	SetNextThink( disabled ? -1.0f : gpGlobals->curtime );
+}
+
 CEnvSoundscape::CEnvSoundscape()
 {
+	m_bDisabled = false;
 	m_soundscapeIndex = -1;
 }
 
@@ -1032,7 +1045,7 @@ bool CEnvSoundscape::InRangeOfPlayer( CBasePlayer *pTarget )
 	// calc range from sound entity to player
 	Vector vecRange = vecSpot2 - vecSpot1;
 	float range = vecRange.Length();
-	if ( m_flRadius > range )
+	if ( !m_bDisabled && ( m_flRadius > range || m_flRadius == -1 ) )
 	{
 		trace_t tr;
 
@@ -1081,6 +1094,8 @@ void CEnvSoundscape::WriteAudioParamsTo( audioparams_t &audio )
 // CONSIDER: if player in water state, autoset and underwater soundscape? 
 void CEnvSoundscape::Think( void )
 {
+	if ( m_bDisabled )
+		return;
 	// get pointer to client if visible; UTIL_FindClientInPVS will
 	// cycle through visible clients on consecutive calls.
 
@@ -1118,7 +1133,7 @@ void CEnvSoundscape::Think( void )
 	// for current player sound. the closest entity to player wins.
 	else if ( InRangeOfPlayer( pPlayer ) )
 	{
-		if ( !pCurrent || pCurrent->m_flRange == 0 || pCurrent->m_flRange > m_flRange ) 
+		if ( !pCurrent || pCurrent->m_bDisabled || pCurrent->m_flRange == 0 || pCurrent->m_flRange > m_flRange )
 		{
 			// new entity is closer to player, so it wins.
 			WriteAudioParamsTo( audio );
