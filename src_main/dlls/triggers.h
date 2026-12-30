@@ -73,6 +73,7 @@ class CTriggerMultiple : public CBaseTrigger
 	DECLARE_CLASS( CTriggerMultiple, CBaseTrigger );
 public:
 	void Spawn( void );
+	virtual void StartTouch( CBaseEntity *pOther );
 	void MultiTouch( CBaseEntity *pOther );
 	void MultiWaitOver( void );
 	void ActivateMultiTrigger(CBaseEntity *pActivator);

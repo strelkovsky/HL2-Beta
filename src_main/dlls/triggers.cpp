@@ -612,6 +612,15 @@ void CTriggerHurt::Touch( CBaseEntity *pOther )
 // ##################################################################################
 LINK_ENTITY_TO_CLASS( trigger_multiple, CTriggerMultiple );
 
+// A restored contact is still inside the volume. Replaying OnStartTouch
+// here can undo a later scripted SetTrack. MultiTouch remains periodic,
+// and EndTouch removes the saved handle before a real re-entry.
+void CTriggerMultiple::StartTouch( CBaseEntity *pOther )
+{
+	if ( !IsTouching( pOther ) )
+		BaseClass::StartTouch( pOther );
+}
+
 
 BEGIN_DATADESC( CTriggerMultiple )
 
