@@ -405,6 +405,58 @@ void UseDefaultBindings( void )
 }
 
 
+//-----------------------------------------------------------------------------
+// Purpose: Does a quick parse of the config.cfg to read cvars that
+//			need to be read before any games systems are initialized
+//			assumes only cvars and filesystem are initialized
+//-----------------------------------------------------------------------------
+void Host_ReadPreStartupConfiguration()
+{
+	FileHandle_t f = g_pFileSystem->Open( "//mod/cfg/config.cfg", "rb" );
+	if ( !f )
+		return;
+
+	// read file into memory
+	int size = g_pFileSystem->Size(f);
+	char *configBuffer = new char[ size + 1 ];
+	size = g_pFileSystem->Read( configBuffer, size, f );
+	configBuffer[size] = 0;
+	g_pFileSystem->Close( f );
+
+	// parse out file
+	static const char *s_PreStartupConfigConVars[] =
+	{
+		"sv_unlockedchapters",		// needed to display the startup graphic while loading
+		"snd_legacy_surround",		// needed to init the sound system
+	};
+
+	// loop through looking for all the cvars to apply
+	for (int i = 0; i < ARRAYSIZE(s_PreStartupConfigConVars); i++)
+	{
+		char *search = Q_stristr(configBuffer, s_PreStartupConfigConVars[i]);
+		if (search)
+		{
+			// read over the token
+			search = COM_Parse(search);
+			if ( !search )
+				continue;
+
+			// read the value
+			COM_Parse(search);
+
+			// apply the value
+			ConVar *var = (ConVar *)g_pCVar->FindVar( s_PreStartupConfigConVars[i] );
+			if ( var )
+			{
+				var->SetValue( com_token );
+			}
+		}
+	}
+
+	// free
+	delete [] configBuffer;
+}
+
 static bool g_bConfigCfgExecuted = false;
 
 void Host_ReadConfiguration( void )
@@ -1750,12 +1802,36 @@ void Host_InitProcessor( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose:
 //-----------------------------------------------------------------------------
-void Host_Init( void )
+void Host_PostInit()
+{
+	if ( serverGameDLL && svs.dll_initialized )
+	{
+		serverGameDLL->PostInit();
+	}
+
+#if !defined( SWDS )
+	if ( g_ClientDLL )
+	{
+		g_ClientDLL->PostInit();
+	}
+
+	if ( !isDedicated )
+	{
+		// vgui needs other systems to finalize
+		EngineVGui()->PostInit();
+	}
+#endif
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void Host_Init( bool bDedicated )
 {
 	realtime = 0;
-	cls.state = ( isDedicated ) ? ca_dedicated : ca_disconnected;
+	cls.state = ( bDedicated ) ? ca_dedicated : ca_disconnected;
 
 	InstallBitBufErrorHandler();
 
@@ -1786,25 +1862,36 @@ void Host_Init( void )
 	TRACEINIT( Key_Init(), Key_Shutdown() );
 #endif
 
-	TRACEINIT( NET_Init(), NET_Shutdown() );     
-	
-	// Sequenced message stream layer.
-	TRACEINIT( Netchan_Init(), Netchan_Shutdown() );  
+	// Check for special -dev flag
+	if ( CommandLine()->FindParm( "-dev" ) || ( CommandLine()->FindParm( "-allowdebug" ) && !CommandLine()->FindParm( "-nodev" ) ) )
+	{
+		sv_cheats.SetValue( 1 );
+		developer.SetValue( 1 );
+	}
+#ifdef _DEBUG
+	developer.SetValue( 1 );
+#endif
 
+	TRACEINIT( NET_Init(), NET_Shutdown() );
+	TRACEINIT( Netchan_Init(), Netchan_Shutdown() );
+	TRACEINIT( g_pGameEventManager->Init(), g_pGameEventManager->Shutdown() );
 	TRACEINIT( SV_Init(), SV_Shutdown() );
+
+	if ( !CommandLine()->FindParm( "-nogamedll" ) )
+	{
+		SV_InitGameDLL();
+	}
 
 	// Allow master server interface to register its commands
 	TRACEINIT( master->Init(), master->Shutdown() );
-	
-	TRACEINIT( g_pGameEventManager->Init(), g_pGameEventManager->Shutdown() );
-
 	TRACEINIT( g_Log.Init(), g_Log.Shutdown() );
 	
 	Con_DPrintf( "Heap:  %5.2f Mb\n", host_parms.memsize/ (1024*1024.0) );
 	
 #if defined _WIN32 && !defined SWDS
-	if ( cls.state != ca_dedicated )
+	if ( !bDedicated )
 	{
+		TRACEINIT( CL_Init(), CL_Shutdown() );
 		TRACEINIT( VID_Init(), VID_Shutdown() );
 
 		TRACEINIT( InitMaterialSystem(), ShutdownMaterialSystem() );
@@ -1818,8 +1905,6 @@ void Host_Init( void )
 		//startup vgui
 		TRACEINIT( EngineVGui()->Init(), EngineVGui()->Shutdown() );
 
-		TRACEINIT( S_Init(), S_Shutdown() );
-
 		TRACEINIT( TextMessageInit(), TextMessageShutdown() );
 
 		TRACEINIT( ClientDLL_Init(), ClientDLL_Shutdown() );
@@ -1832,7 +1917,6 @@ void Host_Init( void )
 
 		TRACEINIT( Decal_Init(), Decal_Shutdown() );
 
-		TRACEINIT( CL_Init(), CL_Shutdown() );
 		EngineVGui()->Connect();
 	}
 	else
@@ -1850,12 +1934,20 @@ void Host_Init( void )
 	}
 
 #ifndef SWDS
-	// Don't trace into this
 	Host_ReadConfiguration();
+	TRACEINIT( S_Init(), S_Shutdown() );
 #endif
 
 	// Execute valve.rc
-	Cbuf_InsertText( "exec valve.rc\n" );
+	Cbuf_AddText( "exec valve.rc\n" );
+
+	// Execute mod-specfic settings, without falling back based on search path.
+	// This lets us set overrides for games while letting mods of those games
+	// use the default settings.
+	if ( g_pFileSystem->FileExists( "//mod/cfg/modsettings.cfg" ) )
+	{
+		Cbuf_AddText( "exec modsettings.cfg mod\n" );
+	}
 
 	// Mark DLL as active
 	giActive = DLL_ACTIVE;
@@ -1864,13 +1956,6 @@ void Host_Init( void )
 	// Enable rendering
 	scr_skipupdate = false;
 #endif
-
-	// Check for special -dev flag
-	if ( CommandLine()->FindParm("-dev") )
-	{
-		sv_cheats.SetValue( 1 );
-		developer.SetValue( 1 );
-	}
 
 	// Deal with Gore Settings
 	Host_CheckGore();
@@ -1912,6 +1997,8 @@ void Host_Init( void )
 		DTI_Init( "dti_client.txt" );
 		ServerDTI_Init( "dti_server.txt" );
 	}
+
+	Host_PostInit();
 }
 
 void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *start )
@@ -2194,8 +2281,6 @@ void Host_Shutdown(void)
 	Voice_Deinit();
 #endif // VOICE_OVER_IP
 	
-	SV_ShutdownGameDLL();
-
 	// TODO, Trace this
 	CM_FreeMap();
 
@@ -2204,8 +2289,6 @@ void Host_Shutdown(void)
 #if defined _WIN32 && !defined SWDS
 	if ( cls.state != ca_dedicated )
 	{
-		TRACESHUTDOWN( CL_Shutdown() );
-
 		TRACESHUTDOWN( Decal_Shutdown() );
 
 		TRACESHUTDOWN( R_Shutdown() );
@@ -2214,11 +2297,11 @@ void Host_Shutdown(void)
 
 		TRACESHUTDOWN( Draw_Shutdown() );
 
+		TRACESHUTDOWN( S_Shutdown() );
+
 		TRACESHUTDOWN( ClientDLL_Shutdown() );
 
 		TRACESHUTDOWN( TextMessageShutdown() );
-
-		TRACESHUTDOWN( S_Shutdown() );
 
 		TRACESHUTDOWN( EngineVGui()->Shutdown() );
 
@@ -2233,17 +2316,18 @@ void Host_Shutdown(void)
 		TRACESHUTDOWN( ShutdownMaterialSystem() );
 
 		TRACESHUTDOWN( VID_Shutdown() );
+		TRACESHUTDOWN( CL_Shutdown() );
 	}
 	else
 #endif
 	{
 		TRACESHUTDOWN( Decal_Shutdown() );
 
+		TRACESHUTDOWN( modelloader->Shutdown() );
+
 		TRACESHUTDOWN( ShutdownStudioRender() );
 
 		TRACESHUTDOWN( StaticPropMgr()->Shutdown() );
-
-		TRACESHUTDOWN( modelloader->Shutdown() );
 
 		TRACESHUTDOWN( ShutdownMaterialSystem() );
 	}

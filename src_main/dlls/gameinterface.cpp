@@ -252,6 +252,7 @@ class CServerGameDLL : public IServerGameDLL
 public:
 	virtual bool			DLLInit(CreateInterfaceFn engineFactory, CreateInterfaceFn physicsFactory, 
 										CreateInterfaceFn fileSystemFactory, CGlobalVars *pGlobals);
+	virtual void			PostInit();
 	virtual void			DLLShutdown( void );
 	virtual bool			GameInit( void );
 	virtual void			GameShutdown( void );
@@ -348,6 +349,11 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 	gameeventmanager->LoadEventsFromFile("resource/gameevents.res");
 
 	return true;
+}
+
+void CServerGameDLL::PostInit()
+{
+	IGameSystem::PostInitAllSystems();
 }
 
 void CServerGameDLL::DLLShutdown( void )

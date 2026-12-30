@@ -28,6 +28,7 @@
 #include "networkstringtable_clientdll.h"
 #include "imdl44modelinfo.h"
 #include "voice_status.h"
+#include "cl_dll/IGameClientExports.h"
 #include "c_terrainmodmgr.h"
 #include "FileSystem.h"
 #include "c_te_legacytempents.h"
@@ -158,8 +159,36 @@ public:
 };
 static CHLVoiceStatusHelper g_VoiceStatusHelper;
 
+//-----------------------------------------------------------------------------
+// Purpose: interface for gameui to modify voice bans
+//-----------------------------------------------------------------------------
+class CGameClientExports : public IGameClientExports
+{
+public:
+	const char *GetServerHostName()
+	{
+		static ConVarRef hostname( "hostname" );
+		return hostname.GetString();
+	}
 
+	// ingame voice manipulation
+	bool IsPlayerGameVoiceMuted(int playerIndex)
+	{
+		return GetClientVoiceMgr()->IsPlayerBlocked(playerIndex);
+	}
 
+	void MutePlayerGameVoice(int playerIndex)
+	{
+		GetClientVoiceMgr()->SetPlayerBlockedState(playerIndex, true);
+	}
+
+	void UnmutePlayerGameVoice(int playerIndex)
+	{
+		GetClientVoiceMgr()->SetPlayerBlockedState(playerIndex, false);
+	}
+};
+
+EXPOSE_SINGLE_INTERFACE( CGameClientExports, IGameClientExports, GAMECLIENTEXPORTS_INTERFACE_VERSION );
 
 //-----------------------------------------------------------------------------
 // Purpose: engine to client .dll interface
@@ -170,6 +199,7 @@ public:
 	CHLClient();
 
 	virtual int						Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physicsFactory, CGlobalVarsBase *pGlobals );
+	virtual void					PostInit();
 
 	virtual void					Shutdown( void );
 
@@ -403,6 +433,10 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	return true;
 }
 
+void CHLClient::PostInit()
+{
+	IGameSystem::PostInitAllSystems();
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Called when the client .dll is being dismissed

@@ -629,22 +629,12 @@ int VGui_IsGameUIVisible()
 	return EngineVGui()->IsGameUIVisible();
 }
 
-int VGui_NeedSteamPassword(char *szAccountName, char *szUserName)
-{
-	if (!staticGameUIFuncs)
-		return 0;
-
-	staticGameUIFuncs->GetSteamPassword(szAccountName, szUserName);
-	return 1;
-}
-
-
 void VGui_NotifyOfServerConnect(const char *game, int IP, int port)
 {
 	if (!staticGameUIFuncs)
 		return;
 
-	staticGameUIFuncs->ConnectToServer(game, IP, port);
+	staticGameUIFuncs->OnConnectToServer2( game, IP, port, port );
 }
 
 void VGui_NotifyOfServerDisconnect()
@@ -652,11 +642,8 @@ void VGui_NotifyOfServerDisconnect()
 	if (!staticGameUIFuncs)
 		return;
 
-	// NOTE:  This calls ActivateGameUI internally, so we need to clear IO states below to debounce any keys
-	//  that triggered the disconnect
-	staticGameUIFuncs->DisconnectFromServer();
-
-	ClearIOStates();
+	staticGameUIFuncs->OnDisconnectFromServer( STEAMLOGINFAILURE_NONE );
+	EngineVGui()->ActivateGameUI();
 }
 
 int VGui_ActivateGameUI()

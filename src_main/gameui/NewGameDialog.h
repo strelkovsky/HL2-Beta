@@ -29,6 +29,7 @@ public:
 	virtual void OnClose();
 	virtual void OnThink();
 	virtual void Paint();
+	void SetSelectedChapter( const char *chapter );
 	void SelectChapter( int index, bool play );
 protected:
 	typedef vgui::Frame BaseClass;

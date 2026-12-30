@@ -206,6 +206,14 @@
     <None Include="OptionsUI_russian.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier3\tier3.vcxproj">
+      <Project>{2016F937-136A-4182-BA4C-E179BE64AD52}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\vgui2\controls\vgui_controls.vcxproj">
       <Project>{AEC4BA89-DCEE-59CB-BE01-F80811318D9D}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>

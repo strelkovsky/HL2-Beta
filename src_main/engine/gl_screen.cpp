@@ -42,14 +42,13 @@ static float scr_disabled_time;
 static bool s_bLoadingProgress = false;
 extern ConVar map_background_active;
 extern bool VGui_StartLoadingProgress();
-extern void VGui_UpdateLoadingProgress( int progress );
+extern bool VGui_UpdateLoadingProgress( int progress );
 extern void VGui_StopLoadingProgress();
 
 void SCR_UpdateLoadingProgress( int progress )
 {
-	if ( !s_bLoadingProgress )
+	if ( !s_bLoadingProgress || !VGui_UpdateLoadingProgress( progress ) )
 		return;
-	VGui_UpdateLoadingProgress( progress );
 	// Map loading runs synchronously; paint at safe milestones between stages.
 	const bool disabled = scr_disabled_for_loading != 0;
 	scr_disabled_for_loading = false;

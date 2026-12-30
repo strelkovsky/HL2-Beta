@@ -34,6 +34,10 @@
 #include "traceinit.h"
 #include "dt_test.h"
 #include "vgui_int.h"
+#ifndef SWDS
+#include "cdll_engine_int.h"
+#include "vgui_baseui_interface.h"
+#endif
 #include "keys.h"
 #include "gl_matsysiface.h"
 #include "tier0/vcrmode.h"
@@ -674,6 +678,45 @@ void DeveloperChangeCallback( IConVar *var, const char *pOldString, float flOldV
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: factory comglomerator, gets the client, server, and gameui dlls together
+//-----------------------------------------------------------------------------
+void *GameFactory( const char *pName, int *pReturnCode )
+{
+	void *pRetVal = NULL;
+
+	// first ask the app factory
+	pRetVal = g_AppSystemFactory( pName, pReturnCode );
+	if (pRetVal)
+		return pRetVal;
+
+#ifndef SWDS
+	// now ask the client dll
+#ifdef _WIN32
+	if (ClientDLL_GetFactory())
+	{
+		pRetVal = ClientDLL_GetFactory()( pName, pReturnCode );
+		if (pRetVal)
+			return pRetVal;
+	}
+
+	// gameui.dll
+	if (EngineVGui()->GetGameUIFactory())
+	{
+		pRetVal = EngineVGui()->GetGameUIFactory()( pName, pReturnCode );
+		if (pRetVal)
+			return pRetVal;
+	}
+#endif
+#endif
+	// server dll factory access would go here when needed
+
+	return NULL;
+}
+
+// factory instance
+CreateInterfaceFn g_GameSystemFactory = GameFactory;
+
+//-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *lpOrgCmdLine - 
 //			launcherFactory - 
@@ -707,7 +750,7 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 	isDedicated = bIsDedicated;
 
 	static char s_pBaseDir[256];
-	strcpy( s_pBaseDir, pBaseDir );
+	Q_strncpy( s_pBaseDir, pBaseDir, sizeof( s_pBaseDir ) );
 	host_parms.basedir = s_pBaseDir;
 
 	// Initialize clock
@@ -727,7 +770,7 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 
 	TRACEINIT( Sys_LoadPhysicsDLL(), Sys_UnloadPhysicsDLL() );
 
-	TRACEINIT( Host_Init(), Host_Shutdown() );
+	TRACEINIT( Host_Init( isDedicated ), Host_Shutdown() );
 
 	if ( !host_initialized )
 	{
@@ -735,8 +778,6 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 	}
 
 	TRACEINIT( Sys_InitAuthentication(), Sys_ShutdownAuthentication() );
-
-	TRACEINIT( SV_InitGameDLL(), SV_ShutdownGameDLL() );
 
 	if ( isDedicated )
 	{
@@ -772,8 +813,6 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 //-----------------------------------------------------------------------------
 void Sys_ShutdownGame( void )
 {
-	TRACESHUTDOWN( SV_ShutdownGameDLL() );
-
 	TRACESHUTDOWN( Sys_ShutdownAuthentication() );
 
 	TRACESHUTDOWN( Host_Shutdown() );

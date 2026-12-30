@@ -222,7 +222,7 @@ public:
 // interface the game DLL exposes to the engine
 //-----------------------------------------------------------------------------
 
-#define INTERFACEVERSION_SERVERGAMEDLL			"ServerGameDLL002"
+#define INTERFACEVERSION_SERVERGAMEDLL			"ServerGameDLL003"
 
 class IServerGameDLL
 {
@@ -287,6 +287,8 @@ public:
 	virtual int				CreateEntityTransitionList( CSaveRestoreData *, int ) = 0;
 	// Build the list of maps adjacent to the current map
 	virtual void			BuildAdjacentMapList( void ) = 0;
+
+	virtual void			PostInit() = 0;
 };
 
 //-----------------------------------------------------------------------------

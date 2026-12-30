@@ -23,7 +23,6 @@ int		VGui_IsGameUIVisible( void );
 
 int		VGui_IsDebugSystemVisible( void );
 
-int		VGui_NeedSteamPassword(char *szAccountName, char *szUserName);
 void	VGui_NotifyOfServerConnect(const char *game, int IP, int port);
 void	VGui_NotifyOfServerDisconnect( void );
 void	VGui_HideGameUI( void );

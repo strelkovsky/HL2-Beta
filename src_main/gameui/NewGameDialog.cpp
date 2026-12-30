@@ -147,10 +147,29 @@ void CNewGameDialog::RefreshChapters()
  m_pChapterPrev->SetVisible( m_nChapterPage > 0 ); m_pChapterNext->SetVisible( (m_nChapterPage + 1) * 3 < m_nChapterCount );
  m_pChapterPlay->SetEnabled( m_nSelectedChapter >= 0 && m_nSelectedChapter < m_nChapterCount && m_nSelectedChapter < unlocked );
 }
+void CNewGameDialog::SetSelectedChapter( const char *chapter )
+{
+	Assert( chapter );
+	if ( !m_bChapterMode || !chapter )
+		return;
+
+	char filename[32];
+	Q_snprintf( filename, sizeof(filename), "chapter%s.cfg", chapter );
+	for ( int i = 0; i < m_nChapterCount; i++ )
+	{
+		if ( !Q_stricmp( m_chapters[i], filename ) )
+		{
+			SelectChapter( i, false );
+			break;
+		}
+	}
+}
+
 void CNewGameDialog::SelectChapter( int index, bool play )
 {
  const ConVar *unlock = cvar->FindVar( "sv_unlockedchapters" );
  if ( m_bChapterScrolling || index < 0 || index >= m_nChapterCount || (unlock && index >= max( 1, unlock->GetInt() )) ) return;
+ m_nChapterPage = index / 3;
  m_nSelectedChapter = index; RefreshChapters(); if ( play ) OnCommand( "Play" );
 }
 

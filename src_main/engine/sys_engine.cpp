@@ -145,16 +145,7 @@ bool CEngine::Load( bool dedicated, const char *rootdir )
 		dedicated ) )
 	{
 		success = true;
-	}
 
-	if ( success )
-	{
-		// Always try and load in kb and cvar settings
-		// DON'T DO THIS!!!  We've already loaded it in Host_Init!
-		// Leaving here for now in case we need this for some reason.
-#ifndef SWDS
-		Host_ReadConfiguration();  // FIXME!!!!!!  Getting rid of this doesn't load the config when loading a map directly, but it is screwed with timedemo
-#endif
 		UpdateMaterialSystemConfig();
 	}
 

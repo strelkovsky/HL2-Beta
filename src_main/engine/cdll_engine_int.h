@@ -17,6 +17,7 @@
 class IVModelRender;
 class IClientLeafSystemEngine;
 
+CreateInterfaceFn ClientDLL_GetFactory( void );
 bool ClientDLL_Load( void );
 void ClientDLL_Unload ( void );
 void ClientDLL_Init( void );

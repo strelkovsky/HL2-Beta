@@ -42,7 +42,7 @@ public:
 	void SetStartupMenuAlpha( int alpha );
 
 	// game dialogs
-	void OnOpenNewGameDialog();
+	void OnOpenNewGameDialog( const char *chapter = NULL );
 	void CloseNewGameDialog();
 	void OnOpenLoadGameDialog();
 	void OnOpenSaveGameDialog();

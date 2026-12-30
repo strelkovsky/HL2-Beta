@@ -121,6 +121,11 @@ bool IGameSystem::InitAllSystems()
 	return true;
 }
 
+void IGameSystem::PostInitAllSystems( void )
+{
+	InvokeMethod( &IGameSystem::PostInit );
+}
+
 void IGameSystem::ShutdownAllSystems()
 {
 	InvokeMethodReverseOrder( &IGameSystem::Shutdown );

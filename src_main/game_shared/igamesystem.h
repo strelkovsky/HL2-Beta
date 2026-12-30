@@ -31,6 +31,7 @@ public:
 	// Init, shutdown
 	// return true on success. false to abort DLL init!
 	virtual bool Init() = 0;
+	virtual void PostInit() {}
 	virtual void Shutdown() = 0;
 
 	// Level init, shutdown
@@ -77,6 +78,7 @@ public:
 
 	// These methods are used to initialize, shutdown, etc all systems
 	static bool InitAllSystems();
+	static void PostInitAllSystems();
 	static void ShutdownAllSystems();
 	static void LevelInitPreEntityAllSystems( char const* pMapName );
 	static void LevelInitPostEntityAllSystems();

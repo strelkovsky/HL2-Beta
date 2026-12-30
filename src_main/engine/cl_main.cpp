@@ -99,6 +99,8 @@ public:
 
 static CConnectionInfo s_connection;
 
+// Beta exposes all 32 chapter slots unless the profile limits them.
+ConVar sv_unlockedchapters( "sv_unlockedchapters", "32", FCVAR_ARCHIVE, "Highest unlocked game chapter." );
 ConVar	cl_interp			( "cl_interp", "0.1", 0, "Interpolate object positions starting this many seconds in past" );  
 ConVar	cl_cmdrate			( "cl_cmdrate", "30", FCVAR_ARCHIVE, "Max number of command packets sent to server per second" );
 ConVar	cl_cmdbackup		( "cl_cmdbackup", "2", FCVAR_ARCHIVE, "For each command packet, how many additional history commands are sent ( helps in case of packet loss )" );

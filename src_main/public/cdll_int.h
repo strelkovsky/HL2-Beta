@@ -356,6 +356,7 @@ public:
 	virtual int				Init( CreateInterfaceFn appSystemFactory, 
 									CreateInterfaceFn physicsFactory,
 									CGlobalVarsBase *pGlobals ) = 0;
+	virtual void			PostInit() = 0;
 
 	virtual void			Shutdown( void ) = 0;
 	
@@ -438,7 +439,7 @@ public:
 
 };
 
-#define CLIENT_DLL_INTERFACE_VERSION		"VClient007"
+#define CLIENT_DLL_INTERFACE_VERSION		"VClient008"
 
 
 //-----------------------------------------------------------------------------

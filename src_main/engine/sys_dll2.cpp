@@ -40,7 +40,7 @@
 
 IHammer *g_pHammer = NULL;
 static IDedicatedExports *dedicated = NULL;
-extern CreateInterfaceFn g_ClientFactory;
+void Host_ReadPreStartupConfiguration();
 	
 extern void	(*VID_FlipScreen)( void );
 int		(*D_SurfaceCacheForRes)(int width, int height);
@@ -853,6 +853,8 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 	host_parms.mod = COM_StringCopy( GetModDirFromPath( szPath ) );
 	host_parms.game = COM_StringCopy( pGameDir );
 
+	Host_ReadPreStartupConfiguration();
+
 	Con_BeginEarlyCapture();
 	bool bSuccess = videomode->CreateGameWindow( g_pMaterialSystemConfig->m_VideoMode.m_Width,
 		g_pMaterialSystemConfig->m_VideoMode.m_Height, g_pMaterialSystemConfig->Windowed() );
@@ -1003,7 +1005,7 @@ bool CModAppSystemGroup::Create()
 #ifndef SWDS
 	if ( !IsServerOnly() )
 	{
-		clientSharedSystems = ( IClientDLLSharedAppSystems * )g_ClientFactory( CLIENT_DLL_SHARED_APPSYSTEMS, NULL );
+		clientSharedSystems = ( IClientDLLSharedAppSystems * )ClientDLL_GetFactory()( CLIENT_DLL_SHARED_APPSYSTEMS, NULL );
 		if ( !clientSharedSystems )
 			return AddLegacySystems();
 	}
@@ -1099,6 +1101,7 @@ bool CModAppSystemGroup::PreInit()
 	return true;
 }
 
+void SV_ShutdownGameDLL();
 int CModAppSystemGroup::Main()
 {
 	int nRunResult = RUN_OK;
@@ -1128,6 +1131,7 @@ int CModAppSystemGroup::Main()
 			// unload systems
 			eng->Unload();
 #endif
+			SV_ShutdownGameDLL();
 		}
 		else
 		{
@@ -1353,7 +1357,10 @@ void CDedicatedServerAPI::Shutdown( void )
 		return;
 
 	if ( m_pDedicatedServer )
+	{
 		eng->Unload();
+		SV_ShutdownGameDLL();
+	}
 	ModShutdown();
 	materials->Shutdown();
 	Disconnect();

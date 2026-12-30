@@ -126,6 +126,12 @@ public:
 	virtual void Connect();
 	virtual void Shutdown();
 	virtual bool IsInitialized() const;
+	virtual void PostInit();
+	CreateInterfaceFn GetGameUIFactory()
+	{
+		return m_GameUIFactory;
+	}
+
 	virtual bool Key_Event( const InputEvent_t &event );
 	virtual void UpdateButtonState( const InputEvent_t &event );
 	virtual void Paint( PaintMode_t mode );
@@ -143,6 +149,7 @@ private:
 	bool IsCtrlKeyDown();
 
 	CSysModule *m_hStaticGameUIModule;
+	CreateInterfaceFn m_GameUIFactory;
 	vgui::IInputInternal *m_pInputInternal;
 	bool m_bNoShaderAPI;
 };
@@ -161,6 +168,7 @@ IEngineVGuiInternal *EngineVGui()
 CEngineVGui::CEngineVGui()
 {
 	m_hStaticGameUIModule = NULL;
+	m_GameUIFactory = NULL;
 	m_pInputInternal = NULL;
 	m_bNoShaderAPI = false;
 }
@@ -202,16 +210,16 @@ void CEngineVGui::Init()
 	g_pFileSystem->GetLocalCopy(szDllName);
 
 	m_hStaticGameUIModule = Sys_LoadModule(szDllName);
-	CreateInterfaceFn gameUIFactory = Sys_GetFactory(m_hStaticGameUIModule);
+	m_GameUIFactory = Sys_GetFactory(m_hStaticGameUIModule);
 
-	if( !gameUIFactory )
+	if( !m_GameUIFactory )
 	{
 		Sys_Error( "Could not load: %s\n", szDllName );
 	}
 
 	// get the initialization func
-	staticGameUIFuncs = (IGameUI *)gameUIFactory(GAMEUI_INTERFACE_VERSION, NULL);
-	staticGameConsole = (IGameConsole *)gameUIFactory(GAMECONSOLE_INTERFACE_VERSION, NULL);
+	staticGameUIFuncs = (IGameUI *)m_GameUIFactory(GAMEUI_INTERFACE_VERSION, NULL);
+	staticGameConsole = (IGameConsole *)m_GameUIFactory(GAMECONSOLE_INTERFACE_VERSION, NULL);
 
 	// Check for failure...
 	if (!staticGameUIFuncs )
@@ -332,29 +340,31 @@ void CEngineVGui::Init()
 	// Each mod acn have its own language.txt in addition to the valve_%%langauge%%.txt file under defaultgamedir.
 	vgui::localize()->AddFile( vgui::filesystem(), "Resource/%language%.txt" );
 
-	if(staticGameUIFuncs)
-	{
-		CreateInterfaceFn factories[] = { g_AppSystemFactory, gameUIFactory };
-		staticGameUIFuncs->Initialize( factories, ARRAYSIZE( factories ) );
-		staticGameUIFuncs->Start(NULL, 0, NULL);
-	}
+	COM_TimestampedLog( "staticGameUIFuncs->Initialize" );
 
-	if(staticGameConsole)
+	staticGameUIFuncs->Initialize( g_AppSystemFactory );
+
+	COM_TimestampedLog( "staticGameUIFuncs->Start" );
+	staticGameUIFuncs->Start();
+
+	// setup console
+	if ( staticGameConsole )
 	{
-		// setup console
 		staticGameConsole->Initialize();
 		staticGameConsole->SetParent(staticGameUIPanel->GetVPanel());
 	}
 
-	if ( CommandLine()->FindParm( "-toconsole" ) || CommandLine()->FindParm( "-console" ) )
+	// show the game UI
+	COM_TimestampedLog( "ActivateGameUI()" );
+	ActivateGameUI();
+
+	if ( staticGameConsole &&
+		!CommandLine()->CheckParm( "-forcestartupmenu" ) &&
+		!CommandLine()->CheckParm( "-hideconsole" ) &&
+		( CommandLine()->FindParm( "-toconsole" ) || CommandLine()->FindParm( "-console" ) || CommandLine()->FindParm( "-rpt" ) || CommandLine()->FindParm( "-allowdebug" ) ) )
 	{
-		staticGameUIFuncs->ActivateGameUI();
+		// activate the console
 		staticGameConsole->Activate();
-	}
-	else
-	{
-		// show the game UI
-		staticGameUIFuncs->ActivateGameUI();
 	}
 
 	extern CUtlVector<char> g_TempConsoleBuffer;
@@ -366,11 +376,18 @@ void CEngineVGui::Init()
 
 }
 
+void CEngineVGui::PostInit()
+{
+	staticGameUIFuncs->PostInit();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: connects interfaces in gameui
+//-----------------------------------------------------------------------------
 void CEngineVGui::Connect()
 {
-	m_pInputInternal = (vgui::IInputInternal *)g_AppSystemFactory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );
-	if ( !m_pInputInternal )
-		Sys_Error( "Could not get IInputInternal interface %s\n", VGUI_INPUTINTERNAL_INTERFACE_VERSION );
+	m_pInputInternal = (vgui::IInputInternal *)g_GameSystemFactory( VGUI_INPUTINTERNAL_INTERFACE_VERSION,  NULL );
+	staticGameUIFuncs->Connect( g_GameSystemFactory );
 }
 
 //-----------------------------------------------------------------------------
@@ -405,6 +422,7 @@ void CEngineVGui::Shutdown()
 	staticGameUIFuncs->Shutdown();
 	Sys_UnloadModule(m_hStaticGameUIModule);
 	m_hStaticGameUIModule = NULL;
+	m_GameUIFactory = NULL;
 
 	staticGameUIFuncs = NULL;
 	staticGameConsole = NULL;
@@ -421,7 +439,6 @@ bool CEngineVGui::HideGameUI()
 	if ( !staticGameUIFuncs || map_background_active.GetBool() )
 		return false;
 
-	staticGameUIFuncs->HideGameUI();
 	const char *levelName = engineClient->GetLevelName();
 
 	if (levelName && levelName[0])
@@ -432,6 +449,7 @@ bool CEngineVGui::HideGameUI()
 		staticClientDLLPanel->SetVisible(true);
 		staticClientDLLPanel->SetMouseInputEnabled(true);
 		SetEngineVisible( true );
+		staticGameUIFuncs->OnGameUIHidden();
 	}
 	return true;
 }
@@ -452,7 +470,7 @@ void CEngineVGui::ActivateGameUI()
 	staticClientDLLPanel->SetMouseInputEnabled(false);
 	vgui::surface()->SetCursor( vgui::dc_arrow );
 	SetEngineVisible( false );
-	staticGameUIFuncs->ActivateGameUI();
+	staticGameUIFuncs->OnGameUIActivated();
 }
 
 //-----------------------------------------------------------------------------
@@ -474,7 +492,7 @@ void CEngineVGui::ShowConsole()
 
 bool CEngineVGui::IsGameUIVisible()
 {
-	return staticGameUIFuncs && staticGameUIFuncs->IsGameUIActive();
+	return staticGameUIPanel && staticGameUIPanel->IsVisible();
 }
 
 void CEngineVGui::UpdateButtonState( const InputEvent_t &event )
@@ -659,24 +677,22 @@ bool VGui_StartLoadingProgress()
 {
 	// The loading dialog creates a native HTML child window which can
 	// activate its hidden parent even when the parent is disabled.
-	if ( IsBackgroundTestRequested() || !staticGameUIFuncs || !staticGameUIPanel )
+	if ( !staticGameUIFuncs || !staticGameUIPanel )
 		return false;
 	staticGameUIPanel->SetVisible( true );
-	staticGameUIFuncs->StartProgressBar( "level", 100 );
+	staticGameUIFuncs->OnLevelLoadingStarted( !IsBackgroundTestRequested() );
 	return true;
 }
 
-void VGui_UpdateLoadingProgress( int progress )
+bool VGui_UpdateLoadingProgress( int progress )
 {
-	if ( staticGameUIFuncs )
-		staticGameUIFuncs->ContinueProgressBar( progress, 0.0f );
+	return staticGameUIFuncs && staticGameUIFuncs->UpdateProgressBar( progress / 100.0f, NULL );
 }
 
 void VGui_StopLoadingProgress()
 {
 	if ( staticGameUIFuncs )
 	{
-		staticGameUIFuncs->StopProgressBar( false, NULL, NULL );
-		EngineVGui()->HideGameUI();
+		staticGameUIFuncs->OnLevelLoadingFinished( false, NULL, NULL );
 	}
 }

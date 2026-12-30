@@ -27,7 +27,7 @@
 // The launcher includes this file, too
 #ifndef LAUNCHERONLY
 
-void Host_Init( void );
+void Host_Init( bool bDedicated );
 void Host_Shutdown(void);
 int  Host_Frame (float time, int iState );
 void Host_ShutdownServer(void);

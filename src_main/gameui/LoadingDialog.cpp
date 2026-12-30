@@ -229,19 +229,17 @@ void CLoadingDialog::PerformLayout()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CLoadingDialog::SetProgressPoint(int progressPoint)
+bool CLoadingDialog::SetProgressPoint( float fraction )
 {
-	const int range = m_iRangeMax - m_iRangeMin;
-	m_pProgress->SetProgress( range > 0 ? (float)( progressPoint - m_iRangeMin ) / range : 0.0f );
+	m_pProgress->SetProgress( fraction );
+	return true;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CLoadingDialog::SetProgressRange(int min, int max)
+bool CLoadingDialog::SetShowProgressText( bool show )
 {
-	m_iRangeMin = min;
-	m_iRangeMax = max;
+	bool bret = m_pInfoLabel->IsVisible();
+	m_pInfoLabel->SetVisible( show );
+	return bret;
 }
 
 //-----------------------------------------------------------------------------

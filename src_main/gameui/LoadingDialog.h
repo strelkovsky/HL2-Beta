@@ -24,8 +24,8 @@ public:
 
 	void DisplayProgressBar(const char *resourceType, const char *resourceName);
 	void DisplayError(const char *failureReason, const char *extendedReason = NULL);
-	void SetProgressPoint(int progressPoint);
-	void SetProgressRange(int min, int max);
+	bool SetProgressPoint( float fraction );
+	bool SetShowProgressText( bool show );
 	void SetStatusText(const char *statusText);
 	void SetSecondaryProgress(float progress);
 	void SetSecondaryProgressText(const char *statusText);
@@ -45,7 +45,6 @@ private:
 	vgui::Button *m_pCancelButton;
 	vgui::HTML *m_pHTML;
 
-	int m_iRangeMin, m_iRangeMax;
 	bool m_bReleaseStyle;
 	bool m_bShowingSecondaryProgress;
 	float m_flSecondaryProgress;

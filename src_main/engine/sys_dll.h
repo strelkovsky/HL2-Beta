@@ -15,6 +15,7 @@ extern CreateInterfaceFn physicsFactory;
 // This factory gets to many of the major app-single systems,
 // including the material system, vgui, vgui surface, the file system.
 extern CreateInterfaceFn g_AppSystemFactory;
+extern CreateInterfaceFn g_GameSystemFactory;
 
 class IHammer;
 extern IHammer *g_pHammer;

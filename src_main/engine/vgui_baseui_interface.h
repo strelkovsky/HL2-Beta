@@ -103,6 +103,8 @@ public:
 	virtual void Connect() = 0;
 	virtual void Shutdown() = 0;
 	virtual bool IsInitialized() const = 0;
+	virtual CreateInterfaceFn GetGameUIFactory() = 0;
+	virtual void PostInit() = 0;
 	virtual bool Key_Event( const InputEvent_t &event ) = 0;
 	virtual void UpdateButtonState( const InputEvent_t &event ) = 0;
 	virtual void Paint( PaintMode_t mode ) = 0;

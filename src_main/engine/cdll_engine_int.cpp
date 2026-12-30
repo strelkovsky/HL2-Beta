@@ -1105,6 +1105,11 @@ static void *ClientInitPhysicsFactory( const char *name, int *returnCode )
     return ClientInitQueryInterface( physicsFactory, "physics", name, returnCode );
 }
 
+CreateInterfaceFn ClientDLL_GetFactory( void )
+{
+	return g_ClientFactory;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Loads the client DLL
 //-----------------------------------------------------------------------------

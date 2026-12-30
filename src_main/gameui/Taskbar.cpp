@@ -667,14 +667,6 @@ void CTaskbar::PerformLayout()
 	int wide, tall;
 	vgui::surface()->GetScreenSize(wide, tall);
 
-	//!! hack, check the cd key
-	// SRC: FIXME!!! (implement me!!)
-	static int count = 2;
-	if (count-- == 0)
-	{
-		GameUI().ValidateCDKey();
-	}
-
 	// position self along bottom of screen
 	SetPos(0, tall - BLACK_BAR_SIZE);
 	SetSize(wide, BLACK_BAR_SIZE);
@@ -896,13 +888,15 @@ void CTaskbar::OnOpenQuitConfirmationDialog()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CTaskbar::OnOpenNewGameDialog()
+void CTaskbar::OnOpenNewGameDialog( const char *chapter )
 {
 	if ( !m_hNewGameDialog.Get() )
 	{
 		m_hNewGameDialog = new CNewGameDialog(this);
 		PositionDialog( m_hNewGameDialog );
 	}
+	if ( chapter )
+		static_cast<CNewGameDialog *>( m_hNewGameDialog.Get() )->SetSelectedChapter( chapter );
 	m_hNewGameDialog->Activate();
 }
 
