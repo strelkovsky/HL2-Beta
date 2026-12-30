@@ -853,6 +853,7 @@ bool CNPC_MetroPolice::ShouldMoveAndShoot()
 
 void CNPC_MetroPolice::OnScheduleChange()
 {
+	m_bYieldToShooter = false;
 	m_nBurstMode = BURST_NOT_ACTIVE;
 	BaseClass::OnScheduleChange();
 }

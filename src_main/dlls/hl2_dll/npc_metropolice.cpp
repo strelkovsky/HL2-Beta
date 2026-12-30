@@ -202,6 +202,7 @@ void CNPC_MetroPolice::NotifyDeadFriend ( CBaseEntity* pFriend )
 
 CNPC_MetroPolice::CNPC_MetroPolice()
 {
+	m_bYieldToShooter = false;
 	m_nBurstMode = BURST_NOT_ACTIVE;
 	m_nBurstReloadCount = 20;
 	m_LastShootSlot = SQUAD_SLOT_NONE;
@@ -306,7 +307,7 @@ void CNPC_MetroPolice::Spawn( void )
 	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB);
 	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN );
 	CapabilitiesAdd( bits_CAP_SQUAD | bits_CAP_NO_HIT_SQUADMATES );
-	CapabilitiesAdd( bits_CAP_DUCK );
+	CapabilitiesAdd( bits_CAP_DUCK | bits_CAP_DOORS_GROUP );
 
 	m_HackedGunPos = Vector ( 0, 0, 55 );
 
@@ -365,7 +366,7 @@ void CNPC_MetroPolice::Weapon_Equip( CBaseCombatWeapon *pWeapon )
 void CNPC_MetroPolice::OnRestore()
 {
 	BaseClass::OnRestore();
-	CapabilitiesAdd( bits_CAP_NO_HIT_SQUADMATES );
+	CapabilitiesAdd( bits_CAP_NO_HIT_SQUADMATES | bits_CAP_DOORS_GROUP );
 	ApplyMidRangeAttack();
 }
 
@@ -848,6 +849,12 @@ int CNPC_MetroPolice::SelectSchedule( void )
 				{
 					return SCHED_METROPOLICE_DEPLOY_MANHACK;
 				}
+				// Don't charge through a squadmate already engaging from a
+				// narrow firing lane. Standoff ends as soon as the shot clears.
+				if ( HasCondition( COND_WEAPON_BLOCKED_BY_FRIEND ) &&
+					 HasCondition( COND_SEE_ENEMY ) && !IsEnemyInAnAirboat() )
+					return SCHED_STANDOFF;
+
 				// A covered enemy is a firing-position problem, not a reason to run
 				// to the player's current (and potentially inaccessible) origin.
 				if ( CanStitchAirboat() && HasCondition( COND_SEE_ENEMY ) )
@@ -1111,14 +1118,27 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 			SetSchedule( SCHED_STANDOFF );
 			break;
 		}
-		if ( GetNavigator()->SetGoal( GOALTYPE_ENEMY, AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL ) )
 		{
-			TaskComplete();
-		}
-		else
-		{
-			RememberUnreachable( GetEnemy() );
-			SetSchedule( SCHED_ESTABLISH_LINE_OF_FIRE );
+			// Orange Box TASK_GET_CHASE_PATH_TO_ENEMY follows the last known
+			// position once the enemy strays too far from the remembered point.
+			const bool chaseLastKnown = pTask->flTaskData > 0 &&
+				( GetEnemy()->GetAbsOrigin() - GetEnemyLKP() ).LengthSqr() >= pTask->flTaskData * pTask->flTaskData;
+			AI_NavGoal_t goal = chaseLastKnown ? AI_NavGoal_t( GetEnemyLKP() ) : AI_NavGoal_t( GOALTYPE_ENEMY );
+			unsigned flags = AIN_NO_PATH_TASK_FAIL | AIN_DISCARD_IF_FAIL;
+			if ( chaseLastKnown )
+			{
+				TranslateEnemyChasePosition( GetEnemy(), goal.dest, goal.tolerance );
+				flags |= AIN_CLEAR_TARGET;
+			}
+			if ( GetNavigator()->SetGoal( goal, flags ) )
+			{
+				TaskComplete();
+			}
+			else
+			{
+				RememberUnreachable( GetEnemy() );
+				SetSchedule( SCHED_ESTABLISH_LINE_OF_FIRE );
+			}
 		}
 		break;
 
@@ -1185,10 +1205,43 @@ void CNPC_MetroPolice::StartTask( const Task_t *pTask )
 // Purpose: 
 // Input  : pTask - 
 //-----------------------------------------------------------------------------
+// Let local steering try first. A squadmate shooting through a narrow
+// opening needs space, not another cop trying to occupy the same spot.
+bool CNPC_MetroPolice::OnFailedLocalNavigation( AILocalMoveGoal_t *goal, float distClear, AIMoveResult_t *result )
+{
+	if ( goal->directTrace.fStatus == AIMR_BLOCKED_NPC && goal->directTrace.pObstruction &&
+		 GetSquad() && GetEnemy() && !IsEnemyInAnAirboat() &&
+		 ( IsCurSchedule( SCHED_METROPOLICE_OVERWATCH_LOS, false ) ||
+		   IsCurSchedule( SCHED_METROPOLICE_CHASE_ENEMY, false ) ) )
+	{
+		CAI_BaseNPC *peer = goal->directTrace.pObstruction->MyNPCPointer();
+		if ( peer && peer->IsAlive() && peer->GetSquad() == GetSquad() &&
+			 peer->GetEnemy() == GetEnemy() && peer->HasCondition( COND_SEE_ENEMY ) )
+		{
+			// Change schedules in RunTask, after the navigator leaves its move loop.
+			m_bYieldToShooter = true;
+			goal->maxDist = distClear;
+			goal->flags |= AILMG_CONSUME_INTERVAL;
+			*result = AIMR_OK;
+			return true;
+		}
+	}
+	return BaseClass::OnFailedLocalNavigation( goal, distClear, result );
+}
+
 void CNPC_MetroPolice::RunTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+	case TASK_WAIT_FOR_MOVEMENT:
+		if ( m_bYieldToShooter )
+		{
+			SetSchedule( SCHED_STANDOFF );
+			break;
+		}
+		BaseClass::RunTask( pTask );
+		break;
+
 	case TASK_METROPOLICE_RELOAD_FOR_BURST:
 		{
 			Task_t reload = { TASK_RELOAD, 0 };
@@ -1602,12 +1655,13 @@ DEFINE_SCHEDULE
 	SCHED_METROPOLICE_CHASE_ENEMY,
 
 	"	Tasks"
+	"		TASK_STOP_MOVING				0"
 	"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_ESTABLISH_LINE_OF_FIRE"
 	"		TASK_SET_TOLERANCE_DISTANCE		24"
-	"		TASK_GET_PATH_TO_ENEMY			0"
-//	"		TASK_RUN_PATH_TIMED				1"	
-	"		TASK_RUN_PATH_WITHIN_DIST		512"
-//	"		TASK_WAIT_FOR_MOVEMENT			0"
+	"		TASK_GET_PATH_TO_ENEMY			300"
+	"		TASK_RUN_PATH					0"
+	"		TASK_WAIT_FOR_MOVEMENT			0"
+	"		TASK_FACE_ENEMY					0"
 	"	"
 	"	Interrupts"
 	"		COND_NEW_ENEMY"

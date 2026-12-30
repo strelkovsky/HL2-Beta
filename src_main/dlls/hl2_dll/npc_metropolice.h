@@ -94,6 +94,8 @@ public:
 
 private:
 	void ApplyMidRangeAttack();
+	virtual bool OnFailedLocalNavigation( AILocalMoveGoal_t *goal, float distClear, AIMoveResult_t *result );
+	bool m_bYieldToShooter; // Transient like the current route.
 
 	// Orange Box airboat bursts
 	enum
