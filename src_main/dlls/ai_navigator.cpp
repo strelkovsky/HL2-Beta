@@ -2682,8 +2682,10 @@ bool CAI_Navigator::DoFindPath( void )
 				float tolerance = GetPath()->GetGoalTolerance();
 				TranslateEnemyChasePosition( pEnemy, newPos, tolerance );
 
-				// NOTE: Calling reset here because this can get called
-				// any time we have to update our goal position
+				// Translating to eye height must not discard a flyer's chase range.
+				if ( GetNavType() == NAV_FLY )
+					tolerance = max( GetPath()->GetGoalTolerance(), max( tolerance, 2.0f * GetHullWidth() ) );
+
 				GetPath()->ResetGoalPosition( newPos );
 				GetPath()->SetGoalTolerance( tolerance );
 
