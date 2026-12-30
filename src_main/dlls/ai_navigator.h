@@ -471,7 +471,7 @@ protected: // made protected while animation transition details worked out, priv
 	void				SaveStoppingPath( void );
 
 	virtual bool		FindPath( bool fSignalTaskStatus = true );
-	void				MarkCurWaypointFailedLink( void );			// Call when route fails
+	bool				MarkCurWaypointFailedLink( void );			// Call when route fails
 
 	struct SimplifyForwardScanParams
 	{

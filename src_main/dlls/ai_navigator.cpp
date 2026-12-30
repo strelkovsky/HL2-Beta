@@ -1363,6 +1363,16 @@ bool CAI_Navigator::OnMoveBlocked( AIMoveResult_t *pResult )
 	if ( GetOuter()->OnMoveBlocked( pResult ))
 		return true;
 
+	// As in Orange Box, a nearby intermediate point can become unreachable
+	// when another actor steps in front of it. Keep goals and required turns.
+	AI_Waypoint_t *waypoint = GetPath()->GetCurWaypoint();
+	if ( waypoint && waypoint->IsReducible() &&
+		 ComputePathDistance( GetNavType(), GetLocalOrigin(), GetCurWaypointPos() ) < GetHullWidth() )
+	{
+		AdvancePath();
+		*pResult = AIMR_CHANGE_TYPE;
+	}
+
 	SetActivity( GetOuter()->GetStoppedActivity() );
 
 	const float EPS = 0.1;
@@ -1679,8 +1689,21 @@ void CAI_Navigator::Move( float flInterval )
 							return;
 						}
 					}
-					if (moveResult != AIMR_BLOCKED_NPC)
-						MarkCurWaypointFailedLink();
+					// Rebuild around a newly blocked graph link before giving up the task.
+					// Keep the old route available to failure handling if rebuilding fails.
+					if ( ( moveResult != AIMR_BLOCKED_NPC || GetNavType() == NAV_CLIMB ||
+						   GetNavType() == NAV_JUMP || GetPath()->CurWaypointNavType() == NAV_JUMP ) &&
+						 MarkCurWaypointFailedLink() )
+					{
+						AI_Waypoint_t *blocked = GetPath()->GetCurWaypoint();
+						GetPath()->SetWaypoints( NULL );
+						if ( RefindPathToGoal( false ) )
+						{
+							DeleteAll( blocked );
+							return;
+						}
+						GetPath()->SetWaypoints( blocked );
+					}
 					OnNavFailed( FAIL_NO_ROUTE );
 				}
 				return;
@@ -2405,34 +2428,39 @@ bool CAI_Navigator::FindPath( bool fSignalTaskStatus )
 // Input  :
 // Output : 
 //-----------------------------------------------------------------------------
-void CAI_Navigator::MarkCurWaypointFailedLink( void )
+bool CAI_Navigator::MarkCurWaypointFailedLink( void )
 {
 	if ( TestingSteering() )
-		return;
+		return false;
 
 	if ( !m_fRememberStaleNodes )
-		return;
+		return false;
 
 	// Prevent a crash in release
 	if( !GetPath() || !GetPath()->GetCurWaypoint() )
-		return;
+		return false;
 
 	int startID =	GetPath()->GetLastNodeReached();
 	int endID	=	GetPath()->GetCurWaypoint()->iNodeID;
 
 	if ((startID == NO_NODE) || (endID == NO_NODE))
 	{
-		return;
+		return false;
 	}
 
 	// Find link and mark it as stale
 	CAI_Node *pNode = GetNetwork()->GetNode(startID);
-	CAI_Link *pLink = pNode->GetLink( endID );
-	if ( pLink )
-	{
-		pLink->m_LinkInfo |= bits_LINK_STALE_SUGGESTED;
-		pLink->m_timeStaleExpires = gpGlobals->curtime + 4.0;
-	}
+	CAI_Link *pLink = pNode ? pNode->GetLink( endID ) : NULL;
+	if ( !pLink )
+		return false;
+
+	// Don't restart the task indefinitely on a link already marked unusable.
+	if ( ( pLink->m_LinkInfo & bits_LINK_STALE_SUGGESTED ) && pLink->m_timeStaleExpires > gpGlobals->curtime )
+		return false;
+
+	pLink->m_LinkInfo |= bits_LINK_STALE_SUGGESTED;
+	pLink->m_timeStaleExpires = gpGlobals->curtime + 4.0f;
+	return true;
 }
 
 //-----------------------------------------------------------------------------
