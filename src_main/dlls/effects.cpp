@@ -1758,7 +1758,7 @@ void CEnvSplash::InputSplash( inputdata_t &inputdata )
 // Keep the retail map's I/O repairs together. Work on the loaded outputs:
 // restores can contain a partially consumed list, and a revised BSP may
 // already provide some or all of the targets.
-class CCanal03Entities : public CAutoGameSystem
+class CCanalEntities : public CAutoGameSystem
 {
 	static CBaseEntityOutput *Output( CBaseEntity *entity, const char *name )
 	{
@@ -1859,6 +1859,21 @@ class CCanal03Entities : public CAutoGameSystem
 public:
 	void LevelInitPostEntity()
 	{
+		// The briefing kills the Vortigaunt's temporary gun prop. OnMapSpawn
+		// runs again on restore, even after the gun is part of the airboat.
+		if ( gpGlobals->eLoadType == MapLoad_LoadGame && !Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_11" )
+			&& !gEntList.FindEntityByName( NULL, "airboatgun", NULL ) )
+		{
+			CBaseEntity *logic = NULL;
+			while ( ( logic = gEntList.FindEntityByClassname( logic, "logic_auto" ) ) != NULL )
+			{
+				CBaseEntityOutput *spawn = Output( logic, "OnMapSpawn" );
+				if ( spawn )
+					RemoveConnection( spawn, "airboatgun", "SetParentAttachment", "cleaver_attachment" );
+			}
+			return;
+		}
+
 		if ( Q_stricmp( STRING( gpGlobals->mapname ), "d1_canals_03" ) )
 			return;
 
@@ -1929,4 +1944,4 @@ public:
 	}
 };
 
-static CCanal03Entities g_Canal03Entities;
+static CCanalEntities g_CanalEntities;
