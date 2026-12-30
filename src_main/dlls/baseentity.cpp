@@ -1908,8 +1908,9 @@ void CBaseEntity::PhysicsRelinkChildren( void )
 	// iterate through all children
 	for ( child = FirstMoveChild(); child != NULL; child = child->NextMovePeer() )
 	{
-		// UNDONE: Do this always? It MUST be done for moving triggers
-		bool reTouch = child->IsSolidFlagSet(FSOLID_TRIGGER);
+		// Solid attachments (such as the helicopter bomb sensor) enter
+		// triggers as their parent moves, even with no local movement.
+		bool reTouch = child->IsSolid() || child->IsSolidFlagSet( FSOLID_TRIGGER );
 		engine->RelinkEntity( child->pev, reTouch );
 
 		if ( child->GetMoveType() != MOVETYPE_VPHYSICS )
