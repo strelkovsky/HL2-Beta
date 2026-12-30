@@ -60,6 +60,18 @@ def add_canal_surfaces(current, retail):
     return current
 
 
+def add_canal_propdata(current, retail):
+    # The channel markers on d1_canals_10 inherit this class.
+    pattern = rb'(?im)^[ \t]*"Wooden\.ExtraLarge"\s*\{[^{}]*\}'
+    if re.search(pattern, current):
+        return current
+    block = re.search(pattern, retail)
+    anchor = re.search(rb'(?im)^[ \t]*"Wooden\.Large"\s*\{[^{}]*\}', current)
+    if not anchor or not block or not re.search(rb'(?i)"base"\s*"Wooden\.Base"', block.group()):
+        raise ValueError('Missing wooden prop data for canal markers')
+    return current[:anchor.end()] + b'\r\n\r\n' + block.group() + current[anchor.end():]
+
+
 def add_chase_sounds(files, engine, installation, sounds):
     vehicles = read(engine, 'scripts/game_sounds_vehicles.txt')
     audio = open_gcf(installation / 'steamapps/source sounds.gcf')
@@ -107,6 +119,8 @@ def main():
         if not spark:
             raise ValueError('Missing Orange Box LoudSpark sound')
         files[bank] = sounds.rstrip() + b'\r\n\r\n' + spark.group() + b'\r\n'
+    props = 'scripts/propdata.txt'
+    files[props] = add_canal_propdata((args.output / props).read_bytes(), read(engine, props))
     surfaces = 'scripts/surfaceproperties.txt'
     files[surfaces] = add_canal_surfaces((args.output / surfaces).read_bytes(), read(engine, surfaces))
     install(files, args.output, args.backup)
