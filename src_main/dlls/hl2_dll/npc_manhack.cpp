@@ -128,6 +128,7 @@ BEGIN_DATADESC( CNPC_Manhack )
 	DEFINE_FIELD( CNPC_Manhack,	m_flEngineStallTime,		FIELD_TIME),
 	DEFINE_FIELD( CNPC_Manhack, m_hPhysicsAttacker, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_Manhack, m_flLastPhysicsInfluenceTime, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_Manhack, m_flNextBumpRepath, FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Manhack, m_flNextBurstTime,			FIELD_TIME ),
 	DEFINE_FIELD( CNPC_Manhack, m_bGib,					FIELD_BOOLEAN),
 	DEFINE_FIELD( CNPC_Manhack, m_flWaterSuspendTime,		FIELD_TIME),
@@ -176,6 +177,7 @@ END_SEND_TABLE()
 //------------------------------------------------------------------------------
 CNPC_Manhack::CNPC_Manhack()
 {
+	m_flNextBumpRepath = 0.0f;
 #ifdef _DEBUG
 	m_vForceMoveTarget.Init();
 	m_vSwarmMoveTarget.Init();
@@ -1148,6 +1150,17 @@ void CNPC_Manhack::Bump( CBaseEntity *pHitEntity, float flInterval, trace_t &tr 
 		if ( IsMoveBlocked( moveTrace ) &&
 			 ( !moveTrace.pObstruction || !moveTrace.pObstruction->ClassMatches( GetClassname() ) ) )
 		{
+			// A bounce can put the old waypoint behind a corner. Try a fresh
+			// route from here, but don't search every physics tick if wedged.
+			if ( gpGlobals->curtime >= m_flNextBumpRepath && GetEnemy() &&
+				 GetNavigator()->GetGoalType() == GOALTYPE_ENEMY &&
+				 GetNavigator()->GetGoalTarget() == GetEnemy() )
+			{
+				m_flNextBumpRepath = gpGlobals->curtime + 0.5f;
+				if ( GetNavigator()->RefindPathToGoal( false ) )
+					return;
+			}
+
 			TaskFail(FAIL_NO_ROUTE);
 			GetNavigator()->ClearGoal();
 			return;
