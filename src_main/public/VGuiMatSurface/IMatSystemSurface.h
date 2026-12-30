@@ -1,16 +1,11 @@
-//======== (C) Copyright 1999, 2000 Valve, L.L.C. All rights reserved. ========
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
-// The copyright to the contents herein is the property of Valve, L.L.C.
-// The contents may be used and/or copied only with the written permission of
-// Valve, L.L.C., or in accordance with the terms and conditions stipulated in
-// the agreement/contract under which the contents have been supplied.
-//
-// Purpose: An extra interface implemented by the material system 
+// Purpose: An extra interface implemented by the material system
 // implementation of vgui::ISurface
 //
 // $Revision: $
 // $NoKeywords: $
-//=============================================================================
+//===========================================================================//
 
 #ifndef IMATSYSTEMSURFACE_H
 #define IMATSYSTEMSURFACE_H
@@ -18,9 +13,30 @@
 #pragma once
 #endif
 
-class VMatrix;
+
 #include <vgui/VGUI.h>
-#include "vgui/isurface.h"
+#include "vgui/ISurface.h"
+#include "inputsystem/InputEnums.h"
+
+
+//-----------------------------------------------------------------------------
+// Forward declarations
+//-----------------------------------------------------------------------------
+class VMatrix;
+class IMaterial;
+
+//-----------------------------------------------------------------------------
+// Vgui input events
+//-----------------------------------------------------------------------------
+enum VguiInputEventType_t
+{
+	IE_VGuiClose = IE_FirstVguiEvent,
+	IE_LocateMouseClick,
+	IE_SetCursor,
+	IE_KeyTyped,
+	IE_KeyCodeTyped,
+};
+
 
 //-----------------------------------------------------------------------------
 // Callbacks for mouse getting + setting
@@ -39,17 +55,14 @@ typedef void (*PlaySoundFunc_t)(const char *pFileName);
 // An extra interface implemented by the material system implementation of vgui::ISurface
 //
 //-----------------------------------------------------------------------------
-#define MAT_SYSTEM_SURFACE_INTERFACE_VERSION "MatSystemSurface003"
+#define MAT_SYSTEM_SURFACE_INTERFACE_VERSION "MatSystemSurface004"
 class IMatSystemSurface : public vgui::ISurface
 {
 public:
 	// Hook needed to get input to work.
-	// If the app drives the input (like the engine needs to do for VCR mode), 
-	// it can set bLetAppDriveInput to true and call HandleWindowMessage for the Windows messages.
+	// If the app drives the input (like the engine needs to do for VCR mode),
+	// it can set bLetAppDriveInput to true and call HandleInputEvent for the input events.
 	virtual void AttachToWindow( void *hwnd, bool bLetAppDriveInput=false ) = 0;
-
-	// If you specified true for bLetAppDriveInput, then call this for each window message that comes in.
-	virtual void HandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam ) = 0;
 
 	// Tells the surface to ignore windows messages
 	virtual void EnableWindowsMessages( bool bEnable ) = 0;
@@ -89,9 +102,14 @@ public:
 	// Also assumes the (x,y) coordinates of the panels are defined in 640xN coords
 	// (N isn't necessary 480 because the panel may not be 4x3)
 	// The width + height specified are the size of the panel in world coordinates
-	virtual void DrawPanelIn3DSpace( vgui::VPANEL pRootPanel, const VMatrix &panelCenterToWorld, int nPixelWidth, int nPixelHeight, float flWorldWidth, float flWorldHeight ) = 0; 
+	virtual void DrawPanelIn3DSpace( vgui::VPANEL pRootPanel, const VMatrix &panelCenterToWorld, int nPixelWidth, int nPixelHeight, float flWorldWidth, float flWorldHeight ) = 0;
+
+	// Binds a material to a surface texture ID
+	virtual void DrawSetTextureMaterial( int id, IMaterial *pMaterial ) = 0;
+
+	// Handles an input event, returns true if the event should be filtered from the rest of the game
+	virtual bool HandleInputEvent( const InputEvent_t &event ) = 0;
 };
 
 
 #endif // IMATSYSTEMSURFACE_H
-

@@ -123,6 +123,14 @@
       <Project>{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\vguimatsurface\vguimatsurface.vcxproj">
+      <Project>{EA2DE603-EA5F-5099-A9BD-EECF0E27C99A}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vgui2\src\vgui_dll.vcxproj">
+      <Project>{18EC67F6-FFD6-52BD-86AD-9052314ADB61}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\tier2\tier2.vcxproj">
       <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>

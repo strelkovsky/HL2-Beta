@@ -33,6 +33,8 @@
 #ifndef SWDS
 #include "sys_mainwind.h"
 #include "vgui/isystem.h"
+#include "vgui/IVGui.h"
+#include "VGuiMatSurface/IMatSystemSurface.h"
 #include "vgui_controls/controls.h"
 #endif
 
@@ -301,7 +303,11 @@ public:
 		if ( !g_pCVar && ( !AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) ||
 			!AddSystem( LoadModule( Sys_GetFactoryThis() ), CVAR_QUERY_INTERFACE_VERSION ) ) )
 			return false;
-		return g_pInputSystem || AddSystem( LoadModule( "inputsystem.dll" ), INPUTSYSTEM_INTERFACE_VERSION );
+		if ( !g_pInputSystem && !AddSystem( LoadModule( "inputsystem.dll" ), INPUTSYSTEM_INTERFACE_VERSION ) )
+			return false;
+		if ( !g_pMatSystemSurface && !AddSystem( LoadModule( "vguimatsurface.dll" ), VGUI_SURFACE_INTERFACE_VERSION ) )
+			return false;
+		return g_pVGui || AddSystem( LoadModule( "vgui2.dll" ), VGUI_IVGUI_INTERFACE_VERSION );
 	}
 
 	virtual bool PreInit()
@@ -313,7 +319,12 @@ public:
 			ConnectTier1Libraries( &factory, 1 );
 		}
 		g_pInputSystem = (IInputSystem *)factory( INPUTSYSTEM_INTERFACE_VERSION, NULL );
-		return g_pCVar && g_pInputSystem;
+		if ( !g_pMatSystemSurface || !g_pVGui )
+		{
+			DisconnectTier3Libraries();
+			ConnectTier3Libraries( &factory, 1 );
+		}
+		return g_pCVar && g_pInputSystem && g_pMatSystemSurface && g_pVGui;
 	}
 
 	virtual int Main() { return 0; }
@@ -434,7 +445,7 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 
 	// Launchers 001/002 and older editor hosts load the DLL without adding it as a system.
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
-	if ( !g_pInputSystem || ( m_bOwnsMaterialSystem && !g_pCVar ) )
+	if ( !g_pInputSystem || !g_pMatSystemSurface || !g_pVGui || ( m_bOwnsMaterialSystem && !g_pCVar ) )
 	{
 		m_pLegacySystems = new CLegacyAppSystemGroup;
 		if ( m_pLegacySystems->Startup() != INIT_OK )

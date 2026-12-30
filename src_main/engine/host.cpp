@@ -37,6 +37,7 @@
 #include "voice.h"
 #include "sound.h"
 #include "vgui_int.h"
+#include "vgui_baseui_interface.h"
 #endif
 
 #include "measure_section.h"
@@ -1815,7 +1816,7 @@ void Host_Init( void )
 		TRACEINIT( InitStudioRender(), ShutdownStudioRender() );
 
 		//startup vgui
-		TRACEINIT( VGui_Startup(), VGui_Shutdown() );
+		TRACEINIT( EngineVGui()->Init(), EngineVGui()->Shutdown() );
 
 		TRACEINIT( S_Init(), S_Shutdown() );
 
@@ -1832,6 +1833,7 @@ void Host_Init( void )
 		TRACEINIT( Decal_Init(), Decal_Shutdown() );
 
 		TRACEINIT( CL_Init(), CL_Shutdown() );
+		EngineVGui()->Connect();
 	}
 	else
 #endif
@@ -2218,7 +2220,7 @@ void Host_Shutdown(void)
 
 		TRACESHUTDOWN( S_Shutdown() );
 
-		TRACESHUTDOWN( VGui_Shutdown() );
+		TRACESHUTDOWN( EngineVGui()->Shutdown() );
 
 		TRACESHUTDOWN( StaticPropMgr()->Shutdown() );
 

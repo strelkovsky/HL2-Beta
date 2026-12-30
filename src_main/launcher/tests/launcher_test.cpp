@@ -4,6 +4,9 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "vgui/IVGui.h"
+#include "vgui/IInputInternal.h"
+#include "VGuiMatSurface/IMatSystemSurface.h"
 #include "inputsystem/iinputsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "materialsystem/materialsystem_config.h"
@@ -88,6 +91,9 @@ public:
 			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
 		CHECK( factory( INPUTSYSTEM_INTERFACE_VERSION, NULL ) );
+		auto *surface = (vgui::ISurface *)factory( VGUI_SURFACE_INTERFACE_VERSION, NULL );
+		CHECK( surface && surface->QueryInterface( MAT_SYSTEM_SURFACE_INTERFACE_VERSION ) == factory( MAT_SYSTEM_SURFACE_INTERFACE_VERSION, NULL ) );
+		CHECK( factory( VGUI_IVGUI_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( SHADER_DEVICE_INTERFACE_VERSION, NULL ) );
@@ -120,6 +126,19 @@ public:
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
+		auto *surface = (IMatSystemSurface *)m_factory( MAT_SYSTEM_SURFACE_INTERFACE_VERSION, NULL );
+		auto *input = (vgui::IInputInternal *)m_factory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );
+		auto *vguiSystem = (vgui::IVGui *)m_factory( VGUI_IVGUI_INTERFACE_VERSION, NULL );
+		CHECK( surface && surface->GetEmbeddedPanel() && input && vguiSystem );
+		InputEvent_t move = { IE_AnalogValueChanged, 0, MOUSE_XY, 42, 17 };
+		CHECK( surface->HandleInputEvent( move ) );
+		// Switching contexts drains the queue without painting panels in this headless test.
+		vgui::HContext context = vguiSystem->CreateContext();
+		vguiSystem->ActivateContext( context );
+		vguiSystem->DestroyContext( context );
+		int x, y;
+		input->GetCursorPosition( x, y );
+		CHECK( x == 42 && y == 17 );
 		IShaderDeviceMgr *mgr = (IShaderDeviceMgr*)m_factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL );
 		IShaderDevice *device = (IShaderDevice*)m_factory( SHADER_DEVICE_INTERFACE_VERSION, NULL );
 		if ( !CommandLine()->FindParm( "-noshaderapi" ) )
@@ -335,7 +354,7 @@ extern "C" __declspec(dllexport) void *CreateInterface( const char *name, int *s
 	}
 	// When substituted for vgui2.dll, provide only the advertised interface.
 	// The real MatSurface must reject it because IPanel is missing.
-	if ( !strcmp( name, "VGUI_ivgui005" ) && GetEnvironmentVariableA( "TEST_INCOMPLETE_VGUI", NULL, 0 ) )
+	if ( !strcmp( name, VGUI_IVGUI_INTERFACE_VERSION ) && GetEnvironmentVariableA( "TEST_INCOMPLETE_VGUI", NULL, 0 ) )
 		result = &engine;
 	if ( status ) *status = result ? IFACE_OK : IFACE_FAILED;
 	return result;

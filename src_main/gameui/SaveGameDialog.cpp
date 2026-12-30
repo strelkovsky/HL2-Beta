@@ -26,8 +26,6 @@
 
 using namespace vgui;
 
-#include "BaseUI/IBaseUI.h"
-extern IBaseUI *baseuifuncs;
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -95,10 +93,7 @@ void CSaveGameDialog::OnCommand( const char *command )
 
 				engine->ClientCmd( sz );
 
-				if(baseuifuncs)
-				{
-					baseuifuncs->HideGameUI();
-				}
+				engine->ClientCmd( "gameui_hide" );
 
 				
 				// Close this dialog

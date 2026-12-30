@@ -21,6 +21,7 @@
 #include <vgui/ISystem.h>
 #include <vgui/ISurface.h>
 #include <vgui/IVGui.h>
+#include "tier3/tier3.h"
 #include <vgui/IClientPanel.h>
 #include <vgui/IScheme.h>
 #include <KeyValues.h>
@@ -101,13 +102,17 @@ bool PriorityQueueComp(const MessageItem_t& x, const MessageItem_t& y)
 //-----------------------------------------------------------------------------
 // Purpose: Implementation of core vgui functionality
 //-----------------------------------------------------------------------------
-class CVGui : public IVGui
+class CVGui : public CTier3AppSystem< IVGui >
 {
+	typedef CTier3AppSystem< IVGui > BaseClass;
+
 public:
 	CVGui();
 	~CVGui();
 
-	virtual bool Init( CreateInterfaceFn *factoryList, int numFactories );
+	virtual bool GetShouldVGuiControlSleep() { return m_bDoSleep; }
+	virtual void SpewAllActivePanelNames();
+	void ClearMessageQueues();
 
 //-----------------------------------------------------------------------------
 	// SRC specific stuff
@@ -180,6 +185,11 @@ public:
 	// to get the one normally used by VGUI
 	virtual void ActivateContext( HContext context );
 
+	bool IsDispatchingMessages( void )
+	{
+		return m_InDispatcher;
+	}
+
 private:
 	// VGUI contexts
 	struct Context_t
@@ -212,7 +222,6 @@ private:
 	CUtlLinkedList<SerialPanel_t, unsigned short> m_PanelList;
 	unsigned short m_iNextSerialNumber;
 	int m_iPanelsAlloced;
-	bool m_bInitialized;
 	int m_iCurrentMessageID;
 	bool m_bDoSleep;
 
@@ -240,6 +249,11 @@ private:
 CVGui g_VGui;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CVGui, IVGui, VGUI_IVGUI_INTERFACE_VERSION, g_VGui);
 
+bool IsDispatchingMessageQueue( void )
+{
+	return g_VGui.IsDispatchingMessages();
+}
+
 namespace vgui
 {
 
@@ -255,8 +269,8 @@ vgui::IVGui *ivgui()
 //-----------------------------------------------------------------------------
 CVGui::CVGui() : m_DelayedMessageQueue(0, 4, PriorityQueueComp), m_PanelList(GROW_PANEL_NUMBER, INITIAL_PANEL_NUMBER) 
 {
+	m_InDispatcher = false;
 	m_iPanelsAlloced = 0;
-	m_bInitialized = false;
 	m_bDoSleep = true;
 	m_hContext = DEFAULT_VGUI_CONTEXT;
 	m_iNextSerialNumber = 0;
@@ -292,17 +306,15 @@ CVGui::~CVGui()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: initializes internal vgui interfaces
+// Spew the names of all active panels
 //-----------------------------------------------------------------------------
-bool CVGui::Init(CreateInterfaceFn *factoryList, int numFactories)
+void CVGui::SpewAllActivePanelNames()
 {
-	if (!m_bInitialized)
+	FOR_EACH_LL( m_PanelList, i )
 	{
-		m_bInitialized = true;
-		return VGui_InternalLoadInterfaces( factoryList, numFactories );
+		VPanel *pPanel = (VPanel *)m_PanelList[i].m_pPanel;
+		Msg( "\tpanel '%s' of type '%s' leaked\n", pPanel->Client()->GetName(), pPanel->Client()->GetClassName() );
 	}
-
-	return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -419,7 +431,7 @@ void CVGui::RunFrame()
 	int cursorX, cursorY;
 	{
 		VPROF( "update cursor positions" );
-		input()->GetCursorPos(cursorX, cursorY);
+		input()->GetCursorPosition(cursorX, cursorY);
 
 		// this does the actual work given a x,y and a surface
 		input()->UpdateMouseFocus(cursorX, cursorY);
@@ -678,91 +690,103 @@ bool CVGui::DispatchMessages()
 
 	bool bUsingDelayedQueue = (m_DelayedMessageQueue.Count() > 0);
 
-	while (m_MessageQueue.Count() > 0 || (m_SecondaryQueue.Count() > 0) || bUsingDelayedQueue)
+	// Need two passes because we send the mouse move message after all
+	// other messages are done, but the mouse move message may itself generate
+	// some more messages
+	int nPassCount = 0;
+	while ( nPassCount < 2 )
 	{
-		// get the first message
-		MessageItem_t *messageItem = NULL;
-		int messageIndex = 0;
+		while (m_MessageQueue.Count() > 0 || (m_SecondaryQueue.Count() > 0) || bUsingDelayedQueue)
+		{
+			// get the first message
+			MessageItem_t *messageItem = NULL;
+			int messageIndex = 0;
 
-		// use the secondary queue until it empties. empty it after each message in the
-		// primary queue. this makes primary messages completely resolve 
-		bool bUsingSecondaryQueue = (m_SecondaryQueue.Count() > 0);
-		if (bUsingSecondaryQueue)
-		{
-			doneWork = true;
-			messageIndex = m_SecondaryQueue.Head();
-			messageItem = &m_SecondaryQueue[messageIndex];
-		}
-		else if (bUsingDelayedQueue)
-		{
-			if (m_DelayedMessageQueue.Count() >0)
+			// use the secondary queue until it empties. empty it after each message in the
+			// primary queue. this makes primary messages completely resolve
+			bool bUsingSecondaryQueue = (m_SecondaryQueue.Count() > 0);
+			if (bUsingSecondaryQueue)
 			{
-				messageItem = (MessageItem_t*)&m_DelayedMessageQueue.ElementAtHead();
+				doneWork = true;
+				messageIndex = m_SecondaryQueue.Head();
+				messageItem = &m_SecondaryQueue[messageIndex];
 			}
-			if (!messageItem || messageItem->_arrivalTime > time)
+			else if (bUsingDelayedQueue)
 			{
-				// no more items in the delayed message queue, move to the system queue
-				bUsingDelayedQueue = false;
-				continue;
-			}
-		}
-		else
-		{
-			messageIndex = m_MessageQueue.Head();
-			messageItem = &m_MessageQueue[messageIndex];
-		}
-
-		// message debug code 
-	/*	
-		char qname[20] = "Primary";
-		if (bUsingSecondaryQueue)
-			strcpy(qname, "Secondary");
-		
-		if (strcmp(messageItem->_params->GetName(), "Tick")
-			&& strcmp(messageItem->_params->GetName(), "MouseFocusTicked") 
-			&& strcmp(messageItem->_params->GetName(), "KeyFocusTicked")
-			&& strcmp(messageItem->_params->GetName(), "CursorMoved"))
-		{
-			if (!stricmp(messageItem->_params->GetName(), "command"))
-			{
-				ivgui()->DPrintf2( "%s Queue dispatching command( %s, %s -- %i )\n", qname, messageItem->_params->GetName(), messageItem->_params->GetString("command"), messageItem->_messageID );
+				if (m_DelayedMessageQueue.Count() >0)
+				{
+					messageItem = (MessageItem_t*)&m_DelayedMessageQueue.ElementAtHead();
+				}
+				if (!messageItem || messageItem->_arrivalTime > time)
+				{
+					// no more items in the delayed message queue, move to the system queue
+					bUsingDelayedQueue = false;
+					continue;
+				}
 			}
 			else
 			{
-				ivgui()->DPrintf2( "%s Queue dispatching( %s -- %i )\n", qname ,messageItem->_params->GetName(), messageItem->_messageID );
+				messageIndex = m_MessageQueue.Head();
+				messageItem = &m_MessageQueue[messageIndex];
+			}
+
+			// send it
+			KeyValues *params = messageItem->_params;
+
+			// Deal with special internal cursor movement messages
+			if ( messageItem->_messageTo == 0xFFFFFFFF )
+			{
+				if ( !stricmp( params->GetName(), "SetCursorPosInternal" ) )
+				{
+					int nXPos = params->GetInt( "xpos", 0 );
+					int nYPos = params->GetInt( "ypos", 0 );
+					input()->UpdateCursorPosInternal( nXPos, nYPos );
+				}
+			}
+			else
+			{
+				VPanel *vto = (VPanel *)ivgui()->HandleToPanel(messageItem->_messageTo);
+				if (vto)
+				{
+					//			Msg("Sending message: %s to %s\n", params ? params->GetName() : "\"\"", vto->GetName() ? vto->GetName() : "\"\"");
+					vto->SendMessage(params, ivgui()->HandleToPanel(messageItem->_from));
+				}
+			}
+
+			// free the keyvalues memory
+			// we can't reference the messageItem pointer anymore since the queue might have moved in memory
+			if (params)
+			{
+				params->deleteThis();
+			}
+
+			// remove it from the queue
+			if (bUsingSecondaryQueue)
+			{
+				m_SecondaryQueue.Remove(messageIndex);
+			}
+			else if (bUsingDelayedQueue)
+			{
+				m_DelayedMessageQueue.RemoveAtHead();
+			}
+			else
+			{
+				m_MessageQueue.Remove(messageIndex);
 			}
 		}
-	*/	
-		
-		// send it
-		KeyValues *params = messageItem->_params;
-		VPanel *vto = (VPanel *)ivgui()->HandleToPanel(messageItem->_messageTo);
-		if (vto)
-		{
-			vto->SendMessage(params, ivgui()->HandleToPanel(messageItem->_from));
-		}
 
-		// free the keyvalues memory
-		// we can't reference the messageItem pointer anymore since the queue might have moved in memory
-		if (params)
+		++nPassCount;
+		if ( nPassCount == 1 )
 		{
-			params->deleteThis();
-		}
-
-		// remove it from the queue
-		if (bUsingSecondaryQueue)
-		{
-			m_SecondaryQueue.Remove(messageIndex);
-		}
-		else if (bUsingDelayedQueue)
-		{
-			m_DelayedMessageQueue.RemoveAtHead();
-		}
-		else
-		{
-			m_MessageQueue.Remove(messageIndex);
+			// Specifically post the current mouse position as a message
+			input()->PostCursorMessage();
 		}
 	}
+
+	// Make sure the windows cursor is in the right place after processing input
+	// Needs to be done here because a message provoked by the cursor moved
+	// message may move the cursor also
+	input()->HandleExplicitSetCursor( );
 
 	m_InDispatcher = false;
 	return doneWork;
@@ -791,7 +815,7 @@ void CVGui::PostMessage(VPANEL target, KeyValues *params, VPANEL from, float del
 	}
 
 	MessageItem_t messageItem;
-	messageItem._messageTo = ivgui()->PanelToHandle(target);
+	messageItem._messageTo = (target != (VPANEL)-1) ? ivgui()->PanelToHandle(target) : 0xFFFFFFFF;
 	messageItem._params = params;
 	Assert(params->GetName());
 	messageItem._from = ivgui()->PanelToHandle(from);
@@ -924,14 +948,58 @@ void vgui::vgui_strcpy(char* dst,int dstLen,const char* src)
 //-----------------------------------------------------------------------------
 // Here's where the app systems get to learn about each other 
 //-----------------------------------------------------------------------------
+void CVGui::ClearMessageQueues()
+{
+	Assert(!m_InDispatcher);
+
+	{FOR_EACH_LL( m_MessageQueue, i )
+	{
+		if (m_MessageQueue[i]._params)
+		{
+			m_MessageQueue[i]._params->deleteThis();
+		}
+	}}
+	m_MessageQueue.RemoveAll();
+
+	// secondary message queue, holds all vgui messages generated by vgui
+	{FOR_EACH_LL( m_SecondaryQueue, i )
+	{
+		if (m_SecondaryQueue[i]._params)
+		{
+			m_SecondaryQueue[i]._params->deleteThis();
+		}
+	}}
+	m_SecondaryQueue.RemoveAll();
+
+	// timing queue, holds all the messages that have to arrive at a specified time
+	while (m_DelayedMessageQueue.Count() > 0)
+	{
+		if (m_DelayedMessageQueue.ElementAtHead()._params)
+		{
+			m_DelayedMessageQueue.ElementAtHead()._params->deleteThis();
+		}
+		m_DelayedMessageQueue.RemoveAtHead();
+	}
+}
+
 bool CVGui::Connect( CreateInterfaceFn factory )
 {
+	if ( !BaseClass::Connect( factory ) )
+		return false;
+
+	if ( !g_pFullFileSystem || !g_pVGuiLocalize )
+	{
+		Warning( "IVGui unable to connect to required interfaces!\n" );
+		return false;
+	}
+
 	return VGui_InternalLoadInterfaces( &factory, 1 );
 }
 
 void CVGui::Disconnect()
 {
 	// FIXME: Blat out interface pointers
+	BaseClass::Disconnect();
 }
 
 
@@ -941,13 +1009,18 @@ void CVGui::Disconnect()
 InitReturnVal_t CVGui::Init()
 {
 	m_hContext = DEFAULT_VGUI_CONTEXT;
-	return INIT_OK;
+
+	return BaseClass::Init();
 }
 
 void CVGui::Shutdown()
 {
+	vgui::system()->SaveUserConfigFile();
 	DestroyAllContexts();
+	ClearMessageQueues();
+	vgui::system()->Shutdown();
 	scheme()->Shutdown();
+	BaseClass::Shutdown();
 }
 
 //-----------------------------------------------------------------------------

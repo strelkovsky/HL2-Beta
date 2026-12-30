@@ -30,9 +30,13 @@
 
 #include "UtlLinkedList.h"
 
-SHORT System_GetKeyState( int virtualKeyCode ); // in System.cpp, a hack to only have g_pVCR in system.cpp
 
-using namespace vgui;
+#include "inputsystem/ButtonCode.h"
+
+bool IsDispatchingMessageQueue( void );
+
+namespace vgui
+{
 
 class CInputWin32 : public IInputInternal
 {
@@ -69,15 +73,18 @@ public:
 
 	virtual void GetKeyCodeText(KeyCode code, char *buf, int buflen);
 
-	virtual void InternalCursorMoved(int x,int y); //expects input in surface space
-	virtual void InternalMousePressed(MouseCode code);
-	virtual void InternalMouseDoublePressed(MouseCode code);
-	virtual void InternalMouseReleased(MouseCode code);
-	virtual void InternalMouseWheeled(int delta);
-	virtual void InternalKeyCodePressed(KeyCode code);
+	virtual bool InternalCursorMoved(int x,int y); //expects input in surface space
+	virtual bool InternalMousePressed(MouseCode code);
+	virtual bool InternalMouseDoublePressed(MouseCode code);
+	virtual bool InternalMouseReleased(MouseCode code);
+	virtual bool InternalMouseWheeled(int delta);
+	virtual bool InternalKeyCodePressed(KeyCode code);
 	virtual void InternalKeyCodeTyped(KeyCode code);
 	virtual void InternalKeyTyped(wchar_t unichar);
-	virtual void InternalKeyCodeReleased(KeyCode code);
+	virtual bool InternalKeyCodeReleased(KeyCode code);
+	virtual void SetKeyCodeState( KeyCode code, bool bPressed );
+	virtual void SetMouseCodeState( MouseCode code, MouseCodeState_t state );
+	virtual void UpdateButtonState( const InputEvent_t &event );
 
 	virtual VPANEL GetAppModalSurface();
 	// set the modal dialog panel.
@@ -107,15 +114,19 @@ public:
 	virtual void ResetInputContext( HInputContext context );
 
 	virtual void GetCursorPosition( int &x, int &y );
+	virtual void UpdateCursorPosInternal( int x, int y );
+	virtual void PostCursorMessage();
+	virtual void HandleExplicitSetCursor();
 
 private:
 
-	void PostKeyMessage(KeyValues *message);
+	bool PostKeyMessage(KeyValues *message);
+	void SurfaceSetCursorPos( int x, int y );
+	void SurfaceGetCursorPos( int &x, int &y );
 
 
 	VPanel *CInputWin32::CalculateNewKeyFocus();
 
-	void UpdateToggleButtonState();
 
 	struct InputContext_t
 	{
@@ -140,6 +151,13 @@ private:
 
 		int m_nCursorX;
 		int m_nCursorY;
+
+		int m_nLastPostedCursorX;
+		int m_nLastPostedCursorY;
+
+		int m_nExternallySetCursorX;
+		int m_nExternallySetCursorY;
+		bool m_bSetCursorExplicitly;
 	};
 
 	void InitInputContext( InputContext_t *pContext );
@@ -147,7 +165,6 @@ private:
 	void PanelDeleted(VPANEL focus, InputContext_t &context);
 
 	HCursor _cursorOverride;
-	bool _updateToggleButtonState;
 
 	char *_keyTrans[KEY_LAST];
 
@@ -161,14 +178,9 @@ CInputWin32 g_Input;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CInputWin32, IInput, VGUI_INPUT_INTERFACE_VERSION, g_Input); // export IInput to everyone else, not IInputInternal!
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CInputWin32, IInputInternal, VGUI_INPUTINTERNAL_INTERFACE_VERSION, g_Input); // for use in external surfaces only! (like the engine surface)
 
-namespace vgui
-{
-
-vgui::IInputInternal *input()
+IInputInternal *input()
 {
 	return &g_Input;
-}
-
 }
 
 
@@ -301,6 +313,9 @@ void CInputWin32::InitInputContext( InputContext_t *pContext )
 	pContext->_appModalPanel = NULL;
 
 	pContext->m_nCursorX = pContext->m_nCursorY = 0;
+	pContext->m_nLastPostedCursorX = pContext->m_nLastPostedCursorY = -9999;
+	pContext->m_nExternallySetCursorX = pContext->m_nExternallySetCursorY = 0;
+	pContext->m_bSetCursorExplicitly = false;
 
 	// zero mouse and keys
 	memset(pContext->_mousePressed, 0, sizeof(pContext->_mousePressed));
@@ -391,7 +406,6 @@ void CInputWin32::RunFrame()
 
 	if (m_hContext == DEFAULT_INPUT_CONTEXT)
 	{
-		_updateToggleButtonState = true;
 
 	/*	FIXME: add the set cursor call?
 		// make sure the cursor looks like it is supposed to
@@ -935,7 +949,57 @@ void CInputWin32::GetKeyCodeText(KeyCode code, char *buf, int buflen)
 
 }
 
-void CInputWin32::SetCursorPos(int x, int y)
+void CInputWin32::UpdateCursorPosInternal( int x, int y )
+{
+	// Windows sends a CursorMoved message even when you haven't actually
+	// moved the cursor, this means we are going into this fxn just by clicking
+	// in the window. We only want to execute this code if we have actually moved
+	// the cursor while dragging. So this code has been added to check
+	// if we have actually moved from our previous position.
+	InputContext_t *pContext = GetInputContext( m_hContext );
+	if ( pContext->m_nCursorX == x && pContext->m_nCursorY == y )
+		return;
+
+	pContext->m_nCursorX = x;
+	pContext->m_nCursorY = y;
+
+	// Cursor has moved, so make sure the mouseFocus is current
+	UpdateMouseFocus( x, y );
+}
+
+
+//-----------------------------------------------------------------------------
+// This is called by panels to teleport the cursor
+//-----------------------------------------------------------------------------
+void CInputWin32::SetCursorPos( int x, int y )
+{
+	if ( IsDispatchingMessageQueue() )
+	{
+		InputContext_t *pContext = GetInputContext( m_hContext );
+		pContext->m_nExternallySetCursorX = x;
+		pContext->m_nExternallySetCursorY = y;
+		pContext->m_bSetCursorExplicitly = true;
+	}
+	else
+	{
+		SurfaceSetCursorPos( x, y );
+	}
+}
+
+
+void CInputWin32::GetCursorPos(int &x, int &y)
+{
+	if ( IsDispatchingMessageQueue() )
+	{
+		GetCursorPosition( x, y );
+	}
+	else
+	{
+		SurfaceGetCursorPos( x, y );
+	}
+}
+
+void CInputWin32::SurfaceSetCursorPos(int x, int y)
 {
 	if ( surface()->HasCursorPosFunctions() ) // does the surface export cursor functions for us to use?
 	{
@@ -954,7 +1018,7 @@ void CInputWin32::SetCursorPos(int x, int y)
 	}
 }
 
-void CInputWin32::GetCursorPos(int &x, int &y)
+void CInputWin32::SurfaceGetCursorPos(int &x, int &y)
 {
 	if ( surface()->HasCursorPosFunctions() ) // does the surface export cursor functions for us to use?
 	{
@@ -976,91 +1040,6 @@ void CInputWin32::GetCursorPos(int &x, int &y)
 	}
 }
 
-void CInputWin32::UpdateToggleButtonState()
-{
-	// FIXME: Only do this for the primary context
-	// We can't make this work with the VCR stuff...
-	if (m_hContext != DEFAULT_INPUT_CONTEXT)
-		return;
-
-	// only update toggle button state once per frame
-	if (_updateToggleButtonState)
-	{
-		_updateToggleButtonState = false;
-	}
-	else
-	{
-		return;
-	}
-
-	// check shift, alt, ctrl keys
-	struct key_t
-	{
-		KeyCode code;
-		int winCode;
-
-		KeyCode ignoreIf;
-	};
-
-	static key_t keys[] =
-	{
-		{ KEY_CAPSLOCKTOGGLE, VK_CAPITAL },
-		{ KEY_NUMLOCKTOGGLE, VK_NUMLOCK },
-		{ KEY_SCROLLLOCKTOGGLE, VK_SCROLL },
-		{ KEY_LSHIFT, VK_LSHIFT },
-		{ KEY_RSHIFT, VK_RSHIFT },
-		{ KEY_LCONTROL, VK_LCONTROL },
-		{ KEY_RCONTROL, VK_RCONTROL },
-		{ KEY_LALT, VK_LMENU },
-		{ KEY_RALT, VK_RMENU },
-		{ KEY_RALT, VK_MENU, KEY_LALT },
-		{ KEY_RSHIFT, VK_SHIFT, KEY_LSHIFT },
-		{ KEY_RCONTROL, VK_CONTROL, KEY_LCONTROL },
-	};
-
-	for (int i = 0; i < (sizeof(keys) / sizeof(keys[0])); i++)
-	{
-		bool vState = IsKeyDown(keys[i].code);
-		SHORT winState = System_GetKeyState(keys[i].winCode);
-
-		if (i < 3)
-		{
-			// toggle keys
-			if (LOBYTE(winState) != (BYTE)vState)
-			{
-				if (LOBYTE(winState))
-				{
-					InternalKeyCodePressed(keys[i].code);
-				}
-				else
-				{
-					InternalKeyCodeReleased(keys[i].code);
-				}
-			}
-		}
-		else
-		{
-			// press keys
-			if (keys[i].ignoreIf && IsKeyDown(keys[i].ignoreIf))
-				continue;
-
-			if (HIBYTE(winState) != (BYTE)vState)
-			{
-				if (HIBYTE(winState))
-				{
-					InternalKeyCodePressed(keys[i].code);
-				}
-				else
-				{
-					InternalKeyCodeReleased(keys[i].code);
-				}
-			}
-		}
-	}
-
-	
-}
-
 void CInputWin32::SetCursorOveride(HCursor cursor)
 {
 	_cursorOverride = cursor;
@@ -1073,60 +1052,120 @@ HCursor CInputWin32::GetCursorOveride()
 
 
 
-void CInputWin32::InternalCursorMoved(int x, int y)
+void CInputWin32::SetMouseCodeState( MouseCode code, MouseCodeState_t state )
 {
-	// Windows sends a CursorMoved message even when you haven't actually
-	// moved the cursor, this means we are going into this fxn just by clicking
-	// in the window. We only want to execute this code if we have actually moved
-	// the cursor while dragging. So this code has been added to check
-	// if we have actually moved from our previous position.
+	if ( code < 0 || code >= MOUSE_LAST )
+		return;
 
 	InputContext_t *pContext = GetInputContext( m_hContext );
-
-	if ( pContext->m_nCursorX == x && pContext->m_nCursorY == y )
+	switch( state )
 	{
+	case BUTTON_RELEASED:
+		pContext->_mouseReleased[ code ] = 1;
+		break;
+
+	case BUTTON_PRESSED:
+		pContext->_mousePressed[ code ] = 1;
+		break;
+
+	case BUTTON_DOUBLECLICKED:
+		pContext->_mouseDoublePressed[ code ] = 1;
+		break;
+	}
+
+	pContext->_mouseDown[ code ] = ( state != BUTTON_RELEASED );
+}
+
+void CInputWin32::SetKeyCodeState( KeyCode code, bool bPressed )
+{
+	if ( code < 0 || code >= KEY_LAST /* && !IsJoystickCode( code ) */ )
 		return;
+
+	InputContext_t *pContext = GetInputContext( m_hContext );
+	if ( bPressed )
+	{
+		//set key state
+		pContext->_keyPressed[ code ] = 1;
 	}
 	else
 	{
-		pContext->m_nCursorX = x;
-		pContext->m_nCursorY = y;
+		// set key state
+		pContext->_keyReleased[ code ] = 1;
+	}
+	pContext->_keyDown[ code ] = bPressed;
+}
+
+
+bool CInputWin32::InternalCursorMoved( int x, int y )
+{
+	ivgui()->PostMessage((VPANEL)-1, new KeyValues("SetCursorPosInternal", "xpos", x, "ypos", y), NULL);
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Makes sure the windows cursor is in the right place after processing input
+//-----------------------------------------------------------------------------
+void CInputWin32::HandleExplicitSetCursor( )
+{
+	InputContext_t *pContext = GetInputContext( m_hContext );
+
+	if ( pContext->m_bSetCursorExplicitly )
+	{
+		pContext->m_nCursorX = pContext->m_nExternallySetCursorX;
+		pContext->m_nCursorY = pContext->m_nExternallySetCursorY;
+		pContext->m_bSetCursorExplicitly = false;
+
+		// NOTE: This forces a cursor moved message to be posted next time
+		pContext->m_nLastPostedCursorX = pContext->m_nLastPostedCursorY = -9999;
+
+		SurfaceSetCursorPos( pContext->m_nCursorX, pContext->m_nCursorY );
+		UpdateMouseFocus( pContext->m_nCursorX, pContext->m_nCursorY );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Called when we've detected cursor has moved via a windows message
+//-----------------------------------------------------------------------------
+void CInputWin32::PostCursorMessage( )
+{
+	InputContext_t *pContext = GetInputContext( m_hContext );
+
+	if ( pContext->m_bSetCursorExplicitly )
+	{
+		// NOTE m_bSetCursorExplicitly will be reset to false in HandleExplicitSetCursor
+		pContext->m_nCursorX = pContext->m_nExternallySetCursorX;
+		pContext->m_nCursorY = pContext->m_nExternallySetCursorY;
 	}
 
-	//cursor has moved, so make sure the mouseFocus is current
-	UpdateMouseFocus(x, y);
+	if ( pContext->m_nLastPostedCursorX == pContext->m_nCursorX && pContext->m_nLastPostedCursorY == pContext->m_nCursorY )
+		return;
 
-	//UpdateMouseFocus would have set _mouseFocus current, so tell the panel with the mouseFocus the mouse has moved
-	if (pContext->_mouseCapture)
+	pContext->m_nLastPostedCursorX = pContext->m_nCursorX;
+	pContext->m_nLastPostedCursorY = pContext->m_nCursorY;
+
+	if ( pContext->_mouseCapture )
 	{
 		if (!IsChildOfModalPanel((VPANEL)pContext->_mouseCapture))
-		{	
-			return;	
-		}
-		// send the message to the panel the mouse is over iff it's a child of the panel with mouse capture
-		if (pContext->_mouseOver && pContext->_mouseOver != pContext->_mouseCapture && pContext->_mouseOver->HasParent(pContext->_mouseCapture))
-		{
-			ivgui()->PostMessage((VPANEL)pContext->_mouseOver, new KeyValues("CursorMoved", "xpos", x, "ypos", y), NULL);
-		}
+			return;
 
 		// the panel with mouse capture gets all messages
-		ivgui()->PostMessage((VPANEL)pContext->_mouseCapture, new KeyValues("CursorMoved", "xpos", x, "ypos", y), NULL);
+		ivgui()->PostMessage((VPANEL)pContext->_mouseCapture, new KeyValues("CursorMoved", "xpos", pContext->m_nCursorX, "ypos", pContext->m_nCursorY), NULL);
 	}
 	else if (pContext->_mouseFocus != NULL)
 	{
 		// mouse focus is current from UpdateMouse focus
 		// so the appmodal check has already been made.
-		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("CursorMoved", "xpos", x, "ypos", y), NULL);
+		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("CursorMoved", "xpos", pContext->m_nCursorX, "ypos", pContext->m_nCursorY), NULL);
 	}
- }
+}
 
-void CInputWin32::InternalMousePressed(MouseCode code)
+bool CInputWin32::InternalMousePressed(MouseCode code)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
+	bool bFilter = false;
 
-	//set mouse state
-	pContext->_mousePressed[code]=1;
-	pContext->_mouseDown[code]=1;
 
 	if ( pContext->_mouseCapture && IsChildOfModalPanel((VPANEL)pContext->_mouseCapture))
 	{
@@ -1143,6 +1182,7 @@ void CInputWin32::InternalMousePressed(MouseCode code)
 		}
 
 		// the panel with mouse capture gets all messages
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseCapture, new KeyValues("MousePressed", "code", code), NULL);
 
 		if ( captureLost )
@@ -1154,6 +1194,7 @@ void CInputWin32::InternalMousePressed(MouseCode code)
 	else if ( (pContext->_mouseFocus != NULL) && IsChildOfModalPanel((VPANEL)pContext->_mouseFocus) )
 	{
 		// tell the panel with the mouseFocus that the mouse was presssed
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("MousePressed", "code", code), NULL);
 //		ivgui()->DPrintf2("MousePressed: (%s, %s)\n", _mouseFocus->GetName(), _mouseFocus->GetClassName());
 	}
@@ -1166,14 +1207,13 @@ void CInputWin32::InternalMousePressed(MouseCode code)
 		surface()->SetTopLevelFocus((VPANEL)pContext->_mouseOver);
 	}
 
-	// get the states of CAPSLOCK, NUMLOCK, SCROLLLOCK keys
-	UpdateToggleButtonState();
+	return bFilter;
 }
 
-void CInputWin32::InternalMouseDoublePressed(MouseCode code)
+bool CInputWin32::InternalMouseDoublePressed(MouseCode code)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
-	pContext->_mouseDoublePressed[code]=1;
+	bool bFilter = false;
 
 	if ( pContext->_mouseCapture && IsChildOfModalPanel((VPANEL)pContext->_mouseCapture))
 	{
@@ -1184,11 +1224,13 @@ void CInputWin32::InternalMouseDoublePressed(MouseCode code)
 		}
 
 		// the panel with mouse capture gets all messages
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseCapture, new KeyValues("MouseDoublePressed", "code", code), NULL);
 	}
 	else if ( (pContext->_mouseFocus != NULL) && IsChildOfModalPanel((VPANEL)pContext->_mouseFocus))
 	{			
 		//tell the panel with the mouseFocus that the mouse was double presssed
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("MouseDoublePressed", "code", code), NULL);
 	}
 
@@ -1198,14 +1240,13 @@ void CInputWin32::InternalMouseDoublePressed(MouseCode code)
 	{	
 		surface()->SetTopLevelFocus((VPANEL)pContext->_mouseOver);
 	}
+	return bFilter;
 }
 
-void CInputWin32::InternalMouseReleased(MouseCode code)
+bool CInputWin32::InternalMouseReleased(MouseCode code)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
-	//set mouse state
-	pContext->_mouseReleased[code] = 1;
-	pContext->_mouseDown[code] = 0;
+	bool bFilter = false;
 
 	if (pContext->_mouseCapture && IsChildOfModalPanel((VPANEL)pContext->_mouseCapture))
 	{
@@ -1216,100 +1257,94 @@ void CInputWin32::InternalMouseReleased(MouseCode code)
 		}
 
 		// the panel with mouse capture gets all messages
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseCapture, new KeyValues("MouseReleased", "code", code), NULL );
 	}
 	else if ((pContext->_mouseFocus != NULL) && IsChildOfModalPanel((VPANEL)pContext->_mouseFocus))
 	{
 		//tell the panel with the mouseFocus that the mouse was release
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("MouseReleased", "code", code), NULL );
 	}
+	return bFilter;
 }
 
-void CInputWin32::InternalMouseWheeled(int delta)
+bool CInputWin32::InternalMouseWheeled(int delta)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
+	bool bFilter = false;
 	if ((pContext->_mouseFocus != NULL) && IsChildOfModalPanel((VPANEL)pContext->_mouseFocus))
 	{
 		// the mouseWheel works with the mouseFocus, not the keyFocus
+		bFilter = true;
 		ivgui()->PostMessage((VPANEL)pContext->_mouseFocus, new KeyValues("MouseWheeled", "delta", delta), NULL);
 	}
+	return bFilter;
 }
 
-void CInputWin32::InternalKeyCodePressed(KeyCode code)
+bool CInputWin32::InternalKeyCodePressed( KeyCode code )
+{
+	// mask out bogus keys
+	if ( code < 0 || code >= KEY_LAST )
+		return false;
+
+	bool bFilter = PostKeyMessage( new KeyValues("KeyCodePressed", "code", code ) );
+	return bFilter;
+}
+
+void CInputWin32::InternalKeyCodeTyped( KeyCode code )
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
 	// mask out bogus keys
-	if (code < 0 || code >= KEY_LAST)
-		return;
-
-	//set key state
-	pContext->_keyPressed[code]=1;
-	pContext->_keyDown[code]=1;
-
-	PostKeyMessage(new KeyValues("KeyCodePressed", "code", code));
-
-	// get the states of CAPSLOCK, NUMLOCK, SCROLLLOCK keys
-	UpdateToggleButtonState();
-	
-}
-
-void CInputWin32::InternalKeyCodeTyped(KeyCode code)
-{
-	InputContext_t *pContext = GetInputContext( m_hContext );
-	// mask out bogus keys
-	if (code < 0 || code >= KEY_LAST)
+	if ( code < 0 || code >= KEY_LAST )
 		return;
 
 	// set key state
-	pContext->_keyTyped[code]=1;
+	pContext->_keyTyped[ code ] = 1;
 
 	// tell the current focused panel that a key was typed
 	PostKeyMessage(new KeyValues("KeyCodeTyped", "code", code));
-
 }
 
 void CInputWin32::InternalKeyTyped(wchar_t unichar)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
 	// set key state
-	pContext->_keyTyped[unichar]=1;
+	if( unichar < KEY_LAST )
+	{
+		pContext->_keyTyped[unichar]=1;
+	}
 
 	// tell the current focused panel that a key was typed
 	PostKeyMessage(new KeyValues("KeyTyped", "unichar", unichar));
-
 }
 
-void CInputWin32::InternalKeyCodeReleased(KeyCode code)
-{	
+bool CInputWin32::InternalKeyCodeReleased( KeyCode code )
+{
 	// mask out bogus keys
-	if (code < 0 || code >= KEY_LAST)
-		return;
+	if ( code < 0 || code >= KEY_LAST )
+		return false;
 
-	InputContext_t *pContext = GetInputContext( m_hContext );
-	// set key state
-	pContext->_keyReleased[code]=1;
-	pContext->_keyDown[code]=0;
-
-	PostKeyMessage(new KeyValues("KeyCodeReleased", "code", code));
-	
+	return PostKeyMessage(new KeyValues("KeyCodeReleased", "code", code));
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: posts a message to the key focus if it's valid
 //-----------------------------------------------------------------------------
-void CInputWin32::PostKeyMessage(KeyValues *message)
+bool CInputWin32::PostKeyMessage(KeyValues *message)
 {
 	InputContext_t *pContext = GetInputContext( m_hContext );
 	if( (pContext->_keyFocus!= NULL) && IsChildOfModalPanel((VPANEL)pContext->_keyFocus))
 	{
 		//tell the current focused panel that a key was released
 		ivgui()->PostMessage((VPANEL)pContext->_keyFocus, message, NULL );
+		return true;
 	}
-	else
-	{
-		message->deleteThis();
-	}
+
+	message->deleteThis();
+	return false;
 }
+
 
 VPANEL CInputWin32::GetAppModalSurface()
 {
@@ -1326,3 +1361,39 @@ void CInputWin32::ReleaseAppModalSurface()
 {
 	m_DefaultInputContext._appModalPanel = NULL;
 }
+
+void CInputWin32::UpdateButtonState( const InputEvent_t &event )
+{
+	switch( event.m_nType )
+	{
+	case IE_ButtonPressed:
+	case IE_ButtonReleased:
+	case IE_ButtonDoubleClicked:
+		{
+			// NOTE: data2 is the virtual key code (data1 contains the scan-code one)
+			ButtonCode_t code = (ButtonCode_t)event.m_nData2;
+
+			if ( IsKeyCode( code ) )
+			{
+				SetKeyCodeState( (vgui::KeyCode)code, ( event.m_nType != IE_ButtonReleased ) );
+				break;
+			}
+
+			if ( code >= MOUSE_FIRST && code <= ::MOUSE_5 )
+			{
+				MouseCodeState_t state;
+				state = ( event.m_nType == IE_ButtonReleased ) ? vgui::BUTTON_RELEASED : vgui::BUTTON_PRESSED;
+				if ( event.m_nType == IE_ButtonDoubleClicked )
+				{
+					state = vgui::BUTTON_DOUBLECLICKED;
+				}
+
+				SetMouseCodeState( (vgui::MouseCode)( code - MOUSE_FIRST ), state );
+				break;
+			}
+		}
+		break;
+	}
+}
+
+} // namespace vgui

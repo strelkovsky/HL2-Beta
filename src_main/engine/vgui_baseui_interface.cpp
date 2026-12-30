@@ -8,7 +8,7 @@
 
 #include "FileSystem.h"
 #include "string.h"
-#include <io.h> 
+#include <io.h>
 #include "tier0/dbg.h"
 #include "winquake.h"
 #include "vgui_int.h"
@@ -31,6 +31,7 @@
 #include "vgui_DebugSystemPanel.h"
 #include "tier0/vprof.h"
 #include "cl_demoactionmanager.h"
+#include "cl_demouipanel.h"
 #include "enginebugreporter.h"
 #include "vstdlib/icommandline.h"
 
@@ -41,13 +42,14 @@
 #include <GameUI/IGameConsole.h>
 
 // interface to expose vgui root panels
-#include <IEngineVGUI.h>
+#include "cmd.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/IInputInternal.h"
 #include "vguimatsurface/IMatSystemSurface.h"
 
 #include <common.h> // COM_*
 #include "sysexternal.h" // Sys_Error
 #include "enginestats.h" // IClientStats
-
 
 // vgui2 interface
 // note that GameUI project uses ..\public\vgui and ..\public\vgui_controls, not ..\utils\vgui\include
@@ -85,159 +87,82 @@ extern CFocusOverlayPanel *staticFocusOverlayPanel; // in vgui_int.cpp
 
 extern IVEngineClient *engineClient;
 
-class CBaseUI;
-CBaseUI *g_pBaseUI = NULL;
-static CBaseUI g_BaseUI;
-
 extern CreateInterfaceFn g_AppSystemFactory;
-
 
 // functions to reference GameUI and GameConsole functions, from GameUI.dll
 IGameUI *staticGameUIFuncs = NULL;
 IGameConsole *staticGameConsole = NULL;
 
-bool s_bWindowsInputEnabled = true;
-
-
-
 void SCR_CreateDisplayStatsPanel( vgui::Panel *parent );
 void Con_CreateConsolePanel( vgui::Panel *parent );
 void CL_CreateEntityReportPanel( vgui::Panel *parent );
-int VGui_ActivateGameUI();
+void SetEngineVisible( bool state );
 void ClearIOStates( void );
 
 extern IMatSystemSurface *g_pMatSystemSurface;
 
 //-----------------------------------------------------------------------------
+// Purpose: Console command to hide the gameUI, most commonly called from gameUI.dll
+//-----------------------------------------------------------------------------
+CON_COMMAND( gameui_hide, "Hides the game UI" )
+{
+	EngineVGui()->HideGameUI();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Console command to activate the gameUI, most commonly called from gameUI.dll
+//-----------------------------------------------------------------------------
+CON_COMMAND( gameui_activate, "Shows the game UI" )
+{
+	EngineVGui()->ActivateGameUI();
+}
+
+class CEngineVGui : public IEngineVGuiInternal
+{
+public:
+	CEngineVGui();
+	virtual vgui::VPANEL GetPanel( VGuiPanel_t type );
+	virtual void Init();
+	virtual void Connect();
+	virtual void Shutdown();
+	virtual bool IsInitialized() const;
+	virtual bool Key_Event( const InputEvent_t &event );
+	virtual void UpdateButtonState( const InputEvent_t &event );
+	virtual void Paint( PaintMode_t mode );
+	virtual void ActivateGameUI();
+	virtual bool HideGameUI();
+	virtual bool IsGameUIVisible();
+	virtual void ShowConsole();
+	virtual void HideConsole();
+	virtual void Simulate();
+
+private:
+	bool IsShiftKeyDown();
+	CON_COMMAND_MEMBER_F( CEngineVGui, "debugsystemui", ToggleDebugSystemUI, "Show/hide the debug system UI.", FCVAR_CHEAT );
+	bool IsAltKeyDown();
+	bool IsCtrlKeyDown();
+
+	CSysModule *m_hStaticGameUIModule;
+	vgui::IInputInternal *m_pInputInternal;
+	bool m_bNoShaderAPI;
+};
+
+//-----------------------------------------------------------------------------
 // Purpose: singleton accessor
 //-----------------------------------------------------------------------------
-CBaseUI &BaseUI()
+static CEngineVGui g_EngineVGuiImp;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CEngineVGui, IEngineVGui, VENGINE_VGUI_VERSION, g_EngineVGuiImp );
+
+IEngineVGuiInternal *EngineVGui()
 {
-	return g_BaseUI;
+	return &g_EngineVGuiImp;
 }
 
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CBaseUI, IBaseUI, BASEUI_INTERFACE_VERSION, g_BaseUI);
-
-//-----------------------------------------------------------------------------
-// Purpose: Constructor
-//-----------------------------------------------------------------------------
-CBaseUI::CBaseUI()
+CEngineVGui::CEngineVGui()
 {
-	g_pBaseUI = this;
-	m_bNoShaderAPI = false;
-	m_hVGuiModule = NULL;
 	m_hStaticGameUIModule = NULL;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Destructor
-//-----------------------------------------------------------------------------
-CBaseUI::~CBaseUI()
-{
-	g_pBaseUI = NULL;
-}
-
-
-
-void CBaseUI::Initialize( CreateInterfaceFn *factories, int count )
-{
-
-	TRACE_FUNCTION("CBaseUI::Initialize");
-
-	if (staticGameUIFuncs) // don't initialize twice
-		return;
-
-	// load and initialize vgui
-	CreateInterfaceFn engineFactory = factories[ 0 ];
-
-	// load the VGUI library
-	IFileSystem *fs = ( IFileSystem * )engineFactory( FILESYSTEM_INTERFACE_VERSION, NULL );
-	fs->GetLocalCopy("vgui2.dll");
-	m_hVGuiModule = Sys_LoadModule("vgui2.dll");
-
-	CreateInterfaceFn vguiFactory = Sys_GetFactory(m_hVGuiModule);
-
-	memset( m_FactoryList, 0x0, sizeof( m_FactoryList ) );
-	// setup the factory list
-	m_FactoryList[ 0 ] = engineFactory;
-	m_FactoryList[ 1 ] = vguiFactory;
-	m_iNumFactories = 2; // these 2 factories MUST exist :)
-
-	//-----------------------------------------------------------------------------
-	// load the GameUI dll
-	char szDllName[512];
-	_snprintf(szDllName, sizeof(szDllName), "bin\\gameui.dll" );
-	COM_ExpandFilename(szDllName);
-	COM_FixSlashes(szDllName);
-
-/*#ifndef _DEBUG
-	// only force a local copy in release builds
-	FS_GetLocalCopy(szDllName);
-#endif*/
-	g_pFileSystem->GetLocalCopy(szDllName);
-
-	m_hStaticGameUIModule = Sys_LoadModule(szDllName);
-	CreateInterfaceFn gameUIFactory = Sys_GetFactory(m_hStaticGameUIModule);
-
-	if( !gameUIFactory )
-	{
-		Sys_Error( "Could not load: %s\n", szDllName );
-	}
-	
-	m_FactoryList[ m_iNumFactories ] = gameUIFactory;
-	m_iNumFactories++;
-
-	// get the initialization func
-	staticGameUIFuncs = (IGameUI *)gameUIFactory(GAMEUI_INTERFACE_VERSION, NULL);
-	staticGameConsole = (IGameConsole *)gameUIFactory(GAMECONSOLE_INTERFACE_VERSION, NULL);
-
-	// Check for failure...
-	if (!staticGameUIFuncs )
-	{
-		Sys_Error( "Could not get IGameUI interface %s from %s\n", GAMEUI_INTERFACE_VERSION, szDllName );
-	}
-	if (!staticGameConsole )
-	{
-		Sys_Error( "Could not get IGameConsole interface %s from %s\n", GAMECONSOLE_INTERFACE_VERSION, szDllName );
-	}
-		
-	//-----------------------------------------------------------------------------
-
-
-	vgui::ISurface *pVGuiSurface = (vgui::ISurface*)g_AppSystemFactory( VGUI_SURFACE_INTERFACE_VERSION, NULL );
-	if (!pVGuiSurface)
-	{
-		Sys_Error( "Could not get vgui::ISurface interface %s from %s\n", VGUI_SURFACE_INTERFACE_VERSION, szDllName );
-		return;
-	}
-
-	vgui::VGui_InitInterfacesList( "BaseUI", &g_AppSystemFactory, 1 );
-
-	pVGuiSurface->Connect( g_AppSystemFactory );
-
-	g_pMatSystemSurface = (IMatSystemSurface *)pVGuiSurface->QueryInterface(MAT_SYSTEM_SURFACE_INTERFACE_VERSION);
-	if ( !g_pMatSystemSurface )
-	{
-		Sys_Error( "Could not get IMatSystemSurface interface %s from %s\n", MAT_SYSTEM_SURFACE_INTERFACE_VERSION, szDllName );
-		return;
-	}
-
-	if ( pVGuiSurface->Init() != INIT_OK )
-	{
-		Sys_Error( "IMatSystemSurface Init != INIT_OK\n" );
-		return;
-	}
-
-	IClientStats* pVGuiMatSurfaceStats = ( IClientStats * )g_AppSystemFactory( INTERFACEVERSION_CLIENTSTATS, NULL );
-	if (!pVGuiMatSurfaceStats)
-	{
-		Con_Printf( "Unable to init vgui materialsystem surface  stats version %s\n", INTERFACEVERSION_CLIENTSTATS );
-	}
-	else
-	{
-		g_EngineStats.InstallClientStats( pVGuiMatSurfaceStats );
-	}
-
+	m_pInputInternal = NULL;
+	m_bNoShaderAPI = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -256,44 +181,70 @@ static void VGui_PlaySound(const char *pFileName)
 	}
 }
 
-
 static void VGui_SetMousePos( int x, int y )
 {
 	if ( g_pVCR->GetMode() != VCR_Playback && !IsBackgroundTestRequested() )
 		SetCursorPos( x, y );
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Called to setup the base UI
-//-----------------------------------------------------------------------------
-void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
+void CEngineVGui::Init()
 {
-	TRACE_FUNCTION("CBaseUI::Start");
+	if ( IsInitialized() )
+		return;
+
+	vgui::VGui_InitInterfacesList( "BaseUI", &g_AppSystemFactory, 1 );
+
+	// load the GameUI dll
+	char szDllName[512];
+	_snprintf(szDllName, sizeof(szDllName), "bin\\gameui.dll" );
+	COM_ExpandFilename(szDllName);
+	COM_FixSlashes(szDllName);
+	g_pFileSystem->GetLocalCopy(szDllName);
+
+	m_hStaticGameUIModule = Sys_LoadModule(szDllName);
+	CreateInterfaceFn gameUIFactory = Sys_GetFactory(m_hStaticGameUIModule);
+
+	if( !gameUIFactory )
+	{
+		Sys_Error( "Could not load: %s\n", szDllName );
+	}
+
+	// get the initialization func
+	staticGameUIFuncs = (IGameUI *)gameUIFactory(GAMEUI_INTERFACE_VERSION, NULL);
+	staticGameConsole = (IGameConsole *)gameUIFactory(GAMECONSOLE_INTERFACE_VERSION, NULL);
+
+	// Check for failure...
+	if (!staticGameUIFuncs )
+	{
+		Sys_Error( "Could not get IGameUI interface %s from %s\n", GAMEUI_INTERFACE_VERSION, szDllName );
+	}
+	if (!staticGameConsole )
+	{
+		Sys_Error( "Could not get IGameConsole interface %s from %s\n", GAMECONSOLE_INTERFACE_VERSION, szDllName );
+	}
+
+	IClientStats* pVGuiMatSurfaceStats = ( IClientStats * )g_AppSystemFactory( INTERFACEVERSION_CLIENTSTATS, NULL );
+	if (!pVGuiMatSurfaceStats)
+	{
+		Con_Printf( "Unable to init vgui materialsystem surface  stats version %s\n", INTERFACEVERSION_CLIENTSTATS );
+	}
+	else
+	{
+		g_EngineStats.InstallClientStats( pVGuiMatSurfaceStats );
+	}
+
 	m_bNoShaderAPI = CommandLine()->FindParm( "-noshaderapi" ) != 0;
-
-	// copy the engine interface
-//	memcpy(&gEngfuncs, engineFuncs, sizeof(gEngfuncs));
-
-	// Hook the material system into the window
-	g_pMatSystemSurface->AttachToWindow( *pmainwindow, true );
-
 	// The surface already uses the VCR hook for GetCursorPos.
-	VGui_SetMouseCallbacks( NULL, &VGui_SetMousePos );
-
-	// Are we trapping input?
-	g_pMatSystemSurface->EnableWindowsMessages( s_bWindowsInputEnabled );
+	g_pMatSystemSurface->SetMouseCallbacks( NULL, &VGui_SetMousePos );
 
 	// Need to be able to play sounds through vgui
 	g_pMatSystemSurface->InstallPlaySoundFunc( VGui_PlaySound );
-
 
 		// load scheme
 	if (!vgui::scheme()->LoadSchemeFromFile("Resource/TrackerScheme.res", "Tracker"))
 	{
 		Con_Printf("Error loading '%s'\n", "Resource/TrackerScheme.res");
 	}
-
 
 	// Start the App running
 	vgui::ivgui()->Start();
@@ -310,8 +261,8 @@ void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 	//		staticEngineToolsPanel ( zpos == 75 )
 	//		staticGameUIPanel ( GameUI stuff ) ( zpos == 100 )
 	//		staticDebugSystemPanel ( Engine debug stuff ) zpos == 125 )
-	staticPanel = new CStaticPanel( NULL, "staticPanel" );	
-	
+	staticPanel = new CStaticPanel( NULL, "staticPanel" );
+
 	staticPanel->SetBounds( 0,0,vid.width,vid.height);
 	staticPanel->SetPaintBorderEnabled(false);
 	staticPanel->SetPaintBackgroundEnabled(false);
@@ -354,7 +305,7 @@ void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 	staticDebugSystemPanel->SetZPos( 125 );
 
 	// Install demo playback/editing UI
-	demoaction->InstallDemoUI( staticDebugSystemPanel );
+	CDemoUIPanel::InstallDemoUI( staticEngineToolsPanel );
 
 	// Create an initialize bug reporting system
 	bugreporter->InstallBugReportingUI( staticEngineToolsPanel );
@@ -383,7 +334,8 @@ void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 
 	if(staticGameUIFuncs)
 	{
-		staticGameUIFuncs->Initialize( m_FactoryList, m_iNumFactories );
+		CreateInterfaceFn factories[] = { g_AppSystemFactory, gameUIFactory };
+		staticGameUIFuncs->Initialize( factories, ARRAYSIZE( factories ) );
 		staticGameUIFuncs->Start(NULL, 0, NULL);
 	}
 
@@ -404,18 +356,42 @@ void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 		// show the game UI
 		staticGameUIFuncs->ActivateGameUI();
 	}
+
+	extern CUtlVector<char> g_TempConsoleBuffer;
+	// write contents of temp buffer into console
+	g_TempConsoleBuffer.AddToTail('\0');
+	VGui_ConPrintf( (const char *)g_TempConsoleBuffer.Base() );
+	g_TempConsoleBuffer.Purge();
+	Con_FlushEarlyCapture();
+
+}
+
+void CEngineVGui::Connect()
+{
+	m_pInputInternal = (vgui::IInputInternal *)g_AppSystemFactory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );
+	if ( !m_pInputInternal )
+		Sys_Error( "Could not get IInputInternal interface %s\n", VGUI_INPUTINTERNAL_INTERFACE_VERSION );
+}
+
+//-----------------------------------------------------------------------------
+// Are we initialized?
+//-----------------------------------------------------------------------------
+bool CEngineVGui::IsInitialized() const
+{
+	return staticPanel != NULL;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Called to Shutdown the game UI system
 //-----------------------------------------------------------------------------
-void CBaseUI::Shutdown()
+void CEngineVGui::Shutdown()
 {
 	bugreporter->Shutdown();
 
 	// This will delete the engine subpanel since it's a child
 	delete staticPanel;
-	staticPanel = null;
+	staticPanel = NULL;
+	staticGameUIPanel = NULL;
 	staticClientDLLPanel	= NULL;
 	staticEngineToolsPanel = NULL;
 	staticDebugSystemPanel = NULL;
@@ -432,48 +408,20 @@ void CBaseUI::Shutdown()
 
 	staticGameUIFuncs = NULL;
 	staticGameConsole = NULL;
-
-	// Shutdown vgui
-	vgui::system()->SaveUserConfigFile();
-	vgui::system()->Shutdown();
-	// stop the App running
+	m_pInputInternal = NULL;
 	vgui::ivgui()->Stop();
-	
-	// Shutdown
-	vgui::surface()->Shutdown();
-	vgui::ivgui()->Shutdown();
-
-	Sys_UnloadModule(m_hVGuiModule);
-	m_hVGuiModule = 0;
-
-	// unload the dll
-	m_hStaticGameUIModule = NULL;
-	staticGameUIFuncs = NULL;
-	staticGameConsole = NULL;
-	g_pMatSystemSurface = NULL;
 }
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Handles windows messages passed in from the engine
-//-----------------------------------------------------------------------------
-void CBaseUI::CallEngineSurfaceProc(void *hwnd, unsigned int msg, unsigned int wparam, long lparam)
-{
-	//staticSurface->proc(hwnd, msg, wparam, lparam);
-}
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Hides an Game UI related features (not client UI stuff tho!)
 //-----------------------------------------------------------------------------
-void CBaseUI::HideGameUI()
+bool CEngineVGui::HideGameUI()
 {
 	extern ConVar map_background_active;
-	if ( map_background_active.GetBool() )
-		return;
+	if ( !staticGameUIFuncs || map_background_active.GetBool() )
+		return false;
 
 	staticGameUIFuncs->HideGameUI();
-//	staticGameConsole->Hide();
 	const char *levelName = engineClient->GetLevelName();
 
 	if (levelName && levelName[0])
@@ -481,35 +429,41 @@ void CBaseUI::HideGameUI()
 		staticGameUIPanel->SetVisible(false);
 		staticGameUIPanel->SetPaintBackgroundEnabled(false);
 
-	
 		staticClientDLLPanel->SetVisible(true);
 		staticClientDLLPanel->SetMouseInputEnabled(true);
+		SetEngineVisible( true );
 	}
+	return true;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Shows any GameUI related panels
 //-----------------------------------------------------------------------------
-void CBaseUI::ActivateGameUI()
+void CEngineVGui::ActivateGameUI()
 {
-	staticGameUIFuncs->ActivateGameUI();
-	vgui::surface()->SetCursor( vgui::dc_arrow );
-	staticGameUIPanel->SetVisible(true);
+	if ( !staticGameUIFuncs )
+		return;
 
+	ClearIOStates();
+
+	staticGameUIPanel->SetVisible(true);
+	staticGameUIPanel->MoveToFront();
 	staticClientDLLPanel->SetVisible(false);
 	staticClientDLLPanel->SetMouseInputEnabled(false);
+	vgui::surface()->SetCursor( vgui::dc_arrow );
+	SetEngineVisible( false );
+	staticGameUIFuncs->ActivateGameUI();
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Hides the game console (but not the complete GameUI!)
 //-----------------------------------------------------------------------------
-void CBaseUI::HideConsole()
+void CEngineVGui::HideConsole()
 {
 	staticGameConsole->Hide();
 }
 
-
-void CBaseUI::ShowConsole()
+void CEngineVGui::ShowConsole()
 {
 	staticGameConsole->Activate();
 
@@ -518,78 +472,154 @@ void CBaseUI::ShowConsole()
 
 }
 
-bool CBaseUI::IsGameUIVisible() 
+bool CEngineVGui::IsGameUIVisible()
 {
-	return staticGameUIFuncs->IsGameUIActive();
+	return staticGameUIFuncs && staticGameUIFuncs->IsGameUIActive();
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Returns 1 if the key event is handled, 0 if the engine should handle it
-//-----------------------------------------------------------------------------
-
-int CBaseUI::Key_Event(int down, int keynum, const char *pszCurrentBinding)
+void CEngineVGui::UpdateButtonState( const InputEvent_t &event )
 {
-	// let the engine handle the console keys
-	if (keynum == '~' || keynum == '`')
-		return 0;
+	if ( m_pInputInternal )
+		m_pInputInternal->UpdateButtonState( event );
+}
 
-	// ESCAPE toggles game ui
-	if (down && keynum == K_ESCAPE)
+bool CEngineVGui::Key_Event( const InputEvent_t &event )
+{
+	bool bDown = event.m_nType != IE_ButtonReleased;
+	ButtonCode_t code = (ButtonCode_t)event.m_nData;
+
+	if ( IsShiftKeyDown() )
 	{
-		const char *levelName = engineClient->GetLevelName();
-
-		if (staticGameUIFuncs->IsGameUIActive() && levelName && levelName[0])
+		switch( code )
 		{
-			HideGameUI();
+		case KEY_F1:
+			if ( bDown )
+			{
+				Cbuf_AddText( "debugsystemui\n" );
+			}
+			return true;
 
+		case KEY_F2:
+			if ( bDown )
+			{
+				Cbuf_AddText( "demoui\n" );
+			}
+			return true;
+		}
+	}
+
+	if ( code == KEY_BACKQUOTE && ( IsAltKeyDown() || IsCtrlKeyDown() ) )
+		return true;
+
+	if ( bDown && code == KEY_ESCAPE )
+	{
+		if ( IsGameUIVisible()  )
+		{
+			// Don't allow hiding of the game ui if there's no level
+			const char *pLevelName = engineClient->GetLevelName();
+			if ( pLevelName && pLevelName[0] )
+			{
+				Cbuf_AddText( "gameui_hide\n" );
+				if ( VGui_IsDebugSystemVisible() )
+				{
+					Cbuf_AddText( "debugsystemui 0\n" );
+				}
+			}
 		}
 		else
 		{
-			ActivateGameUI();
+			Cbuf_AddText( "gameui_activate\n" );
 		}
-		return 1;
+		return true;
 	}
-	
 
-	if( vgui::surface()->NeedKBInput() )
+	if ( g_pMatSystemSurface && g_pMatSystemSurface->HandleInputEvent( event ) )
 	{
-		return 1;
+		if ( code == KEY_BACKQUOTE )
+			return false;
+		return true;
+	}
+
+	return false;
+}
+
+void CEngineVGui::ToggleDebugSystemUI( const CCommand &args )
+{
+	if ( !staticDebugSystemPanel )
+		return;
+
+	bool bVisible;
+	if ( args.ArgC() == 1 )
+	{
+		// toggle the game UI
+		bVisible = !VGui_IsDebugSystemVisible();
 	}
 	else
 	{
-		return 0;
+		bVisible = atoi( args[1] ) != 0;
 	}
 
+	if ( !bVisible )
+	{
+		staticDebugSystemPanel->SetVisible( false );
+		SetEngineVisible( true );
+	}
+	else
+	{
+		// clear any keys that might be stuck down
+		ClearIOStates();
+		staticDebugSystemPanel->SetVisible( true );
+		SetEngineVisible( false );
+	}
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: paints all the vgui elements
-//-----------------------------------------------------------------------------
-void CBaseUI::Paint(int x, int y, int right, int bottom)
+bool CEngineVGui::IsShiftKeyDown( void )
 {
-	VPROF( "CBaseUI::Paint" );
-	if (!staticPanel)
-		return;
+	if ( !vgui::input() )
+		return false;
 
-	// setup the base panel to cover the screen
-	vgui::VPANEL pVPanel = vgui::surface()->GetEmbeddedPanel();
-	if (!pVPanel)
-		return;
+	return vgui::input()->IsKeyDown( vgui::KEY_LSHIFT ) || vgui::input()->IsKeyDown( vgui::KEY_RSHIFT );
+}
 
+bool CEngineVGui::IsAltKeyDown( void )
+{
+	if ( !vgui::input() )
+		return false;
 
+	return vgui::input()->IsKeyDown( vgui::KEY_LALT ) || vgui::input()->IsKeyDown( vgui::KEY_RALT );
+}
+
+bool CEngineVGui::IsCtrlKeyDown( void )
+{
+	if ( !vgui::input() )
+		return false;
+
+	return vgui::input()->IsKeyDown( vgui::KEY_LCONTROL ) || vgui::input()->IsKeyDown( vgui::KEY_RCONTROL );
+}
+
+void CEngineVGui::Simulate()
+{
 	staticGameUIFuncs->RunFrame();
 	vgui::ivgui()->RunFrame();
+}
 
-	if ( m_bNoShaderAPI )
+void CEngineVGui::Paint( PaintMode_t mode )
+{
+	VPROF( "CEngineVGui::Paint" );
+	if ( m_bNoShaderAPI || !( mode & PAINT_UIPANELS ) )
 		return;
 
-	//g_BaseUISurface.SetScreenBounds(x, y, right - x, bottom - y);
+	vgui::VPANEL pVPanel = vgui::surface()->GetEmbeddedPanel();
+	if ( !pVPanel )
+		return;
+
+	RECT rect;
+	GetClientRect( *pmainwindow, &rect );
+	int right = rect.right, bottom = rect.bottom;
 	vgui::Panel *panel = staticPanel;
 	if ( panel->GetWide() != right || panel->GetTall() != bottom )
 	{
-		// Surface027 has no OnScreenSizeChanged notification.
+		// The beta surface has no OnScreenSizeChanged notification.
 		panel->SetBounds( 0, 0, right, bottom );
 		staticClientDLLPanel->SetSize( right, bottom );
 		staticEngineToolsPanel->SetSize( right, bottom );
@@ -598,38 +628,23 @@ void CBaseUI::Paint(int x, int y, int right, int bottom)
 	}
 	panel->Repaint();
 
-//TRACE_FUNCTION_STARTTIMER();
-	// paint everything 
-	vgui::surface()->PaintTraverse(pVPanel);
-
-//TRACE_FUNCTION_ENDTIMER("CBaseUI::Paint", 20)
+	vgui::surface()->PaintTraverse( pVPanel );
 }
-
-
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Implements IEngineVGui interface
-//-----------------------------------------------------------------------------
-class CEngineVGui : public IEngineVGui
-{
-public:
-	vgui::VPANEL		GetPanel( VGUIPANEL type );
-};
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Retrieve specified root panel
-// Input  : type - 
+// Input  : type -
 // Output : vgui::Panel
 //-----------------------------------------------------------------------------
-vgui::VPANEL CEngineVGui::GetPanel( VGUIPANEL type )
+vgui::VPANEL CEngineVGui::GetPanel( VGuiPanel_t type )
 {
 	switch ( type )
 	{
 	default:
 	case PANEL_ROOT:
 		return staticPanel->GetVPanel();
+	case PANEL_GAMEDLL:
+	case PANEL_CLIENTDLL_TOOLS:
 	case PANEL_CLIENTDLL:
 		return staticClientDLLPanel->GetVPanel();
 	case PANEL_GAMEUIDLL:
@@ -638,9 +653,6 @@ vgui::VPANEL CEngineVGui::GetPanel( VGUIPANEL type )
 		return staticEngineToolsPanel->GetVPanel();
 	}
 }
-
-EXPOSE_SINGLE_INTERFACE( CEngineVGui, IEngineVGui, VENGINE_VGUI_VERSION );
-
 
 // The legacy engine did not forward map loading progress to GameUI.
 bool VGui_StartLoadingProgress()
@@ -665,6 +677,6 @@ void VGui_StopLoadingProgress()
 	if ( staticGameUIFuncs )
 	{
 		staticGameUIFuncs->StopProgressBar( false, NULL, NULL );
-		g_BaseUI.HideGameUI();
+		EngineVGui()->HideGameUI();
 	}
 }

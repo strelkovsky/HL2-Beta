@@ -45,8 +45,6 @@
 
 using namespace vgui;
 
-#include "BaseUI/IBaseUI.h"
-extern IBaseUI *baseuifuncs;
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -856,10 +854,7 @@ void CTaskbar::OnCommand(const char *command)
 	}
 	else if (!stricmp(command, "ResumeGame"))
 	{
-		if (baseuifuncs)
-		{
-			baseuifuncs->HideGameUI();
-		}	
+		engine->ClientCmd( "gameui_hide" );
 	}
 	else if (!stricmp(command, "Disconnect"))
 	{
@@ -876,10 +871,7 @@ void CTaskbar::OnCommand(const char *command)
 		{
 			engine->ClientCmd( const_cast<char *>( engineCMD ));
 		}
-		if (baseuifuncs)
-		{
-			baseuifuncs->HideGameUI();
-		}	
+		engine->ClientCmd( "gameui_hide" );
 	}
 	else
 	{

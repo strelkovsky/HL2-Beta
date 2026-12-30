@@ -50,12 +50,10 @@
 
 
 #include <GameUI/IGameUI.h>
-#include <BaseUI/IBaseUI.h>
 #include <GameUI/IGameConsole.h>
 
 extern IGameUI *staticGameUIFuncs;
 extern IGameConsole *staticGameConsole;
-IBaseUI *staticUIFuncs;
 
 #include "vgui_BaseUI_Interface.h" // CEnginePanel define
 #include "cl_demoactionmanager.h"
@@ -71,9 +69,6 @@ extern bool con_refreshonprint;
 ConVar g_SetEmulatedCursorVisibleCVar(  "vgui_emulatemouse", "0" );
 int VGui_ActivateGameUI();
 void ClearIOStates( void );
-// Mouse callback functions
-static void (*s_pfnGetMouse)(int &x, int &y) = NULL;
-static void (*s_pfnSetMouse)(int x, int y) = NULL;
 
 extern CEnginePanel	*staticEngineToolsPanel;
 extern CDebugSystemPanel *staticDebugSystemPanel;
@@ -228,70 +223,6 @@ void VGui_ColorPrintf( Color& clr, const char *fmt, ...)
 		staticGameConsole->ColorPrintf( clr, fmt );
 	}
 }
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void VGui_Startup()
-{
-	if (staticUIFuncs)
-		return;
-	
-	staticUIFuncs = (IBaseUI *)g_AppSystemFactory(BASEUI_INTERFACE_VERSION, NULL);
-	staticUIFuncs->Initialize( &g_AppSystemFactory, 1 );
-	staticUIFuncs->Start(NULL, 0); // these two parameters are used in GoldSRC only
-
-	// write contents of temp buffer into console
-	g_TempConsoleBuffer.AddToTail('\0');
-	VGui_ConPrintf( (const char *)g_TempConsoleBuffer.Base());
-	g_TempConsoleBuffer.Purge();
-	Con_FlushEarlyCapture();
-
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void VGui_Shutdown()
-{
-
-	if (!staticUIFuncs)
-		return;
-
-	staticUIFuncs->Shutdown();
-	staticUIFuncs=NULL;
-
-}
-
-//-----------------------------------------------------------------------------
-// Sets the input trapping mode
-//-----------------------------------------------------------------------------
-extern bool s_bWindowsInputEnabled;
-void VGui_EnableWindowsMessages( bool bEnable )
-{
-	s_bWindowsInputEnabled = bEnable;
-	if (g_pMatSystemSurface)
-		g_pMatSystemSurface->EnableWindowsMessages( bEnable );
-}
-
-
-//-----------------------------------------------------------------------------
-// Sets the mouse callbacks
-//-----------------------------------------------------------------------------
-void VGui_SetMouseCallbacks(void (* pfnGetMouse)(int &x, int &y), void (*pfnSetMouse)(int x, int y))
-{
-	s_pfnGetMouse = pfnGetMouse;
-	s_pfnSetMouse = pfnSetMouse;
-	if (g_pMatSystemSurface)
-		g_pMatSystemSurface->SetMouseCallbacks( s_pfnGetMouse, s_pfnSetMouse );
-}
-
-void VGui_HandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam )
-{
-	if ( g_pMatSystemSurface )
-		g_pMatSystemSurface->HandleWindowMessage( hwnd, uMsg, wParam, lParam );
-}
-
 
 // Bunch of vgui debugging stuff
 static ConVar vgui_drawtree( "vgui_drawtree", "0", 0, "Draws the vgui panel hiearchy to the specified depth level." );
@@ -681,15 +612,11 @@ void VGui_Paint()
 	VGui_DrawPopups();
 	VGui_DrawMouseFocus();
 
-	if (!staticUIFuncs)
+	if ( !EngineVGui()->IsInitialized() )
 		return;
 
-	/*win::*/POINT pnt = {0, 0};
-	/*win::*/RECT rect;
-	/*win::*/ClientToScreen(*pmainwindow, &pnt);
-	/*win::*/GetClientRect(*pmainwindow, &rect);
-
-	staticUIFuncs->Paint(pnt.x, pnt.y, rect.right, rect.bottom);
+	EngineVGui()->Simulate();
+	EngineVGui()->Paint( PAINT_UIPANELS );
 
 	con_refreshonprint = true;
 
@@ -699,10 +626,7 @@ void VGui_Paint()
 
 int VGui_IsGameUIVisible()
 {
-	if (!staticGameUIFuncs)
-		return 0;
-
-	return staticGameUIFuncs->HasExclusiveInput();
+	return EngineVGui()->IsGameUIVisible();
 }
 
 int VGui_NeedSteamPassword(char *szAccountName, char *szUserName)
@@ -737,42 +661,20 @@ void VGui_NotifyOfServerDisconnect()
 
 int VGui_ActivateGameUI()
 {
-	/*
-	if (!staticGameUIFuncs)
-		return 0;
-
-	int iret = staticGameUIFuncs->ActivateGameUI();
-	SetEngineVisible( false );
-	// clear any keys that might be stuck down
-	ClearIOStates();
-
-	return iret;
-	*/
-	if (staticUIFuncs)
-	{
-		staticUIFuncs->ActivateGameUI();
-	}
-	SetEngineVisible( false );
-	// clear any keys that might be stuck down
-	ClearIOStates();
+	EngineVGui()->ActivateGameUI();
 	return 1;
-
 }
 
 void VGui_HideGameUI()
 {
-	if (!staticUIFuncs)
-		return;
-
-	staticUIFuncs->HideGameUI();
-	SetEngineVisible( true );
+	EngineVGui()->HideGameUI();
 }
 
 int VGui_IsConsoleVisible()
 {
-	if (staticGameConsole && staticUIFuncs )
+	if ( staticGameConsole && EngineVGui()->IsInitialized() )
 	{
-		return ( staticUIFuncs->IsGameUIVisible() && staticGameConsole->IsConsoleVisible() );
+		return ( EngineVGui()->IsGameUIVisible() && staticGameConsole->IsConsoleVisible() );
 	}
 
 	return false;
@@ -781,22 +683,18 @@ int VGui_IsConsoleVisible()
 
 void VGui_ShowConsole()
 {
-	if (staticUIFuncs)
+	if ( EngineVGui()->IsInitialized() )
 	{
-		staticUIFuncs->ActivateGameUI();
-	}
-
-	if (staticUIFuncs)
-	{
-		staticUIFuncs->ShowConsole();
+		EngineVGui()->ActivateGameUI();
+		EngineVGui()->ShowConsole();
 	}
 }
 
 void VGui_HideConsole()
 {
-	if(staticUIFuncs)
+	if ( EngineVGui()->IsInitialized() )
 	{
-		staticUIFuncs->HideConsole();
+		EngineVGui()->HideConsole();
 	}
 }
 
@@ -808,27 +706,6 @@ void VGui_ClearConsole()
 	}
 }
 
-int VGui_GameUIKeyPressed()
-{
-	if (!staticGameUIFuncs)
-		return 0;
-
-	// toggle the game UI
-	if (staticGameUIFuncs->HasExclusiveInput())
-	{
-		if (cl.levelname[0])
-		{
-			VGui_HideGameUI();
-		}
-		return 1;
-	}
-	else
-	{
-		
-		return VGui_ActivateGameUI();
-	}
-}
-
 int VGui_IsDebugSystemVisible( void )
 {
 	if ( !staticDebugSystemPanel )
@@ -836,51 +713,3 @@ int VGui_IsDebugSystemVisible( void )
 
 	return staticDebugSystemPanel->IsVisible();
 }
-
-void VGui_ShowDebugSystem( void )
-{
-	if ( !staticDebugSystemPanel )
-		return;
-
-	staticDebugSystemPanel->SetVisible( true );
-	SetEngineVisible( false );
-	// clear any keys that might be stuck down
-	ClearIOStates();
-
-}
-
-void VGui_HideDebugSystem( void )
-{
-	if ( !staticDebugSystemPanel )
-		return;
-
-	staticDebugSystemPanel->SetVisible( false );
-
-	SetEngineVisible( true );
-}
-
-void VGui_DebugSystemKeyPressed()
-{
-	if (!staticDebugSystemPanel)
-		return;
-
-	// toggle the game UI
-	if ( VGui_IsDebugSystemVisible() )
-	{
-		VGui_HideDebugSystem();
-	}
-	else
-	{
-		VGui_ShowDebugSystem();
-	}
-}
-
-bool VGui_IsShiftKeyDown( void )
-{
-	if ( !vgui::input() )
-		return false;
-
-	return vgui::input()->IsKeyDown( vgui::KEY_LSHIFT ) ||
-		    vgui::input()->IsKeyDown( vgui::KEY_RSHIFT );
-}
-

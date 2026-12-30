@@ -149,6 +149,20 @@
     <None Include="..\..\lib\public\vgui_surfacelib.lib" />
     <None Include="..\..\lib\public\tier0.lib" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\tier3\tier3.vcxproj">
+      <Project>{2016F937-136A-4182-BA4C-E179BE64AD52}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\vgui_surfacelib\vgui_surfacelib.vcxproj">
+      <Project>{FF3B3496-2A3B-586E-A6C3-CE8DB0F8323E}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="..\..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

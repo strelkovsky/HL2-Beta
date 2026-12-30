@@ -12,8 +12,12 @@
 
 #include <vgui_controls/Panel.h>
 #include <vgui/VGUI.h>
+#include <vgui/Cursor.h>
 #include <vgui_controls/PHandle.h>
-#include <BaseUI/IBaseUI.h>
+#include <vgui_controls/EditablePanel.h>
+#include "ienginevgui.h"
+
+struct InputEvent_t;
 
 extern HWND* pmainwindow;
 
@@ -92,45 +96,24 @@ public:
 };
 
 
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Implementation of BaseUI's exposed interface 
-//-----------------------------------------------------------------------------
-class CBaseUI : public IBaseUI
+class IEngineVGuiInternal : public IEngineVGui
 {
 public:
-	CBaseUI();
-	~CBaseUI();
-
-	void Initialize( CreateInterfaceFn *factories, int count );
-	void Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion);
-	void Shutdown();
-	
-//	int	HasExclusiveInput();
-	int Key_Event(int down, int keynum, const char *pszCurrentBinding);
-
-	void CallEngineSurfaceProc(void *hwnd, unsigned int msg, unsigned int wparam, long lparam);
-	void Paint(int x, int y, int right, int bottom);
-
-	void HideGameUI();
-	void ActivateGameUI();
-	void HideConsole();
-	void ShowConsole();
-	bool IsGameUIVisible();
-
-private:
-	enum { MAX_NUM_FACTORIES = 5 };
-	CreateInterfaceFn m_FactoryList[MAX_NUM_FACTORIES];
-	int m_iNumFactories;
-	bool m_bNoShaderAPI;
-
-	CSysModule *m_hVGuiModule ;
-	CSysModule *m_hStaticGameUIModule;
+	virtual void Init() = 0;
+	virtual void Connect() = 0;
+	virtual void Shutdown() = 0;
+	virtual bool IsInitialized() const = 0;
+	virtual bool Key_Event( const InputEvent_t &event ) = 0;
+	virtual void UpdateButtonState( const InputEvent_t &event ) = 0;
+	virtual void Paint( PaintMode_t mode ) = 0;
+	virtual void ActivateGameUI() = 0;
+	virtual bool HideGameUI() = 0;
+	virtual bool IsGameUIVisible() = 0;
+	virtual void ShowConsole() = 0;
+	virtual void HideConsole() = 0;
+	virtual void Simulate() = 0;
 };
 
-// Purpose: singleton accessor
-extern CBaseUI &BaseUI();
-
+extern IEngineVGuiInternal *EngineVGui();
 
 #endif // BASEUI_INTERFACE_H

@@ -13,11 +13,6 @@
 
 class CUtlBuffer;
 
-namespace vgui
-{
-	class Panel;
-};
-
 class CBaseDemoAction;
 struct democmdinfo_t;
 
@@ -39,8 +34,6 @@ public:
 
 	virtual void		SaveToBuffer( CUtlBuffer& buf ) = 0;
 	virtual void		SaveToFile( void ) = 0;
-
-	virtual void		InstallDemoUI( vgui::Panel *parent ) = 0;
 
 	virtual char const	*GetCurrentDemoFile( void ) = 0;
 

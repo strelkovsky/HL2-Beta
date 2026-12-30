@@ -294,36 +294,6 @@ void CEngine::TrapKey_Event( int key, bool down )
 #ifndef SWDS
 	if ( VGui_IsGameUIVisible() || VGui_IsDebugSystemVisible() )
 	{
-		if ( down && key == K_ESCAPE )
-		{
-			if ( VGui_IsGameUIVisible() )
-			{
-				VGui_HideGameUI();
-			}
-			
-			if ( VGui_IsDebugSystemVisible() )
-			{
-				VGui_HideDebugSystem();
-			}
-			return;
-		}
-
-		if ( down && key == K_F1 )
-		{
-			if ( VGui_IsShiftKeyDown() )
-			{
-				if ( VGui_IsDebugSystemVisible() )
-				{
-					VGui_HideDebugSystem();
-				}
-				else
-				{
-					VGui_ShowDebugSystem();
-				}
-			}
-			return;
-		}
-
 		// Swallow ev
 		if ( down && key != K_ESCAPE && key != '`' ) // only sink down events, let up ones go into the engine to
 													 // to trigger key releases

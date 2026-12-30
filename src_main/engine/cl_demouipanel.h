@@ -35,6 +35,8 @@ class CDemoUIPanel : public vgui::Frame
 	typedef vgui::Frame BaseClass;
 
 public:
+	static void InstallDemoUI( vgui::Panel *parent );
+
 	CDemoUIPanel( vgui::Panel *parent );
 	~CDemoUIPanel();
 
@@ -51,8 +53,6 @@ public:
 	virtual void		DrawDebuggingInfo( int frame, float elapsed );
 	DECLARE_PANELMAP();
 protected:
-	virtual void OnClose();
-
 	void		HandleInput( bool active );
 
 	bool			IsHoldingFastForward();
@@ -97,5 +97,7 @@ protected:
 	QAngle		m_ViewAngles;
 	bool		m_bGrabNewViewSetup;
 };
+
+extern CDemoUIPanel *g_pDemoUI;
 
 #endif // CL_DEMOUIPANEL_H

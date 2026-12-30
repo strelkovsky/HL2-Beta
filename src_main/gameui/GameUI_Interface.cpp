@@ -55,7 +55,6 @@
 
 #include "IGameUIFuncs.h"
 #include <IEngineVGUI.h>
-#include "BaseUI/IBaseUI.h"
 
 // vgui2 interface
 // note that GameUI project uses ..\vgui2\include, not ..\utils\vgui\include
@@ -87,7 +86,6 @@
 IGameUIFuncs *gameuifuncs = NULL;
 IEngineVGui *enginevguifuncs = NULL;
 vgui::ISurface *enginesurfacefuncs = NULL;
-IBaseUI *baseuifuncs = NULL;
 IFriendsUser *g_pFriendsUser = NULL;
 
 // SRC functions
@@ -234,7 +232,6 @@ void CGameUI::Initialize( CreateInterfaceFn *factories, int count )
 
 	gameuifuncs = (IGameUIFuncs * )engineFactory( VENGINE_GAMEUIFUNCS_VERSION, NULL );
 	enginesurfacefuncs = (vgui::ISurface * )engineFactory(VGUI_SURFACE_INTERFACE_VERSION,NULL);
-	baseuifuncs = (IBaseUI *)engineFactory( BASEUI_INTERFACE_VERSION, NULL);
 	if (clientFactory)
 	{
 		g_pGameClientExports = (IGameClientExports *)clientFactory(GAMECLIENTEXPORTS_INTERFACE_VERSION, NULL);
@@ -986,7 +983,7 @@ void CGameUI::ConnectToServer(const char *game, int IP, int port)
 	//engine->pfnClientCmd("mp3 stop\n");
 	// SRC version
 //	engine->ClientCmd("stop\n");
-	baseuifuncs->HideGameUI();
+	engine->ClientCmd( "gameui_hide" );
 
 	// start running our version query if we are not running steam
 /*	if( !engine->CheckParm("-steam", NULL) )
@@ -1044,7 +1041,7 @@ void CGameUI::LoadingFinished(const char *resourceType, const char *resourceName
 	staticPanel->SetBackgroundRenderState(CBasePanel::BACKGROUND_DESKTOPIMAGE);
 
 	// hide the UI
-	baseuifuncs->HideGameUI();
+	engine->ClientCmd( "gameui_hide" );
 }
 
 //-----------------------------------------------------------------------------

@@ -110,7 +110,7 @@ struct CharRenderInfo
 //-----------------------------------------------------------------------------
 // Purpose: Wraps contextless windows system functions
 //-----------------------------------------------------------------------------
-class ISurface : public IBaseInterface, public IAppSystem
+class ISurface : public IAppSystem
 {
 public:
 	// call to Shutdown surface; surface can no longer be used after this is called
@@ -294,6 +294,6 @@ public:
 
 }
 
-#define VGUI_SURFACE_INTERFACE_VERSION "VGUI_Surface027"
+#define VGUI_SURFACE_INTERFACE_VERSION "VGUI_Surface028"
 
 #endif // ISURFACE_H

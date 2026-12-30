@@ -46,7 +46,6 @@ public:
 	virtual void		SaveToBuffer( CUtlBuffer& buf );
 	virtual void		SaveToFile( void );
 
-	virtual void		InstallDemoUI( vgui::Panel *parent );
 	virtual char const	*GetCurrentDemoFile( void );
 
 	virtual int			GetActionCount( void );
@@ -359,8 +358,6 @@ void CDemoActionManager::SaveToFile( void )
 	m_lFileTime = g_pFileSystem->GetFileTime( metafile );
 }
 
-static CDemoUIPanel *g_pDemoUI = NULL;
-
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *demfilename - 
@@ -372,19 +369,6 @@ void CDemoActionManager::OnVDMLoaded( char const *demfilename )
 		return;
 
 	g_pDemoUI->OnVDMChanged();
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *parent - 
-//-----------------------------------------------------------------------------
-void CDemoActionManager::InstallDemoUI( vgui::Panel *parent )
-{
-	if ( g_pDemoUI )
-		return;
-
-	g_pDemoUI = new CDemoUIPanel( parent );
-	Assert( g_pDemoUI );
 }
 
 char const *CDemoActionManager::GetCurrentDemoFile( void )

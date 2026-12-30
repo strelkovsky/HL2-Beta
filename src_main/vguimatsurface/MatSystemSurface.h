@@ -21,6 +21,7 @@
 #include <vgui/Point.h>
 #include "materialsystem/IMaterialSystem.h"
 #include "VGuiMatSurface/IMatSystemSurface.h"
+#include "tier3/tier3.h"
 #include "materialsystem/IMesh.h"
 #include "materialsystem/IMaterial.h"
 #include "UtlVector.h"
@@ -48,8 +49,10 @@ public:
 // Implementation of the VGUI surface on top of the material system
 //
 //-----------------------------------------------------------------------------
-class CMatSystemSurface : public IMatSystemSurface
+class CMatSystemSurface : public CTier3AppSystem< IMatSystemSurface >
 {
+	typedef CTier3AppSystem< IMatSystemSurface > BaseClass;
+
 public:
 	CMatSystemSurface();
 	virtual ~CMatSystemSurface();
@@ -201,7 +204,7 @@ public:
 
 	// Hook needed to Get input to work
 	virtual void AttachToWindow( void *hwnd, bool bLetAppDriveInput );
-	virtual void HandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam );
+	virtual bool HandleInputEvent( const InputEvent_t &event );
 
 	// Begins, ends 3D painting
 	virtual void Begin3DPaint( int iLeft, int iTop, int iRight, int iBottom );
@@ -368,6 +371,8 @@ private:
 
 	// The attached HWND
 	void *m_HWnd;
+	bool m_bAppDrivesInput;
+	int m_nLastInputPollCount;
 
 	// Installed function to play sounds
 	PlaySoundFunc_t m_PlaySoundFunc;

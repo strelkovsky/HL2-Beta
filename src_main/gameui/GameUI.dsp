@@ -324,10 +324,6 @@ SOURCE=.\GameUI_Interface.h
 # End Source File
 # Begin Source File
 
-SOURCE=..\public\BaseUI\IBaseUI.h
-# End Source File
-# Begin Source File
-
 SOURCE=..\public\cl_dll\IGameClientExports.h
 # End Source File
 # Begin Source File

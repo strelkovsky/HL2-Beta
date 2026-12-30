@@ -12,6 +12,7 @@
 // $NoKeywords: $
 //=============================================================================
 
+#include "inputsystem/iinputsystem.h"
 #include <windows.h>
 #include "vstdlib/strtools.h"
 #include "tier0/dbg.h"
@@ -35,7 +36,6 @@
 #include <vgui_controls/Controls.h>
 #include <vgui/ISystem.h>
 #include "icvar.h"
-#include "tier1/tier1.h"
 #include "vguimatsurfacestats.h"
 #include "mathlib.h"
 #include <vgui/ILocalize.h>
@@ -60,12 +60,7 @@ HWND thisWindow=0;
 //-----------------------------------------------------------------------------
 // Globals...
 //-----------------------------------------------------------------------------
-IMaterialSystem *g_pMaterialSystem;
-IFileSystem *g_pFileSystem;
-vgui::IPanel *g_pIPanel;
 vgui::IInputInternal *g_pIInput;
-vgui::ISurface *g_pISurface;
-vgui::IVGui *g_pIVGUI;
 static CFontTextureCache g_FontTextureCache;
 ConVar const *g_pCVr_speeds = NULL;
 int g_nCVr_speeds = 0;
@@ -113,8 +108,10 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CMatSystemSurface, ISurface,
 //-----------------------------------------------------------------------------
 CMatSystemSurface::CMatSystemSurface() : m_pEmbeddedPanel(NULL), m_pWhite(NULL)
 {
-	m_iBoundTexture = -1; 
-	m_HWnd = NULL; 
+	m_iBoundTexture = -1;
+	m_HWnd = NULL;
+	m_bAppDrivesInput = true;
+	m_nLastInputPollCount = 0;
 	m_bIn3DPaintMode = false;
 	m_bDrawingIn3DWorld = false;
 	m_PlaySoundFunc = NULL;
@@ -139,67 +136,56 @@ CMatSystemSurface::~CMatSystemSurface()
 //-----------------------------------------------------------------------------
 bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 {
-	if ( !factory )
+	if ( !BaseClass::Connect( factory ) )
 		return false;
 
-	g_pFileSystem = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
-	if( !g_pFileSystem )
+	if ( !g_pFullFileSystem || !g_pInputSystem )
 	{
-		Warning( "MatSystemSurface requires the file system to run!\n" );
+		Warning( "MatSystemSurface requires the file and input systems to run!\n" );
 		return false;
 	}
 
-	g_pMaterialSystem = (IMaterialSystem *)factory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
-	if( !g_pMaterialSystem )
+	if ( !g_pMaterialSystem )
 	{
 		Warning( "MatSystemSurface requires the material system to run!\n" );
 		return false;
 	}
 
-	g_pIPanel = (IPanel *)factory( VGUI_PANEL_INTERFACE_VERSION, NULL );
-	if( !g_pIPanel )
+	if ( !g_pVGuiPanel )
 	{
 		Warning( "MatSystemSurface requires the vgui::IPanel system to run!\n" );
 		return false;
 	}
 
 	g_pIInput = (IInputInternal *)factory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );
-	if( !g_pIInput )
+	if ( !g_pIInput )
 	{
 		Warning( "MatSystemSurface requires the vgui::IInput system to run!\n" );
 		return false;
 	}
 
-	g_pIVGUI = ( IVGui *)factory( VGUI_IVGUI_INTERFACE_VERSION, NULL );
-	if ( !g_pIVGUI )
+	if ( !g_pVGui )
 	{
 		Warning( "MatSystemSurface requires the vgui::IVGUI system to run!\n" );
 		return false;
 	}
 
-	g_pISurface = this;
+	Assert( g_pVGuiSurface == this );
 
 	// initialize vgui_control interfaces
-	if (!vgui::VGui_InitInterfacesList( "MATSURFACE", &factory, 1 ))
+	if ( !vgui::VGui_InitInterfacesList( "MATSURFACE", &factory, 1 ) )
 		return false;
 
-	// It's okay if this comes back null
-	ConnectTier1Libraries( &factory, 1 );
 	if ( g_pCVar )
-	{
 		g_pCVr_speeds = g_pCVar->FindVar( "r_speeds" );
-	}
-
 	return true;
 }
 
 void CMatSystemSurface::Disconnect()
 {
 	g_pCVr_speeds = NULL;
-	DisconnectTier1Libraries();
-	g_pMaterialSystem = NULL;
-	g_pFileSystem = NULL;
-	g_pIPanel = NULL;
+	g_pIInput = NULL;
+	BaseClass::Disconnect();
 }
 
 
@@ -212,7 +198,11 @@ void *CMatSystemSurface::QueryInterface( const char *pInterfaceName )
 	if (!Q_strncmp(	pInterfaceName, MAT_SYSTEM_SURFACE_INTERFACE_VERSION, Q_strlen(MAT_SYSTEM_SURFACE_INTERFACE_VERSION) + 1))
 		return (IMatSystemSurface*)this;
 
-	return NULL;
+	// We also implement the IMatSystemSurface interface
+	if (!Q_strncmp(	pInterfaceName, VGUI_SURFACE_INTERFACE_VERSION, Q_strlen(VGUI_SURFACE_INTERFACE_VERSION) + 1))
+		return (vgui::ISurface*)this;
+
+	return BaseClass::QueryInterface( pInterfaceName );
 }
 
 
@@ -221,15 +211,9 @@ void *CMatSystemSurface::QueryInterface( const char *pInterfaceName )
 //-----------------------------------------------------------------------------
 InitReturnVal_t CMatSystemSurface::Init( void )
 {
-	// Allocate a white material
-	bool bFound;
-	m_pWhite = g_pMaterialSystem->FindMaterial( "vgui/white", &bFound, false );
-	if (!m_pWhite)
-	{
-		Warning("Unable to load material vgui/white!\n");
-		return INIT_FAILED;
-	}
-	m_pWhite->IncrementReferenceCount();
+	InitReturnVal_t nRetVal = BaseClass::Init();
+	if ( nRetVal != INIT_OK )
+		return nRetVal;
 
 	m_DrawColor[0] = m_DrawColor[1] = m_DrawColor[2] = m_DrawColor[3] = 255;
 	m_nTranslateX = m_nTranslateY = 0;
@@ -298,6 +282,7 @@ void CMatSystemSurface::Shutdown( void )
  		::RemoveFontResource(m_CustomFontFileNames[i].String());
  	}}
  	m_CustomFontFileNames.RemoveAll();
+	BaseClass::Shutdown();
 }
 
 void CMatSystemSurface::SetEmbeddedPanel(VPANEL pEmbeddedPanel)
@@ -341,15 +326,27 @@ void CMatSystemSurface::AttachToWindow( void *hWnd, bool bLetAppDriveInput )
 {
 	InputDetachFromWindow( m_HWnd );
 	m_HWnd = hWnd;
-	
-	if ( !bLetAppDriveInput )
+	if ( hWnd )
+	{
 		InputAttachToWindow( hWnd );
+		m_bAppDrivesInput = bLetAppDriveInput;
+	}
+	else
+	{
+		// Never call RunFrame stuff
+		m_bAppDrivesInput = true;
+	}
 }
 
 
-void CMatSystemSurface::HandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam )
+bool CMatSystemSurface::HandleInputEvent( const InputEvent_t &event )
 {
-	InputHandleWindowMessage( hwnd, uMsg, wParam, lParam );
+	if ( !m_bAppDrivesInput )
+	{
+		g_pIInput->UpdateButtonState( event );
+	}
+
+	return InputHandleInputEvent( event );
 }
 
 
@@ -502,6 +499,29 @@ void CMatSystemSurface::FinishDrawing( void )
 // frame
 void CMatSystemSurface::RunFrame()
 {
+	int nPollCount = g_pInputSystem->GetPollCount();
+	if ( m_nLastInputPollCount == nPollCount )
+		return;
+
+	// If this isn't true, we've lost input!
+	if ( !m_bAppDrivesInput && m_nLastInputPollCount != nPollCount - 1 )
+	{
+		Assert( 0 );
+		Warning( "Vgui is losing input messages! Call brian!\n" );
+	}
+
+	m_nLastInputPollCount = nPollCount;
+
+	if ( m_bAppDrivesInput )
+		return;
+
+	// Generate all input messages
+	int nEventCount = g_pInputSystem->GetEventCount();
+	const InputEvent_t* pEvents = g_pInputSystem->GetEventData( );
+	for ( int i = 0; i < nEventCount; ++i )
+	{
+		HandleInputEvent( pEvents[i] );
+	}
 }
 
 
@@ -530,16 +550,16 @@ void CMatSystemSurface::PushMakeCurrent(VPANEL pPanel, bool useInSets)
 
 	if (useInSets)
 	{
-		g_pIPanel->GetInset(pPanel, inSets[0], inSets[1], inSets[2], inSets[3]);
+		g_pVGuiPanel->GetInset(pPanel, inSets[0], inSets[1], inSets[2], inSets[3]);
 	}
 
-	g_pIPanel->GetAbsPos(pPanel, absExtents[0], absExtents[1]);
+	g_pVGuiPanel->GetAbsPos(pPanel, absExtents[0], absExtents[1]);
 	int wide, tall;
-	g_pIPanel->GetSize(pPanel, wide, tall);
+	g_pVGuiPanel->GetSize(pPanel, wide, tall);
 	absExtents[2] = absExtents[0] + wide;
 	absExtents[3] = absExtents[1] + tall;
 
-	g_pIPanel->GetClipRect(pPanel, clipRect[0], clipRect[1], clipRect[2], clipRect[3]);
+	g_pVGuiPanel->GetClipRect(pPanel, clipRect[0], clipRect[1], clipRect[2], clipRect[3]);
 
 	int i = m_PaintStateStack.AddToTail();
 	PaintState_t &paintState = m_PaintStateStack[i];
@@ -604,6 +624,13 @@ void CMatSystemSurface::InternalSetMaterial( IMaterial *pMaterial )
 {
 	if (!pMaterial)
 	{
+		// In the beta, material lookup requires the mod search paths and a video mode.
+		if ( !m_pWhite )
+		{
+			bool bFound;
+			m_pWhite = g_pMaterialSystem->FindMaterial( "vgui/white", &bFound, false );
+			m_pWhite->IncrementReferenceCount();
+		}
 		pMaterial = m_pWhite;
 	}
 
@@ -1580,7 +1607,7 @@ void CMatSystemSurface::GetWorkspaceBounds(int &x, int &y, int &iWide, int &iTal
 	// but other embedded panels can be used
 	x = m_WorkSpaceInsets[0];
 	y = m_WorkSpaceInsets[1];
-	g_pIPanel->GetSize(m_pEmbeddedPanel, iWide, iTall);
+	g_pVGuiPanel->GetSize(m_pEmbeddedPanel, iWide, iTall);
 
 	iWide -= m_WorkSpaceInsets[2];
 	iTall -= m_WorkSpaceInsets[3];
@@ -1625,18 +1652,18 @@ void CMatSystemSurface::SetMinimized(VPANEL panel, bool state)
 {
 	if (state)
 	{
-		g_pIPanel->SetPlat(panel, VPANEL_MINIMIZED);
-		g_pIPanel->SetVisible(panel, false);
+		g_pVGuiPanel->SetPlat(panel, VPANEL_MINIMIZED);
+		g_pVGuiPanel->SetVisible(panel, false);
 	}
 	else
 	{
-		g_pIPanel->SetPlat(panel, VPANEL_NORMAL);
+		g_pVGuiPanel->SetPlat(panel, VPANEL_NORMAL);
 	}
 }
 
 bool CMatSystemSurface::IsMinimized(vgui::VPANEL panel)
 {
-	return (g_pIPanel->Plat(panel) == VPANEL_MINIMIZED);
+	return (g_pVGuiPanel->Plat(panel) == VPANEL_MINIMIZED);
 
 }
 
@@ -1726,7 +1753,7 @@ bool CMatSystemSurface::IsWithin(int x, int y)
 
 bool CMatSystemSurface::ShouldPaintChildPanel(VPANEL childPanel)
 {
-	if (m_pRestrictedPanel && !g_pIPanel->HasParent(childPanel, m_pRestrictedPanel))
+	if (m_pRestrictedPanel && !g_pVGuiPanel->HasParent(childPanel, m_pRestrictedPanel))
 		return false;
 
 	bool isPopup = ipanel()->IsPopup(childPanel);
@@ -1763,10 +1790,10 @@ bool CMatSystemSurface::HasFocus()
 void CMatSystemSurface::BringToFront(VPANEL panel)
 {
 	// move panel to top of list
-	g_pIPanel->MoveToFront(panel);
+	g_pVGuiPanel->MoveToFront(panel);
 
 	// move panel to top of popup list
-	if ( g_pIPanel->IsPopup( panel ) )
+	if ( g_pVGuiPanel->IsPopup( panel ) )
 	{
 		MovePopupToFront( panel );
 	}
@@ -1837,9 +1864,9 @@ void CMatSystemSurface::EnableMouseCapture(VPANEL panel, bool state)
 //-----------------------------------------------------------------------------
 void CMatSystemSurface::CreatePopup(VPANEL panel, bool minimized,  bool showTaskbarIcon, bool disabled , bool mouseInput , bool kbInput)
 {
-	if (!g_pIPanel->GetParent(panel))
+	if (!g_pVGuiPanel->GetParent(panel))
 	{
-		g_pIPanel->SetParent(panel, GetEmbeddedPanel());
+		g_pVGuiPanel->SetParent(panel, GetEmbeddedPanel());
 	}
 	((VPanel *)panel)->SetPopup(true);
 	((VPanel *)panel)->SetKeyBoardInputEnabled(kbInput);
@@ -1864,7 +1891,7 @@ void CMatSystemSurface::CreatePopup(VPANEL panel, bool minimized,  bool showTask
 //-----------------------------------------------------------------------------
 void CMatSystemSurface::AddPanel(VPANEL panel)
 {
-	if (g_pIPanel->IsPopup(panel))
+	if (g_pVGuiPanel->IsPopup(panel))
 	{
 		// turn it into a popup menu
 		CreatePopup(panel, false);
@@ -1938,20 +1965,20 @@ void CMatSystemSurface::RemovePopup( vgui::VPANEL panel )
 //-----------------------------------------------------------------------------
 void CMatSystemSurface::AddPopupsToList( VPANEL panel )
 {
-	if (!g_pIPanel->IsVisible(panel))
+	if (!g_pVGuiPanel->IsVisible(panel))
 		return;
 
 	// Add to popup list as we visit popups
 	// Note:  popup list is cleared in RunFrame which occurs before this call!!!
-	if ( g_pIPanel->IsPopup( panel ) )
+	if ( g_pVGuiPanel->IsPopup( panel ) )
 	{
 		AddPopup( panel );
 	}
 
-	int count = g_pIPanel->GetChildCount(panel);
+	int count = g_pVGuiPanel->GetChildCount(panel);
 	for (int i = 0; i < count; ++i)
 	{
-		VPANEL child = g_pIPanel->GetChild(panel, i);
+		VPANEL child = g_pVGuiPanel->GetChild(panel, i);
 		AddPopupsToList( child );
 	}
 }

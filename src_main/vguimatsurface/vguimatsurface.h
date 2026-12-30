@@ -33,12 +33,8 @@ namespace vgui
 // Globals...
 //-----------------------------------------------------------------------------
 extern IMaterialSystem *g_pMaterialSystem;
-extern IFileSystem *g_pFileSystem;
-extern vgui::IPanel *g_pIPanel;
 extern vgui::IInputInternal *g_pIInput;
-extern vgui::ISurface *g_pISurface;
-extern vgui::IVGui *g_pIVGUI;
-	    
+
 #endif // VGUIMATSURFACE_H
 
 

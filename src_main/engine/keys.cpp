@@ -25,6 +25,7 @@
 #include "filesystem.h"
 #include "filesystem_engine.h"
 #include "vgui_int.h"
+#include "vgui_baseui_interface.h"
 #include "cvar.h"
 #include "cmd.h"
 #include "client.h"
@@ -565,6 +566,10 @@ void Key_Event( const InputEvent_t &event )
 {
 #ifndef SWDS
 	bool bDown = event.m_nType != IE_ButtonReleased;
+	EngineVGui()->UpdateButtonState( event );
+	if ( !eng->IsTrapping() && EngineVGui()->Key_Event( event ) && bDown )
+		return;
+
 	ButtonCode_t code = (ButtonCode_t)event.m_nData;
 	if ( code >= MOUSE_LEFT && code <= MOUSE_5 )
 	{
@@ -628,15 +633,6 @@ void Key_Event (int key, bool down)
 		Error ("ctrl-alt-del pressed");
 	}
 
-	if ( key == K_F1 )
-	{
-		if ( keydown[ K_SHIFT ] )
-		{
-			VGui_DebugSystemKeyPressed();
-			return;
-		}
-	}
-
 	if (!down)
 	{
 		key_repeats[key] = 0;
@@ -672,7 +668,7 @@ void Key_Event (int key, bool down)
 	}
 	else
 	{
-		if ( vgui::surface()->NeedKBInput() )
+		if ( key != '`' && vgui::surface()->NeedKBInput() )
 			return;
 	}
 
@@ -707,12 +703,6 @@ void Key_Event (int key, bool down)
 				Cbuf_AddText (cmd);
 			}
 		}
-		return;
-	}
-
-	if ( key == K_ESCAPE && VGui_GameUIKeyPressed() )
-	{
-		// game ui handled it, so don't pass on
 		return;
 	}
 

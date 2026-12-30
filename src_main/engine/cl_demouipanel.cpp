@@ -41,6 +41,17 @@
 
 using namespace vgui;
 
+CDemoUIPanel *g_pDemoUI = NULL;
+
+void CDemoUIPanel::InstallDemoUI( vgui::Panel *parent )
+{
+	if ( g_pDemoUI )
+		return;	// UI already created
+
+	g_pDemoUI = new CDemoUIPanel( parent );
+	Assert( g_pDemoUI );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Basic help dialog
 //-----------------------------------------------------------------------------
@@ -89,7 +100,7 @@ CDemoUIPanel::CDemoUIPanel( vgui::Panel *parent ) : vgui::Frame( parent, "DemoUI
 
 	LoadControlSettings("Resource\\DemoUIPanel.res");
 
-	SetVisible( true );
+	SetVisible( false );
 	SetSizeable( false );
 	SetMoveable( true );
 
@@ -107,17 +118,29 @@ CDemoUIPanel::CDemoUIPanel( vgui::Panel *parent ) : vgui::Frame( parent, "DemoUI
 //-----------------------------------------------------------------------------
 CDemoUIPanel::~CDemoUIPanel()
 {
+	g_pDemoUI = NULL;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CDemoUIPanel::OnClose()
+void DemoUI_f()
 {
-//	GetDoc()->SaveDialogState(this, "Options");
-//	BaseClass::OnClose();
-	return;
+	if ( !g_pDemoUI )
+		return;
+
+	if ( g_pDemoUI->IsVisible() )
+	{
+		g_pDemoUI->Close();
+	}
+	else
+	{
+		g_pDemoUI->Activate();
+	}
 }
+
+static ConCommand demoui( "demoui", DemoUI_f, "Show/hide the demo player UI.", FCVAR_DONTRECORD );
+
 
 void CDemoUIPanel::OnTick()
 {

@@ -122,7 +122,6 @@ bool VGui_InitInterfacesList( const char *moduleName, CreateInterfaceFn *factory
 	if (!g_pVGuiInterface)
 		return false;
 
-	g_pVGuiInterface->Init( factoryList, numFactories );
 
 	if ( g_pSchemeInterface && 
 		 g_pSurfaceInterface && 

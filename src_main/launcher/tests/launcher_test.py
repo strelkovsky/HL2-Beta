@@ -71,11 +71,12 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run(expected="FAILED Load: inputsystem.dll", calls=[])
     (work / "inputsystem.dll").rename(binary / "inputsystem.dll")
 
+    (binary / "vgui2.dll").rename(work / "real_vgui2.dll")
     # Load the real engine factory but stop before entering the game.
     shutil.copyfile(work / "test_engine.dll", binary / "vgui2.dll")
     log = run(expected="FAILED Connect", env={"TEST_INCOMPLETE_VGUI": "1", "TEST_NO_ENGINE": "1"})
     assert "Ready engine.dll [VENGINE_LAUNCHER_API_VERSION004]" in log, log
-    shutil.copyfile(build / "bin/vgui2.dll", binary / "vgui2.dll")
+    shutil.copyfile(work / "real_vgui2.dll", binary / "vgui2.dll")
     (binary / "engine.dll").rename(work / "real_engine.dll")
     run(expected="FAILED Load: engine.dll", calls=[])
     shutil.copyfile(work / "test_engine.dll", binary / "engine.dll")
@@ -85,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     (binary / "vgui2.dll").rename(work / "vgui.dll")
     log = run(expected="FAILED Load")
     assert "] Disconnect " not in log and "] Shutdown " in log, log
-    shutil.copyfile(build / "bin/vgui2.dll", binary / "vgui2.dll")
+    shutil.copyfile(work / "real_vgui2.dll", binary / "vgui2.dll")
     run(expected="FAILED Connect: VENGINE", env={"TEST_CONNECT_FAIL": "1"}, calls=[b"Connect"])
     run(expected="FAILED Init: VENGINE", env={"TEST_INIT_FAIL": "1"},
         calls=[b"Connect", b"SetStartupInfo", b"Init", b"Disconnect"])
@@ -95,7 +96,9 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
               env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
-    assert log.count("] Disconnect ") == 2 and log.count("] Shutdown ") == 2, log
+    for module in ("vgui2.dll", "vguimatsurface.dll"):
+        assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
+    assert log.count("] Shutdown VFileSystem009") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")
     assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
     run("-game", "my mod", "+map", "test", "-vulkan", "-noshaderapi", calls=lifecycle)

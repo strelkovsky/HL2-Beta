@@ -26,8 +26,8 @@ void InitInput();
 void InputAttachToWindow(void *hwnd);
 void InputDetachFromWindow(void *hwnd);
 
-// If input isn't hooked, this forwards messages to vgui.
-void InputHandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam );
+struct InputEvent_t;
+bool InputHandleInputEvent( const InputEvent_t &event );
 
 
 //-----------------------------------------------------------------------------

@@ -31,7 +31,8 @@
 #include "host.h"
 #include "profile.h"
 #include "cdll_int.h"
-#include "vgui_int.h"
+#include "tier3/tier3.h"
+#include "VGuiMatSurface/IMatSystemSurface.h"
 #include "sound.h"
 #include "conprint.h"
 #include "tier0/vcrmode.h"
@@ -54,10 +55,10 @@ void ClearIOStates( void );
 //-----------------------------------------------------------------------------
 enum GameInputEventType_t
 {
-	IE_VGuiMessage = IE_FirstVguiEvent,
 	IE_Close = IE_FirstAppEvent,
 	IE_WindowMove,
 	IE_AppActivated,
+	IE_RecordGameMessage,
 };
 
 //-----------------------------------------------------------------------------
@@ -218,11 +219,11 @@ void CGame::DispatchInputEvent( const InputEvent_t &event )
 		Key_Event( event );
 		break;
 
-	case IE_VGuiMessage:
-		VGui_HandleWindowMessage( m_hWindow, event.m_nData, event.m_nData2, event.m_nData3 );
-		break;
-
 	default:
+		// Let vgui have the first whack at events
+		if ( g_pMatSystemSurface && g_pMatSystemSurface->HandleInputEvent( event ) )
+			break;
+
 		for ( int i=0; i < ARRAYSIZE( g_GameMessageHandlers ); i++ )
 		{
 			if ( g_GameMessageHandlers[i].m_nEventType == event.m_nType )
@@ -238,7 +239,7 @@ void CGame::DispatchInputEvent( const InputEvent_t &event )
 
 void CGame::DispatchAllStoredGameMessages()
 {
-	// The beta VCR stream and IMatSystemSurface both use Win32 messages.
+	// The beta VCR stream stores Win32 messages. Translate them only during playback.
 	if ( g_pVCR->GetMode() == VCR_Playback )
 	{
 		UINT msg;
@@ -246,10 +247,24 @@ void CGame::DispatchAllStoredGameMessages()
 		LPARAM lParam;
 		while ( g_pVCR->Hook_PlaybackGameMsg( msg, wParam, lParam ) )
 		{
-			InputEvent_t event = { IE_VGuiMessage, g_pInputSystem->GetPollTick(), (int)msg, (int)wParam, lParam };
-			DispatchInputEvent( event );
+			InputEvent_t event = {};
+			event.m_nTick = g_pInputSystem->GetPollTick();
 			switch ( msg )
 			{
+			case WM_CHAR:
+			case WM_SYSCHAR:
+				event.m_nType = IE_KeyTyped;
+				event.m_nData = wParam;
+				break;
+			case WM_SETCURSOR:
+				event.m_nType = IE_SetCursor;
+				break;
+			case WM_MOUSEMOVE:
+				event.m_nType = IE_AnalogValueChanged;
+				event.m_nData = MOUSE_XY;
+				event.m_nData2 = (short)LOWORD( lParam );
+				event.m_nData3 = (short)HIWORD( lParam );
+				break;
 			case WM_ACTIVATEAPP:
 				event.m_nType = IE_AppActivated;
 				event.m_nData = wParam;
@@ -270,18 +285,40 @@ void CGame::DispatchAllStoredGameMessages()
 				event.m_nType = ( msg == WM_KEYUP || msg == WM_SYSKEYUP ) ? IE_ButtonReleased : IE_ButtonPressed;
 				event.m_nData = g_pInputSystem->ScanCodeToButtonCode( lParam );
 				event.m_nData2 = g_pInputSystem->VirtualKeyToButtonCode( wParam );
+				if ( event.m_nType == IE_ButtonPressed )
+				{
+					if ( !( lParam & ( 1 << 30 ) ) )
+						DispatchInputEvent( event );
+					event.m_nType = IE_KeyCodeTyped;
+					event.m_nData = event.m_nData2;
+					for ( int i = 0; i < LOWORD( lParam ); ++i )
+						DispatchInputEvent( event );
+					continue;
+				}
 				break;
 			case WM_MOUSEWHEEL:
 				event.m_nType = IE_ButtonPressed;
 				event.m_nData = (short)HIWORD( wParam ) > 0 ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN;
+				event.m_nData2 = event.m_nData;
 				DispatchInputEvent( event );
 				event.m_nType = IE_ButtonReleased;
+				DispatchInputEvent( event );
+				event.m_nType = IE_AnalogValueChanged;
+				event.m_nData = MOUSE_WHEEL;
+				event.m_nData3 = (short)HIWORD( wParam ) / WHEEL_DELTA;
 				break;
 			default:
 				if ( msg < WM_LBUTTONDOWN || msg > MS_WM_XBUTTONDBLCLK )
 					continue;
+				event.m_nType = IE_LocateMouseClick;
+				event.m_nData = (short)LOWORD( lParam );
+				event.m_nData2 = (short)HIWORD( lParam );
+				DispatchInputEvent( event );
 				event.m_nType = ( msg == WM_LBUTTONUP || msg == WM_RBUTTONUP || msg == WM_MBUTTONUP || msg == MS_WM_XBUTTONUP ) ? IE_ButtonReleased : IE_ButtonPressed;
 				event.m_nData = msg >= MS_WM_XBUTTONDOWN ? ( HIWORD( wParam ) == 1 ? MOUSE_4 : MOUSE_5 ) : MOUSE_LEFT + ( msg - WM_LBUTTONDOWN ) / 3;
+				event.m_nData2 = event.m_nData;
+				if ( msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK || msg == WM_MBUTTONDBLCLK || msg == MS_WM_XBUTTONDBLCLK )
+					event.m_nType = IE_ButtonDoubleClicked;
 				break;
 			}
 			DispatchInputEvent( event );
@@ -296,9 +333,9 @@ void CGame::DispatchAllStoredGameMessages()
 			const InputEvent_t &event = pEvents[i];
 			switch ( event.m_nType )
 			{
-			case IE_VGuiMessage:
+			case IE_RecordGameMessage:
 				g_pVCR->Hook_RecordGameMsg( event.m_nData, event.m_nData2, event.m_nData3 );
-				break;
+				continue;
 			case IE_WindowMove:
 				g_pVCR->Hook_RecordGameMsg( WM_MOVE, 0, MAKELPARAM( event.m_nData, event.m_nData2 ) );
 				break;
@@ -353,11 +390,11 @@ LRESULT CGame::WindowProc (
 
 	InputEvent_t event = {};
 	event.m_nTick = g_pInputSystem->GetPollTick();
-	if ( ( uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST ) ||
+	if ( g_pVCR->GetMode() == VCR_Record && ( ( uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST ) ||
 		 ( uMsg >= WM_MOUSEFIRST && uMsg <= MS_WM_XBUTTONDBLCLK ) ||
-		 uMsg == WM_SETFOCUS || uMsg == WM_SETCURSOR )
+		 uMsg == WM_SETFOCUS || uMsg == WM_SETCURSOR ) )
 	{
-		event.m_nType = IE_VGuiMessage;
+		event.m_nType = IE_RecordGameMessage;
 		event.m_nData = uMsg;
 		event.m_nData2 = wParam;
 		event.m_nData3 = lParam;
@@ -672,6 +709,8 @@ bool CGame::AttachToWindow()
 
 	g_pInputSystem->AttachToWindow( m_hWindow );
 	g_pInputSystem->EnableInput( true );
+	g_pMatSystemSurface->AttachToWindow( m_hWindow, true );
+	g_pMatSystemSurface->EnableWindowsMessages( true );
 	return true;
 }
 
@@ -680,6 +719,8 @@ void CGame::DetachFromWindow()
 	if ( !m_hWindow || !m_ChainedWindowProc )
 		return;
 
+	g_pMatSystemSurface->EnableWindowsMessages( false );
+	g_pMatSystemSurface->AttachToWindow( NULL );
 	g_pInputSystem->EnableInput( false );
 	g_pInputSystem->DetachFromWindow();
 

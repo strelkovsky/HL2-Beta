@@ -48,7 +48,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_surfacelib.lib;$(ProjectDir)..\lib\public\vgui_controls.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;gdi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_surfacelib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_controls.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;gdi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\common\\;..\lib\public\\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -72,7 +72,7 @@
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_surfacelib.lib;$(ProjectDir)..\lib\public\vgui_controls.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;gdi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_surfacelib.lib;$(HL2OutputRoot)lib\$(Configuration)\vgui_controls.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;gdi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\common\\;..\lib\public\\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -149,6 +149,20 @@
     <ProjectReference Include="..\vgui2\vgui_surfacelib\vgui_surfacelib.vcxproj">
       <Project>{FF3B3496-2A3B-586E-A6C3-CE8DB0F8323E}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\vgui2\controls\vgui_controls.vcxproj">
+      <Project>{AEC4BA89-DCEE-59CB-BE01-F80811318D9D}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier3\tier3.vcxproj">
+      <Project>{2016F937-136A-4182-BA4C-E179BE64AD52}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />

@@ -6,7 +6,6 @@
 //=============================================================================
 
 #include "GameConsoleDialog.h"
-#include "BaseUI/IBaseUI.h"
 
 #include <vgui/IInput.h>
 #include <vgui/IScheme.h>
@@ -27,7 +26,6 @@
 
 using namespace vgui;
 
-extern IBaseUI *baseuifuncs;
 
 
 #include "Taskbar.h"
@@ -535,10 +533,7 @@ void CGameConsoleDialog::OnTextChanged(Panel *panel)
 
 		// close the console
 		PostMessage(this, new KeyValues("Close"));
-		if(baseuifuncs)
-		{
-			baseuifuncs->HideGameUI();
-		}
+		engine->ClientCmd( "gameui_hide" );
 		
 		return;
 	}

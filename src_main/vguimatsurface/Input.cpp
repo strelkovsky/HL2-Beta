@@ -12,10 +12,12 @@
 // $NoKeywords: $
 //=============================================================================
 
+#include "inputsystem/iinputsystem.h"
 #include <windows.h>
 #include <zmouse.h>
 
 #include "input.h"
+#include "VGuiMatSurface/IMatSystemSurface.h"
 #include "VGuiMatSurface.h"
 #include "../vgui2/src/VPanel.h"
 
@@ -31,6 +33,7 @@
 #include "../vgui2/src/vgui_key_translation.h"
 
 #include <vgui/IInputInternal.h>
+#include "tier3/tier3.h"
 
 using namespace vgui;
 
@@ -41,6 +44,7 @@ static WNDPROC s_ChainedWindowProc = NULL;
 static bool s_bInputEnabled = true;
 extern HWND thisWindow;
 
+
 //-----------------------------------------------------------------------------
 // Initializes the input system
 //-----------------------------------------------------------------------------
@@ -49,162 +53,87 @@ void InitInput()
 	EnableInput( true );
 }
 
-static const int MS_WM_XBUTTONDOWN	= 0x020B;
-static const int MS_WM_XBUTTONUP	= 0x020C;
-static const int MS_MK_BUTTON4		= 0x0020;
-static const int MS_MK_BUTTON5		= 0x0040;
 
 //-----------------------------------------------------------------------------
 // Handles input messages
 //-----------------------------------------------------------------------------
 static LRESULT CALLBACK MatSurfaceWindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam )
 {
-	VPANEL panel = NULL;
-	IClientPanel *client = NULL;
+	if ( !s_bInputEnabled )
+		goto chainWndProc;
 
+	InputEvent_t event;
+	memset( &event, 0, sizeof(event) );
+	event.m_nTick = g_pInputSystem->GetPollTick();
+	switch(uMsg)
 	{
-		panel = g_pIVGUI->HandleToPanel(::GetWindowLong(hwnd, GWL_USERDATA));
+	case WM_QUIT:
+		// According to windows docs, WM_QUIT should never be passed to wndprocs
+		Assert( 0 );
+		break;
 
-		if (panel)
+	// All mouse messages need to mark where the click occurred before chaining down
+	case WM_LBUTTONDOWN:
+	case WM_RBUTTONDOWN:
+	case WM_MBUTTONDOWN:
+	case MS_WM_XBUTTONDOWN:
+	case WM_LBUTTONUP:
+	case WM_RBUTTONUP:
+	case WM_MBUTTONUP:
+	case MS_WM_XBUTTONUP:
+	case WM_LBUTTONDBLCLK:
+	case WM_RBUTTONDBLCLK:
+	case WM_MBUTTONDBLCLK:
+	case MS_WM_XBUTTONDBLCLK:
+		event.m_nType = IE_LocateMouseClick;
+		event.m_nData = (short)LOWORD(lParam);
+		event.m_nData2 = (short)HIWORD(lParam);
+		g_pInputSystem->PostUserEvent( event );
+		break;
+
+	case WM_SETCURSOR:
+		event.m_nType = IE_SetCursor;
+		g_pInputSystem->PostUserEvent( event );
+		break;
+
+	// Need to deal with key repeat for keydown since inputsystem doesn't
+	case WM_KEYDOWN:
+	case WM_SYSKEYDOWN:
 		{
-			client = ((VPanel *)panel)->Client();
+			// First have to insert the edge case event
+			int nRetVal = 0;
+			if ( s_ChainedWindowProc )
+			{
+				nRetVal = CallWindowProcW( s_ChainedWindowProc, hwnd, uMsg, wParam, lParam );
+			}
+
+			int nKeyRepeat = LOWORD( lParam );
+			for ( int i = 0; i < nKeyRepeat; ++i )
+			{
+				event.m_nType = IE_KeyCodeTyped;
+				event.m_nData = KeyCode_VirtualKeyToVGUI( wParam );
+				g_pInputSystem->PostUserEvent( event );
+			}
+
+			return nRetVal;
 		}
+
+	case WM_SYSCHAR:
+	case WM_CHAR:
+		event.m_nType = IE_KeyTyped;
+		event.m_nData = (int)wParam;
+		g_pInputSystem->PostUserEvent( event );
+		break;
 	}
 
-	if (s_bInputEnabled)
-	{
-		switch(uMsg)
-		{
-			case MS_WM_XBUTTONDOWN:
-			{
-				if ( HIWORD( wParam ) == 1 )
-				{
-					g_pIInput->InternalMousePressed(MOUSE_4);
-				}
-				else
-				{
-					g_pIInput->InternalMousePressed(MOUSE_5);
-				}
-				break;
-			}
-			case MS_WM_XBUTTONUP:
-			{
-				if ( HIWORD( wParam ) == 1 )
-				{
-					g_pIInput->InternalMouseReleased(MOUSE_4);
-				}
-				else
-				{
-					g_pIInput->InternalMouseReleased(MOUSE_5);
-				}
-				break;
-			}
-			case WM_SETFOCUS:
-			{
-				// FIXME: pass focus around somehow!!
-			//	g_pIPanel->Client(g_pISurface->GetEmbeddedPanel())->RequestFocus();
-				break;
-			}
-			case WM_SETCURSOR:
-			{
-				ActivateCurrentCursor();
-				break;
-			}
-			case WM_MOUSEMOVE:
-			{
-				g_pIInput->InternalCursorMoved((short)LOWORD(lParam),(short)HIWORD(lParam));
-				break;
-			}
-			case WM_LBUTTONDOWN:
-			{
-				g_pIInput->InternalMousePressed(MOUSE_LEFT);
-				break;
-			}
-			case WM_RBUTTONDOWN:
-			{
-				g_pIInput->InternalMousePressed(MOUSE_RIGHT);
-				break;
-			}
-			case WM_MBUTTONDOWN:
-			{
-				g_pIInput->InternalMousePressed(MOUSE_MIDDLE);
-				break;
-			}
-			case WM_LBUTTONUP:
-			{
-				g_pIInput->InternalMouseReleased(MOUSE_LEFT);
-				break;
-			}
-			case WM_RBUTTONUP:
-			{
-				g_pIInput->InternalMouseReleased(MOUSE_RIGHT);
-				break;
-			}
-			case WM_MBUTTONUP:
-			{
-				g_pIInput->InternalMouseReleased(MOUSE_MIDDLE);
-				break;
-			}
-			case WM_LBUTTONDBLCLK:
-			{
-				g_pIInput->InternalMouseDoublePressed(MOUSE_LEFT);
-				break;
-			}
-			case WM_RBUTTONDBLCLK:
-			{
-				g_pIInput->InternalMouseDoublePressed(MOUSE_RIGHT);
-				break;
-			}
-			case WM_MBUTTONDBLCLK:
-			{
-				g_pIInput->InternalMouseDoublePressed(MOUSE_MIDDLE);
-				break;
-			}
-			case WM_MOUSEWHEEL:
-			{
-				g_pIInput->InternalMouseWheeled(((short)HIWORD(wParam))/WHEEL_DELTA);
-				break;
-			}
-			case WM_KEYDOWN:
-			case WM_SYSKEYDOWN:
-			{
-				int code=wParam;
-				if(!(lParam&(1<<30)))
-				{
-					g_pIInput->InternalKeyCodePressed( KeyCode_VirtualKeyToVGUI( code ) );
-				}
-				g_pIInput->InternalKeyCodeTyped( KeyCode_VirtualKeyToVGUI( code ) );
-				break;
-			}
-			case WM_SYSCHAR:
-			case WM_CHAR:
-			{
-				int unichar = wParam;
-				g_pIInput->InternalKeyTyped(unichar);
-				break;
-			}
-			case WM_KEYUP:
-			case WM_SYSKEYUP:
-			{
-				int code=wParam;
-				g_pIInput->InternalKeyCodeReleased( KeyCode_VirtualKeyToVGUI( code ) );
-				break;
-			}
-		}
-	}
-
+chainWndProc:
 	if ( s_ChainedWindowProc )
-	{
-		Assert( s_ChainedWindowProc );
-		return CallWindowProc( s_ChainedWindowProc, hwnd, uMsg, wParam, lParam );
-	}
-	else
-	{
-		// This means the application is driving the messages (calling our window procedure manually)
-		// rather than us hooking their window procedure. The engine needs to do this in order for VCR 
-		// mode to play back properly.
-		return 0;	
-	}
+		return CallWindowProcW( s_ChainedWindowProc, hwnd, uMsg, wParam, lParam );
+
+	// This means the application is driving the messages (calling our window procedure manually)
+	// rather than us hooking their window procedure. The engine needs to do this in order for VCR
+	// mode to play back properly.
+	return 0;
 }
 
 
@@ -213,11 +142,7 @@ static LRESULT CALLBACK MatSurfaceWindowProc( HWND hwnd, UINT uMsg, WPARAM wPara
 //-----------------------------------------------------------------------------
 void EnableInput( bool bEnable )
 {
-#if 0 // #ifdef BENCHMARK
-	s_bInputEnabled = false;
-#else
 	s_bInputEnabled = bEnable;
-#endif
 }
 
 
@@ -226,24 +151,129 @@ void EnableInput( bool bEnable )
 //-----------------------------------------------------------------------------
 void InputAttachToWindow(void *hwnd)
 {
-	s_ChainedWindowProc = (WNDPROC)GetWindowLong( (HWND)hwnd, GWL_WNDPROC );
-	SetWindowLong( (HWND)hwnd, GWL_WNDPROC, (LONG)MatSurfaceWindowProc );
+	s_ChainedWindowProc = (WNDPROC)GetWindowLongPtrW( (HWND)hwnd, GWLP_WNDPROC );
+	SetWindowLongPtrW( (HWND)hwnd, GWLP_WNDPROC, (LONG_PTR)MatSurfaceWindowProc );
 }
 
 void InputDetachFromWindow(void *hwnd)
 {
 	if (!hwnd)
 		return;
-	Assert( s_ChainedWindowProc ); 
-	SetWindowLong( (HWND)hwnd, GWL_WNDPROC, (LONG)s_ChainedWindowProc );
+	if ( s_ChainedWindowProc )
+	{
+		SetWindowLongPtrW( (HWND)hwnd, GWLP_WNDPROC, (LONG_PTR)s_ChainedWindowProc );
+		s_ChainedWindowProc = NULL;
+	}
 }
 
 
-void InputHandleWindowMessage( void *hwnd, unsigned int uMsg, unsigned int wParam, long lParam )
+//-----------------------------------------------------------------------------
+// Converts an input system button code to a vgui key code
+// FIXME: Remove notion of vgui::KeyCode + vgui::MouseCode altogether
+//-----------------------------------------------------------------------------
+static vgui::KeyCode ButtonCodeToKeyCode( ButtonCode_t buttonCode )
 {
-	MatSurfaceWindowProc( (HWND)hwnd, uMsg, wParam, lParam );
+	return ( vgui::KeyCode )buttonCode;
+}
+
+static vgui::MouseCode ButtonCodeToMouseCode( ButtonCode_t buttonCode )
+{
+	return ( vgui::MouseCode )( buttonCode - MOUSE_FIRST );
 }
 
 
+//-----------------------------------------------------------------------------
+// Handles an input event, returns true if the event should be filtered
+// from the rest of the game
+//-----------------------------------------------------------------------------
+bool InputHandleInputEvent( const InputEvent_t &event )
+{
+	switch( event.m_nType )
+	{
+	case IE_ButtonPressed:
+		{
+			// NOTE: data2 is the virtual key code (data1 contains the scan-code one)
+			ButtonCode_t code = (ButtonCode_t)event.m_nData2;
+			if ( IsKeyCode( code ) )
+			{
+				vgui::KeyCode keyCode = ButtonCodeToKeyCode( code );
+				return g_pIInput->InternalKeyCodePressed( keyCode );
+			}
 
+			if ( code >= MOUSE_FIRST && code <= ::MOUSE_5 )
+			{
+				vgui::MouseCode mouseCode = ButtonCodeToMouseCode( code );
+				return g_pIInput->InternalMousePressed( mouseCode );
+			}
+		}
+		break;
 
+	case IE_ButtonReleased:
+		{
+			// NOTE: data2 is the virtual key code (data1 contains the scan-code one)
+			ButtonCode_t code = (ButtonCode_t)event.m_nData2;
+			if ( IsKeyCode( code ) )
+			{
+				vgui::KeyCode keyCode = ButtonCodeToKeyCode( code );
+				return g_pIInput->InternalKeyCodeReleased( keyCode );
+			}
+
+			if ( code >= MOUSE_FIRST && code <= ::MOUSE_5 )
+			{
+				vgui::MouseCode mouseCode = ButtonCodeToMouseCode( code );
+				return g_pIInput->InternalMouseReleased( mouseCode );
+			}
+		}
+		break;
+
+	case IE_ButtonDoubleClicked:
+		{
+			// NOTE: data2 is the virtual key code (data1 contains the scan-code one)
+			ButtonCode_t code = (ButtonCode_t)event.m_nData2;
+			if ( code >= MOUSE_FIRST && code <= ::MOUSE_5 )
+			{
+				vgui::MouseCode mouseCode = ButtonCodeToMouseCode( code );
+				return g_pIInput->InternalMouseDoublePressed( mouseCode );
+			}
+		}
+		break;
+
+	case IE_AnalogValueChanged:
+		{
+			if ( event.m_nData == MOUSE_WHEEL )
+				return g_pIInput->InternalMouseWheeled( event.m_nData3 );
+			if ( event.m_nData == MOUSE_XY )
+				return g_pIInput->InternalCursorMoved( event.m_nData2, event.m_nData3 );
+		}
+		break;
+
+	case IE_KeyCodeTyped:
+		{
+			vgui::KeyCode code = (vgui::KeyCode)event.m_nData;
+			g_pIInput->InternalKeyCodeTyped( code );
+		}
+		return true;
+
+	case IE_KeyTyped:
+		g_pIInput->InternalKeyTyped( (wchar_t)event.m_nData );
+		return true;
+
+	case IE_Quit:
+		g_pVGui->Stop();
+		return true;
+
+	case IE_VGuiClose:
+		// FIXME: Change this so we don't stop until 'save' occurs, etc.
+		g_pVGui->Stop();
+		return true;
+
+	case IE_SetCursor:
+		ActivateCurrentCursor();
+		return true;
+	case IE_LocateMouseClick:
+		g_pIInput->InternalCursorMoved( event.m_nData, event.m_nData2 );
+		return true;
+
+	}
+	return false;
+}

@@ -424,18 +424,22 @@ void C_VGuiScreen::ClientThink( void )
 
 	if (m_nButtonPressed & IN_ATTACK)
 	{
+		g_InputInternal->SetMouseCodeState( vgui::MOUSE_LEFT, vgui::BUTTON_PRESSED );
 		g_InputInternal->InternalMousePressed(vgui::MOUSE_LEFT);
 	}
 	if (m_nButtonPressed & IN_ATTACK2)
 	{
+		g_InputInternal->SetMouseCodeState( vgui::MOUSE_RIGHT, vgui::BUTTON_PRESSED );
 		g_InputInternal->InternalMousePressed(vgui::MOUSE_RIGHT);
 	}
 	if ( (m_nButtonReleased & IN_ATTACK) || m_bLooseThinkNextFrame) // for a button release on loosing focus
 	{
+		g_InputInternal->SetMouseCodeState( vgui::MOUSE_LEFT, vgui::BUTTON_RELEASED );
 		g_InputInternal->InternalMouseReleased(vgui::MOUSE_LEFT);
 	}
 	if (m_nButtonReleased & IN_ATTACK2)
 	{
+		g_InputInternal->SetMouseCodeState( vgui::MOUSE_RIGHT, vgui::BUTTON_RELEASED );
 		g_InputInternal->InternalMouseReleased(vgui::MOUSE_RIGHT);
 	}
 

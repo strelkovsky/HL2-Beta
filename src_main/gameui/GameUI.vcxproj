@@ -122,7 +122,6 @@
     <ClInclude Include=".\DemoPlayerFileDialog.h" />
     <ClInclude Include=".\GameConsole.h" />
     <ClInclude Include=".\GameUI_Interface.h" />
-    <ClInclude Include="..\public\BaseUI\IBaseUI.h" />
     <ClInclude Include="..\public\cl_dll\IGameClientExports.h" />
     <ClInclude Include="..\public\BaseUI\IGameConsole.h" />
     <ClInclude Include="..\common\GameUI\IGameUI.h" />

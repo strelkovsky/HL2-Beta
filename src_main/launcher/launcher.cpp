@@ -197,16 +197,13 @@ bool CSourceAppSystemGroup::Create()
 {
 	unsigned long st = Plat_MSTime();
 
-	// VGUI still uses the beta interfaces.
-	if ( LoadModule( "vguimatsurface.dll" ) == APP_MODULE_INVALID ||
-		 LoadModule( "vgui2.dll" ) == APP_MODULE_INVALID )
-		return false;
-
 	AppSystemInfo_t appSystems[] =
 	{
 		{ "engine.dll", CVAR_QUERY_INTERFACE_VERSION },
 		{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
 		{ "materialsystem.dll", MATERIAL_SYSTEM_INTERFACE_VERSION },
+		{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
+		{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
 		{ "", "" }
 	};
@@ -219,8 +216,20 @@ bool CSourceAppSystemGroup::Create()
 	else
 	{
 		CreateInterfaceFn engineFactory = Sys_GetFactory( "engine.dll" );
-		if ( !engineFactory || ( FindSystem( CVAR_QUERY_INTERFACE_VERSION ) && !FindSystem( INPUTSYSTEM_INTERFACE_VERSION ) ) )
+		if ( !engineFactory )
 			return false;
+
+		if ( FindSystem( CVAR_QUERY_INTERFACE_VERSION ) )
+		{
+			if ( !FindSystem( INPUTSYSTEM_INTERFACE_VERSION ) || !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) ||
+				!FindSystem( VGUI_SURFACE_INTERFACE_VERSION ) )
+				return false;
+			if ( !FindSystem( VGUI_IVGUI_INTERFACE_VERSION ) )
+			{
+				ReportLauncherError( "Interface missing", "vgui2.dll [" VGUI_IVGUI_INTERFACE_VERSION "]" );
+				return false;
+			}
+		}
 
 		m_pEngineAPI002 = (IEngineAPI002 *)engineFactory( VENGINE_LAUNCHER_API_VERSION_002, NULL );
 		if ( m_pEngineAPI002 )
@@ -244,18 +253,26 @@ bool CSourceAppSystemGroup::Create()
 
 	// Engines predating ICvarQuery initialize the material system themselves.
 	const bool bHasCvarQuery = FindSystem( CVAR_QUERY_INTERFACE_VERSION ) != NULL;
-	if ( !bHasCvarQuery && LoadModule( "materialsystem.dll" ) == APP_MODULE_INVALID )
-		return false;
+	if ( !bHasCvarQuery )
+	{
+		if ( LoadModule( "materialsystem.dll" ) == APP_MODULE_INVALID )
+			return false;
+
+		AppSystemInfo_t legacySystems[] =
+		{
+			{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
+			{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
+			{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
+			{ "", "" }
+		};
+		if ( !AddSystems( legacySystems ) )
+			return false;
+	}
 
 	IMaterialSystem *pMaterialSystem = (IMaterialSystem*)FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION );
 	if ( !pMaterialSystem )
 	{
 		ReportLauncherError( "Interface missing", "materialsystem.dll [" MATERIAL_SYSTEM_INTERFACE_VERSION "]" );
-		return false;
-	}
-	if ( !FindSystem( VGUI_IVGUI_INTERFACE_VERSION ) )
-	{
-		ReportLauncherError( "Interface missing", "vgui2.dll [" VGUI_IVGUI_INTERFACE_VERSION "]" );
 		return false;
 	}
 
@@ -303,14 +320,6 @@ bool CSourceAppSystemGroup::PreInit()
 
 	fsInfo.m_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
 
-	// Surface::Init requires an initialized shader API.
-	if ( !g_pVGuiSurface || !g_pVGuiSurface->Connect( factory ) )
-	{
-		ReportLauncherError( "Connect", VGUI_SURFACE_INTERFACE_VERSION );
-		return false;
-	}
-	COM_TimestampedLog( "Connect %s OK", VGUI_SURFACE_INTERFACE_VERSION );
-
 	if ( g_pEngineAPI )
 	{
 		StartupInfo_t info;
@@ -347,9 +356,6 @@ int CSourceAppSystemGroup::Main()
 
 void CSourceAppSystemGroup::PostShutdown()
 {
-	g_pVGuiSurface->Disconnect();
-	COM_TimestampedLog( "Disconnect %s", VGUI_SURFACE_INTERFACE_VERSION );
-
 	DisconnectTier3Libraries();
 	DisconnectTier2Libraries();
 	ConVar_Unregister( );

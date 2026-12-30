@@ -3068,10 +3068,12 @@ static LRESULT CALLBACK staticProc(HWND hwnd,UINT msg,WPARAM wparam,LPARAM lpara
 		{
 			if ( HIWORD( wparam ) == 1 )
 			{
+				input()->SetMouseCodeState( MOUSE_4, BUTTON_PRESSED );
 				input()->InternalMousePressed(MOUSE_4);
 			}
 			else
 			{
+				input()->SetMouseCodeState( MOUSE_5, BUTTON_PRESSED );
 				input()->InternalMousePressed(MOUSE_5);
 			}
 			break;
@@ -3080,10 +3082,12 @@ static LRESULT CALLBACK staticProc(HWND hwnd,UINT msg,WPARAM wparam,LPARAM lpara
 		{
 			if ( HIWORD( wparam ) == 1 )
 			{
+				input()->SetMouseCodeState( MOUSE_4, BUTTON_RELEASED );
 				input()->InternalMouseReleased(MOUSE_4);
 			}
 			else
 			{
+				input()->SetMouseCodeState( MOUSE_5, BUTTON_RELEASED );
 				input()->InternalMouseReleased(MOUSE_5);
 			}
 			break;
@@ -3162,46 +3166,55 @@ static LRESULT CALLBACK staticProc(HWND hwnd,UINT msg,WPARAM wparam,LPARAM lpara
 		}
 		case WM_LBUTTONDOWN:
 		{
+			input()->SetMouseCodeState( MOUSE_LEFT, BUTTON_PRESSED );
 			input()->InternalMousePressed(MOUSE_LEFT);
 			break;
 		}
 		case WM_RBUTTONDOWN:
 		{
+			input()->SetMouseCodeState( MOUSE_RIGHT, BUTTON_PRESSED );
 			input()->InternalMousePressed(MOUSE_RIGHT);
 			break;
 		}
 		case WM_MBUTTONDOWN:
 		{
+			input()->SetMouseCodeState( MOUSE_MIDDLE, BUTTON_PRESSED );
 			input()->InternalMousePressed(MOUSE_MIDDLE);
 			break;
 		}
 		case WM_LBUTTONDBLCLK:
 		{
+			input()->SetMouseCodeState( MOUSE_LEFT, BUTTON_DOUBLECLICKED );
 			input()->InternalMouseDoublePressed(MOUSE_LEFT);
 			break;
 		}
 		case WM_RBUTTONDBLCLK:
 		{
+			input()->SetMouseCodeState( MOUSE_RIGHT, BUTTON_DOUBLECLICKED );
 			input()->InternalMouseDoublePressed(MOUSE_RIGHT);
 			break;
 		}
 		case WM_MBUTTONDBLCLK:
 		{
+			input()->SetMouseCodeState( MOUSE_MIDDLE, BUTTON_DOUBLECLICKED );
 			input()->InternalMouseDoublePressed(MOUSE_MIDDLE);
 			break;
 		}
 		case WM_LBUTTONUP:
 		{
+			input()->SetMouseCodeState( MOUSE_LEFT, BUTTON_RELEASED );
 			input()->InternalMouseReleased(MOUSE_LEFT);
 			break;
 		}
 		case WM_RBUTTONUP:
 		{
+			input()->SetMouseCodeState( MOUSE_RIGHT, BUTTON_RELEASED );
 			input()->InternalMouseReleased(MOUSE_RIGHT);
 			break;
 		}
 		case WM_MBUTTONUP:
 		{
+			input()->SetMouseCodeState( MOUSE_MIDDLE, BUTTON_RELEASED );
 			input()->InternalMouseReleased(MOUSE_MIDDLE);
 			break;
 		}
@@ -3217,6 +3230,7 @@ static LRESULT CALLBACK staticProc(HWND hwnd,UINT msg,WPARAM wparam,LPARAM lpara
 			g_iPreviousKeyCode = KeyCode_VirtualKeyToVGUI( code );
 			if (!(lparam & (1<<30)))
 			{
+				input()->SetKeyCodeState( g_iPreviousKeyCode, true );
 				input()->InternalKeyCodePressed( g_iPreviousKeyCode );
 			}
 			input()->InternalKeyCodeTyped( g_iPreviousKeyCode );
@@ -3233,6 +3247,7 @@ static LRESULT CALLBACK staticProc(HWND hwnd,UINT msg,WPARAM wparam,LPARAM lpara
 		case WM_SYSKEYUP:
 		{
 			int code=wparam;
+			input()->SetKeyCodeState( KeyCode_VirtualKeyToVGUI( code ), false );
 			input()->InternalKeyCodeReleased( KeyCode_VirtualKeyToVGUI( code ) );
 			break;
 		}
