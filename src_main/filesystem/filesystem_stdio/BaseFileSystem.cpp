@@ -7,6 +7,7 @@
 
 #include "BaseFileSystem.h"
 #include "characterset.h"
+#include "utlbuffer.h"
 #include "tier0/dbg.h"
 #include "tier0/vprof.h"
 #include "tier1/strtools.h"
@@ -37,6 +38,8 @@ CUtlSymbolTable g_PathIDTable( 0, 32, true );
 CBaseFileSystem::CBaseFileSystem()
 //: m_OpenedFiles( 0, 32, OpenedFileLessFunc )
 {
+	m_pThreadPool = NULL;
+	m_nAsyncSuspend = 0;
 	// Clear out statistics
 	memset(&m_Stats,0,sizeof(m_Stats));
 
@@ -60,22 +63,20 @@ CBaseFileSystem::~CBaseFileSystem()
 //-----------------------------------------------------------------------------
 // Methods of IAppSystem
 //-----------------------------------------------------------------------------
-bool CBaseFileSystem::Connect( CreateInterfaceFn factory )
-{
-	return true;
-}
-
-void CBaseFileSystem::Disconnect()
-{
-}
-
 void *CBaseFileSystem::QueryInterface( const char *pInterfaceName )
 {
+	if (!Q_strncmp(	pInterfaceName, BASEFILESYSTEM_INTERFACE_VERSION, Q_strlen(BASEFILESYSTEM_INTERFACE_VERSION) + 1))
+		return (IBaseFileSystem*)this;
+
 	return NULL;
 }
 
 InitReturnVal_t CBaseFileSystem::Init()
 {
+	InitReturnVal_t nRetVal = BaseClass::Init();
+	if ( nRetVal != INIT_OK )
+		return nRetVal;
+
 	if ( getenv( "fs_debug" ) )
 	{
 		m_bOutputDebugString = true;
@@ -86,7 +87,10 @@ InitReturnVal_t CBaseFileSystem::Init()
 	{
 		m_pLogFile = fopen( logFileName, "w" ); // STEAM OK
 		if ( !m_pLogFile )
+		{
+			BaseClass::Shutdown();
 			return INIT_FAILED;
+		}
 	}
 
 	// Add the executable directory as a default search path for the executable.
@@ -114,18 +118,24 @@ InitReturnVal_t CBaseFileSystem::Init()
 		}
 	}
 
+	InitAsync();
 	return INIT_OK;
 }
 
 void CBaseFileSystem::Shutdown()
 {
+	AsyncFinishAllWrites();
+	ShutdownAsync();
+
 	if( m_pLogFile )
 	{
-		fclose( m_pLogFile ); // STEAM OK
+		fclose( m_pLogFile );
+		m_pLogFile = NULL;
 	}
 
 	RemoveAllSearchPaths();
 	Trace_DumpUnclosedFiles();
+	BaseClass::Shutdown();
 }
 
 
@@ -168,6 +178,7 @@ bool CBaseFileSystem::OpenedFileLessFunc( COpenedFile const& src1, COpenedFile c
 //-----------------------------------------------------------------------------
 FILE *CBaseFileSystem::Trace_FOpen( const char *filename, const char *options )
 {
+	AUTO_LOCK( m_OpenedFilesMutex );
 	FILE *fp = FS_fopen( filename, options );
 	if ( fp )
 	{
@@ -194,6 +205,7 @@ FILE *CBaseFileSystem::Trace_FOpen( const char *filename, const char *options )
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::Trace_FClose( FILE *fp )
 {
+	AUTO_LOCK( m_OpenedFilesMutex );
 	if ( fp )
 	{
 		COpenedFile file;
@@ -274,6 +286,7 @@ void CBaseFileSystem::Trace_FWrite( int size, FILE* fp )
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::Trace_DumpUnclosedFiles( void )
 {
+	AUTO_LOCK( m_OpenedFilesMutex );
 	for ( int i = 0 ; i < m_OpenedFiles.Count(); i++ )
 	{
 		COpenedFile *found = &m_OpenedFiles[ i ];
@@ -482,6 +495,7 @@ void CBaseFileSystem::AddPackFiles( const char *pPath, CUtlSymbol pathID, Search
 		sp->m_bIsPackFile	= true;
 		sp->m_lPackFileTime = buf.st_mtime;
 		sp->m_hPackFile		= new CFileHandle;
+		sp->m_ZipName = g_PathIDTable.AddString( fullpath );
 		sp->m_hPackFile->m_pFile = Trace_FOpen( fullpath, "rb" );
 		if ( !sp->m_hPackFile->m_pFile )
 		{
@@ -611,6 +625,7 @@ void CBaseFileSystem::AddMapPackFile( const char *pPath, const char *pathID, Sea
 	sp->m_bIsMapPath	= true;
 	sp->m_lPackFileTime = GetFileTime( newPath );
 	sp->m_hPackFile		= new CFileHandle;
+	sp->m_ZipName = sp->m_Path;
 	sp->m_hPackFile->m_pFile = fp;
 
 	if ( PreparePackFile( *sp, packfile->fileofs, packfile->filelen ) )
@@ -626,6 +641,7 @@ void CBaseFileSystem::AddMapPackFile( const char *pPath, const char *pathID, Sea
 
 void CBaseFileSystem::PrintSearchPaths( void )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	int i;
 	Warning( FILESYSTEM_WARNING, "---------------\n" );
 	Warning( FILESYSTEM_WARNING, "Paths:\n" );
@@ -645,6 +661,8 @@ void CBaseFileSystem::PrintSearchPaths( void )
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::AddSearchPath( const char *pPath, const char *pathID, SearchPathAdd_t addType )
 {
+	AsyncFinishAll();
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Map pak files have their own handler
 	if ( Q_stristr( pPath, ".bsp" ) )
 	{
@@ -719,6 +737,8 @@ void CBaseFileSystem::AddSearchPath( const char *pPath, const char *pathID, Sear
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::RemoveSearchPath( const char *pPath, const char *pathID )
 {
+	AsyncFinishAll();
+	AUTO_LOCK( m_SearchPathsMutex );
 	char *newPath = NULL;
 
 	if ( pPath )
@@ -839,6 +859,8 @@ const char *CBaseFileSystem::GetWritePath( const char *pathID )
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::RemoveAllSearchPaths( void )
 {
+	AsyncFinishAll();
+	AUTO_LOCK( m_SearchPathsMutex );
 	m_SearchPaths.Purge();
 	m_PackFileHandles.Purge();
 }
@@ -853,7 +875,7 @@ void CBaseFileSystem::RemoveAllSearchPaths( void )
 //			*filetime - 
 // Output : FileHandle_t
 //-----------------------------------------------------------------------------
-FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFileName, const char *pOptions )
+FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFileName, const char *pOptions, char **ppszResolvedFilename )
 {
 	CFileHandle *fh;
 
@@ -880,7 +902,12 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 			fh->m_nLength = result.m_nLength;
 			fh->m_nFileTime = path->m_lPackFileTime;
 			fh->m_bPack = true;
-
+			if ( ppszResolvedFilename )
+			{
+				char tempStr[MAX_PATH*2+2];
+				V_snprintf( tempStr, sizeof( tempStr ), "%s%c%s", g_PathIDTable.String( path->m_ZipName ), CORRECT_PATH_SEPARATOR, pFileName );
+				*ppszResolvedFilename = FileSystem_CopyString( tempStr );
+			}
 			return (FileHandle_t)fh;
 		}
 	}
@@ -946,6 +973,8 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 			fh->m_nLength = buf.st_size;
 			fh->m_nStartOffset = 0;
 
+			if ( ppszResolvedFilename )
+				*ppszResolvedFilename = FileSystem_CopyString( pTmpFileName );
 			return ( FileHandle_t )fh;
 		}
 	}
@@ -957,7 +986,7 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pOptions, const char *pathID )
+FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename )
 {
 	CUtlSymbol lookup;
 	if (pathID)
@@ -972,7 +1001,7 @@ FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pO
 		if ( FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
-		FileHandle_t filehandle = FindFile( &m_SearchPaths[ i ], pFileName, pOptions );
+		FileHandle_t filehandle = FindFile( &m_SearchPaths[ i ], pFileName, pOptions, ppszResolvedFilename );
 		if ( filehandle == 0 )
 			continue;
 
@@ -986,7 +1015,7 @@ FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pO
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-FileHandle_t CBaseFileSystem::OpenForWrite( const char *pFileName, const char *pOptions, const char *pathID )
+FileHandle_t CBaseFileSystem::OpenForWrite( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename )
 {
 	// Opening for write or append uses the write path
 	// Unless an absolute path is specified...
@@ -1023,6 +1052,8 @@ FileHandle_t CBaseFileSystem::OpenForWrite( const char *pFileName, const char *p
 	fh->m_bPack = false;
 	fh->m_pFile = fp;
 
+	if ( ppszResolvedFilename )
+		*ppszResolvedFilename = FileSystem_CopyString( pTmpFileName );
 	return ( FileHandle_t )fh;
 }
 
@@ -1080,6 +1111,15 @@ void CBaseFileSystem::ParsePathID( const char* &pFilename, const char* &pPathID,
 //-----------------------------------------------------------------------------
 FileHandle_t CBaseFileSystem::Open( const char *pFileName, const char *pOptions, const char *pathID )
 {
+	return OpenEx( pFileName, pOptions, 0, pathID );
+}
+
+FileHandle_t CBaseFileSystem::OpenEx( const char *pFileName, const char *pOptions, unsigned flags, const char *pathID, char **ppszResolvedFilename )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	if ( ppszResolvedFilename )
+		*ppszResolvedFilename = NULL;
+
 	VPROF_BUDGET( "CBaseFileSystem::Open", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
 
 	// Allow for UNC-type syntax to specify the path ID.
@@ -1088,12 +1128,15 @@ FileHandle_t CBaseFileSystem::Open( const char *pFileName, const char *pOptions,
 	
 	// Try each of the search paths in succession
 	// FIXME: call createdirhierarchy upon opening for write.
-	if( strstr( pOptions, "r" ) && !strstr( pOptions, "+" ) )
-	{
-		return OpenForRead( pFileName, pOptions, pathID );
-	}
+	FileHandle_t file;
+	if ( strstr( pOptions, "r" ) && !strstr( pOptions, "+" ) )
+		file = OpenForRead( pFileName, pOptions, pathID, ppszResolvedFilename );
+	else
+		file = OpenForWrite( pFileName, pOptions, pathID, ppszResolvedFilename );
 
-	return OpenForWrite( pFileName, pOptions, pathID );
+	if ( file && ( flags & FSOPEN_UNBUFFERED ) )
+		SetBufferSize( file, 0 );
+	return file;
 }
 
 
@@ -1102,6 +1145,7 @@ FileHandle_t CBaseFileSystem::Open( const char *pFileName, const char *pOptions,
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::Close( FileHandle_t file )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	VPROF_BUDGET( "CBaseFileSystem::Close", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
 	CFileHandle *fh = ( CFileHandle *)file;
 	if ( !fh )
@@ -1229,6 +1273,7 @@ unsigned int CBaseFileSystem::Size( FileHandle_t file )
 //-----------------------------------------------------------------------------
 unsigned int CBaseFileSystem::Size( const char* pFileName, const char *pPathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	VPROF_BUDGET( "CBaseFileSystem::Size", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
 	// handle the case where no name passed...
 	if ( !strcmp(pFileName,"") )
@@ -1337,11 +1382,140 @@ bool CBaseFileSystem::EndOfFile( FileHandle_t file )
 	return !!FS_feof( fh->m_pFile );
 }
 
+void CBaseFileSystem::SetBufferSize( FileHandle_t file, unsigned nBytes )
+{
+	if ( file && !((CFileHandle *)file)->m_bPack )
+		SetVBuf( file, NULL, nBytes ? _IOFBF : _IONBF, nBytes );
+}
+
+bool CBaseFileSystem::GetOptimalIOConstraints( FileHandle_t hFile, unsigned *pOffsetAlign, unsigned *pSizeAlign, unsigned *pBufferAlign )
+{
+	if ( pOffsetAlign )
+		*pOffsetAlign = 1;
+	if ( pSizeAlign )
+		*pSizeAlign = 1;
+	if ( pBufferAlign )
+		*pBufferAlign = 1;
+	return false;
+}
+
+void *CBaseFileSystem::AllocOptimalReadBuffer( FileHandle_t hFile, unsigned nSize, unsigned nOffset )
+{
+	if ( !nSize && hFile )
+	{
+		unsigned nFileSize = Size( hFile );
+		nSize = nOffset < nFileSize ? nFileSize - nOffset : 0;
+	}
+	return Plat_Alloc( nSize );
+}
+
+void CBaseFileSystem::FreeOptimalReadBuffer( void *p )
+{
+	Plat_Free( p );
+}
+
+static CThreadLocal<char *> g_pszReadFilename;
+
+bool CBaseFileSystem::ReadToBuffer( FileHandle_t fp, CUtlBuffer &buf, int nMaxBytes, FSAllocFunc_t pfnAlloc )
+{
+	unsigned iStartPos = Tell( fp );
+	unsigned nFileSize = Size( fp );
+	if ( iStartPos > nFileSize || nFileSize > INT_MAX || nMaxBytes < 0 || buf.TellPut() < 0 )
+		return false;
+
+	unsigned nBytesToRead = nFileSize - iStartPos;
+	if ( nMaxBytes && nBytesToRead > (unsigned)nMaxBytes )
+		nBytesToRead = nMaxBytes;
+	if ( !nBytesToRead )
+		return true;
+	if ( nBytesToRead + buf.IsText() > (unsigned)( INT_MAX - buf.TellPut() ) )
+		return false;
+
+	int nBytesDestBuffer = nBytesToRead + buf.IsText();
+	if ( !pfnAlloc )
+	{
+		buf.EnsureCapacity( nBytesDestBuffer + buf.TellPut() );
+		if ( buf.Size() - buf.TellPut() < nBytesDestBuffer )
+			return false;
+	}
+	else
+	{
+		void *pMemory = (*pfnAlloc)( g_pszReadFilename.Get(), nBytesDestBuffer );
+		if ( !pMemory )
+			return false;
+		buf.SetExternalBuffer( pMemory, nBytesDestBuffer, buf.IsText() );
+	}
+
+	int nBytesRead = ReadEx( buf.PeekPut(), nBytesDestBuffer, nBytesToRead, fp );
+	buf.SeekPut( CUtlBuffer::SEEK_CURRENT, nBytesRead );
+	if ( buf.IsText() )
+		*(char *)buf.PeekPut() = 0;
+	return (nBytesRead != 0);
+}
+
+bool CBaseFileSystem::ReadFile( const char *pFileName, const char *pPath, CUtlBuffer &buf, int nMaxBytes, int nStartingByte, FSAllocFunc_t pfnAlloc )
+{
+	bool bBinary = !buf.IsText();
+
+	FileHandle_t fp = OpenEx( pFileName, ( bBinary ) ? "rb" : "rt", FSOPEN_UNBUFFERED, pPath );
+	if ( !fp )
+		return false;
+
+	if ( nStartingByte < 0 || (unsigned)nStartingByte > Size( fp ) )
+	{
+		Close( fp );
+		return false;
+	}
+	if ( nStartingByte != 0 )
+	{
+		Seek( fp, nStartingByte, FILESYSTEM_SEEK_HEAD );
+	}
+
+	if ( pfnAlloc )
+	{
+		g_pszReadFilename.Set( (char *)pFileName );
+	}
+
+	bool bSuccess = ReadToBuffer( fp, buf, nMaxBytes, pfnAlloc );
+
+	if ( pfnAlloc )
+		g_pszReadFilename.Set( NULL );
+	Close( fp );
+
+	return bSuccess;
+}
+
+bool CBaseFileSystem::WriteFile( const char *pFileName, const char *pPath, CUtlBuffer &buf )
+{
+	const char *pWriteFlags = "wb";
+	if ( buf.IsText() )
+	{
+		pWriteFlags = "wt";
+	}
+
+	FileHandle_t fp = Open( pFileName, pWriteFlags, pPath );
+	if ( !fp )
+		return false;
+
+	int nBytesWritten = Write( buf.Base(), buf.TellPut(), fp );
+
+	Close( fp );
+	return (nBytesWritten == buf.TellPut());
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 int CBaseFileSystem::Read( void *pOutput, int size, FileHandle_t file )
 {
+	return ReadEx( pOutput, size, size, file );
+}
+
+int CBaseFileSystem::ReadEx( void *pOutput, int sizeDest, int size, FileHandle_t file )
+{
+	if ( !pOutput || size > sizeDest )
+		return 0;
+
 	VPROF_BUDGET( "CBaseFileSystem::Read", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
 	CFileHandle *fh = ( CFileHandle *)file;
 	if ( !fh )
@@ -1383,6 +1557,7 @@ int CBaseFileSystem::Read( void *pOutput, int size, FileHandle_t file )
 	{
 		nBytesRead = FS_fread( pOutput, 1, size, fh->m_pFile );
 	}
+	AUTO_LOCK( m_OpenedFilesMutex );
 	m_Stats.nBytesRead += nBytesRead;
 	m_Stats.nReads++;
 
@@ -1410,6 +1585,7 @@ int CBaseFileSystem::Write( void const* pInput, int size, FileHandle_t file )
 	}
 
 	size_t nBytesWritten = FS_fwrite( (void *)pInput, 1, size, fh->m_pFile  );
+	AUTO_LOCK( m_OpenedFilesMutex );
 	m_Stats.nWrites++;
 	m_Stats.nBytesWritten += nBytesWritten;
 
@@ -1525,6 +1701,7 @@ char *CBaseFileSystem::ReadLine( char *pOutput, int maxChars, FileHandle_t file 
 		return "";
 	}
 
+	AUTO_LOCK( m_OpenedFilesMutex );
 	m_Stats.nReads++;
 
 	char *s;
@@ -1566,6 +1743,7 @@ char *CBaseFileSystem::ReadLine( char *pOutput, int maxChars, FileHandle_t file 
 //-----------------------------------------------------------------------------
 long CBaseFileSystem::GetFileTime( const char *pFileName, const char *pPathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pFileName, pPathID, tempPathID );
@@ -1626,6 +1804,7 @@ void CBaseFileSystem::FileTimeToString( char *pString, int maxCharsIncludingTerm
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::FileExists( const char *pFileName, const char *pPathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pFileName, pPathID, tempPathID );
@@ -1663,6 +1842,7 @@ static bool FS_IsAbsolutePath( const char *path )
 
 bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID /*=0*/ )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pFileName, pPathID, tempPathID );
@@ -1713,6 +1893,7 @@ bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::IsDirectory( const char *pFileName, const char *pathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pFileName, pathID, tempPathID );
@@ -1764,7 +1945,8 @@ bool CBaseFileSystem::IsDirectory( const char *pFileName, const char *pathID )
 // Input  : *path - 
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::CreateDirHierarchy( const char *pRelativePath, const char *pathID )
-{	
+{
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pRelativePath, pathID, tempPathID );
@@ -1812,6 +1994,7 @@ void CBaseFileSystem::CreateDirHierarchy( const char *pRelativePath, const char 
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t *pHandle )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	VPROF_BUDGET( "CBaseFileSystem::FindFirst", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
  	Assert(pWildCard);
  	Assert(pHandle);
@@ -1863,6 +2046,7 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 // Get the next file, trucking through the path. . don't check for duplicates.
 bool CBaseFileSystem::FindNextFileHelper( FindData_t *pFindData )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// PAK files???
 
 	// Try the same search path that we were already searching on.
@@ -1984,6 +2168,7 @@ void CBaseFileSystem::GetLocalCopy( const char *pFileName )
 //-----------------------------------------------------------------------------
 int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	char tempPathID[MAX_PATH];
 	const char *pPathID = NULL;
 	ParsePathID( pFileName, pPathID, tempPathID );
@@ -2021,6 +2206,7 @@ int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPath )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	char tempPathID[MAX_PATH];
 	const char *pPathID = NULL;
 	ParsePathID( pFileName, pPathID, tempPathID );
@@ -2061,6 +2247,7 @@ const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPa
 //-----------------------------------------------------------------------------
 bool CBaseFileSystem::FullPathToRelativePath( const char *pFullpath, char *pRelative )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	bool success = false;
 
 	int inlen = strlen( pFullpath );
@@ -2112,6 +2299,7 @@ bool CBaseFileSystem::FullPathToRelativePath( const char *pFullpath, char *pRela
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::RemoveFile( char const* pRelativePath, const char *pathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	// Allow for UNC-type syntax to specify the path ID.
 	char tempPathID[MAX_PATH];
 	ParsePathID( pRelativePath, pathID, tempPathID );
@@ -2134,6 +2322,7 @@ void CBaseFileSystem::RemoveFile( char const* pRelativePath, const char *pathID 
 //-----------------------------------------------------------------------------
 void CBaseFileSystem::RenameFile( char const *pOldPath, char const *pNewPath, const char *pathID )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	Assert( pOldPath && pNewPath );
 
 	char oldFileName[MAX_PATH];
@@ -2358,6 +2547,7 @@ CBaseFileSystem::CSearchPath::~CSearchPath( void )
 //-----------------------------------------------------------------------------
 CSysModule *CBaseFileSystem::LoadModule( const char *pFileName )
 {
+	AUTO_LOCK( m_SearchPathsMutex );
 	if ( !pFileName || !*pFileName )
 		return NULL;
 

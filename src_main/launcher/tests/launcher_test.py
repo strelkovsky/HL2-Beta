@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     if not (lib / "vstdlib.lib").exists():
         lib = candidate / "lib" / "Debug"
     subprocess.run(["cl", "/nologo", "/EHsc", "/MDd" if lib.name == "Debug" else "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
-                    Path(__file__).with_suffix(".cpp"), lib / "vstdlib.lib", lib / "tier0.lib", "user32.lib",
+                    Path(__file__).with_suffix(".cpp"), lib / "tier1.lib", lib / "vstdlib.lib", lib / "tier0.lib", "user32.lib",
                     "/Fe:test_engine.dll"], cwd=work, check=True)
 
     run("-basedir", "+map", "test", expected="-basedir requires", env={"PATH": os.environ["PATH"] + ";C:\\short" * 550})
@@ -95,6 +96,12 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run(expected="FAILED Init: VENGINE", env={"TEST_INIT_FAIL": "1"},
         calls=[b"Connect", b"SetStartupInfo", b"Init", b"Disconnect"])
     lifecycle = [b"Connect", b"SetStartupInfo", b"Init", b"Run", b"Shutdown", b"Disconnect"]
+    with zipfile.ZipFile(root / "zip0.zip", "w") as archive:
+        archive.writestr("packed.bin", b"abcdef")
+        archive.writestr("empty.bin", b"")
+    for flags in ([], ["-noasync"]):
+        run("-game", "my mod", "+map", "test", "-vulkan", *flags, env={"TEST_FILESYSTEM": "1"}, calls=lifecycle)
+    (root / "zip0.zip").unlink()
     log = run("-basedir", "content root", "-game", "hl2", "-GAME", "my mod",
               "-game", "+map", "test", "-windowed", "-vulkan", "-vproject", "unrelated",
               env={"VProject": "other project"}, calls=lifecycle * 2)

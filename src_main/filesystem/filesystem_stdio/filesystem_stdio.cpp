@@ -306,5 +306,10 @@ void CFileSystem_Stdio::GetInterfaceVersion( char *p, int maxlen )
 
 static CFileSystem_Stdio g_FileSystem_Stdio;
 
+CBaseFileSystem *BaseFileSystem()
+{
+	return &g_FileSystem_Stdio;
+}
+
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IFileSystem, FILESYSTEM_INTERFACE_VERSION, g_FileSystem_Stdio );
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IBaseFileSystem, BASEFILESYSTEM_INTERFACE_VERSION, g_FileSystem_Stdio );

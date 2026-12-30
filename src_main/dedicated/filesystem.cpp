@@ -20,6 +20,7 @@
 #include <string.h>
 #include <malloc.h>
 #include "vstdlib/strtools.h"
+#include "vstdlib/cvar.h"
 #include "vstdlib/ICommandLine.h"
 #include "tier0/dbg.h"
 
@@ -86,6 +87,7 @@ static void FileSystem_UnloadFileSystemDLL( void )
 	if ( !g_pFileSystemModule )
 		return;
 
+	g_pFileSystem = NULL;
 	g_FileSystemFactory = NULL;
 
 	Sys_UnloadModule( g_pFileSystemModule );
@@ -121,8 +123,14 @@ bool FileSystem_Init( )
 	if (!FileSystem_LoadFileSystemDLL())
 		return false;
 
-	if ( g_pFileSystem->Init() != INIT_OK )
+	bool bConnected = g_pFileSystem->Connect( VStdLib_GetICVarFactory() );
+	if ( !bConnected || g_pFileSystem->Init() != INIT_OK )
+	{
+		if ( bConnected )
+			g_pFileSystem->Disconnect();
+		FileSystem_UnloadFileSystemDLL();
 		return false;
+	}
 
 	return true;
 }
@@ -130,6 +138,10 @@ bool FileSystem_Init( )
 
 void FileSystem_Shutdown( void )
 {
+	if ( !g_pFileSystem )
+		return;
+
 	g_pFileSystem->Shutdown();
+	g_pFileSystem->Disconnect();
 	FileSystem_UnloadFileSystemDLL();
 }

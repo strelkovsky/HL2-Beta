@@ -39,6 +39,8 @@
 
 
 #include "filesystem.h"
+#include "tier1/tier1.h"
+#include "tier0/threadtools.h"
 #include "utlvector.h"
 #include "utllinkedlist.h"
 #include "utldict.h"
@@ -49,9 +51,15 @@
 #include "utlsymbol.h"
 #include "bspfile.h"
 
+class IThreadPool;
 
-
-
+inline char *FileSystem_CopyString( const char *pString )
+{
+	size_t nBytes = strlen( pString ) + 1;
+	char *pCopy = (char *)Plat_Alloc( nBytes );
+	memcpy( pCopy, pString, nBytes );
+	return pCopy;
+}
 
 #ifdef _WIN32
 #define CORRECT_PATH_SEPARATOR '\\'
@@ -69,23 +77,27 @@
 
 
 
-class CBaseFileSystem : public IFileSystem
+class CBaseFileSystem : public CTier1AppSystem< IFileSystem >
 {
+	typedef CTier1AppSystem< IFileSystem > BaseClass;
+
 public:
 	CBaseFileSystem();
 	~CBaseFileSystem();
 
 	// Methods of IAppSystem
-	virtual bool			Connect( CreateInterfaceFn factory );
-	virtual void			Disconnect();
 	virtual void			*QueryInterface( const char *pInterfaceName );
 	virtual InitReturnVal_t Init();
 	virtual void			Shutdown();
+
+	void						InitAsync();
+	void						ShutdownAsync();
 
 	void					ParsePathID( const char* &pFilename, const char* &pPathID, char tempPathID[MAX_PATH] );
 
 	// file handling
 	virtual FileHandle_t		Open( const char *pFileName, const char *pOptions, const char *pathID );
+	virtual FileHandle_t		OpenEx( const char *pFileName, const char *pOptions, unsigned flags = 0, const char *pathID = 0, char **ppszResolvedFilename = NULL );
 	virtual void				Close( FileHandle_t );
 	virtual void				Seek( FileHandle_t file, int pos, FileSystemSeek_t method );
 	virtual unsigned int		Tell( FileHandle_t file );
@@ -98,6 +110,7 @@ public:
 	virtual bool				EndOfFile( FileHandle_t file );
  
 	virtual int					Read( void *pOutput, int size, FileHandle_t file );
+	virtual int					ReadEx( void* pOutput, int sizeDest, int size, FileHandle_t file );
 	virtual int					Write( void const* pInput, int size, FileHandle_t file );
 	virtual char				*ReadLine( char *pOutput, int maxChars, FileHandle_t file );
 	virtual int					FPrintf( FileHandle_t file, char *pFormat, ... );
@@ -150,6 +163,45 @@ public:
 	// Load dlls
 	virtual CSysModule 			*LoadModule( const char *path );
 	virtual void				UnloadModule( CSysModule *pModule );
+
+	// Reads/writes files to utlbuffers
+	virtual bool				ReadFile( const char *pFileName, const char *pPath, CUtlBuffer &buf, int nMaxBytes, int nStartingByte, FSAllocFunc_t pfnAlloc = NULL );
+	virtual bool				WriteFile( const char *pFileName, const char *pPath, CUtlBuffer &buf );
+	virtual bool				ReadToBuffer( FileHandle_t hFile, CUtlBuffer &buf, int nMaxBytes = 0, FSAllocFunc_t pfnAlloc = NULL );
+
+	// Optimal buffer
+	bool						GetOptimalIOConstraints( FileHandle_t hFile, unsigned *pOffsetAlign, unsigned *pSizeAlign, unsigned *pBufferAlign );
+	void						*AllocOptimalReadBuffer( FileHandle_t hFile, unsigned nSize, unsigned nOffset );
+	void						FreeOptimalReadBuffer( void *p );
+	virtual void				SetBufferSize( FileHandle_t file, unsigned nBytes );
+
+	virtual FSAsyncStatus_t		AsyncReadMultiple( const FileAsyncRequest_t *pRequests, int nRequests, FSAsyncControl_t *pControls );
+	virtual FSAsyncStatus_t		AsyncReadMultipleCreditAlloc( const FileAsyncRequest_t *pRequests, int nRequests, const char *pszFile, int line, FSAsyncControl_t *phControls = NULL );
+	virtual FSAsyncStatus_t		AsyncFinish( FSAsyncControl_t hControl, bool wait );
+	virtual FSAsyncStatus_t		AsyncGetResult( FSAsyncControl_t hControl, void **ppData, int *pSize );
+	virtual FSAsyncStatus_t		AsyncAbort( FSAsyncControl_t hControl );
+	virtual FSAsyncStatus_t		AsyncStatus( FSAsyncControl_t hControl );
+	virtual FSAsyncStatus_t		AsyncSetPriority(FSAsyncControl_t hControl, int newPriority);
+	virtual FSAsyncStatus_t		AsyncFlush();
+	virtual FSAsyncStatus_t		AsyncAppend(const char *pFileName, const void *pSrc, int nSrcBytes, bool bFreeMemory, FSAsyncControl_t *pControl) { return AsyncWrite( pFileName, pSrc, nSrcBytes, bFreeMemory, true, pControl); }
+	virtual FSAsyncStatus_t		AsyncWrite(const char *pFileName, const void *pSrc, int nSrcBytes, bool bFreeMemory, bool bAppend, FSAsyncControl_t *pControl);
+	virtual FSAsyncStatus_t		AsyncWriteFile(const char *pFileName, const CUtlBuffer *pSrc, int nSrcBytes, bool bFreeMemory, bool bAppend, FSAsyncControl_t *pControl);
+	virtual FSAsyncStatus_t		AsyncAppendFile(const char *pDestFileName, const char *pSrcFileName, FSAsyncControl_t *pControl);
+	virtual void				AsyncFinishAll( int iToPriority = INT_MIN );
+	virtual void				AsyncFinishAllWrites();
+	virtual bool				AsyncSuspend();
+	virtual bool				AsyncResume();
+
+	virtual void				AsyncAddRef( FSAsyncControl_t hControl );
+	virtual void				AsyncRelease( FSAsyncControl_t hControl );
+	virtual FSAsyncStatus_t		AsyncBeginRead( const char *pszFile, FSAsyncFile_t *phFile );
+	virtual FSAsyncStatus_t		AsyncEndRead( FSAsyncFile_t hFile );
+
+	FSAsyncStatus_t				SyncRead( const FileAsyncRequest_t &request );
+	FSAsyncStatus_t				SyncWrite(const char *pszFilename, const void *pSrc, int nSrcBytes, bool bFreeMemory, bool bAppend );
+	FSAsyncStatus_t				SyncAppendFile(const char *pAppendToFileName, const char *pAppendFromFileName );
+	FSAsyncStatus_t				SyncGetFileSize( const FileAsyncRequest_t &request );
+	void						DoAsyncCallback( const FileAsyncRequest_t &request, void *pData, int nBytesRead, FSAsyncStatus_t result );
 
 protected:
 	// IMPLEMENTATION DETAILS FOR CBaseFileSystem 
@@ -209,6 +261,7 @@ protected:
 
 		CUtlSymbol			m_Path;
 		CUtlSymbol			m_PathID;
+		CUtlSymbol			m_ZipName;
 
 		bool				m_bIsMapPath;
 		bool				m_bIsPackFile;
@@ -281,6 +334,12 @@ protected:
 
 	//CUtlRBTree< COpenedFile, int > m_OpenedFiles;
 	CUtlVector <COpenedFile> m_OpenedFiles;
+	CThreadMutex m_OpenedFilesMutex;
+	CThreadMutex m_SearchPathsMutex;
+
+	IThreadPool *	m_pThreadPool;
+	int				m_nAsyncSuspend;
+	CThreadFastMutex m_AsyncCallbackMutex;
 
 	static bool OpenedFileLessFunc( COpenedFile const& src1, COpenedFile const& src2 );
 
@@ -304,7 +363,7 @@ protected:
 	bool						PreparePackFile( CSearchPath& packfile, int offsetofpackinmetafile, int filelen );
 	void						PrintSearchPaths( void );
 
-	FileHandle_t				FindFile( const CSearchPath *path, const char *pFileName, const char *pOptions );
+	FileHandle_t				FindFile( const CSearchPath *path, const char *pFileName, const char *pOptions, char **ppszResolvedFilename = NULL );
 	int							FastFindFile( const CSearchPath *path, const char *pFileName );
 
 	const char					*GetWritePath(const char *pathID);
@@ -313,8 +372,8 @@ protected:
 	bool						ComputeFullWritePath( char *pDest, size_t destSize, const char *pRelativePath, const char *pWritePathID );
 
 	// Opens a file for read or write
-	FileHandle_t OpenForRead( const char *pFileName, const char *pOptions, const char *pathID );
-	FileHandle_t OpenForWrite( const char *pFileName, const char *pOptions, const char *pathID );
+	FileHandle_t OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename );
+	FileHandle_t OpenForWrite( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename );
 	CSearchPath *FindWritePath( const char *pathID );
 
 };

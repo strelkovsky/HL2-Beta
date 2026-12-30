@@ -4,6 +4,8 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "filesystem.h"
+#include "utlbuffer.h"
 #include "datacache/idatacache.h"
 #include "vstdlib/jobthread.h"
 #include "vphysics_interface.h"
@@ -84,6 +86,115 @@ public:
 	}
 	bool AreConVarsLinkable( const ConVar *, const ConVar * ) override { return true; }
 };
+
+static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
+{
+	auto *fs = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
+	CHECK( fs && factory( BASEFILESYSTEM_INTERFACE_VERSION, NULL ) == static_cast<IBaseFileSystem *>( fs ) );
+	fs->AddSearchPath( baseDir, "TEST" );
+
+	CUtlBuffer src, dst;
+	src.Put( "abcdef", 6 );
+	CHECK( fs->WriteFile( "source.bin", "TEST", src ) );
+	CHECK( fs->ReadFile( "source.bin", "TEST", dst, 3, 2 ) );
+	CHECK( dst.TellPut() == 3 && !memcmp( dst.Base(), "cde", 3 ) );
+
+	char *path = NULL;
+	FileHandle_t file = fs->OpenEx( "source.bin", "rb", FSOPEN_UNBUFFERED, "TEST", &path );
+	CHECK( file && path && strstr( path, "source.bin" ) );
+	Plat_Free( path );
+	void *buffer = fs->AllocOptimalReadBuffer( file );
+	CHECK( buffer && fs->ReadEx( buffer, 5, 6, file ) == 0 );
+	CHECK( fs->ReadEx( buffer, 6, 6, file ) == 6 && !memcmp( buffer, "abcdef", 6 ) );
+	fs->FreeOptimalReadBuffer( buffer );
+	fs->Close( file );
+
+	bool sync = CommandLine()->FindParm( "-noasync" ) != 0;
+	FileAsyncRequest_t request;
+	request.pszFilename = "source.bin";
+	request.pszPathID = "TEST";
+	request.nOffset = 2;
+	request.flags = FSASYNC_FLAGS_NULLTERMINATE | FSASYNC_FLAGS_ALLOCNOFREE;
+	DWORD thread = 0;
+	request.pContext = &thread;
+	request.pfnCallback = []( const FileAsyncRequest_t &req, int bytes, FSAsyncStatus_t result ) {
+		CHECK( result == FSASYNC_OK && bytes == 4 && !strcmp( (char *)req.pData, "cdef" ) );
+		*(DWORD *)req.pContext = GetCurrentThreadId();
+	};
+	FSAsyncControl_t job;
+	CHECK( fs->AsyncRead( request, &job ) == FSASYNC_OK );
+	for ( int i = 0; i < 5000 && fs->AsyncStatus( job ) != FSASYNC_OK; ++i )
+		Sleep( 1 );
+	CHECK( fs->AsyncStatus( job ) == FSASYNC_OK && thread && ( thread == GetCurrentThreadId() ) == sync );
+	int size;
+	CHECK( fs->AsyncGetResult( job, &buffer, &size ) == FSASYNC_OK && size == 4 && buffer );
+	fs->FreeOptimalReadBuffer( buffer );
+	fs->AsyncRelease( job );
+
+	request.flags = 0;
+	request.pfnCallback = NULL;
+	request.nBytes = 2;
+	char data[2];
+	request.pData = data;
+	CHECK( fs->AsyncBeginRead( request.pszFilename, &request.hSpecificAsyncFile ) == FSASYNC_OK );
+	for ( int offset = 2; offset >= 0; offset -= 2 )
+	{
+		request.nOffset = offset;
+		CHECK( fs->AsyncRead( request, &job ) == FSASYNC_OK );
+		CHECK( fs->AsyncFinish( job ) == FSASYNC_OK && !memcmp( data, "abcdef" + offset, 2 ) );
+		fs->AsyncRelease( job );
+	}
+	FileAsyncRequest_t requests[24];
+	FSAsyncControl_t jobs[24];
+	char parts[24][2];
+	for ( int i = 0; i < 24; ++i )
+	{
+		requests[i] = request;
+		if ( i & 1 )
+		{
+			requests[i].pszFilename = "packed.bin";
+			requests[i].hSpecificAsyncFile = FS_INVALID_ASYNC_FILE;
+		}
+		requests[i].nOffset = i % 5;
+		requests[i].pData = parts[i];
+	}
+	CHECK( fs->AsyncReadMultiple( requests, 24, jobs ) == FSASYNC_OK );
+	fs->AsyncFinishAll();
+	for ( int i = 0; i < 24; ++i )
+	{
+		CHECK( fs->AsyncStatus( jobs[i] ) == FSASYNC_OK && !memcmp( parts[i], "abcdef" + i % 5, 2 ) );
+		fs->AsyncRelease( jobs[i] );
+	}
+	fs->AsyncEndRead( request.hSpecificAsyncFile );
+	request.hSpecificAsyncFile = FS_INVALID_ASYNC_FILE;
+
+	fs->AsyncSuspend();
+	CHECK( fs->AsyncRead( request, &job ) == FSASYNC_OK );
+	if ( !sync )
+	{
+		CHECK( fs->AsyncStatus( job ) == FSASYNC_STATUS_PENDING );
+		CHECK( fs->AsyncAbort( job ) == FSASYNC_STATUS_ABORTED );
+	}
+	fs->AsyncRelease( job );
+	CHECK( fs->AsyncWrite( "//TEST/result.bin", "a", 1, false ) == FSASYNC_OK );
+	CHECK( fs->AsyncAppend( "//TEST/result.bin", "b", 1, false ) == FSASYNC_OK );
+	CHECK( fs->AsyncAppendFile( "//TEST/result.bin", "//TEST/source.bin" ) == FSASYNC_OK );
+	fs->AsyncFinishAllWrites();
+	fs->AsyncResume();
+	CUtlBuffer result;
+	CHECK( fs->ReadFile( "result.bin", "TEST", result ) );
+	CHECK( result.TellPut() == 8 && !memcmp( result.Base(), "ababcdef", 8 ) );
+	file = fs->OpenEx( "packed.bin", "rb", 0, "TEST", &path );
+	CHECK( file && path && strstr( path, "zip0.zip" ) );
+	Plat_Free( path );
+	fs->Close( file );
+	CUtlBuffer empty;
+	CHECK( fs->ReadFile( "empty.bin", "TEST", empty ) && !empty.TellPut() );
+	fs->RemoveFile( "source.bin", "TEST" );
+	fs->RemoveFile( "result.bin", "TEST" );
+	fs->RemoveSearchPath( baseDir, "TEST" );
+	fs->AsyncSuspend(); // Shutdown must also stop suspended workers.
+}
 
 static void TestDataCache( CreateInterfaceFn factory )
 {
@@ -225,6 +336,8 @@ public:
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
+		if ( GetEnvironmentVariableA( "TEST_FILESYSTEM", NULL, 0 ) )
+			TestFileSystem( m_factory, m_info.m_pBaseDirectory );
 		TestDataCache( m_factory );
 		TestThreadPool();
 		TestPhysics( m_factory );

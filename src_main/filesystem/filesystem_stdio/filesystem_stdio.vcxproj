@@ -74,6 +74,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include=".\BaseFileSystem.cpp" />
+    <ClCompile Include=".\filesystem_async.cpp" />
     <ClCompile Include="..\..\Public\characterset.cpp" />
     <ClCompile Include=".\FileSystem_Stdio.cpp" />
     <ClCompile Include=".\filesystem_steam.cpp">
@@ -128,6 +129,12 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
     </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\vstdlib\vstdlib.vcxproj">
+      <Project>{01C917B2-567A-5590-82D3-835913E90006}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="..\..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
