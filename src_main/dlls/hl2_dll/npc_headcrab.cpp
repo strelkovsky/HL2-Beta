@@ -30,6 +30,7 @@
 
 #define CRAB_ATTN_IDLE				(float)1.5
 
+#define HEADCRAB_MIN_JUMP_DIST		48
 #define HEADCRAB_MAX_JUMP_DIST		256
 
 #define HEADCRAB_RUNMODE_ACCELERATE		1
@@ -77,6 +78,7 @@ enum
 	SCHED_FAST_HEADCRAB_RANGE_ATTACK1,
 	SCHED_HEADCRAB_WAKE_ANGRY_NO_DISPLAY,
 	SCHED_HEADCRAB_CRAWL_FROM_CANISTER,
+	SCHED_HEADCRAB_COMBAT_PATROL,
 };
 
 
@@ -136,6 +138,7 @@ BEGIN_DATADESC( CBaseHeadcrab )
 	DEFINE_FIELD( CBaseHeadcrab, m_bCommittedToJump, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseHeadcrab, m_vecCommittedJumpPos, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( CBaseHeadcrab, m_bMidJump, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBaseHeadcrab, m_bAttackFailed, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseHeadcrab, m_flIgnoreWorldCollisionTime, FIELD_TIME ),
 	DEFINE_FIELD( CBaseHeadcrab, m_bHidden, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseHeadcrab, m_flTimeDrown, FIELD_TIME ),
@@ -235,12 +238,17 @@ void CBaseHeadcrab::JumpAttack( bool bRandomJump, const Vector &vecPos, bool bTh
 	SetTouch( &CBaseHeadcrab::LeapTouch );
 	SetGroundEntity( NULL );
 	m_bMidJump = true;
+	m_bAttackFailed = false;
 	m_flIgnoreWorldCollisionTime = gpGlobals->curtime + 0.5f;
 
 	//
 	// Take him off ground so engine doesn't instantly reset FL_ONGROUND.
 	//
-	UTIL_SetOrigin( this, GetLocalOrigin() + Vector( 0 , 0 , 1 ));
+	trace_t clearance;
+	const Vector raised = GetAbsOrigin() + Vector( 0, 0, 1 );
+	UTIL_TraceEntity( this, GetAbsOrigin(), raised, MASK_NPCSOLID, this, GetCollisionGroup(), &clearance );
+	if ( !clearance.startsolid && clearance.fraction == 1.0f )
+		UTIL_SetOrigin( this, GetLocalOrigin() + Vector( 0, 0, 1 ) );
 
 	Vector vecJumpDir;
 	if ( !bRandomJump )
@@ -328,7 +336,6 @@ void CBaseHeadcrab::JumpAttack( bool bRandomJump, const Vector &vecPos, bool bTh
 	}
 
 	SetAbsVelocity( vecJumpDir );
-	m_flNextAttack = gpGlobals->curtime + 2;
 }
 
 
@@ -496,6 +503,11 @@ void CBaseHeadcrab::RunTask( const Task_t *pTask )
 				TaskComplete();
 				m_bMidJump = false;
 				m_bCommittedToJump = false;
+				if ( m_bAttackFailed )
+				{
+					m_flNextAttack = gpGlobals->curtime + 1.2f;
+					m_bAttackFailed = false;
+				}
 				SetTouch( NULL );
 				SetIdealActivity( ACT_IDLE );
 			}
@@ -522,6 +534,7 @@ void CBaseHeadcrab::LeapTouch( CBaseEntity *pOther )
 		{
 			BiteSound();
 			TouchDamage( pOther );
+			m_bAttackFailed = false;
 		}
 		else
 		{
@@ -531,7 +544,11 @@ void CBaseHeadcrab::LeapTouch( CBaseEntity *pOther )
 	else if ( !(GetFlags() & FL_ONGROUND) )
 	{
 		// Triggers and early contact with the launch surface must not cancel the bite.
-		if ( !pOther->IsSolid() || gpGlobals->curtime < m_flIgnoreWorldCollisionTime )
+		if ( !pOther->IsSolid() )
+			return;
+		// A later bite can still turn a glancing blow into a hit.
+		m_bAttackFailed = true;
+		if ( gpGlobals->curtime < m_flIgnoreWorldCollisionTime )
 			return;
 	}
 
@@ -968,13 +985,31 @@ int CBaseHeadcrab::RangeAttack1Conditions ( float flDot, float flDist )
 		return( 0 );
 	}
 
-	if ( flDist > 256 )
+	if ( flDot < 0.65f )
+		return COND_NOT_FACING_ATTACK;
+	if ( flDist < HEADCRAB_MIN_JUMP_DIST )
+		return COND_TOO_CLOSE_TO_ATTACK;
+	if ( flDist > HEADCRAB_MAX_JUMP_DIST )
+		return COND_TOO_FAR_TO_ATTACK;
+
+	CBaseEntity *enemy = GetEnemy();
+	if ( enemy )
 	{
-		return( COND_TOO_FAR_TO_ATTACK );
-	}
-	else if ( flDot < 0.65 )
-	{
-		return( COND_NOT_FACING_ATTACK );
+		trace_t tr;
+		AI_TraceLine( EyePosition(), enemy->EyePosition(), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
+		if ( tr.m_pEnt != enemy && ( tr.m_pEnt || !FClassnameIs( enemy, "npc_bullseye" ) ) )
+			return COND_NONE;
+
+		// Check the first eight units of an uphill leap for a low obstruction.
+		if ( enemy->EyePosition().z > GetAbsOrigin().z + 36.0f )
+		{
+			Vector direction = enemy->EyePosition() - GetAbsOrigin();
+			VectorNormalize( direction );
+			AI_TraceHull( GetAbsOrigin() + Vector( 0, 0, 1 ), GetAbsOrigin() + direction * 8.0f,
+				GetHullMins(), GetHullMaxs(), MASK_NPCSOLID, this, GetCollisionGroup(), &tr );
+			if ( tr.m_pEnt && tr.m_pEnt != enemy )
+				return COND_TOO_CLOSE_TO_ATTACK;
+		}
 	}
 
 	return( COND_CAN_RANGE_ATTACK1 );
@@ -1060,6 +1095,16 @@ int CBaseHeadcrab::OnTakeDamage_Alive( const CTakeDamageInfo &inputInfo )
 // Purpose: 
 // Input  : Type - 
 //-----------------------------------------------------------------------------
+int CBaseHeadcrab::SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t taskFailCode )
+{
+	// Cornered headcrabs can still bite instead of retrying an impossible retreat.
+	if ( failedSchedule == SCHED_BACK_AWAY_FROM_ENEMY && failedTask == TASK_FIND_BACKAWAY_FROM_SAVEPOSITION &&
+		 GetEnemy() && HasCondition( COND_SEE_ENEMY ) )
+		return SCHED_RANGE_ATTACK1;
+
+	return BaseClass::SelectFailSchedule( failedSchedule, failedTask, taskFailCode );
+}
+
 int CBaseHeadcrab::TranslateSchedule( int scheduleType )
 {
 	switch( scheduleType )
@@ -1070,6 +1115,14 @@ int CBaseHeadcrab::TranslateSchedule( int scheduleType )
 		
 		case SCHED_RANGE_ATTACK1:
 			return SCHED_HEADCRAB_RANGE_ATTACK1;
+
+		case SCHED_CHASE_ENEMY_FAILED:
+		case SCHED_FAIL_ESTABLISH_LINE_OF_FIRE:
+			// A target beyond a grate may stay visible even when no path
+			// reaches it. Patrol nearby nodes until a leap becomes possible.
+			if ( GetEnemy() )
+				return SCHED_HEADCRAB_COMBAT_PATROL;
+			break;
 
 		case SCHED_FAIL_TAKE_COVER:
 			return SCHED_ALERT_FACE;
@@ -1153,6 +1206,17 @@ int CBaseHeadcrab::SelectSchedule( void )
 	}
 
 	int nSchedule = BaseClass::SelectSchedule();
+	// The legacy combat selector treats unarmed ranged attackers as helpless.
+	// Approach until the leap is possible and look for a clear line around obstacles.
+	if ( nSchedule == SCHED_TAKE_COVER_FROM_ENEMY && GetEnemy() )
+	{
+		if ( IsUnreachable( GetEnemy() ) )
+			return SCHED_HEADCRAB_COMBAT_PATROL;
+		if ( HasCondition( COND_ENEMY_OCCLUDED ) )
+			return SCHED_ESTABLISH_LINE_OF_FIRE;
+		if ( HasCondition( COND_TOO_FAR_TO_ATTACK ) )
+			return SCHED_CHASE_ENEMY;
+	}
 	if ( nSchedule == SCHED_SMALL_FLINCH )
 	{
 		 m_flNextFlinchTime = gpGlobals->curtime + random->RandomFloat( 1, 3 );
@@ -2297,6 +2361,25 @@ AI_BEGIN_CUSTOM_NPC( npc_headcrab, CBaseHeadcrab )
 	DECLARE_CONDITION( COND_HEADCRAB_ON_NPC )
 	DECLARE_CONDITION( COND_HEADCRAB_BARNACLED )
 	DECLARE_CONDITION( COND_HEADCRAB_UNHIDE );
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_HEADCRAB_COMBAT_PATROL,
+		"	Tasks"
+		"		TASK_SET_FAIL_SCHEDULE SCHEDULE:SCHED_STANDOFF"
+		"		TASK_SET_ROUTE_SEARCH_TIME 5"
+		"		TASK_GET_PATH_TO_RANDOM_NODE 200"
+		"		TASK_WALK_PATH 0"
+		"		TASK_WAIT_FOR_MOVEMENT 0"
+		"	Interrupts"
+		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_CAN_RANGE_ATTACK2"
+		"		COND_CAN_MELEE_ATTACK1"
+		"		COND_CAN_MELEE_ATTACK2"
+		"		COND_GIVE_WAY"
+		"		COND_HEAR_DANGER"
+		"		COND_NEW_ENEMY"
+	)
 
 	DEFINE_SCHEDULE
 	(

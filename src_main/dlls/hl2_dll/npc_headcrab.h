@@ -53,6 +53,7 @@ public:
 	virtual void ImpactSound( void ) {};
 
 	virtual int		SelectSchedule( void );
+	virtual int		SelectFailSchedule( int failedSchedule, int failedTask, AI_TaskFailureCode_t taskFailCode );
 	virtual int		TranslateSchedule( int scheduleType );
 
 	bool			HandleInteraction(int interactionType, void *data, CBaseCombatCharacter* sourceEnt);
@@ -66,6 +67,7 @@ protected:
 	Vector m_vecCommittedJumpPos;	// The position of our enemy when we locked in our jump attack.
 
 	bool m_bMidJump;
+	bool m_bAttackFailed;
 	float m_flIgnoreWorldCollisionTime;
 	bool	m_bHidden;
 	bool	m_bCrawlFromCanister;
