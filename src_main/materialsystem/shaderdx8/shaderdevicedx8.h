@@ -29,6 +29,8 @@ public:
 	virtual void GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &info ) const;
 	virtual void GetCurrentModeInfo( ShaderDisplayMode_t *pInfo, int nAdapter ) const;
 
+	virtual int GetVidMemBytes( int nAdapter ) const;
+
 	IDirect3D9 *D3D() const { return m_pD3D; }
 
 private:

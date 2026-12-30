@@ -202,4 +202,7 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="InstallDXSupport" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)..\..\game\bin\dxsupport.cfg" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

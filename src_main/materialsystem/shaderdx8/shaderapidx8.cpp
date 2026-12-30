@@ -2031,7 +2031,8 @@ bool CShaderAPIDX8::InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int
 	// other instances of the material system are trying to set the mode
 	InstallWindowHook( (HWND)hwnd );
 
-	m_Caps.m_TextureMemorySize = ComputeTextureMemorySize( m_DeviceGUID, m_DeviceType );
+	if ( !m_Caps.m_TextureMemorySize )
+		m_Caps.m_TextureMemorySize = ComputeTextureMemorySize( m_DeviceGUID, m_DeviceType );
 
 	CreateMatrixStacks();
 	
@@ -2650,6 +2651,7 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	m_nVendorId = ident.VendorId;
 	m_nDeviceId = ident.DeviceId;
 	m_DeviceGUID = ident.DeviceIdentifier;
+	m_Caps.m_TextureMemorySize = g_pShaderDeviceMgrDx8->GetVidMemBytes( m_DisplayAdapter );
 
 	m_Caps.m_pShaderDLL[0] = 0;
 
@@ -4354,34 +4356,50 @@ double CShaderAPIDX8::CurrentTime() const
 //-----------------------------------------------------------------------------
 // Methods called by the transition table that use dynamic state...
 //-----------------------------------------------------------------------------
-void CShaderAPIDX8::ApplyZBias( ShadowState_t const& shaderState )
+void CShaderAPIDX8::ApplyZBias( const ShadowState_t& shaderState )
 {
 	MaterialSystem_Config001_t &config = ShaderUtil()->GetConfig();
-    float a = config.m_SlopeScaleDepthBias_Decal;
-    float b = config.m_SlopeScaleDepthBias_Normal;
-    float c = config.m_DepthBias_Decal;
-    float d = config.m_DepthBias_Normal;
+    float a = (config.m_SlopeScaleDepthBias_Decal != 0.0f) ? 1.0f / config.m_SlopeScaleDepthBias_Decal : 0.0f;
+    float b = (config.m_SlopeScaleDepthBias_Normal != 0.0f) ? 1.0f / config.m_SlopeScaleDepthBias_Normal : 0.0f;
+    float c = (config.m_DepthBias_Decal != 0.0f) ? 1.0f / config.m_DepthBias_Decal : 0.0f;
+    float d = (config.m_DepthBias_Normal != 0.0f) ? 1.0f / config.m_DepthBias_Normal : 0.0f;
 
+	// FIXME: No longer necessary; may be necessary if you want to use cat 4.3 drivers?
 	// GR - hack for R200
 	bool bPS14Only = m_Caps.m_SupportsPixelShaders_1_4 && !m_Caps.m_SupportsPixelShaders_2_0;
 	if( ( m_nVendorId == 0x1002 ) && bPS14Only )
 	{
-		c /= 8.888889f;
-		d /= 8.888889f;
+		// Slam to m_SlopeScaleDepthBias_Decal = 0, m_DepthBias_Decal = -4096
+		// which empirically is what appears to look good on r200
+		// NOTE: Slamming to 0 instead of -1.0 / 4096 because on Cat 4.9, WinXP, 8500,
+		// this causes the z values to be more than 50 units away from the original z values
+
+		a = 0.0f;
+		c = -1.0/4096.0;
 	}
 
-    if( m_Caps.m_ZBiasSupported && m_Caps.m_SlopeScaledDepthBiasSupported ) 
-    { 
-		SetRenderState( D3DRS_SLOPESCALEDEPTHBIAS, shaderState.m_ZBias ? *((DWORD*) (&a) ) : *((DWORD*) (&b) ) ); 
-		SetRenderState( D3DRS_DEPTHBIAS, shaderState.m_ZBias ? *((DWORD*) (&c) ) : *((DWORD*) (&d) ) ); 
-    } 
-	else if (m_Caps.m_ZBiasSupported)
-	{
-		SetRenderState( D3DRS_DEPTHBIAS, shaderState.m_ZBias ? 1 : 0 );
+	// bias = (s * D3DRS_SLOPESCALEDEPTHBIAS) + D3DRS_DEPTHBIAS, where s is the maximum depth slope of the triangle being rendered
+    if ( m_Caps.m_ZBiasSupported && m_Caps.m_SlopeScaledDepthBiasSupported )
+    {
+		float fSlopeScaleDepthBias, fDepthBias;
+		if ( shaderState.m_ZBias )
+		{
+			fSlopeScaleDepthBias = a;
+			fDepthBias = c;
+		}
+		else // assume SHADER_POLYOFFSET_DISABLE
+		{
+			fSlopeScaleDepthBias = b;
+			fDepthBias = d;
+		}
+
+		SetRenderState( D3DRS_SLOPESCALEDEPTHBIAS, *((DWORD*) (&fSlopeScaleDepthBias)) );
+		SetRenderState( D3DRS_DEPTHBIAS, *((DWORD*) (&fDepthBias)) );
 	}
 	else
 	{
-		m_DynamicState.m_TransformChanged[MATERIAL_PROJECTION] |= 
+		m_DynamicState.m_UserClipPlaneChanged |= ( 1 << MAXUSERCLIPPLANES ) - 1;
+		m_DynamicState.m_TransformChanged[MATERIAL_PROJECTION] |=
 			STATE_CHANGED_VERTEX_SHADER | STATE_CHANGED_FIXED_FUNCTION;
 	}
 }

@@ -210,6 +210,11 @@ public:
         CShaderAPIEmpty::Shutdown();
     }
 
+    int TextureMemorySize() const override
+    {
+        return renderer ? renderer->AdapterInfo(renderer->SelectedAdapter()).videoMemoryBytes : 0;
+    }
+
     int GetDisplayAdapterCount() const override { return renderer ? renderer->AdapterCount() : 0; }
 
     void GetDisplayAdapterInfo(int adapter, MaterialAdapterInfo060_t &info) const override
@@ -987,6 +992,11 @@ CShaderAPIVulkan shaderAPI;
 class CShaderDeviceMgrVulkan final : public CShaderDeviceMgrBase
 {
 public:
+    int GetVidMemBytes(int adapter) const override
+    {
+        return adapter >= 0 && adapter < GetAdapterCount() ? shaderAPI.renderer->AdapterInfo(adapter).videoMemoryBytes : 0;
+    }
+
     void GetAdapterInfo(int adapter, MaterialAdapterInfo_t &info) const override
     {
         info = {};

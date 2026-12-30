@@ -79,6 +79,8 @@
     <ClInclude Include=".\shaderdevicebase.h" />
     <ClCompile Include=".\shaderdevicedx8.cpp" />
     <ClInclude Include=".\shaderdevicedx8.h" />
+    <ClCompile Include=".\wmi.cpp" />
+    <ClInclude Include=".\wmi.h" />
     <ClCompile Include="..\..\engine\ucrt_memimports.cpp" />
     <ClCompile Include="..\..\public\characterset.cpp" />
     <ClCompile Include=".\CMaterialSystemStats.cpp" />

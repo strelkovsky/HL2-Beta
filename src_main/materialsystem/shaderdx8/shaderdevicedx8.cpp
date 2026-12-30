@@ -8,6 +8,7 @@
 
 #include <windows.h>
 #include "shaderdevicedx8.h"
+#include "wmi.h"
 #include "shaderapidx8_global.h"
 #include "shaderapidx8.h"
 #include "colorformatdx8.h"
@@ -80,6 +81,21 @@ void CShaderDeviceMgrDx8::GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &i
 	info.m_nDriverVersionLow = ident.DriverVersion.LowPart;
 	info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = ShaderAPI()->GetMaxDXSupportLevel();
 	ReadDXSupportLevels( info );
+}
+
+//-----------------------------------------------------------------------------
+// Returns the amount of video memory in bytes for a particular adapter
+//-----------------------------------------------------------------------------
+int CShaderDeviceMgrDx8::GetVidMemBytes( int nAdapter ) const
+{
+	if ( m_nAdapterFlags & MATERIAL_INIT_REFERENCE_RASTERIZER )
+		return 64 * 1024 * 1024;
+
+	D3DADAPTER_IDENTIFIER ident;
+	if ( !D3D() || FAILED( D3D()->GetAdapterIdentifier( nAdapter, 0, &ident ) ) )
+		return 0;
+
+	return ::GetVidMemBytes( ident.VendorId, ident.DeviceId );
 }
 
 int CShaderDeviceMgrDx8::GetModeCount( int nAdapter ) const

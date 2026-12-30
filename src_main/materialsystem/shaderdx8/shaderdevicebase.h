@@ -54,6 +54,7 @@ public:
 	static void* ShaderInterfaceFactory( const char *pInterfaceName, int *pReturnCode );
 
 protected:
+	virtual int GetVidMemBytes( int nAdapter ) const = 0;
 	void ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const;
 	IShaderAPI *m_pShaderAPI;
 	IShaderUtil *m_pShaderUtil;
