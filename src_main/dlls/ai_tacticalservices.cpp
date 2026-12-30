@@ -100,8 +100,11 @@ bool CAI_TacticalServices::FindCoverPos( const Vector &vNearPos, const Vector &v
 //-------------------------------------
 // Checks lateral cover
 //-------------------------------------
-bool CAI_TacticalServices::TestLateralCover( const Vector &vecCheckStart, const Vector &vecCheckEnd )
+bool CAI_TacticalServices::TestLateralCover( const Vector &vecCheckStart, const Vector &vecCheckEnd, float minDist )
 {
+	if ( ( vecCheckStart - vecCheckEnd ).LengthSqr() <= minDist * minDist )
+		return false;
+
 	if (GetOuter()->IsCoverPosition(vecCheckStart, vecCheckEnd + GetOuter()->GetViewOffset()))
 	{
 		if ( GetOuter()->IsValidCover ( vecCheckEnd, NULL ) )
@@ -127,7 +130,7 @@ bool CAI_TacticalServices::TestLateralCover( const Vector &vecCheckStart, const 
 
 #define	COVER_CHECKS	5// how many checks are made
 #define COVER_DELTA		48// distance between checks
-bool CAI_TacticalServices::FindLateralCover ( const Vector &vecThreat, Vector *pResult )
+bool CAI_TacticalServices::FindLateralCover ( const Vector &vecThreat, Vector *pResult, float minDist )
 {
 	Vector	vecLeftTest;
 	Vector	vecRightTest;
@@ -136,7 +139,7 @@ bool CAI_TacticalServices::FindLateralCover ( const Vector &vecThreat, Vector *p
 	int		i;
 
 	const Vector &origin = GetOuter()->GetAbsOrigin();
-	if ( TestLateralCover( vecThreat, origin ) )
+	if ( TestLateralCover( vecThreat, origin, minDist ) )
 	{
 		*pResult = origin;
 		return true;
@@ -156,13 +159,13 @@ bool CAI_TacticalServices::FindLateralCover ( const Vector &vecThreat, Vector *p
 		vecLeftTest = vecLeftTest - vecStepRight;
 		vecRightTest = vecRightTest + vecStepRight;
 
-		if (TestLateralCover( vecCheckStart, vecLeftTest ))
+		if (TestLateralCover( vecCheckStart, vecLeftTest, minDist ))
 		{
 			*pResult = vecLeftTest;
 			return true;
 		}
 
-		if (TestLateralCover( vecCheckStart, vecRightTest ))
+		if (TestLateralCover( vecCheckStart, vecRightTest, minDist ))
 		{
 			*pResult = vecRightTest;
 			return true;

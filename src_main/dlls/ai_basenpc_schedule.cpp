@@ -446,9 +446,10 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 					Msg( this, AIMF_IGNORE_SELECTED, "      (failed)\n" );
 				}
 				pNewSchedule = GetFailSchedule();
-				if ( m_ScheduleState.taskFailureCode == FAIL_NO_COVER && m_failSchedule == SCHED_RELOAD && pNewSchedule )
+				if ( m_ScheduleState.taskFailureCode == FAIL_NO_COVER && pNewSchedule &&
+					 ( m_failSchedule == SCHED_RELOAD || m_failSchedule == SCHED_FLEE_FROM_BEST_SOUND ) )
 				{
-					// The reload schedule explicitly permits reloading in the open.
+					// These schedules explicitly allow reloading in place or fleeing in the open.
 					DevMsg( 2, "(%s #%d) No reachable cover, switching to %s\n",
 						GetDebugName(), entindex(), pNewSchedule->GetName() );
 				}
@@ -1011,44 +1012,48 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			}
 		}
 		break;
-	case TASK_FIND_COVER_FROM_BEST_SOUND:
+	case TASK_STORE_BESTSOUND_REACTORIGIN_IN_SAVEPOSITION:
 		{
-			CSound *pBestSound;
-
-			pBestSound = GetBestSound();
-
-			Assert( pBestSound != NULL );
-			/*
-			if ( pBestSound && FindLateralCover( pBestSound->m_vecOrigin, vec3_origin) )
+			CSound *sound = GetBestSound();
+			if ( !sound )
 			{
-				// try lateral first
-				m_flMoveWaitFinished = gpGlobals->curtime + pTask->flData;
-				TaskComplete();
+				TaskFail( "No sound in list" );
+				break;
 			}
-			*/
-
-			if (!pBestSound)
-			{
-				TaskFail("No sound in list");
-				return;
-			}
-
-			Vector coverPos;
-
-			// UNDONE: Back away if cover fails?  Grunts do this.
-			if ( GetTacticalServices()->FindCoverPos( pBestSound->GetSoundOrigin(), pBestSound->GetSoundOrigin(), pBestSound->Volume(), CoverRadius(), &coverPos ) ) 
-			{
-				AI_NavGoal_t goal(coverPos, ACT_RUN, AIN_HULL_TOLERANCE);
-				GetNavigator()->SetGoal( goal );
-				m_flMoveWaitFinished = gpGlobals->curtime + pTask->flTaskData;
-			}
-			else
-			{
-				// no coverwhatsoever.
-				TaskFail(FAIL_NO_COVER);
-			}
+			m_vSavePosition = sound->GetSoundReactOrigin();
+			TaskComplete();
 		}
 		break;
+
+	case TASK_FIND_COVER_FROM_BEST_SOUND:
+		{
+			CSound *sound = GetBestSound();
+			if ( !sound )
+			{
+				TaskFail( "No sound in list" );
+				break;
+			}
+
+			// A danger sound can carry much farther than the nearest safe cover.
+			const Vector threat = sound->GetSoundReactOrigin();
+			const float radius = sound->Volume();
+			Vector cover;
+			if ( !GetTacticalServices()->FindCoverPos( threat, threat, min( radius, 120.0f ), CoverRadius(), &cover ) &&
+				 !GetTacticalServices()->FindLateralCover( threat, &cover, min( radius, 60.0f ) ) )
+			{
+				TaskFail( FAIL_NO_COVER );
+				break;
+			}
+			if ( GetNavigator()->SetGoal( AI_NavGoal_t( cover, ACT_RUN, AIN_HULL_TOLERANCE ) ) )
+				m_flMoveWaitFinished = gpGlobals->curtime + pTask->flTaskData;
+		}
+		break;
+
+	case TASK_FACE_SAVEPOSITION:
+		GetMotor()->SetIdealYawToTarget( m_vSavePosition );
+		SetTurnActivity();
+		break;
+
 	case TASK_FACE_HINTNODE:
 		{	
 			GetMotor()->SetIdealYaw( m_pHintNode->Yaw() );
@@ -1847,51 +1852,56 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			}
 			break;
 		}
+	case TASK_GET_PATH_AWAY_FROM_BEST_SOUND:
+		{
+			CSound *sound = GetBestSound();
+			if ( !sound )
+			{
+				TaskFail( "No sound in list" );
+				break;
+			}
+			// Move away from the actual sound, even when facing the shooter.
+			GetMotor()->SetIdealYawToTarget( sound->GetSoundOrigin() );
+		}
+		// Fall through to the existing move-away search.
 	case TASK_MOVE_AWAY_PATH:
 		{
-			QAngle ang = GetLocalAngles();
-			ang.y = GetMotor()->GetIdealYaw() + 180;
-			Vector move;
+			// Don't accept a short first step that TASK_RUN_PATH_FLEE will reject.
+			const bool flee = pTask->iTask == TASK_GET_PATH_AWAY_FROM_BEST_SOUND;
+			const float yaw = GetMotor()->GetIdealYaw();
+			const float away = yaw + 180.0f;
+			const float angles[] = { away, yaw + ( flee ? 91 : 90 ), yaw + ( flee ? 271 : 270 ),
+									 floorf( ( away + 45.0f ) / 90.0f ) * 90.0f };
+			bool found = false;
+			for ( int i = 0; i < ( flee ? 4 : 3 ); ++i )
+			{
+				QAngle ang = GetLocalAngles();
+				ang.y = angles[i];
+				Vector move;
+				AngleVectors( ang, &move );
+				const float minDist = flee ? 120.0f : min( i == 0 ? 36.0f : 24.0f, pTask->flTaskData );
+				if ( GetNavigator()->SetVectorGoal( move, pTask->flTaskData, minDist, i != 3 ) )
+				{
+					found = true;
+					break;
+				}
+			}
 
-			AngleVectors( ang, &move );
-			if ( GetNavigator()->SetVectorGoal( move, (float)pTask->flTaskData, min(36,pTask->flTaskData), true ) )
+			if ( found )
 			{
 				TaskComplete();
+				break;
+			}
+
+			Vector cover;
+			if ( GetTacticalServices()->FindCoverPos( GetLocalOrigin(), EyePosition(), flee ? 120.0f : 0.0f, CoverRadius(), &cover ) )
+			{
+				GetNavigator()->SetGoal( AI_NavGoal_t( cover, ACT_RUN ) );
+				m_flMoveWaitFinished = gpGlobals->curtime + 2;
 			}
 			else
 			{
-				ang.y = GetMotor()->GetIdealYaw() + 90;
-				AngleVectors( ang, &move );
-
-				if ( GetNavigator()->SetVectorGoal( move, (float)pTask->flTaskData, min(24,pTask->flTaskData), true ) )
-				{
-					TaskComplete();
-				}
-				else
-				{
-					ang.y = GetMotor()->GetIdealYaw() + 270;
-					AngleVectors( ang, &move );
-
-					if ( GetNavigator()->SetVectorGoal( move, (float)pTask->flTaskData, min(24,pTask->flTaskData), true ) )
-					{
-						TaskComplete();
-					}
-					else
-					{
-						Vector coverPos;
-
-						if ( GetTacticalServices()->FindCoverPos( GetLocalOrigin(), EyePosition(), 0, CoverRadius(), &coverPos ) ) 
-						{
-							GetNavigator()->SetGoal( AI_NavGoal_t( coverPos, ACT_RUN ) );
-							m_flMoveWaitFinished = gpGlobals->curtime + 2;
-						}
-						else
-						{
-							// no coverwhatsoever.
-							TaskFail(FAIL_NO_COVER);
-						}
-					}
-				}
+				TaskFail( FAIL_NO_COVER );
 			}
 		}
 		break;
@@ -1949,6 +1959,15 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 			GetNavigator()->SetMovementActivity(ACT_WALK);
 			break;
 		}
+	case TASK_RUN_PATH_FLEE:
+		if ( !GetNavigator()->IsGoalActive() ||
+			 ( GetLocalOrigin() - GetNavigator()->GetGoalPos() ).Length() < max( 120.0f, pTask->flTaskData ) )
+		{
+			GetNavigator()->ClearGoal();
+			TaskFail( "Flee path too short" );
+			break;
+		}
+		// Fall through.
 	case TASK_RUN_PATH_WITHIN_DIST:
 		{
 			GetNavigator()->SetMovementActivity(ACT_RUN);
@@ -2511,6 +2530,7 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 		break;
 
 	case TASK_FACE_HINTNODE:
+	case TASK_FACE_SAVEPOSITION:
 	case TASK_FACE_LASTPOSITION:
 	case TASK_FACE_TARGET:
 	case TASK_FACE_IDEAL:
@@ -2799,6 +2819,12 @@ void CAI_BaseNPC::RunTask( const Task_t *pTask )
 			}
 			break;
 		}
+
+	case TASK_RUN_PATH_FLEE:
+		if ( !GetNavigator()->IsGoalActive() ||
+			 ( GetLocalOrigin() - GetNavigator()->GetGoalPos() ).Length() <= pTask->flTaskData )
+			TaskComplete();
+		break;
 
 	case TASK_RUN_PATH_WITHIN_DIST:
 	case TASK_WALK_PATH_WITHIN_DIST:

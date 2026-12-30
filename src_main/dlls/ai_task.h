@@ -428,6 +428,10 @@ enum sharedtasks_e
 		// Add a specified amount of health to this NPC
 		TASK_ADD_HEALTH,
 		TASK_MOVE_TO_GOAL_RANGE,
+		TASK_STORE_BESTSOUND_REACTORIGIN_IN_SAVEPOSITION,
+		TASK_FACE_SAVEPOSITION,
+		TASK_GET_PATH_AWAY_FROM_BEST_SOUND,
+		TASK_RUN_PATH_FLEE,
 		
 		// ======================================
 		// IMPORTANT: This must be the last enum

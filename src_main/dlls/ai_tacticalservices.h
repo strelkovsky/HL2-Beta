@@ -35,11 +35,11 @@ public:
 	bool			FindBackAwayPos( const Vector &vecThreat, Vector *pResult );
 	bool			FindCoverPos( const Vector &vThreatPos, const Vector &vThreatEyePos, float flMinDist, float flMaxDist, Vector *pResult );
 	bool			FindCoverPos( const Vector &vNearPos, const Vector &vThreatPos, const Vector &vThreatEyePos, float flMinDist, float flMaxDist, Vector *pResult );
-	bool			FindLateralCover( const Vector &vecThreat, Vector *pResult );
+	bool			FindLateralCover( const Vector &vecThreat, Vector *pResult, float minDist = 0.0f );
 
 private:
 	// Checks lateral cover
-	bool			TestLateralCover( const Vector &vecCheckStart, const Vector &vecCheckEnd );
+	bool			TestLateralCover( const Vector &vecCheckStart, const Vector &vecCheckEnd, float minDist = 0.0f );
 	bool			TestLateralLos( const Vector &vecCheckStart, const Vector &vecCheckEnd );
 
 	int				FindBackAwayNode	(const Vector &vecThreat );
