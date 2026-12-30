@@ -106,6 +106,7 @@ private:
 	bool IsEnemyInAnAirboat() const;
 	bool TryToEnterPistolSlot( int slot );
 	bool CanStitchAirboat() const;
+	bool HasBurstTarget() const;
 	CBaseEntity *GetShootTarget();
 	Vector StitchAimTarget( bool noisy );
 	int CountShotsInTime( float seconds );

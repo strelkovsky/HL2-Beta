@@ -1197,7 +1197,7 @@ void CNPC_MetroPolice::RunTask( const Task_t *pTask )
 		}
 
 	case TASK_METROPOLICE_BURST_ATTACK:
-		if ( !CanStitchAirboat() )
+		if ( !HasBurstTarget() )
 		{
 			TaskFail( FAIL_NO_TARGET );
 			break;

@@ -44,15 +44,27 @@ float CNPC_MetroPolice::GetWeaponBias( CBaseCombatWeapon *weapon )
 	return BaseClass::GetWeaponBias( weapon );
 }
 
-bool CNPC_MetroPolice::CanStitchAirboat() const
+// Require the boat to start a sweep, but keep the remaining rounds and
+// hit budget when the driver dismounts during an attack animation.
+bool CNPC_MetroPolice::HasBurstTarget() const
 {
 	return GetActiveWeapon() && FClassnameIs( GetActiveWeapon(), "weapon_smg1" ) &&
-		IsEnemyInAnAirboat() && GetEnemy()->IsAlive();
+		GetEnemy() && GetEnemy()->IsPlayer() && GetEnemy()->IsAlive();
+}
+
+bool CNPC_MetroPolice::CanStitchAirboat() const
+{
+	return HasBurstTarget() && IsEnemyInAnAirboat();
 }
 
 CBaseEntity *CNPC_MetroPolice::GetShootTarget()
 {
-	return static_cast<CBasePlayer *>( GetEnemy() )->GetVehicleEntity();
+	CBaseEntity *enemy = GetEnemy();
+	if ( !enemy || !enemy->IsPlayer() )
+		return enemy;
+
+	CBaseEntity *vehicle = static_cast<CBasePlayer *>( enemy )->GetVehicleEntity();
+	return vehicle ? vehicle : enemy;
 }
 
 static Vector StitchPoint( CBaseEntity *target, const Vector &fraction )
@@ -502,7 +514,20 @@ Vector CNPC_MetroPolice::ComputeBurstTrajectory( const Vector &shootOrigin )
 	Vector noise;
 	CrossProduct( m_vecBurstDelta, Vector( 0, 0, 1 ), noise );
 	VectorNormalize( noise );
-	Vector direction = m_vecBurstTargetPos - shootOrigin + noise * random->RandomFloat( -32.0f, 32.0f );
+	Vector aim = m_vecBurstTargetPos;
+	float spread = 32.0f;
+	if ( !IsEnemyInAnAirboat() )
+	{
+		// In Orange Box a sweep passing under a jumping player tracks torso height.
+		CBaseEntity *enemy = GetEnemy();
+		Vector pos = aim - enemy->GetAbsOrigin() - enemy->WorldAlignMins();
+		for ( int i = 0; i < 3; ++i )
+			pos[i] /= max( 1.0f, enemy->WorldAlignSize()[i] );
+		if ( IsPointInBox( pos, Vector( -0.1f, -0.1f, -0.7f ), Vector( 1.1f, 1.1f, 1.1f ) ) )
+			aim.z = enemy->WorldSpaceCenter().z;
+		spread = 16.0f;
+	}
+	Vector direction = aim - shootOrigin + noise * random->RandomFloat( -spread, spread );
 	VectorNormalize( direction );
 	SteerBurstWithinLineOfDeath();
 	m_vecBurstTargetPos += m_vecBurstDelta;
@@ -572,7 +597,7 @@ Vector CNPC_MetroPolice::ComputeTightBurstTrajectory( const Vector &shootOrigin 
 
 Vector CNPC_MetroPolice::GetActualShootTrajectory( const Vector &shootOrigin )
 {
-	if ( !CanStitchAirboat() )
+	if ( !HasBurstTarget() )
 		return BaseClass::GetActualShootTrajectory( shootOrigin );
 
 	switch ( m_nBurstMode )
@@ -594,11 +619,19 @@ Vector CNPC_MetroPolice::GetActualShootTrajectory( const Vector &shootOrigin )
 
 	case BURST_LOCK_ON_AFTER_HIT:
 		{
-			CBaseEntity *boat = GetShootTarget();
-			Vector pos;
-			boat->WorldToEntitySpace( m_vecBurstTargetPos, &pos );
-			if ( !IsPointInBox( pos, boat->EntitySpaceMins(), boat->EntitySpaceMaxs() ) )
+			CBaseEntity *target = GetShootTarget();
+			if ( target->IsBoundsDefinedInEntitySpace() )
+			{
+				Vector pos;
+				target->WorldToEntitySpace( m_vecBurstTargetPos, &pos );
+				if ( !IsPointInBox( pos, target->EntitySpaceMins(), target->EntitySpaceMaxs() ) )
+					return ComputeBurstTrajectory( shootOrigin );
+			}
+			else if ( !IsPointInBox( m_vecBurstTargetPos - target->GetAbsOrigin(),
+				target->WorldAlignMins(), target->WorldAlignMaxs() ) )
+			{
 				return ComputeBurstTrajectory( shootOrigin );
+			}
 		}
 		{
 			trace_t tr;
@@ -828,7 +861,7 @@ void CNPC_MetroPolice::FireBullets( int shots, const Vector &src, const Vector &
 	const Vector &spread, float distance, int ammo, int tracer, int firingEntity,
 	int attachment, int damage, CBaseEntity *attacker, bool accurate )
 {
-	if ( m_nBurstMode == BURST_NOT_ACTIVE || !CanStitchAirboat() )
+	if ( m_nBurstMode == BURST_NOT_ACTIVE || !HasBurstTarget() )
 	{
 		BaseClass::FireBullets( shots, src, dir, spread, distance, ammo, tracer,
 			firingEntity, attachment, damage, attacker, accurate );
