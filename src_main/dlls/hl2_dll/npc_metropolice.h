@@ -24,6 +24,7 @@ class CBeam;
 #define METROPOLICE_SF_RAPPEL	0x00000040
 #define METROPOLICE_SF_SIMPLE	0x00020000
 #define METROPOLICE_SF_NOCHATTER	0x00100000
+#define METROPOLICE_SF_NO_MANHACK_DEPLOY	0x00800000
 #define METROPOLICE_SF_MID_RANGE_ATTACK	0x02000000
 
 //=========================================================
@@ -56,6 +57,7 @@ public:
 	void		BuildScheduleTestBits( void );
 
 	bool		CanDeployManhack( void );
+	void		InputEnableManhackToss( inputdata_t &inputdata );
 
 	bool		ShouldHitPlayer( const Vector &targetDir, float targetDist );
 

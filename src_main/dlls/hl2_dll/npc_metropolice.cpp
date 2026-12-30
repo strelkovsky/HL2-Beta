@@ -36,6 +36,7 @@ ConVar	metropolice_move_and_melee( "metropolice_move_and_melee", "1" );
 ConVar	sk_metropolice_simple_health( "sk_metropolice_simple_health", "26" );
 
 #define METROPOLICE_AE_DRAW_PISTOL		50
+#define METROPOLICE_BODYGROUP_MANHACK	1
 #define METROPOLICE_AE_DEPLOY_MANHACK	51
 
 // How many clips of pistol ammo a metropolice carries.
@@ -176,6 +177,7 @@ BEGIN_DATADESC( CNPC_MetroPolice )
 	//								m_StandoffBehavior (auto saved by AI)
 
 	DEFINE_KEYFIELD( CNPC_MetroPolice, m_iManhacks, FIELD_INTEGER, "manhacks" ),
+	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_VOID, "EnableManhackToss", InputEnableManhackToss ),
 	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_VOID, "BeginRappel", InputBeginRappel ),
 	DEFINE_INPUTFUNC( CNPC_MetroPolice, FIELD_STRING, "SetPoliceGoal", InputSetPoliceGoal ),
 	DEFINE_OUTPUT( CNPC_MetroPolice, m_OnRappelTouchdown, "OnRappelTouchdown" ),
@@ -326,6 +328,8 @@ void CNPC_MetroPolice::Spawn( void )
 	ApplyMidRangeAttack();
 
 	m_hManhack = NULL;
+	if ( m_iManhacks > 0 )
+		SetBodygroup( METROPOLICE_BODYGROUP_MANHACK, 1 );
 
 	// Keep the mapper's initial pistol state through the scripted scene.
 	if ( GetActiveWeapon() && !FClassnameIs( GetActiveWeapon(), "weapon_pistol" ) )
@@ -592,6 +596,12 @@ bool CNPC_MetroPolice::HandleNamedModelEvent( const char *name, animevent_t *pEv
 		SetBatonState( false );
 		return true;
 	}
+	if ( !Q_stricmp( name, "AE_METROPOLICE_START_DEPLOY" ) )
+	{
+		if ( m_iManhacks == 1 )
+			SetBodygroup( METROPOLICE_BODYGROUP_MANHACK, 0 );
+		return true;
+	}
 	int eventId = 0;
 	if ( !Q_stricmp( name, "AE_METROPOLICE_DRAW_PISTOL" ) )
 		eventId = METROPOLICE_AE_DRAW_PISTOL;
@@ -621,9 +631,15 @@ void CNPC_MetroPolice::HandleAnimEvent( animevent_t *pEvent )
 
 			GetVectors( &forward, NULL, NULL );
 
-			m_iManhacks--;
+			if ( !CanDeployManhack() )
+				break;
 
 			CNPC_Manhack *pManhack = (CNPC_Manhack *)CreateEntityByName( "npc_manhack" );
+			if ( !pManhack )
+				break;
+
+			if ( --m_iManhacks == 0 )
+				SetBodygroup( METROPOLICE_BODYGROUP_MANHACK, 0 );
 			
 			pManhack->SetLocalOrigin( EyePosition() + forward * 64 );
 			pManhack->SetLocalAngles( GetLocalAngles() );
@@ -1374,8 +1390,16 @@ bool CNPC_MetroPolice::FInAimCone( const Vector &vecSpot )
 //-----------------------------------------------------------------------------
 // Purpose: I want to deploy a manhack. Can I?
 //-----------------------------------------------------------------------------
+void CNPC_MetroPolice::InputEnableManhackToss( inputdata_t &inputdata )
+{
+	RemoveSpawnFlags( METROPOLICE_SF_NO_MANHACK_DEPLOY );
+}
+
 bool CNPC_MetroPolice::CanDeployManhack( void )
 {
+	if ( HasSpawnFlags( METROPOLICE_SF_NO_MANHACK_DEPLOY ) )
+		return false;
+
 	if( m_hManhack != NULL )
 	{
 		// Nope, already have one out.
