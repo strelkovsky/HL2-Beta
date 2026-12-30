@@ -238,6 +238,23 @@ void CGrenadeHelicopter::Detonate()
 	UTIL_Remove( this );
 }
 
+// Map filters identify the moving bomb attachment by its own classname.
+// Use a solid for trigger queries but exclude it from physical collisions.
+class CBombDropSensor : public CBaseEntity
+{
+public:
+	DECLARE_CLASS( CBombDropSensor, CBaseEntity );
+	void Spawn()
+	{
+		BaseClass::Spawn();
+		SetCollisionGroup( COLLISION_GROUP_IN_VEHICLE );
+		UTIL_SetSize( this, Vector( -30, -30, -30 ), Vector( 30, 30, 30 ) );
+		SetSolid( SOLID_BBOX );
+	}
+};
+
+LINK_ENTITY_TO_CLASS( npc_helicoptersensor, CBombDropSensor );
+
 class CNPC_AttackHelicopter : public CBaseHelicopter
 {
 public:
@@ -299,6 +316,15 @@ private:
 	void SetVehicleMode( int mode, float lead );
 	CBaseEntity *EnemyVehicle();
 	void DropVehicleBomb();
+	void EnsureBombSensor();
+	void UpdateOnRemove();
+	bool IsBombDropFair( const Vector &origin, const Vector &drop );
+	bool SpawnBomb( const Vector &origin, const Vector &drop );
+	void DropBombAtTarget( inputdata_t &data, bool checkFairness );
+	void InputDropBombAtTarget( inputdata_t &data ) { DropBombAtTarget( data, true ); }
+	void InputDropBombAtTargetAlways( inputdata_t &data ) { DropBombAtTarget( data, false ); }
+	EHANDLE m_hBombSensor;
+	float m_flNextScriptedDrop;
 	int m_nVehicleMode;
 	int m_nBombsLeft;
 	float m_flVehicleLead;
@@ -315,6 +341,10 @@ private:
 LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_hBombSensor, FIELD_EHANDLE ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flNextScriptedDrop, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_STRING, "DropBombAtTarget", InputDropBombAtTarget ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_STRING, "DropBombAtTargetAlways", InputDropBombAtTargetAlways ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartBombingVehicle", InputStartBombingVehicle ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartAlwaysLeadingVehicle", InputStartAlwaysLeadingVehicle ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartDefaultBehavior", InputStartDefaultBehavior ),
@@ -485,6 +515,8 @@ static CPathTrack *ProjectToFlightPath( CPathTrack *start, const Vector &pos, Ve
 
 void CNPC_AttackHelicopter::UpdateTrackNavigation()
 {
+	// Also covers helicopters restored from saves predating the sensor.
+	EnsureBombSensor();
 	BaseClass::UpdateTrackNavigation();
 	m_bFollowingVehicle = false;
 	if ( m_nVehicleMode == MODE_DEFAULT || IsInForcedMove() )
@@ -515,6 +547,96 @@ void CNPC_AttackHelicopter::UpdateTrackNavigation()
 	}
 	track->LookAhead( goal, m_flVehicleLead, 1 );
 	SetDesiredPosition( goal );
+}
+
+void CNPC_AttackHelicopter::EnsureBombSensor()
+{
+	if ( m_hBombSensor )
+		return;
+
+	int attachment = LookupAttachment( "bomb" );
+	if ( attachment <= 0 )
+		return;
+
+	CBaseEntity *sensor = CBaseEntity::Create( "npc_helicoptersensor", GetAbsOrigin(), GetAbsAngles(), this );
+	if ( sensor )
+	{
+		sensor->SetParent( this, attachment );
+		sensor->SetLocalOrigin( vec3_origin );
+		sensor->SetLocalAngles( vec3_angle );
+		m_hBombSensor = sensor;
+	}
+}
+
+void CNPC_AttackHelicopter::UpdateOnRemove()
+{
+	if ( m_hBombSensor )
+		UTIL_Remove( m_hBombSensor );
+	BaseClass::UpdateOnRemove();
+}
+
+bool CNPC_AttackHelicopter::IsBombDropFair( const Vector &origin, const Vector &drop )
+{
+	if ( !GetEnemy() )
+		return false;
+	CBaseEntity *vehicle = EnemyVehicle();
+	Vector velocity = vehicle ? vehicle->GetSmoothedVelocity() : GetEnemy()->GetSmoothedVelocity();
+	if ( !GetEnemy()->IsPlayer() || velocity.Length2D() < 250.0f )
+		return true;
+
+	// Compare predicted horizontal positions at the height of the driver.
+	Vector offset = origin - GetEnemy()->BodyTarget( GetAbsOrigin(), false );
+	float gravity = sv_gravity.GetFloat();
+	float dt = ( offset.z > 0 && gravity > 0 ) ? sqrtf( 2 * offset.z / gravity ) : 0;
+	return ( offset + ( drop - velocity ) * dt ).Length2D() >= 600.0f;
+}
+
+bool CNPC_AttackHelicopter::SpawnBomb( const Vector &origin, const Vector &drop )
+{
+	CBaseEntity *bomb = CBaseEntity::Create( "grenade_helicopter", origin, vec3_angle, this );
+	if ( !bomb || !bomb->VPhysicsGetObject() )
+		return false;
+
+	AngularImpulse spin( random->RandomFloat( -500, -100 ), 0, 0 );
+	bomb->VPhysicsGetObject()->SetVelocity( &drop, &spin );
+	return true;
+}
+
+void CNPC_AttackHelicopter::DropBombAtTarget( inputdata_t &data, bool checkFairness )
+{
+	if ( m_flNextScriptedDrop > gpGlobals->curtime )
+		return;
+	m_flNextScriptedDrop = gpGlobals->curtime + 0.01f;
+
+	CBaseEntity *target = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( !target )
+	{
+		Warning( "%s: missing bomb target %s\n", GetDebugName(), data.value.String() );
+		return;
+	}
+
+	Vector origin;
+	if ( !GetAttachment( "bomb", origin ) )
+		return;
+	Vector drop = target->BodyTarget( GetAbsOrigin(), false ) - origin;
+	float gravity = sv_gravity.GetFloat();
+	if ( drop.z >= 0 || gravity <= 0 )
+	{
+		Warning( "%s: no falling trajectory to %s\n", GetDebugName(), target->GetDebugName() );
+		return;
+	}
+
+	float time = sqrtf( -2.0f * drop.z / gravity );
+	drop /= time;
+	drop.z = 0;
+	if ( checkFairness && !IsBombDropFair( origin, drop ) )
+		return;
+	if ( !SpawnBomb( origin, drop ) )
+		return;
+
+	DevMsg( 2, "%s: targeted mine at %s (flight %.2f)\n", GetDebugName(), target->GetDebugName(), time );
+	if ( m_bFollowingVehicle )
+		m_flNextAttack = gpGlobals->curtime + random->RandomFloat( 1.6f, 1.7f );
 }
 
 void CNPC_AttackHelicopter::DropVehicleBomb()
@@ -551,19 +673,9 @@ void CNPC_AttackHelicopter::DropVehicleBomb()
 		if ( !ProjectToFlightPath( GetDestPathTarget(), GetAbsOrigin(), closest, tangent ) ||
 			( closest - GetDesiredPosition() ).Length2D() > fabs( m_flVehicleLead ) * 0.75f )
 			return;
-		// Avoid unavoidable direct hits on a fast vehicle.
-		Vector offset = origin - vehicle->WorldSpaceCenter();
-		float gravity = sv_gravity.GetFloat();
-		float dt = ( offset.z > 0 && gravity > 0 ) ? sqrtf( 2 * offset.z / gravity ) : 0;
-		if ( ( offset + ( drop - velocity ) * dt ).Length2D() < 600.0f )
-			return;
 	}
-
-	CBaseEntity *bomb = CBaseEntity::Create( "grenade_helicopter", origin, vec3_angle, this );
-	if ( !bomb || !bomb->VPhysicsGetObject() )
+	if ( !IsBombDropFair( origin, drop ) || !SpawnBomb( origin, drop ) )
 		return;
-	AngularImpulse spin( random->RandomFloat( -500, -100 ), 0, 0 );
-	bomb->VPhysicsGetObject()->SetVelocity( &drop, &spin );
 	EmitSound( "NPC_AttackHelicopter.DropMine" );
 	DevMsg( 2, "%s: dropped mine at %.0f %.0f %.0f (vehicle speed %.0f)\n",
 		GetDebugName(), origin.x, origin.y, origin.z, speed );
