@@ -86,6 +86,7 @@ def add_chase_sounds(files, engine, installation, sounds):
     helicopter = read(engine, 'scripts/npc_sounds_attackheli.txt')
     for source, cue in ((vehicles, b'Airboat.FireGunLoop'),
                         (vehicles, b'Airboat.FireGunRevDown'),
+                        (helicopter, b'NPC_AttackHelicopter.ChargeGun'),
                         (helicopter, b'NPC_AttackHelicopter.DropMine'),
                         (helicopter, b'NPC_AttackHelicopterGrenade.Ping')):
         name = rb'(?im)^"' + re.escape(cue) + rb'"\s*'

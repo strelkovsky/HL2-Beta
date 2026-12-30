@@ -61,6 +61,11 @@
 #define	CHOPPER_AVOID_DIST				256.0f
 
 // CVars
+static ConVar g_helicopter_chargetime( "g_helicopter_chargetime", "2.0" );
+static ConVar g_helicopter_idletime( "g_helicopter_idletime", "3.0" );
+static ConVar g_helicopter_maxfiringdist( "g_helicopter_maxfiringdist", "2500" );
+static ConVar sk_helicopter_firingcone( "sk_helicopter_firingcone", "20" );
+static ConVar sk_helicopter_roundsperburst( "sk_helicopter_roundsperburst", "5" );
 ConVar	sk_helicopter_health( "sk_helicopter_health","5600");
 
 //-----------------------------------------------------------------------------
@@ -276,6 +281,7 @@ public:
 	void UpdateTrackNavigation();
 	bool ShouldUseFixedPatrolLogic() const { return true; }
 	int EnemySearchDistance() const { return 6000; }
+	void InputStartLongCycleShooting( inputdata_t &data ) { m_bLongCycle = true; }
 	void InputStartBombingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_BOMB, 1500 ); }
 	void InputStartAlwaysLeadingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_LEAD, 0 ); }
 	void InputStartDefaultBehavior( inputdata_t &data ) { SetVehicleMode( MODE_DEFAULT, 0 ); }
@@ -315,6 +321,14 @@ private:
 	enum { MODE_DEFAULT, MODE_BOMB, MODE_LEAD };
 	void SetVehicleMode( int mode, float lead );
 	CBaseEntity *EnemyVehicle();
+	bool FireLongCycle();
+	bool m_bLongCycle;
+	bool m_bChargingGun;
+	int m_nRemainingBursts;
+	int m_nHitsLeft;
+	float m_flChargeEnd;
+	float m_flAvoidMetric;
+	float m_flLastTurnRate;
 	bool ShouldDropBombs( CBaseEntity *vehicle );
 	void DropVehicleBomb();
 	void InputDropBombDelay( inputdata_t &data );
@@ -343,6 +357,14 @@ private:
 LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartLongCycleShooting", InputStartLongCycleShooting ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_bLongCycle, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_bChargingGun, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_nRemainingBursts, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_nHitsLeft, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flChargeEnd, FIELD_TIME ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flAvoidMetric, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flLastTurnRate, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_hBombSensor, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_flNextScriptedDrop, FIELD_TIME ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_FLOAT, "DropBombDelay", InputDropBombDelay ),
@@ -382,8 +404,7 @@ END_DATADESC()
 
 void CNPC_AttackHelicopter::InputResetIdleTime( inputdata_t &inputdata )
 {
-	// This gun fires single rounds. Only cancel the wait between shots,
-	// leaving target acquisition, range and alignment checks in FireGun.
+	// Cancel the idle delay without skipping a charge already in progress.
 	m_flNextAttack = gpGlobals->curtime;
 }
 
@@ -430,6 +451,7 @@ CNPC_AttackHelicopter::~CNPC_AttackHelicopter(void)
 //------------------------------------------------------------------------------
 void CNPC_AttackHelicopter::Precache( void )
 {
+	PrecacheScriptSound( "NPC_AttackHelicopter.ChargeGun" );
 	UTIL_PrecacheOther( "grenade_helicopter" );
 	engine->PrecacheModel("models/combine_helicopter.mdl");
 	engine->PrecacheModel("models/combine_soldier.mdl");
@@ -701,6 +723,105 @@ void CNPC_AttackHelicopter::DropVehicleBomb()
 	}
 }
 
+bool CNPC_AttackHelicopter::FireLongCycle()
+{
+	CBaseEntity *target = GetEnemy();
+	if ( !target || m_flLastSeen + 1 <= gpGlobals->curtime )
+	{
+		m_bChargingGun = false;
+		m_nRemainingBursts = 0;
+		return false;
+	}
+
+	Vector base, muzzle;
+	if ( !GetAttachment( "gun", base ) )
+		return false;
+	Vector direction = m_vecTargetPosition - base;
+	float range = VectorNormalize( direction );
+	Vector local;
+	VectorIRotate( direction, EntityToWorldTransform(), local );
+	QAngle angles;
+	VectorAngles( local, angles );
+	m_angGun.x = UTIL_Approach( UTIL_AngleDiff( angles.x, 0 ), m_angGun.x, 12 );
+	m_angGun.y = UTIL_Approach( UTIL_AngleDiff( angles.y, 0 ), m_angGun.y, 12 );
+	SetPoseParameter( "weapon_pitch", -m_angGun.x );
+	SetPoseParameter( "weapon_yaw", m_angGun.y );
+	InvalidateBoneCache();
+	if ( !GetAttachment( "muzzle", muzzle ) )
+		return false;
+	Vector barrel = muzzle - base;
+	VectorNormalize( barrel );
+
+	CBaseEntity *boat = EnemyVehicle();
+	float halfCone = clamp( sk_helicopter_firingcone.GetFloat() * 0.5f, 0.0f, 90.0f );
+	if ( !m_nRemainingBursts && !m_bChargingGun )
+	{
+		if ( m_flNextAttack > gpGlobals->curtime ||
+			range > (boat ? 8000.0f : g_helicopter_maxfiringdist.GetFloat()) ||
+			DotProduct( barrel, direction ) < cosf( DEG2RAD( max( halfCone, 15.0f ) ) ) )
+			return false;
+		m_flAvoidMetric = m_flLastTurnRate = 0;
+		m_flChargeEnd = gpGlobals->curtime + g_helicopter_chargetime.GetFloat() * random->RandomFloat( 0.9f, 1.1f );
+		m_bChargingGun = true;
+		EmitSound( "NPC_AttackHelicopter.ChargeGun" );
+		return false;
+	}
+
+	if ( m_bChargingGun )
+	{
+		Vector velocity;
+		if ( boat )
+		{
+			QAngle turn;
+			boat->GetVelocity( &velocity, &turn );
+			m_flAvoidMetric += fabsf( turn.y - m_flLastTurnRate );
+			m_flLastTurnRate = turn.y;
+		}
+		if ( gpGlobals->curtime < m_flChargeEnd )
+			return false;
+
+		m_bChargingGun = false;
+		m_nRemainingBursts = 60;
+		if ( boat )
+		{
+			// Speed and changes in yaw rate during the warning both reduce
+			// the hit budget. Long cycles double the usual allowance.
+			float speed = clamp( (velocity.Length() - 150) / 450, 0.0f, 1.0f );
+			float turns = clamp( (m_flAvoidMetric - 100) / 300, 0.0f, 1.0f );
+			int hits = (int)( 7.5f - 3.75f * (speed + turns) );
+			m_nHitsLeft = 2 * random->RandomInt( max( hits - 1, 0 ), hits + 1 );
+		}
+		else
+			m_nHitsLeft = 2 * random->RandomInt( 6, 9 );
+		DevMsg( 2, "%s: long burst at %s (%d salvos)\n", GetDebugName(), target->GetDebugName(), m_nRemainingBursts );
+	}
+
+	// The initial target can be a scripted bullseye. Keep the stream
+	// aligned with the actual barrel until the map switches relationships.
+	int rounds = clamp( sk_helicopter_roundsperburst.GetInt(), 1, 64 );
+	CBasePlayer *player = ToBasePlayer( target );
+	EmitSound( "NPC_AttackHelicopter.FireGun" );
+	if ( player && m_nHitsLeft > 0 )
+	{
+		Vector aim = player->EyePosition() - muzzle;
+		VectorNormalize( aim );
+		int before = player->GetHealth() + player->ArmorValue();
+		FireBullets( 1, muzzle, aim, VECTOR_CONE_1DEGREES, 8192, m_iAmmoType, 1 );
+		if ( player->GetHealth() + player->ArmorValue() < before )
+			--m_nHitsLeft;
+		--rounds;
+	}
+	if ( rounds )
+	{
+		float spread = sinf( DEG2RAD( halfCone ) );
+		FireBulletsWithPlayerDamage( 0, rounds, muzzle, barrel, Vector( spread, spread, spread ),
+			8192, m_iAmmoType, 1, -1, -1, 0, this, false, player );
+	}
+	if ( --m_nRemainingBursts == 0 )
+		m_flNextAttack = gpGlobals->curtime + g_helicopter_idletime.GetFloat() * random->RandomFloat( 0.9f, 1.1f );
+	return true;
+}
+
 bool CNPC_AttackHelicopter::FireGun( void )
 {
 	if ( m_nVehicleMode != MODE_DEFAULT )
@@ -708,6 +829,9 @@ bool CNPC_AttackHelicopter::FireGun( void )
 		DropVehicleBomb();
 		return false;
 	}
+
+	if ( m_bLongCycle )
+		return FireLongCycle();
 
 	// HACK: CBaseHelicopter ignores this, and fire forever at the last place it saw the player. Why?
 	if ( !((m_flLastSeen + 1 > gpGlobals->curtime) && (m_flPrevSeen + 2 < gpGlobals->curtime)) )
