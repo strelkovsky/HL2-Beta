@@ -20,7 +20,15 @@ SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'arlene_postidle', 'arlene_postidle_headup',
           'airboat_go_nag01', 'airboat_go_nag02', 'airboat_go_nag03',
           'airboat_nag01', 'airboat_nag02', 'airboat_nag03',
-          'gman_watching')
+          'gman_watching',
+          # The resistance outpost, including the talker/nags_canals responses.
+          'gc_gategreet1', 'gc_gategreet2', 'gc_gategreet3',
+          'gc_pre_briefing1', 'gc_briefing1', 'gc_briefing1_post',
+          'vort_canals_workloop', 'gc_vort_lookplayer', 'gc_goodbye1',
+          'gc_nagpullboat_01', 'gc_nagmaproom_01', 'gc_nagmaproom_02',
+          'gc_nagmaproom_03', 'gc_nagmaproom_f_02',
+          'gc_nagleavecave_01', 'gc_nagleavecave_02', 'gc_nagleavecave_03',
+          'gc_nagleavecave_f_02', 'gc_nagleavecave_m_01')
 
 
 def add_canal_surfaces(current, retail):
@@ -112,6 +120,15 @@ def main():
     # Station 6 uses a named ambient_generic with a nested rndwave block.
     bank = 'scripts/game_sounds_canals_retail_missing.txt'
     sounds = add_chase_sounds(files, engine, args.installation, (args.output / bank).read_bytes())
+    # The Vortigaunt borrows a line from the coast sound bank after the briefing.
+    if not re.search(rb'(?im)^"barn\.vmech_accept"\s*\{', sounds):
+        coast = read(engine, 'scripts/level_sounds_coast.txt')
+        cue = re.search(rb'(?im)^"barn\.vmech_accept"\s*\{[^{}]*\}', coast)
+        if not cue:
+            raise ValueError('Missing post-briefing Vortigaunt cue')
+        sounds = sounds.rstrip() + b'\r\n\r\n' + cue.group() + b'\r\n'
+    voice = 'sound/vo/coast/barn/vmech_accept.wav'
+    files[voice] = read(open_gcf(args.installation / 'steamapps/half-life 2_russian.gcf'), voice)
     files[bank] = sounds
     if not re.search(rb'(?im)^\s*"LoudSpark"\s*\{', sounds):
         ambient = read(engine, 'scripts/game_sounds_ambient_generic.txt')
