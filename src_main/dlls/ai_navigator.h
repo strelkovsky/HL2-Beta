@@ -272,6 +272,7 @@ public:
 	bool 				SetRandomGoal( const Vector &from, float minPathLength, const Vector &dir = vec3_origin );
 	
 	bool				SetWanderGoal( float minRadius, float maxRadius );
+	bool				FindVectorGoal( Vector *pResult, const Vector &dir, float targetDist, float minDist, bool fShouldDeflect );
 	bool				SetVectorGoal( const Vector &dir, float targetDist, float minDist = 0, bool fShouldDeflect = false );
 	bool				SetVectorGoalFromTarget( const Vector &goalPos, float minDist = 0, bool fShouldDeflect = false );
 	

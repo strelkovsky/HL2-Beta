@@ -391,6 +391,12 @@ void CAI_Navigator::CalculateDeflection( const Vector &start, const Vector &dir,
 
 bool CAI_Navigator::SetVectorGoal( const Vector &dir, float targetDist, float minDist, bool fShouldDeflect )
 {
+	Vector result;
+	return FindVectorGoal( &result, dir, targetDist, minDist, fShouldDeflect ) && SetGoal( result );
+}
+
+bool CAI_Navigator::FindVectorGoal( Vector *pResult, const Vector &dir, float targetDist, float minDist, bool fShouldDeflect )
+{
 	AIMoveTrace_t moveTrace;
 	float distAchieved = 0;
 	
@@ -403,7 +409,10 @@ bool CAI_Navigator::SetVectorGoal( const Vector &dir, float targetDist, float mi
 		if ( fShouldDeflect && moveTrace.vHitNormal != vec3_origin )
 		{
 			Vector vecDeflect;
-			CalculateDeflection( moveTrace.vEndPosition, dir, moveTrace.vHitNormal, &vecDeflect );
+			Vector normal = moveTrace.vHitNormal;
+			if ( GetNavType() == NAV_GROUND )
+				normal.z = 0;
+			CalculateDeflection( moveTrace.vEndPosition, dir, normal, &vecDeflect );
 
 			testLoc = moveTrace.vEndPosition + ( vecDeflect * ( targetDist - distAchieved ) );
 	
@@ -417,7 +426,8 @@ bool CAI_Navigator::SetVectorGoal( const Vector &dir, float targetDist, float mi
 			return false;
 	}
 	
-	return SetGoal( moveTrace.vEndPosition );
+	*pResult = moveTrace.vEndPosition;
+	return true;
 }
 
 //-----------------------------------------------------------------------------

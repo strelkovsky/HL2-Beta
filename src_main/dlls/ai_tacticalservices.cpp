@@ -14,6 +14,7 @@
 #include "ai_network.h"
 #include "ai_link.h"
 #include "ai_moveprobe.h"
+#include "ai_navigator.h"
 #include "ai_pathfinder.h"
 #include "ai_networkmanager.h"
 
@@ -68,13 +69,22 @@ bool CAI_TacticalServices::FindLos(const Vector &threatPos, const Vector &threat
 
 bool CAI_TacticalServices::FindBackAwayPos( const Vector &vecThreat, Vector *pResult )
 {
-	int node = FindBackAwayNode( vecThreat );
-	
-	if (node == NO_NODE)
-		return false;
+	// Orange Box tries open space before requiring a graph link. In a
+	// tight room a short, hull-sized retreat may be the only option.
+	Vector away = GetOuter()->GetAbsOrigin() - vecThreat;
+	const bool hasDirection = VectorNormalize( away ) > 0.0f;
+	CAI_Navigator *nav = GetOuter()->GetNavigator();
+	if ( hasDirection && nav->FindVectorGoal( pResult, away, 120.0f, 120.0f, true ) )
+		return true;
 
-	*pResult = GetNodePos( node );
-	return true;
+	int node = FindBackAwayNode( vecThreat );
+	if ( node != NO_NODE )
+	{
+		*pResult = GetNodePos( node );
+		return true;
+	}
+
+	return hasDirection && nav->FindVectorGoal( pResult, away, GetHullWidth() * 4, GetHullWidth() * 2, true );
 }
 
 //-------------------------------------
@@ -206,7 +216,8 @@ int CAI_TacticalServices::FindBackAwayNode(const Vector &vecThreat )
 	}
 
 	// Get my current distance from the threat
-	float flCurDist = ( GetLocalOrigin() - vecThreat ).Length();
+	Vector toThreat = vecThreat - GetLocalOrigin();
+	float flCurDist = toThreat.Length();
 
 	// Check my neighbors to find a node that's further away
 	for (int link = 0; link < GetNetwork()->GetNode(iMyNode)->NumLinks(); link++) 
@@ -220,7 +231,9 @@ int CAI_TacticalServices::FindBackAwayNode(const Vector &vecThreat )
 
 		float flTestDist = ( vecThreat - GetNetwork()->GetNode(destID)->GetPosition(GetHullType()) ).Length();
 
-		if ( flTestDist > flCurDist )
+		// Don't retreat past the threat to reach a more distant node.
+		if ( flTestDist > flCurDist &&
+			 DotProduct( GetNodePos( destID ) - GetLocalOrigin(), toThreat ) < 0.0f )
 		{
 			return destID;
 		}
