@@ -81,9 +81,37 @@ public:
 FrameStats stats;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(FrameStats, IMaterialSystemStats, MATERIAL_SYSTEM_STATS_INTERFACE_VERSION, stats)
 
+class CFrameShaderDeviceMgr final : public CShaderDeviceMgrBase
+{
+public:
+    void InitAdapterInfo(const FrameRenderer &renderer)
+    {
+        m_Adapters.RemoveAll();
+        for (int i = 0; i < renderer.AdapterCount(); ++i)
+        {
+            const auto &gpu = renderer.AdapterInfo(i);
+            HardwareCaps_t &caps = m_Adapters[m_Adapters.AddToTail()].m_ActualCaps;
+            caps = {};
+            caps.m_bDeviceOk = true;
+            strcpy_s(caps.m_pDriverName, gpu.name);
+            caps.m_VendorID = gpu.vendor;
+            caps.m_DeviceID = gpu.device;
+            caps.m_nDriverVersionLow = gpu.driver;
+            caps.m_TextureMemorySize = gpu.videoMemoryBytes;
+            caps.m_nMaxAnisotropy = gpu.maxAnisotropy;
+            caps.m_SupportsCompressedTextures = gpu.compressionBC ? COMPRESSED_TEXTURES_ON : COMPRESSED_TEXTURES_OFF;
+            caps.m_nDXSupportLevel = caps.m_nMaxDXSupportLevel = 90;
+            ReadDXSupportLevels(caps);
+        }
+    }
+
+    void ShutdownAdapterInfo() { m_Adapters.Purge(); }
+};
+
+CFrameShaderDeviceMgr shaderDeviceMgr;
+
 class CFrameShaderAPI final : public CShaderDeviceBase, public CShaderAPIEmpty, public IVulkanLights, public IWaterRenderTargetConfig
 {
-    friend class CFrameShaderDeviceMgr;
     void *renderWindow = nullptr;
     std::unique_ptr<FrameRenderer> renderer;
     VulkanFrame frame;
@@ -149,6 +177,7 @@ public:
                         factory(MATERIAL_SYSTEM_INTERFACE_VERSION, nullptr)));
             }
             renderer = std::make_unique<FrameRenderer>(adapter);
+            shaderDeviceMgr.InitAdapterInfo(*renderer);
             // New visual effects must opt in here. Never infer the profile from saved video settings.
 #ifdef SHADERAPIDX12
             enhanced = false;
@@ -207,6 +236,7 @@ public:
         shaderUtil = nullptr;
         materials = nullptr;
         renderer.reset();
+        shaderDeviceMgr.ShutdownAdapterInfo();
         renderWindow = nullptr;
         modes.clear();
         color = background = {0.025f, 0.04f, 0.075f, 1.0f};
@@ -214,9 +244,17 @@ public:
         CShaderAPIEmpty::Shutdown();
     }
 
+    int GetDXSupportLevel() const override
+    {
+        if (!renderer) return 90;
+        const auto &caps = shaderDeviceMgr.GetHardwareCaps(GetCurrentAdapter());
+        int level = shaderUtil ? shaderUtil->GetConfig().dxSupportLevel : 0;
+        return level > 0 ? std::min(level, caps.m_nMaxDXSupportLevel) : caps.m_nDXSupportLevel;
+    }
+
     int TextureMemorySize() const override
     {
-        return renderer ? renderer->AdapterInfo(renderer->SelectedAdapter()).videoMemoryBytes : 0;
+        return renderer ? shaderDeviceMgr.GetHardwareCaps(GetCurrentAdapter()).m_TextureMemorySize : 0;
     }
 
     int GetDisplayAdapterCount() const override { return renderer ? renderer->AdapterCount() : 0; }
@@ -580,7 +618,7 @@ public:
         if (shaderUtil && !enhanced) return 1;
 #endif
         // DX12 uses the same material-system filtering setting as DX9.
-        return renderer ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
+        return renderer ? shaderDeviceMgr.GetHardwareCaps(GetCurrentAdapter()).m_nMaxAnisotropy : 1;
     }
 
     void SetAnisotropicLevel(int level) override
@@ -592,7 +630,7 @@ public:
     bool SupportsPartialTextureDownload() const override { return true; }
     bool SupportsCompressedTextures() const override
     {
-        return renderer && renderer->AdapterInfo(renderer->SelectedAdapter()).compressionBC;
+        return renderer && shaderDeviceMgr.GetHardwareCaps(GetCurrentAdapter()).m_SupportsCompressedTextures == COMPRESSED_TEXTURES_ON;
     }
     static VulkanTexture::Compression CompressionFor(ImageFormat fmt)
     {
@@ -1001,31 +1039,7 @@ public:
 
 CFrameShaderAPI shaderAPI;
 
-class CFrameShaderDeviceMgr final : public CShaderDeviceMgrBase
-{
-public:
-    int GetVidMemBytes(int adapter) const override
-    {
-        return adapter >= 0 && adapter < GetAdapterCount() ? shaderAPI.renderer->AdapterInfo(adapter).videoMemoryBytes : 0;
-    }
-
-    void GetAdapterInfo(int adapter, MaterialAdapterInfo_t &info) const override
-    {
-        info = {};
-        if (adapter < 0 || adapter >= GetAdapterCount())
-            return;
-
-        const auto &gpu = shaderAPI.renderer->AdapterInfo(adapter);
-        strcpy_s(info.m_pDriverName, gpu.name);
-        info.m_VendorID = gpu.vendor;
-        info.m_DeviceID = gpu.device;
-        info.m_nDriverVersionLow = gpu.driver;
-        info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = 90;
-        ReadDXSupportLevels(info);
-    }
-};
-
-EXPOSE_SINGLE_INTERFACE(CFrameShaderDeviceMgr, IShaderDeviceMgr, SHADER_DEVICE_MGR_INTERFACE_VERSION)
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderDeviceMgr, IShaderDeviceMgr, SHADER_DEVICE_MGR_INTERFACE_VERSION, shaderDeviceMgr)
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IShaderDevice, SHADER_DEVICE_INTERFACE_VERSION, shaderAPI)
 
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CFrameShaderAPI, IVulkanLights, VULKAN_LIGHTS_VERSION, shaderAPI)

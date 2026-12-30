@@ -10,7 +10,6 @@
 #include <windows.h>
 #undef ARRAYSIZE
 #include "shaderdevicebase.h"
-#include "hardwareconfig.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/icommandline.h"
 #include "KeyValues.h"
@@ -54,6 +53,7 @@ void CShaderDeviceMgrBase::Disconnect()
 
 void CShaderDeviceMgrBase::ReleaseDXSupportKeyValues()
 {
+	m_Adapters.Purge();
 	if ( m_pDXSupport )
 	{
 		m_pDXSupport->deleteThis();
@@ -91,11 +91,34 @@ InitReturnVal_t CShaderDeviceMgrBase::Init()
 void CShaderDeviceMgrBase::Shutdown()
 {
 	m_pShaderAPI->Shutdown();
+	m_Adapters.Purge();
 }
 
 int CShaderDeviceMgrBase::GetAdapterCount() const
 {
-	return m_pShaderAPI->GetDisplayAdapterCount();
+	return m_Adapters.Count();
+}
+
+const HardwareCaps_t& CShaderDeviceMgrBase::GetHardwareCaps( int nAdapter ) const
+{
+	Assert( ( nAdapter >= 0 ) && ( nAdapter < GetAdapterCount() ) );
+	return m_Adapters[nAdapter].m_ActualCaps;
+}
+
+void CShaderDeviceMgrBase::GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &info ) const
+{
+	memset( &info, 0, sizeof( info ) );
+	if ( nAdapter < 0 || nAdapter >= GetAdapterCount() )
+		return;
+
+	const HardwareCaps_t &caps = GetHardwareCaps( nAdapter );
+	if ( caps.m_bDeviceOk )
+		info = caps;
+}
+
+int CShaderDeviceMgrBase::GetVidMemBytes( int nAdapter ) const
+{
+	return GetHardwareCaps( nAdapter ).m_TextureMemorySize;
 }
 
 int CShaderDeviceMgrBase::GetModeCount( int nAdapter ) const
@@ -453,7 +476,7 @@ KeyValues *CShaderDeviceMgrBase::ReadDXSupportKeyValues( IBaseFileSystem *pFileS
 	return pCfg;
 }
 
-void CShaderDeviceMgrBase::ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const
+void CShaderDeviceMgrBase::ReadDXSupportLevels( HardwareCaps_t &caps ) const
 {
 	// See if the file tells us otherwise
 	KeyValues *pCfg = m_pDXSupport;

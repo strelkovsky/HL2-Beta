@@ -107,7 +107,10 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run("-game", "my mod", "+map", "test", "-vulkan", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", env={"TEST_DX9": "1", "TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     profile.unlink()
+    for level in (60, 70, 80, 81, 90):
+        run("-game", "my mod", "+map", "test", "-maxdxlevel", str(level), env={"TEST_DX9": "1"}, calls=lifecycle)
     log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed", "-textmode",
               env={"TEST_INIT_RESTART": "1"}, calls=lifecycle[:3] + [b"Disconnect"] + lifecycle)
     assert log.count("Engine returned restart") == 1 and "Run VENGINE_LAUNCHER_API_VERSION004" in log, log

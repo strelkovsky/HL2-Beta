@@ -682,8 +682,8 @@ void CTransitionTable::CreateTransitionTableEntry( int to, int from )
 	ADD_RENDER_STATE_TRANSITION( VertexBlendEnable )
 	ADD_RENDER_STATE_TRANSITION( VertexShaderOverbright )
 
-	int nStageCount = HardwareConfig()->GetNumTextureStages();
-	for ( int i = 0; i < nStageCount; ++i )
+	int nSamplerCount = HardwareConfig()->GetNumTextureUnits();
+	for ( int i = 0; i < nSamplerCount; ++i )
 	{
 		ADD_TEXTURE_STAGE_STATE_TRANSITION( i, TextureEnable );
 	}
@@ -774,6 +774,11 @@ bool CTransitionTable::TestShadowState( const ShadowState_t& state, const Shadow
 		PERFORM_TEXTURE_STAGE_STATE_TRANSITION( state, i, ColorTextureStage );
 		PERFORM_TEXTURE_STAGE_STATE_TRANSITION( state, i, AlphaTextureStage );
 		PERFORM_TEXTURE_STAGE_STATE_TRANSITION( state, i, TexCoordIndex );
+	}
+
+	int nSamplerCount = HardwareConfig()->GetNumTextureUnits();
+	for ( i = 0; i < nSamplerCount; ++i )
+	{
 		PERFORM_TEXTURE_STAGE_STATE_TRANSITION( state, i, TextureEnable );
 	}
 

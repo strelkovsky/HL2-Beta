@@ -16,11 +16,11 @@
 
 #include "shaderapi/IShaderDevice.h"
 #include "utlvector.h"
+#include "hardwareconfig.h"
 
 class IShaderAPI;
 class IShaderUtil;
 class IBaseFileSystem;
-struct HardwareCaps_t;
 
 //-----------------------------------------------------------------------------
 // The Base implementation of the shader device manager
@@ -39,6 +39,8 @@ public:
 
 	// Methods of IShaderDeviceMgr
 	virtual int	 GetAdapterCount() const;
+	virtual void GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &info ) const;
+	const HardwareCaps_t& GetHardwareCaps( int nAdapter ) const;
 	virtual bool GetRecommendedConfigurationInfo( int nAdapter, int nDXLevel, KeyValues *pConfiguration );
 	virtual int	 GetModeCount( int nAdapter ) const;
 	virtual void GetModeInfo( ShaderDisplayMode_t* pInfo, int nAdapter, int nMode ) const;
@@ -48,7 +50,7 @@ public:
 	virtual void AddModeChangeCallback( ShaderModeChangeCallbackFunc_t func );
 	virtual void RemoveModeChangeCallback( ShaderModeChangeCallbackFunc_t func );
 	void ReadHardwareCaps( HardwareCaps_t &caps, int nDxLevel );
-	void ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const;
+	void ReadDXSupportLevels( HardwareCaps_t &caps ) const;
 	KeyValues *ReadDXSupportKeyValues( IBaseFileSystem *pFileSystem );
 	void ReleaseDXSupportKeyValues();
 	static KeyValues *FindCardSpecificConfig( KeyValues *pKeyValues, int nVendorID, int nDeviceID );
@@ -57,7 +59,14 @@ public:
 	static void* ShaderInterfaceFactory( const char *pInterfaceName, int *pReturnCode );
 
 protected:
-	virtual int GetVidMemBytes( int nAdapter ) const = 0;
+	struct AdapterInfo_t
+	{
+		HardwareCaps_t m_ActualCaps;
+	};
+
+	CUtlVector< AdapterInfo_t > m_Adapters;
+
+	int GetVidMemBytes( int nAdapter ) const;
 	IShaderAPI *m_pShaderAPI;
 	IShaderUtil *m_pShaderUtil;
 	IBaseFileSystem *m_pFileSystem;

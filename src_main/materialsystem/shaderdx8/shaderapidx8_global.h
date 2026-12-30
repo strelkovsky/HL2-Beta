@@ -20,6 +20,7 @@
 
 #include "tier0/dbg.h"
 #include "locald3dtypes.h"
+#include "hardwareconfig.h"
 
 #ifdef _DEBUG
 #include "tier0/memalloc.h"
@@ -107,7 +108,6 @@ IMeshMgr* MeshMgr();
 //-----------------------------------------------------------------------------
 inline IMaterialSystemHardwareConfig* HardwareConfig()
 {	
-	extern IMaterialSystemHardwareConfig *g_pHardwareConfig;
 	return g_pHardwareConfig;
 }
 

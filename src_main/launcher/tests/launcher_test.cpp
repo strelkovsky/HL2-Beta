@@ -75,6 +75,18 @@ public:
 			MaterialAdapterInfo_t info;
 			mgr->GetAdapterInfo( adapter, info );
 			CHECK( info.m_pDriverName[0] && mgr->GetModeCount( adapter ) > 0 );
+			int level = CommandLine()->ParmValue( "-maxdxlevel", 0 );
+			if ( level )
+			{
+				auto *caps = (IMaterialSystemHardwareConfig*)m_factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
+				CHECK( info.m_nMaxDXSupportLevel == level && caps->GetDXSupportLevel() == level );
+				CHECK( caps->SupportsVertexAndPixelShaders() == ( level >= 80 ) );
+				CHECK( caps->SupportsPixelShaders_1_4() == ( level >= 81 ) );
+				CHECK( caps->SupportsPixelShaders_2_0() == ( level >= 90 ) );
+				CHECK( caps->NumPixelShaderConstants() == ( level >= 90 ? 32 : level >= 80 ? 8 : 0 ) );
+				if ( level < 80 )
+					CHECK( !caps->MaxUserClipPlanes() && caps->UseFastClipping() );
+			}
 			ShaderDisplayMode_t mode;
 			mgr->GetCurrentModeInfo( &mode, adapter );
 			CHECK( mode.m_nWidth > 0 && mode.m_nHeight > 0 );
@@ -153,7 +165,10 @@ private:
 		CHECK( !_stricmp( cmd->ParmValue( "-defaultgamedir", "" ), "hl2" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "-game", "" ), "my mod" ) );
 		CHECK( !_stricmp( cmd->ParmValue( "+map", "" ), "test" ) );
-		CHECK( cmd->FindParm( "-vulkan" ) || cmd->FindParm( "-dx12" ) );
+		if ( GetEnvironmentVariableA( "TEST_DX9", NULL, 0 ) )
+			CHECK( GetModuleHandleA( "shaderapidx9.dll" ) );
+		else
+			CHECK( cmd->FindParm( "-vulkan" ) || cmd->FindParm( "-dx12" ) );
 		int count = 0;
 		for ( int i = 1; i < cmd->ParmCount(); ++i )
 			if ( !_stricmp( cmd->GetParm( i ), "-game" ) ) ++count;

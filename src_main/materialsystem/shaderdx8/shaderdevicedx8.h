@@ -26,14 +26,16 @@ public:
 	virtual int GetModeCount( int nAdapter ) const;
 	virtual void GetModeInfo( ShaderDisplayMode_t *pInfo, int nAdapter, int nMode ) const;
 	virtual bool SetAdapter( int nAdapter, int nAdapterFlags );
-	virtual void GetAdapterInfo( int nAdapter, MaterialAdapterInfo_t &info ) const;
+	virtual CreateInterfaceFn SetMode( void *hWnd, int nAdapter, const ShaderDeviceInfo_t& mode );
 	virtual void GetCurrentModeInfo( ShaderDisplayMode_t *pInfo, int nAdapter ) const;
-
-	virtual int GetVidMemBytes( int nAdapter ) const;
 
 	IDirect3D9 *D3D() const { return m_pD3D; }
 
 private:
+	void InitAdapterInfo();
+	bool ComputeCapsFromD3D( HardwareCaps_t *pCaps, int nAdapter );
+	void ComputeDXSupportLevel( HardwareCaps_t &caps );
+
 	IDirect3D9 *m_pD3D;
 };
 
@@ -59,5 +61,7 @@ protected:
 	D3DDEVTYPE m_DeviceType;
 	D3DPRESENT_PARAMETERS m_PresentParameters;
 };
+
+extern CShaderDeviceDx8 *g_pShaderDeviceDx8;
 
 #endif // SHADERDEVICEDX8_H
