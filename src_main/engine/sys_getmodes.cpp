@@ -15,6 +15,11 @@
 #include "winquake.h"
 #include "sys.h"
 #include "gl_matsysiface.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
+#include "materialsystem/imaterialsystem.h"
+#include "tier1/strtools.h"
 #include "materialsystem/materialsystem_config.h"
 #include "vmodes.h"
 #include "modes.h"
@@ -34,7 +39,7 @@
 #include "tier0/memdbgon.h"
 
 
-bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
+void CL_GetBackgroundLevelName( char *pszBackgroundName, int bufSize, bool bMapName );
 void VID_UpdateWindowVars(void *prc, int x, int y);
 
 extern viddef_t	vid;  		// global video state
@@ -71,7 +76,14 @@ public:
 
 private:
 	void				CenterEngineWindow(HWND hWndCenter, int width, int height);
-	void				DrawLoadingText( HWND window, RECT *rect );
+	void				DrawStartupVideo();
+	void				ComputeStartupGraphicName( char *pBuf, int nBufLen );
+	void				SetupStartupGraphic();
+	void				DrawStartupGraphic();
+
+	bool				m_bPlayedStartupVideo;
+	ITexture			*m_pBackgroundTexture;
+	ITexture			*m_pLoadingTexture;
 
 	virtual void		ReleaseFullScreen( void );
 	virtual void		ChangeDisplaySettingsToFullscreen( int nWidth, int nHeight, int nBPP );
@@ -128,6 +140,9 @@ CVideoMode_Common::CVideoMode_Common( void )
 {
 	m_nNumModes    = 0;
 	m_bInitialized = false;
+	m_bPlayedStartupVideo = false;
+	m_pBackgroundTexture = NULL;
+	m_pLoadingTexture = NULL;
 
 	DefaultVideoMode().width  = 640;
 	DefaultVideoMode().height = 480;
@@ -356,13 +371,121 @@ bool CVideoMode_Common::CreateGameWindow( int nWidth, int nHeight, bool bWindowe
 		return false;
 
 	AdjustWindow( GetModeWidth(), GetModeHeight(), GetModeBPP(), IsWindowedMode() );
-	if ( !InEditMode() && !PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) )
-	{
-		eng->SetQuitting( IEngine::QUIT_TODESKTOP );
+	DrawStartupVideo();
+	if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
 		return false;
+
+	if ( !SetMode( GetModeWidth(), GetModeHeight(), IsWindowedMode() ) )
+		return false;
+
+	DrawStartupGraphic();
+	return true;
+}
+
+void CVideoMode_Common::ComputeStartupGraphicName( char *pBuf, int nBufLen )
+{
+	char szBackgroundName[_MAX_PATH];
+	CL_GetBackgroundLevelName( szBackgroundName, sizeof(szBackgroundName), false );
+
+	float aspectRatio = (float)GetModeWidth() / GetModeHeight();
+	if ( aspectRatio >= 1.6f )
+	{
+		// use the widescreen version
+		Q_snprintf( pBuf, nBufLen, "materials/console/%s_widescreen.vtf", szBackgroundName );
+	}
+	else
+	{
+		Q_snprintf( pBuf, nBufLen, "materials/console/%s.vtf", szBackgroundName );
 	}
 
-	return SetMode( GetModeWidth(), GetModeHeight(), IsWindowedMode() );
+	if ( !g_pFileSystem->FileExists( pBuf, "GAME" ) )
+	{
+		Q_strncpy( pBuf, ( aspectRatio >= 1.6f ) ? "materials/console/background01_widescreen.vtf" : "materials/console/background01.vtf", nBufLen );
+	}
+}
+
+void CVideoMode_Common::SetupStartupGraphic()
+{
+	char pStartupGraphicName[MAX_PATH];
+	ComputeStartupGraphicName( pStartupGraphicName, sizeof( pStartupGraphicName ) );
+	COM_TimestampedLog( "CVideoMode_Common::Init SetupStartupGraphic %s", pStartupGraphicName );
+
+	V_StripExtension( pStartupGraphicName, pStartupGraphicName, sizeof( pStartupGraphicName ) );
+	bool bFound;
+	m_pBackgroundTexture = materialSystemInterface->FindTexture( pStartupGraphicName + 10, &bFound, false );
+	if ( !bFound )
+		m_pBackgroundTexture = NULL;
+
+	m_pLoadingTexture = materialSystemInterface->FindTexture( "console/startup_loading", &bFound, false );
+	if ( !bFound )
+		m_pLoadingTexture = NULL;
+}
+
+void CVideoMode_Common::DrawStartupVideo()
+{
+
+	// render an avi, if we have one
+	if ( !m_bPlayedStartupVideo && !InEditMode() )
+	{
+		game->PlayStartupVideos();
+		m_bPlayedStartupVideo = true;
+	}
+}
+
+void CVideoMode_Common::DrawStartupGraphic()
+{
+	if ( g_bTextMode || InEditMode() || CommandLine()->FindParm( "-noshaderapi" ) )
+		return;
+
+	SetupStartupGraphic();
+	if ( !m_pBackgroundTexture || !m_pLoadingTexture )
+		return;
+
+	IMaterial *pMaterial = materialSystemInterface->CreateMaterial();
+	pMaterial->SetShader( "UnlitGeneric" );
+	pMaterial->FindVar( "$basetexture", NULL, false )->SetTextureValue( m_pBackgroundTexture );
+	pMaterial->SetMaterialVarFlag( MATERIAL_VAR_IGNOREZ, true );
+	pMaterial->SetMaterialVarFlag( MATERIAL_VAR_NOFOG, true );
+	pMaterial->SetMaterialVarFlag( MATERIAL_VAR_NOCULL, true );
+	pMaterial->Refresh();
+
+	IMaterial *pLoadingMaterial = materialSystemInterface->CreateMaterial();
+	pLoadingMaterial->SetShader( "UnlitGeneric" );
+	pLoadingMaterial->FindVar( "$basetexture", NULL, false )->SetTextureValue( m_pLoadingTexture );
+	pLoadingMaterial->SetMaterialVarFlag( MATERIAL_VAR_TRANSLUCENT, true );
+	pLoadingMaterial->SetMaterialVarFlag( MATERIAL_VAR_IGNOREZ, true );
+	pLoadingMaterial->SetMaterialVarFlag( MATERIAL_VAR_NOFOG, true );
+	pLoadingMaterial->SetMaterialVarFlag( MATERIAL_VAR_NOCULL, true );
+	pLoadingMaterial->Refresh();
+
+	int w = GetModeWidth();
+	int h = GetModeHeight();
+	IMaterialSystem *pRenderContext = materialSystemInterface;
+	pRenderContext->BeginFrame();
+	pRenderContext->Viewport( 0, 0, w, h );
+	pRenderContext->DepthRange( 0, 1 );
+	pRenderContext->ClearColor3ub( 0, 0, 0 );
+	pRenderContext->ClearBuffers( true, true );
+
+	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
+	pRenderContext->LoadIdentity();
+	pRenderContext->MatrixMode( MATERIAL_VIEW );
+	pRenderContext->LoadIdentity();
+	pRenderContext->MatrixMode( MATERIAL_MODEL );
+	pRenderContext->LoadIdentity();
+	pRenderContext->DrawScreenSpaceQuad( pMaterial );
+	int lw = m_pLoadingTexture->GetMappingWidth();
+	int lh = m_pLoadingTexture->GetMappingHeight();
+	pRenderContext->Viewport( w-lw, h-lh, lw, lh );
+	pRenderContext->DrawScreenSpaceQuad( pLoadingMaterial );
+	pRenderContext->Viewport( 0, 0, w, h );
+	pRenderContext->EndFrame();
+	pRenderContext->SwapBuffers();
+
+	pMaterial->DecrementReferenceCount();
+	pLoadingMaterial->DecrementReferenceCount();
+	m_pBackgroundTexture = NULL;
+	m_pLoadingTexture = NULL;
 }
 
 void CVideoMode_Common::UpdateWindowPosition( void )
@@ -472,8 +595,6 @@ void CVideoMode_Common::AdjustWindow( int nWidth, int nHeight, int nBPP, bool bW
 
 	// Make sure we have updated window information
 	UpdateWindowPosition();
-	if ( !m_bSetModeOnce )
-		DrawLoadingText( game->GetMainWindow(), &WindowRect );
 }
 
 //-----------------------------------------------------------------------------
@@ -517,47 +638,6 @@ void CVideoMode_Common::CenterEngineWindow(HWND hWndCenter, int width, int heigh
 				  SWP_NOSIZE | SWP_NOZORDER | SWP_SHOWWINDOW | SWP_DRAWFRAME);
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : window - 
-//			*rect - 
-// Output : static void
-//-----------------------------------------------------------------------------
-void CVideoMode_Common::DrawLoadingText( HWND window, RECT *rect )
-{
-	HDC hdc = GetDC( window );
-	FillRect( hdc, rect, (HBRUSH)GetStockObject( DKGRAY_BRUSH ) );
-
-	HFONT fnt;
-		fnt = CreateFont(
-		-15					             // H
-		, 0   					         // W
-		, 0								 // Escapement
-		, 0							     // Orient
-		, FW_HEAVY	 					 // Wt.  (BOLD)
-		, TRUE							 // Ital.
-		, 0             				 // Underl.
-		, 0                 			 // SO
-		, ANSI_CHARSET		    		 // Charset
-		, OUT_TT_PRECIS					 // Out prec.
-		, CLIP_DEFAULT_PRECIS			 // Clip prec.
-		, PROOF_QUALITY   			     // Qual.
-		, VARIABLE_PITCH | FF_DONTCARE   // Pitch and Fam.
-		, "Arial" );
-
-	COLORREF clr = RGB( 200, 200, 200 );
-
-	SetTextColor( hdc, clr );
-	SetBkMode(hdc, TRANSPARENT);
-
-	HFONT old = (HFONT)::SelectObject(hdc, fnt );
-	DrawText( hdc, "Loading..." , -1, rect, 
-		DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_SINGLELINE );
-	
-	SelectObject( hdc, old);
-	DeleteObject( fnt );
-	ReleaseDC( window, hdc );
-}
 
 //-----------------------------------------------------------------------------
 // Purpose: 

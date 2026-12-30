@@ -47,6 +47,7 @@ public:
 	virtual void	SleepUntilInput( int time ) = 0;
 #endif
 
+	virtual void	PlayStartupVideos( void ) = 0;
 	virtual HWND	GetMainWindow( void ) = 0;
 	virtual HWND	*GetMainWindowAddress( void ) = 0;
 

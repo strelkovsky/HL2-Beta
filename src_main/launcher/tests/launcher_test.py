@@ -16,7 +16,7 @@ import zlib
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "soundemittersystem", "scenefilecache", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "soundemittersystem", "scenefilecache", "vphysics", "valve_avi", "binkw32", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
     assert "] Shutdown " not in log, log
 
-    for module in ("inputsystem.dll", "datacache.dll", "studiorender.dll", "vphysics.dll"):
+    for module in ("inputsystem.dll", "datacache.dll", "studiorender.dll", "vphysics.dll", "valve_avi.dll"):
         (binary / module).rename(work / module)
         run(expected="FAILED Load: " + module, calls=[])
         (work / module).rename(binary / module)
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
               env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
-    for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "studiorender.dll", "vphysics.dll"):
+    for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "studiorender.dll", "vphysics.dll", "valve_avi.dll"):
         assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
     assert log.count("] Shutdown VFileSystem017") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")

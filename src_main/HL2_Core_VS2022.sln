@@ -92,6 +92,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "soundemittersystem", "sound
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "scenefilecache", "scenefilecache\scenefilecache.vcxproj", "{D14D3C62-030C-4275-9C3D-EB5517BF337A}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "valve_avi", "avi\valve_avi.vcxproj", "{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier3", "tier3\tier3.vcxproj", "{2016F937-136A-4182-BA4C-E179BE64AD52}"
 EndProject
 Global
@@ -124,6 +126,10 @@ Global
 		{D14D3C62-030C-4275-9C3D-EB5517BF337A}.Debug|Win32.Build.0 = Debug|Win32
 		{D14D3C62-030C-4275-9C3D-EB5517BF337A}.Release|Win32.ActiveCfg = Release|Win32
 		{D14D3C62-030C-4275-9C3D-EB5517BF337A}.Release|Win32.Build.0 = Release|Win32
+		{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}.Debug|Win32.ActiveCfg = Debug|Win32
+		{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}.Debug|Win32.Build.0 = Debug|Win32
+		{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}.Release|Win32.ActiveCfg = Release|Win32
+		{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}.Release|Win32.Build.0 = Release|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.ActiveCfg = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.Build.0 = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Release|Win32.ActiveCfg = Release|Win32

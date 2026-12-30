@@ -23,6 +23,8 @@ class IStudioRender;
 class IMatSystemSurface;
 class IDataCache;
 class IMDLCache;
+class IAvi;
+class IBik;
 class IPhysicsCollision;
 class ISoundEmitterSystemBase;
 
@@ -57,6 +59,8 @@ extern vgui::ISystem *g_pVGuiSystem;
 extern IDataCache *g_pDataCache;	// FIXME: Should IDataCache be in tier2?
 extern IMDLCache *g_pMDLCache;
 extern IMDLCache *mdlcache;
+extern IAvi *g_pAVI;
+extern IBik *g_pBIK;
 extern IPhysicsCollision *g_pPhysicsCollision;
 extern ISoundEmitterSystemBase *g_pSoundEmitterSystem;
 

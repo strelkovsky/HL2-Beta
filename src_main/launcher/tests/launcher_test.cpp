@@ -4,6 +4,8 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "engine_hlds_api.h"
+#include "avi/iavi.h"
+#include "avi/ibik.h"
 #include "icvar.h"
 #include "filesystem_legacy.h"
 #include "igameevents.h"
@@ -521,6 +523,10 @@ public:
 			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
 		CHECK( factory( INPUTSYSTEM_INTERFACE_VERSION, NULL ) );
+		auto *avi = (IAvi *)factory( AVI_INTERFACE_VERSION, NULL );
+		auto *bik = (IBik *)factory( BIK_INTERFACE_VERSION, NULL );
+		CHECK( avi && avi->QueryInterface( AVI_INTERFACE_VERSION ) == avi );
+		CHECK( bik && bik->QueryInterface( BIK_INTERFACE_VERSION ) == bik );
 		auto *surface = (vgui::ISurface *)factory( VGUI_SURFACE_INTERFACE_VERSION, NULL );
 		CHECK( surface && surface->QueryInterface( MAT_SYSTEM_SURFACE_INTERFACE_VERSION ) == factory( MAT_SYSTEM_SURFACE_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( VGUI_IVGUI_INTERFACE_VERSION, NULL ) );

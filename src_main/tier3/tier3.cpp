@@ -19,6 +19,8 @@
 #include "vgui/ISystem.h"
 #include "VGuiMatSurface/IMatSystemSurface.h"
 #include "vphysics_interface.h"
+#include "avi/iavi.h"
+#include "avi/ibik.h"
 
 
 //-----------------------------------------------------------------------------
@@ -40,6 +42,8 @@ vgui::ISystem *g_pVGuiSystem = 0;
 IDataCache *g_pDataCache = 0;
 IMDLCache *g_pMDLCache = 0;
 IMDLCache *mdlcache = 0;
+IAvi *g_pAVI = 0;
+IBik *g_pBIK = 0;
 IPhysicsCollision *g_pPhysicsCollision = 0;
 ISoundEmitterSystemBase *g_pSoundEmitterSystem = 0;
 
@@ -52,7 +56,7 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 {
 	// Don't connect twice..
 	Assert( !g_pStudioRender && !studiorender && !g_pMatSystemSurface && !g_pVGui && !g_pVGuiPanel && !g_pVGuiInput &&
-		!g_pVGuiSurface && !g_pDataCache && !g_pMDLCache && !mdlcache && !g_pPhysicsCollision && !g_pVGuiLocalize &&
+		!g_pVGuiSurface && !g_pDataCache && !g_pMDLCache && !mdlcache && !g_pAVI && !g_pBIK && !g_pPhysicsCollision && !g_pVGuiLocalize &&
 		!g_pVGuiSchemeManager && !g_pVGuiSystem && !g_pSoundEmitterSystem );
 
 	for ( int i = 0; i < nFactoryCount; ++i )
@@ -101,6 +105,14 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 		{
 			g_pMDLCache = mdlcache = (IMDLCache*)pFactoryList[i]( MDLCACHE_INTERFACE_VERSION, NULL );
 		}
+		if ( !g_pAVI )
+		{
+			g_pAVI = (IAvi *)pFactoryList[i](AVI_INTERFACE_VERSION, NULL );
+		}
+		if ( !g_pBIK )
+		{
+			g_pBIK = (IBik *)pFactoryList[i](BIK_INTERFACE_VERSION, NULL );
+		}
 		if ( !g_pPhysicsCollision )
 		{
 			g_pPhysicsCollision = ( IPhysicsCollision* )pFactoryList[i]( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL );
@@ -127,6 +139,8 @@ void DisconnectTier3Libraries()
 	g_pDataCache = 0;
 	g_pMDLCache = 0;
 	mdlcache = 0;
+	g_pAVI = 0;
+	g_pBIK = 0;
 	g_pPhysicsCollision = 0;
 	g_pSoundEmitterSystem = 0;
 }

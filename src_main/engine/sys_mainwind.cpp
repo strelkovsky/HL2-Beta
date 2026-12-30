@@ -41,6 +41,9 @@
 #include "filesystem_engine.h"
 #include <KeyValues.h>
 #include <float.h>
+#include <vfw.h>
+#include "common.h"
+#include "bink/bink.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -75,6 +78,7 @@ public:
 	bool			Shutdown( void );
 
 	bool			CreateGameWindow( void );
+	void			PlayStartupVideos( void );
 	void			GetDesktopInfo( int &width, int &height, int &refreshrate );
 	void			SetGameWindow( void *hWnd );
 	bool			InputAttachToGameWindow();
@@ -109,6 +113,7 @@ public:
 	virtual void	DispatchAllStoredGameMessages();
 private:
 	void			AppActivate( bool fActive );
+	bool			PlayVideoAndWait( const char *filename );
 
 private:
 	bool AttachToWindow();
@@ -638,6 +643,309 @@ bool CGame::CreateGameWindow( void )
 
 #endif
 	return true;
+}
+
+static bool ProcessVideoMessages( HWND gameWindow )
+{
+	MSG message;
+	while ( PeekMessageW( &message, nullptr, 0, 0, PM_REMOVE ) )
+	{
+		if ( message.message == WM_QUIT ||
+			 ( message.hwnd == gameWindow &&
+			   ( message.message == WM_CLOSE ||
+				 ( message.message == WM_SYSCOMMAND && ( message.wParam & 0xfff0 ) == SC_CLOSE ) ) ) )
+		{
+			eng->SetQuitting( IEngine::QUIT_TODESKTOP );
+			return false;
+		}
+
+		if ( ( message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN ) &&
+			 ( message.wParam == VK_ESCAPE || message.wParam == VK_SPACE || message.wParam == VK_RETURN ) )
+			return false;
+
+		TranslateMessage( &message );
+		DispatchMessageW( &message );
+	}
+	return IsWindow( gameWindow ) != FALSE;
+}
+
+static bool PlayAVIAndWait( HWND gameWindow, const char *path )
+{
+	const DWORD style = WS_CHILD | MCIWNDF_NOPLAYBAR | MCIWNDF_NOMENU |
+						MCIWNDF_NOAUTOSIZEWINDOW | MCIWNDF_NOERRORDLG;
+	HWND video = MCIWndCreateA( gameWindow, GetModuleHandle( nullptr ), style, nullptr );
+	if ( !video )
+	{
+		Warning( "Unable to create the startup video window.\n" );
+		return false;
+	}
+
+	// The AVIVideo MCI driver limits file names to 127 characters.
+	char shortPath[MAX_PATH];
+	if ( strlen( path ) > 127 )
+	{
+		DWORD length = GetShortPathNameA( path, shortPath, sizeof( shortPath ) );
+		if ( length && length < sizeof( shortPath ) )
+			path = shortPath;
+	}
+
+	LONG error = MCIWndOpen( video, path, 0 );
+	if ( error )
+	{
+		Warning( "Unable to open startup video '%s' (MCI error %ld).\n", path, error );
+		MCIWndDestroy( video );
+		return true;
+	}
+
+	RECT client = {};
+	RECT source = {};
+	GetClientRect( gameWindow, &client );
+	MCIWndGetSource( video, &source );
+	const int sourceWidth = source.right - source.left;
+	const int sourceHeight = source.bottom - source.top;
+	if ( client.right <= 0 || client.bottom <= 0 || sourceWidth <= 0 || sourceHeight <= 0 )
+	{
+		MCIWndDestroy( video );
+		return true;
+	}
+
+	int width = client.right;
+	int height = MulDiv( width, sourceHeight, sourceWidth );
+	if ( height > client.bottom )
+	{
+		height = client.bottom;
+		width = MulDiv( height, sourceWidth, sourceHeight );
+	}
+
+	if ( !IsBackgroundTestRequested() )
+		ShowWindow( gameWindow, SW_SHOW );
+	if ( HDC dc = GetDC( gameWindow ) )
+	{
+		FillRect( dc, &client, static_cast<HBRUSH>( GetStockObject( BLACK_BRUSH ) ) );
+		ReleaseDC( gameWindow, dc );
+	}
+	SetWindowPos( video, HWND_TOP, (client.right - width) / 2, (client.bottom - height) / 2,
+				  width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW );
+
+	bool result = true;
+	error = MCIWndPlay( video );
+	if ( error )
+		Warning( "Unable to play startup video '%s' (MCI error %ld).\n", path, error );
+	else
+		while ( IsWindow( video ) && MCIWndGetMode( video, nullptr, 0 ) == MCI_MODE_PLAY )
+		{
+			if ( !ProcessVideoMessages( gameWindow ) )
+			{
+				result = false;
+				break;
+			}
+			MsgWaitForMultipleObjectsEx( 0, nullptr, 25, QS_ALLINPUT, MWMO_INPUTAVAILABLE );
+		}
+
+	if ( IsWindow( video ) )
+		MCIWndDestroy( video );
+	return result;
+}
+
+void CGame::PlayStartupVideos( void )
+{
+	if ( g_bTextMode )
+		return;
+
+	// Wait for the mode to change and stabilized
+	// FIXME: There's really no way to know when this is completed, so we have to guess a time that will mostly be correct
+	if ( videomode->IsWindowedMode() == false )
+	{
+		Sleep( 1000 );
+	}
+
+	bool bEndGame = CommandLine()->CheckParm("-endgamevid");
+	bool bRecap = CommandLine()->CheckParm("-recapvid");	// FIXME: This is a temp addition until the movie playback is centralized -- jdw
+
+	if (!bEndGame && !bRecap && (CommandLine()->CheckParm("-dev") || CommandLine()->CheckParm("-novid") || CommandLine()->CheckParm("-allowdebug")))
+		return;
+
+	const char *pszFile = "media/StartupVids.txt";
+	if ( bEndGame )
+	{
+		// Don't go back into the map that triggered this.
+		CommandLine()->RemoveParm( "+map" );
+		CommandLine()->RemoveParm( "+load" );
+
+		pszFile = "media/EndGameVids.txt";
+	}
+	else if ( bRecap )
+	{
+		pszFile = "media/RecapVids.txt";
+	}
+
+	int vidFileLength;
+
+	// have to use the malloc memory allocation option in COM_LoadFile since the memory system isn't set up at this point.
+	char *buffer = (char *)COM_LoadFile(pszFile, 5, &vidFileLength);
+
+	if ( !buffer )
+	{
+		return;
+	}
+
+	// hide cursor while playing videos
+	::ShowCursor(FALSE);
+
+	char *start = buffer;
+	if ( vidFileLength >= 3 && !memcmp( start, "\xEF\xBB\xBF", 3 ) )
+		start += 3;
+
+	while (1)
+	{
+		start = COM_Parse(start);
+		if (Q_strlen(com_token) <= 0)
+		{
+			break;
+		}
+
+		// get the path to the video file and play it.
+		char localPath[MAX_PATH];
+		if ( !g_pFileSystem->GetLocalPath( com_token, localPath, sizeof( localPath ) ) )
+		{
+			Warning( "Startup video '%s' is unavailable.\n", com_token );
+			continue;
+		}
+		if ( !PlayVideoAndWait( localPath ) )
+			break;
+	}
+
+	// show cursor again
+	::ShowCursor(TRUE);
+
+	// call free on the buffer since the buffer was malloc'd in COM_LoadFile
+	free( buffer );
+}
+
+bool CGame::PlayVideoAndWait( const char *filename )
+{
+	const char *extension = V_GetFileExtension( filename );
+	if ( !extension )
+		return true;
+
+	COM_TimestampedLog( "CGame::PlayVideoAndWait %s", filename );
+	if ( !Q_stricmp( extension, "avi" ) )
+		return PlayAVIAndWait( m_hWindow, filename );
+	if ( Q_stricmp( extension, "bik" ) )
+		return true;
+
+	// Black out the back of the screen once at the beginning of each video (since we're not scaling to fit)
+	HDC dc = ::GetDC( m_hWindow );
+
+	RECT rect;
+	rect.top = 0;
+	rect.bottom = m_height;
+	rect.left = 0;
+	rect.right = m_width;
+
+	HBRUSH hBlackBrush = (HBRUSH) ::GetStockObject( BLACK_BRUSH );
+	::SetViewportOrgEx( dc, 0, 0, NULL );
+	::FillRect( dc, &rect, hBlackBrush );
+	::ReleaseDC( (HWND) GetMainWindow(), dc );
+
+	// Supplying a NULL context will cause Bink to allocate its own
+	if ( !CommandLine()->CheckParm( "-nosound" ) )
+		BinkSoundUseDirectSound( NULL );
+
+	// Open the bink file with audio
+	HBINK hBINK = BinkOpen( filename, BINKSNDTRACK );
+	if ( !hBINK )
+	{
+		Warning( "Unable to open startup video '%s': %s\n", filename, BinkGetError() );
+		return true;
+	}
+
+	// Create a buffer to decompress to
+	// NOTE: The DIB version is the only one we can call on without DirectDraw
+	HBINKBUFFER hBINKBuffer = BinkBufferOpen( GetMainWindow(), hBINK->Width, hBINK->Height, BINKBUFFERDIBSECTION | BINKBUFFERSTRETCHXINT | BINKBUFFERSTRETCHYINT | BINKBUFFERSHRINKXINT | BINKBUFFERSHRINKYINT );
+	if ( hBINKBuffer == 0 )
+	{
+		BinkClose( hBINK );
+		return true;
+	}
+
+	// Integral scaling is much faster, so always scale the video as such
+	int	nNewWidth = (int) hBINK->Width;
+	int nNewHeight = (int) hBINK->Height;
+
+	// Find if we need to scale up or down
+	if ( (int) hBINK->Width < m_width && (int) hBINK->Height < m_height )
+	{
+		// Scaling up by powers of two
+		int nScale = 0;
+		while ( ( (int) hBINK->Width << (nScale+1) ) <= m_width && ( (int) hBINK->Height << (nScale+1) ) <= m_height )
+			nScale++;
+
+		nNewWidth = (int) hBINK->Width << nScale;
+		nNewHeight = (int) hBINK->Height << nScale;
+	}
+	else if ( (int) hBINK->Width > m_width && (int) hBINK->Height > m_height )
+	{
+		// Scaling down by powers of two
+		int nScale = 1;
+		while ( ( (int) hBINK->Width >> nScale ) > m_width && ( (int) hBINK->Height >> nScale ) > m_height )
+			nScale++;
+
+		nNewWidth = (int) hBINK->Width >> nScale;
+		nNewHeight = (int) hBINK->Height >> nScale;
+	}
+
+	// Scale if we need to
+	BinkBufferSetScale( hBINKBuffer, nNewWidth, nNewHeight );
+	int nXPos = ( m_width - nNewWidth ) / 2;
+	int nYPos = ( m_height - nNewHeight ) / 2;
+
+	// Offset to the middle of the screen
+	BinkBufferSetOffset( hBINKBuffer, nXPos, nYPos );
+
+	bool bContinue = true;
+	while ( ( bContinue = ProcessVideoMessages( m_hWindow ) ) )
+	{
+
+		// Decompress this frame
+		BinkDoFrame( hBINK );
+
+		// Lock the buffer for writing
+		if ( BinkBufferLock( hBINKBuffer ) )
+		{
+			// Copy the decompressed frame into the BinkBuffer
+			BinkCopyToBuffer( hBINK,
+				hBINKBuffer->Buffer,
+				hBINKBuffer->BufferPitch,
+				hBINKBuffer->Height,
+				0, 0,
+				hBINKBuffer->SurfaceType );
+
+			// Unlock the buffer
+			BinkBufferUnlock( hBINKBuffer );
+		}
+
+		// Blit the pixels to the screen
+		BinkBufferBlit( hBINKBuffer, hBINK->FrameRects, BinkGetRects( hBINK, hBINKBuffer->SurfaceType ) );
+
+		// Wait until the next frame is ready
+		while ( BinkWait( hBINK ) )
+		{
+			// FIXME: Bink recommends a higher precision than this
+			Sleep( 1 );
+		}
+
+		// Check for video being complete
+		if ( hBINK->FrameNum == hBINK->Frames )
+			break;
+
+		// Move on
+		BinkNextFrame( hBINK );
+	}
+
+	BinkBufferClose( hBINKBuffer );
+	BinkClose( hBINK );
+	return bContinue;
 }
 
 CGame::CGame( void )

@@ -433,6 +433,8 @@ void CHostState::State_Run( float frameTime )
 	case HS_LOAD_GAME:
 	case HS_NEW_GAME:
 #if !defined( SWDS )
+		extern ConVar map_background_active;
+		map_background_active.SetValue( m_bBackgroundLevel ? 1 : 0 );
 		if ( !m_bBackgroundLevel )
 			EngineVGui()->EnabledProgressBarForNextLoad();
 		SCR_BeginLoadingPlaque();

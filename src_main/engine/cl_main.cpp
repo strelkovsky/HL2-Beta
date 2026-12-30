@@ -21,6 +21,12 @@
 #include "vid.h"
 #include "vgui_baseui_interface.h"
 #include "host_state.h"
+#include "sys_dll.h"
+#include "sys.h"
+#include "eiface.h"
+#include "vengineserver_impl.h"
+#include "KeyValues.h"
+#include "vstdlib/random.h"
 #include "tier3/tier3.h"
 #include "datacache/imdlcache.h"
 #include "server.h"
@@ -2247,6 +2253,193 @@ void CL_ShowEnts_f()
 			Con_Printf("Ent %3d: %s class %s\n", i, entStr, classStr);
 	}
 }
+
+
+bool CL_ShouldLoadBackgroundLevel( const CCommand &args )
+{
+	if ( InEditMode() )
+		return false;
+
+	if ( g_bTextMode || !Q_stricmp( host_parms.mod, "tf" ) )
+		return false;
+
+	if ( args.ArgC() == 2 )
+	{
+		// Beta's outro requests a background even in developer mode.
+		if ( !Q_stricmp( args[1], "force" ) )
+		{
+			EngineVGui()->ActivateGameUI();
+			return true;
+		}
+
+		if ( !Q_stricmp( args[1], "playendgamevid" ) )
+		{
+			// Bail back to the menu and play the end game video.
+			CommandLine()->AppendParm( "-endgamevid", NULL );
+			CommandLine()->RemoveParm( "-recapvid" );
+			HostState_Restart();
+			return false;
+		}
+
+		if ( !Q_stricmp( args[1], "playrecapvid" ) )
+		{
+			// Bail back to the menu and play the recap video
+			CommandLine()->AppendParm( "-recapvid", NULL );
+			CommandLine()->RemoveParm( "-endgamevid" );
+			HostState_Restart();
+			return false;
+		}
+	}
+
+	// if force is set, then always return true
+	if (CommandLine()->CheckParm("-forcestartupmenu"))
+		return true;
+
+	// don't load the map in developer or console mode
+	if ( developer.GetInt() ||
+		CommandLine()->CheckParm("-console") ||
+		CommandLine()->CheckParm("-dev") )
+		return false;
+
+	// don't load the map if we're going straight into a level
+	if ( CommandLine()->CheckParm("+map") ||
+		CommandLine()->CheckParm("+map_background") ||
+		CommandLine()->CheckParm("+connect") ||
+		CommandLine()->CheckParm("+playdemo") ||
+		CommandLine()->CheckParm("+timedemo") ||
+		CommandLine()->CheckParm("+timedemoquit") ||
+		CommandLine()->CheckParm("+load") ||
+		CommandLine()->CheckParm("-makereslists"))
+		return false;
+
+	// nothing else is going on, so load the startup level
+
+	return true;
+}
+
+#define DEFAULT_BACKGROUND_NAME	"background01"
+
+int g_iRandomChapterIndex = -1;
+
+int CL_GetBackgroundLevelIndex( int nNumChapters )
+{
+	if ( g_iRandomChapterIndex != -1 )
+		return g_iRandomChapterIndex;
+
+	int iChapterIndex = sv_unlockedchapters.GetInt();
+	if ( iChapterIndex <= 0 )
+	{
+		// expected to be [1..N]
+		iChapterIndex = 1;
+	}
+
+	if ( sv_unlockedchapters.GetInt() >= ( nNumChapters-1 ) )
+	{
+		RandomSeed( Plat_MSTime() );
+		g_iRandomChapterIndex = iChapterIndex = RandomInt( 1, nNumChapters );
+	}
+
+	return iChapterIndex;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: returns the name of the background level to load
+//-----------------------------------------------------------------------------
+void CL_GetBackgroundLevelName( char *pszBackgroundName, int bufSize, bool bMapName )
+{
+	Q_strncpy( pszBackgroundName, DEFAULT_BACKGROUND_NAME, bufSize );
+
+	KeyValues *pChapterFile = new KeyValues( pszBackgroundName );
+
+	if ( pChapterFile->LoadFromFile( g_pFileSystem, "scripts/ChapterBackgrounds.txt" ) )
+	{
+		KeyValues *pChapterRoot = pChapterFile;
+
+		const char *szChapterIndex;
+		int nNumChapters = 1;
+		KeyValues *pChapters = pChapterFile->GetNextKey();
+		if ( bMapName && pChapters )
+		{
+			const char *pszName = pChapters->GetName();
+			if ( pszName && pszName[0] && !Q_strncmp( "BackgroundMaps", pszName, 14 ) )
+			{
+				pChapterRoot = pChapters;
+				pChapters = pChapters->GetFirstSubKey();
+			}
+			else
+			{
+				pChapters = NULL;
+			}
+		}
+		else
+		{
+			pChapters = NULL;
+		}
+
+		if ( !pChapters )
+		{
+			pChapters = pChapterFile->GetFirstSubKey();
+		}
+
+		// Find the highest indexed chapter
+		while ( pChapters )
+		{
+			szChapterIndex = pChapters->GetName();
+
+			if ( szChapterIndex )
+			{
+				int nChapter = atoi(szChapterIndex);
+
+				if( nChapter > nNumChapters )
+					nNumChapters = nChapter;
+			}
+
+			pChapters = pChapters->GetNextKey();
+		}
+
+		int nChapterToLoad = CL_GetBackgroundLevelIndex( nNumChapters );
+
+		// Find the chapter background with this index
+		char buf[4];
+		Q_snprintf( buf, sizeof(buf), "%d", nChapterToLoad );
+		KeyValues *pLoadChapter = pChapterRoot->FindKey(buf);
+
+		// Copy the background name
+		if ( pLoadChapter )
+		{
+			const char *name = pLoadChapter->GetString();
+			if ( name[0] && !strpbrk( name, "\r\n;\"" ) && Q_strlen( name ) < bufSize )
+				Q_strncpy( pszBackgroundName, name, bufSize );
+		}
+	}
+
+	pChapterFile->deleteThis();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Callback to open the game menus
+//-----------------------------------------------------------------------------
+void CL_CheckToDisplayStartupMenus( const CCommand &args )
+{
+	if ( cmd_source == src_command && cls.state != ca_dedicated && svs.maxclients <= 1 && CL_ShouldLoadBackgroundLevel( args ) )
+	{
+		char szBackgroundName[MAX_QPATH];
+		CL_GetBackgroundLevelName( szBackgroundName, sizeof(szBackgroundName), true );
+
+		if ( !g_pVEngineServer->IsMapValid( szBackgroundName ) )
+		{
+			Q_strncpy( szBackgroundName, DEFAULT_BACKGROUND_NAME, sizeof( szBackgroundName ) );
+			if ( !g_pVEngineServer->IsMapValid( szBackgroundName ) )
+				return;
+		}
+
+		char cmd[_MAX_PATH];
+		Q_snprintf( cmd, sizeof(cmd), "map_background %s\n", szBackgroundName );
+		Cbuf_AddText( cmd );
+	}
+}
+
+static ConCommand startupmenu( "startupmenu", &CL_CheckToDisplayStartupMenus, "Opens initial menu screen and loads the background bsp, but only if no other level is being loaded, and we're not in developer mode." );
 
 //
 // register commands

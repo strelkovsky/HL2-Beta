@@ -119,6 +119,10 @@
       <Project>{01C917B2-567A-5590-82D3-835913E90006}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\avi\valve_avi.vcxproj">
+      <Project>{07EFA44C-15F6-4CC9-87D6-5EF8C6F65356}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\inputsystem\inputsystem.vcxproj">
       <Project>{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>

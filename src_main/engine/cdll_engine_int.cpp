@@ -303,6 +303,8 @@ void DebugDrawPhysCollide( const CPhysCollide *pCollide, IMaterial *pMaterial, m
 //-----------------------------------------------------------------------------
 
 // UNDONE: Move this to hud export code, subsume previous functions
+void CL_GetBackgroundLevelName( char *pszBackgroundName, int bufSize, bool bMapName );
+
 class CEngineClient : public IVEngineClient
 {
 	cmodel_t *GetCModel(int modelindex)
@@ -973,6 +975,11 @@ class CEngineClient : public IVEngineClient
 	virtual void		SaveFreeMemory( void *pSaveMem )
 	{
 		::SaveFreeMemory( pSaveMem );
+	}
+
+	virtual void GetMainMenuBackgroundName( char *dest, int destlen )
+	{
+		CL_GetBackgroundLevelName( dest, destlen, false );
 	}
 };
 

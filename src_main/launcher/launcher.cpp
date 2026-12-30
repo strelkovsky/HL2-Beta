@@ -27,6 +27,8 @@
 #include "datacache/imdlcache.h"
 #include "istudiorender.h"
 #include "vphysics_interface.h"
+#include "avi/iavi.h"
+#include "avi/ibik.h"
 
 static char g_szBasedir[MAX_PATH];
 static char g_szGamedir[MAX_PATH];
@@ -236,6 +238,8 @@ bool CSourceAppSystemGroup::Create()
 		{ "datacache.dll", STUDIO_DATA_CACHE_INTERFACE_VERSION },
 		{ "studiorender.dll", STUDIO_RENDER_INTERFACE_VERSION },
 		{ "vphysics.dll", VPHYSICS_INTERFACE_VERSION },
+		{ "valve_avi.dll", AVI_INTERFACE_VERSION },
+		{ "valve_avi.dll", BIK_INTERFACE_VERSION },
 		{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
 		{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
@@ -300,6 +304,8 @@ bool CSourceAppSystemGroup::Create()
 			{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
 			{ "datacache.dll", DATACACHE_INTERFACE_VERSION },
 			{ "vphysics.dll", VPHYSICS_INTERFACE_VERSION },
+			{ "valve_avi.dll", AVI_INTERFACE_VERSION },
+			{ "valve_avi.dll", BIK_INTERFACE_VERSION },
 			{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
 			{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
 			{ "", "" }

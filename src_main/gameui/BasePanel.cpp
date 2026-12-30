@@ -107,7 +107,6 @@ CBasePanel::CBasePanel() : Panel(NULL, "BasePanel")
 	m_eBackgroundState = BACKGROUND_NONE;
 	m_nStartupLoadingAlpha = -1;
 	m_nStartupLoadingTexture = -1;
-	m_nStartupBackgroundTexture = -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -131,7 +130,7 @@ void CBasePanel::PaintBackground()
 		int wide, tall;
 		GetSize( wide, tall );
 		surface()->DrawSetColor( 255, 255, 255, m_nStartupLoadingAlpha );
-		surface()->DrawSetTexture( m_nStartupBackgroundTexture );
+		surface()->DrawSetTexture( m_ImageID[0][0].imageID );
 		surface()->DrawTexturedRect( 0, 0, wide, tall );
 
 		int textureWide, textureTall;
@@ -202,7 +201,9 @@ void CBasePanel::ApplySchemeSettings(IScheme *pScheme)
 	bimage.imageID = surface()->CreateNewTextureID();
 
 	char filename[512];
-	sprintf(filename, "console/background01" );
+	char background[MAX_PATH];
+	engine->GetMainMenuBackgroundName( background, sizeof( background ) );
+	Q_snprintf( filename, sizeof( filename ), "console/%s%s", background, wide * 10 >= tall * 16 ? "_widescreen" : "" );
 	surface()->DrawSetTextureFile(bimage.imageID, filename, hardwareFilter, false);
 	surface()->DrawGetTextureSize(bimage.imageID, bimage.width, bimage.height);
 
@@ -230,13 +231,8 @@ void CBasePanel::SetStartupLoadingAlpha( int alpha )
 {
 	if ( alpha >= 0 && m_nStartupLoadingTexture < 0 )
 	{
-		int wide, tall;
-		surface()->GetScreenSize( wide, tall );
 		m_nStartupLoadingTexture = surface()->CreateNewTextureID();
 		surface()->DrawSetTextureFile( m_nStartupLoadingTexture, "console/startup_loading", false, false );
-		m_nStartupBackgroundTexture = surface()->CreateNewTextureID();
-		surface()->DrawSetTextureFile( m_nStartupBackgroundTexture,
-			wide * 10 >= tall * 16 ? "console/background01_widescreen" : "console/background01", false, false );
 	}
 	m_nStartupLoadingAlpha = alpha;
 	Repaint();

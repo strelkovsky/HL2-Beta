@@ -47,7 +47,6 @@ private:
 	EBackgroundState m_eBackgroundState;
 	int m_nStartupLoadingAlpha;
 	int m_nStartupLoadingTexture;
-	int m_nStartupBackgroundTexture;
 	
 	enum { BACKGROUND_ROWS = 3, BACKGROUND_COLUMNS = 4 };
 	struct bimage_t

@@ -202,7 +202,6 @@ void CGameUI::Connect( CreateInterfaceFn gameFactory )
 	m_GameFactory = gameFactory;
 }
 
-static bool g_bBackgroundMapPending = false;
 static bool g_bStartupBackgroundLoading = false;
 static double g_flStartupFadeStart = -1.0;
 
@@ -229,24 +228,6 @@ void CGameUI::Start()
 	g_pTaskbar->SetVisible(false);
 
 	staticPanel->SetBackgroundRenderState(CBasePanel::BACKGROUND_DESKTOPIMAGE);
-
-	const char *gamePath = engine->GetGameDirectory();
-	const char *gameName = strrchr( gamePath, '/' );
-	if ( !gameName )
-		gameName = strrchr( gamePath, '\\' );
-	gameName = gameName ? gameName + 1 : gamePath;
-	if ( !stricmp( gameName, "hl2" ) &&
-		!CommandLine()->FindParm( "+map" ) &&
-		!CommandLine()->FindParm( "+map_background" ) &&
-		!CommandLine()->FindParm( "+connect" ) &&
-		!CommandLine()->FindParm( "+load" ) &&
-		vgui::filesystem()->FileExists( "maps/background01.bsp" ) )
-	{
-		g_bBackgroundMapPending = true;
-		g_bStartupBackgroundLoading = true;
-		staticPanel->SetStartupLoadingAlpha( 255 );
-		g_pTaskbar->SetStartupMenuAlpha( 0 );
-	}
 }
 
 bool CGameUI::FindPlatformDirectory(char *platformDir, int bufferSize)
@@ -360,12 +341,6 @@ void CGameUI::OnGameUIHidden()
 //-----------------------------------------------------------------------------
 void CGameUI::RunFrame()
 {
-	if ( g_bBackgroundMapPending )
-	{
-		g_bBackgroundMapPending = false;
-		engine->ClientCmd( "map_background background01\n" );
-	}
-
 	if ( g_bStartupBackgroundLoading )
 	{
 		const ConVar *background = cvar->FindVar( "map_background_active" );
@@ -466,6 +441,15 @@ void CGameUI::OnDisconnectFromServer( uint8 eSteamLoginFailure )
 //-----------------------------------------------------------------------------
 void CGameUI::OnLevelLoadingStarted( bool bShowProgressDialog )
 {
+	const ConVar *background = cvar->FindVar( "map_background_active" );
+	if ( background && background->GetBool() && staticPanel && g_pTaskbar )
+	{
+		g_bStartupBackgroundLoading = true;
+		g_flStartupFadeStart = -1.0;
+		staticPanel->SetStartupLoadingAlpha( 255 );
+		g_pTaskbar->SetStartupMenuAlpha( 0 );
+	}
+
 	g_VModuleLoader.PostMessageToAllModules( new KeyValues( "LoadingStarted" ) );
 
 	if ( g_pTaskbar )

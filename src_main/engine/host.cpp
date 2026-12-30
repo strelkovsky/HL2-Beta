@@ -2018,6 +2018,10 @@ void Host_Init( bool bDedicated )
 
 	// Execute valve.rc
 	Cbuf_AddText( "exec valve.rc\n" );
+#ifndef SWDS
+	if ( !bDedicated )
+		Cbuf_AddText( "startupmenu\n" );
+#endif
 
 	// Execute mod-specfic settings, without falling back based on search path.
 	// This lets us set overrides for games while letting mods of those games
@@ -2222,8 +2226,6 @@ bool Host_NewGame( char *mapName, bool loadGame, bool background )
 	host_map.SetValue( dxMapName );
 
 #ifndef SWDS
-	extern ConVar map_background_active;
-	map_background_active.SetValue( background ? 1 : 0 );
 	CL_Disconnect();
 
 	SCR_BeginLoadingPlaque ();
