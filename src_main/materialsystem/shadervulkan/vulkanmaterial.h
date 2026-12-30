@@ -192,7 +192,9 @@ inline void BindVulkanMaterial(IMaterial *mat, VulkanDrawState &state, IShaderUt
         if (util)
         {
             const auto &cfg = util->GetConfig();
-            s.raster = {cfg.m_DepthBias_Decal, cfg.m_SlopeScaleDepthBias_Decal, 0, 0};
+            // MaterialSystem stores reciprocal bias values, as in CShaderAPIDX8::ApplyZBias.
+            const auto bias = [](float value) { return value != 0.f ? 1.f / value : 0.f; };
+            s.raster = {bias(cfg.m_DepthBias_Decal), bias(cfg.m_SlopeScaleDepthBias_Decal), 0, 0};
         }
     }
     state.useLightmap = mat->GetPropertyFlag(MATERIAL_PROPERTY_NEEDS_LIGHTMAP) ||
