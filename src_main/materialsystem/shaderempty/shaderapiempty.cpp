@@ -316,7 +316,7 @@ bool CShaderDeviceMgrEmpty::GetRecommendedConfigurationInfo( int nAdapter, int n
 void CShaderDeviceMgrEmpty::GetAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
 {
 	memset( &info, 0, sizeof( info ) );
-	info.m_nDXSupportLevel = 90;
+	info.m_nDXSupportLevel = info.m_nMaxDXSupportLevel = 90;
 }
 
 // Returns the number of modes

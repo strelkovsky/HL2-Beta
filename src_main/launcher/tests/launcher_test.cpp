@@ -5,6 +5,7 @@
 #include "engine_launcher_api.h"
 #include "icvar.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "materialsystem/materialsystem_config.h"
 #include "shaderapi/IShaderDevice.h"
 #include "vstdlib/icommandline.h"
 
@@ -77,6 +78,25 @@ public:
 			ShaderDisplayMode_t mode;
 			mgr->GetCurrentModeInfo( &mode, adapter );
 			CHECK( mode.m_nWidth > 0 && mode.m_nHeight > 0 );
+		}
+		if ( GetEnvironmentVariableA( "TEST_AUTOCONFIG", NULL, 0 ) )
+		{
+			IMaterialSystem *materials = (IMaterialSystem*)m_factory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
+			CHECK( materials );
+			materials->ModInit();
+			const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
+			CHECK( m_factory( MATERIALSYSTEM_CONFIG_VERSION, NULL ) == &config );
+			MaterialAdapterInfo_t info;
+			mgr->GetAdapterInfo( device->GetCurrentAdapter(), info );
+			uint maxDXLevel, recommendedDXLevel;
+			materials->GetDXLevelDefaults( maxDXLevel, recommendedDXLevel );
+			CHECK( maxDXLevel == 90 && recommendedDXLevel == ( info.m_VendorID == 0x10de ? 81 : 90 ) );
+			CHECK( config.dxSupportLevel == recommendedDXLevel );
+			CHECK( config.m_VideoMode.m_Width == 800 && config.m_VideoMode.m_Height == 600 );
+			CHECK( config.skipMipLevels == 1 && !config.UseSpecular() && !config.nFullbright );
+			MaterialSystem_Config001_t *legacy = (MaterialSystem_Config001_t*)m_factory( MATERIALSYSTEM_CONFIG_VERSION_001, NULL );
+			CHECK( legacy && legacy->skipMipLevels == 1 && !legacy->bShowSpecular );
+			materials->ModShutdown();
 		}
 		fprintf( stderr, "[Init]" );
 		if ( GetEnvironmentVariableA( "TEST_INIT_RESTART", NULL, 0 ) && CommandLine()->FindParm( "-windowed" ) )

@@ -454,8 +454,11 @@ void CAI_BaseNPC::MaintainSchedule ( void )
 				}
 				else
 				{
-					DevWarning( 2, "(%s #%d) Schedule (%s) Failed at %d! Switching to %s\n", GetDebugName(), entindex(),
+					const Task_t *pFailedTask = GetTask();
+					const char *pszTask = pFailedTask ? TaskName( pFailedTask->iTask ) : NULL;
+					DevWarning( 2, "(%s #%d) Schedule (%s) Failed at %d (%s: %s)! Switching to %s\n", GetDebugName(), entindex(),
 						GetCurSchedule() ? GetCurSchedule()->GetName() : "<none>", GetScheduleCurTaskIndex(),
+						pszTask ? pszTask : "<none>", m_failText ? m_failText : "unknown failure",
 						pNewSchedule ? pNewSchedule->GetName() : "<none>" );
 				}
 				SetSchedule( pNewSchedule );

@@ -17,6 +17,10 @@
 #include "ai_basenpc.h"
 #include "ndebugoverlay.h"
 #include "npc_vehicledriver.h"
+#include "weapon_rpg.h"
+#include "explode.h"
+#include "te_effect_dispatch.h"
+#include "apc_missile.inl"
 
 extern ConVar g_debug_vehicledriver;
 static const float APC_ROCKET_RANGE = 5500.0f;
@@ -79,6 +83,9 @@ public:
 	virtual bool	CanControlVehicle( void );
 	virtual void	EnterVehicle( CBasePlayer *pPlayer );
 
+	void InitNPCWeapons() { m_iGrenadeSalvoLeft = 5; m_iCannonBurstLeft = 10; }
+	void FireNPCRocket();
+	void InputFireMissileAt( inputdata_t &data );
 	void AimNPCGun( const Vector &target );
 	bool IsInPrimaryFiringCone() const { return m_bInFiringCone; }
 	void SetRocketTarget( CBaseEntity *target ) { m_hRocketTarget = target; }
@@ -116,6 +123,10 @@ private:
 	int		m_iGrenadeSalvoLeft;
 	bool	m_bInFiringCone;
 	EHANDLE	m_hRocketTarget;
+	EHANDLE	m_hSpecificTarget;
+	string_t m_iszMissileHint;
+	int m_nRocketSide;
+	COutputEvent m_OnFiredMissile;
 
 	DECLARE_DATADESC();
 };
@@ -125,6 +136,11 @@ LINK_ENTITY_TO_CLASS( prop_vehicle_apc, CPropAPC );
 
 BEGIN_DATADESC( CPropAPC )
 
+	DEFINE_FIELD( CPropAPC, m_hSpecificTarget, FIELD_EHANDLE ),
+	DEFINE_KEYFIELD( CPropAPC, m_iszMissileHint, FIELD_STRING, "missilehint" ),
+	DEFINE_FIELD( CPropAPC, m_nRocketSide, FIELD_INTEGER ),
+	DEFINE_INPUTFUNC( CPropAPC, FIELD_STRING, "FireMissileAt", InputFireMissileAt ),
+	DEFINE_OUTPUT( CPropAPC, m_OnFiredMissile, "OnFiredMissile" ),
 	DEFINE_FIELD( CPropAPC, m_hRocketTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CPropAPC, m_bInFiringCone, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CPropAPC, m_flCannonTime, FIELD_TIME ),
@@ -166,6 +182,7 @@ void CPropAPC::Spawn( void )
 void CPropAPC::Precache( void )
 {
 	BaseClass::Precache();
+	UTIL_PrecacheOther( "apc_missile" );
 }
 
 //-----------------------------------------------------------------------------
@@ -363,7 +380,10 @@ void CPropAPC::DriveVehicle( float flFrameTime, int iButtons, int iButtonsDown, 
 	}
 	else if ( iButtons & IN_ATTACK2 )
 	{
-		FireGrenade();
+		if ( m_hNPCDriver )
+			FireNPCRocket();
+		else
+			FireGrenade();
 		m_bCoverBlown = true;
 		m_flCoverTime = gpGlobals->curtime + COVER_TIME;
 	}
@@ -653,6 +673,49 @@ void CPropAPC::AimNPCGun( const Vector &target )
 	SetPoseParameter( "vehicle_weapon_pitch", pitch );
 	m_bInFiringCone = fabs( GetPoseParameter( "vehicle_weapon_pitch" ) - pitch ) < 1e-3f &&
 		fabs( GetPoseParameter( "vehicle_weapon_yaw" ) - yaw ) < 1e-3f;
+}
+
+void CPropAPC::InputFireMissileAt( inputdata_t &data )
+{
+	m_hSpecificTarget = gEntList.FindEntityByName( NULL, data.value.String(), data.pActivator );
+	if ( !m_hSpecificTarget )
+		DevWarning( 2, "%s cannot find missile target %s\n", GetDebugName(), data.value.String() );
+}
+
+void CPropAPC::FireNPCRocket()
+{
+	if ( gpGlobals->curtime < m_flGrenadeTime || ( !m_hRocketTarget && !m_hSpecificTarget ) )
+		return;
+
+	Vector source;
+	if ( !GetAttachment( "cannon_muzzle", source ) )
+		return;
+	static const float sides[] = { 0.966f, 0.866f, 0.5f, -0.5f, -0.866f, -0.966f };
+	Vector forward;
+	GetVectors( &forward, NULL, NULL );
+	float side = sides[m_nRocketSide];
+	Vector direction( -forward.y * side, forward.x * side, 1 );
+	VectorNormalize( direction );
+	QAngle angles;
+	VectorAngles( direction, angles );
+	CAPCMissile *rocket = static_cast<CAPCMissile *>( CBaseEntity::Create( "apc_missile", source, angles, this ) );
+	if ( !rocket )
+		return;
+
+	m_nRocketSide = ( m_nRocketSide + 1 ) % ARRAYSIZE( sides );
+	m_flGrenadeTime = gpGlobals->curtime + 1.5f;
+	if ( --m_iGrenadeSalvoLeft <= 0 )
+	{
+		m_iGrenadeSalvoLeft = 5;
+		m_flGrenadeTime = gpGlobals->curtime + random->RandomFloat( 3.0f, 4.0f );
+	}
+	CBaseEntity *target = m_hSpecificTarget ? m_hSpecificTarget.Get() : m_hRocketTarget.Get();
+	rocket->Launch( target, m_hSpecificTarget ? NULL_STRING : m_iszMissileHint, direction * 800.0f );
+	m_hSpecificTarget = NULL;
+	EmitSound( "PropAPC.FireRocket" );
+	if ( g_debug_vehicledriver.GetBool() )
+		DevMsg( "APC %s fired at %s\n", GetDebugName(), target->GetDebugName() );
+	m_OnFiredMissile.FireOutput( this, this );
 }
 
 #include "npc_apcdriver.inl"

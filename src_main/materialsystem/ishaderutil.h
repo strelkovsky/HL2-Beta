@@ -24,7 +24,7 @@
 // forward declarations
 //-----------------------------------------------------------------------------
 class ITexture;
-struct MaterialSystem_Config_t;
+struct MaterialSystem_Config001_t;
 struct ImageFormatInfo_t;
 enum TextureStage_t;
 
@@ -34,7 +34,7 @@ class IShaderUtil
 {
 public:
 	// Method to allow clients access to the MaterialSystem_Config
-	virtual MaterialSystem_Config_t& GetConfig() = 0;
+	virtual MaterialSystem_Config001_t& GetConfig() = 0;
 
 	// Allows us to convert image formats
 	virtual bool ConvertImageFormat( unsigned char *src, enum ImageFormat srcImageFormat,

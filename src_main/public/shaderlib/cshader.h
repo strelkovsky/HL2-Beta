@@ -28,7 +28,7 @@
 // Global interfaces
 //-----------------------------------------------------------------------------
 extern IMaterialSystemHardwareConfig* g_pHardwareConfig;
-extern const MaterialSystem_Config_t *g_pConfig;
+extern const MaterialSystem_Config001_t *g_pConfig;
 
 
 #define SOFTWARE_VERTEX_SHADER(name)			\

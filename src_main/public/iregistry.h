@@ -17,7 +17,7 @@ class IRegistry
 {
 public:
 	// Init/shutdown
-	virtual void			Init( void ) = 0;
+	virtual bool			Init( const char *platformName = "Half-Life" ) = 0;
 	virtual void			Shutdown( void ) = 0;
 
 	// Read/write integers

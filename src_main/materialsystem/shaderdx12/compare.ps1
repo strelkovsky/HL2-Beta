@@ -1,13 +1,14 @@
 # Run in a built checkout with game content installed. Keep all material
 # quality settings unchanged and compare the same simulation frames.
 param(
+    [string]$GameRoot = "$PSScriptRoot/../../../build",
     [ValidateSet('plaza','coast','canals','town')]
     [string[]]$Scene = @('plaza','coast','canals','town'),
     [ValidateSet('dx9','dx12','vk')]
     [string[]]$Renderer = @('dx9','dx12')
 )
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path "$PSScriptRoot/../../../build").Path
+$root = (Resolve-Path -LiteralPath $GameRoot).Path
 $views = @{
     plaza  = @('d1_trainstation_02', '-2224 -2328 -16', '4 28 0', '-1270 -1785 166', '-4 0 0')
     coast  = @('d2_coast_03', '-1600 800 24', '6 142 0', '-1280 600 90', '10 212 0')

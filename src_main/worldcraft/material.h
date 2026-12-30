@@ -20,7 +20,7 @@ class IMaterial;
 class CMaterialCache;
 class IMaterialSystem;
 class IMaterialSystemHardwareConfig;
-struct MaterialSystem_Config_t;
+struct MaterialSystem_Config001_t;
 struct MaterialCacheEntry_t;
 
 
@@ -236,9 +236,9 @@ inline IMaterialSystem *MaterialSystemInterface()
 	return g_pMaterialSystemInterface;
 }
 
-inline MaterialSystem_Config_t& MaterialSystemConfig()
+inline MaterialSystem_Config001_t& MaterialSystemConfig()
 {
-	extern MaterialSystem_Config_t g_materialSystemConfig;
+	extern MaterialSystem_Config001_t g_materialSystemConfig;
 	return g_materialSystemConfig;
 }
 

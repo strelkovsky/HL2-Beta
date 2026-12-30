@@ -917,8 +917,8 @@ void StudioModel::UpdateStudioRenderConfig( bool bFlat, bool bWireframe, bool bN
 	config.bShowEnvCubemapOnly = false;
 	m_pStudioRender->UpdateConfig( config );
 
-	MaterialSystem_Config_t matSysConfig;
-	extern void InitMaterialSystemConfig(MaterialSystem_Config_t *pConfig);
+	MaterialSystem_Config001_t matSysConfig;
+	extern void InitMaterialSystemConfig(MaterialSystem_Config001_t *pConfig);
 	InitMaterialSystemConfig( &matSysConfig );
 	if( g_viewerSettings.renderMode == RM_FLATSHADED ||
 		g_viewerSettings.renderMode == RM_SMOOTHSHADED )

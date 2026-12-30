@@ -603,9 +603,9 @@ void LoadMaterialSystem( void )
 	}
 }
 
-void InitMaterialSystemConfig(MaterialSystem_Config_t *pConfig)
+void InitMaterialSystemConfig(MaterialSystem_Config001_t *pConfig)
 {
-	memset( pConfig, 0, sizeof(MaterialSystem_Config_t) );
+	memset( pConfig, 0, sizeof(MaterialSystem_Config001_t) );
 	pConfig->screenGamma = 2.2f;
 	pConfig->texGamma = 2.2;
 	pConfig->overbright = 2;
@@ -690,7 +690,7 @@ void Shader_Init( HWND mainWindow )
 		DisplayError( "Could not get the material system hardware config interface!" );
 	}
 
-	MaterialSystem_Config_t config;
+	MaterialSystem_Config001_t config;
 	InitMaterialSystemConfig(&config);
 	g_pMaterialSystem->UpdateConfig(&config, false);
 	

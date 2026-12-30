@@ -1134,6 +1134,16 @@ void CFuncTank::ReleaseNPC()
 	if ( wasManned && !IsMarkedForDeletion() ) m_OnLostController.FireOutput( this, this );
 }
 
+// A scripted enemy assignment can name the mounted gun instead of its operator.
+CAI_BaseNPC *GetMountedTankOperator( CBaseEntity *pEntity )
+{
+	CFuncTank *pTank = dynamic_cast<CFuncTank *>( pEntity );
+	if ( !pTank || !pTank->m_bManned || !pTank->m_hOperator )
+		return NULL;
+
+	return pTank->m_hOperator->MyNPCPointer();
+}
+
 void CFuncTank::UpdateOperator()
 {
 	SetNextThink( gpGlobals->curtime + 0.1f );

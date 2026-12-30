@@ -95,7 +95,7 @@ private:
 // Global interfaces/structures
 //-----------------------------------------------------------------------------
 IMaterialSystemHardwareConfig* g_pHardwareConfig;
-const MaterialSystem_Config_t *g_pConfig;
+const MaterialSystem_Config001_t *g_pConfig;
 
 
 //-----------------------------------------------------------------------------
@@ -157,7 +157,7 @@ CShaderDLL::CShaderDLL()
 bool CShaderDLL::Connect( CreateInterfaceFn factory )
 {
 	g_pHardwareConfig =  (IMaterialSystemHardwareConfig*)factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
-	g_pConfig = (const MaterialSystem_Config_t*)factory( MATERIALSYSTEM_CONFIG_VERSION, NULL );
+	g_pConfig = (const MaterialSystem_Config001_t*)factory( MATERIALSYSTEM_CONFIG_VERSION_001, NULL );
 	g_pSLShaderSystem =  (IShaderSystem*)factory( SHADERSYSTEM_INTERFACE_VERSION, NULL );
 	ConnectTier1Libraries( &factory, 1 );
 	InitShaderLibCVars( factory );

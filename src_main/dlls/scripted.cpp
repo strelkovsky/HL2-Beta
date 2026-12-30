@@ -24,6 +24,7 @@
 #include "animation.h"
 #include "scripted.h"
 #include "entitylist.h"
+#include "TemplateEntities.h"
 
 
 //
@@ -564,6 +565,14 @@ void CAI_ScriptedSequence::ScriptThink( void )
 		StartScript( );
 		DevMsg( 2,  "scripted_sequence \"%s\" using NPC \"%s\"(%s)\n", GetDebugName(), STRING( m_iszEntity ), GetTarget()->GetEntityName() );
 	}
+	else if ( m_bWaitForBeginSequence && m_iszEntity != NULL_STRING &&
+		Templates_FindByTargetName( STRING( m_iszEntity ) ) != NULL_STRING &&
+		!gEntList.FindEntityByName( NULL, m_iszEntity, this ) )
+	{
+		// Pre-idle may be armed before the map spawns the actor. Keep waiting
+		// without cancelling other sequences in the same synchronization group.
+		SetNextThink( gpGlobals->curtime + 1.0f );
+	}
 	else
 	{
 		CancelScript( );
@@ -1046,12 +1055,19 @@ CAI_BaseNPC *CAI_ScriptedSchedule::FindScriptEntity( bool bCyclic )
 	while ( pEntity != NULL )
 	{
 		CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
+#ifdef HL2_DLL
+		if ( !pNPC && m_nSchedule == SCHED_SCRIPT_ENEMY_IS_GOAL && !m_nForceState )
+		{
+			extern CAI_BaseNPC *GetMountedTankOperator( CBaseEntity *pEntity );
+			pNPC = GetMountedTankOperator( pEntity );
+		}
+#endif
 		if ( pNPC && pNPC->IsAlive() && pNPC->IsInterruptable())
 		{
 			if ( bCyclic )
 			{
 				// next time this is called, start searching from the one found last time
-				m_hLastFoundEntity = pNPC;
+				m_hLastFoundEntity = pEntity; // Continue after the matched entity, even for a mounted gun.
 			}
 
 			return pNPC;
@@ -1119,7 +1135,9 @@ void CAI_ScriptedSchedule::StartSchedule( CAI_BaseNPC *pTarget )
 		pTarget->SetEnemy( pGoalEnt );
 		pTarget->UpdateEnemyMemory( pGoalEnt, pGoalEnt->GetAbsOrigin() );
 		pTarget->SetCondition( COND_NEW_ENEMY );
-		pTarget->SetCondition( COND_SCHEDULE_DONE );
+		// Finishing the mounted schedule would release the gun on its next think.
+		if ( m_nSchedule != SCHED_SCRIPT_ENEMY_IS_GOAL || !pTarget->IsCurSchedule( SCHED_OPERATE_TANK, false ) )
+			pTarget->SetCondition( COND_SCHEDULE_DONE );
 	}
 
 	bool bDidSetSchedule = false;

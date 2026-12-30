@@ -98,6 +98,14 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run("-game", "my mod", "+map", "test", "-dx12", "-windowed", calls=lifecycle * 2)
     run("-game", "my mod", "+map", "test", "-dx12", "-vulkan", calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", "-noshaderapi", calls=lifecycle)
+    profile = binary / "dxsupport.cfg"
+    settings = '"DefaultRes" "800" "ConVar.mat_picmip" "1" "ConVar.mat_specular" "0" "ConVar.mat_fullbright" "1"'
+    profile.write_text(f'"dxsupport" {{ "high" {{ "name" "90" {settings} }} "low" {{ "name" "81" {settings} }} '
+                       '"card" { "VendorID" "0x10de" "MinDeviceID" "0x0000" "MaxDeviceID" "0xffff" '
+                       '"MaxDXLevel" "90" "DXLevel" "81" } }')
+    run("-game", "my mod", "+map", "test", "-vulkan", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    profile.unlink()
     log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed", "-textmode",
               env={"TEST_INIT_RESTART": "1"}, calls=lifecycle[:3] + [b"Disconnect"] + lifecycle)
     assert log.count("Engine returned restart") == 1 and "Run VENGINE_LAUNCHER_API_VERSION004" in log, log

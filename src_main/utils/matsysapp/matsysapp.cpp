@@ -220,7 +220,7 @@ static void MaterialSystem_Warning( char *fmt, ... )
 }
 
 
-void InitMaterialSystemConfig(MaterialSystem_Config_t *pConfig, const char *matPath)
+void InitMaterialSystemConfig(MaterialSystem_Config001_t *pConfig, const char *matPath)
 {
 	memset( pConfig, 0, sizeof(*pConfig) );
 	pConfig->screenGamma = 2.2f;
@@ -650,7 +650,7 @@ bool MaterialSystemApp::InitMaterialSystem()
 	if(!m_pMaterialSystem->SetMode(m_hWnd, 0, mode, MATERIAL_VIDEO_MODE_WINDOWED))
 		return Sys_Error("IMaterialSystem::SetMode failed");
 
-	MaterialSystem_Config_t config;
+	MaterialSystem_Config001_t config;
 	InitMaterialSystemConfig(&config, fullPath);
 	if(!m_pMaterialSystem->ConfigInit(&config))
 		return Sys_Error("IMaterialSystem::ConfigInit failed. Make sure VPROJECT is set or use -game on the command line.");

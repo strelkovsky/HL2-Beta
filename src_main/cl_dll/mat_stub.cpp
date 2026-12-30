@@ -6,6 +6,7 @@
 //=============================================================================
 #include "cbase.h"
 #include "materialsystem/IMesh.h"
+#include "materialsystem/materialsystem_config.h"
 #include "mat_stub.h"
 #include "imageloader.h"
 
@@ -233,6 +234,11 @@ public:
 	}
  
 	// Sets the mode...
+	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config )
+	{
+		return true;
+	}
+
 	virtual bool				SetMode( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSuperSamples = 0 )
 	{
 		return true;
@@ -257,9 +263,45 @@ public:
 	// for the material system.
 	// Will do whatever is necessary to get the material system into the correct state
 	// upon configuration change. .doesn't much else otherwise.
-	virtual bool				UpdateConfig( MaterialSystem_Config_t *config, bool forceUpdate )
+	virtual bool				UpdateConfig( MaterialSystem_Config001_t *config, bool forceUpdate )
 	{
 		return false;
+	}
+
+	virtual bool				UpdateConfig( bool bForceUpdate )
+	{
+		return false;
+	}
+
+	virtual bool				OverrideConfig( const MaterialSystem_Config_t &config, bool bForceUpdate )
+	{
+		return false;
+	}
+
+	virtual const MaterialSystem_Config_t &GetCurrentConfigForVideoCard() const
+	{
+		static MaterialSystem_Config_t config;
+		return config;
+	}
+
+	virtual bool				GetRecommendedConfigurationInfo( int nDXLevel, KeyValues * pKeyValues )
+	{
+		return false;
+	}
+
+	virtual int					GetCurrentAdapter() const
+	{
+		return 0;
+	}
+
+	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const
+	{
+		memset( &info, 0, sizeof( info ) );
+	}
+
+	virtual void				GetDXLevelDefaults(uint &max_dxlevel,uint &recommended_dxlevel)
+	{
+		max_dxlevel = recommended_dxlevel = 90;
 	}
 	
 	// This is the interface for knowing what materials are available

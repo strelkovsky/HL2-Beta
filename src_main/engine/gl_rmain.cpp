@@ -824,7 +824,6 @@ bool UpdateLightmapColorScale( void )
 
 		g_lightmapScale = lightmapScale;
 
-		g_materialSystemConfig.lightScale = prevLightmapColorScale / lightmapScale;
 		Con_Printf( "prevLightmapColorScale: %f\n", prevLightmapColorScale );
 	}
 
