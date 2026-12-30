@@ -19,7 +19,6 @@
 #include "AI_Motor.h"
 #include "ai_squad.h"
 #include "ai_pathfinder.h"
-#include "ai_waypoint.h"
 #include "npc_citizen17.h"
 #include "soundent.h"
 #include "game.h"
@@ -1639,19 +1638,8 @@ void CNPC_Citizen::UpdatePlayerSquad()
 			( !(close || nearSquad || HasCondition( COND_HEAR_PLAYER )) || !FVisible( player ) ) )
 			return;
 
-		// Check reachability without taking over the current navigator goal.
-		int flags = bits_BUILD_GROUND | bits_BUILD_GIVEWAY | bits_BUILD_TRIANG;
-		if ( CapabilitiesGet() & bits_CAP_MOVE_JUMP )
-			flags |= bits_BUILD_JUMP;
-		AI_Waypoint_t *route = GetPathfinder()->BuildLocalRoute( GetAbsOrigin(), player->GetAbsOrigin(),
-			player, bits_WP_TO_GOAL, NO_NODE, flags, 5*12 );
-		if ( !route )
-			route = GetPathfinder()->BuildNodeRoute( GetAbsOrigin(), player->GetAbsOrigin(), 5*12, flags );
-		if ( !route )
+		if ( !GetPathfinder()->CanReachOnGround( player->GetAbsOrigin(), player, 5*12 ) )
 			return;
-		// A probe must not reserve jump landing nodes for the next follower.
-		GetPathfinder()->UnlockRouteNodes( route );
-		DeleteAll( route );
 
 		if ( GetSquad() )
 		{

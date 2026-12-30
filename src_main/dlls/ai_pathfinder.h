@@ -57,6 +57,7 @@ public:
 
 	void Init( CAI_Network *pNetwork );
 	void UnlockRouteNodes( AI_Waypoint_t *route );
+	bool CanReachOnGround( const Vector &dest, const CBaseEntity *target, float tolerance );
 	
 	//---------------------------------
 	

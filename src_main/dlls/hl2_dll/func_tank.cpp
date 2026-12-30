@@ -30,6 +30,7 @@
 #include "mapentities.h"
 #include "ai_basenpc.h"
 #include "ai_motor.h"
+#include "ai_pathfinder.h"
 #include "entitymapdata.h"
 #include "effect_dispatch_data.h"
 #include "te_effect_dispatch.h"
@@ -1101,6 +1102,13 @@ void CFuncTank::FindOperator( CBaseEntity *specified )
 		trace_t tr;
 		UTIL_TraceEntity( npc, stand, stand, MASK_NPCSOLID, this, npc->GetCollisionGroup(), &tr );
 		if ( tr.startsolid || tr.fraction < 1.0f ) continue;
+
+		// Respect hint-group restrictions and closed routes before interrupting
+		// an autonomous candidate. Use the same tolerance as SCHED_MOVE_TO_TANK.
+		if ( !specified && dist > 32*32 &&
+			 !npc->GetPathfinder()->CanReachOnGround( stand, m_hStand, 16.0f ) )
+			continue;
+
 		best = npc;
 		nearest = dist;
 	}

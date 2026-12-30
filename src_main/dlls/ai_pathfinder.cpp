@@ -78,6 +78,25 @@ void CAI_Pathfinder::Init( CAI_Network *pNetwork )
 }
 	
 //-----------------------------------------------------------------------------
+// Probe without replacing the NPC's active goal or reserving jump landings.
+bool CAI_Pathfinder::CanReachOnGround( const Vector &dest, const CBaseEntity *target, float tolerance )
+{
+	int flags = bits_BUILD_GROUND | bits_BUILD_GIVEWAY | bits_BUILD_TRIANG;
+	if ( GetOuter()->CapabilitiesGet() & bits_CAP_MOVE_JUMP )
+		flags |= bits_BUILD_JUMP;
+
+	const Vector start = GetOuter()->GetAbsOrigin();
+	AI_Waypoint_t *route = BuildLocalRoute( start, dest, target, bits_WP_TO_GOAL, NO_NODE, flags, tolerance );
+	if ( !route )
+		route = BuildNodeRoute( start, dest, tolerance, flags );
+	if ( !route )
+		return false;
+
+	UnlockRouteNodes( route );
+	DeleteAll( route );
+	return true;
+}
+
 // Release temporary node reservations when discarding a path probe.
 //-----------------------------------------------------------------------------
 void CAI_Pathfinder::UnlockRouteNodes( AI_Waypoint_t *route )
