@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 #include "vstdlib/strtools.h"
 #include "filesystem_tools.h"
+#include "utlbuffer.h"
+#include <io.h>
 
 
 // ---------------------------------------------------------------------------------------------------- //
@@ -156,6 +158,79 @@ bool CBaseStdioFileSystem::IsFileWritable( const char *pFileName, const char *pP
 // ---------------------------------------------------------------------------------------------------- //
 // Module interface.
 // ---------------------------------------------------------------------------------------------------- //
+
+bool CBaseStdioFileSystem::SetFileWritable( const char *pFileName, bool writable, const char *pPathID )
+{
+	return _chmod( pFileName, writable ? _S_IREAD | _S_IWRITE : _S_IREAD ) == 0;
+}
+
+bool CBaseStdioFileSystem::ReadFile( const char *pFileName, const char *pPath, CUtlBuffer &buf, int nMaxBytes, int nStartingByte, FSAllocFunc_t pfnAlloc )
+{
+	FileHandle_t fp = Open( pFileName, buf.IsText() ? "rt" : "rb", pPath );
+	if ( !fp )
+		return false;
+
+	int nBytesToRead = Size( fp );
+	if ( nStartingByte < 0 || nStartingByte > nBytesToRead || nMaxBytes < 0 )
+	{
+		Close( fp );
+		return false;
+	}
+	nBytesToRead -= nStartingByte;
+	if ( nMaxBytes > 0 && nBytesToRead > nMaxBytes )
+		nBytesToRead = nMaxBytes;
+
+	int size = nBytesToRead + buf.IsText();
+	if ( pfnAlloc )
+	{
+		void *memory = pfnAlloc( pFileName, size );
+		if ( !memory )
+		{
+			Close( fp );
+			return false;
+		}
+		buf.SetExternalBuffer( memory, size, buf.IsText() );
+	}
+	else
+	{
+		buf.EnsureCapacity( size + buf.TellPut() );
+		if ( buf.Size() - buf.TellPut() < size )
+		{
+			Close( fp );
+			return false;
+		}
+	}
+
+	if ( nStartingByte != 0 )
+	{
+		Seek( fp, nStartingByte, FILESYSTEM_SEEK_HEAD );
+	}
+
+	int nBytesRead = Read( buf.PeekPut(), nBytesToRead, fp );
+	buf.SeekPut( CUtlBuffer::SEEK_CURRENT, nBytesRead );
+	if ( buf.IsText() )
+		*(char *)buf.PeekPut() = 0;
+
+	Close( fp );
+	return (nBytesRead != 0);
+}
+
+bool CBaseStdioFileSystem::WriteFile( const char *pFileName, const char *pPath, CUtlBuffer &buf )
+{
+	FileHandle_t fp = Open( pFileName, buf.IsText() ? "wt" : "wb", pPath );
+	if ( !fp )
+		return false;
+
+	int nBytesWritten = Write( buf.Base(), buf.TellPut(), fp );
+
+	Close( fp );
+	return (nBytesWritten != 0);
+}
+
+bool CBaseStdioFileSystem::UnzipFile( const char *pFileName, const char *pPath, const char *pDestination )
+{
+	return g_pFullFileSystem && g_pFullFileSystem->UnzipFile( pFileName, pPath, pDestination );
+}
 
 static CBaseStdioFileSystem g_BaseStdioFileSystem;
 IBaseFileSystem *g_pFileSystem = &g_BaseStdioFileSystem;

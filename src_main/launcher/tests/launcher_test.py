@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     if not (lib / "vstdlib.lib").exists():
         lib = candidate / "lib" / "Debug"
     subprocess.run(["cl", "/nologo", "/EHsc", "/MDd" if lib.name == "Debug" else "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
-                    Path(__file__).with_suffix(".cpp"), lib / "tier1.lib", lib / "vstdlib.lib", lib / "tier0.lib", "user32.lib",
+                    Path(__file__).with_suffix(".cpp"), src / "public/bitbuf.cpp", lib / "tier1.lib", lib / "vstdlib.lib", lib / "tier0.lib", "user32.lib",
                     "/Fe:test_engine.dll"], cwd=work, check=True)
 
     run("-basedir", "+map", "test", expected="-basedir requires", env={"PATH": os.environ["PATH"] + ";C:\\short" * 550})
@@ -99,7 +99,16 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run(expected="FAILED Init: VENGINE", env={"TEST_INIT_FAIL": "1"},
         calls=[b"Connect", b"SetStartupInfo", b"Init", b"Disconnect"])
     lifecycle = [b"Connect", b"SetStartupInfo", b"Init", b"Run", b"Shutdown", b"Disconnect"]
+    shutil.copyfile(work / "real_engine.dll", binary / "real_engine.dll")
     with zipfile.ZipFile(root / "zip0.zip", "w") as archive:
+        archive.writestr("resource/gameevents.res", """
+            "gameevents" {
+                "probe" { "eventid" "1" "reliable" "1" "number" "short" "flag" "bool" "text" "string" }
+                "wide" { "eventid" "300" "local" "1" "number" "short" "flag" "bool" "text" "string" }
+            }""")
+        strings = b"\0compiled.vmt\0Compiled\0"
+        archive.writestr("probe.vkv", struct.pack("<4s6I", b"VKVF", 1, 3, 0, 1, 14, len(strings)) + strings
+                         + struct.pack("<IhhhBIhhh", 1, 2, 0, -1, 1, 1, 1, 0, 1))
         archive.writestr("packed.bin", b"abcdef")
         archive.writestr("empty.bin", b"")
         archive.writestr("scripts/game_sounds_manifest.txt", '"game_sounds_manifest" { "precache_file" "scripts/probe.txt" }')
@@ -127,7 +136,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
     for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "studiorender.dll", "vphysics.dll"):
         assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
-    assert log.count("] Shutdown VFileSystem009") == 2, log
+    assert log.count("] Shutdown VFileSystem017") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")
     assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
     run("-game", "my mod", "+map", "test", "-vulkan", "-noshaderapi", calls=lifecycle)

@@ -15,6 +15,7 @@
 #include <vgui/VGUI.h>
 #include <vgui/IScheme.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 #include <vgui/ISurface.h>
 
 #include <UtlVector.h>
@@ -274,7 +275,7 @@ HScheme CSchemeManager::LoadSchemeFromFile(const char *fileName, const char *tag
 
 	data->UsesEscapeSequences( true );	// VGUI uses this
 	
-	bool result = data->LoadFromFile((IBaseFileSystem*)filesystem(), fileName );
+	bool result = data->LoadFromFile(filesystem(), fileName );
 	if (!result)
 	{
 		data->deleteThis();

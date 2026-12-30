@@ -4,7 +4,9 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
-#include "filesystem.h"
+#include "filesystem_legacy.h"
+#include "igameevents.h"
+#include "bitbuf.h"
 #include "utlbuffer.h"
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
@@ -186,6 +188,114 @@ static void TestSceneFileCache( CreateInterfaceFn factory )
 	FreeLibrary( module );
 }
 
+static void TestGameEvents( CreateInterfaceFn factory )
+{
+	HMODULE dll = LoadLibraryA( "bin\\real_engine.dll" );
+	CHECK( dll );
+	auto engineFactory = (CreateInterfaceFn)GetProcAddress( dll, "CreateInterface" );
+	CHECK( engineFactory );
+	auto *engine = (IEngineAPI *)engineFactory( VENGINE_LAUNCHER_API_VERSION, NULL );
+	CHECK( engine && engine->Connect( factory ) );
+	auto *events = (IGameEventManager2 *)engineFactory( INTERFACEVERSION_GAMEEVENTSMANAGER2, NULL );
+	auto *old = (IGameEventManager *)engineFactory( INTERFACEVERSION_GAMEEVENTSMANAGER, NULL );
+	CHECK( events && old && events->LoadEventsFromFile( "resource/gameevents.res" ) == 2 );
+	CHECK( old->GetEventNumber() == 2 && old->GetEvent( "probe" ) && old->GetEventTableCRC() );
+
+	struct Listener : IGameEventListener2
+	{
+		int calls = 0;
+		void FireGameEvent( IGameEvent *event ) override
+		{
+			CHECK( event->GetInt( "number" ) == -42 && event->GetBool( "flag" ) );
+			CHECK( !strcmp( event->GetString( "text" ), "event" ) );
+			++calls;
+		}
+	} client, server;
+	struct Legacy : IGameEventListener
+	{
+		int calls = 0;
+		void FireGameEvent( KeyValues *event ) override { CHECK( event ); ++calls; }
+		void GameEventsUpdated() override {}
+		bool IsLocalListener() override { return true; }
+	} legacy;
+	CHECK( events->AddListener( &server, "probe", true ) );
+	CHECK( old->AddListener( &legacy, "probe" ) );
+	CHECK( events->AddListener( &client, "probe", false ) && events->FindListener( &client, "probe" ) );
+	IGameEvent *event = events->CreateEvent( "probe" );
+	CHECK( event && !event->IsLocal() && event->IsReliable() );
+	event->SetInt( "number", -42 );
+	event->SetBool( "flag", true );
+	event->SetString( "text", "event" );
+	IGameEvent *copy = events->DuplicateEvent( event );
+	CHECK( copy );
+	event->SetInt( "number", 0 );
+	events->FreeEvent( event );
+	CHECK( events->FireEvent( copy, true ) && server.calls == 1 && legacy.calls == 1 && !client.calls );
+
+	event = events->CreateEvent( "wide", true );
+	CHECK( event && event->IsLocal() );
+	event->SetInt( "number", -42 );
+	event->SetBool( "flag", true );
+	event->SetString( "text", "event" );
+	unsigned int data[64] = {};
+	bf_write writer( data, sizeof( data ) );
+	CHECK( events->SerializeEvent( event, &writer ) && ( data[0] & 511 ) == 300 );
+	CHECK( writer.GetNumBitsWritten() == 9 + 16 + 1 + 6 * 8 );
+	events->FreeEvent( event );
+	bf_read reader( data, sizeof( data ), writer.GetNumBitsWritten() );
+	CHECK( events->AddListener( &client, "wide", false ) );
+	CHECK( events->FireEventClientSide( events->UnserializeEvent( &reader ) ) );
+	CHECK( client.calls == 1 && server.calls == 1 && legacy.calls == 1 );
+	events->RemoveListener( &client );
+	events->RemoveListener( &server );
+	old->RemoveListener( &legacy );
+	CHECK( !events->FindListener( &client, "wide" ) );
+	events->Reset();
+	CHECK( old->GetEventNumber() == 0 && !old->GetEventTableCRC() );
+	engine->Disconnect();
+	FreeLibrary( dll );
+}
+
+static void TestFileSystem017( IFileSystem *fs, CreateInterfaceFn factory, const char *baseDir )
+{
+	auto *legacy = (IFileSystem009 *)factory( FILESYSTEM_INTERFACE_VERSION_009, NULL );
+	CHECK( legacy && factory( BASEFILESYSTEM_INTERFACE_VERSION_003, NULL ) == static_cast<IBaseFileSystem003 *>( legacy ) );
+	CHECK( legacy->Size( "source.bin", "TEST" ) == 6 && legacy->QueryInterface( FILESYSTEM_INTERFACE_VERSION ) == fs );
+	char path[MAX_PATH], relative[MAX_PATH];
+	CHECK( fs->RelativePathToFullPath( "source.bin", "TEST", path, sizeof( path ) ) );
+	CHECK( fs->FullPathToRelativePathEx( path, "TEST", relative, sizeof( relative ) ) && !strcmp( relative, "source.bin" ) );
+	CHECK( fs->GetSearchPath( "TEST", false, NULL, 0 ) == fs->GetSearchPath( "TEST", false, path, sizeof( path ) ) );
+	CHECK( !_strnicmp( path, baseDir, strlen( baseDir ) ) );
+	FileNameHandle_t name = fs->FindOrAddFileName( "dir/File.bin" );
+	CHECK( name && fs->FindFileName( "DIR\\file.bin" ) == name );
+	CHECK( fs->GetPathIndex( name ) == fs->GetPathIndex( fs->FindOrAddFileName( "dir/other" ) ) );
+	CHECK( fs->String( name, path, sizeof( path ) ) && !strcmp( path, "dir\\file.bin" ) );
+	void *buf = relative;
+	CHECK( fs->ReadFileEx( "source.bin", "TEST", &buf, true, false, 4, 2 ) == 3 && !strcmp( relative, "cde" ) );
+	FileFindHandle_t find;
+	CHECK( fs->FindFirstEx( "source.*", "TEST", &find ) );
+	fs->FindClose( find );
+	fs->MarkPathIDByRequestOnly( "TEST", true );
+	CHECK( !fs->FindFirstEx( "source.bin", "MISSING", &find ) );
+	fs->MarkPathIDByRequestOnly( "TEST", false );
+	FileHandle_t file = fs->OpenEx( "source.bin", "rb", FSOPEN_FORCE_TRACK_CRC, "TEST" );
+	CHECK( file && fs->Tell( file ) == 0 );
+	fs->Close( file );
+	CRC32_t crc;
+	CHECK( fs->CheckCachedFileCRC( "TEST", "source.bin", &crc ) == k_eFileCRCStatus_GotCRC && crc == 0x4b8e39ef );
+	CUnverifiedCRCFile entry;
+	CHECK( fs->GetUnverifiedCRCFiles( &entry, 1 ) == 1 && entry.m_CRC == crc );
+	CHECK( !fs->GetUnverifiedCRCFiles( &entry, 1 ) );
+	fs->BeginMapAccess();
+	fs->LoadCompiledKeyValues( IFileSystem::TYPE_VMT, "probe.vkv" );
+	fs->SetupPreloadData();
+	CHECK( fs->ExtractRootKeyName( IFileSystem::TYPE_VMT, relative, sizeof( relative ), "compiled.vmt", "TEST" ) );
+	CHECK( !strcmp( relative, "Compiled" ) );
+	CHECK( fs->ExtractRootKeyName( IFileSystem::TYPE_VMT, relative, sizeof( relative ), "scripts/probe.txt", "TEST" ) );
+	CHECK( !strcmp( relative, "Probe" ) );
+	fs->EndMapAccess();
+}
+
 static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 {
 	auto *fs = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
@@ -193,6 +303,7 @@ static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 	fs->AddSearchPath( baseDir, "TEST" );
 	TestMDLCache( factory );
 	fs->AddSearchPath( baseDir, "GAME", PATH_ADD_TO_HEAD );
+	TestGameEvents( factory );
 	TestSoundEmitterSystem( factory );
 	TestSceneFileCache( factory );
 	fs->RemoveSearchPath( baseDir, "GAME" );
@@ -200,6 +311,7 @@ static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 	CUtlBuffer src, dst;
 	src.Put( "abcdef", 6 );
 	CHECK( fs->WriteFile( "source.bin", "TEST", src ) );
+	TestFileSystem017( fs, factory, baseDir );
 	CHECK( fs->ReadFile( "source.bin", "TEST", dst, 3, 2 ) );
 	CHECK( dst.TellPut() == 3 && !memcmp( dst.Base(), "cde", 3 ) );
 

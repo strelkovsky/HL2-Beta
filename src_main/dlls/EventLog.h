@@ -18,19 +18,17 @@
 #include <igameevents.h>
 #include <igamesystem.h>
 
-class CEventLog : public CBaseGameSystem, public IGameEventListener
+class CEventLog : public CBaseGameSystem, public IGameEventListener2
 {
 	
 public:
 	CEventLog();
 	virtual ~CEventLog();
 
-public: // IGameEventListener Interface
+public: // IGameEventListener2 Interface
 	
-	virtual void FireGameEvent( KeyValues * event );
-	virtual void GameEventsUpdated();
+	virtual void FireGameEvent( IGameEvent *event );
 
-	bool IsLocalListener() { return true; };
 
 public: // CBaseGameSystem overwrites
 
@@ -39,10 +37,10 @@ public: // CBaseGameSystem overwrites
 
 protected:
 
-	virtual bool PrintEvent( KeyValues * event );
-	virtual bool PrintGameEvent( KeyValues * event );
-	virtual bool PrintPlayerEvent( KeyValues * event );
-	virtual bool PrintTeamEvent( KeyValues * event );
+	virtual bool PrintEvent( IGameEvent *event );
+	virtual bool PrintGameEvent( IGameEvent *event );
+	virtual bool PrintPlayerEvent( IGameEvent *event );
+	virtual bool PrintTeamEvent( IGameEvent *event );
 };
 
 IGameSystem* GameLogSystem();

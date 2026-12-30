@@ -15,6 +15,12 @@
 class CFileSystem_Stdio : public CBaseFileSystem
 {
 public:
+	virtual bool IsSteam() const { return false; }
+	virtual FilesystemMountRetval_t MountSteamContent( int nExtraAppId ) { return FILESYSTEM_MOUNT_OK; }
+	virtual WaitForResourcesHandle_t WaitForResources( const char *resourcelist );
+	virtual bool GetWaitForResourcesProgress( WaitForResourcesHandle_t handle, float *progress, bool *complete );
+	virtual void CancelWaitForResources( WaitForResourcesHandle_t handle );
+
 	CFileSystem_Stdio();
 	~CFileSystem_Stdio();
 
@@ -221,6 +227,25 @@ bool CFileSystem_Stdio::FS_FindClose(HANDLE handle)
 //-----------------------------------------------------------------------------
 // Purpose: files are always immediately available on disk
 //-----------------------------------------------------------------------------
+void CFileSystem_Stdio::CancelWaitForResources( WaitForResourcesHandle_t handle )
+{
+}
+
+bool CFileSystem_Stdio::GetWaitForResourcesProgress( WaitForResourcesHandle_t handle, float *progress /* out */ , bool *complete /* out */ )
+{
+
+	// always return that we're complete
+	*progress = 0.0f;
+	*complete = true;
+	return true;
+}
+
+WaitForResourcesHandle_t CFileSystem_Stdio::WaitForResources( const char *resourcelist )
+{
+
+	return 1;
+}
+
 bool CFileSystem_Stdio::IsFileImmediatelyAvailable(const char *pFileName)
 {
 	return true;
@@ -313,3 +338,5 @@ CBaseFileSystem *BaseFileSystem()
 
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IFileSystem, FILESYSTEM_INTERFACE_VERSION, g_FileSystem_Stdio );
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IBaseFileSystem, BASEFILESYSTEM_INTERFACE_VERSION, g_FileSystem_Stdio );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IFileSystem009, FILESYSTEM_INTERFACE_VERSION_009, g_FileSystem_Stdio );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CFileSystem_Stdio, IBaseFileSystem003, BASEFILESYSTEM_INTERFACE_VERSION_003, g_FileSystem_Stdio );

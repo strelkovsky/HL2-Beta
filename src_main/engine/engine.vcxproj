@@ -193,6 +193,7 @@
     <ClCompile Include=".\FileSystem_Engine.cpp" />
     <ClCompile Include="..\public\filesystem_helpers.cpp" />
     <ClCompile Include=".\GameEventManager.cpp" />
+    <ClCompile Include=".\GameEventManagerOld.cpp" />
     <ClCompile Include=".\gametrace_engine.cpp" />
     <ClCompile Include=".\Gl_draw.cpp" />
     <ClCompile Include=".\gl_drawlights.cpp" />

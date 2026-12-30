@@ -216,7 +216,7 @@ bool Write( unsigned char *pImageData, const char *fileName, int width, int heig
 #ifndef TGAWRITER_USE_FOPEN
 bool SetFileSystem( CreateInterfaceFn fileSystemFactory )
 {
-	s_pFileSystem = ( IFileSystem * )fileSystemFactory( BASEFILESYSTEM_INTERFACE_VERSION, NULL );
+	s_pFileSystem = ( IBaseFileSystem * )fileSystemFactory( BASEFILESYSTEM_INTERFACE_VERSION, NULL );
 	if( s_pFileSystem )
 	{
 		return true;

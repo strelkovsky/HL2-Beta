@@ -32,6 +32,10 @@ public:
 	virtual int				Write( void const* pInput, int size, FileHandle_t file );
 	virtual bool			FileExists( const char *pFileName, const char *pPathID = 0 );
 	virtual bool			IsFileWritable( const char *pFileName, const char *pPathID = 0 );
+	virtual bool SetFileWritable( const char *pFileName, bool writable, const char *pPathID = 0 );
+	virtual bool ReadFile( const char *pFileName, const char *pPath, CUtlBuffer &buf, int nMaxBytes = 0, int nStartingByte = 0, FSAllocFunc_t pfnAlloc = NULL );
+	virtual bool WriteFile( const char *pFileName, const char *pPath, CUtlBuffer &buf );
+	virtual bool UnzipFile( const char *pFileName, const char *pPath, const char *pDestination );
 };
 
 // NOTE: If bUseEngineFileSystem is true, it loads filesystem_stdio.dll and sets up search paths.

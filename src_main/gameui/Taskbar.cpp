@@ -29,6 +29,7 @@
 #include <vgui/IVGui.h>
 #include <vgui/ISurface.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 
 #include <vgui_controls/ImagePanel.h>
 #include <vgui_controls/Label.h>
@@ -455,7 +456,7 @@ void CTaskbar::CreateGameMenu()
 	// load settings from config file
 	KeyValues *datafile = new KeyValues("GameMenu");
 	datafile->UsesEscapeSequences( true );	// VGUI uses escape sequences
-	if (datafile->LoadFromFile((IBaseFileSystem*)filesystem(), "Resource/GameMenu.res" ))
+	if (datafile->LoadFromFile(filesystem(), "Resource/GameMenu.res" ))
 	{
 		m_pGameMenu = RecursiveLoadGameMenu(datafile);
 	}

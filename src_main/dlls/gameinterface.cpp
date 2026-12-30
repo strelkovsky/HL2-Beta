@@ -79,7 +79,7 @@ ISceneFileCache *scenefilecache = NULL;
 ISpatialPartition *partition = NULL;
 IVModelInfo *modelinfo = NULL;
 IEngineTrace *enginetrace = NULL;
-IGameEventManager *gameeventmanager = NULL;
+IGameEventManager2 *gameeventmanager = NULL;
 
 void SceneManager_ClientActive( CBasePlayer *player );
 
@@ -348,7 +348,7 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 		!(modelinfo = (IVModelInfo *)engineFactory(VMODELINFO_SERVER_INTERFACE_VERSION, NULL)) ||
 		!(enginetrace = (IEngineTrace *)engineFactory(INTERFACEVERSION_ENGINETRACE_SERVER,NULL)) ||
 		!(filesystem = (IFileSystem *)fileSystemFactory(FILESYSTEM_INTERFACE_VERSION,NULL)) ||
-		!(gameeventmanager = (IGameEventManager *)engineFactory(INTERFACEVERSION_GAMEEVENTSMANAGER,NULL))
+		!(gameeventmanager = (IGameEventManager2 *)engineFactory(INTERFACEVERSION_GAMEEVENTSMANAGER2,NULL))
 	)
 	{
 		return false;

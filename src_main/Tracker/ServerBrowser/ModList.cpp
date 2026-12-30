@@ -15,6 +15,7 @@
 #include <vgui/VGUI.h>
 #include <vgui/ISystem.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 #include <vgui_controls/Controls.h>
 
 //-----------------------------------------------------------------------------
@@ -141,7 +142,7 @@ void CModList::ParseInstalledMods()
 void CModList::ParseSteamMods()
 {
 	KeyValues *file = new KeyValues("GameInfo");
-	if (file->LoadFromFile((IBaseFileSystem*)vgui::filesystem(), "resource/games/ClientGameInfo.vdf", "PLATFORM"))
+	if (file->LoadFromFile(vgui::filesystem(), "resource/games/ClientGameInfo.vdf", "PLATFORM"))
 	{
 		for (KeyValues *kv = file->FindKey("Apps", true)->GetFirstSubKey(); kv != NULL; kv = kv->GetNextKey())
 		{

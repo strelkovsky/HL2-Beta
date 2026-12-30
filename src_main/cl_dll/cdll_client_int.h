@@ -44,7 +44,7 @@ class IMaterialSystemHardwareConfig;
 class ISharedGameRules;
 class IEngineTrace;
 class IGameUIFuncs;
-class IGameEventManager;
+class IGameEventManager2;
 
 extern IVModelRender *modelrender;
 extern IVEngineClient	*engine;
@@ -71,7 +71,7 @@ extern IEngineSound *enginesound;
 extern IMatSystemSurface *g_pMatSystemSurface;
 extern IEngineTrace *enginetrace;
 extern IGameUIFuncs *gameuifuncs;
-extern IGameEventManager *gameeventmanager;
+extern IGameEventManager2 *gameeventmanager;
 
 // Set to true between LevelInit and LevelShutdown.
 extern bool	g_bLevelInitialized;

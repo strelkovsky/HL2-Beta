@@ -392,8 +392,11 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 	}
 	pMainFile->deleteThis();
 
-	// Older VFileSystem009 DLLs write to the first path, ignoring its ID.
 	initInfo.m_pFileSystem->AddSearchPath( initInfo.m_ModPath, "DEFAULT_WRITE_PATH", PATH_ADD_TO_HEAD );
+	initInfo.m_pFileSystem->MarkPathIDByRequestOnly( "EXECUTABLE_PATH", true );
+	initInfo.m_pFileSystem->MarkPathIDByRequestOnly( "GAMEBIN", true );
+	initInfo.m_pFileSystem->MarkPathIDByRequestOnly( "MOD", true );
+	initInfo.m_pFileSystem->MarkPathIDByRequestOnly( "DEFAULT_WRITE_PATH", true );
 	return FS_OK;
 }
 

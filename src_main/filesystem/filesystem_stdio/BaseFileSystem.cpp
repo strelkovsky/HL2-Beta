@@ -7,6 +7,11 @@
 
 #include "BaseFileSystem.h"
 #include "characterset.h"
+#include "KeyValues.h"
+#include "keyvaluescompiler.h"
+#include "ifilelist.h"
+#include <shellapi.h>
+#include <io.h>
 #include "utlbuffer.h"
 #include "tier0/dbg.h"
 #include "tier0/vprof.h"
@@ -38,6 +43,13 @@ CUtlSymbolTable g_PathIDTable( 0, 32, true );
 CBaseFileSystem::CBaseFileSystem()
 //: m_OpenedFiles( 0, 32, OpenedFileLessFunc )
 {
+	m_nMapAccess = 0;
+	m_pWantCRCList = NULL;
+	m_pAllowFromDiskList = NULL;
+	m_bWhitelistFileTracking = false;
+	m_WhitelistSpewFlags = 0;
+	m_DirtyDiskReportFunc = NULL;
+	memset( m_PreloadData, 0, sizeof( m_PreloadData ) );
 	m_pThreadPool = NULL;
 	m_nAsyncSuspend = 0;
 	// Clear out statistics
@@ -65,10 +77,7 @@ CBaseFileSystem::~CBaseFileSystem()
 //-----------------------------------------------------------------------------
 void *CBaseFileSystem::QueryInterface( const char *pInterfaceName )
 {
-	if (!Q_strncmp(	pInterfaceName, BASEFILESYSTEM_INTERFACE_VERSION, Q_strlen(BASEFILESYSTEM_INTERFACE_VERSION) + 1))
-		return (IBaseFileSystem*)this;
-
-	return NULL;
+	return Sys_GetFactoryThis()( pInterfaceName, NULL );
 }
 
 InitReturnVal_t CBaseFileSystem::Init()
@@ -118,6 +127,11 @@ InitReturnVal_t CBaseFileSystem::Init()
 		}
 	}
 
+	// Standalone hosts and VFileSystem009 clients do not run FileSystem_LoadSearchPaths.
+	MarkPathIDByRequestOnly( "EXECUTABLE_PATH", true );
+	MarkPathIDByRequestOnly( "GAMEBIN", true );
+	MarkPathIDByRequestOnly( "MOD", true );
+	MarkPathIDByRequestOnly( "DEFAULT_WRITE_PATH", true );
 	InitAsync();
 	return INIT_OK;
 }
@@ -126,6 +140,11 @@ void CBaseFileSystem::Shutdown()
 {
 	AsyncFinishAllWrites();
 	ShutdownAsync();
+	DiscardPreloadData();
+	RegisterFileWhitelist( NULL, NULL, NULL );
+	EnableWhitelistFileTracking( false );
+	m_LogFuncs.Purge();
+	m_PathIDByRequestOnly.Purge();
 
 	if( m_pLogFile )
 	{
@@ -469,57 +488,118 @@ void CBaseFileSystem::AddPackFiles( const char *pPath, CUtlSymbol pathID, Search
 
 		FixSlashes( fullpath );
 
-		struct	_stat buf;
-		// Should never happen
-		if( FS_stat( fullpath, &buf ) == -1 )
-		{
-			Assert( 0 );
-			continue;
-		}
-
-		int nIndex;
-
-		if ( addType == PATH_ADD_TO_TAIL )
-		{
-			nIndex = m_SearchPaths.AddToTail();
-		}
-		else
-		{
-			nIndex = m_SearchPaths.InsertBefore( nCount );
+		if ( AddPackFile( fullpath, pPath, pathID, addType == PATH_ADD_TO_TAIL ? m_SearchPaths.Count() : nCount ) )
 			++nCount;
-		}
-
-		CSearchPath *sp = &m_SearchPaths[ nIndex ];
-		
-		sp->m_Path			= g_PathIDTable.AddString( pPath );
-		sp->m_PathID		= pathID;
-		sp->m_bIsPackFile	= true;
-		sp->m_lPackFileTime = buf.st_mtime;
-		sp->m_hPackFile		= new CFileHandle;
-		sp->m_ZipName = g_PathIDTable.AddString( fullpath );
-		sp->m_hPackFile->m_pFile = Trace_FOpen( fullpath, "rb" );
-		if ( !sp->m_hPackFile->m_pFile )
-		{
-			delete sp->m_hPackFile;
-			sp->m_hPackFile = NULL;
-			m_SearchPaths.Remove( nIndex );
-			continue;
-		}
-
-		FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_END );
-		int len = FS_ftell( sp->m_hPackFile->m_pFile );
-		FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_SET );
-		
-		if ( PreparePackFile( *sp, 0, len ) )
-		{
-			m_PackFileHandles.AddToTail( sp->m_hPackFile->m_pFile );
-		}
-		else
-		{
-			// Removing the search path closes its archive handle.
-			m_SearchPaths.Remove( nIndex );
-		}
 	}
+}
+
+bool CBaseFileSystem::AddPackFile( const char *fullpath, const char *pathID )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	char path[MAX_PATH];
+	Q_strncpy( path, fullpath, sizeof( path ) );
+	FixSlashes( path );
+	char *slash = strrchr( path, '\\' );
+	if ( slash )
+		slash[1] = 0;
+	else
+		path[0] = 0;
+	return AddPackFile( fullpath, path, g_PathIDTable.AddString( pathID ), m_SearchPaths.Count() );
+}
+
+bool CBaseFileSystem::AddPackFile( const char *fullpath, const char *pPath, CUtlSymbol pathID, int nIndex )
+{
+	struct _stat buf;
+	if ( FS_stat( fullpath, &buf ) == -1 )
+		return false;
+
+	m_SearchPaths.InsertBefore( nIndex );
+	CSearchPath *sp = &m_SearchPaths[ nIndex ];
+
+	sp->m_Path			= g_PathIDTable.AddString( pPath );
+	sp->m_PathID		= pathID;
+	sp->m_bIsPackFile	= true;
+	sp->m_lPackFileTime = buf.st_mtime;
+	sp->m_hPackFile		= new CFileHandle;
+	sp->m_ZipName = g_PathIDTable.AddString( fullpath );
+	sp->m_hPackFile->m_pFile = Trace_FOpen( fullpath, "rb" );
+	if ( !sp->m_hPackFile->m_pFile )
+	{
+		delete sp->m_hPackFile;
+		sp->m_hPackFile = NULL;
+		m_SearchPaths.Remove( nIndex );
+		return false;
+	}
+
+	FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_END );
+	int len = FS_ftell( sp->m_hPackFile->m_pFile );
+	FS_fseek( sp->m_hPackFile->m_pFile, 0, SEEK_SET );
+
+	if ( !PreparePackFile( *sp, 0, len ) )
+	{
+		m_SearchPaths.Remove( nIndex );
+		return false;
+	}
+	m_PackFileHandles.AddToTail( sp->m_hPackFile->m_pFile );
+	return true;
+}
+
+bool CBaseFileSystem::UnzipFile( const char *pFileName, const char *pPath, const char *pDestination )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	char archive[MAX_PATH];
+	if ( !RelativePathToFullPath( pFileName, pPath, archive, sizeof( archive ), FILTER_CULLPACK ) )
+		return false;
+
+	CSearchPath pack;
+	pack.m_bIsPackFile = true;
+	pack.m_hPackFile = new CFileHandle;
+	FILE *fp = Trace_FOpen( archive, "rb" );
+	if ( !fp )
+	{
+		delete pack.m_hPackFile;
+		pack.m_hPackFile = NULL;
+		return false;
+	}
+	pack.m_hPackFile->m_pFile = fp;
+	FS_fseek( fp, 0, SEEK_END );
+	if ( !PreparePackFile( pack, 0, FS_ftell( fp ) ) )
+		return false;
+
+	CreateDirHierarchy( pDestination, pPath );
+	for ( int i = pack.m_PackFiles.FirstInorder(); i != pack.m_PackFiles.InvalidIndex(); i = pack.m_PackFiles.NextInorder( i ) )
+	{
+		const CPackFileEntry &entry = pack.m_PackFiles[i];
+		const char *name = g_PathIDTable.String( entry.m_Name );
+		char dest[MAX_PATH];
+		if ( !*name || PATHSEPARATOR( *name ) || strchr( name, ':' ) || strstr( name, ".." ) ||
+			_snprintf_s( dest, sizeof( dest ), _TRUNCATE, "%s\\%s", pDestination, name ) < 0 )
+			return false;
+		FixSlashes( dest );
+		char *slash = strrchr( dest, '\\' );
+		*slash = 0;
+		CreateDirHierarchy( dest, pPath );
+		*slash = '\\';
+		if ( !slash[1] )
+			continue;
+		FileHandle_t output = Open( dest, "wb", pPath );
+		if ( !output )
+			return false;
+		FS_fseek( fp, entry.m_nPosition, SEEK_SET );
+		int remaining = entry.m_nLength;
+		while ( remaining > 0 )
+		{
+			byte data[16384];
+			int count = min( remaining, (int)sizeof( data ) );
+			if ( FS_fread( data, 1, count, fp ) != count || Write( data, count, output ) != count )
+				break;
+			remaining -= count;
+		}
+		Close( output );
+		if ( remaining )
+			return false;
+	}
+	return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -781,19 +861,34 @@ bool CBaseFileSystem::RemoveSearchPath( const char *pPath, const char *pathID )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-// VFileSystem009 has no MarkPathIDByRequestOnly. Keep the SE2007 system
-// paths out of unqualified searches without adding virtual methods.
+void CBaseFileSystem::RemoveSearchPaths( const char *szPathID )
+{
+	AsyncFinishAll();
+	AUTO_LOCK( m_SearchPathsMutex );
+	CUtlSymbol id = g_PathIDTable.Find( szPathID );
+	for ( int i = m_SearchPaths.Count() - 1; i >= 0; --i )
+	{
+		if ( m_SearchPaths[i].m_PathID == id )
+			m_SearchPaths.Remove( i );
+	}
+}
+
+void CBaseFileSystem::MarkPathIDByRequestOnly( const char *pPathID, bool bRequestOnly )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	CUtlSymbol id = g_PathIDTable.AddString( pPathID );
+	if ( !bRequestOnly )
+		m_PathIDByRequestOnly.FindAndRemove( id );
+	else if ( !m_PathIDByRequestOnly.HasElement( id ) )
+		m_PathIDByRequestOnly.AddToTail( id );
+}
+
 bool CBaseFileSystem::FilterByPathID( const CSearchPath *pSearchPath, const CUtlSymbol &pathID )
 {
 	if ( pathID.IsValid() )
 		return pSearchPath->m_PathID != pathID;
 
-	static const CUtlSymbol executable = g_PathIDTable.AddString( "EXECUTABLE_PATH" );
-	static const CUtlSymbol gamebin = g_PathIDTable.AddString( "GAMEBIN" );
-	static const CUtlSymbol mod = g_PathIDTable.AddString( "MOD" );
-	static const CUtlSymbol write = g_PathIDTable.AddString( "DEFAULT_WRITE_PATH" );
-	return pSearchPath->m_PathID == executable || pSearchPath->m_PathID == gamebin ||
-		pSearchPath->m_PathID == mod || pSearchPath->m_PathID == write;
+	return m_PathIDByRequestOnly.HasElement( pSearchPath->m_PathID );
 }
 
 CBaseFileSystem::CSearchPath *CBaseFileSystem::FindWritePath( const char *pathID )
@@ -988,7 +1083,7 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename )
+FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename, unsigned flags )
 {
 	CUtlSymbol lookup;
 	if (pathID)
@@ -1000,6 +1095,10 @@ FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pO
 	int i;
 	for( i = 0; i < m_SearchPaths.Count(); i++ )
 	{
+		if ( ( flags & FSOPEN_NEVERINPACK ) && m_SearchPaths[i].m_bIsPackFile )
+			continue;
+		if ( m_pAllowFromDiskList && !m_SearchPaths[i].m_bIsPackFile && !m_pAllowFromDiskList->IsFileInList( pFileName ) )
+			continue;
 		if ( FilterByPathID( &m_SearchPaths[i], lookup ) )
 			continue;
 
@@ -1132,12 +1231,20 @@ FileHandle_t CBaseFileSystem::OpenEx( const char *pFileName, const char *pOption
 	// FIXME: call createdirhierarchy upon opening for write.
 	FileHandle_t file;
 	if ( strstr( pOptions, "r" ) && !strstr( pOptions, "+" ) )
-		file = OpenForRead( pFileName, pOptions, pathID, ppszResolvedFilename );
+		file = OpenForRead( pFileName, pOptions, pathID, ppszResolvedFilename, flags );
 	else
 		file = OpenForWrite( pFileName, pOptions, pathID, ppszResolvedFilename );
 
 	if ( file && ( flags & FSOPEN_UNBUFFERED ) )
 		SetBufferSize( file, 0 );
+	if ( file )
+	{
+		if ( pOptions[0] == 'r' && ( ( flags & FSOPEN_FORCE_TRACK_CRC ) ||
+			( m_bWhitelistFileTracking && ( !m_pWantCRCList || m_pWantCRCList->IsFileInList( pFileName ) ) ) ) )
+			CacheFileCRC( pathID, pFileName, file );
+		for ( int i = 0; i < m_LogFuncs.Count(); ++i )
+			m_LogFuncs[i]( ppszResolvedFilename && *ppszResolvedFilename ? *ppszResolvedFilename : pFileName, pOptions );
+	}
 	return file;
 }
 
@@ -1565,6 +1672,8 @@ int CBaseFileSystem::ReadEx( void *pOutput, int sizeDest, int size, FileHandle_t
 	m_Stats.nReads++;
 
 	Trace_FRead(nBytesRead,fh->m_pFile);
+	if ( nBytesRead < (size_t)size && m_DirtyDiskReportFunc && FS_ferror( fh->m_pFile ) )
+		m_DirtyDiskReportFunc();
 	return nBytesRead;
 }
 
@@ -1997,6 +2106,11 @@ void CBaseFileSystem::CreateDirHierarchy( const char *pRelativePath, const char 
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t *pHandle )
 {
+	return FindFirstEx( pWildCard, NULL, pHandle );
+}
+
+const char *CBaseFileSystem::FindFirstEx( const char *pWildCard, const char *pPathID, FileFindHandle_t *pHandle )
+{
 	AUTO_LOCK( m_SearchPathsMutex );
 	VPROF_BUDGET( "CBaseFileSystem::FindFirst", VPROF_BUDGETGROUP_OTHER_FILESYSTEM );
  	Assert(pWildCard);
@@ -2008,6 +2122,9 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 	Assert(pFindData);
 	pFindData->findHandle = INVALID_HANDLE_VALUE;
 	
+	char tempPathID[MAX_PATH];
+	ParsePathID( pWildCard, pPathID, tempPathID );
+	pFindData->pathID = g_PathIDTable.AddString( pPathID );
 	pFindData->wildCardString.AddMultipleToTail( strlen( pWildCard ) + 1 );
 	strcpy( pFindData->wildCardString.Base(), pWildCard );
 	FixSlashes( pFindData->wildCardString.Base() );
@@ -2017,7 +2134,7 @@ const char *CBaseFileSystem::FindFirst( const char *pWildCard, FileFindHandle_t 
 			pFindData->currentSearchPathID++ )
 	{
 		// FIXME:  Should findfirst/next work with pak files?
-		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], CUtlSymbol() ) )
+		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], pFindData->pathID ) )
 			continue;
 
 		char *pTmpFileName;
@@ -2068,7 +2185,7 @@ bool CBaseFileSystem::FindNextFileHelper( FindData_t *pFindData )
 	while( pFindData->currentSearchPathID < m_SearchPaths.Count() ) 
 	{
 		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], CUtlSymbol() ) )
+		if ( m_SearchPaths[pFindData->currentSearchPathID].m_bIsPackFile || FilterByPathID( &m_SearchPaths[pFindData->currentSearchPathID], pFindData->pathID ) )
 		{
 			pFindData->currentSearchPathID++;
 			continue;
@@ -2209,97 +2326,159 @@ int CBaseFileSystem::GetLocalPathLen( const char *pFileName )
 //-----------------------------------------------------------------------------
 const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPath )
 {
+	return GetLocalPath( pFileName, pLocalPath, MAX_PATH );
+}
+
+const char *CBaseFileSystem::GetLocalPath( const char *pFileName, char *pLocalPath, int localPathBufferSize )
+{
+	return RelativePathToFullPath( pFileName, NULL, pLocalPath, localPathBufferSize, FILTER_CULLPACK );
+}
+
+const char *CBaseFileSystem::RelativePathToFullPath( const char *pFileName, const char *pPathID, char *pLocalPath,
+	int localPathBufferSize, PathTypeFilter_t pathFilter, PathTypeQuery_t *pPathType )
+{
 	AUTO_LOCK( m_SearchPathsMutex );
 	char tempPathID[MAX_PATH];
-	const char *pPathID = NULL;
 	ParsePathID( pFileName, pPathID, tempPathID );
-	CUtlSymbol lookup;
-	if ( pPathID )
-		lookup = g_PathIDTable.AddString( pPathID );
+	CUtlSymbol id = g_PathIDTable.AddString( pPathID );
+	if ( pPathType )
+		*pPathType = PATH_IS_NORMAL;
+	if ( !pLocalPath || localPathBufferSize <= 0 )
+		return NULL;
 
-	struct	_stat buf;
-	int i;
-	for( i = 0; i < m_SearchPaths.Count(); i++ )
+	struct _stat st;
+	if ( FS_IsAbsolutePath( pFileName ) )
 	{
-		// FIXME: Should this work with PAK files?
-		if ( m_SearchPaths[i].m_bIsPackFile || FilterByPathID( &m_SearchPaths[i], lookup ) )
-			continue;
+		if ( pathFilter == FILTER_CULLNONPACK || FS_stat( pFileName, &st ) == -1 || (int)strlen( pFileName ) >= localPathBufferSize )
+			return NULL;
+		memmove( pLocalPath, pFileName, strlen( pFileName ) + 1 );
+		return pLocalPath;
+	}
 
-		char *pTmpFileName;
-		int len = strlen( m_SearchPaths[i].GetPathString() ) + strlen( pFileName );
-		pTmpFileName = ( char * )_alloca( len + 1 );
-		strcpy( pTmpFileName, m_SearchPaths[i].GetPathString() );
-		strcat( pTmpFileName, pFileName );
-		FixSlashes( pTmpFileName );
-		if( FS_stat( pTmpFileName, &buf ) != -1 )
+	for ( int i = 0; i < m_SearchPaths.Count(); ++i )
+	{
+		CSearchPath &path = m_SearchPaths[i];
+		if ( FilterByPathID( &path, id ) || ( path.m_bIsPackFile ? pathFilter == FILTER_CULLPACK : pathFilter == FILTER_CULLNONPACK ) )
+			continue;
+		if ( path.m_bIsPackFile )
 		{
-			strcpy( pLocalPath, pTmpFileName );
-			return pLocalPath;
+			FileHandle_t file = FindFile( &path, pFileName, "rb" );
+			if ( !file )
+				continue;
+			Close( file );
+			if ( _snprintf_s( pLocalPath, localPathBufferSize, _TRUNCATE, "%s\\%s", g_PathIDTable.String( path.m_ZipName ), pFileName ) < 0 )
+				return NULL;
+			if ( pPathType )
+				*pPathType = path.m_bIsMapPath ? PATH_IS_MAPPACKFILE : PATH_IS_PACKFILE;
 		}
+		else
+		{
+			if ( _snprintf_s( pLocalPath, localPathBufferSize, _TRUNCATE, "%s%s", path.GetPathString(), pFileName ) < 0 ||
+				FS_stat( pLocalPath, &st ) == -1 )
+				continue;
+		}
+		FixSlashes( pLocalPath );
+		return pLocalPath;
 	}
 	return NULL;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Returns true on success ( based on current list of search paths, otherwise false if 
-//  it can't be resolved )
-// Input  : *pFullpath - 
-//			*pRelative - 
-//			maxRelativePathLength - 
-// Output : Returns true on success, false on failure.
-//-----------------------------------------------------------------------------
-bool CBaseFileSystem::FullPathToRelativePath( const char *pFullpath, char *pRelative )
+int CBaseFileSystem::GetSearchPath( const char *pathID, bool bGetPackFiles, char *pPath, int nMaxLen )
 {
 	AUTO_LOCK( m_SearchPathsMutex );
-	bool success = false;
-
-	int inlen = strlen( pFullpath );
-	if ( inlen <= 0 )
+	CUtlSymbol id = g_PathIDTable.AddString( pathID );
+	int nLen = 0;
+	if ( nMaxLen )
+		pPath[0] = 0;
+	for ( int i = 0; i < m_SearchPaths.Count(); ++i )
 	{
-		pRelative[ 0 ] = 0;
-		return success;
-	}
-
-	strcpy( pRelative, pFullpath );
-
-	char *inpath = (char *)_alloca( inlen + 1 );
-	Assert( inpath );
-	strcpy( inpath, pFullpath );
-	FixSlashes( inpath );
-#ifdef _WIN32
-	strlwr( inpath );
-#endif
-
-	for( int i = 0; i < m_SearchPaths.Count() && !success; i++ )
-	{
-		// FIXME: Should this work with embedded pak files
-		if ( m_SearchPaths[i].m_bIsMapPath )
+		CSearchPath &path = m_SearchPaths[i];
+		if ( FilterByPathID( &path, id ) || ( path.m_bIsPackFile && !bGetPackFiles ) )
 			continue;
-
-		char *searchbase = new char[ strlen( m_SearchPaths[i].GetPathString() ) + 1 ];
-		Assert( searchbase );
-		strcpy( searchbase, m_SearchPaths[i].GetPathString() );
-		FixSlashes( searchbase );
-#ifdef _WIN32
-		strlwr( searchbase );
-#endif
-
-		if ( !strnicmp( searchbase, inpath, strlen( searchbase ) ) )
-		{
-			success = true;
-			strcpy( pRelative, &inpath[ strlen( searchbase ) ] );
-		}
-
-		delete[] searchbase;
+		const char *name = path.m_bIsPackFile ? g_PathIDTable.String( path.m_ZipName ) : path.GetPathString();
+		if ( nLen < nMaxLen )
+			Q_snprintf( pPath + nLen, nMaxLen - nLen, "%s%s%s", nLen ? ";" : "", name, path.m_bIsPackFile ? "\\" : "" );
+		nLen += ( nLen ? 1 : 0 ) + strlen( name ) + ( path.m_bIsPackFile ? 1 : 0 );
 	}
-
-	return success;
+	return nLen + 1;
 }
 
+bool CBaseFileSystem::FullPathToRelativePath( const char *pFullpath, char *pRelative )
+{
+	return FullPathToRelativePath( pFullpath, pRelative, MAX_PATH );
+}
 
-//-----------------------------------------------------------------------------
-// Deletes a file
-//-----------------------------------------------------------------------------
+bool CBaseFileSystem::FullPathToRelativePath( const char *pFullpath, char *pRelative, int maxlen )
+{
+	return FullPathToRelativePathEx( pFullpath, NULL, pRelative, maxlen );
+}
+
+bool CBaseFileSystem::FullPathToRelativePathEx( const char *pFullpath, const char *pPathId, char *pRelative, int maxlen )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	CUtlSymbol id = g_PathIDTable.AddString( pPathId );
+	char inpath[MAX_PATH];
+	if ( strlen( pFullpath ) >= sizeof( inpath ) )
+		return false;
+	Q_strncpy( inpath, pFullpath, sizeof( inpath ) );
+	FixSlashes( inpath );
+	for ( int i = 0; i < m_SearchPaths.Count(); ++i )
+	{
+		CSearchPath &path = m_SearchPaths[i];
+		if ( path.m_bIsPackFile || FilterByPathID( &path, id ) )
+			continue;
+		const char *base = path.GetPathString();
+		if ( !Q_strnicmp( base, inpath, strlen( base ) ) )
+		{
+			const char *relative = inpath + strlen( base );
+			if ( (int)strlen( relative ) >= maxlen )
+				return false;
+			Q_strncpy( pRelative, relative, maxlen );
+			return true;
+		}
+	}
+	Q_strncpy( pRelative, inpath, maxlen );
+	return false;
+}
+
+bool CBaseFileSystem::SetFileWritable( const char *pFileName, bool writable, const char *pPathID )
+{
+	char path[MAX_PATH];
+	return RelativePathToFullPath( pFileName, pPathID, path, sizeof( path ), FILTER_CULLPACK ) &&
+		_chmod( path, writable ? _S_IREAD | _S_IWRITE : _S_IREAD ) == 0;
+}
+
+long CBaseFileSystem::GetPathTime( const char *pPath, const char *pPathID )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	char tempPathID[MAX_PATH];
+	ParsePathID( pPath, pPathID, tempPathID );
+	CUtlSymbol id = g_PathIDTable.AddString( pPathID );
+	long pathTime = 0;
+	for ( int i = 0; i < m_SearchPaths.Count(); ++i )
+	{
+		CSearchPath &path = m_SearchPaths[i];
+		if ( FilterByPathID( &path, id ) )
+			continue;
+		if ( path.m_bIsPackFile )
+		{
+			FileHandle_t file = FindFile( &path, pPath, "rb" );
+			if ( file )
+			{
+				pathTime = max( pathTime, path.m_lPackFileTime );
+				Close( file );
+			}
+			continue;
+		}
+		char name[MAX_PATH];
+		struct _stat st;
+		if ( _snprintf_s( name, sizeof( name ), _TRUNCATE, "%s%s", FS_IsAbsolutePath( pPath ) ? "" : path.GetPathString(), pPath ) >= 0 &&
+			FS_stat( name, &st ) != -1 )
+			pathTime = max( pathTime, st.st_mtime );
+	}
+	return pathTime;
+}
+
 void CBaseFileSystem::RemoveFile( char const* pRelativePath, const char *pathID )
 {
 	AUTO_LOCK( m_SearchPathsMutex );
@@ -2323,7 +2502,7 @@ void CBaseFileSystem::RemoveFile( char const* pRelativePath, const char *pathID 
 //-----------------------------------------------------------------------------
 // Renames a file
 //-----------------------------------------------------------------------------
-void CBaseFileSystem::RenameFile( char const *pOldPath, char const *pNewPath, const char *pathID )
+bool CBaseFileSystem::RenameFile( char const *pOldPath, char const *pNewPath, const char *pathID )
 {
 	AUTO_LOCK( m_SearchPathsMutex );
 	Assert( pOldPath && pNewPath );
@@ -2333,13 +2512,14 @@ void CBaseFileSystem::RenameFile( char const *pOldPath, char const *pNewPath, co
 	if ( !pOldPath || !pNewPath ||
 		!ComputeFullWritePath( oldFileName, sizeof(oldFileName), pOldPath, pathID ) ||
 		!ComputeFullWritePath( newFileName, sizeof(newFileName), pNewPath, pathID ) )
-		return;
+		return false;
 
 	int fail = rename( oldFileName, newFileName );
 	if (fail != 0)
 	{
 		Warning( FILESYSTEM_WARNING, "Unable to rename %s to %s!\n", oldFileName, newFileName );
 	}
+	return fail == 0;
 }
 
 
@@ -2550,13 +2730,16 @@ CBaseFileSystem::CSearchPath::~CSearchPath( void )
 //-----------------------------------------------------------------------------
 CSysModule *CBaseFileSystem::LoadModule( const char *pFileName )
 {
+	return LoadModule( pFileName, NULL, true );
+}
+
+CSysModule *CBaseFileSystem::LoadModule( const char *pFileName, const char *pPathID, bool bValidatedDllOnly )
+{
 	AUTO_LOCK( m_SearchPathsMutex );
 	if ( !pFileName || !*pFileName )
 		return NULL;
 
-	// VFileSystem009 passes explicit path IDs as //GAMEBIN/client.dll.
 	char tempPathID[MAX_PATH];
-	const char *pPathID = NULL;
 	if ( pFileName[0] == '/' && pFileName[1] == '/' )
 		ParsePathID( pFileName, pPathID, tempPathID );
 	else if ( FS_IsAbsolutePath( pFileName ) )
@@ -2648,3 +2831,459 @@ static void StripFilename (char *path)
 	path[length] = 0;
 }
 
+void CBaseFileSystem::AddLoggingFunc( FileSystemLoggingFunc_t logFunc )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	if ( logFunc && !m_LogFuncs.HasElement( logFunc ) )
+		m_LogFuncs.AddToTail( logFunc );
+}
+
+void CBaseFileSystem::RemoveLoggingFunc( FileSystemLoggingFunc_t logFunc )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	m_LogFuncs.FindAndRemove( logFunc );
+}
+
+FileNameHandle_t CBaseFileSystem::FileNameHandle( const char *pFileName, bool bAdd )
+{
+	if ( !pFileName || strlen( pFileName ) >= MAX_PATH )
+		return NULL;
+
+	char fn[MAX_PATH];
+	Q_strncpy( fn, pFileName, sizeof( fn ) );
+	FixSlashes( fn );
+	strlwr( fn );
+	char *base = strrchr( fn, '\\' );
+	base = base ? base + 1 : fn;
+	AUTO_LOCK( m_SearchPathsMutex );
+	CUtlSymbol file = bAdd ? m_FileNames.AddString( base ) : m_FileNames.Find( base );
+	*base = 0;
+	CUtlSymbol path = bAdd ? m_FileNames.AddString( fn ) : m_FileNames.Find( fn );
+	if ( !path.IsValid() || !file.IsValid() )
+		return NULL;
+	return (FileNameHandle_t)( ( ( (unsigned)file + 1 ) << 16 ) | ( (unsigned)path + 1 ) );
+}
+
+FileNameHandle_t CBaseFileSystem::FindOrAddFileName( const char *pFileName )
+{
+	return FileNameHandle( pFileName, true );
+}
+
+FileNameHandle_t CBaseFileSystem::FindFileName( const char *pFileName )
+{
+	return FileNameHandle( pFileName, false );
+}
+
+int CBaseFileSystem::GetPathIndex( const FileNameHandle_t &handle )
+{
+	return (unsigned)handle & 0xffff;
+}
+
+bool CBaseFileSystem::String( const FileNameHandle_t &handle, char *buf, int buflen )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	if ( !buf || buflen <= 0 )
+		return false;
+	buf[0] = 0;
+	if ( !handle )
+		return false;
+	const char *path = m_FileNames.String( CUtlSymbol( (UtlSymId_t)( GetPathIndex( handle ) - 1 ) ) );
+	const char *file = m_FileNames.String( CUtlSymbol( (UtlSymId_t)( ( (unsigned)handle >> 16 ) - 1 ) ) );
+	return _snprintf_s( buf, buflen, _TRUNCATE, "%s%s", path, file ) >= 0;
+}
+
+DVDMode_t CBaseFileSystem::GetDVDMode()
+{
+	return DVDMODE_OFF;
+}
+
+void CBaseFileSystem::InstallDirtyDiskReportFunc( FSDirtyDiskReportFunc_t func )
+{
+	m_DirtyDiskReportFunc = func;
+}
+
+// The Beta pack reader keeps its BSP handle open for the entire mount.
+void CBaseFileSystem::BeginMapAccess()
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	++m_nMapAccess;
+}
+
+void CBaseFileSystem::EndMapAccess()
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	Assert( m_nMapAccess > 0 );
+	if ( m_nMapAccess > 0 && --m_nMapAccess == 0 )
+		DiscardPreloadData();
+}
+
+int CBaseFileSystem::ReadFileEx( const char *pFileName, const char *pPath, void **ppBuf, bool bNullTerminate, bool bOptimalAlloc, int nMaxBytes, int nStartingByte, FSAllocFunc_t pfnAlloc )
+{
+	FileHandle_t fp = Open( pFileName, "rb", pPath );
+	if ( !fp )
+	{
+		return 0;
+	}
+
+	int nBytesToRead = Size( fp );
+	if ( nStartingByte < 0 || nStartingByte > nBytesToRead || ( *ppBuf && nMaxBytes <= 0 ) )
+	{
+		Close( fp );
+		return 0;
+	}
+	nBytesToRead -= nStartingByte;
+	int nBytesRead = 0;
+	if ( nMaxBytes > 0 )
+	{
+		nBytesToRead = min( nMaxBytes - ( bNullTerminate ? 1 : 0 ), nBytesToRead );
+	}
+
+	if ( nBytesToRead != 0 || bNullTerminate )
+	{
+		int nBytesBuf;
+		if ( !*ppBuf )
+		{
+			nBytesBuf = nBytesToRead + ( ( bNullTerminate ) ? 1 : 0 );
+
+			if ( !pfnAlloc && !bOptimalAlloc )
+			{
+				*ppBuf = new byte[nBytesBuf];
+			}
+			else if ( !pfnAlloc )
+			{
+				*ppBuf = AllocOptimalReadBuffer( fp, nBytesBuf, 0 );
+				nBytesBuf = GetOptimalReadSize( fp, nBytesBuf );
+			}
+			else
+			{
+				*ppBuf = (*pfnAlloc)( pFileName, nBytesBuf );
+			}
+		}
+		else
+		{
+			nBytesBuf = nMaxBytes;
+		}
+
+		if ( !*ppBuf )
+		{
+			Close( fp );
+			return 0;
+		}
+		if ( nStartingByte != 0 )
+		{
+			Seek( fp, nStartingByte, FILESYSTEM_SEEK_HEAD );
+		}
+
+		nBytesRead = ReadEx( *ppBuf, nBytesBuf, nBytesToRead, fp );
+
+		if ( bNullTerminate )
+		{
+			((byte *)(*ppBuf))[nBytesRead] = 0;
+		}
+	}
+
+	Close( fp );
+	return nBytesRead;
+}
+
+bool CBaseFileSystem::GetFileTypeForFullPath( char const *pFullPath, wchar_t *buf, size_t bufSizeInBytes )
+{
+#if !defined( _X360 ) && !defined( _LINUX )
+	if ( bufSizeInBytes < sizeof( wchar_t ) )
+		return false;
+	wchar_t wcharpath[512] = {};
+	::MultiByteToWideChar( CP_UTF8, 0, pFullPath, -1, wcharpath, sizeof( wcharpath ) / sizeof(wchar_t) );
+	wcharpath[(sizeof( wcharpath ) / sizeof(wchar_t)) - 1] = L'\0';
+
+	SHFILEINFOW info = { 0 };
+	DWORD_PTR dwResult = SHGetFileInfoW(
+		wcharpath,
+		0,
+		&info,
+		sizeof( info ),
+		SHGFI_TYPENAME
+	);
+	if ( dwResult )
+	{
+		wcsncpy( buf, info.szTypeName, ( bufSizeInBytes / sizeof( wchar_t  ) ) );
+		buf[( bufSizeInBytes / sizeof( wchar_t ) ) - 1] = L'\0';
+		return true;
+	}
+	else
+#endif
+	{
+		const char *ext = strrchr( pFullPath, '.' );
+		ext = ext ? ext + 1 : "";
+		_snwprintf( buf, ( bufSizeInBytes / sizeof( wchar_t ) ) - 1, L".%S", ext );
+		buf[( bufSizeInBytes / sizeof( wchar_t ) ) - 1] = L'\0';
+	}
+	return false;
+}
+
+void CBaseFileSystem::LoadCompiledKeyValues( KeyValuesPreloadType_t type, char const *archiveFile )
+{
+	// Just add to list for appropriate loader
+	Assert( type >= 0 && type < IFileSystem::NUM_PRELOAD_TYPES );
+	CompiledKeyValuesPreloaders_t& loader = m_PreloadData[ type ];
+	Assert( loader.m_CacheFile == 0 );
+	loader.m_CacheFile = FindOrAddFileName( archiveFile );
+}
+
+bool CBaseFileSystem::LoadKeyValues( KeyValues& head, KeyValuesPreloadType_t type, char const *filename, char const *pPathID /*= 0*/ )
+{
+	bool bret = true;
+
+	char tempPathID[MAX_PATH];
+	ParsePathID( filename, pPathID, tempPathID );
+
+	// FIXME:  THIS STUFF DOESN'T TRACK pPathID AT ALL RIGHT NOW!!!!!
+	if ( !m_PreloadData[ type ].m_pReader || !m_PreloadData[ type ].m_pReader->InstanceInPlace( head, filename ) )
+	{
+		bret = head.LoadFromFile( this, filename, pPathID );
+	}
+	return bret;
+}
+
+KeyValues *CBaseFileSystem::LoadKeyValues( KeyValuesPreloadType_t type, char const *filename, char const *pPathID )
+{
+	KeyValues *kv = new KeyValues( filename );
+	LoadKeyValues( *kv, type, filename, pPathID );
+	return kv;
+}
+
+bool CBaseFileSystem::ExtractRootKeyName( KeyValuesPreloadType_t type, char *outbuf, size_t bufsize, char const *filename, char const *pPathID )
+{
+	char tempPathID[MAX_PATH];
+	ParsePathID( filename, pPathID, tempPathID );
+	if ( m_PreloadData[type].m_pReader && m_PreloadData[type].m_pReader->LookupKeyValuesRootKeyName( filename, outbuf, bufsize ) )
+		return true;
+	FileHandle_t hFile = Open( filename, "rb", pPathID );
+	if ( hFile == FILESYSTEM_INVALID_HANDLE )
+		return false;
+
+	char buf[128];
+	bool found = false;
+	while ( ReadLine( buf, sizeof( buf ), hFile ) )
+	{
+		char *pStart = buf + strspn( buf, " \t\r\n" );
+		if ( !*pStart || !strncmp( pStart, "//", 2 ) )
+			continue;
+		bool quoted = *pStart == '"';
+		if ( quoted )
+			++pStart;
+		pStart[strcspn( pStart, quoted ? "\"\r\n" : " \t\r\n{" )] = 0;
+		Q_strncpy( outbuf, pStart, bufsize );
+		found = true;
+		break;
+	}
+	Close( hFile );
+	return found;
+}
+
+void CBaseFileSystem::SetupPreloadData()
+{
+	if ( CommandLine()->FindParm( "-fs_nopreloaddata" ) )
+		return;
+	for ( int i = 0; i < NUM_PRELOAD_TYPES; ++i )
+	{
+		CompiledKeyValuesPreloaders_t &preloader = m_PreloadData[i];
+		char fn[MAX_PATH];
+		if ( !preloader.m_pReader && String( preloader.m_CacheFile, fn, sizeof( fn ) ) )
+		{
+			preloader.m_pReader = new CCompiledKeyValuesReader( this );
+			if ( !preloader.m_pReader->LoadFile( fn ) )
+			{
+				delete preloader.m_pReader;
+				preloader.m_pReader = NULL;
+			}
+		}
+	}
+}
+
+void CBaseFileSystem::DiscardPreloadData()
+{
+	for ( int i = 0; i < NUM_PRELOAD_TYPES; ++i )
+	{
+		delete m_PreloadData[i].m_pReader;
+		m_PreloadData[i].m_pReader = NULL;
+	}
+}
+
+class CFileSystemReloadFileList : public IFileList
+{
+public:
+	virtual bool IsFileInList( const char *pFilename ) { return m_Files.Find( pFilename ).IsValid(); }
+	virtual void Release() { delete this; }
+	CUtlSymbolTable m_Files;
+};
+
+void CBaseFileSystem::EnableWhitelistFileTracking( bool bEnable )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	m_bWhitelistFileTracking = bEnable;
+	if ( !bEnable )
+	{
+		m_FileCRCs.Purge();
+		m_UnverifiedCRCFiles.Purge();
+	}
+}
+
+void CBaseFileSystem::RegisterFileWhitelist( IFileList *pWantCRCList, IFileList *pAllowFromDiskList, IFileList **pFilesToReload )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	if ( pFilesToReload )
+	{
+		CFileSystemReloadFileList *reload = new CFileSystemReloadFileList;
+		for ( int i = 0; i < m_FileCRCs.Count(); ++i )
+		{
+			const char *name = m_FileCRCs[i].m_Filename;
+			if ( pAllowFromDiskList && !pAllowFromDiskList->IsFileInList( name ) )
+				reload->m_Files.AddString( name );
+		}
+		*pFilesToReload = reload;
+	}
+	if ( m_pWantCRCList )
+		m_pWantCRCList->Release();
+	if ( m_pAllowFromDiskList )
+		m_pAllowFromDiskList->Release();
+	m_pWantCRCList = pWantCRCList;
+	m_pAllowFromDiskList = pAllowFromDiskList;
+	MarkAllCRCsUnverified();
+}
+
+void CBaseFileSystem::MarkAllCRCsUnverified()
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	m_UnverifiedCRCFiles.RemoveAll();
+	for ( int i = 0; i < m_FileCRCs.Count(); ++i )
+	{
+		if ( !m_pWantCRCList || m_pWantCRCList->IsFileInList( m_FileCRCs[i].m_Filename ) )
+			m_UnverifiedCRCFiles.AddToTail( i );
+	}
+}
+
+int CBaseFileSystem::FindFileCRC( const char *pPathID, const char *pFilename )
+{
+	if ( !pPathID )
+		pPathID = "GAME";
+	char name[MAX_PATH];
+	Q_strncpy( name, pFilename, sizeof( name ) );
+	FixSlashes( name );
+	for ( int i = 0; i < m_FileCRCs.Count(); ++i )
+	{
+		if ( !Q_stricmp( pPathID, m_FileCRCs[i].m_PathID ) && !Q_stricmp( name, m_FileCRCs[i].m_Filename ) )
+			return i;
+	}
+	return -1;
+}
+
+void CBaseFileSystem::CacheFileCRC( const char *pPathID, const char *pFilename, FileHandle_t file )
+{
+	CFileHandle *handle = (CFileHandle *)file;
+	if ( handle->m_bPack )
+		return;
+
+	CRC32_t crc;
+	CRC32_Init( &crc );
+	byte data[16384];
+	int nRead;
+	while ( ( nRead = Read( data, sizeof( data ), file ) ) > 0 )
+		CRC32_ProcessBuffer( &crc, data, nRead );
+	CRC32_Final( &crc );
+	Seek( file, 0, FILESYSTEM_SEEK_HEAD );
+	if ( !IsOk( file ) )
+		return;
+
+	int index = FindFileCRC( pPathID, pFilename );
+	if ( index < 0 )
+		index = m_FileCRCs.AddToTail();
+	CUnverifiedCRCFile &entry = m_FileCRCs[index];
+	Q_strncpy( entry.m_PathID, pPathID ? pPathID : "GAME", sizeof( entry.m_PathID ) );
+	Q_strncpy( entry.m_Filename, pFilename, sizeof( entry.m_Filename ) );
+	FixSlashes( entry.m_Filename );
+	entry.m_CRC = crc;
+	if ( !m_UnverifiedCRCFiles.HasElement( index ) )
+		m_UnverifiedCRCFiles.AddToTail( index );
+	if ( m_WhitelistSpewFlags & WHITELIST_SPEW_WHILE_LOADING )
+		Msg( "CRC %08x %s/%s\n", crc, entry.m_PathID, entry.m_Filename );
+}
+
+void CBaseFileSystem::CacheFileCRCs( const char *pPathname, ECacheCRCType eType, IFileList *pFilter )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	CUtlDict<int, int> searchPathNames;
+	for ( int i = 0; i < m_SearchPaths.Count(); ++i )
+	{
+		const char *id = m_SearchPaths[i].GetPathIDString();
+		if ( searchPathNames.Find( id ) == searchPathNames.InvalidIndex() )
+			searchPathNames.Insert( id, 0 );
+	}
+
+	for ( int i = searchPathNames.First(); i != searchPathNames.InvalidIndex(); i = searchPathNames.Next( i ) )
+		CacheFileCRCs_R( pPathname, eType, pFilter, searchPathNames.GetElementName( i ) );
+}
+
+void CBaseFileSystem::CacheFileCRCs_R( const char *pPathname, ECacheCRCType eType, IFileList *pFilter, const char *pPathID )
+{
+	if ( eType == k_eCacheCRCType_SingleFile )
+	{
+		if ( !pFilter || pFilter->IsFileInList( pPathname ) )
+		{
+			FileHandle_t file = OpenEx( pPathname, "rb", FSOPEN_FORCE_TRACK_CRC | FSOPEN_NEVERINPACK, pPathID );
+			if ( file )
+				Close( file );
+		}
+		return;
+	}
+
+	char searchStr[MAX_PATH];
+	if ( _snprintf_s( searchStr, sizeof( searchStr ), _TRUNCATE, "%s\\*.*", pPathname ) < 0 )
+		return;
+	FileFindHandle_t find;
+	for ( const char *name = FindFirstEx( searchStr, pPathID, &find ); name; name = FindNext( find ) )
+	{
+		if ( !strcmp( name, "." ) || !strcmp( name, ".." ) )
+			continue;
+		char path[MAX_PATH];
+		if ( _snprintf_s( path, sizeof( path ), _TRUNCATE, "%s\\%s", pPathname, name ) < 0 )
+			continue;
+		bool dir = FindIsDirectory( find );
+		if ( !dir || ( eType == k_eCacheCRCType_Directory_Recursive &&
+			!( m_FindData[find].findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) ) )
+			CacheFileCRCs_R( path, dir ? eType : k_eCacheCRCType_SingleFile, pFilter, pPathID );
+	}
+	if ( find != FILESYSTEM_INVALID_FIND_HANDLE )
+		FindClose( find );
+}
+
+EFileCRCStatus CBaseFileSystem::CheckCachedFileCRC( const char *pPathID, const char *pRelativeFilename, CRC32_t *pCRC )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	int index = FindFileCRC( pPathID, pRelativeFilename );
+	if ( index < 0 )
+		return k_eFileCRCStatus_CantOpenFile;
+	*pCRC = m_FileCRCs[index].m_CRC;
+	return k_eFileCRCStatus_GotCRC;
+}
+
+int CBaseFileSystem::GetUnverifiedCRCFiles( CUnverifiedCRCFile *pFiles, int nMaxFiles )
+{
+	AUTO_LOCK( m_SearchPathsMutex );
+	int count = min( nMaxFiles, m_UnverifiedCRCFiles.Count() );
+	for ( int i = 0; i < count; ++i )
+	{
+		pFiles[i] = m_FileCRCs[m_UnverifiedCRCFiles[m_UnverifiedCRCFiles.Count() - 1]];
+		m_UnverifiedCRCFiles.Remove( m_UnverifiedCRCFiles.Count() - 1 );
+	}
+	return count;
+}
+
+int CBaseFileSystem::GetWhitelistSpewFlags()
+{
+	return m_WhitelistSpewFlags;
+}
+
+void CBaseFileSystem::SetWhitelistSpewFlags( int flags )
+{
+	m_WhitelistSpewFlags = flags;
+}

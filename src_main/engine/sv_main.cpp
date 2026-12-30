@@ -4420,6 +4420,8 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	g_pFileSystem->AddSearchPath( sv.modelname, "GAME", PATH_ADD_TO_HEAD );
 
 	// JAYHL2: The GetModelForName shouldn't be necessary when we convert to cmodel across the board
+	g_pFileSystem->SetupPreloadData();
+	g_pFileSystem->BeginMapAccess();
 	CM_LoadMap( sv.modelname, false, &tmpChecksum );
 
 	host_state.worldmodel = modelloader->GetModelForName(sv.modelname, IModelLoader::FMODELLOADER_SERVER );
@@ -4427,6 +4429,7 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	{
 		Con_Printf ("Couldn't spawn server %s\n", sv.modelname);
 		sv.active = false;
+		g_pFileSystem->EndMapAccess();
 		return 0;
 	}
 
@@ -4441,6 +4444,7 @@ int SV_SpawnServer( char *mapname, char *startspot )
 		{
 			Con_Printf ("Couldn't CRC server map:  %s\n", sv.modelname);
 			sv.active = false;
+			g_pFileSystem->EndMapAccess();
 			return 0;
 		}
 
@@ -4455,6 +4459,7 @@ int SV_SpawnServer( char *mapname, char *startspot )
 		{
 			Con_Printf ("Couldn't CRC client side dll:  %s\n", szDllName);
 			sv.active = false;
+			g_pFileSystem->EndMapAccess();
 			return 0;
 		}
 	}
@@ -4537,6 +4542,7 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	event->SetInt( "dedicated", (cls.state == ca_dedicated) ? 1 : 0 );
 	g_pGameEventManager->FireEvent( event, NULL );
 
+	g_pFileSystem->EndMapAccess();
 	return 1;
 }
 

@@ -38,7 +38,9 @@
 #include <time.h>
 
 
-#include "filesystem.h"
+#include "filesystem_legacy.h"
+
+class CCompiledKeyValuesReader;
 #include "tier1/tier1.h"
 #include "tier0/threadtools.h"
 #include "utlvector.h"
@@ -77,11 +79,55 @@ inline char *FileSystem_CopyString( const char *pString )
 
 
 
-class CBaseFileSystem : public CTier1AppSystem< IFileSystem >
+class CBaseFileSystem : public CTier1AppSystem< IFileSystem >, public IFileSystem009
 {
 	typedef CTier1AppSystem< IFileSystem > BaseClass;
 
 public:
+	using IFileSystem::GetOptimalReadSize;
+	virtual bool Connect( CreateInterfaceFn factory ) { return BaseClass::Connect( factory ? factory : Sys_GetFactoryThis() ); }
+	virtual void Disconnect() { BaseClass::Disconnect(); }
+	virtual void RenameFile009( const char *oldPath, const char *newPath, const char *pathID ) { RenameFile( oldPath, newPath, pathID ); }
+	virtual const char *FindFirstEx( const char *pWildCard, const char *pPathID, FileFindHandle_t *pHandle );
+	virtual bool SetFileWritable( char const *pFileName, bool writable, const char *pPathID = 0 );
+	virtual bool UnzipFile( const char *pFileName, const char *pPath, const char *pDestination );
+	virtual void RemoveSearchPaths( const char *szPathID );
+	virtual void MarkPathIDByRequestOnly( const char *pPathID, bool bRequestOnly );
+	virtual const char *RelativePathToFullPath( const char *pFileName, const char *pPathID, char *pLocalPath, int localPathBufferSize, PathTypeFilter_t pathFilter = FILTER_NONE, PathTypeQuery_t *pPathType = NULL );
+	virtual int GetSearchPath( const char *pathID, bool bGetPackFiles, char *pPath, int nMaxLen );
+	virtual bool AddPackFile( const char *fullpath, const char *pathID );
+	virtual CSysModule *LoadModule( const char *pFileName, const char *pPathID, bool bValidatedDllOnly );
+	virtual const char *GetLocalPath( const char *pFileName, char *pLocalPath, int localPathBufferSize );
+	virtual bool FullPathToRelativePath( const char *pFullpath, char *pRelative, int maxlen );
+	virtual FileNameHandle_t FindOrAddFileName( char const *pFileName );
+	virtual bool String( const FileNameHandle_t& handle, char *buf, int buflen );
+	virtual void AddLoggingFunc( void (*pfnLogFunc)( const char *fileName, const char *accessType ) );
+	virtual void RemoveLoggingFunc( FileSystemLoggingFunc_t logFunc );
+	virtual int ReadFileEx( const char *pFileName, const char *pPath, void **ppBuf, bool bNullTerminate = false, bool bOptimalAlloc = false, int nMaxBytes = 0, int nStartingByte = 0, FSAllocFunc_t pfnAlloc = NULL );
+	virtual FileNameHandle_t FindFileName( char const *pFileName );
+	virtual void SetupPreloadData();
+	virtual void DiscardPreloadData();
+	virtual void LoadCompiledKeyValues( KeyValuesPreloadType_t type, char const *archiveFile );
+	virtual KeyValues *LoadKeyValues( KeyValuesPreloadType_t type, char const *filename, char const *pPathID = 0 );
+	virtual bool LoadKeyValues( KeyValues& head, KeyValuesPreloadType_t type, char const *filename, char const *pPathID = 0 );
+	virtual bool ExtractRootKeyName( KeyValuesPreloadType_t type, char *outbuf, size_t bufsize, char const *filename, char const *pPathID = 0 );
+	virtual bool GetFileTypeForFullPath( char const *pFullPath, wchar_t *buf, size_t bufSizeInBytes );
+	virtual void BeginMapAccess();
+	virtual void EndMapAccess();
+	virtual bool FullPathToRelativePathEx( const char *pFullpath, const char *pPathId, char *pRelative, int maxlen );
+	virtual int GetPathIndex( const FileNameHandle_t &handle );
+	virtual long GetPathTime( const char *pPath, const char *pPathID );
+	virtual DVDMode_t GetDVDMode();
+	virtual void EnableWhitelistFileTracking( bool bEnable );
+	virtual void RegisterFileWhitelist( IFileList *pWantCRCList, IFileList *pAllowFromDiskList, IFileList **pFilesToReload );
+	virtual void MarkAllCRCsUnverified();
+	virtual void CacheFileCRCs( const char *pPathname, ECacheCRCType eType, IFileList *pFilter );
+	virtual EFileCRCStatus CheckCachedFileCRC( const char *pPathID, const char *pRelativeFilename, CRC32_t *pCRC );
+	virtual int GetUnverifiedCRCFiles( CUnverifiedCRCFile *pFiles, int nMaxFiles );
+	virtual int GetWhitelistSpewFlags();
+	virtual void SetWhitelistSpewFlags( int flags );
+	virtual void InstallDirtyDiskReportFunc( FSDirtyDiskReportFunc_t func );
+
 	CBaseFileSystem();
 	~CBaseFileSystem();
 
@@ -153,7 +199,7 @@ public:
 	virtual void				PrintOpenedFiles( void );
 	virtual void				SetWarningFunc( void (*pfnWarning)( const char *fmt, ... ) );
 	virtual void				SetWarningLevel( FileWarningLevel_t level );
-	virtual void				RenameFile( char const *pOldPath, char const *pNewPath, const char *pathID );
+	virtual bool				RenameFile( char const *pOldPath, char const *pNewPath, const char *pathID );
 
 	virtual void				GetLocalCopy( const char *pFileName );
 
@@ -203,12 +249,37 @@ public:
 	FSAsyncStatus_t				SyncGetFileSize( const FileAsyncRequest_t &request );
 	void						DoAsyncCallback( const FileAsyncRequest_t &request, void *pData, int nBytesRead, FSAsyncStatus_t result );
 
+private:
+	CUtlVector<CUtlSymbol> m_PathIDByRequestOnly;
+	CUtlVector<FileSystemLoggingFunc_t> m_LogFuncs;
+	CUtlSymbolTable m_FileNames;
+	FileNameHandle_t FileNameHandle( const char *pFileName, bool bAdd );
+	struct CompiledKeyValuesPreloaders_t
+	{
+		FileNameHandle_t m_CacheFile;
+		CCompiledKeyValuesReader *m_pReader;
+	};
+	CompiledKeyValuesPreloaders_t m_PreloadData[NUM_PRELOAD_TYPES];
+	FSDirtyDiskReportFunc_t m_DirtyDiskReportFunc;
+	IFileList *m_pWantCRCList;
+	IFileList *m_pAllowFromDiskList;
+	int m_WhitelistSpewFlags;
+	bool m_bWhitelistFileTracking;
+	CUtlVector<CUnverifiedCRCFile> m_FileCRCs;
+	CUtlVector<int> m_UnverifiedCRCFiles;
+	void CacheFileCRCs_R( const char *pPathname, ECacheCRCType eType, IFileList *pFilter, const char *pPathID );
+	int FindFileCRC( const char *pPathID, const char *pFilename );
+	void CacheFileCRC( const char *pPathID, const char *pFilename, FileHandle_t file );
+	bool AddPackFile( const char *fullpath, const char *pPath, CUtlSymbol pathID, int nIndex );
+	int m_nMapAccess;
+
 protected:
 	// IMPLEMENTATION DETAILS FOR CBaseFileSystem 
 	struct FindData_t
 	{
 		WIN32_FIND_DATA findData;
 		int currentSearchPathID;
+		CUtlSymbol pathID;
 		CUtlVector<char> wildCardString;
 		CUtlDict<int, int> visitedFiles;
 		HANDLE findHandle;
@@ -276,7 +347,7 @@ protected:
 	};
 	
 	friend class CSearchPath;
-	static bool FilterByPathID( const CSearchPath *pSearchPath, const CUtlSymbol &pathID );
+	bool FilterByPathID( const CSearchPath *pSearchPath, const CUtlSymbol &pathID );
 
 	// Global list of pack file handles
 	CUtlVector< FILE * > m_PackFileHandles;
@@ -372,7 +443,7 @@ protected:
 	bool						ComputeFullWritePath( char *pDest, size_t destSize, const char *pRelativePath, const char *pWritePathID );
 
 	// Opens a file for read or write
-	FileHandle_t OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename );
+	FileHandle_t OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename, unsigned flags );
 	FileHandle_t OpenForWrite( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename );
 	CSearchPath *FindWritePath( const char *pathID );
 

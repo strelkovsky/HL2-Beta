@@ -37,6 +37,7 @@
 #include <vgui/VGUI.h>
 #include <vgui/ISystem.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 #include <vgui/IInputInternal.h>
 #include <vgui/ISurface.h>
 #include <tier0/dbg.h>
@@ -647,7 +648,7 @@ void CSystem::SetUserConfigFile(const char *fileName, const char *pathName)
 
 	// open
 	m_pUserConfigData->UsesEscapeSequences( true ); // VGUI may use this
-	m_pUserConfigData->LoadFromFile((IBaseFileSystem*)filesystem(), m_szFileName, m_szPathID);
+	m_pUserConfigData->LoadFromFile(filesystem(), m_szFileName, m_szPathID);
 }
 
 //-----------------------------------------------------------------------------
@@ -657,7 +658,7 @@ void CSystem::SaveUserConfigFile()
 {
 	if (m_pUserConfigData)
 	{
-		m_pUserConfigData->SaveToFile((IBaseFileSystem*)filesystem(), m_szFileName, m_szPathID);
+		m_pUserConfigData->SaveToFile(filesystem(), m_szFileName, m_szPathID);
 	}
 }
 

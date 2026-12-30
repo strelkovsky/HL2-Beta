@@ -1269,7 +1269,7 @@ private:
 };
 
 
-class CVMPIFileSystem : public IBaseFileSystem
+class CVMPIFileSystem : public CBaseStdioFileSystem
 {
 public:
 	CMasterMulticastThread m_MasterThread;

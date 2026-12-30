@@ -24,6 +24,7 @@
 #include <vgui/IVGui.h>
 #include <vgui/MouseCode.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 
 #include <vgui_controls/Menu.h>
 
@@ -64,7 +65,7 @@ CInternetGames::CInternetGames(vgui::Panel *parent, const char *panelName) : CBa
 
 	// load masters from config file
 	KeyValues *kv = new KeyValues("MasterServers");
-	if (kv->LoadFromFile((IBaseFileSystem*)filesystem(), "servers/MasterServers.vdf" ))
+	if (kv->LoadFromFile(filesystem(), "servers/MasterServers.vdf" ))
 	{
 		// iterate the list loading all the servers
 		for (KeyValues *srv = kv->GetFirstSubKey(); srv != NULL; srv = srv->GetNextKey())

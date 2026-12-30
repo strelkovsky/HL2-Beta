@@ -21,7 +21,7 @@ class IStaticPropMgrServer;
 class ISpatialPartition;
 class IVModelInfo;
 class IEngineTrace;
-class IGameEventManager;
+class IGameEventManager2;
 
 extern IVEngineServer			*engine;
 extern IVoiceServer				*g_pVoiceServer;
@@ -32,7 +32,7 @@ extern IEngineSound				*enginesound;
 extern IUniformRandomStream		*random;
 extern IVModelInfo				*modelinfo;
 extern IEngineTrace				*enginetrace;
-extern IGameEventManager		*gameeventmanager;
+extern IGameEventManager2		*gameeventmanager;
 
 // HACKHACK: Builds a global list of entities that were restored from all levels
 void AddRestoredEntity( CBaseEntity *pEntity );

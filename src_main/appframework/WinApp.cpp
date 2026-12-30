@@ -176,8 +176,6 @@ bool CSteamApplication::Create()
 	if ( fileSystemModule == APP_MODULE_INVALID )
 		return false;
 
-	// IAppSystem is the second base of VFileSystem009. Adjust the pointer
-	// when registering it and return the original one from FindSystem.
 	m_pFileSystem = (IFileSystem *)m_Modules[fileSystemModule].m_Factory( FILESYSTEM_INTERFACE_VERSION, NULL );
 	if ( !m_pFileSystem )
 	{

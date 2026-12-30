@@ -93,33 +93,20 @@ void FileSystem_Shutdown( void )
 
 
 //-----------------------------------------------------------------------------
-// VFileSystem009 passes the path ID in the filename.
-//-----------------------------------------------------------------------------
 CSysModule *FileSystem_LoadModule( const char *path, const char *pPathID )
 {
 	if ( !g_pFileSystem )
 		return Sys_LoadModule( path );
-	if ( !pPathID )
-		return g_pFileSystem->LoadModule( path );
+	CSysModule *module = g_pFileSystem->LoadModule( path, pPathID );
+	if ( module || !pPathID || Q_stricmp( pPathID, "GAMEBIN" ) )
+		return module;
 
 	char name[MAX_PATH];
-	if ( _snprintf_s( name, sizeof( name ), _TRUNCATE, "//%s/%s", pPathID, path ) < 0 )
+	if ( _snprintf_s( name, sizeof( name ), _TRUNCATE, "%s\\bin\\%s", com_gamedir, path ) < 0 )
 		return NULL;
-
-	// Old filesystem_stdio builds pass //GAMEBIN straight to LoadLibrary as a UNC path.
-	if ( !g_pFileSystem->GetLocalPathLen( name ) )
-	{
-		if ( Q_stricmp( pPathID, "GAMEBIN" ) ||
-			 _snprintf_s( name, sizeof( name ), _TRUNCATE, "%s\\bin\\%s", com_gamedir, path ) < 0 )
-			return NULL;
-	}
-
 	return g_pFileSystem->LoadModule( name );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Provided for symmetry sake with FileSystem_LoadModule()...
-//-----------------------------------------------------------------------------
 void FileSystem_UnloadModule(CSysModule *pModule)
 {
 	Sys_UnloadModule(pModule);

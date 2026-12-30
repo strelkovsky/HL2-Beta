@@ -17,6 +17,7 @@
 #include <vgui/Cursor.h>
 #include <vgui/MouseCode.h>
 #include <KeyValues.h>
+#include <filesystem.h>
 #include <vgui/IInput.h>
 #include <vgui/ISystem.h>
 #include <vgui/IVGui.h>
@@ -683,7 +684,7 @@ void BuildGroup::LoadControlSettings(const char *controlResourceName, const char
 
 	// load the resource data from the file
 	rDat->UsesEscapeSequences( true ); // VGUI may use them in .res files
-	rDat->LoadFromFile( (IBaseFileSystem*)filesystem(), controlResourceName, pathID);
+	rDat->LoadFromFile( filesystem(), controlResourceName, pathID);
 
 	// save off the resource name
 	delete [] m_pResourceName;
@@ -757,7 +758,7 @@ bool BuildGroup::SaveControlSettings( void )
 		GetSettings( rDat );
 		
 		// save the data out to a file
-		bSuccess = rDat->SaveToFile( (IBaseFileSystem*)filesystem(), m_pResourceName, m_pResourcePathID);
+		bSuccess = rDat->SaveToFile( filesystem(), m_pResourceName, m_pResourcePathID);
 		if (!bSuccess)
 		{
 			MessageBox *dlg = new MessageBox("BuildMode - Error saving file", "Error: Could not save changes.  File is most likely read only.");

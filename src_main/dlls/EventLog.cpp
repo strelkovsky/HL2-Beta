@@ -22,17 +22,13 @@ CEventLog::~CEventLog()
 }
 
 
-void CEventLog::FireGameEvent( KeyValues * event )
+void CEventLog::FireGameEvent( IGameEvent *event )
 {
 	PrintEvent ( event );
 }
 
-void CEventLog::GameEventsUpdated()
-{
-	gameeventmanager->AddListener( this );
-}
 
-bool CEventLog::PrintEvent( KeyValues * event )
+bool CEventLog::PrintEvent( IGameEvent *event )
 {
 	const char * name = event->GetName();
 
@@ -56,21 +52,21 @@ bool CEventLog::PrintEvent( KeyValues * event )
 	return false; // didn't know how to log these event
 }
 
-bool CEventLog::PrintGameEvent( KeyValues * event )
+bool CEventLog::PrintGameEvent( IGameEvent *event )
 {
 //	const char * name = event->GetName() + Q_strlen("game_"); // remove prefix
 
 	return false;
 }
 
-bool CEventLog::PrintPlayerEvent( KeyValues * event )
+bool CEventLog::PrintPlayerEvent( IGameEvent *event )
 {
 //	const char * name = event->GetName() + Q_strlen("player_"); // remove prefix
 
 	return false;
 }
 
-bool CEventLog::PrintTeamEvent( KeyValues * event )
+bool CEventLog::PrintTeamEvent( IGameEvent *event )
 {
 //	const char * name = event->GetName() + Q_strlen("team_"); // remove prefix
 
@@ -80,7 +76,14 @@ bool CEventLog::PrintTeamEvent( KeyValues * event )
 
 bool CEventLog::Init()
 {
-	return gameeventmanager->AddListener( this );
+	gameeventmanager->AddListener( this, "player_changename", true );
+	gameeventmanager->AddListener( this, "player_activate", true );
+	gameeventmanager->AddListener( this, "player_death", true );
+	gameeventmanager->AddListener( this, "player_team", true );
+	gameeventmanager->AddListener( this, "player_disconnect", true );
+	gameeventmanager->AddListener( this, "player_connect", true );
+
+	return true;
 }
 
 void CEventLog::Shutdown()

@@ -1952,7 +1952,7 @@ void Host_Init( bool bDedicated )
 
 	TRACEINIT( NET_Init(), NET_Shutdown() );
 	TRACEINIT( Netchan_Init(), Netchan_Shutdown() );
-	TRACEINIT( g_pGameEventManager->Init(), g_pGameEventManager->Shutdown() );
+	TRACEINIT( g_GameEventManager.Init(), g_GameEventManager.Shutdown() );
 	TRACEINIT( SV_Init(), SV_Shutdown() );
 
 	if ( !CommandLine()->FindParm( "-nogamedll" ) )
@@ -2414,7 +2414,7 @@ void Host_Shutdown(void)
 
 	TRACESHUTDOWN( g_Log.Shutdown() );
 
-	TRACESHUTDOWN( g_pGameEventManager->Shutdown() );
+	TRACESHUTDOWN( g_GameEventManager.Shutdown() );
 
 	TRACESHUTDOWN( master->Shutdown() );
 
