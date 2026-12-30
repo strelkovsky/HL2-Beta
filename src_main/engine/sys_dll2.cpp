@@ -30,6 +30,7 @@
 #include "filesystem.h"
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "istudiorender.h"
 #include "vphysics_interface.h"
 #include "console.h"
@@ -997,11 +998,16 @@ bool CEngineAPI::Run( void *instance, char *basedir, CreateInterfaceFn launcherF
 #endif
 
 //-----------------------------------------------------------------------------
-// Beta links its sound emitter into the game DLLs and has no separate tool framework.
+// Shared app systems for older client and server DLLs.
 //-----------------------------------------------------------------------------
 bool CModAppSystemGroup::AddLegacySystems()
 {
-	return true;
+	AppSystemInfo_t appSystems[] =
+	{
+		{ "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION },
+		{ "", "" }
+	};
+	return AddSystems( appSystems );
 }
 
 //-----------------------------------------------------------------------------

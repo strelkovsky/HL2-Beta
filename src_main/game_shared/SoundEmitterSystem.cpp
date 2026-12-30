@@ -6,8 +6,9 @@
 
 #include "cbase.h"
 #include <KeyValues.h>
+#include "filesystem.h"
 #include "engine/IEngineSound.h"
-#include "SoundEmitterSystemBase.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "igamesystem.h"
 
 #ifndef CLIENT_DLL
@@ -17,159 +18,125 @@
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-class CSoundEmitterSystem : public CSoundEmitterSystemBase, public CAutoGameSystem
+extern ISoundEmitterSystemBase *soundemitterbase;
+
+class CSoundEmitterSystem : public CAutoGameSystem
 {
 public:
 	CSoundEmitterSystem()
 	{
 	}
 
-	static bool UsesFemaleVoice( int index )
+	static gender_t GetActorGender( int index )
 	{
 		CBaseEntity *actor = (index > 0 && index < MAX_EDICTS) ? CBaseEntity::Instance( index ) : NULL;
-		return actor && actor->GetModelName() != NULL_STRING && Q_stristr( STRING(actor->GetModelName()), "female" );
+		const char *model = actor && actor->GetModelName() != NULL_STRING ? STRING( actor->GetModelName() ) : NULL;
+		gender_t gender = soundemitterbase->GetActorGender( model );
+		// Beta models can use $gender without an entry in global_actors.txt.
+		if ( gender == GENDER_NONE && model )
+			return Q_stristr( model, "female" ) ? GENDER_FEMALE : GENDER_MALE;
+		return gender;
 	}
 
-	void PrecacheWave( const char *wave, bool preload = false )
-	{
-		if ( !Q_stristr( wave, "$gender" ) )
-		{
-			enginesound->PrecacheSound( wave, preload );
-			return;
-		}
-
-		char path[MAX_PATH];
-		for ( int i = 0; i < 2; ++i )
-		{
-			ExpandVoicePath( wave, i != 0, path, sizeof(path) );
-			enginesound->PrecacheSound( path, preload );
-		}
-	}
-
-	// IServerSystem stuff
 	virtual bool Init()
 	{
-		return BaseInit();
+		Assert( soundemitterbase );
+		return soundemitterbase->ModInit();
 	}
 
 	virtual void Shutdown()
 	{
-		BaseShutdown();
+		Assert( soundemitterbase );
+		soundemitterbase->ModShutdown();
 	}
 
-#if !defined( CLIENT_DLL )
-	// Precache all .wav files referenced in wave or rndwave keys
+	// Precache all wave files referenced in wave or rndwave keys
 	virtual void LevelInitPreEntity()
 	{
-		int c = GetSoundCount();
-		int i;
-
-		for ( i = 0; i < c; i++ )
-		{
-			bool alwaysPrecache = GetShouldAlwaysPrecacheSound( i );
-			if ( !alwaysPrecache )
-				continue;
-
-			CSoundParametersInternal *internal = InternalGetParametersForSound( i );
-			if ( !internal )
-				continue;
-
-			if ( !internal->precache )
-				continue;
-
-			int waveCount = internal->soundnames.Count();
-
-			if ( !waveCount )
-			{
-				DevMsg( "CSoundEmitterSystem:  sounds.txt entry '%s' has no waves listed under 'wave' or 'rndwave' key!!!\n",
-					GetSoundName( i ));
-			}
-			else
-			{
-				for( int wave = 0; wave < waveCount; wave++ )
-				{
-					PrecacheWave( GetWaveName( internal->soundnames[ wave ] ) );
-				}
-			}
-		}
-	}
+		char mapname[ 256 ];
+#if !defined( CLIENT_DLL )
+		Q_snprintf( mapname, sizeof( mapname ), "maps/%s", STRING( gpGlobals->mapname ) );
+#else
+		Q_strncpy( mapname, engine->GetLevelName(), sizeof( mapname ) );
 #endif
 
-	void PrecacheSoundScript( const char *scriptfile )
-	{
-		CUtlVector< const char * >	waves;
+		V_FixSlashes( mapname, '/' );
+		Q_strnlwr( mapname, sizeof( mapname ) );
 
-		// Build a list of indices to precache
-		CUtlVector< int >	precacheList;
+		// Load in any map specific overrides
+		char scriptfile[ 512 ];
+		V_StripExtension( mapname, scriptfile, sizeof( scriptfile ) );
+		V_strncat( scriptfile, "_level_sounds.txt", sizeof( scriptfile ), COPY_ALL_CHARACTERS );
 
-		BuildPrecacheSoundList( scriptfile, precacheList );
-
-		int c = precacheList.Count();
-		for ( int slot = 0; slot < c; slot++ )
+		if ( filesystem->FileExists( scriptfile, "GAME" ) )
 		{
-			int soundIndex = precacheList[ slot ];
+			soundemitterbase->AddSoundOverrides( scriptfile );
+		}
 
-			CSoundParametersInternal *internal = InternalGetParametersForSound( soundIndex );
-			if ( !internal )
-				continue;
-
-			if ( !internal->precache )
-				continue;
-
-			int waveCount = internal->soundnames.Count();
-
-			if ( !waveCount )
+#if !defined( CLIENT_DLL )
+		for ( int i=soundemitterbase->First(); i != soundemitterbase->InvalidIndex(); i=soundemitterbase->Next( i ) )
+		{
+			CSoundParametersInternal *pParams = soundemitterbase->InternalGetParametersForSound( i );
+			if ( pParams->ShouldPreload() )
 			{
-				DevMsg( "CSoundEmitterSystem:  sounds.txt entry '%s' has no waves listed under 'wave' or 'rndwave' key!!!\n",
-					GetSoundName( soundIndex ) );
-			}
-			else
-			{
-				for( int wave = 0; wave < waveCount; wave++ )
-				{
-					PrecacheWave( GetWaveName( internal->soundnames[ wave ] ) );
-				}
+				InternalPrecacheWaves( i );
 			}
 		}
+#endif
 	}
 
-	void PrecacheScriptSound( const char *soundname, bool preload )
+	virtual void LevelInitPostEntity()
 	{
-		int soundIndex = GetSoundIndex( soundname );
-		if ( !IsValidIndex( soundIndex ) )
-			return;
+	}
 
-		CSoundParametersInternal *internal = InternalGetParametersForSound( soundIndex );
+	virtual void LevelShutdownPostEntity()
+	{
+		soundemitterbase->ClearSoundOverrides();
+	}
+
+	void InternalPrecacheWaves( int soundIndex, bool preload = false )
+	{
+		CSoundParametersInternal *internal = soundemitterbase->InternalGetParametersForSound( soundIndex );
 		if ( !internal )
 			return;
 
-		if ( !internal->precache )
-			return;
-
-		int waveCount = internal->soundnames.Count();
-
+		int waveCount = internal->NumSoundNames();
 		if ( !waveCount )
 		{
 			DevMsg( "CSoundEmitterSystem:  sounds.txt entry '%s' has no waves listed under 'wave' or 'rndwave' key!!!\n",
-				soundname );
+				soundemitterbase->GetSoundName( soundIndex ) );
 		}
 		else
 		{
 			for( int wave = 0; wave < waveCount; wave++ )
 			{
-				PrecacheWave( GetWaveName( internal->soundnames[ wave ] ), preload );
+				enginesound->PrecacheSound( soundemitterbase->GetWaveName( internal->GetSoundNames()[ wave ].symbol ), preload );
 			}
 		}
 	}
 
-public:
+	void PrecacheSoundScript( const char *scriptfile )
+	{
+		for ( int i = soundemitterbase->First(); i != soundemitterbase->InvalidIndex(); i = soundemitterbase->Next( i ) )
+		{
+			if ( !Q_stricmp( soundemitterbase->GetSourceFileForSound( i ), scriptfile ) )
+				InternalPrecacheWaves( i );
+		}
+	}
+
+	void PrecacheScriptSound( const char *soundname, bool preload )
+	{
+		int soundIndex = soundemitterbase->GetSoundIndex( soundname );
+		if ( soundemitterbase->IsValidIndex( soundIndex ) )
+			InternalPrecacheWaves( soundIndex, preload );
+	}
 
 	void EmitSound( IRecipientFilter& filter, int entindex, const char *soundname, float flVolume, int iFlags, int iPitch, const Vector *pOrigin, float soundtime /*= 0.0f*/ )
 	{
 		// Pull data from parameters
 		CSoundParameters params;
 
-		if ( !GetParametersForSound( soundname, params, UsesFemaleVoice( entindex ) ) )
+		if ( !soundemitterbase->GetParametersForSound( soundname, params, GetActorGender( entindex ), true ) )
 		{
 			return;
 		}
@@ -215,6 +182,13 @@ public:
 			return;
 #endif
 
+		float st = soundtime;
+		if ( !st &&
+			params.delay_msec != 0 )
+		{
+			st = gpGlobals->curtime + (float)params.delay_msec / 1000.f;
+		}
+
 		enginesound->EmitSound( 
 			filter, 
 			entindex, 
@@ -227,7 +201,7 @@ public:
 			pOrigin,
 			NULL,
 			true,
-			soundtime );
+			st );
 	}
 
 	void EmitAmbientSound( CBaseEntity *entity, const Vector& origin, const char *soundname, float flVolume, int iFlags, int iPitch, float soundtime /*= 0.0f*/ )
@@ -235,7 +209,7 @@ public:
 		// Pull data from parameters
 		CSoundParameters params;
 
-		if ( !GetParametersForSound( soundname, params, entity && UsesFemaleVoice( entity->entindex() ) ) )
+		if ( !soundemitterbase->GetParametersForSound( soundname, params, entity ? GetActorGender( entity->entindex() ) : GENDER_NONE, true ) )
 		{
 			return;
 		}
@@ -261,7 +235,7 @@ public:
 	{
 		// Pull data from parameters
 		CSoundParameters params;
-		if ( !GetParametersForSound( soundname, params, UsesFemaleVoice( entindex ) ) )
+		if ( !soundemitterbase->GetParametersForSound( soundname, params, GetActorGender( entindex ) ) )
 		{
 			return;
 		}
@@ -363,7 +337,7 @@ CON_COMMAND( sv_soundemitter_flush, "Flushes the sounds.txt system (server only)
 #if !defined( CLIENT_DLL )
 CON_COMMAND( sv_soundemitter_filecheck, "Report missing .wav files for sounds and game_sounds files." )
 {
-	int missing = g_SoundEmitterSystem.CheckForMissingWavFiles( true );
+	int missing = soundemitterbase->CheckForMissingWavFiles( true );
 	DevMsg( "---------------------------\nTotal missing files %i\n", missing );
 }
 #endif
@@ -429,7 +403,7 @@ void CBaseEntity::StopSound( int iEntIndex, int iChannel, const char *pSample )
 
 soundlevel_t CBaseEntity::LookupSoundLevel( const char *soundname )
 {
-	return g_SoundEmitterSystem.LookupSoundLevel( soundname );
+	return soundemitterbase->LookupSoundLevel( soundname );
 }
 
 //-----------------------------------------------------------------------------
@@ -481,17 +455,17 @@ const char *UTIL_TranslateSoundName( const char *soundname )
 	if ( Q_stristr( soundname, ".wav" ) )
 		return soundname;
 
-	return g_SoundEmitterSystem.GetWavFileForSound( soundname );
+	return soundemitterbase->GetWavFileForSound( soundname, GENDER_NONE );
 }
 
 bool CBaseEntity::GetParametersForSound( const char *soundname, CSoundParameters &params )
 {
-	return g_SoundEmitterSystem.GetParametersForSound( soundname, params );
+	return soundemitterbase->GetParametersForSound( soundname, params, GENDER_NONE );
 }
 
 const char *CBaseEntity::GetWavFileForSound( const char *soundname )
 {
-	return g_SoundEmitterSystem.GetWavFileForSound( soundname );
+	return soundemitterbase->GetWavFileForSound( soundname, GENDER_NONE );
 }
 
 void CBaseEntity::PrecacheSoundScript( const char *scriptfile )

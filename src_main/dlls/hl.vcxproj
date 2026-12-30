@@ -2727,7 +2727,7 @@
     </ClCompile>
     <ClInclude Include="..\Public\interface.h" />
     <ClCompile Include=".\Intermission.cpp" />
-    <ClCompile Include="..\game_shared\interval.cpp" />
+    <ClCompile Include="..\game_shared\interval.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClInclude Include="..\game_shared\interval.h" />
     <ClInclude Include="..\game_shared\iscenetokenprocessor.h" />
     <ClInclude Include=".\iservervehicle.h" />
@@ -2910,8 +2910,8 @@
     <ClCompile Include=".\SkyCamera.cpp" />
     <ClCompile Include=".\sound.cpp" />
     <ClCompile Include="..\game_shared\SoundEmitterSystem.cpp" />
-    <ClCompile Include="..\game_shared\SoundEmitterSystemBase.cpp" />
-    <ClInclude Include="..\game_shared\SoundEmitterSystemBase.h" />
+    <ClCompile Include="..\public\SoundParametersInternal.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClInclude Include="..\public\SoundEmitterSystem\isoundemittersystembase.h" />
     <ClCompile Include=".\soundent.cpp" />
     <ClInclude Include=".\soundent.h" />
     <ClCompile Include="..\game_shared\soundenvelope.cpp" />

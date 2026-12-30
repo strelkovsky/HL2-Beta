@@ -11,6 +11,9 @@
 #pragma once
 #endif
 
+#if defined( CLIENT_DLL ) || defined( GAME_DLL )
+#include "SoundEmitterSystem/isoundemittersystembase.h"
+#else
 #include "utldict.h"
 #include "soundflags.h"
 #include "interval.h"
@@ -287,5 +290,7 @@ private:
 
 	CUtlSymbolTable		m_Waves;
 };
+
+#endif
 
 #endif // SOUNDEMITTERSYSTEMBASE_H

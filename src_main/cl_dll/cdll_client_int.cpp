@@ -5,6 +5,8 @@
 // $NoKeywords: $
 //=============================================================================
 #include "cbase.h"
+#include "appframework/IAppSystemGroup.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "c_pixel_visibility.h"
 #include "c_hdr_autoexposure.h"
 #include <crtmemdebug.h>
@@ -84,6 +86,7 @@ IFileSystem *filesystem = NULL;
 IShadowMgr *shadowmgr = NULL;
 IStaticPropMgrClient *staticpropmgr = NULL;
 IEngineSound *enginesound = NULL;
+ISoundEmitterSystemBase *soundemitterbase = NULL;
 IUniformRandomStream *random;
 static CGaussianRandomStream s_GaussianRandomStream;
 CGaussianRandomStream *randomgaussian = &s_GaussianRandomStream;
@@ -189,6 +192,40 @@ public:
 };
 
 EXPOSE_SINGLE_INTERFACE( CGameClientExports, IGameClientExports, GAMECLIENTEXPORTS_INTERFACE_VERSION );
+
+class CClientDLLSharedAppSystems : public IClientDLLSharedAppSystems
+{
+public:
+	CClientDLLSharedAppSystems()
+	{
+		AddAppSystem( "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
+	}
+
+	virtual int	Count()
+	{
+		return m_Systems.Count();
+	}
+	virtual char const *GetDllName( int idx )
+	{
+		return m_Systems[ idx ].m_pModuleName;
+	}
+	virtual char const *GetInterfaceName( int idx )
+	{
+		return m_Systems[ idx ].m_pInterfaceName;
+	}
+private:
+	void AddAppSystem( char const *moduleName, char const *interfaceName )
+	{
+		AppSystemInfo_t sys;
+		sys.m_pModuleName = moduleName;
+		sys.m_pInterfaceName = interfaceName;
+		m_Systems.AddToTail( sys );
+	}
+
+	CUtlVector< AppSystemInfo_t >	m_Systems;
+};
+
+EXPOSE_SINGLE_INTERFACE( CClientDLLSharedAppSystems, IClientDLLSharedAppSystems, CLIENT_DLL_SHARED_APPSYSTEMS );
 
 //-----------------------------------------------------------------------------
 // Purpose: engine to client .dll interface
@@ -324,6 +361,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 		!(partition = (ISpatialPartition *)appSystemFactory(INTERFACEVERSION_SPATIALPARTITION, NULL)) ||
 		!(shadowmgr = (IShadowMgr *)appSystemFactory(ENGINE_SHADOWMGR_INTERFACE_VERSION, NULL)) ||
 		!(staticpropmgr = (IStaticPropMgrClient *)appSystemFactory(INTERFACEVERSION_STATICPROPMGR_CLIENT, NULL)) ||
+		!(soundemitterbase = (ISoundEmitterSystemBase *)appSystemFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) ||
 		!(enginesound = (IEngineSound *)appSystemFactory(IENGINESOUND_CLIENT_INTERFACE_VERSION, NULL)) ||
 		!(filesystem = (IFileSystem *)appSystemFactory(FILESYSTEM_INTERFACE_VERSION, NULL)) ||
 		!(random = (IUniformRandomStream *)appSystemFactory(VENGINE_CLIENT_RANDOM_INTERFACE_VERSION, NULL)) ||
@@ -388,6 +426,9 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	gHUD.Init();
 
 	g_pClientMode->Init();
+
+	if ( !soundemitterbase->Connect( appSystemFactory ) )
+		return false;
 
 	if( !IGameSystem::InitAllSystems() )
 		return false;
@@ -461,6 +502,7 @@ void CHLClient::Shutdown( void )
 	UncacheAllMaterials();
 
 	IGameSystem::ShutdownAllSystems();
+	soundemitterbase = NULL;
 	PixelVisibility_Shutdown();
 	HDRExposure_Shutdown();
 

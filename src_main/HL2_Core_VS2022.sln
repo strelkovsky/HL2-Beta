@@ -86,6 +86,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "inputsystem", "inputsystem\
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "datacache", "datacache\datacache.vcxproj", "{2E7C1C1B-2947-4B7F-9AB3-E23B8A63E053}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "soundemittersystem", "soundemittersystem\soundemittersystem.vcxproj", "{89495F9A-B024-4DC4-A422-A3DA544BFFA1}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier3", "tier3\tier3.vcxproj", "{2016F937-136A-4182-BA4C-E179BE64AD52}"
 EndProject
 Global
@@ -110,6 +112,10 @@ Global
 		{2E7C1C1B-2947-4B7F-9AB3-E23B8A63E053}.Debug|Win32.Build.0 = Debug|Win32
 		{2E7C1C1B-2947-4B7F-9AB3-E23B8A63E053}.Release|Win32.ActiveCfg = Release|Win32
 		{2E7C1C1B-2947-4B7F-9AB3-E23B8A63E053}.Release|Win32.Build.0 = Release|Win32
+		{89495F9A-B024-4DC4-A422-A3DA544BFFA1}.Debug|Win32.ActiveCfg = Debug|Win32
+		{89495F9A-B024-4DC4-A422-A3DA544BFFA1}.Debug|Win32.Build.0 = Debug|Win32
+		{89495F9A-B024-4DC4-A422-A3DA544BFFA1}.Release|Win32.ActiveCfg = Release|Win32
+		{89495F9A-B024-4DC4-A422-A3DA544BFFA1}.Release|Win32.Build.0 = Release|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.ActiveCfg = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.Build.0 = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Release|Win32.ActiveCfg = Release|Win32

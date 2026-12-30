@@ -2271,7 +2271,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="..\game_shared\interval.cpp" />
+    <ClCompile Include="..\game_shared\interval.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include=".\LampBeamProxy.cpp" />
     <ClCompile Include=".\LampHaloProxy.cpp" />
     <ClInclude Include="..\game_shared\mapdata_shared.h" />
@@ -2374,8 +2374,8 @@
     <ClCompile Include="..\game_shared\singleplay_gamerules.cpp" />
     <ClInclude Include="..\game_shared\singleplay_gamerules.h" />
     <ClCompile Include="..\game_shared\SoundEmitterSystem.cpp" />
-    <ClCompile Include="..\game_shared\SoundEmitterSystemBase.cpp" />
-    <ClInclude Include="..\game_shared\SoundEmitterSystemBase.h" />
+    <ClCompile Include="..\public\SoundParametersInternal.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClInclude Include="..\public\SoundEmitterSystem\isoundemittersystembase.h" />
     <ClCompile Include="..\game_shared\soundenvelope.cpp" />
     <ClInclude Include="..\game_shared\soundenvelope.h" />
     <ClCompile Include=".\splinepatch.cpp" />

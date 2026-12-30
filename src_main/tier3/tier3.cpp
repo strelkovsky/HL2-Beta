@@ -9,6 +9,7 @@
 #include "istudiorender.h"
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "vgui/IVGui.h"
 #include "vgui/IInput.h"
 #include "vgui/IPanel.h"
@@ -40,6 +41,7 @@ IDataCache *g_pDataCache = 0;
 IMDLCache *g_pMDLCache = 0;
 IMDLCache *mdlcache = 0;
 IPhysicsCollision *g_pPhysicsCollision = 0;
+ISoundEmitterSystemBase *g_pSoundEmitterSystem = 0;
 
 
 //-----------------------------------------------------------------------------
@@ -51,7 +53,7 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 	// Don't connect twice..
 	Assert( !g_pStudioRender && !studiorender && !g_pMatSystemSurface && !g_pVGui && !g_pVGuiPanel && !g_pVGuiInput &&
 		!g_pVGuiSurface && !g_pDataCache && !g_pMDLCache && !mdlcache && !g_pPhysicsCollision && !g_pVGuiLocalize &&
-		!g_pVGuiSchemeManager && !g_pVGuiSystem );
+		!g_pVGuiSchemeManager && !g_pVGuiSystem && !g_pSoundEmitterSystem );
 
 	for ( int i = 0; i < nFactoryCount; ++i )
 	{
@@ -103,6 +105,10 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 		{
 			g_pPhysicsCollision = ( IPhysicsCollision* )pFactoryList[i]( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL );
 		}
+		if ( !g_pSoundEmitterSystem )
+		{
+			g_pSoundEmitterSystem = ( ISoundEmitterSystemBase* )pFactoryList[i]( SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL );
+		}
 	}
 }
 
@@ -122,4 +128,5 @@ void DisconnectTier3Libraries()
 	g_pMDLCache = 0;
 	mdlcache = 0;
 	g_pPhysicsCollision = 0;
+	g_pSoundEmitterSystem = 0;
 }

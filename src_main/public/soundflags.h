@@ -52,6 +52,7 @@ enum
 enum soundlevel_t
 {
 	SNDLVL_NONE			= 0,
+	SNDLVL_20dB			= 20,			// rustling leaves
 
 	SNDLVL_25dB			= 25,
 	SNDLVL_30dB			= 30,
@@ -88,6 +89,7 @@ enum soundlevel_t
 	SNDLVL_140dB		= 140,	// 0.2
 
 	SNDLVL_150dB		= 150,	// 0.2
+	SNDLVL_180dB		= 180,			// rocket launching
 };
 
 #define ATTN_TO_SNDLVL( a ) (soundlevel_t)(int)((a) ? (50 + 20 / ((float)a)) : 0 )

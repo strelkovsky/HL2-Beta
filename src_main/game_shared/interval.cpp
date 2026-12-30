@@ -5,7 +5,13 @@
 // $NoKeywords: $
 //=============================================================================
 
+#ifdef SOUNDEMITTERSYSTEM_DLL
+#include "tier0/platform.h"
+#include "tier1/strtools.h"
+#include "vstdlib/random.h"
+#else
 #include "cbase.h"
+#endif
 #include "interval.h"
 
 //-----------------------------------------------------------------------------
@@ -47,7 +53,11 @@ float RandomInterval( const interval_t &interval )
 	float out = interval.start;
 	if ( interval.range != 0 )
 	{
+#ifdef SOUNDEMITTERSYSTEM_DLL
+		out += RandomFloat( 0, interval.range );
+#else
 		out += random->RandomFloat( 0, interval.range );
+#endif
 	}
 
 	return out;

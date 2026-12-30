@@ -14,7 +14,7 @@ import zipfile
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "soundemittersystem", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     with zipfile.ZipFile(root / "zip0.zip", "w") as archive:
         archive.writestr("packed.bin", b"abcdef")
         archive.writestr("empty.bin", b"")
+        archive.writestr("scripts/game_sounds_manifest.txt", '"game_sounds_manifest" { "precache_file" "scripts/probe.txt" }')
+        archive.writestr("scripts/probe.txt", '"Probe" { "wave" "vo/$gender/probe.wav" "delay_msec" "125" }')
+        archive.writestr("scripts/global_actors.txt", '"actors" { "probe" "female" }')
+        archive.writestr("maps/test_level_sounds.txt", '"Probe" { "wave" "override.wav" }')
         for model, version in (("test37", 37), ("test44", 44), ("error", 44)):
             header = struct.pack("<4sii64si", b"IDST", version, 123, model.encode(), 512)
             archive.writestr(f"models/{model}.mdl", header.ljust(512, b"\0"))

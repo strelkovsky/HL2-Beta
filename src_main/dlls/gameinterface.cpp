@@ -12,6 +12,8 @@
 //=============================================================================
 
 #include "cbase.h"
+#include "appframework/IAppSystemGroup.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "tier1/tier1.h"
 #include "gamestringpool.h"
 #include "entitymapdata.h"
@@ -69,6 +71,7 @@ INetworkStringTableServer *networkstringtable = NULL;
 IStaticPropMgrServer *staticpropmgr = NULL;
 IUniformRandomStream *random = NULL;
 IEngineSound *enginesound = NULL;
+ISoundEmitterSystemBase *soundemitterbase = NULL;
 ISpatialPartition *partition = NULL;
 IVModelInfo *modelinfo = NULL;
 IEngineTrace *enginetrace = NULL;
@@ -247,6 +250,40 @@ void DrawAllDebugOverlays( void )
 	DrawMessageEntities();
 }
 
+class CServerDLLSharedAppSystems : public IServerDLLSharedAppSystems
+{
+public:
+	CServerDLLSharedAppSystems()
+	{
+		AddAppSystem( "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
+	}
+
+	virtual int	Count()
+	{
+		return m_Systems.Count();
+	}
+	virtual char const *GetDllName( int idx )
+	{
+		return m_Systems[ idx ].m_pModuleName;
+	}
+	virtual char const *GetInterfaceName( int idx )
+	{
+		return m_Systems[ idx ].m_pInterfaceName;
+	}
+private:
+	void AddAppSystem( char const *moduleName, char const *interfaceName )
+	{
+		AppSystemInfo_t sys;
+		sys.m_pModuleName = moduleName;
+		sys.m_pInterfaceName = interfaceName;
+		m_Systems.AddToTail( sys );
+	}
+
+	CUtlVector< AppSystemInfo_t >	m_Systems;
+};
+
+EXPOSE_SINGLE_INTERFACE( CServerDLLSharedAppSystems, IServerDLLSharedAppSystems, SERVER_DLL_SHARED_APPSYSTEMS );
+
 class CServerGameDLL : public IServerGameDLL
 {
 public:
@@ -297,6 +334,7 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 		!(networkstringtable = (INetworkStringTableServer *)engineFactory(INTERFACENAME_NETWORKSTRINGTABLESERVER,NULL)) ||
 		!(staticpropmgr = (IStaticPropMgrServer *)engineFactory(INTERFACEVERSION_STATICPROPMGR_SERVER,NULL)) ||
 		!(random = (IUniformRandomStream *)engineFactory(VENGINE_SERVER_RANDOM_INTERFACE_VERSION, NULL)) ||
+		!(soundemitterbase = (ISoundEmitterSystemBase *)engineFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) ||
 		!(enginesound = (IEngineSound *)engineFactory(IENGINESOUND_SERVER_INTERFACE_VERSION, NULL)) ||
 		!(partition = (ISpatialPartition *)engineFactory(INTERFACEVERSION_SPATIALPARTITION, NULL)) ||
 		!(modelinfo = (IVModelInfo *)engineFactory(VMODELINFO_SERVER_INTERFACE_VERSION, NULL)) ||
@@ -342,6 +380,9 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 	// Add game log system
 	IGameSystem::Add( GameLogSystem() );
 
+	if ( !soundemitterbase->Connect( engineFactory ) )
+		return false;
+
 	if ( !IGameSystem::InitAllSystems() )
 		return false;
 
@@ -372,6 +413,7 @@ void CServerGameDLL::DLLShutdown( void )
 	g_TextStatsMgr.WriteFile( filesystem );
 
 	IGameSystem::ShutdownAllSystems();
+	soundemitterbase = NULL;
 
 	ConVar_Unregister();
 	DisconnectTier1Libraries();

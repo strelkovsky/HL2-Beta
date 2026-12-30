@@ -24,6 +24,7 @@ class IMatSystemSurface;
 class IDataCache;
 class IMDLCache;
 class IPhysicsCollision;
+class ISoundEmitterSystemBase;
 
 namespace vgui
 {
@@ -57,6 +58,7 @@ extern IDataCache *g_pDataCache;	// FIXME: Should IDataCache be in tier2?
 extern IMDLCache *g_pMDLCache;
 extern IMDLCache *mdlcache;
 extern IPhysicsCollision *g_pPhysicsCollision;
+extern ISoundEmitterSystemBase *g_pSoundEmitterSystem;
 
 
 //-----------------------------------------------------------------------------

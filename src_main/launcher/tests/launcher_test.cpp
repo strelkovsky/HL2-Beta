@@ -9,6 +9,7 @@
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
 #include "istudiorender.h"
+#include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "vstdlib/jobthread.h"
 #include "vphysics_interface.h"
 #include "vphysics/object_hash.h"
@@ -128,12 +129,45 @@ static void TestMDLCache( CreateInterfaceFn factory )
 	CHECK( cache->Release( handle ) == 0 );
 }
 
+static void TestSoundEmitterSystem( CreateInterfaceFn factory )
+{
+	HMODULE module = LoadLibraryA( "soundemittersystem.dll" );
+	CHECK( module );
+	auto create = (CreateInterfaceFn)GetProcAddress( module, "CreateInterface" );
+	CHECK( create );
+	auto *emitter = (ISoundEmitterSystemBase *)create( SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL );
+	CHECK( emitter && emitter->Connect( factory ) && emitter->Init() == INIT_OK );
+
+	// A listen server and its client share the same manifest and map overrides.
+	CHECK( emitter->ModInit() && emitter->ModInit() && emitter->GetSoundCount() == 1 );
+	CSoundParameters params;
+	CHECK( emitter->GetActorGender( "models/probe.mdl" ) == GENDER_FEMALE );
+	CHECK( emitter->GetParametersForSound( "Probe", params, GENDER_FEMALE ) );
+	CHECK( !strcmp( params.soundname, "vo/female/probe.wav" ) && params.delay_msec == 125 );
+	emitter->AddSoundOverrides( "maps/test_level_sounds.txt" );
+	emitter->AddSoundOverrides( "maps/test_level_sounds.txt" );
+	CHECK( emitter->GetParametersForSound( "Probe", params, GENDER_NONE ) );
+	CHECK( !strcmp( params.soundname, "override.wav" ) && params.delay_msec == 0 );
+	emitter->ClearSoundOverrides();
+	emitter->ModShutdown();
+	CHECK( emitter->GetParametersForSound( "Probe", params, GENDER_MALE ) );
+	CHECK( !strcmp( params.soundname, "vo/male/probe.wav" ) );
+	emitter->ModShutdown();
+	CHECK( emitter->GetSoundCount() == 0 );
+	emitter->Shutdown();
+	emitter->Disconnect();
+	FreeLibrary( module );
+}
+
 static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 {
 	auto *fs = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
 	CHECK( fs && factory( BASEFILESYSTEM_INTERFACE_VERSION, NULL ) == static_cast<IBaseFileSystem *>( fs ) );
 	fs->AddSearchPath( baseDir, "TEST" );
 	TestMDLCache( factory );
+	fs->AddSearchPath( baseDir, "GAME", PATH_ADD_TO_HEAD );
+	TestSoundEmitterSystem( factory );
+	fs->RemoveSearchPath( baseDir, "GAME" );
 
 	CUtlBuffer src, dst;
 	src.Put( "abcdef", 6 );
