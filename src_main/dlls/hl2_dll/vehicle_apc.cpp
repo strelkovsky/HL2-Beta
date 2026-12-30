@@ -193,6 +193,7 @@ void CPropAPC::Precache( void )
 {
 	BaseClass::Precache();
 	UTIL_PrecacheOther( "apc_missile" );
+	PrecacheScriptSound( "Weapon_AR2.Single" );
 }
 
 //-----------------------------------------------------------------------------
@@ -490,11 +491,11 @@ void CPropAPC::FireCannon( void )
 			m_flCannonTime = gpGlobals->curtime + 2.0f;
 		}
 		FireBullets( 1, m_vecGunOrigin, m_vecGunAimForward, VECTOR_CONE_8DEGREES,
-			MAX_TRACE_LENGTH, GetAmmoDef()->Index( "AR2" ), 1 );
+			MAX_TRACE_LENGTH, GetAmmoDef()->Index( "MediumRound" ), 1 );
 		QAngle flash;
 		VectorAngles( m_vecGunAimForward, flash );
 		g_pEffects->MuzzleFlash( m_vecGunOrigin, flash, 2.0f, MUZZLEFLASH_TYPE_DEFAULT );
-		EmitSound( "PropAPC.FireCannon" );
+		EmitSound( "Weapon_AR2.Single" );
 		return;
 	}
 

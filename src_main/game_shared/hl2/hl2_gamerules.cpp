@@ -61,6 +61,10 @@ float CHalfLife2::AdjustPlayerDamageInflicted( float damage )
 // inventory compatible while applying each release weapon's damage values.
 float CHalfLife2::GetWeaponAmmoDamage( CBaseEntity *shooter, int ammoType, float damage )
 {
+    // The APC fires AR2 rounds directly, without an active weapon entity.
+    if ( shooter && FClassnameIs( shooter, "prop_vehicle_apc" ) && ammoType == GetAmmoDef()->Index( "MediumRound" ) )
+        return sk_npc_dmg_ar2.GetFloat();
+
     CBaseCombatCharacter *combat = shooter ? shooter->MyCombatCharacterPointer() : NULL;
     CBaseCombatWeapon *weapon = combat ? combat->GetActiveWeapon() : NULL;
     if ( !weapon || weapon->GetPrimaryAmmoType() != ammoType ) return damage;
