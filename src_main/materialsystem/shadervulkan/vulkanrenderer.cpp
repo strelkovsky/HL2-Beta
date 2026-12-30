@@ -9,6 +9,7 @@
 #include <vulkan/vulkan_raii.hpp>
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <stdexcept>
 #include <vector>
 #include <map>
@@ -671,7 +672,15 @@ struct FrameRenderer::Impl
             const auto features = gpu.getFeatures();
             Adapter info = {{}, props.vendorID, props.deviceID, props.driverVersion,
                             features.textureCompressionBC != 0,
-                            features.samplerAnisotropy ? int(props.limits.maxSamplerAnisotropy) : 1};
+                            features.samplerAnisotropy ? int(props.limits.maxSamplerAnisotropy) : 1, 0};
+            const auto memory = gpu.getMemoryProperties();
+            vk::DeviceSize bytes = 0;
+            for (uint32_t i = 0; i < memory.memoryHeapCount; ++i)
+            {
+                if (memory.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal)
+                    bytes += memory.memoryHeaps[i].size;
+            }
+            info.videoMemoryBytes = int(std::min<vk::DeviceSize>(bytes, INT_MAX));
             strcpy_s(info.name, props.deviceName.data());
             adapters.push_back(info);
         }

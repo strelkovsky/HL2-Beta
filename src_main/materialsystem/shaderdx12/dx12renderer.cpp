@@ -446,7 +446,16 @@ struct FrameRenderer::Impl
 
             LARGE_INTEGER driver{};
             gpu->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
-            Adapter info{{}, desc.VendorId, desc.DeviceId, driver.LowPart, true, D3D12_MAX_MAXANISOTROPY};
+            // The engine reports bytes through a signed 32-bit interface. For UMA
+            // adapters without dedicated VRAM, use the local segment budget.
+            UINT64 bytes = desc.DedicatedVideoMemory;
+            ComPtr<IDXGIAdapter3> adapter3;
+            DXGI_QUERY_VIDEO_MEMORY_INFO local{};
+            if (!bytes && SUCCEEDED(gpu.As(&adapter3)) &&
+                SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)))
+                bytes = local.Budget;
+            Adapter info{{}, desc.VendorId, desc.DeviceId, driver.LowPart, true, D3D12_MAX_MAXANISOTROPY,
+                         int(std::min<UINT64>(bytes, INT_MAX))};
             WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, info.name, sizeof(info.name), nullptr, nullptr);
             if (adapters.size() == size_t(selected)) device = candidate;
             adapters.push_back(info);

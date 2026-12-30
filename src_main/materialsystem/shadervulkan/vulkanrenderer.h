@@ -222,6 +222,7 @@ public:
         unsigned int vendor, device, driver;
         bool compressionBC;
         int maxAnisotropy;
+        int videoMemoryBytes;
     };
 
     FrameRenderer(int adapter);

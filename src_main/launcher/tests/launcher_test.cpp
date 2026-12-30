@@ -91,11 +91,16 @@ public:
 			uint maxDXLevel, recommendedDXLevel;
 			materials->GetDXLevelDefaults( maxDXLevel, recommendedDXLevel );
 			CHECK( maxDXLevel == 90 && recommendedDXLevel == ( info.m_VendorID == 0x10de ? 81 : 90 ) );
-			CHECK( config.dxSupportLevel == recommendedDXLevel );
+			CHECK( config.dxSupportLevel == ( CommandLine()->FindParm( "-dxlevel" ) ? maxDXLevel : recommendedDXLevel ) );
 			CHECK( config.m_VideoMode.m_Width == 800 && config.m_VideoMode.m_Height == 600 );
 			CHECK( config.skipMipLevels == 1 && !config.UseSpecular() && !config.nFullbright );
 			MaterialSystem_Config001_t *legacy = (MaterialSystem_Config001_t*)m_factory( MATERIALSYSTEM_CONFIG_VERSION_001, NULL );
 			CHECK( legacy && legacy->skipMipLevels == 1 && !legacy->bShowSpecular );
+			CHECK( legacy->m_DepthBias_Decal == -262144.0f && legacy->m_SlopeScaleDepthBias_Decal == -0.5f );
+			MaterialSystem_Config_t overrideConfig = config;
+			overrideConfig.dxSupportLevel = 98;
+			materials->OverrideConfig( overrideConfig, false );
+			CHECK( config.dxSupportLevel == maxDXLevel && legacy->dxSupportLevel == maxDXLevel );
 			materials->ModShutdown();
 		}
 		fprintf( stderr, "[Init]" );

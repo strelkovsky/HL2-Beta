@@ -1504,7 +1504,8 @@ void CMaterialSystem::GenerateConfigFromConfigKeyValues( MaterialSystem_Config_t
 	MaterialAdapterInfo_t adapterInfo;
 	g_pShaderDeviceMgr->GetAdapterInfo( m_nAdapter, adapterInfo );
 
-	pConfig->dxSupportLevel = CommandLine()->ParmValue( "-dxlevel", adapterInfo.m_nDXSupportLevel );
+	int nDXLevel = CommandLine()->ParmValue( "-dxlevel", adapterInfo.m_nDXSupportLevel );
+	pConfig->dxSupportLevel = min( nDXLevel, adapterInfo.m_nMaxDXSupportLevel );
 	m_bGeneratedConfig = true;
 	KeyValues *pKeyValues = new KeyValues( "config" );
 	if ( !GetRecommendedConfigurationInfo( pConfig->dxSupportLevel, pKeyValues ) )
@@ -1553,8 +1554,8 @@ static ConVar mat_dxlevel(			"mat_dxlevel", "0" );
 extern ConVar mat_picmip;
 static ConVar mat_slopescaledepthbias_normal( "mat_slopescaledepthbias_normal", "0.0f", FCVAR_CHEAT );
 static ConVar mat_depthbias_normal( "mat_depthbias_normal", "0.0f", FCVAR_CHEAT );
-static ConVar mat_slopescaledepthbias_decal( "mat_slopescaledepthbias_decal", "-1.0f", FCVAR_CHEAT );
-static ConVar mat_depthbias_decal(	"mat_depthbias_decal", "-0.001f", FCVAR_CHEAT  );
+static ConVar mat_slopescaledepthbias_decal( "mat_slopescaledepthbias_decal", "-0.5", FCVAR_CHEAT );		// Reciprocals of these biases sent to API
+static ConVar mat_depthbias_decal(	"mat_depthbias_decal", "-262144", FCVAR_CHEAT  );						//
 
 static ConVar mat_slopescaledepthbias_shadowmap( "mat_slopescaledepthbias_shadowmap", "16", FCVAR_CHEAT );
 static ConVar mat_depthbias_shadowmap(	"mat_depthbias_shadowmap", "0.0005", FCVAR_CHEAT  );
@@ -1909,6 +1910,16 @@ bool CMaterialSystem::OverrideConfig( const MaterialSystem_Config_t &_config, bo
 {
 	Assert( m_bGeneratedConfig );
 	MaterialSystem_Config_t config = _config;
+	if ( config.dxSupportLevel > g_MaterialSystemConfig.dxSupportLevel )
+	{
+		MaterialAdapterInfo_t info;
+		g_pShaderDeviceMgr->GetAdapterInfo( m_nAdapter, info );
+		if ( config.dxSupportLevel > info.m_nMaxDXSupportLevel )
+		{
+			config.dxSupportLevel = info.m_nMaxDXSupportLevel;
+			mat_dxlevel.SetValue( config.dxSupportLevel );
+		}
+	}
 	if ( config.dxSupportLevel != g_MaterialSystemConfig.dxSupportLevel )
 	{
 		g_MaterialSystemConfig.dxSupportLevel = config.dxSupportLevel;

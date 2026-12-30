@@ -452,16 +452,16 @@ void CShaderDeviceMgrBase::ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) co
 	{
 		// First, set the max dx level
 		int nMaxDXSupportLevel = pDeviceKeyValues->GetInt( "MaxDXLevel", 0 );
-		if ( nMaxDXSupportLevel != 0 )
+		if ( nMaxDXSupportLevel > 0 )
 		{
-			caps.m_nMaxDXSupportLevel = nMaxDXSupportLevel;
+			caps.m_nMaxDXSupportLevel = min( nMaxDXSupportLevel, caps.m_nMaxDXSupportLevel );
 		}
 
 		// Next, set the preferred dx level
 		int nDXSupportLevel = pDeviceKeyValues->GetInt( "DXLevel", 0 );
-		if ( nDXSupportLevel != 0 )
+		if ( nDXSupportLevel > 0 )
 		{
-			caps.m_nDXSupportLevel = nDXSupportLevel;
+			caps.m_nDXSupportLevel = min( nDXSupportLevel, caps.m_nMaxDXSupportLevel );
 		}
 		else
 		{
@@ -562,8 +562,7 @@ bool CShaderDeviceMgrBase::GetRecommendedConfigurationInfo( int nAdapter, int nD
 	LoadConfig( pMemoryKeyValues, pConfiguration );
 
 	// override with texture memory-size based overrides
-	IMaterialSystemHardwareConfig *pHardwareConfig = (IMaterialSystemHardwareConfig*)QueryInterface( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION );
-	int nTextureMemorySize = pHardwareConfig ? pHardwareConfig->TextureMemorySize() : 0;
+	int nTextureMemorySize = GetVidMemBytes( nAdapter );
 	int vidMemMB = nTextureMemorySize / ( 1024 * 1024 );
 	KeyValues *pVidMemKeyValues = FindVidMemSpecificConfig( pCfg, vidMemMB );
 	if ( pVidMemKeyValues )
