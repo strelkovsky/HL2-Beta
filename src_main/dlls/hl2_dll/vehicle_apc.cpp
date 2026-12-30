@@ -21,6 +21,8 @@
 #include "explode.h"
 #include "te_effect_dispatch.h"
 #include "EntityFlame.h"
+#include "gib.h"
+#include "shake.h"
 #include "apc_missile.inl"
 
 extern ConVar g_debug_vehicledriver;
@@ -29,6 +31,14 @@ static const float APC_GUN_RANGE = 1250.0f;
 
 #define	COVER_TIME		( 15.0 )
 static ConVar sk_apc_health( "sk_apc_health", "750" );
+
+extern short g_sModelIndexFireball;
+static const char *s_APCChunks[] =
+{
+	"models/gibs/helicopter_brokenpiece_01.mdl",
+	"models/gibs/helicopter_brokenpiece_02.mdl",
+	"models/gibs/helicopter_brokenpiece_03.mdl"
+};
 
 static const char *s_APCWreck[] =
 {
@@ -95,6 +105,7 @@ public:
 	void InputDestroy( inputdata_t &data );
 	void FireDying();
 	void CreateCorpse();
+	void ThrowChunk( const Vector &origin );
 	void DamageEffects( const Vector &point, int stage );
 	void	Spawn(void);
 	void	ItemPostFrame( CBasePlayer *player );
@@ -214,6 +225,8 @@ void CPropAPC::Precache( void )
 	UTIL_PrecacheOther( "apc_missile" );
 	for ( int i = 0; i < ARRAYSIZE( s_APCWreck ); ++i )
 		engine->PrecacheModel( s_APCWreck[i] );
+	for ( int i = 0; i < ARRAYSIZE( s_APCChunks ); ++i )
+		engine->PrecacheModel( s_APCChunks[i] );
 	PrecacheScriptSound( "Weapon_AR2.Single" );
 }
 
@@ -312,6 +325,21 @@ int CPropAPC::OnTakeDamage( const CTakeDamageInfo &info )
 		// Let map outputs release suspended vehicles before the death volley.
 		m_lifeState = LIFE_DYING;
 		m_OnDeath.FireOutput( attacker, this );
+
+		CPASFilter filter( GetAbsOrigin() );
+		for ( int i = 0; i < 5; ++i )
+		{
+			Vector point;
+			for ( int axis = 0; axis < 3; ++axis )
+				point[axis] = random->RandomFloat( GetAbsMins()[axis], GetAbsMaxs()[axis] );
+			te->Explosion( filter, random->RandomFloat( 0, 1 ), &point, g_sModelIndexFireball,
+				random->RandomInt( 4, 10 ), random->RandomInt( 8, 15 ),
+				TE_EXPLFLAG_NODLIGHTS | ( i < 2 ? 0 : TE_EXPLFLAG_NOPARTICLES ), 100, 0 );
+		}
+		int count = random->RandomInt( 1, 4 );
+		for ( int i = 0; i < count; ++i )
+			ThrowChunk( WorldSpaceCenter() );
+
 		m_iGrenadeSalvoLeft = 4;
 		m_flGrenadeTime = gpGlobals->curtime;
 		SetNextThink( gpGlobals->curtime );
@@ -322,6 +350,34 @@ int CPropAPC::OnTakeDamage( const CTakeDamageInfo &info )
 	if ( stage != m_iHealth * 4 / m_iMaxHealth )
 		DamageEffects( info.GetDamagePosition(), 4 - stage );
 	return 1;
+}
+
+void CPropAPC::ThrowChunk( const Vector &origin )
+{
+	CGib *chunk = static_cast<CGib *>( CreateEntityByName( "gib" ) );
+	if ( !chunk )
+		return;
+
+	chunk->SetAbsOrigin( origin );
+	chunk->SetAbsAngles( QAngle( random->RandomFloat( -90, 90 ), random->RandomFloat( -90, 90 ), 0 ) );
+	chunk->Spawn( s_APCChunks[random->RandomInt( 0, ARRAYSIZE( s_APCChunks ) - 1 )] );
+	chunk->SetBloodColor( DONT_BLEED );
+	chunk->SetOwnerEntity( this );
+	chunk->m_lifeTime = random->RandomFloat( 6, 8 );
+	Vector velocity;
+	AngleVectors( QAngle( random->RandomFloat( -40, 0 ), random->RandomFloat( 0, 360 ), 0 ), &velocity );
+	velocity *= random->RandomFloat( 300, 900 );
+	velocity += GetAbsVelocity();
+	chunk->SetAbsVelocity( velocity );
+	IPhysicsObject *body = chunk->VPhysicsInitNormal( SOLID_VPHYSICS, chunk->GetSolidFlags(), false );
+	if ( body )
+	{
+		AngularImpulse spin = RandomAngularImpulse( -180, 180 );
+		body->SetVelocity( &velocity, &spin );
+	}
+	CEntityFlame *flame = CEntityFlame::Create( chunk );
+	if ( flame )
+		flame->SetLifetime( chunk->m_lifeTime );
 }
 
 void CPropAPC::DamageEffects( const Vector &point, int stage )
@@ -351,7 +407,10 @@ void CPropAPC::DamageEffects( const Vector &point, int stage )
 			trail->SetAbsOrigin( origin );
 		trail->SetLocalAngles( QAngle( -90, 0, 0 ) );
 	}
-	ExplosionCreate( origin, vec3_angle, this, 1000, 500, false, SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS );
+	ExplosionCreate( origin, vec3_angle, this, 1000, 500, false,
+		SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS | SF_ENVEXPLOSION_NOSMOKE );
+	UTIL_ScreenShake( origin, 25, 150, 1, 750, SHAKE_START );
+	ThrowChunk( origin );
 }
 
 void CPropAPC::FireDying()
