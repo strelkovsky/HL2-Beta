@@ -90,13 +90,20 @@ namespace Mdl44Sequence
     // SE2007 stores animation indices as possibly unaligned 16-bit values.
     struct AnimationIndices
     {
-        AnimationIndices() : data(NULL), count(0) {}
-        AnimationIndices(const unsigned char *bytes,size_t size) : data(bytes), count(size) {}
+        AnimationIndices() : data(NULL), count(0), localCount(0) {}
+        AnimationIndices(const unsigned char *bytes,size_t size,size_t animations=32768)
+            : data(bytes), count(size), localCount(animations) {}
         size_t size() const { return count; }
         bool empty() const { return count==0; }
         unsigned int operator[](size_t index) const
-        { int16_t value; std::memcpy(&value,data+index*2,sizeof(value)); return static_cast<unsigned int>(value); }
-        const unsigned char *data; size_t count;
+        {
+            int16_t value;
+            std::memcpy(&value,data+index*2,sizeof(value));
+            // SE2007 pLocalAnimdesc falls back to clip zero for a bad reference.
+            // Retail Smokestack's fall sequence refers to clip 1 in a one-clip MDL.
+            return value>=0 && static_cast<size_t>(value)<localCount ? static_cast<unsigned int>(value) : 0;
+        }
+        const unsigned char *data; size_t count, localCount;
     };
     // Bone weights are float values in the source MDL and may be unaligned.
     struct BoneWeights
@@ -252,12 +259,8 @@ namespace Mdl44Sequence
                 static_cast<size_t>(blendOffset)>length-at) return false;
             const size_t blendStart=at+static_cast<size_t>(blendOffset);
             if (static_cast<size_t>(blendCount)>(length-blendStart)/2) return false;
-            for(int32_t j=0;j<blendCount;++j)
-            {
-                const int16_t anim=Mdl44Animation::ReadI16(p,blendStart+size_t(j)*2);
-                if (anim<0 || static_cast<size_t>(anim)>=animCount) return false;
-            }
-            seq.animations=AnimationIndices(p+blendStart,static_cast<size_t>(blendCount));
+            if (header.numlocalanim<0 || (blendCount && !animCount)) return false;
+            seq.animations=AnimationIndices(p+blendStart,static_cast<size_t>(blendCount),animCount);
             const int32_t eventCount=ReadI32(p,at+24), eventOffset=ReadI32(p,at+28);
             if (eventCount<0 || eventOffset<0 || static_cast<size_t>(eventOffset)>length-at) return false;
             const size_t eventStart=at+static_cast<size_t>(eventOffset);
