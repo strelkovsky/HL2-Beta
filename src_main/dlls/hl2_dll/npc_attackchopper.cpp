@@ -14,6 +14,7 @@
 ****/
 #include "cbase.h"
 #include "AI_Network.h"
+#include "AI_Memory.h"
 #include "AI_Default.h"
 #include "AI_Schedule.h"
 #include "AI_Hull.h"
@@ -92,6 +93,21 @@ public:
 			SetHealth( GetMaxHealth() * data.value.Float() * 0.01f );
 	}
 
+	// Map volumes let the helicopter follow a player under cover.
+	// This only affects point selection, not line of sight for firing.
+	virtual bool TestPathVisibility() const { return !m_bIgnorePathVisibilityTests; }
+	void SetPathVisibilityTests( bool enable )
+	{
+		GetEnemies()->SetUnforgettable( GetEnemy(), !enable );
+		if ( m_bIgnorePathVisibilityTests != !enable )
+		{
+			m_bIgnorePathVisibilityTests = !enable;
+			InvalidatePathTarget();
+		}
+	}
+	void InputEnablePathVisibilityTests( inputdata_t &data ) { SetPathVisibilityTests( true ); }
+	void InputDisablePathVisibilityTests( inputdata_t &data ) { SetPathVisibilityTests( false ); }
+	bool m_bIgnorePathVisibilityTests;
 	bool m_bIndestructible;
 	COutputInt m_OnHealthChanged;
 
@@ -105,6 +121,9 @@ LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
 
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_bIgnorePathVisibilityTests, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "EnablePathVisibilityTests", InputEnablePathVisibilityTests ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "DisablePathVisibilityTests", InputDisablePathVisibilityTests ),
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_bIndestructible, FIELD_BOOLEAN ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "BecomeIndestructible", InputBecomeIndestructible ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_FLOAT, "SetHealthFraction", InputSetHealthFraction ),
@@ -152,6 +171,7 @@ void CNPC_AttackHelicopter::Spawn( void )
 	SetHullType(HULL_LARGE_CENTERED);
 	SetHullSizeNormal();
 
+	m_bIgnorePathVisibilityTests = false;
 	m_iMaxHealth = m_iHealth = sk_helicopter_health.GetInt();
 
 	m_flFieldOfView = -0.707; // 270 degrees

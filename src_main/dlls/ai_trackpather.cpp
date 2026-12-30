@@ -210,7 +210,7 @@ void CAI_TrackPather::UpdateTargetPosition( void )
 		return;
 
 	// Find the best position to be on our path
-	CPathTrack *pDest = BestPointOnPath( targetPos, m_flAvoidDistance, true, m_bChooseFarthestPoint );
+	CPathTrack *pDest = BestPointOnPath( targetPos, m_flAvoidDistance, TestPathVisibility(), m_bChooseFarthestPoint );
 
 	if ( CPathTrack::ValidPath( pDest ) == NULL )
 	{
@@ -782,8 +782,7 @@ void CAI_TrackPather::SetPathPointPreference( bool farthest )
 	{
 		m_bChooseFarthestPoint = farthest;
 		// Invalidate the movement threshold even if the player stands still.
-		m_flEnemyPathUpdateTime = gpGlobals->curtime;
-		m_vecLastGoalCheckPosition = vec3_invalid;
+		InvalidatePathTarget();
 	}
 }
 

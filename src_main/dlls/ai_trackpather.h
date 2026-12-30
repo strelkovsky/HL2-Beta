@@ -62,6 +62,8 @@ protected:
 	void InputChooseNearestPathPoint( inputdata_t &inputdata );
 	void InputChooseFarthestPathPoint( inputdata_t &inputdata );
 	void SetPathPointPreference( bool farthest );
+	virtual bool TestPathVisibility() const { return true; }
+	void InvalidatePathTarget() { m_flEnemyPathUpdateTime = gpGlobals->curtime; m_vecLastGoalCheckPosition = vec3_invalid; }
 	virtual float GetFarthestPathDistance() const { return 1e10f; }
 	void InputStopBreakableMovement( inputdata_t &inputdata );
 	virtual void	InputStartPatrol( inputdata_t &inputdata );

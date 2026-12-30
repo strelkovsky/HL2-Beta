@@ -32,6 +32,7 @@ struct AI_EnemyInfo_t
 	float			timeLastReacquired;
 	float			flLastTimeSeen;		// Last time enemy was seen
 	bool			bDangerMemory;		// Memory of danger position w/o Enemy pointer
+	bool			bUnforgettable;		// Scripted pursuit can outlast the normal discard timeout.
 	bool			bEludedMe;			// True if enemy not at last known location 
 
 	DECLARE_SIMPLE_DATADESC();
@@ -63,6 +64,7 @@ public:
 	const Vector &	LastKnownPosition( CBaseEntity *pEnemy );
 	float			LastTimeSeen( CBaseEntity *pEnemy );
 	
+	void			SetUnforgettable( CBaseEntity *pEnemy, bool unforgettable );
 	void			MarkAsEluded( CBaseEntity *enemy );						// Don't know where he is (whole squad)
 	bool			HasEludedMe( CBaseEntity *pEnemy );
 	

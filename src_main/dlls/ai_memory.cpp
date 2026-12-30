@@ -28,6 +28,7 @@ AI_EnemyInfo_t::AI_EnemyInfo_t(void)
 	vLastKnownLocation	= vec3_origin;
 	timeValidEnemy		= 0;
 	timeLastReacquired = 0;
+	bUnforgettable = false;
 }
 
  
@@ -123,6 +124,7 @@ BEGIN_SIMPLE_DATADESC( AI_EnemyInfo_t )
 	DEFINE_FIELD( AI_EnemyInfo_t, timeLastReacquired, FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, flLastTimeSeen, 	FIELD_TIME ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bDangerMemory, 		FIELD_BOOLEAN ),
+	DEFINE_FIELD( AI_EnemyInfo_t, bUnforgettable, FIELD_BOOLEAN ),
 	DEFINE_FIELD( AI_EnemyInfo_t, bEludedMe, 			FIELD_BOOLEAN ),
 	// NOT SAVED nextEMemory
 END_DATADESC()
@@ -192,6 +194,15 @@ AI_EnemyInfo_t *CAI_Enemies::Find( CBaseEntity *pEntity, bool bTryDangerMemory )
 
 //-----------------------------------------------------------------------------
 
+void CAI_Enemies::SetUnforgettable( CBaseEntity *pEnemy, bool unforgettable )
+{
+	if ( !pEnemy )
+		return;
+	AI_EnemyInfo_t *memory = Find( pEnemy );
+	if ( memory )
+		memory->bUnforgettable = unforgettable;
+}
+
 const float ENEMY_DISCARD_TIME = 60;
 
 void CAI_Enemies::RefreshMemories( CBaseEntity *pCurrentEnemy )
@@ -211,7 +222,7 @@ void CAI_Enemies::RefreshMemories( CBaseEntity *pCurrentEnemy )
 		CMemMap::IndexType_t iNext = m_Map.NextInorder( i ); // save so can remove
 		if ( !pEnemy || 
 			 ( pEnemy->MyNPCPointer() != NULL && pEnemy->MyNPCPointer()->GetState() == NPC_STATE_DEAD ) ||
-			 gpGlobals->curtime > pMemory->flLastTimeSeen + ENEMY_DISCARD_TIME )
+			 ( !pMemory->bUnforgettable && gpGlobals->curtime > pMemory->flLastTimeSeen + ENEMY_DISCARD_TIME ) )
 		{
 			// A non-interruptible task can still reference this target after it dies.
 			// Keep its position without keeping the enemy eligible for selection.
