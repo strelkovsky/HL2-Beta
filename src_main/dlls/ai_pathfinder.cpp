@@ -1257,13 +1257,16 @@ static_assert( int(bits_BUILD_GROUND) == int(bits_CAP_MOVE_GROUND) &&
 class CPathfindNearestNodeFilter : public INearestNodeFilter
 {
 public:
-	CPathfindNearestNodeFilter( CAI_Pathfinder *finder, const Vector &point, bool toNode, int flags, float tolerance )
+	CPathfindNearestNodeFilter( CAI_Pathfinder *finder, const Vector &point, bool toNode, int flags, float tolerance, int connectedTo = NO_NODE )
 		: m_finder( finder ), m_point( point ), m_toNode( toNode ), m_tolerance( tolerance ),
 		  m_moves( flags & (bits_BUILD_GROUND | bits_BUILD_FLY | bits_BUILD_JUMP | bits_BUILD_CLIMB) ),
-		  m_tries( 0 ), m_route( NULL ) {}
+		  m_connectedTo( connectedTo ), m_tries( 0 ), m_route( NULL ) {}
 
 	bool IsValid( CAI_Node *node )
 	{
+		if ( m_connectedTo != NO_NODE && !m_finder->GetNetwork()->IsConnected( m_connectedTo, node->GetId() ) )
+			return false;
+
 		int i;
 		for ( i = 0; i < node->NumLinks(); ++i )
 		{
@@ -1292,6 +1295,7 @@ private:
 	bool m_toNode;
 	float m_tolerance;
 	int m_moves;
+	int m_connectedTo;
 	int m_tries;
 	AI_Waypoint_t *m_route;
 };
@@ -1309,6 +1313,33 @@ AI_Waypoint_t *CAI_Pathfinder::BuildNodeRoute (const Vector &vStart, const Vecto
 	CPathfindNearestNodeFilter to( this, vEnd, false, buildFlags, goalTolerance );
 	int destID = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vEnd, &to );
 	AI_Waypoint_t *destRoute = to.Route();
+	// The closest air nodes can form an isolated pair inside a container.
+	// Try another endpoint on the opposite component before giving up.
+	// RouteToNode/RouteFromNode still sweep the hull along every leg,
+	// including detours around an opening with no direct line of sight.
+	if ( destRoute && (buildFlags & bits_BUILD_FLY) && !GetNetwork()->IsConnected( srcID, destID ) )
+	{
+		CPathfindNearestNodeFilter alternateStart( this, vStart, true, buildFlags, goalTolerance, destID );
+		int alternate = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vStart, &alternateStart, false );
+		if ( alternateStart.Route() )
+		{
+			DeleteAll( srcRoute );
+			srcRoute = alternateStart.Route();
+			srcID = alternate;
+		}
+		else
+		{
+			CPathfindNearestNodeFilter alternateEnd( this, vEnd, false, buildFlags, goalTolerance, srcID );
+			alternate = GetNetwork()->NearestNodeToNPCAtPoint( GetOuter(), vEnd, &alternateEnd, false );
+			if ( alternateEnd.Route() )
+			{
+				DeleteAll( destRoute );
+				destRoute = alternateEnd.Route();
+				destID = alternate;
+			}
+		}
+	}
+
 	if ( !destRoute || (srcID != destID && !GetNetwork()->IsConnected(srcID, destID)) )
 	{
 		DeleteAll( srcRoute );
