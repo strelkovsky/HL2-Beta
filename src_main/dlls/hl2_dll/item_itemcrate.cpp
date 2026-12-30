@@ -156,6 +156,13 @@ void CItem_ItemCrate::InputKill( inputdata_t &data )
 //-----------------------------------------------------------------------------
 int CItem_ItemCrate::OnTakeDamage( const CTakeDamageInfo &info )
 {
+	if ( info.GetDamageType() & DMG_AIRBOAT )
+	{
+		CTakeDamageInfo gunHit = info;
+		gunHit.ScaleDamage( 10.0f );
+		return BaseClass::OnTakeDamage( gunHit );
+	}
+
 	return BaseClass::OnTakeDamage( info );
 }
 
