@@ -921,6 +921,14 @@ KeyValues* CMaterial::InitializeShader( KeyValues& keyValues )
 		if ( !pFallbackSection ) pFallbackSection = keyValues.FindKey( "LightmappedGeneric_DX9" );
 	}
 
+	// Orange Box water enables the reflection target and its local LOD
+	// override together in the DX9 conditional block.
+	if ( !g_config.bEditMode && HardwareConfig()->GetDXSupportLevel() >= 90 &&
+		 !Q_stricmp( keyValues.GetName(), "Water" ) )
+	{
+		pFallbackSection = keyValues.FindKey( ">=DX90" );
+	}
+
 	// Orange Box model materials may put the only base texture inside
 	// a hardware fallback. Keep that block through the shader fallback chain.
 	KeyValues *modelTextures = NULL;
