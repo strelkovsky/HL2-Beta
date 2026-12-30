@@ -49,6 +49,12 @@ public:
 	// Get the entity associated with the vehicle.
 	virtual C_BaseEntity *GetVehicleEnt() = 0;
 
+	// Unarmed vehicles have no ammo display.
+	virtual int GetPrimaryAmmoType() const { return -1; }
+	virtual int GetPrimaryAmmoCount() const { return 0; }
+	virtual int GetPrimaryAmmoClip() const { return -1; }
+	virtual bool PrimaryAmmoUsesClips() const { return false; }
+
 	// Allows the vehicle to change the near clip plane
 	virtual void GetVehicleClipPlanes( float &flZNear, float &flZFar ) const = 0;
 };

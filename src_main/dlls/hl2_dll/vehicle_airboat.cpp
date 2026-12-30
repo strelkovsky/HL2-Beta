@@ -33,6 +33,7 @@ static ConVar sk_airboat_recharge_rate( "sk_airboat_recharge_rate", "15" );
 class CPropAirboat : public CPropVehicleDriveable
 {
 	DECLARE_CLASS( CPropAirboat, CPropVehicleDriveable );
+	DECLARE_SERVERCLASS();
 	DECLARE_DATADESC();
 
 public:
@@ -79,6 +80,13 @@ private:
 
 	bool m_bHasGun;
 	bool m_bGunFiring;
+	// Keep the fractional charge in existing saves. Only replicate the
+	// whole units shown on the HUD, with -1 reserved for an absent gun.
+	void UpdateAmmoCount()
+	{
+		m_nAmmoCount = m_bHasGun ? clamp( (int)ceilf( m_flGunCharge - 0.0001f ), 0, 255 ) : -1;
+	}
+	CNetworkVar( int, m_nAmmoCount );
 	float m_flGunCharge;
 	float m_flNextHeavyShotTime;
 	float m_flLastImpactEffectTime;
@@ -94,6 +102,10 @@ private:
 };
 
 LINK_ENTITY_TO_CLASS( prop_vehicle_airboat, CPropAirboat );
+
+IMPLEMENT_SERVERCLASS_ST( CPropAirboat, DT_PropAirboat )
+	SendPropInt( SENDINFO( m_nAmmoCount ), 9 ),
+END_SEND_TABLE()
 
 //---------------------------------------------------------
 // Save/Restore
@@ -134,6 +146,7 @@ void CPropAirboat::OnRestore()
 	BaseClass::OnRestore();
 	SetBodygroup( 1, m_bHasGun );
 	m_bGunFiring = false;
+	UpdateAmmoCount();
 
 	// Older barnacle grabs could leave a walking driver parented to the
 	// boat with world coordinates stored as a seat offset. Restore only
@@ -177,6 +190,7 @@ void CPropAirboat::Spawn( void )
 	BaseClass::Spawn();
 	SetBodygroup( 1, m_bHasGun );
 	m_flGunCharge = 0.0f;
+	UpdateAmmoCount();
 
 	// Handbrake data.
 	m_flHandbrakeTime = gpGlobals->curtime + 0.1;
@@ -271,6 +285,7 @@ void CPropAirboat::Think(void)
 	{
 		float capacity = sk_airboat_max_ammo.GetFloat();
 		m_flGunCharge = min( capacity, m_flGunCharge + sk_airboat_recharge_rate.GetFloat() * gpGlobals->frametime );
+		UpdateAmmoCount();
 	}
 	
 	// set handbrake after physics sim settles down
@@ -328,6 +343,7 @@ void CPropAirboat::InputEnableGun( inputdata_t &data )
 	m_bHasGun = data.value.Bool();
 	SetBodygroup( 1, m_bHasGun );
 	m_flGunCharge = m_bHasGun ? sk_airboat_max_ammo.GetFloat() : 0.0f;
+	UpdateAmmoCount();
 	m_vecLookCrosshair = vec3_origin;
 	m_vecGunCrosshair = vec3_origin;
 }
@@ -412,6 +428,7 @@ void CPropAirboat::UpdateGun( bool attack )
 	FireGun( barrel, muzzle, forward );
 	// Three firing commands per charge unit, including fractional drain.
 	m_flGunCharge = max( 0.0f, m_flGunCharge - 1.0f / 3.0f );
+	UpdateAmmoCount();
 	if ( m_flGunCharge <= 0.0f )
 		StopGun();
 }

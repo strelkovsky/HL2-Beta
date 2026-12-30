@@ -12,6 +12,7 @@
 #include "hud_numericdisplay.h"
 #include "hud_localize.h"
 #include "iclientmode.h"
+#include "iclientvehicle.h"
 
 #include <vgui_controls/AnimationController.h>
 
@@ -31,10 +32,20 @@ public:
 	void SetAmmo2(int ammo2, bool playAnimation);
 		
 protected:
+	virtual bool ShouldDraw()
+	{
+		// Entering a vehicle hides the driver's personal weapons, but
+		// the mounted gun still uses the primary ammo panel.
+		C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
+		IClientVehicle *vehicle = player ? player->GetVehicle() : NULL;
+		if ( vehicle && vehicle->GetPrimaryAmmoType() >= 0 )
+			return !gHUD.IsHidden( HIDEHUD_HEALTH | HIDEHUD_PLAYERDEAD | HIDEHUD_NEEDSUIT );
+		return CHudElement::ShouldDraw();
+	}
 	virtual void OnThink();
 	
 private:
-	CHandle< C_BaseCombatWeapon > m_hCurrentActiveWeapon;
+	CHandle< C_BaseEntity > m_hCurrentSource;
 	int		m_iAmmo;
 	int		m_iAmmo2;
 };
@@ -72,49 +83,40 @@ void CHudAmmo::VidInit( void )
 //-----------------------------------------------------------------------------
 void CHudAmmo::OnThink()
 {
-	C_BaseCombatWeapon *wpn = GetActiveWeapon();
 	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
-	if (!wpn || !player || !wpn->UsesPrimaryAmmo())
+	IClientVehicle *vehicle = player ? player->GetVehicle() : NULL;
+	C_BaseCombatWeapon *wpn = vehicle ? NULL : GetActiveWeapon();
+	C_BaseEntity *source = vehicle ? vehicle->GetVehicleEnt() : wpn;
+	if ( !player || !source || ( vehicle ? vehicle->GetPrimaryAmmoType() < 0 : !wpn->UsesPrimaryAmmo() ) )
 	{
+		m_hCurrentSource = NULL;
 		SetPaintEnabled(false);
 		SetPaintBackgroundEnabled(false);
 		return;
 	}
-	else
-	{
-		SetPaintEnabled(true);
-		SetPaintBackgroundEnabled(true);
-	}
 
-	// get the ammo in our clip
-	int ammo1 = wpn->Clip1();
-	int ammo2;
-	if (ammo1 < 0)
-	{
-		// we don't use clip ammo, just use the total ammo count
-		ammo1 = player->GetAmmoCount(wpn->GetPrimaryAmmoType());
-		ammo2 = 0;
-	}
-	else
-	{
-		// we use clip ammo, so the second ammo is the total ammo
-		ammo2 = player->GetAmmoCount(wpn->GetPrimaryAmmoType());
-	}
+	SetPaintEnabled(true);
+	SetPaintBackgroundEnabled(true);
 
-	if (wpn == m_hCurrentActiveWeapon)
+	int clip = vehicle ? vehicle->GetPrimaryAmmoClip() : wpn->Clip1();
+	int reserve = vehicle ? vehicle->GetPrimaryAmmoCount() : player->GetAmmoCount( wpn->GetPrimaryAmmoType() );
+	int ammo1 = clip < 0 ? reserve : clip;
+	int ammo2 = clip < 0 ? 0 : reserve;
+
+	if ( source == m_hCurrentSource )
 	{
-		// same weapon, just update counts
-		SetAmmo(ammo1, true);
+		// Same ammo source, just update counts.
+		SetAmmo(ammo1, !vehicle);
 		SetAmmo2(ammo2, true);
 	}
 	else
 	{
-		// diferent weapon, change without triggering
-		SetAmmo(ammo1, false);
+		// Switching between a weapon and a vehicle also changes the layout.
+		SetAmmo(ammo1, !vehicle);
 		SetAmmo2(ammo2, false);
 
 		// update whether or not we show the total ammo display
-		if (wpn->UsesClipsForAmmo1())
+		if ( vehicle ? vehicle->PrimaryAmmoUsesClips() : wpn->UsesClipsForAmmo1() )
 		{
 			SetShouldDisplaySecondaryValue(true);
 			g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("WeaponUsesClips");
@@ -135,7 +137,7 @@ void CHudAmmo::OnThink()
 		{
 			g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("WeaponChanged");
 		}
-		m_hCurrentActiveWeapon = wpn;
+		m_hCurrentSource = source;
 	}
 }
 
@@ -149,6 +151,13 @@ void CHudAmmo::SetAmmo(int ammo, bool playAnimation)
 		if (ammo == 0)
 		{
 			g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("AmmoEmpty");
+		}
+		else if ( !playAnimation )
+		{
+			// A continuously changing charge would restart the seven-pass
+			// glow every frame. Only reset the empty warning on recharge.
+			if ( m_iAmmo == 0 )
+				g_pClientMode->GetViewportAnimationController()->StartAnimationSequence("WeaponChangedRestore");
 		}
 		else if (ammo < m_iAmmo)
 		{
@@ -248,7 +257,7 @@ protected:
 		// set whether or not the panel draws based on if we have a weapon that supports secondary ammo
 		C_BaseCombatWeapon *wpn = GetActiveWeapon();
 		C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
-		if (!wpn || !player)
+		if (!wpn || !player || player->GetVehicle())
 		{
 			m_hCurrentActiveWeapon = NULL;
 			SetPaintEnabled(false);

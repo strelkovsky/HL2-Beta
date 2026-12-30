@@ -7,6 +7,7 @@
 
 #include "cbase.h"
 #include "c_prop_vehicle.h"
+#include "ammodef.h"
 #include "hud.h"		
 #include <vgui_controls/Controls.h>
 #include <Color.h>
@@ -26,6 +27,26 @@ IMPLEMENT_CLIENTCLASS_DT(C_PropVehicleDriveable, DT_PropVehicleDriveable, CPropV
 	RecvPropVector( RECVINFO( m_vecGunCrosshair ) ),
 	RecvPropInt( RECVINFO( m_bEnterAnimOn ) ),
 	RecvPropInt( RECVINFO( m_bExitAnimOn ) ),
+END_RECV_TABLE()
+
+class C_PropAirboat : public C_PropVehicleDriveable
+{
+	DECLARE_CLASS( C_PropAirboat, C_PropVehicleDriveable );
+public:
+	DECLARE_CLIENTCLASS();
+	C_PropAirboat() : m_nAmmoCount( -1 ) {}
+	virtual int GetPrimaryAmmoType() const
+	{
+		return m_nAmmoCount < 0 ? -1 : GetAmmoDef()->Index( "AirboatGun" );
+	}
+	virtual int GetPrimaryAmmoCount() const { return m_nAmmoCount; }
+
+private:
+	int m_nAmmoCount;
+};
+
+IMPLEMENT_CLIENTCLASS_DT( C_PropAirboat, DT_PropAirboat, CPropAirboat )
+	RecvPropInt( RECVINFO( m_nAmmoCount ) ),
 END_RECV_TABLE()
 
 #define ROLL_CURVE_ZERO		20		// roll less than this is clamped to zero
