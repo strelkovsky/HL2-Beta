@@ -668,11 +668,32 @@ void CNPC_Barnacle::AttachTongueToTarget( CBaseEntity *pTouchEnt, Vector vecGrab
 
 	SetActivity( (Activity)ACT_BARNACLE_SLURP );
 
-	SetEnemy( pTouchEnt );
+	// A seated player's origin is relative to the vehicle. Detach first,
+	// then limit the horizontal overshoot of a fast vehicle as in Orange Box.
+	CBasePlayer *player = ToBasePlayer( pTouchEnt );
+	if ( player && player->IsInAVehicle() )
+	{
+		Vector position = player->GetAbsOrigin();
+		QAngle angles = player->GetAbsAngles();
+		player->LeaveVehicle( position, angles );
 
-	Vector origin = GetAbsOrigin();
-	origin.z = pTouchEnt->GetAbsOrigin().z;
-	pTouchEnt->SetLocalOrigin( origin );
+		Vector delta = position - GetAbsOrigin();
+		delta.z = 0;
+		if ( VectorNormalize( delta ) > 20.0f )
+		{
+			Vector target = GetAbsOrigin() + delta * 20.0f;
+			target.z = position.z;
+			player->SetAbsOrigin( target );
+		}
+	}
+	else if ( pTouchEnt->MyNPCPointer() )
+	{
+		Vector origin = GetAbsOrigin();
+		origin.z = pTouchEnt->GetAbsOrigin().z;
+		pTouchEnt->SetAbsOrigin( origin );
+	}
+
+	SetEnemy( pTouchEnt );
 
 	m_bLiftingPrey = true;// indicate that we should be lifting prey.
 	m_flAltitude = (GetAbsOrigin().z - vecGrabPos.z);
