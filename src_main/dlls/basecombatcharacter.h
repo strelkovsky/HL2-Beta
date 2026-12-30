@@ -97,7 +97,7 @@ enum Capability_t
 	bits_CAP_DUCK					= 0x08000000, // cover and reload ducking
 	bits_CAP_NO_HIT_PLAYER			= 0x10000000, // don't hit players
 	bits_CAP_AIM_GUN				= 0x20000000, // Use arms to aim gun, not just body
-	//bits_CAP_NONE					= 0x40000000, // none
+	bits_CAP_NO_HIT_SQUADMATES		= 0x40000000, // check the firing cone for squadmates
 	//bits_CAP_NONE					= 0x80000000, // none
 };
 

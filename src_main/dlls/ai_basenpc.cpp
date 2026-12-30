@@ -3209,6 +3209,32 @@ bool CAI_BaseNPC::Weapon_IsBetterAvailable()
 	return false;
 }
 
+// Orange Box checks both the weapon cone and the space occupied by nearby
+// squadmates. Only a member between the shooter and the target can block fire.
+static bool SquadmateInSpread( CAI_BaseNPC *shooter, const Vector &source, const Vector &target, float spread )
+{
+	Vector aim = target - source;
+	const float range = VectorNormalize( aim );
+	aim.z = 0.0f;
+	CAI_Squad *squad = shooter->GetSquad();
+	AISquadIter_t it;
+	for ( CAI_BaseNPC *mate = squad->GetFirstMember( &it ); mate; mate = squad->GetNextMember( &it ) )
+	{
+		if ( mate == shooter || mate->m_takedamage == DAMAGE_NO )
+			continue;
+		const Vector &pos = mate->GetAbsOrigin();
+		if ( CalcDistanceToLine2D( pos.AsVector2D(), source.AsVector2D(), target.AsVector2D() ) >= 96.0f )
+			continue;
+		Vector dir = pos - source;
+		if ( VectorNormalize( dir ) >= range )
+			continue;
+		const float dot = DotProduct( aim, dir );
+		if ( dot > spread || ( dot > 0.0f && CalcDistanceToLine( pos, source, target ) < mate->GetHullWidth() * 1.414f ) )
+			return true;
+	}
+	return false;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Returns true is weapon has a line of sight.  If bSetConditions is
 //			true, also sets LOC conditions
@@ -3256,6 +3282,21 @@ bool CAI_BaseNPC::WeaponLOSCondition(const Vector &ownerPos, const Vector &targe
 			SetCondition( COND_WEAPON_PLAYER_NEAR_TARGET );
 		}
 		*/
+	}
+	if ( bHaveLOS && ( CapabilitiesGet() & bits_CAP_NO_HIT_SQUADMATES ) && m_pSquad && GetEnemy() )
+	{
+		float spread = 0.92f;
+		if ( GetActiveWeapon() )
+		{
+			const float sine = GetWeaponSpread( GetActiveWeapon(), GetEnemy() ).x;
+			spread = sine > VECTOR_CONE_15DEGREES.x ? sqrtf( max( 0.0f, 1.0f - sine * sine ) ) : 0.99145f;
+		}
+		if ( SquadmateInSpread( this, ownerPos, targetPos, spread ) )
+		{
+			if ( bSetConditions )
+				SetCondition( COND_WEAPON_BLOCKED_BY_FRIEND );
+			return false;
+		}
 	}
 	return bHaveLOS;
 }

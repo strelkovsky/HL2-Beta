@@ -305,7 +305,7 @@ void CNPC_MetroPolice::Spawn( void )
 	m_NPCState			= NPC_STATE_NONE;
 	CapabilitiesAdd( bits_CAP_TURN_HEAD | bits_CAP_ANIMATEDFACE | bits_CAP_MOVE_GROUND | bits_CAP_MOVE_CLIMB);
 	CapabilitiesAdd( bits_CAP_USE_WEAPONS | bits_CAP_AIM_GUN );
-	CapabilitiesAdd( bits_CAP_SQUAD );
+	CapabilitiesAdd( bits_CAP_SQUAD | bits_CAP_NO_HIT_SQUADMATES );
 	CapabilitiesAdd( bits_CAP_DUCK );
 
 	m_HackedGunPos = Vector ( 0, 0, 55 );
@@ -365,6 +365,7 @@ void CNPC_MetroPolice::Weapon_Equip( CBaseCombatWeapon *pWeapon )
 void CNPC_MetroPolice::OnRestore()
 {
 	BaseClass::OnRestore();
+	CapabilitiesAdd( bits_CAP_NO_HIT_SQUADMATES );
 	ApplyMidRangeAttack();
 }
 
