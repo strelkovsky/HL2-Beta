@@ -288,6 +288,9 @@ void CEnvHeadcrabCanisterShared::GetPositionAtTime( float flTime, Vector &vecPos
 		Vector vecUp;
 		CrossProduct( vecForward, vecLeft, vecUp );
 
+		// SetBasisVectors writes only the 3x3 rotation. MatrixMultiply also
+		// reads the translation column, where an uninitialized NaN survives * 0.
+		initToWorld.Identity();
 		initToWorld.SetBasisVectors( vecForward, vecLeft, vecUp );
 	}
 	else
