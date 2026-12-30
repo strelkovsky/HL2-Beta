@@ -1327,6 +1327,12 @@ const char *variant_t::ToString( void ) const
 				(double)matVal[8], (double)matVal[9], (double)matVal[10], (double)matVal[11]);
 			return(szBuf);
 		}
+		case FIELD_EHANDLE:
+		{
+			CBaseEntity *pEntity = Entity();
+			Q_strncpy( szBuf, pEntity ? STRING( pEntity->GetEntityName() ) : "<<null entity>>", sizeof(szBuf) );
+			return szBuf;
+		}
 		case FIELD_VOID:
 		{
 			szBuf[0] = '\0';

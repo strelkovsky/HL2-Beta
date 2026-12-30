@@ -2702,7 +2702,7 @@ void CAntlionTemplateMaker::MakeNPC( void )
 		return;
 	}
 	
-	m_OnSpawnNPC.FireOutput( pent, this );
+	m_OnSpawnNPC.Set( pent, pent, this );
 
 	pent->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 

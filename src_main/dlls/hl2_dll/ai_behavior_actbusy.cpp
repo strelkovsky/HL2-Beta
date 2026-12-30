@@ -430,7 +430,29 @@ void CAI_ActBusyGoal::RetryForcedActors()
 }
 
 void CAI_ActBusyGoal::EnableGoal( CAI_BaseNPC *npc ) { CAI_ActBusyBehavior *behavior = NULL; if ( npc && npc->GetBehavior(&behavior) && !behavior->IsEnabled() ) behavior->Enable(this,m_flBusySearchRange,m_bVisibleOnly); }
-void CAI_ActBusyGoal::DisableGoal( CAI_BaseNPC *npc ) { CAI_ActBusyBehavior *behavior = NULL; if ( npc && npc->GetBehavior(&behavior) ) behavior->Disable(); }
+bool CAI_ActBusyBehavior::IsEnabledFor( CAI_ActBusyGoal *goal ) const
+{
+ return m_bEnabled && m_hGoal.Get() == goal;
+}
+
+void CAI_ActBusyGoal::DisableGoal( CAI_BaseNPC *npc )
+{
+ CAI_ActBusyBehavior *behavior = NULL;
+ if ( npc && npc->GetBehavior(&behavior) && behavior->IsEnabledFor(this) )
+  behavior->Disable();
+}
+
+void CAI_ActBusyGoal::InputDeactivate( inputdata_t &input )
+{
+ BaseClass::InputDeactivate(input);
+ // ForceNPCToActBusy can assign a newly spawned actor without activating the goal.
+ // Resolve those actors too, but leave any later assignment by a different goal alone.
+ UpdateActors();
+ const CUtlVector<AIHANDLE> &actors = AccessActors();
+ for ( int i = 0; i < actors.Count(); ++i )
+  DisableGoal( actors[i] );
+}
+
 void CAI_ActBusyGoal::NPCMovingToBusy( CAI_BaseNPC *npc ) {}
 void CAI_ActBusyGoal::NPCStartedBusy( CAI_BaseNPC *npc ) { m_OnNPCStartedBusy.Set(npc,npc,this); }
 void CAI_ActBusyGoal::NPCFinishedBusy( CAI_BaseNPC *npc ) { m_OnNPCFinishedBusy.Set(npc,npc,this); }

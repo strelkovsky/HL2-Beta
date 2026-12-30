@@ -22,6 +22,7 @@ public:
  bool ForceActBusy( CAI_ActBusyGoal *goal, CAI_Hint *hint );
  bool IsMovingToBusy() const { return m_bMoving; }
  bool IsHoldingPose() const { return m_bBusy && m_bAddedFly && !m_bExiting; }
+ bool IsEnabledFor( CAI_ActBusyGoal *goal ) const;
  bool IsEnabled() const { return m_bEnabled; }
  bool HasHint() const { return m_hHint != NULL; }
  void ConfigureForcedAction( Activity movement, string_t moveSequence, float maxTime, bool teleport );
@@ -60,6 +61,7 @@ public:
  CAI_ActBusyGoal();
  void Spawn();
  void RetryForcedActors();
+ virtual void InputDeactivate( inputdata_t &input );
  virtual void EnableGoal( CAI_BaseNPC *npc );
  virtual void DisableGoal( CAI_BaseNPC *npc );
  virtual void NPCMovingToBusy( CAI_BaseNPC *npc );

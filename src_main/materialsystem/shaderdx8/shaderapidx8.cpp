@@ -61,7 +61,7 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 #include "materialsystem/MaterialSystem_Config.h"
 #include "worldsize.h"
 #include "TransitionTable.h"
-#include "fogcompat.h"
+#include "hardwareconfig.h"
 #include "tier0/vcrmode.h"
 #include "tier0/vprof.h"
 #include "utlbuffer.h"
@@ -555,7 +555,7 @@ public:
 	int	 MaxBlendMatrixIndices() const;
 	int	 MaxVertexShaderBlendMatrices() const;
 	int	 GetDXSupportLevel() const;
-	int  GetMaxDXSupportLevel() const { return m_Caps.m_DXSupportLevel; }
+	int  GetMaxDXSupportLevel() const { return m_ActualCaps.m_nMaxDXSupportLevel; }
 	const char *GetShaderDLLName() const;
 	int	 MaxUserClipPlanes() const;
 	bool UseFastClipping() const;
@@ -784,67 +784,6 @@ private:
 			IDirect3DBaseTexture** m_ppTexture;	// used when there are more than one copies
 			IDirect3DSurface*		m_pDepthStencilSurface; // used when there's one depth stencil surface
 		};
-	};
-
-	enum CompressedTextureState_t
-	{
-		COMPRESSED_TEXTURES_ON,
-		COMPRESSED_TEXTURES_OFF,
-		COMPRESSED_TEXTURES_NOT_INITIALIZED
-	};
-
-	struct HardwareCaps_t
-	{
-		// NOTE: The difference between texture units and texture stages
-		// is that texture units represents the number of simultaneous textures
-		// if there's more stages than units, it usually is because there's
-		// some sort of emulation of extra hardware features going on.
-		int  m_NumTextureUnits;
-		int  m_NumTextureStages;
-		bool m_HasSetDeviceGammaRamp;
-		bool m_SupportsVertexShaders;
-		bool m_SupportsVertexShaders_2_0;
-		bool m_SupportsPixelShaders;
-		bool m_SupportsPixelShaders_1_4;
-		bool m_SupportsPixelShaders_2_0;
-		bool m_SupportsPixelShaders_2_b;
-		CompressedTextureState_t m_SupportsCompressedTextures;
-		bool m_bSupportsAnisotropicFiltering;
-		bool m_bSupportsMagAnisotropicFiltering;
-		int	 m_nMaxAnisotropy;
-		int  m_MaxTextureWidth;
-		int  m_MaxTextureHeight;
-		int	 m_MaxTextureAspectRatio;
-		int  m_MaxPrimitiveCount;
-		bool m_ZBiasSupported;
-		bool m_SlopeScaledDepthBiasSupported;
-		bool m_SupportsMipmapping;
-		bool m_SupportsOverbright;
-		bool m_SupportsCubeMaps;
-		int  m_NumPixelShaderConstants;
-		int  m_NumVertexShaderConstants;
-		int  m_TextureMemorySize;
-		int  m_MaxNumLights;
-		bool m_SupportsHardwareLighting;
-		int  m_MaxBlendMatrices;
-		int  m_MaxBlendMatrixIndices;
-		int	 m_MaxVertexShaderBlendMatrices;
-		bool m_SupportsMipmappedCubemaps;
-		bool m_SupportsNonPow2Textures;
-		int  m_DXSupportLevel;
-		bool m_PreferDynamicTextures;
-		bool m_HasProjectedBumpEnv;
-		int m_MaxUserClipPlanes;
-		// GR
-		bool m_SupportsSRGB;
-		FogColorCaps_t m_FogColorCaps;
-		bool m_SupportsFatTextures;
-		bool m_SupportsHDR;
-		bool m_bSupportsSpheremapping;
-		bool m_UseFastClipping;
-		char m_pShaderDLL[32];
-		bool m_bFastZReject;
-		bool m_bNeedsATICentroidHack;
 	};
 
 	// Mode setting utility methods
@@ -1101,6 +1040,7 @@ private:
 
 	// Compute the effective DX support level based on all the other caps
 	void ComputeDXSupportLevel();
+	void OverrideCaps( int nForcedDXLevel );
 
 	// Gets the surface associated with a texture (refcount of surface is increased)
 	IDirect3DSurface* GetTextureSurface( unsigned int tex );
@@ -1147,6 +1087,7 @@ private:
 	IMaterialInternal* m_pMaterial;
 
 	// Members related to capabilities
+	HardwareCaps_t m_ActualCaps;
 	HardwareCaps_t m_Caps;
 
 	// Mode info
@@ -1220,9 +1161,6 @@ private:
 	float	m_SelectionMaxZ;
 	int		m_NumHits;
 
-	// Vendor + device id
-	int m_nVendorId;
-	int m_nDeviceId;
 	GUID m_DeviceGUID;
 
 	// fog
@@ -1343,6 +1281,7 @@ CShaderAPIDX8::CShaderAPIDX8() :
 	memset( m_pMatrixStack, 0, sizeof(ID3DXMatrixStack*) * NUM_MATRIX_MODES );
 	memset( &m_DynamicState, 0, sizeof(m_DynamicState) );
 	memset( &m_Mode, 0, sizeof(m_Mode) );
+	memset( &m_ActualCaps, 0, sizeof(m_ActualCaps) );
 	memset( &m_Caps, 0, sizeof(m_Caps) );
 	m_FirstLightmapId = m_LastLightmapId = -1;
 	m_Mode.m_Format = (ImageFormat)-1;
@@ -1410,6 +1349,9 @@ bool CShaderAPIDX8::Init( IShaderUtil* pShaderUtil, IBaseFileSystem* pFileSystem
 //-----------------------------------------------------------------------------
 void CShaderAPIDX8::Shutdown( )
 {
+	if ( !g_pShaderDeviceMgrDx8->D3D() )
+		g_pShaderDeviceMgrDx8->ReleaseDXSupportKeyValues();
+
 	if (m_pD3D)
 	{
 		ShutdownDevice();
@@ -2146,6 +2088,9 @@ bool CShaderAPIDX8::SetMode( void* hwnd, const MaterialVideoMode_t &mode, int fl
 	if (!ValidateMode( hwnd, mode, flags ))
 		return false;
 
+	if ( m_Caps.m_nDXSupportLevel != GetDXSupportLevel() )
+		OverrideCaps( GetDXSupportLevel() );
+
 	bool ok;
 	if (!DoesModeRequireDeviceChange(hwnd, mode, flags))
 	{
@@ -2548,7 +2493,7 @@ void CShaderAPIDX8::ComputeDXSupportLevel()
 		// DX9 requires a 1.4Ghz CPU or higher: (some slack provided)
 		if( CPUSpeedMhz >= 1350 )
 		{
-			m_Caps.m_DXSupportLevel = 90;
+			m_Caps.m_nMaxDXSupportLevel = 90;
 			return;
 		}
 
@@ -2562,11 +2507,11 @@ void CShaderAPIDX8::ComputeDXSupportLevel()
 		{
 			if (m_Caps.m_SupportsPixelShaders_1_4)
 			{
-				m_Caps.m_DXSupportLevel = 81;
+				m_Caps.m_nMaxDXSupportLevel = 81;
 				return;
 			}
 
-			m_Caps.m_DXSupportLevel = 80;
+			m_Caps.m_nMaxDXSupportLevel = 80;
 			return;
 		}
 
@@ -2581,11 +2526,11 @@ void CShaderAPIDX8::ComputeDXSupportLevel()
 	{
 		if (m_Caps.m_MaxBlendMatrices >= 3)
 		{
-			m_Caps.m_DXSupportLevel = 71;
+			m_Caps.m_nMaxDXSupportLevel = 71;
 			return;
 		}
 
-		m_Caps.m_DXSupportLevel = 70;
+		m_Caps.m_nMaxDXSupportLevel = 70;
 		return;
 	}
 
@@ -2596,12 +2541,12 @@ void CShaderAPIDX8::ComputeDXSupportLevel()
 		m_Caps.m_SupportsMipmapping
 		)
 	{
-		m_Caps.m_DXSupportLevel = 60;
+		m_Caps.m_nMaxDXSupportLevel = 60;
 		return;
 	}
 
 	Assert( 0 ); // we don't support this!
-	m_Caps.m_DXSupportLevel = 50;
+	m_Caps.m_nMaxDXSupportLevel = 50;
 }
 
 
@@ -2648,8 +2593,8 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	if ( FAILED(hr) )
 		return false;
 
-	m_nVendorId = ident.VendorId;
-	m_nDeviceId = ident.DeviceId;
+	m_Caps.m_VendorID = ident.VendorId;
+	m_Caps.m_DeviceID = ident.DeviceId;
 	m_DeviceGUID = ident.DeviceIdentifier;
 	m_Caps.m_TextureMemorySize = g_pShaderDeviceMgrDx8->GetVidMemBytes( m_DisplayAdapter );
 
@@ -2751,6 +2696,7 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	m_Caps.m_bFastZReject = false;
 
 	m_Caps.m_bNeedsATICentroidHack = false;
+	m_Caps.m_bDisableShaderOptimizations = false;
 
 	m_Caps.m_SupportsMipmapping = true;
 	m_Caps.m_SupportsOverbright = true;
@@ -2804,7 +2750,7 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	const bool supportsFloat32Target = m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
 		D3DFMT_X8R8G8B8, D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING | D3DUSAGE_RENDERTARGET,
 		D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F ) == S_OK;
-	m_Caps.m_FogColorCaps = GetFogColorCaps( m_nVendorId, m_Caps.m_SupportsSRGB,
+	m_Caps.m_FogColorCaps = GetFogColorCaps( m_Caps.m_VendorID, m_Caps.m_SupportsSRGB,
 		supportsFloat32Target, (caps.PixelShaderVersion & 0xffff) >= 0x0300,
 		caps.MaxVertexShader30InstructionSlots, caps.MaxPixelShader30InstructionSlots );
 
@@ -2824,17 +2770,14 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 
 	// Hardware-specific overrides
 	KeyValues *pCfg = g_pShaderDeviceMgrDx8->ReadDXSupportKeyValues( g_pFileSystem );
-	KeyValues *pInfo = pCfg ? g_pShaderDeviceMgrDx8->FindCardSpecificConfig( pCfg, m_nVendorId, m_nDeviceId ) : NULL;
+	KeyValues *pInfo = pCfg ? g_pShaderDeviceMgrDx8->FindCardSpecificConfig( pCfg, m_Caps.m_VendorID, m_Caps.m_DeviceID ) : NULL;
 	if ( pInfo )
 	{
 		m_Caps.m_UseFastClipping = pInfo->GetInt( "FastClip", 0 ) != 0;
 		m_Caps.m_bFastZReject = pInfo->GetInt( "FastZReject", 0 ) != 0;
-		m_Caps.m_bNeedsATICentroidHack = pInfo->GetInt( "CentroidHack", 0 ) != 0;
 		m_DeviceSupportsCreateQuery = pInfo->GetInt( "CreateQuery", -1 ) != 0;
 		Q_strncpy( m_Caps.m_pShaderDLL, pInfo->GetString( "ShaderDLL", "" ), sizeof( m_Caps.m_pShaderDLL ) );
 	}
-	if ( !g_pShaderDeviceMgrDx8->D3D() )
-		g_pShaderDeviceMgrDx8->ReleaseDXSupportKeyValues();
 
 	// HACK HACK HACK!!
 	// If we aren't using stdshader_hdr_dx9.dll, don't bother trying to use hdr.
@@ -2843,8 +2786,38 @@ bool CShaderAPIDX8::DetermineHardwareCaps( )
 	{
 		m_Caps.m_SupportsHDR = false;
 	}
+
+	// GetAdapterInfo applies each adapter's profile to the hardware limit.
+	m_Caps.m_nDXSupportLevel = m_Caps.m_nMaxDXSupportLevel;
+	m_ActualCaps = m_Caps;
+	g_pShaderDeviceMgrDx8->ReadDXSupportLevels( m_Caps );
+	m_ActualCaps.m_nDXSupportLevel = m_Caps.m_nDXSupportLevel;
+
+	// Read dxsupport.cfg which has config overrides for particular cards.
+	g_pShaderDeviceMgrDx8->ReadHardwareCaps( m_ActualCaps, m_Caps.m_nMaxDXSupportLevel );
+	OverrideCaps( m_Caps.m_nDXSupportLevel );
 	return true;
 }							   
+
+
+//-----------------------------------------------------------------------------
+// Override caps based on a particular dx level
+//-----------------------------------------------------------------------------
+void CShaderAPIDX8::OverrideCaps( int nForcedDXLevel )
+{
+	m_Caps.m_nDXSupportLevel = nForcedDXLevel;
+	m_Caps.m_UseFastClipping = m_ActualCaps.m_UseFastClipping;
+	m_Caps.m_bNeedsATICentroidHack = m_ActualCaps.m_bNeedsATICentroidHack;
+	m_Caps.m_bDisableShaderOptimizations = m_ActualCaps.m_bDisableShaderOptimizations;
+
+	if ( m_Caps.m_nDXSupportLevel != m_Caps.m_nMaxDXSupportLevel )
+		g_pShaderDeviceMgrDx8->ReadHardwareCaps( m_Caps, m_Caps.m_nDXSupportLevel );
+
+	if ( m_Caps.m_MaxUserClipPlanes == 0 )
+	{
+		m_Caps.m_UseFastClipping = true;
+	}
+}
 
 
 void CShaderAPIDX8::Get3DDriverInfo( Material3DDriverInfo_t &info ) const
@@ -2963,8 +2936,11 @@ void CShaderAPIDX8::SpewDriverInfo() const
 		(caps.TextureCaps & D3DPTEXTURECAPS_MIPCUBEMAP) ? " Y " : " N ",
 		(caps.TextureCaps & D3DPTEXTURECAPS_SQUAREONLY) ? "*Y*" : " N " );
 
-	Warning( "vendor id: 0x%x\n", m_nVendorId );
-	Warning( "device id: 0x%x\n", m_nDeviceId );
+	Warning( "vendor id: 0x%x\n", m_Caps.m_VendorID );
+	Warning( "device id: 0x%x\n", m_Caps.m_DeviceID );
+	Warning( "m_UseFastClipping: %s\n", m_Caps.m_UseFastClipping ? "yes" : "no" );
+	Warning( "m_bNeedsATICentroidHack: %s\n", m_Caps.m_bNeedsATICentroidHack ? "yes" : "no" );
+	Warning( "m_bDisableShaderOptimizations: %s\n", m_Caps.m_bDisableShaderOptimizations ? "yes" : "no" );
 }
 
 
@@ -3219,10 +3195,10 @@ int	 CShaderAPIDX8::GetDXSupportLevel() const
 {
 	if ( ShaderUtil()->GetConfig().dxSupportLevel != 0 )
 	{
-		return min( ShaderUtil()->GetConfig().dxSupportLevel, m_Caps.m_DXSupportLevel );
+		return min( ShaderUtil()->GetConfig().dxSupportLevel, m_Caps.m_nMaxDXSupportLevel );
 	}
 
-	return m_Caps.m_DXSupportLevel;
+	return m_ActualCaps.m_nDXSupportLevel;
 }
 
 bool CShaderAPIDX8::UseFastZReject() const
@@ -3562,6 +3538,14 @@ void CShaderAPIDX8::ResetDXRenderState( void )
     SetRenderStateForce( D3DRS_EMISSIVEMATERIALSOURCE, D3DMCS_MATERIAL );
     SetRenderStateForce( D3DRS_VERTEXBLEND, D3DVBF_DISABLE );
     SetRenderStateForce( D3DRS_CLIPPLANEENABLE, 0 );
+	if ( m_Caps.m_bNeedsATICentroidHack )
+	{
+		SetRenderStateForce( D3DRS_POINTSIZE, MAKEFOURCC( 'C', 'E', 'N', 'T' ) );
+	}
+	if( m_Caps.m_bDisableShaderOptimizations )
+	{
+		SetRenderStateForce( D3DRS_ADAPTIVETESS_Y, MAKEFOURCC( 'C', 'O', 'P', 'M' ) );
+	}
     SetRenderStateForce( D3DRS_POINTSIZE, dOne );
     SetRenderStateForce( D3DRS_POINTSIZE_MIN, dOne );
     SetRenderStateForce( D3DRS_POINTSPRITEENABLE, FALSE );
@@ -4367,7 +4351,7 @@ void CShaderAPIDX8::ApplyZBias( const ShadowState_t& shaderState )
 	// FIXME: No longer necessary; may be necessary if you want to use cat 4.3 drivers?
 	// GR - hack for R200
 	bool bPS14Only = m_Caps.m_SupportsPixelShaders_1_4 && !m_Caps.m_SupportsPixelShaders_2_0;
-	if( ( m_nVendorId == 0x1002 ) && bPS14Only )
+	if( ( m_Caps.m_VendorID == 0x1002 ) && bPS14Only )
 	{
 		// Slam to m_SlopeScaleDepthBias_Decal = 0, m_DepthBias_Decal = -4096
 		// which empirically is what appears to look good on r200
@@ -4437,6 +4421,9 @@ void CShaderAPIDX8::ApplyCullEnable( bool bEnable )
 
 void CShaderAPIDX8::ClearSnapshots()
 {
+	if ( m_Caps.m_nDXSupportLevel != GetDXSupportLevel() )
+		OverrideCaps( GetDXSupportLevel() );
+
 	m_TransitionTable.Reset();
 	InitRenderState();
 }

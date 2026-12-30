@@ -340,7 +340,7 @@ void CNPCMaker::MakeNPC( void )
 	// ------------------------------------------------
 	pent->SetRelationshipString( m_RelationshipString );
 
-	m_OnSpawnNPC.FireOutput( this, this );
+	m_OnSpawnNPC.Set( pent, pent, this );
 
 	pent->SetLocalOrigin( GetAbsOrigin() );
 	pent->SetLocalAngles( GetAbsAngles() );
@@ -630,7 +630,7 @@ void CTemplateNPCMaker::MakeNPC( void )
 		pent->SetLocalOrigin( GetAbsOrigin() );
 		pent->SetLocalAngles( GetAbsAngles() );
 	}
-	m_OnSpawnNPC.FireOutput( pent, this );
+	m_OnSpawnNPC.Set( pent, pent, this );
 
 	// Template children are live NPCs. NO_DROP leaves the template's
 	// own fall setting untouched instead of forcing an airborne start.
@@ -691,7 +691,7 @@ void CTemplateNPCMaker::MakeNPCInLine( void )
 		return;
 	}
 	
-	m_OnSpawnNPC.FireOutput( this, this );
+	m_OnSpawnNPC.Set( pent, pent, this );
 
 	PlaceNPCInLine( pent );
 
@@ -788,7 +788,7 @@ void CTemplateNPCMaker::MakeNPCInRadius( void )
 		return;
 	}
 	
-	m_OnSpawnNPC.FireOutput( this, this );
+	m_OnSpawnNPC.Set( pent, pent, this );
 
 	PlaceNPCInRadius( pent );
 
