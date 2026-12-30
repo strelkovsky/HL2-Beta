@@ -286,6 +286,10 @@ public:
         {
             frame.Clear();
             renderer->SetWindow(window);
+#ifdef SHADERAPIDX12
+            // The initial config can be applied before IsUsingGraphics() becomes true.
+            if (shaderUtil) SetAnisotropicLevel(shaderUtil->GetConfig().m_nForceAnisotropicLevel);
+#endif
             renderWindow = window;
             active = true;
             ResetView();
@@ -567,7 +571,11 @@ public:
     bool SupportsOverbright() const override { return true; }
     int MaximumAnisotropicLevel() const override
     {
-        return renderer && (enhanced || !shaderUtil) ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
+#ifndef SHADERAPIDX12
+        if (shaderUtil && !enhanced) return 1;
+#endif
+        // DX12 uses the same material-system filtering setting as DX9.
+        return renderer ? renderer->AdapterInfo(renderer->SelectedAdapter()).maxAnisotropy : 1;
     }
 
     void SetAnisotropicLevel(int level) override
