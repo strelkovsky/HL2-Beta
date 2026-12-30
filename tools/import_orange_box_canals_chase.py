@@ -101,6 +101,20 @@ def add_chase_sounds(files, engine, installation, sounds):
     return sounds
 
 
+def apc_fragments(installation):
+    # The 2007 overlay replaces just the hull. Keep each mesh, collision
+    # model and vertex buffers together in the same depot as its MDL.
+    shared = open_gcf(installation / 'steamapps/source 2007 shared models.gcf')
+    base = open_gcf(installation / 'steamapps/source models.gcf')
+    files = {}
+    for number in range(1, 7):
+        stem = f'models/combine_apc_destroyed_gib{number:02d}'
+        depot = shared if shared.has_entry(f'hl2/{stem}.mdl') else base
+        for ext in ('.mdl', '.vvd', '.phy', '.dx80.vtx', '.dx90.vtx', '.sw.vtx'):
+            files[stem + ext] = read(depot, stem + ext)
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('installation', type=Path)
@@ -108,7 +122,7 @@ def main():
     parser.add_argument('backup', type=Path)
     args = parser.parse_args()
     archive = open_gcf(args.installation / 'steamapps/half-life 2 content.gcf')
-    files = {}
+    files = apc_fragments(args.installation)
     for scene in SCENES:
         path = f'scenes/canals/{scene}.vcd'
         data = read(archive, path)
