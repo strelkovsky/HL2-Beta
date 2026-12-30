@@ -66,7 +66,7 @@ public:
 	int			m_nMaxNumNPCs;			// max number of NPCs this ent can create
 	float		m_flSpawnFrequency;		// delay (in secs) between spawns 
 
-	COutputEvent m_OnSpawnNPC;
+	COutputEHANDLE m_OnSpawnNPC;
 	COutputEvent m_OnAllSpawned;
 	COutputEvent m_OnAllSpawnedDead;
 	
