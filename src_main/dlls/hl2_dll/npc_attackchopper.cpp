@@ -31,6 +31,11 @@
 #include "engine/IEngineSound.h"
 #include "ieffects.h"
 #include "globals.h"
+#include "explode.h"
+#include "te_effect_dispatch.h"
+#include "player.h"
+#include "trains.h"
+#include "movevars_shared.h"
 
 
 // -------------------------------------
@@ -61,6 +66,178 @@ ConVar	sk_helicopter_health( "sk_helicopter_health","5600");
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+static const char *const s_BombModel = "models/combine_helicopter/helicopter_bomb01.mdl";
+ConVar sk_helicopter_grenadedamage( "sk_helicopter_grenadedamage", "25" );
+ConVar sk_helicopter_grenaderadius( "sk_helicopter_grenaderadius", "275" );
+
+class CGrenadeHelicopter : public CBaseGrenade
+{
+public:
+	DECLARE_CLASS( CGrenadeHelicopter, CBaseGrenade );
+	DECLARE_DATADESC();
+
+	void Spawn();
+	void Precache();
+	void UpdateOnRemove();
+	void VPhysicsCollision( int index, gamevcollisionevent_t *event );
+	int OnTakeDamage( const CTakeDamageInfo &info );
+	void Detonate();
+
+private:
+	void BombThink();
+	bool TouchingWater();
+	void BombTouch( CBaseEntity *other );
+	void Arm( bool immediate );
+	bool m_bArmed;
+	CSoundPatch *m_pWarning;
+};
+
+LINK_ENTITY_TO_CLASS( grenade_helicopter, CGrenadeHelicopter );
+
+BEGIN_DATADESC( CGrenadeHelicopter )
+	DEFINE_FIELD( CGrenadeHelicopter, m_bArmed, FIELD_BOOLEAN ),
+	DEFINE_SOUNDPATCH( CGrenadeHelicopter, m_pWarning ),
+	DEFINE_THINKFUNC( CGrenadeHelicopter, BombThink ),
+	DEFINE_ENTITYFUNC( CGrenadeHelicopter, BombTouch ),
+END_DATADESC()
+
+void CGrenadeHelicopter::Precache()
+{
+	engine->PrecacheModel( s_BombModel );
+}
+
+void CGrenadeHelicopter::Spawn()
+{
+	Precache();
+	SetModel( s_BombModel );
+	SetMoveType( MOVETYPE_VPHYSICS );
+	if ( !VPhysicsInitNormal( SOLID_VPHYSICS, GetSolidFlags(), false ) )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+	m_takedamage = DAMAGE_YES;
+	m_iHealth = 1;
+	SetTouch( &CGrenadeHelicopter::BombTouch );
+	SetThink( &CGrenadeHelicopter::BombThink );
+	SetNextThink( gpGlobals->curtime + 0.1f );
+}
+
+void CGrenadeHelicopter::UpdateOnRemove()
+{
+	if ( m_pWarning )
+	{
+		CSoundEnvelopeController::GetController().SoundDestroy( m_pWarning );
+		m_pWarning = NULL;
+	}
+	BaseClass::UpdateOnRemove();
+}
+
+// Keep explosions and sound creation outside VPhysics callbacks. Repeated
+// contacts on the water or canal floor must never extend the fuse.
+void CGrenadeHelicopter::Arm( bool immediate )
+{
+	if ( IsMarkedForDeletion() || ( m_bArmed && !immediate ) )
+		return;
+
+	m_bArmed = true;
+	m_flDetonateTime = gpGlobals->curtime + ( immediate ? 0.0f : 2.5f );
+	SetNextThink( gpGlobals->curtime );
+}
+
+void CGrenadeHelicopter::VPhysicsCollision( int index, gamevcollisionevent_t *event )
+{
+	BaseClass::VPhysicsCollision( index, event );
+	Arm( false );
+}
+
+void CGrenadeHelicopter::BombTouch( CBaseEntity *other )
+{
+	if ( other && other->entindex() != 0 && other != GetOwnerEntity() && other->IsSolid() )
+		Arm( true );
+}
+
+int CGrenadeHelicopter::OnTakeDamage( const CTakeDamageInfo &info )
+{
+	if ( info.GetDamageType() & DMG_BLAST )
+		return 0;
+	Arm( true );
+	return 1;
+}
+
+// The legacy physics environment does not forward ENTITY_EVENT_WATER_TOUCH.
+// Buoyant mines can float with their centre above the waterline.
+bool CGrenadeHelicopter::TouchingWater()
+{
+	Vector bottom = WorldSpaceCenter();
+	bottom.z = GetAbsOrigin().z + WorldAlignMins().z;
+	return GetWaterLevel() || ( enginetrace->GetPointContents( bottom ) & MASK_WATER );
+}
+
+void CGrenadeHelicopter::BombThink()
+{
+	if ( !m_bArmed && TouchingWater() )
+		Arm( false );
+
+	if ( !m_bArmed )
+	{
+		SetNextThink( gpGlobals->curtime + 0.1f );
+		return;
+	}
+
+	float left = m_flDetonateTime - gpGlobals->curtime;
+	if ( left <= 0.0f )
+	{
+		Detonate();
+		return;
+	}
+
+	CSoundEnvelopeController &sound = CSoundEnvelopeController::GetController();
+	if ( !m_pWarning )
+	{
+		CBroadcastRecipientFilter filter;
+		filter.MakeReliable();
+		m_pWarning = sound.SoundCreate( filter, entindex(), "NPC_AttackHelicopterGrenade.Ping" );
+		if ( m_pWarning )
+			sound.Play( m_pWarning, 1.0f, PITCH_NORM );
+	}
+	if ( left > 1.0f )
+	{
+		SetNextThink( m_flDetonateTime - 1.0f );
+		return;
+	}
+	if ( m_pWarning )
+		sound.SoundChangePitch( m_pWarning, 140, left );
+	SetNextThink( m_flDetonateTime );
+}
+
+void CGrenadeHelicopter::Detonate()
+{
+	if ( IsMarkedForDeletion() )
+		return;
+
+	m_takedamage = DAMAGE_NO;
+	SetTouch( NULL );
+	SetSolid( SOLID_NONE );
+	bool water = TouchingWater();
+	int flags = SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODECAL | SF_ENVEXPLOSION_NODLIGHTS;
+	if ( water )
+	{
+		flags |= SF_ENVEXPLOSION_NOFIREBALL | SF_ENVEXPLOSION_NOPARTICLES;
+		CEffectData data;
+		data.m_vOrigin = WorldSpaceCenter();
+		data.m_flMagnitude = data.m_flScale = 128;
+		data.m_fFlags = 0;
+		DispatchEffect( "WaterSurfaceExplosion", data );
+	}
+	int radius = sk_helicopter_grenaderadius.GetInt();
+	ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity() ? GetOwnerEntity() : this,
+		sk_helicopter_grenadedamage.GetInt(), radius, true, flags );
+	UTIL_ScreenShake( GetAbsOrigin(), 25, 150, 1, radius * 2, SHAKE_START );
+	DevMsg( 2, "grenade_helicopter: detonate (water %d)\n", water );
+	UTIL_Remove( this );
+}
+
 class CNPC_AttackHelicopter : public CBaseHelicopter
 {
 public:
@@ -79,6 +256,10 @@ public:
 
 	// Weaponry
 	bool	FireGun( void );
+	void UpdateTrackNavigation();
+	void InputStartBombingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_BOMB, 1500 ); }
+	void InputStartAlwaysLeadingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_LEAD, 0 ); }
+	void InputStartDefaultBehavior( inputdata_t &data ) { SetVehicleMode( MODE_DEFAULT, 0 ); }
 	void	InputResetIdleTime( inputdata_t &inputdata );
 	virtual float GetFarthestPathDistance() const { return CHOPPER_MAX_GUN_DIST; }
 
@@ -112,6 +293,18 @@ public:
 	COutputInt m_OnHealthChanged;
 
 private:
+	enum { MODE_DEFAULT, MODE_BOMB, MODE_LEAD };
+	void SetVehicleMode( int mode, float lead );
+	CBaseEntity *EnemyVehicle();
+	void DropVehicleBomb();
+	int m_nVehicleMode;
+	int m_nBombsLeft;
+	float m_flVehicleLead;
+	float m_flLastFastTime;
+	// Computed for this Hunt tick, before FireGun.
+	float m_flSpeedAlongPath;
+	bool m_bFollowingVehicle;
+
 	Vector			m_angGun;
 	int				m_iAmmoType;
 	float			m_flLastCorpseFall;
@@ -120,6 +313,13 @@ private:
 LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartBombingVehicle", InputStartBombingVehicle ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartAlwaysLeadingVehicle", InputStartAlwaysLeadingVehicle ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartDefaultBehavior", InputStartDefaultBehavior ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_nVehicleMode, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_nBombsLeft, FIELD_INTEGER ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flVehicleLead, FIELD_FLOAT ),
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_flLastFastTime, FIELD_TIME ),
 
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_bIgnorePathVisibilityTests, FIELD_BOOLEAN ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "EnablePathVisibilityTests", InputEnablePathVisibilityTests ),
@@ -195,6 +395,7 @@ CNPC_AttackHelicopter::~CNPC_AttackHelicopter(void)
 //------------------------------------------------------------------------------
 void CNPC_AttackHelicopter::Precache( void )
 {
+	UTIL_PrecacheOther( "grenade_helicopter" );
 	engine->PrecacheModel("models/combine_helicopter.mdl");
 	engine->PrecacheModel("models/combine_soldier.mdl");
 
@@ -225,8 +426,161 @@ void CNPC_AttackHelicopter::DoRotorWash( void )
 //------------------------------------------------------------------------------
 // Purpose :
 //------------------------------------------------------------------------------
+void CNPC_AttackHelicopter::SetVehicleMode( int mode, float lead )
+{
+	m_nVehicleMode = mode;
+	m_flVehicleLead = lead;
+	m_nBombsLeft = 6;
+	m_flMaxSpeed = mode == MODE_DEFAULT ? CHOPPER_MAX_SPEED : 60.0f * 17.6f;
+	InvalidatePathTarget();
+}
+
+CBaseEntity *CNPC_AttackHelicopter::EnemyVehicle()
+{
+	CBasePlayer *player = ToBasePlayer( GetEnemy() );
+	return player ? player->GetVehicleEntity() : NULL;
+}
+
+// The vehicle is below the flight path. Project horizontally, preserving the
+// interpolated altitude. Track nodes can be several thousand units apart.
+static CPathTrack *ProjectToFlightPath( CPathTrack *start, const Vector &pos, Vector &point, Vector &tangent )
+{
+	CPathTrack *best = NULL;
+	float nearest = FLT_MAX;
+	for ( int dir = 0; dir < 2; ++dir )
+	{
+		CPathTrack *track = start;
+		for ( int i = 0; track && i < 256; ++i )
+		{
+			CPathTrack *next = dir ? track->GetPrevious() : track->GetNext();
+			if ( !next )
+				break;
+			CPathTrack *a = dir ? next : track;
+			CPathTrack *b = dir ? track : next;
+			Vector delta = b->GetAbsOrigin() - a->GetAbsOrigin();
+			Vector axis( delta.x, delta.y, 0 );
+			float length = VectorNormalize( axis );
+			if ( length > 0.001f )
+			{
+				float t = DotProduct( pos - a->GetAbsOrigin(), axis ) / length;
+				Vector projected = a->GetAbsOrigin() + delta * clamp( t, 0.0f, 1.0f );
+				float distance = ( pos - projected ).Length2D();
+				if ( distance < nearest )
+				{
+					nearest = distance;
+					best = a;
+					point = projected;
+					tangent = axis;
+				}
+			}
+			track = next;
+			if ( track == start )
+				break;
+		}
+	}
+	return best;
+}
+
+void CNPC_AttackHelicopter::UpdateTrackNavigation()
+{
+	BaseClass::UpdateTrackNavigation();
+	m_bFollowingVehicle = false;
+	if ( m_nVehicleMode == MODE_DEFAULT || IsInForcedMove() )
+		return;
+
+	CBaseEntity *vehicle = EnemyVehicle();
+	if ( !vehicle )
+		return;
+	Vector goal, tangent;
+	CPathTrack *track = ProjectToFlightPath( GetDestPathTarget(), vehicle->WorldSpaceCenter(), goal, tangent );
+	if ( !track )
+		return;
+
+	m_bFollowingVehicle = true;
+	Vector velocity = vehicle->GetSmoothedVelocity();
+	m_flSpeedAlongPath = DotProduct( velocity, tangent );
+	float speed = velocity.Length2D();
+	if ( speed <= 300.0f )
+	{
+		float lead = 1000.0f * SimpleSpline( speed / 300.0f );
+		m_flVehicleLead = Approach( lead, m_flVehicleLead, 400.0f * ( gpGlobals->curtime - GetLastThink() ) );
+	}
+	else
+	{
+		float sign = ( m_nVehicleMode == MODE_LEAD && m_flSpeedAlongPath < 0 ) ? -1.0f : 1.0f;
+		float t = clamp( ( sign * m_flSpeedAlongPath - 200.0f ) / 400.0f, 0.0f, 1.0f );
+		m_flVehicleLead = sign * ( 1000.0f + 1000.0f * SimpleSpline( t ) );
+	}
+	track->LookAhead( goal, m_flVehicleLead, 1 );
+	SetDesiredPosition( goal );
+}
+
+void CNPC_AttackHelicopter::DropVehicleBomb()
+{
+	CBaseEntity *vehicle = EnemyVehicle();
+	if ( !vehicle || !m_bFollowingVehicle )
+		return;
+	Vector velocity = vehicle->GetSmoothedVelocity();
+	float speed = velocity.Length2D();
+	if ( speed >= 150.0f )
+		m_flLastFastTime = gpGlobals->curtime;
+	else if ( gpGlobals->curtime - m_flLastFastTime < 1.5f )
+		return;
+
+	if ( m_flNextAttack > gpGlobals->curtime )
+		return;
+	if ( m_nVehicleMode == MODE_BOMB && m_flSpeedAlongPath <= -150.0f )
+		return;
+	if ( m_nVehicleMode == MODE_LEAD && fabs( m_flSpeedAlongPath ) < 50.0f )
+		return;
+
+	Vector origin;
+	if ( !GetAttachment( "bomb", origin ) )
+		return;
+	Vector drop = GetAbsVelocity();
+	Vector across( drop.y, -drop.x, 0 );
+	VectorNormalize( across );
+	drop += across * ( random->RandomFloat( 10, 30 ) * ( random->RandomInt( 0, 1 ) ? 1 : -1 ) );
+	drop.z = min( drop.z, 0.0f );
+
+	if ( speed > 250.0f )
+	{
+		Vector closest, tangent;
+		if ( !ProjectToFlightPath( GetDestPathTarget(), GetAbsOrigin(), closest, tangent ) ||
+			( closest - GetDesiredPosition() ).Length2D() > fabs( m_flVehicleLead ) * 0.75f )
+			return;
+		// Avoid unavoidable direct hits on a fast vehicle.
+		Vector offset = origin - vehicle->WorldSpaceCenter();
+		float gravity = sv_gravity.GetFloat();
+		float dt = ( offset.z > 0 && gravity > 0 ) ? sqrtf( 2 * offset.z / gravity ) : 0;
+		if ( ( offset + ( drop - velocity ) * dt ).Length2D() < 600.0f )
+			return;
+	}
+
+	CBaseEntity *bomb = CBaseEntity::Create( "grenade_helicopter", origin, vec3_angle, this );
+	if ( !bomb || !bomb->VPhysicsGetObject() )
+		return;
+	AngularImpulse spin( random->RandomFloat( -500, -100 ), 0, 0 );
+	bomb->VPhysicsGetObject()->SetVelocity( &drop, &spin );
+	EmitSound( "NPC_AttackHelicopter.DropMine" );
+	DevMsg( 2, "%s: dropped mine at %.0f %.0f %.0f (vehicle speed %.0f)\n",
+		GetDebugName(), origin.x, origin.y, origin.z, speed );
+	m_flNextAttack = gpGlobals->curtime + 0.5f + random->RandomFloat( 0.3f, 0.6f );
+	if ( --m_nBombsLeft <= 0 )
+	{
+		m_nBombsLeft = 6;
+		m_flNextAttack += random->RandomFloat( 1.5f, 3.0f );
+	}
+}
+
 bool CNPC_AttackHelicopter::FireGun( void )
 {
+	if ( m_nVehicleMode != MODE_DEFAULT )
+	{
+		DropVehicleBomb();
+		return false;
+	}
+
 	// HACK: CBaseHelicopter ignores this, and fire forever at the last place it saw the player. Why?
 	if ( !((m_flLastSeen + 1 > gpGlobals->curtime) && (m_flPrevSeen + 2 < gpGlobals->curtime)) )
 		return false;
