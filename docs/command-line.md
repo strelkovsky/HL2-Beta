@@ -114,10 +114,11 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 
 ## DirectX и шейдеры
 
-Без `-vulkan` движок загружает `shaderapidx9.dll`. Ключи `-adapter` и `-shader` обрабатывает общая система материалов. Параметры Direct3D ниже описаны для штатного рендера.
+По умолчанию движок загружает `shaderapidx9.dll`. При нескольких ключах порядок выбора такой — `-noshaderapi`, `-vulkan`, `-dx12`. Ключи `-adapter` и `-shader` обрабатывает общая система материалов. Параметры Direct3D ниже описаны для штатного рендера.
 
 | Параметр | Действие |
 | --- | --- |
+| `-dx12` | Загружает `bin\shaderapidx12.dll`. Нативный Direct3D 12 использует классический путь материалов без дополнительных эффектов. |
 | `-adapter <индекс>` | Выбирает видеоадаптер. Нумерация с нуля, по умолчанию 0. |
 | `-shader <имя.dll>` | Явно выбирает библиотеку шейдеров, например `stdshader_dx9.dll`. Для пути HDR используется `stdshader_hdr_dx9.dll`. Если загрузить DLL не удалось, сохраняются уже загруженные шейдеры. |
 | `-dxlevel <уровень>` | Запрашивает уровень возможностей DirectX, например `80`, `81` или `90`. В конфигурации материалов значения ниже 60 сбрасываются в 0 для автовыбора. |
@@ -131,7 +132,9 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 | `-mat_quitafterpreload` | Завершает процесс после установки видеорежима. Для предварительной загрузки добавьте `-mat_preloadshaders`. |
 | `-testshaders` | Только Debug. Дополнительно загружает `shader_test.dll`. |
 
-См. [выбор рендера](../src_main/engine/gl_shader.cpp), [загрузку шейдеров](../src_main/materialsystem/shadersystem.cpp) и [настройку Direct3D](../src_main/materialsystem/shaderdx8/shaderapidx8.cpp).
+Для `hl2.exe -dx12` нужны Direct3D 12 и Shader Model 6.0. Проект `shaderdx12` собирается отдельно. См. [сборку, ограничения и проверку DX12](dx12.md).
+
+См. [выбор рендера](../src_main/common/shaderapi_selection.h), [загрузку шейдеров](../src_main/materialsystem/shadersystem.cpp) и [настройку Direct3D](../src_main/materialsystem/shaderdx8/shaderapidx8.cpp).
 
 ## Vulkan
 

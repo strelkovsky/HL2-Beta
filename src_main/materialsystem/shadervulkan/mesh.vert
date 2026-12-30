@@ -1,7 +1,13 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 layout(location = 0) in vec3 position;
+#ifdef SHADERAPIDX12
+// IA provides RGBA8 while CMeshBuilder writes BGRA bytes.
+layout(location = 1) in vec4 packedColor;
+#define vertexColor packedColor.bgra
+#else
 layout(location = 1) in vec4 vertexColor;
+#endif
 layout(location = 2) in vec2 baseUV;
 layout(location = 3) in vec2 lightUV;
 layout(location = 4) in vec3 normal;

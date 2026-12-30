@@ -185,8 +185,35 @@ struct VulkanFrame
     }
 };
 
-// Keep Vulkan-Hpp and Win32 headers out of the Source interfaces.
-class VulkanRenderer
+// These flags are part of the shared mesh shader ABI. Choose them only
+// after discovering which render targets actually have producers this frame.
+template<class Cache>
+inline VulkanSurface FrameSurface(const VulkanFrame &frame, const VulkanDrawState &s, const Cache &cache)
+{
+    auto surface = s.surface;
+    if (s.useLightmap && frame.shadows.control[0] > 0) surface.flags[1] |= 16;
+    if (s.shadow && cache.Resolve(s, Base) == cache.white) surface.flags[2] = 1;
+    if (s.water)
+    {
+        if (cache.targets.count(s.textures[WaterReflection].get())) surface.skin[2] |= 1;
+        if (cache.targets.count(s.textures[WaterRefraction].get())) surface.skin[2] |= 2;
+        if (s.textures[Environment]) surface.skin[2] |= 4;
+    }
+    return surface;
+}
+
+// The two DLLs share Source mesh/material submission and the frame ABI.
+// Each links its own implementation, with no graphics API headers here.
+#ifdef SHADERAPIDX12
+#define FRAME_API_NAME "DX12"
+#define FRAME_API_DLL "shaderapidx12"
+#define FRAME_STATS_ENV "HL2_DX12_STATS"
+#else
+#define FRAME_API_NAME "Vulkan"
+#define FRAME_API_DLL "shaderapivulkan"
+#define FRAME_STATS_ENV "HL2_VULKAN_STATS"
+#endif
+class FrameRenderer
 {
 public:
     struct Adapter
@@ -198,8 +225,8 @@ public:
         int videoMemoryBytes;
     };
 
-    VulkanRenderer(int adapter);
-    ~VulkanRenderer();
+    FrameRenderer(int adapter);
+    ~FrameRenderer();
     int AdapterCount() const;
     const Adapter &AdapterInfo(int index) const;
     int SelectedAdapter() const;

@@ -275,15 +275,7 @@ struct TextureCache
         auto dst = static_cast<uint8_t *>(surfaces->mapped);
         for (auto &draw : frame.draws)
         {
-            auto surface = draw.state.surface;
-            if (draw.state.useLightmap && frame.shadows.control[0] > 0) surface.flags[1] |= 16;
-            if (draw.state.shadow && Resolve(draw.state, Base) == white) surface.flags[2] = 1;
-            if (draw.state.water)
-            {
-                if (targets.count(draw.state.textures[WaterReflection].get())) surface.skin[2] |= 1;
-                if (targets.count(draw.state.textures[WaterRefraction].get())) surface.skin[2] |= 2;
-                if (draw.state.textures[Environment]) surface.skin[2] |= 4;
-            }
+            const auto surface = FrameSurface(frame, draw.state, *this);
             memcpy(dst, &surface, sizeof(surface));
             dst += sizeof(VulkanSurface);
             if (!draw.indexCount || (draw.state.target && !targets.count(draw.state.target.get()))) continue;

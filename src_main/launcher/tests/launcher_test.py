@@ -13,7 +13,7 @@ src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
 modules = ["filesystem_stdio", "materialsystem", "engine", "vgui2", "vguimatsurface",
-           "shaderapidx9", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
+           "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
 
@@ -95,6 +95,9 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run("-game", "my mod", "+map", "test", "-vulkan")
     assert "Base=" + str(root) + " Bin=" + str(binary) in log, log
     run("-game", "my mod", "+map", "test", "-vulkan", "-noshaderapi", calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", "-windowed", calls=lifecycle * 2)
+    run("-game", "my mod", "+map", "test", "-dx12", "-vulkan", calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", "-noshaderapi", calls=lifecycle)
     profile = binary / "dxsupport.cfg"
     settings = '"DefaultRes" "800" "ConVar.mat_picmip" "1" "ConVar.mat_specular" "0" "ConVar.mat_fullbright" "1"'
     profile.write_text(f'"dxsupport" {{ "high" {{ "name" "90" {settings} }} "low" {{ "name" "81" {settings} }} '
@@ -102,6 +105,8 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
                        '"MaxDXLevel" "98" "DXLevel" "81" } }')
     run("-game", "my mod", "+map", "test", "-vulkan", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-vulkan", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-dx12", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     profile.unlink()
     log = run("-game", "my mod", "+map", "test", "-vulkan", "-windowed", "-textmode",
               env={"TEST_INIT_RESTART": "1"}, calls=lifecycle[:3] + [b"Disconnect"] + lifecycle)

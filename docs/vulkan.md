@@ -89,7 +89,7 @@ build\bin\vulkan_smoke.exe --show
 hl2.exe -game hl2 -windowed -vulkan -adapter 0 +map d1_trainstation_02
 ```
 
-Без `-vulkan` движок по-прежнему загружает `shaderapidx9.dll`, которую проект
+Без `-vulkan` и [`-dx12`](command-line.md#directx-и-шейдеры) движок загружает `shaderapidx9.dll`, которую проект
 `shaderdx8` публикует вместе с `shaderapidx8.dll`. Выделенный сервер продолжает
 использовать `shaderapiempty`. Если явно выбранный Vulkan недоступен, инициализация
 завершается ошибкой.
