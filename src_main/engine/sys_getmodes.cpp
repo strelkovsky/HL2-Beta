@@ -13,6 +13,7 @@
 //=============================================================================
 
 #include "winquake.h"
+#include "sys.h"
 #include "gl_matsysiface.h"
 #include "materialsystem/materialsystem_config.h"
 #include "vmodes.h"
@@ -410,6 +411,9 @@ int CVideoMode_Common::GetRefreshRateForMode( const vmode_t *pMode )
 
 void CVideoMode_Common::AdjustWindow( int nWidth, int nHeight, int nBPP, bool bWindowed )
 {
+	if ( g_bTextMode )
+		return;
+
 	// Use Change Display Settings to go full screen
 	ChangeDisplaySettingsToFullscreen( nWidth, nHeight, nBPP );
 

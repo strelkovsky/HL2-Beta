@@ -5,6 +5,7 @@
 //=============================================================================
 
 #include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "sys.h"
 #include "materialsystem/materialsystem_config.h"
 #include "materialsystem/imaterialsystemstats.h"
 #include "materialsystem/imesh.h"
@@ -279,7 +280,7 @@ static void OverrideMaterialSystemConfigFromCommandLine( MaterialSystem_Config_t
 	}
 
 	// Check for windowed mode command line override
-	if ( CommandLine()->FindParm( "-sw" ) ||
+	if ( g_bTextMode || CommandLine()->FindParm( "-sw" ) ||
 		CommandLine()->FindParm( "-startwindowed" ) ||
 		CommandLine()->FindParm( "-windowed" ) ||
 		CommandLine()->FindParm( "-window" ) )

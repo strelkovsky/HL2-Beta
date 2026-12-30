@@ -39,7 +39,7 @@ void ProcessConsoleInput( void );
 
 
 static const char *g_pszengine = "engine_i486.so";
-IDedicatedServerAPI *engine = NULL;
+IDedicatedServerAPI001 *engine = NULL;
 
 static char g_szEXEName[ 256 ];
 
@@ -393,7 +393,7 @@ void* DedicatedFactory(const char *pName, int *pReturnCode)
         return NULL;
 }
 
-class CDedicatedExports : public IDedicatedExports
+class CDedicatedExports : public IDedicatedExports001
 {
 public:
         void Sys_Printf( char *text )
@@ -402,7 +402,7 @@ public:
         }
 };
 
-EXPOSE_SINGLE_INTERFACE( CDedicatedExports, IDedicatedExports, VENGINE_DEDICATEDEXPORTS_API_VERSION );
+EXPOSE_SINGLE_INTERFACE( CDedicatedExports, IDedicatedExports001, VENGINE_DEDICATEDEXPORTS_API_VERSION_001 );
 
 SpewRetval_t DedicatedSpewOutputFunc( SpewType_t spewType, char const *pMsg )
 {
@@ -543,7 +543,7 @@ int main(int argc, char **argv)
 		goto cleanup;
 	}
 
-        engine = (IDedicatedServerAPI *)DedicatedFactory( VENGINE_HLDS_API_VERSION, NULL );
+        engine = (IDedicatedServerAPI001 *)DedicatedFactory( VENGINE_HLDS_API_VERSION_001, NULL );
         if ( !engine )
         {
                 goto cleanup;

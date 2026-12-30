@@ -4,27 +4,21 @@
 #include "isys.h"
 #include "conproc.h"
 #include "dedicated.h"
-#include "exefuncs.h"
-#include "launcher_int.h"
-#include "dll_state.h"
 #include "engine_hlds_api.h"
-#include "checksum_md5.h"
-#include "ifilesystem.h"
-#include "mathlib.h"
+#include "icvar.h"
 #include "tier0/vcrmode.h"
 #include "tier0/dbg.h"
 #include "vstdlib/strtools.h"
 #include "vstdlib/icommandline.h"
-#include "idedicatedexports.h"
-#include <direct.h>
+#include "inputsystem/iinputsystem.h"
+#include <vgui/VGUI.h>
+#include <vgui/IVGui.h>
+#include "materialsystem/imaterialsystem.h"
+#include "datacache/idatacache.h"
+#include "datacache/imdlcache.h"
+#include "istudiorender.h"
+#include "vphysics_interface.h"
 
-
-const char *UTIL_GetExecutableDir( );
-const char *UTIL_GetBaseDir( void );
-bool InitInstance( );
-void ProcessConsoleInput( void );
-
-static const char *g_pszengine = "engine.dll";
 IDedicatedServerAPI *engine = NULL;
 
 static	HANDLE	hinput;
@@ -33,44 +27,13 @@ static  HANDLE	houtput;
 static char	console_text[256];
 static int	console_textlen;
 
-
-//-----------------------------------------------------------------------------
-// Modules...
-//-----------------------------------------------------------------------------
-static CSysModule *s_hMatSystemModule;	
-static CreateInterfaceFn s_MaterialSystemFactory;
-static CSysModule *s_hEngineModule = NULL;
-static CreateInterfaceFn s_EngineFactory;
-
-
-//-----------------------------------------------------------------------------
-// Implementation of IVCRHelpers.
-//-----------------------------------------------------------------------------
-
-class CVCRHelpers : public IVCRHelpers
-{
-public:
-	virtual void	ErrorMessage( const char *pMsg )
-	{
-		printf( "ERROR: %s\n", pMsg );
-	}
-
-	virtual void*	GetMainWindow()
-	{
-		return 0;
-	}
-};
-static CVCRHelpers g_VCRHelpers;
-
-
 //-----------------------------------------------------------------------------
 // Purpose: Implements OS Specific layer ( loosely )
 //-----------------------------------------------------------------------------
 class CSys : public ISys
 {
 public:
-	bool		GameInit( CreateInterfaceFn dedicatedFactory );
-	void		GameShutdown( void );
+	bool		LoadModules( CDedicatedAppSystemGroup *pAppSystemGroup );
 
 	void		Sleep( int msec );
 	bool		GetExecutableName( char *out );
@@ -160,15 +123,14 @@ void CSys::UpdateStatus( int force )
 	double	tCurrent;
 	char	szPrompt[256];
 	int		n, nMax;
-	char	szMap[32];
+	char	szMap[64];
+	char	szHostname[128];
 	float	fps;
 
 	if ( !engine )
 		return;
 
 	tCurrent = Sys_FloatTime();
-
-	engine->UpdateStatus( &fps, &n, &nMax, szMap );
 
 	if ( !force )
 	{
@@ -178,7 +140,10 @@ void CSys::UpdateStatus( int force )
 
 	tLast = tCurrent;
 
-	sprintf( szPrompt, "%.1f fps %2i/%2i on map %16s", (float)fps, n, nMax, szMap);
+	engine->UpdateStatus( &fps, &n, &nMax, szMap, sizeof( szMap ) );
+	engine->UpdateHostname( szHostname, sizeof( szHostname ) );
+
+	Q_snprintf( szPrompt, sizeof( szPrompt ), "%s - %.1f fps %2i/%2i on map %16s", szHostname, (float)fps, n, nMax, szMap);
 
 	WriteStatusText( szPrompt );
 }
@@ -223,7 +188,7 @@ void CSys::Printf(char *fmt, ...)
 	char szText[1024];
 
 	va_start (argptr, fmt);
-	vsprintf (szText, fmt, argptr);
+	Q_vsnprintf( szText, sizeof( szText ), fmt, argptr );
 	va_end (argptr);
 
 	// Get Current text and append it.
@@ -349,94 +314,31 @@ void CSys::DestroyConsoleWindow( void )
 // Purpose: 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
-bool CSys::GameInit( CreateInterfaceFn dedicatedFactory )
+bool CSys::LoadModules( CDedicatedAppSystemGroup *pAppSystemGroup )
 {
-	// Check that we are running on Win32
-	OSVERSIONINFO	vinfo;
-	vinfo.dwOSVersionInfoSize = sizeof(vinfo);
-
-	if ( !GetVersionEx ( &vinfo ) )
+	AppSystemInfo_t appSystems[] =
 	{
-		return false;
-	}
+		{ "engine.dll",				CVAR_QUERY_INTERFACE_VERSION },	// NOTE: This one must be first!!
+		{ "inputsystem.dll",		INPUTSYSTEM_INTERFACE_VERSION },
+		{ "materialsystem.dll",		MATERIAL_SYSTEM_INTERFACE_VERSION },
+		{ "studiorender.dll",		STUDIO_RENDER_INTERFACE_VERSION },
+		{ "vphysics.dll",			VPHYSICS_INTERFACE_VERSION },
+		{ "datacache.dll",			DATACACHE_INTERFACE_VERSION },
+		{ "datacache.dll",			MDLCACHE_INTERFACE_VERSION },
+		{ "datacache.dll",			STUDIO_DATA_CACHE_INTERFACE_VERSION },
+		{ "vgui2.dll",				VGUI_IVGUI_INTERFACE_VERSION },
+		{ "engine.dll",				VENGINE_HLDS_API_VERSION },
+		{ "", "" }	// Required to terminate the list
+	};
 
-	if ( vinfo.dwPlatformId == VER_PLATFORM_WIN32s )
-	{
-		return false;
-	}
-	
-	// Load up the material system
-	s_hMatSystemModule = FileSystem_LoadModule("materialsystem.dll");
-	if (!s_hMatSystemModule)
+	if ( !pAppSystemGroup->AddSystems( appSystems ) )
 		return false;
 
-	s_MaterialSystemFactory = Sys_GetFactory(s_hMatSystemModule);
-	if (!s_MaterialSystemFactory)
-		return false;
+	engine = (IDedicatedServerAPI *)pAppSystemGroup->FindSystem( VENGINE_HLDS_API_VERSION );
 
-	s_hEngineModule = FileSystem_LoadModule( g_pszengine );
-	if ( !s_hEngineModule )
-	{
-		return false;
-	}
-
-	s_EngineFactory = Sys_GetFactory( s_hEngineModule );
-	if ( !s_EngineFactory )
-	{
-		return false;
-	}
-
+	IMaterialSystem* pMaterialSystem = (IMaterialSystem*)pAppSystemGroup->FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION );
+	pMaterialSystem->SetShaderAPI( "shaderapiempty.dll" );
 	return true;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CSys::GameShutdown( void )
-{
-	if ( s_hEngineModule )
-	{
-		FileSystem_UnloadModule( s_hEngineModule );
-	}
-
-	if (s_hMatSystemModule)
-		FileSystem_UnloadModule(s_hMatSystemModule);
-}
-
-
-
-//-----------------------------------------------------------------------------
-// An aggregate class factory encompassing all factories in all loaded DLLs
-//-----------------------------------------------------------------------------
-void* DedicatedFactory(const char *pName, int *pReturnCode)
-{
-	void *pRetVal = NULL;
-
-	// FIXME: Really, we should just load the DLLs in order
-	// and search in the order loaded. This is sort of a half-measure hack
-	// to get to where we need to go
-
-	// First ask ourselves
-	pRetVal = Sys_GetFactoryThis()( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// First ask the file system...
-	pRetVal = GetFileSystemFactory()( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Next the material system...
-	pRetVal = s_MaterialSystemFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	// Then the engine
-	pRetVal = s_EngineFactory( pName, pReturnCode );
-	if (pRetVal)
-		return pRetVal;
-
-	return NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -469,190 +371,11 @@ void NET_Shutdown( void )
 	WSACleanup();
 }
 
-class CDedicatedExports : public IDedicatedExports
+int main( int argc, char **argv );
+
+extern "C" __declspec(dllexport) int DedicatedMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 {
-public:
-	void Sys_Printf( char *text )
-	{
-		sys->Printf( text );
-	}
-};
+	SetAppInstance( hInstance );
 
-EXPOSE_SINGLE_INTERFACE( CDedicatedExports, IDedicatedExports, VENGINE_DEDICATEDEXPORTS_API_VERSION );
-
-
-SpewRetval_t DedicatedSpewOutputFunc( SpewType_t spewType, char const *pMsg )
-{
-	printf( "%s", pMsg );
-	if( spewType == SPEW_ASSERT )
-	{
-		return SPEW_DEBUGGER;
-	}
-	else if( spewType == SPEW_ERROR )
-	{
-		MessageBox( NULL, pMsg, "dedicated", MB_OK );
-		return SPEW_ABORT;
-	}
-	else
-	{
-		return SPEW_CONTINUE;
-	}
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : hInstance - 
-//			hPrevInstance - 
-//			lpszCmdLine - 
-//			nCmdShow - 
-// Output : int PASCAL
-//-----------------------------------------------------------------------------
-int PASCAL WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpszCmdLine, int nCmdShow )
-{
-	int bDone = 0;
-	int		iret = -1;
-	MathLib_Init( 2.2f, 2.2f, 0.0f, 1.0f );
-
-	// Hook the debug output stuff.
-	SpewOutputFunc( DedicatedSpewOutputFunc );
-
-	// Store off command line for argument searching
-	CommandLine()->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
-
-	// Start VCR mode?
-	const char *filename;
-	if( CommandLine()->CheckParm( "-vcrrecord", &filename ) )
-	{
-		if ( !g_pVCR->Start( filename, true, &g_VCRHelpers ) )
-		{
-			Error( "-vcrrecord: can't open '%s' for writing.\n", filename );
-			return -1;
-		}
-	}
-	else if( CommandLine()->CheckParm( "-vcrplayback", &filename ) )
-	{
-		if ( !g_pVCR->Start( filename, false, &g_VCRHelpers ) )
-		{
-			Error( "-vcrplayback: can't open '%s' for reading.\n", filename );
-			return -1;
-		}
-	}
-
-	// Rehook the command line through VCR mode.
-	CommandLine()->CreateCmdLine( g_pVCR->Hook_GetCommandLine() );
-
-	// Resolve a relative -basedir before changing the DLL search directory.
-	const char *pBaseDir = UTIL_GetBaseDir();
-	const char *pExeDir = UTIL_GetExecutableDir();
-	if ( !pBaseDir || !pExeDir || _chdir( pExeDir ) != 0 )
-	{
-		fprintf( stderr, "Invalid -basedir or executable directory.\n" );
-		return 1;
-	}
-
-	const char *pGameDir = CommandLine()->ParmValue( "-game" );
-	const char *pDefaultGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
-	size_t nBaseLen = strlen( pBaseDir ) + 1;
-	if ( ( CommandLine()->FindParm( "-game" ) && ( !pGameDir || !*pGameDir ) ) ||
-		 nBaseLen + strlen( pDefaultGame ) >= MAX_PATH || ( pGameDir && nBaseLen + strlen( pGameDir ) >= MAX_PATH ) )
-	{
-		fprintf( stderr, "Invalid or excessively long game directory.\n" );
-		return 1;
-	}
-
-	if ( !CommandLine()->CheckParm( "-defaultgamedir" ) )
-	{
-		CommandLine()->AppendParm( "-defaultgamedir", "hl2" );
-	}
-
-	if ( !InitInstance( ) )
-	{
-		goto cleanup;
-	}
-
-	if ( !sys->CreateConsoleWindow() )
-	{
-		goto cleanup;
-	}
-
-	if ( !NET_Init() )
-	{
-		goto cleanup;
-	}
-
-	if ( !sys->GameInit(DedicatedFactory) )
-	{
-		goto cleanup;
-	}
-
-	engine = (IDedicatedServerAPI *)DedicatedFactory( VENGINE_HLDS_API_VERSION, NULL );
-	if ( !engine )
-	{
-		goto cleanup;
-	}
-
-	if ( !engine->Init( pBaseDir, DedicatedFactory ) )
-	{
-		goto cleanup;
-	}
-
-	while ( 1 )
-	{
-		if ( bDone )
-			break;
-
-#if defined ( _WIN32 )
-		MSG msg;
-
-		{
-			// Running really fast, yield some time to other apps
-			if ( g_pVCR->GetMode() != VCR_Playback )
-			{
-				Sleep( 1 );
-			}
-		}
-		
-		while( g_pVCR->Hook_PeekMessage( &msg, NULL, 0, 0, PM_REMOVE ) )
-		{
-			//if (!GetMessage( &msg, NULL, 0, 0))
-			if ( msg.message == WM_QUIT )
-			{
-				bDone = true;
-				break;
-			}
-
-			TranslateMessage( &msg );
-			DispatchMessage( &msg );
-		}
-
-		if ( bDone /*|| gbAppHasBeenTerminated*/ )
-			break;
-#endif // _WIN32
-
-		ProcessConsoleInput();
-
-		if ( !engine->RunFrame() )
-		{
-			bDone = true;
-		}
-
-		sys->UpdateStatus( 0  /* don't force */ );
-	}
-
-	engine->Shutdown();
-	
-	sys->GameShutdown();
-
-	NET_Shutdown();
-
-	sys->DestroyConsoleWindow();
-
-	iret = 1;
-
-cleanup:
-	// Shut down the file system
-	FileSystem_Shutdown();
-
-	return iret;
+	return main( __argc, __argv );
 }

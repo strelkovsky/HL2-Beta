@@ -24,6 +24,7 @@
 #include "filesystem_engine.h"
 #include "KeyValues.h"
 #include "sys.h"
+#include "idedicatedexports.h"
 #include "tier1/strtools.h"
 #include "ivideomode.h"
 #include "sys_mainwind.h"
@@ -71,7 +72,6 @@ void				S_GetDSPointer(LPDIRECTSOUND *lpDS, LPDIRECTSOUNDBUFFER *lpDSBuf);
 void				*S_GetWAVPointer(void);
 void				StoreProfile ( void );
 void				VID_UpdateVID(struct viddef_s *pvid);
-void				Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap);
 
 #endif
 
@@ -96,6 +96,8 @@ qboolean			gfExtendedError = false;
 CreateInterfaceFn	g_AppSystemFactory = NULL;
 
 qboolean			isDedicated;
+bool g_bTextMode = false;
+extern IDedicatedExports *dedicated;
 
 // Set to true when we exit from an error.
 bool g_bInErrorExit = false;
@@ -398,7 +400,11 @@ void Sys_Printf (char *fmt, ...)
 #endif
 	}
 
-	if ( isDedicated )
+	if ( dedicated )
+	{
+		dedicated->Sys_Printf( text );
+	}
+	else if ( isDedicated || g_bTextMode )
 	{
 		printf( "%s", text );
 	}

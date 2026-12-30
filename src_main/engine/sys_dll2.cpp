@@ -1,4 +1,6 @@
 #include "winquake.h"
+#include <conio.h>
+#include "sys.h"
 #include "quakedef.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
@@ -49,7 +51,7 @@ void DisconnectMDLCacheNotify();
 
 IPhysics *g_pPhysics = NULL;
 IHammer *g_pHammer = NULL;
-static IDedicatedExports *dedicated = NULL;
+IDedicatedExports *dedicated = NULL;
 void Host_ReadPreStartupConfiguration();
 	
 extern void	(*VID_FlipScreen)( void );
@@ -57,7 +59,7 @@ int		(*D_SurfaceCacheForRes)(int width, int height);
 extern void	(*Launcher_ConsolePrintf)(char *fmt, ...);
 
 void GameSetState(int iState );
-void Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap);
+void Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap, int maxlen );
 void Sys_InitFloatTime (void);
 void Sys_ShutdownFloatTime(void);
 void SeedRandomNumberGenerator(void);
@@ -553,6 +555,7 @@ void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
 
 	// Copy off all the startup info
 	m_StartupInfo = info;
+	g_bTextMode = info.m_bTextMode;
 	if ( m_pLegacySystems )
 		m_StartupInfo.m_pParentAppSystemGroup = m_pLegacySystems;
 
@@ -700,6 +703,49 @@ void CEngineAPI::ActivateSimulation( bool bActive )
 }
 
 
+CUtlVector<char> g_TextModeLine;
+
+int NextGetch()
+{
+	return _kbhit() ? _getch() : -1;
+}
+
+void EatTextModeKeyPresses()
+{
+	if ( !g_bTextMode )
+		return;
+
+	int ch;
+	while ( (ch = NextGetch()) != -1 )
+	{
+		if ( ch == 8 )
+		{
+			// Backspace..
+			if ( g_TextModeLine.Count() )
+			{
+				g_TextModeLine.Remove( g_TextModeLine.Count() - 1 );
+			}
+		}
+		else if ( ch == '\r' )
+		{
+			// Finish the line.
+			if ( g_TextModeLine.Count() )
+			{
+				g_TextModeLine.AddMultipleToTail( 2, "\n" );
+				Cbuf_AddText( g_TextModeLine.Base() );
+				g_TextModeLine.Purge();
+			}
+			printf( "\n" );
+		}
+		else
+		{
+			g_TextModeLine.AddToTail( (char)ch );
+		}
+
+		printf( "%c", ch );
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Message pump when running stand-alone
 //-----------------------------------------------------------------------------
@@ -719,6 +765,7 @@ void CEngineAPI::PumpMessages()
 
 	g_pInputSystem->PollInputState();
 	SetupFPUControlWord();
+	EatTextModeKeyPresses();
 	game->DispatchAllStoredGameMessages();
 }
 
@@ -1018,11 +1065,11 @@ bool CModAppSystemGroup::AddLegacySystems()
 bool CModAppSystemGroup::Create()
 {
 	// The legacy dedicated launcher has no parent app system group.
-	if ( IsServerOnly() && !FindSystem( VPHYSICS_INTERFACE_VERSION ) &&
+	if ( IsServerOnly() && !dedicated && !FindSystem( VPHYSICS_INTERFACE_VERSION ) &&
 		!AddSystem( LoadModule( "vphysics.dll" ), VPHYSICS_INTERFACE_VERSION ) )
 		return false;
 
-	if ( IsServerOnly() )
+	if ( IsServerOnly() && !dedicated )
 	{
 		AppSystemInfo_t appSystems[] =
 		{
@@ -1152,7 +1199,7 @@ bool CModAppSystemGroup::PreInit()
 		ConnectTier1Libraries( &factory, 1 );
 		ConVar_Register();
 	}
-	if ( IsServerOnly() )
+	if ( IsServerOnly() && !dedicated )
 	{
 		CreateInterfaceFn factory = GetFactory();
 		ConnectTier3Libraries( &factory, 1 );
@@ -1168,10 +1215,16 @@ int CModAppSystemGroup::Main()
 
 	if ( IsServerOnly() )
 	{
-		// Start up the game engine
-		// VENGINE_HLDS_API_VERSION001 drives RunFrame outside the group.
 		if ( !eng->Load( true, host_parms.basedir ) )
 			return -1;
+
+		// VENGINE_HLDS_API_VERSION001 drives RunFrame outside the group.
+		if ( dedicated )
+		{
+			dedicated->RunServer();
+			eng->Unload();
+			SV_ShutdownGameDLL();
+		}
 	}
 	else
 	{
@@ -1204,7 +1257,7 @@ int CModAppSystemGroup::Main()
 
 void CModAppSystemGroup::PostShutdown()
 {
-	if ( IsServerOnly() )
+	if ( IsServerOnly() && !dedicated )
 	{
 		DisconnectMDLCacheNotify();
 		DisconnectTier3Libraries();
@@ -1232,7 +1285,40 @@ void CModAppSystemGroup::Destroy()
 //-----------------------------------------------------------------------------
 // Purpose: Expose engine interface to launcher
 //-----------------------------------------------------------------------------
-class CDedicatedServerAPI : public IDedicatedServerAPI
+class CDedicatedServerAPI : public CTier3AppSystem< IDedicatedServerAPI >
+{
+	typedef CTier3AppSystem< IDedicatedServerAPI > BaseClass;
+
+public:
+	CDedicatedServerAPI() :
+	  m_pDedicatedServer( 0 )
+	{
+	}
+	virtual bool Connect( CreateInterfaceFn factory );
+	virtual void Disconnect();
+	virtual void *QueryInterface( const char *pInterfaceName );
+
+	virtual bool ModInit( ModInfo_t &info );
+	virtual void ModShutdown( void );
+
+	virtual bool RunFrame( void );
+
+	virtual void AddConsoleText( char *text );
+	virtual void UpdateStatus(float *fps, int *nActive, int *nMaxPlayers, char *pszMap, int maxlen );
+	virtual void UpdateHostname(char *pszHostname, int maxlen);
+
+private:
+	CModAppSystemGroup *m_pDedicatedServer;
+};
+
+
+//-----------------------------------------------------------------------------
+// Singleton
+//-----------------------------------------------------------------------------
+static CDedicatedServerAPI s_DedicatedServerAPI;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CDedicatedServerAPI, IDedicatedServerAPI, VENGINE_HLDS_API_VERSION, s_DedicatedServerAPI );
+
+class CDedicatedServerAPI001 : public IDedicatedServerAPI001
 {
 public:
 	bool		Init( const char *rootdir, CreateInterfaceFn launcherFactory );
@@ -1246,10 +1332,7 @@ public:
 private:
 	bool Connect( CreateInterfaceFn factory );
 	void Disconnect();
-	bool ModInit( ModInfo_t &info );
-	void ModShutdown( void );
 
-	CModAppSystemGroup *m_pDedicatedServer = NULL;
 };
 
 
@@ -1352,84 +1435,72 @@ int BuildMapCycleListHints(char **hints)
 //			*cmdline - 
 //			launcherFactory - 
 //-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+// Connect, disconnect
+//-----------------------------------------------------------------------------
 bool CDedicatedServerAPI::Connect( CreateInterfaceFn factory )
 {
 	// Store off the app system factory...
 	g_AppSystemFactory = factory;
 
+	if ( !BaseClass::Connect( factory ) )
+		return false;
+
 	dedicated = ( IDedicatedExports * )factory( VENGINE_DEDICATEDEXPORTS_API_VERSION, NULL );
 	if ( !dedicated )
 		return false;
 
-	// The 001 dedicated launcher supplies a factory but has no app system group.
-	IMaterialSystem *pMaterialSystem = (IMaterialSystem*)factory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
-	if ( !pMaterialSystem )
+	g_pFileSystem = g_pFullFileSystem;
+	if ( !g_pFileSystem )
 		return false;
-
-	pMaterialSystem->SetShaderAPI( "shaderapiempty.dll" );
-	if ( !pMaterialSystem->Connect( factory ) )
-		return false;
-
-	ConnectTier2Libraries( &factory, 1 );
-	TRACEINIT( FileSystem_Init( factory ), FileSystem_Shutdown() );
+	g_pFileSystem->SetWarningFunc( Warning );
 
 	if ( !Shader_Connect( false ) )
+		return false;
+
+	if ( !g_pStudioRender )
 	{
-		Disconnect();
+		Sys_Error( "Unable to init studio render system version %s\n", STUDIO_RENDER_INTERFACE_VERSION );
 		return false;
 	}
+
+	g_pPhysics = (IPhysics*)factory( VPHYSICS_INTERFACE_VERSION, NULL );
+
+	if ( !g_pDataCache || !g_pPhysics || !g_pMDLCache )
+	{
+		Warning( "Engine wasn't able to acquire required interfaces!\n" );
+		return false;
+	}
+
+	ConnectMDLCacheNotify();
 	return true;
 }
 
 void CDedicatedServerAPI::Disconnect()
 {
+	DisconnectMDLCacheNotify();
+
+	g_pPhysics = NULL;
+
 	Shader_Disconnect();
-	TRACESHUTDOWN( FileSystem_Shutdown() );
-	materials->Disconnect();
-	DisconnectTier2Libraries();
+
+	g_pFileSystem = NULL;
+
 	dedicated = NULL;
+
+	BaseClass::Disconnect();
+
 	g_AppSystemFactory = NULL;
 }
 
-bool CDedicatedServerAPI::Init( const char *rootdir, CreateInterfaceFn launcherFactory )
+//-----------------------------------------------------------------------------
+// Query interface
+//-----------------------------------------------------------------------------
+void *CDedicatedServerAPI::QueryInterface( const char *pInterfaceName )
 {
-	if ( !Connect( launcherFactory ) )
-		return false;
-
-	ModInfo_t info = {};
-	info.m_pBaseDirectory = rootdir;
-	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
-	info.m_pInitialMod = CommandLine()->ParmValue( "-game", info.m_pInitialGame );
-	CFSMountContentInfo fsInfo;
-	fsInfo.m_pFileSystem = g_pFileSystem;
-	fsInfo.m_bToolsMode = false;
-	fsInfo.m_pDirectoryName = info.m_pInitialMod;
-	if ( FileSystem_MountContent( fsInfo ) != FS_OK || materials->Init() != INIT_OK )
-	{
-		Disconnect();
-		return false;
-	}
-
-	if ( ModInit( info ) )
-		return true;
-
-	Shutdown();
-	return false;
-}
-
-void CDedicatedServerAPI::Shutdown( void )
-{
-	if ( !materials )
-		return;
-
-	if ( m_pDedicatedServer )
-	{
-		eng->Unload();
-		SV_ShutdownGameDLL();
-	}
-	ModShutdown();
-	materials->Shutdown();
-	Disconnect();
+	// Loading the engine DLL mounts *all* engine interfaces
+	CreateInterfaceFn factory = Sys_GetFactoryThis();	// This silly construction is necessary
+	return factory( pInterfaceName, NULL );				// to prevent the LTCG compiler from crashing.
 }
 
 bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
@@ -1440,6 +1511,7 @@ bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
 	host_parms.basedir = const_cast<char*>(info.m_pBaseDirectory);
 	host_parms.mod = const_cast<char*>(GetModDirFromPath(info.m_pInitialMod));
 	host_parms.game = const_cast<char*>(info.m_pInitialGame);
+	g_bTextMode = info.m_bTextMode;
 
 	Q_strncpy( com_defaultgamedir, info.m_pInitialGame, sizeof( com_defaultgamedir ) );
 	TRACEINIT( COM_InitFilesystem( info.m_pInitialMod ), COM_ShutdownFileSystem() );
@@ -1459,6 +1531,9 @@ bool CDedicatedServerAPI::ModInit( ModInfo_t &info )
 		// Store off the app system factory...
 		g_AppSystemFactory = m_pDedicatedServer->GetFactory();
 
+		if ( dedicated )
+			return m_pDedicatedServer->Run() == RUN_OK;
+
 		return m_pDedicatedServer->Startup() == INIT_OK && m_pDedicatedServer->Main() == RUN_OK;
 	}
 
@@ -1469,7 +1544,12 @@ void CDedicatedServerAPI::ModShutdown( void )
 {
 	if ( m_pDedicatedServer )
 	{
-		m_pDedicatedServer->Shutdown();
+		if ( !dedicated )
+		{
+			eng->Unload();
+			SV_ShutdownGameDLL();
+			m_pDedicatedServer->Shutdown();
+		}
 		delete m_pDedicatedServer;
 		m_pDedicatedServer = NULL;
 		game->Shutdown();
@@ -1499,13 +1579,110 @@ void CDedicatedServerAPI::AddConsoleText( char *text )
 	Cbuf_AddText( text );
 }
 
-void CDedicatedServerAPI::UpdateStatus(float *fps, int *nActive, int *nMaxPlayers, char *pszMap)
+void CDedicatedServerAPI::UpdateStatus(float *fps, int *nActive, int *nMaxPlayers, char *pszMap, int maxlen )
 {
-	Host_GetHostInfo( fps, nActive, nMaxPlayers, pszMap );
+	Host_GetHostInfo( fps, nActive, nMaxPlayers, pszMap, maxlen );
 }
 
+extern ConVar host_name;
+void CDedicatedServerAPI::UpdateHostname(char *pszHostname, int maxlen)
+{
+	if ( pszHostname && ( maxlen > 0 ) )
+	{
+		Q_strncpy( pszHostname, host_name.GetString(), maxlen );
+	}
+}
 
-EXPOSE_SINGLE_INTERFACE( CDedicatedServerAPI, IDedicatedServerAPI, VENGINE_HLDS_API_VERSION );
+bool CDedicatedServerAPI001::Connect( CreateInterfaceFn factory )
+{
+	// Store off the app system factory...
+	g_AppSystemFactory = factory;
+
+	if ( !factory( VENGINE_DEDICATEDEXPORTS_API_VERSION_001, NULL ) )
+		return false;
+
+	// The 001 dedicated launcher supplies a factory but has no app system group.
+	IMaterialSystem *pMaterialSystem = (IMaterialSystem*)factory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
+	if ( !pMaterialSystem )
+		return false;
+
+	pMaterialSystem->SetShaderAPI( "shaderapiempty.dll" );
+	if ( !pMaterialSystem->Connect( factory ) )
+		return false;
+
+	ConnectTier2Libraries( &factory, 1 );
+	TRACEINIT( FileSystem_Init( factory ), FileSystem_Shutdown() );
+
+	if ( !Shader_Connect( false ) )
+	{
+		Disconnect();
+		return false;
+	}
+	return true;
+}
+
+void CDedicatedServerAPI001::Disconnect()
+{
+	Shader_Disconnect();
+	TRACESHUTDOWN( FileSystem_Shutdown() );
+	materials->Disconnect();
+	DisconnectTier2Libraries();
+	g_AppSystemFactory = NULL;
+}
+
+bool CDedicatedServerAPI001::Init( const char *rootdir, CreateInterfaceFn launcherFactory )
+{
+	if ( !Connect( launcherFactory ) )
+		return false;
+
+	ModInfo_t info = {};
+	info.m_pBaseDirectory = rootdir;
+	info.m_pInitialGame = CommandLine()->ParmValue( "-defaultgamedir", "hl2" );
+	info.m_pInitialMod = CommandLine()->ParmValue( "-game", info.m_pInitialGame );
+	CFSMountContentInfo fsInfo;
+	fsInfo.m_pFileSystem = g_pFileSystem;
+	fsInfo.m_bToolsMode = false;
+	fsInfo.m_pDirectoryName = info.m_pInitialMod;
+	if ( FileSystem_MountContent( fsInfo ) != FS_OK || materials->Init() != INIT_OK )
+	{
+		Disconnect();
+		return false;
+	}
+
+	if ( s_DedicatedServerAPI.ModInit( info ) )
+		return true;
+
+	Shutdown();
+	return false;
+}
+
+void CDedicatedServerAPI001::Shutdown( void )
+{
+	if ( !materials )
+		return;
+
+	s_DedicatedServerAPI.ModShutdown();
+	materials->Shutdown();
+	Disconnect();
+}
+
+bool CDedicatedServerAPI001::RunFrame()
+{
+	return s_DedicatedServerAPI.RunFrame();
+}
+
+void CDedicatedServerAPI001::AddConsoleText( char *text )
+{
+	s_DedicatedServerAPI.AddConsoleText( text );
+}
+
+void CDedicatedServerAPI001::UpdateStatus( float *fps, int *nActive, int *nMaxPlayers, char *pszMap )
+{
+	// The 001 console uses char szMap[32].
+	s_DedicatedServerAPI.UpdateStatus( fps, nActive, nMaxPlayers, pszMap, 32 );
+}
+
+EXPOSE_SINGLE_INTERFACE( CDedicatedServerAPI001, IDedicatedServerAPI001, VENGINE_HLDS_API_VERSION_001 );
 
 #ifndef SWDS
 #include "igameuifuncs.h"

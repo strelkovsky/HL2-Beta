@@ -18,13 +18,13 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <ConfigurationType>Application</ConfigurationType>
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
     <PlatformToolset>v143</PlatformToolset>
     <UseDebugLibraries>true</UseDebugLibraries>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <ConfigurationType>Application</ConfigurationType>
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
     <PlatformToolset>v143</PlatformToolset>
     <UseDebugLibraries>false</UseDebugLibraries>
     <CharacterSet>MultiByte</CharacterSet>
@@ -37,7 +37,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <AdditionalIncludeDirectories>..\engine;..\public;..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_WIN32;_DEBUG;_WINDOWS;DEDICATED;LAUNCHERONLY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WIN32;_DEBUG;_WINDOWS;_USRDLL;DEDICATED;LAUNCHERONLY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level4</WarningLevel>
       <Optimization>Disabled</Optimization>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
@@ -60,7 +60,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
       <AdditionalIncludeDirectories>..\engine;..\public;..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_WIN32;NDEBUG;_WINDOWS;DEDICATED;LAUNCHERONLY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WIN32;NDEBUG;_WINDOWS;_USRDLL;DEDICATED;LAUNCHERONLY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level4</WarningLevel>
       <Optimization>MaxSpeed</Optimization>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
@@ -79,12 +79,10 @@
   <ItemGroup>
     <ClCompile Include="..\Public\checksum_md5.cpp" />
     <ClCompile Include=".\conproc.cpp" />
-    <ResourceCompile Include=".\dedicated.rc" />
-    <ClCompile Include=".\filesystem.cpp" />
     <ClCompile Include="..\Public\interface.cpp" />
-    <ClCompile Include=".\launcher_int.cpp" />
     <ClCompile Include="..\Public\Mathlib.cpp" />
     <ClCompile Include=".\sys_common.cpp" />
+    <ClCompile Include=".\sys_ded.cpp" />
     <ClCompile Include=".\sys_linux.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
@@ -98,18 +96,16 @@
     <ClInclude Include="..\Public\convar.h" />
     <ClInclude Include=".\dedicated.h" />
     <ClInclude Include="..\Public\dll_state.h" />
-    <ClInclude Include="..\common\engine_launcher_api.h" />
+    <ClInclude Include="..\Public\engine_hlds_api.h" />
+    <ClInclude Include="..\Public\idedicatedexports.h" />
     <ClInclude Include="..\Public\exefuncs.h" />
     <ClInclude Include=".\exports.h" />
     <ClInclude Include="..\Public\FileSystem.h" />
     <ClInclude Include="..\Public\icvar.h" />
-    <ClInclude Include=".\ifilesystem.h" />
     <ClInclude Include="..\Public\interface.h" />
     <ClInclude Include=".\isys.h" />
-    <ClInclude Include="..\Public\launcher_int.h" />
     <ClInclude Include=".\resource.h" />
     <ClInclude Include="..\public\platform\vcrmode.h" />
-    <None Include=".\NetGame.ico" />
     <None Include="..\lib\public\vstdlib.lib" />
     <None Include="..\lib\public\tier0.lib" />
   </ItemGroup>
@@ -117,6 +113,18 @@
     <ProjectReference Include="..\vstdlib\vstdlib.vcxproj">
       <Project>{01C917B2-567A-5590-82D3-835913E90006}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier2\tier2.vcxproj">
+      <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\tier3\tier3.vcxproj">
+      <Project>{2016F937-136A-4182-BA4C-E179BE64AD52}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\appframework\appframework.vcxproj">
+      <Project>{086DD58B-0190-5B65-A95E-55EAB4DA943F}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />

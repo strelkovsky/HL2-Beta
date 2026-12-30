@@ -852,7 +852,7 @@ void Host_PostFrameRate( float frameTime )
 Host_GetHostInfo
 ==================
 */
-void Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap)
+void Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap, int maxlen )
 {
 	int clients = 0;
 
@@ -862,10 +862,10 @@ void Host_GetHostInfo(float *fps, int *nActive, int *nMaxPlayers, char *pszMap)
 	SV_CountPlayers( &clients );
 
 	*nActive = clients;
-	if (pszMap)
+	if ( pszMap && maxlen > 0 )
 	{
 		if (sv.name && sv.name[0])
-			strcpy(pszMap, sv.name);
+			Q_strncpy( pszMap, sv.name, maxlen );
 		else
 			pszMap[0] = '\0';
 	}

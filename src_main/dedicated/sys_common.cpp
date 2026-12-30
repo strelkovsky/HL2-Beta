@@ -15,7 +15,13 @@
 #include "dll_state.h"
 #include "engine_hlds_api.h"
 #include "filesystem.h"
+#ifdef _WIN32
+#include "tier2/tier2.h"
+#include "idedicatedexports.h"
+static IFileSystem *g_pFileSystem;
+#else
 #include "ifilesystem.h"
+#endif
 #include "vstdlib/strtools.h"
 #include "vstdlib/ICommandLine.h"
 
@@ -244,9 +250,13 @@ InitInstance
 */
 bool InitInstance( )
 {
+#ifdef _WIN32
+	g_pFileSystem = g_pFullFileSystem;
+#else
 	// Start up the file system
 	if (!FileSystem_Init( ))
 		return false;
+#endif
 
 	Load3rdParty();
 
@@ -277,13 +287,37 @@ void ProcessConsoleInput( void )
 		if (s)
 		{
 			char szBuf[ 256 ];
-			sprintf( szBuf, "%s\n", s );
+			Q_snprintf( szBuf, sizeof( szBuf ), "%s\n", s );
 			engine->AddConsoleText ( szBuf );
 		}
 	} while (s);
 }
 
 #ifdef _WIN32
+void RunServer( void );
+
+class CDedicatedExports : public CBaseAppSystem<IDedicatedExports>, public IDedicatedExports001
+{
+public:
+	virtual void Sys_Printf( char *text )
+	{
+		if ( sys )
+		{
+			sys->Printf( "%s", text );
+		}
+	}
+
+	virtual void RunServer()
+	{
+		void RunServer( void );
+		::RunServer();
+	}
+};
+
+static CDedicatedExports s_DedicatedExports;
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CDedicatedExports, IDedicatedExports, VENGINE_DEDICATEDEXPORTS_API_VERSION, s_DedicatedExports );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CDedicatedExports, IDedicatedExports001, VENGINE_DEDICATEDEXPORTS_API_VERSION_001, s_DedicatedExports );
+
 int Sys_GetExecutableName( char *out )
 {
 	DWORD length = ::GetModuleFileName( ( HINSTANCE )GetModuleHandle( NULL ), out, MAX_PATH );
@@ -336,6 +370,8 @@ const char *UTIL_GetExecutableDir( )
 const char *UTIL_GetBaseDir( void )
 {
 	static char	basedir[ MAX_PATH ];
+	if ( basedir[0] )
+		return basedir;
 
 	const char *pOverrideDir = CommandLine()->ParmValue( "-basedir" );
 	if ( CommandLine()->FindParm( "-basedir" ) )

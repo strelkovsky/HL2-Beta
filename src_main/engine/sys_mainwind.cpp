@@ -12,6 +12,7 @@
 // $NoKeywords: $
 //=============================================================================
 #include "winquake.h"
+#include "sys.h"
 #include "iengine.h"
 #include <stdlib.h>
 #include "tier2/tier2.h"
@@ -155,6 +156,12 @@ GameMessageHandler_t g_GameMessageHandlers[] =
 
 void CGame::AppActivate( bool fActive )
 {
+	// If text mode, force it to be active.
+	if ( g_bTextMode )
+	{
+		fActive = true;
+	}
+
 	if ( IsActiveApp() == fActive )
 		return;
 
@@ -606,10 +613,11 @@ bool CGame::CreateGameWindow( void )
 	unsigned int fpControl = 0;
 	_controlfp_s( &fpControl, 0, 0 );
 	// Keep scripted rendering off the desktop without affecting interactive launches.
-	const bool backgroundTest = videomode->IsWindowedMode() && IsBackgroundTestRequested();
+	const bool backgroundTest = g_bTextMode || ( videomode->IsWindowedMode() && IsBackgroundTestRequested() );
 	// A hidden render target must also refuse keyboard focus during level loads.
 	if ( backgroundTest )
 	{
+		style &= ~WS_VISIBLE;
 		style |= WS_DISABLED;
 	}
 	HWND hwnd = CreateWindowExW( backgroundTest ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, CLASSNAME, title, style,

@@ -1,6 +1,8 @@
 // Windows client launcher.
 #include <windows.h>
+#include <objbase.h>
 #include <stdio.h>
+#include <io.h>
 #include "vstdlib/icommandline.h"
 #include "tier1/strtools.h"
 #include "tier1/tier1.h"
@@ -176,6 +178,26 @@ bool UTIL_ComputeBaseDir()
 	return true;
 }
 
+bool g_bTextMode = false;
+
+BOOL WINAPI MyHandlerRoutine( DWORD dwCtrlType )
+{
+	TerminateProcess( GetCurrentProcess(), 2 );
+	return TRUE;
+}
+
+void InitTextMode()
+{
+	AllocConsole();
+
+	SetConsoleCtrlHandler( MyHandlerRoutine, TRUE );
+
+	freopen( "CONIN$", "rb", stdin );		// reopen stdin handle as console window input
+	freopen( "CONOUT$", "wb", stdout );		// reopen stdout handle as console window output
+	if ( _fileno( stderr ) < 0 || _isatty( _fileno( stderr ) ) )
+		freopen( "CONOUT$", "wb", stderr );
+}
+
 //-----------------------------------------------------------------------------
 // Source application system group (SE2007 launcher/launcher.cpp).
 //-----------------------------------------------------------------------------
@@ -192,6 +214,7 @@ private:
 	const char *DetermineDefaultMod();
 	const char *DetermineDefaultGame();
 
+	bool m_bCOMInitialized = false;
 	const char *m_pEngineVersion;
 	IEngineAPI002 *m_pEngineAPI002 = NULL;
 	IEngineAPI001 *m_pLegacyEngine = NULL;
@@ -199,6 +222,8 @@ private:
 
 bool CSourceAppSystemGroup::Create()
 {
+	m_bCOMInitialized = SUCCEEDED( CoInitialize( NULL ) );
+
 	unsigned long st = Plat_MSTime();
 
 	AppSystemInfo_t appSystems[] =
@@ -342,7 +367,7 @@ bool CSourceAppSystemGroup::PreInit()
 		info.m_pInitialMod = DetermineDefaultMod();
 		info.m_pInitialGame = DetermineDefaultGame();
 		info.m_pParentAppSystemGroup = this;
-		info.m_bTextMode = CommandLine()->CheckParm( "-textmode" ) != NULL;
+		info.m_bTextMode = g_bTextMode;
 
 		g_pEngineAPI->SetStartupInfo( info );
 	}
@@ -390,6 +415,9 @@ void CSourceAppSystemGroup::Destroy()
 	g_pEngineAPI = NULL;
 	m_pEngineAPI002 = NULL;
 	m_pLegacyEngine = NULL;
+
+	if ( m_bCOMInitialized )
+		CoUninitialize();
 }
 
 const char *CSourceAppSystemGroup::DetermineDefaultMod()
@@ -508,6 +536,19 @@ extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANC
 	{
 		ReportLauncherError( "WSAStartup", "Cannot start Winsock", nError );
 		goto exit;
+	}
+
+	g_bTextMode = CommandLine()->CheckParm( "-textmode" ) != NULL;
+	if ( g_bTextMode )
+		InitTextMode();
+
+	if ( CommandLine()->CheckParm( "-low" ) )
+	{
+		SetPriorityClass( GetCurrentProcess(), IDLE_PRIORITY_CLASS );
+	}
+	else if ( CommandLine()->CheckParm( "-high" ) )
+	{
+		SetPriorityClass( GetCurrentProcess(), HIGH_PRIORITY_CLASS );
 	}
 
 	registry->Init();

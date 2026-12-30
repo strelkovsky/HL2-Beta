@@ -148,8 +148,8 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     profile.write_text(f'"dxsupport" {{ "high" {{ "name" "90" {settings} }} "low" {{ "name" "81" {settings} }} '
                        '"card" { "VendorID" "0x10de" "MinDeviceID" "0x0000" "MaxDeviceID" "0xffff" '
                        '"MaxDXLevel" "98" "DXLevel" "81" } }')
-    run("-game", "my mod", "+map", "test", "-vulkan", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
-    run("-game", "my mod", "+map", "test", "-vulkan", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-vulkan", "-low", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-vulkan", "-high", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-backgroundtest", env={"TEST_DX9": "1", "TEST_AUTOCONFIG": "1"}, calls=lifecycle)

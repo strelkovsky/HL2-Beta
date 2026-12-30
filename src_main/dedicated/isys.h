@@ -12,13 +12,19 @@
 
 #include "interface.h"
 
+class CDedicatedAppSystemGroup;
+
 class ISys
 {
 public:
 	virtual				~ISys( void ) { } 
 
+#ifdef _WIN32
+	virtual bool		LoadModules( CDedicatedAppSystemGroup *pAppSystemGroup ) = 0;
+#else
 	virtual bool		GameInit( CreateInterfaceFn dedicatedFactory ) = 0;
 	virtual void		GameShutdown( void ) = 0;
+#endif
 
 	virtual	void		Sleep( int msec ) = 0;
 	virtual bool		GetExecutableName( char *out ) = 0;

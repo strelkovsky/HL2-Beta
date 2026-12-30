@@ -15,6 +15,7 @@
 //=============================================================================
 
 #include "quakedef.h"
+#include "sys.h"
 
 #include "glquake.h"
 #include "cmd.h"
@@ -1395,7 +1396,7 @@ int CModelRender::DrawModel(
 	state.m_BBoxMaxs = bboxMaxs;
 
 	// quick exit
-	if (state.m_pStudioHdr->numbodyparts == 0)
+	if ( state.m_pStudioHdr->numbodyparts == 0 || g_bTextMode )
 		return 1;
 
 	matrix3x4_t tmpmat;

@@ -12,6 +12,7 @@
 // $NoKeywords: $
 //=============================================================================
 #include "quakedef.h"
+#include "sys.h"
 #include "gl_model_private.h"
 #include "console.h"
 #include "vid.h"
@@ -192,6 +193,12 @@ void V_RenderView( void )
 
 	// Because we now do a lot of downloading before spawning map, don't render anything world related 
 	//  until we are an active client.
+	if ( can_render_world && g_bTextMode )
+	{
+		Sys_Sleep( 15 );
+		can_render_world = false;
+	}
+
 	if ( !can_render_world )
 	{
 		// Need to clear the screen in this case, cause we're not drawing

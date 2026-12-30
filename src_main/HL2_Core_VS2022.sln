@@ -64,6 +64,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "engine", "engine\engine.vcx
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "dedicated", "dedicated\dedicated.vcxproj", "{ACFCD15B-CB23-5864-AC1F-AB712A8FC544}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "dedicated_main", "dedicated_main\dedicated_main.vcxproj", "{43FFA2BE-1B70-4263-9A77-24795D7A7554}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "hl", "dlls\hl.vcxproj", "{3A649A66-E0D2-5001-9369-7DB5B47FED6C}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "client", "cl_dll\client.vcxproj", "{E298B84F-FF22-5A13-A66B-501CDB3C6CA3}"
@@ -246,6 +248,10 @@ Global
 		{ACFCD15B-CB23-5864-AC1F-AB712A8FC544}.Debug|Win32.Build.0 = Debug|Win32
 		{ACFCD15B-CB23-5864-AC1F-AB712A8FC544}.Release|Win32.ActiveCfg = Release|Win32
 		{ACFCD15B-CB23-5864-AC1F-AB712A8FC544}.Release|Win32.Build.0 = Release|Win32
+		{43FFA2BE-1B70-4263-9A77-24795D7A7554}.Debug|Win32.ActiveCfg = Debug|Win32
+		{43FFA2BE-1B70-4263-9A77-24795D7A7554}.Debug|Win32.Build.0 = Debug|Win32
+		{43FFA2BE-1B70-4263-9A77-24795D7A7554}.Release|Win32.ActiveCfg = Release|Win32
+		{43FFA2BE-1B70-4263-9A77-24795D7A7554}.Release|Win32.Build.0 = Release|Win32
 		{3A649A66-E0D2-5001-9369-7DB5B47FED6C}.Debug|Win32.ActiveCfg = Debug|Win32
 		{3A649A66-E0D2-5001-9369-7DB5B47FED6C}.Debug|Win32.Build.0 = Debug|Win32
 		{3A649A66-E0D2-5001-9369-7DB5B47FED6C}.Release|Win32.ActiveCfg = Release|Win32

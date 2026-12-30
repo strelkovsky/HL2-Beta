@@ -12,6 +12,7 @@
 //=============================================================================
 
 #include "glquake.h"
+#include "sys.h"
 #include "gl_model_private.h"
 #include "gl_water.h"
 #include "gl_cvars.h"
@@ -2360,6 +2361,9 @@ int g_DebugSurfID = -1;
 
 void R_DrawWorldLists( unsigned long flags )
 {
+	if ( g_bTextMode )
+		return;
+
 	VPROF("R_DrawWorldLists");
 	Shader_WorldEnd( flags );
 	g_EngineStats.EndDrawWorld();

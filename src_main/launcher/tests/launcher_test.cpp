@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "engine_launcher_api.h"
+#include "engine_hlds_api.h"
 #include "icvar.h"
 #include "filesystem_legacy.h"
 #include "igameevents.h"
@@ -194,6 +195,9 @@ static void TestGameEvents( CreateInterfaceFn factory )
 	CHECK( dll );
 	auto engineFactory = (CreateInterfaceFn)GetProcAddress( dll, "CreateInterface" );
 	CHECK( engineFactory );
+	auto *dedicated = (IDedicatedServerAPI *)engineFactory( VENGINE_HLDS_API_VERSION, NULL );
+	CHECK( dedicated && dedicated->QueryInterface( VENGINE_HLDS_API_VERSION ) == dedicated );
+	CHECK( dedicated->QueryInterface( VENGINE_HLDS_API_VERSION_001 ) );
 	auto *engine = (IEngineAPI *)engineFactory( VENGINE_LAUNCHER_API_VERSION, NULL );
 	CHECK( engine && engine->Connect( factory ) );
 	auto *events = (IGameEventManager2 *)engineFactory( INTERFACEVERSION_GAMEEVENTSMANAGER2, NULL );
@@ -540,6 +544,10 @@ public:
 		CHECK( !_stricmp( info.m_pInitialGame, "hl2" ) );
 		CHECK( !_stricmp( info.m_pInitialMod, CommandLine()->ParmValue( "-game", "hl2" ) ) );
 		CHECK( info.m_bTextMode == ( CommandLine()->CheckParm( "-textmode" ) != NULL ) );
+		if ( CommandLine()->CheckParm( "-low" ) )
+			CHECK( GetPriorityClass( GetCurrentProcess() ) == IDLE_PRIORITY_CLASS );
+		else if ( CommandLine()->CheckParm( "-high" ) )
+			CHECK( GetPriorityClass( GetCurrentProcess() ) == HIGH_PRIORITY_CLASS );
 		m_info = info;
 		fprintf( stderr, "[SetStartupInfo]" );
 	}

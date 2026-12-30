@@ -1,9 +1,9 @@
-//========= Copyright © 1996-2001, Valve LLC, All rights reserved. ============
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
-// Purpose: 
+// Purpose:
 //
 // $NoKeywords: $
-//=============================================================================
+//=============================================================================//
 
 #ifndef IDEDICATEDEXPORTS_H
 #define IDEDICATEDEXPORTS_H
@@ -12,13 +12,25 @@
 #endif
 
 #include "interface.h"
+#include "appframework/IAppSystem.h"
 
-class IDedicatedExports
+
+class IDedicatedExports : public IAppSystem
+{
+public:
+	virtual void Sys_Printf( char *text ) = 0;
+	virtual void RunServer() = 0;
+};
+
+#define VENGINE_DEDICATEDEXPORTS_API_VERSION "VENGINE_DEDICATEDEXPORTS_API_VERSION003"
+
+
+class IDedicatedExports001
 {
 public:
 	virtual void Sys_Printf( char *text ) = 0;
 };
 
-#define VENGINE_DEDICATEDEXPORTS_API_VERSION "VENGINE_DEDICATEDEXPORTS_API_VERSION001"
+#define VENGINE_DEDICATEDEXPORTS_API_VERSION_001 "VENGINE_DEDICATEDEXPORTS_API_VERSION001"
 
 #endif // IDEDICATEDEXPORTS_H

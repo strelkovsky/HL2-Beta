@@ -22,6 +22,7 @@ void Sys_FindClose (void);
 void Sys_ShutdownMemory( void );
 void Sys_InitMemory( void );
 
+extern bool g_bTextMode;
 void Sys_Sleep ( int msec );
 void Sys_GetRegKeyValue( char *pszSubKey, char *pszElement, char *pszReturnString, int nReturnLength, char *pszDefaultValue);
 
