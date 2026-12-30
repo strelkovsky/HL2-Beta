@@ -51,11 +51,19 @@ public:
 };
 LINK_ENTITY_TO_CLASS( info_apc_missile_hint, CInfoAPCMissileHint );
 
+class CAPCMissile;
+static CUtlVector<CAPCMissile *> s_APCMissiles;
+
 class CAPCMissile : public CMissile
 {
 	DECLARE_CLASS( CAPCMissile, CMissile );
 	DECLARE_DATADESC();
 public:
+	// Registration also runs for missiles reconstructed from a save.
+	CAPCMissile() { s_APCMissiles.AddToTail( this ); }
+	~CAPCMissile() { s_APCMissiles.FindAndRemove( this ); }
+	virtual int AugerHealth() const { return m_iMaxHealth - 25; }
+	virtual void DoExplosion();
 	void Launch( CBaseEntity *enemy, string_t hint, const Vector &velocity );
 	void Guide();
 	void Impact( CBaseEntity *other );
@@ -75,12 +83,30 @@ BEGIN_DATADESC( CAPCMissile )
 	DEFINE_FUNCTION( CAPCMissile, Impact ),
 END_DATADESC()
 
+CMissile *FindAPCMissileInCone( const Vector &origin, const Vector &direction, float degrees )
+{
+	float limit = cosf( DEG2RAD( degrees ) );
+	for ( int i = s_APCMissiles.Count() - 1; i >= 0; --i )
+	{
+		CAPCMissile *missile = s_APCMissiles[i];
+		if ( !missile->IsSolid() || missile->IsMarkedForDeletion() )
+			continue;
+		Vector delta = missile->GetAbsOrigin() - origin;
+		VectorNormalize( delta );
+		if ( DotProduct( delta, direction ) > limit )
+			return missile;
+	}
+	return NULL;
+}
+
 void CAPCMissile::Launch( CBaseEntity *enemy, string_t hint, const Vector &velocity )
 {
 	m_hEnemyTarget = enemy;
 	m_iszHint = hint;
 	m_flIgnition = gpGlobals->curtime + 0.3f;
 	DumbFire( sk_apc_missile_damage.GetFloat() );
+	AddFlag( FL_NOTARGET );
+	m_fEffects |= EF_NOSHADOW;
 	AddSolidFlags( FSOLID_NOT_SOLID );
 	SetAbsVelocity( velocity );
 	SetTouch( &CAPCMissile::Impact );
@@ -157,21 +183,21 @@ void CAPCMissile::Guide()
 
 void CAPCMissile::Impact( CBaseEntity *other )
 {
-	if ( !other || !other->IsSolid() || other->IsSolidFlagSet( FSOLID_VOLUME_CONTENTS ) )
+	if ( !other || ( !other->IsSolid() && !other->IsSolidFlagSet( FSOLID_VOLUME_CONTENTS ) ) )
 		return;
 	SetTouch( NULL );
-	m_takedamage = DAMAGE_NO;
+	StingerExplode();
+}
+
+void CAPCMissile::DoExplosion()
+{
 	if ( GetWaterLevel() )
 	{
 		CEffectData data;
-		data.m_vOrigin = GetAbsOrigin();
+		data.m_vOrigin = WorldSpaceCenter();
 		data.m_flMagnitude = data.m_flScale = 128;
 		DispatchEffect( "WaterSurfaceExplosion", data );
 	}
 	else
 		ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity(), m_flDamage, 100, true );
-	if ( m_pRocketTrail )
-		m_pRocketTrail->SetLifetime( 0.1f );
-	StopSound( "Missile.Ignite" );
-	UTIL_Remove( this );
 }

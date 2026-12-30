@@ -28,7 +28,7 @@ BEGIN_DATADESC( CMissile )
 	DEFINE_FIELD( CMissile, m_hOwner,			FIELD_EHANDLE ),
 	DEFINE_FIELD( CMissile, m_pRocketTrail,		FIELD_EHANDLE ),
 	DEFINE_FIELD( CMissile, m_vecAbsVelocity,	FIELD_VECTOR ),
-	DEFINE_FIELD( CMissile, m_flAugerTime,		FIELD_FLOAT ),
+	DEFINE_FIELD( CMissile, m_flAugerTime,		FIELD_TIME ),
 	DEFINE_FIELD( CMissile, m_bDumbFire,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( CMissile, m_flDamage,			FIELD_FLOAT ),
 	
@@ -109,32 +109,15 @@ unsigned int CMissile::PhysicsSolidMaskForEntity( void ) const
 //---------------------------------------------------------
 int CMissile::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
-	if ( ( info.GetDamageType() & DMG_MISSILEDEFENSE ) == false )
+	if ( !( info.GetDamageType() & ( DMG_MISSILEDEFENSE | DMG_AIRBOAT ) ) )
 		return 0;
 
-	bool fIsDamaged;
-	int OnTakeDamageReturn;
-
-	if( m_iHealth <= m_iMaxHealth - 20 )
-	{
-		// This missile isn't damaged enough to wobble in flight yet
-		fIsDamaged = false;
-	}
-	else
-	{
-		// This missile is already damaged (i.e., already running AugerThink)
-		fIsDamaged = true;
-	}
-	
-	OnTakeDamageReturn = BaseClass::OnTakeDamage_Alive( info );
-
-	if( !fIsDamaged  && m_iHealth <= m_iMaxHealth - 20 )
-	{
-		fIsDamaged = true;
+	bool wasDamaged = m_iHealth <= AugerHealth();
+	int result = BaseClass::OnTakeDamage_Alive( info );
+	// Lethal hits go through Event_Killed.
+	if ( !wasDamaged && m_iHealth > 0 && m_iHealth <= AugerHealth() )
 		ShotDown();
-	}
-
-	return OnTakeDamageReturn;
+	return result;
 }
 
 
@@ -171,6 +154,9 @@ void CMissile::AugerThink( void )
 		return;
 	}
 
+	if ( m_flAugerTime - gpGlobals->curtime < 0.75f )
+		m_lifeState = LIFE_DYING;
+
 	QAngle angles = GetLocalAngles();
 
 	angles.y += random->RandomFloat( -AUGER_YDEVIANCE, AUGER_YDEVIANCE );
@@ -192,6 +178,9 @@ void CMissile::AugerThink( void )
 //-----------------------------------------------------------------------------
 void CMissile::ShotDown( void )
 {
+	if ( m_flAugerTime > gpGlobals->curtime )
+		return;
+
 	CEffectData	data;
 	data.m_vOrigin = GetAbsOrigin();
 
@@ -204,17 +193,27 @@ void CMissile::ShotDown( void )
 
 	SetThink( &CMissile::AugerThink );
 	SetNextThink( gpGlobals->curtime );
-	m_flAugerTime = gpGlobals->curtime + 1.0f;
+	m_flAugerTime = gpGlobals->curtime + 1.5f;
+	if ( m_hOwner )
+	{
+		m_hOwner->NotifyRocketDied();
+		m_hOwner = NULL;
+	}
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CMissile::DoExplosion()
+{
+	ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity(), m_bDumbFire ? m_flDamage : 200, 200, true );
+}
+
 void CMissile::StingerExplode( void )
 {
 	m_takedamage = DAMAGE_NO;
 
-	ExplosionCreate( GetAbsOrigin(), GetAbsAngles(), GetOwnerEntity(), m_bDumbFire ? m_flDamage : 200, 200, true );
+	DoExplosion();
 
 	if( m_pRocketTrail )
 	{

@@ -13,6 +13,7 @@
 #include "IEffects.h"
 #include "beam_shared.h"
 #include "weapon_gauss.h"
+#include "weapon_rpg.h"
 #include "soundenvelope.h"
 #include "decals.h"
 #include "soundent.h"
@@ -364,6 +365,35 @@ void CPropAirboat::ExitVehicle( int role )
 	BaseClass::ExitVehicle( role );
 }
 
+extern ConVar g_debug_vehicledriver;
+
+// The missile hull is a point. Allow near misses within the Orange Box
+// aiming cone and deflect incoming rockets away from the hull.
+static void InterceptAPCMissile( CPropAirboat *boat, const Vector &origin, const Vector &sight, const Vector &ray )
+{
+	CMissile *missile = FindAPCMissileInCone( origin, sight, 2.5f );
+	if ( !missile || missile->GetHealth() <= 0 )
+		return;
+
+	CTakeDamageInfo info( boat, boat, 1, DMG_AIRBOAT );
+	CalculateBulletDamageForce( &info, GetAmmoDef()->Index( "AirboatGun" ), ray, missile->WorldSpaceCenter() );
+	int before = missile->GetHealth();
+	missile->TakeDamage( info );
+	if ( g_debug_vehicledriver.GetBool() && before > missile->AugerHealth() && missile->GetHealth() <= missile->AugerHealth() )
+		DevMsg( "Airboat intercepted APC missile %d at %d health\n", missile->entindex(), missile->GetHealth() );
+
+	Vector push;
+	CrossProduct( Vector( 0, 0, 1 ), ray, push );
+	if ( VectorNormalize( push ) > 0.001f )
+	{
+		Vector heading;
+		boat->GetVectors( &heading, NULL, NULL );
+		if ( DotProduct( push, heading ) > 0 )
+			push *= -1;
+		missile->SetAbsVelocity( missile->GetAbsVelocity() + push * random->RandomFloat( 15, 25 ) );
+	}
+}
+
 void CPropAirboat::UpdateGun( bool attack )
 {
 	// Use the driver sight line within the mount's travel. Outside it the
@@ -371,6 +401,7 @@ void CPropAirboat::UpdateGun( bool attack )
 	Vector forward;
 	m_hPlayer->EyeVectors( &forward );
 	Vector eye = m_hPlayer->EyePosition();
+	const Vector sight = forward;
 	trace_t tr;
 	UTIL_TraceLine( eye, eye + forward * MAX_TRACE_LENGTH, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 	Vector aim = tr.endpos;
@@ -402,7 +433,8 @@ void CPropAirboat::UpdateGun( bool attack )
 		return;
 	}
 	m_vecLookCrosshair = aim;
-	if ( yaw != gunYaw || pitch != gunPitch )
+	bool clamped = yaw != gunYaw || pitch != gunPitch;
+	if ( clamped )
 	{
 		UTIL_TraceLine( muzzle, muzzle + forward * 4096, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 		m_vecGunCrosshair = tr.endpos;
@@ -426,6 +458,7 @@ void CPropAirboat::UpdateGun( bool attack )
 		m_bGunFiring = true;
 	}
 	FireGun( barrel, muzzle, forward );
+	InterceptAPCMissile( this, clamped ? muzzle : eye, clamped ? forward : sight, forward );
 	// Three firing commands per charge unit, including fractional drain.
 	m_flGunCharge = max( 0.0f, m_flGunCharge - 1.0f / 3.0f );
 	UpdateAmmoCount();

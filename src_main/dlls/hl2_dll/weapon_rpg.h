@@ -26,6 +26,8 @@ public:
 	void Precache( void );
 	void StingerTouch( CBaseEntity *pOther );
 	void StingerExplode( void );
+	virtual void DoExplosion();
+	virtual int AugerHealth() const { return m_iMaxHealth - 20; }
 	void ShotDown( void );
 	void AccelerateThink( void );
 	void AugerThink( void );
@@ -51,6 +53,9 @@ public:
 };
 
 //-----------------------------------------------------------------------------
+// APC missiles are tracked separately from player RPG rounds.
+CMissile *FindAPCMissileInCone( const Vector &origin, const Vector &direction, float degrees );
+
 // Laser Dot
 //-----------------------------------------------------------------------------
 
