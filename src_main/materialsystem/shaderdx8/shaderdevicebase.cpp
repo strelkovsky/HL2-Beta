@@ -10,6 +10,7 @@
 #include <windows.h>
 #undef ARRAYSIZE
 #include "shaderdevicebase.h"
+#include "hardwareconfig.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "vstdlib/icommandline.h"
 #include "KeyValues.h"
@@ -171,6 +172,18 @@ static inline int ReadHexValue( KeyValues *pVal, const char *pName )
 	int nVal = strtol( pString, &pTemp, 16 );
 	return (pTemp != pString) ? nVal : -1;
 }
+
+static bool ReadBool( KeyValues *pGroup, const char *pKeyName, bool bDefault )
+{
+	int nVal = pGroup->GetInt( pKeyName, -1 );
+	if ( nVal != -1 )
+	{
+		//		Warning( "\t%s = %s\n", pKeyName, (nVal != false) ? "true" : "false" );
+		return (nVal != false);
+	}
+	return bDefault;
+}
+
 
 //-----------------------------------------------------------------------------
 // Utility method to copy over a keyvalue
@@ -469,6 +482,56 @@ void CShaderDeviceMgrBase::ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) co
 		}
 	}
 }
+
+
+//-----------------------------------------------------------------------------
+// Loads the hardware caps, for cases in which the D3D caps lie or where we need to augment the caps
+//-----------------------------------------------------------------------------
+void CShaderDeviceMgrBase::LoadHardwareCaps( KeyValues *pGroup, HardwareCaps_t &caps )
+{
+	if( !pGroup )
+		return;
+
+	caps.m_UseFastClipping = ReadBool( pGroup, "NoUserClipPlanes", caps.m_UseFastClipping );
+	caps.m_bNeedsATICentroidHack = ReadBool( pGroup, "CentroidHack", caps.m_bNeedsATICentroidHack );
+	caps.m_bDisableShaderOptimizations = ReadBool( pGroup, "DisableShaderOptimizations", caps.m_bDisableShaderOptimizations );
+}
+
+
+//-----------------------------------------------------------------------------
+// Reads in the hardware caps from the dxsupport.cfg file
+//-----------------------------------------------------------------------------
+void CShaderDeviceMgrBase::ReadHardwareCaps( HardwareCaps_t &caps, int nDxLevel )
+{
+	KeyValues *pCfg = m_pDXSupport;
+	if ( !pCfg )
+		return;
+
+	// Next, read the hardware caps for that dx support level.
+	KeyValues *pDxLevelKeyValues = FindDXLevelSpecificConfig( pCfg, nDxLevel );
+	// Look for a vendor specific line for a given dxlevel.
+	KeyValues *pDXLevelAndVendorKeyValue = FindDXLevelAndVendorSpecificConfig( pCfg, nDxLevel, caps.m_VendorID );
+	// Finally, override the hardware caps based on the specific card
+	KeyValues *pCardKeyValues = FindCardSpecificConfig( pCfg, caps.m_VendorID, caps.m_DeviceID );
+
+	// Apply
+	if( pCardKeyValues && ReadHexValue( pCardKeyValues, "MinDeviceID" ) == 0 && ReadHexValue( pCardKeyValues, "MaxDeviceID" ) == 0xffff )
+	{
+		// The card specific case is a catch all for device ids, so run it before running the dxlevel and card specific stuff.
+		LoadHardwareCaps( pDxLevelKeyValues, caps );
+		LoadHardwareCaps( pCardKeyValues, caps );
+		LoadHardwareCaps( pDXLevelAndVendorKeyValue, caps );
+	}
+	else
+	{
+		// The card specific case is a small range of cards, so run it last to override all other configs.
+		LoadHardwareCaps( pDxLevelKeyValues, caps );
+		// don't run this one since we have a specific config for this card.
+		//		LoadHardwareCaps( pDXLevelAndVendorKeyValue, caps );
+		LoadHardwareCaps( pCardKeyValues, caps );
+	}
+}
+
 
 void CShaderDeviceMgrBase::LoadConfig( KeyValues *pKeyValues, KeyValues *pConfiguration )
 {

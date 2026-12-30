@@ -20,6 +20,7 @@
 class IShaderAPI;
 class IShaderUtil;
 class IBaseFileSystem;
+struct HardwareCaps_t;
 
 //-----------------------------------------------------------------------------
 // The Base implementation of the shader device manager
@@ -46,6 +47,8 @@ public:
 	virtual CreateInterfaceFn SetMode( void *hWnd, int nAdapter, const ShaderDeviceInfo_t& mode );
 	virtual void AddModeChangeCallback( ShaderModeChangeCallbackFunc_t func );
 	virtual void RemoveModeChangeCallback( ShaderModeChangeCallbackFunc_t func );
+	void ReadHardwareCaps( HardwareCaps_t &caps, int nDxLevel );
+	void ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const;
 	KeyValues *ReadDXSupportKeyValues( IBaseFileSystem *pFileSystem );
 	void ReleaseDXSupportKeyValues();
 	static KeyValues *FindCardSpecificConfig( KeyValues *pKeyValues, int nVendorID, int nDeviceID );
@@ -55,7 +58,6 @@ public:
 
 protected:
 	virtual int GetVidMemBytes( int nAdapter ) const = 0;
-	void ReadDXSupportLevels( MaterialAdapterInfo_t &caps ) const;
 	IShaderAPI *m_pShaderAPI;
 	IShaderUtil *m_pShaderUtil;
 	IBaseFileSystem *m_pFileSystem;
@@ -64,6 +66,7 @@ protected:
 	CUtlVector< ShaderModeChangeCallbackFunc_t > m_ModeChangeCallbacks;
 
 private:
+	void LoadHardwareCaps( KeyValues *pGroup, HardwareCaps_t &caps );
 	void LoadConfig( KeyValues *pKeyValues, KeyValues *pConfiguration );
 	KeyValues *FindDXLevelSpecificConfig( KeyValues *pKeyValues, int nDxLevel );
 	KeyValues *FindDXLevelAndVendorSpecificConfig( KeyValues *pKeyValues, int nDxLevel, int nVendorID );

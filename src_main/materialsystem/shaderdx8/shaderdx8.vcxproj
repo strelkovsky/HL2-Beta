@@ -77,6 +77,7 @@
   <ItemGroup>
     <ClCompile Include=".\shaderdevicebase.cpp" />
     <ClInclude Include=".\shaderdevicebase.h" />
+    <ClInclude Include=".\hardwareconfig.h" />
     <ClCompile Include=".\shaderdevicedx8.cpp" />
     <ClInclude Include=".\shaderdevicedx8.h" />
     <ClCompile Include=".\wmi.cpp" />
