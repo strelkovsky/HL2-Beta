@@ -44,6 +44,8 @@ public:
 	Class_T Classify( void );
 	bool HandleNamedModelEvent( const char *name, animevent_t *pEvent ) override;
 	void	HandleAnimEvent( animevent_t *pEvent );
+	virtual float InnateRange1MinRange();
+	virtual float InnateRange1MaxRange();
 	int		RangeAttack1Conditions ( float flDot, float flDist );
 	int		OnTakeDamage_Alive( const CTakeDamageInfo &info );
 	void	BuildScheduleTestBits( void );

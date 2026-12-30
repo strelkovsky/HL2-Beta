@@ -30,6 +30,7 @@
 
 #define CRAB_ATTN_IDLE				(float)1.5
 
+#define HEADCRAB_FREE_KNOWLEDGE_TIME 5.0f
 #define HEADCRAB_MIN_JUMP_DIST		48
 #define HEADCRAB_MAX_JUMP_DIST		256
 
@@ -437,7 +438,7 @@ void CBaseHeadcrab::Spawn( void )
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_INNATE_RANGE_ATTACK1 );
 
 	// headcrabs get to cheat for 5 seconds (sjb)
-	GetEnemies()->SetFreeKnowledgeDuration( 5.0 );
+	GetEnemies()->SetFreeKnowledgeDuration( HEADCRAB_FREE_KNOWLEDGE_TIME );
 }
 
 
@@ -973,6 +974,9 @@ void CBaseHeadcrab::StartTask( const Task_t *pTask )
 // Input  :
 // Output :
 //-----------------------------------------------------------------------------
+float CBaseHeadcrab::InnateRange1MinRange() { return HEADCRAB_MIN_JUMP_DIST; }
+float CBaseHeadcrab::InnateRange1MaxRange() { return HEADCRAB_MAX_JUMP_DIST; }
+
 int CBaseHeadcrab::RangeAttack1Conditions ( float flDot, float flDist )
 {
 	if ( gpGlobals->curtime < m_flNextAttack )
@@ -1213,7 +1217,14 @@ int CBaseHeadcrab::SelectSchedule( void )
 		if ( IsUnreachable( GetEnemy() ) )
 			return SCHED_HEADCRAB_COMBAT_PATROL;
 		if ( HasCondition( COND_ENEMY_OCCLUDED ) )
+		{
+			// Do not seek a firing position at a hidden enemy's current
+			// coordinates once it has escaped the headcrab's senses.
+			if ( HasCondition( COND_ENEMY_TOO_FAR ) ||
+				gpGlobals->curtime - GetEnemyLastTimeSeen() > HEADCRAB_FREE_KNOWLEDGE_TIME )
+				return SCHED_HEADCRAB_COMBAT_PATROL;
 			return SCHED_ESTABLISH_LINE_OF_FIRE;
+		}
 		if ( HasCondition( COND_TOO_FAR_TO_ATTACK ) )
 			return SCHED_CHASE_ENEMY;
 	}

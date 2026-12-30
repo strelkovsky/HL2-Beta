@@ -1365,6 +1365,11 @@ void CAI_BaseNPC::StartTask( const Task_t *pTask )
 				flMaxRange = max( GetActiveWeapon()->m_fMaxRange1, GetActiveWeapon()->m_fMaxRange2 );
 				flMinRange = min( GetActiveWeapon()->m_fMinRange1, GetActiveWeapon()->m_fMinRange2 );
 			}
+			else if ( CapabilitiesGet() & bits_CAP_INNATE_RANGE_ATTACK1 )
+			{
+				flMaxRange = InnateRange1MaxRange();
+				flMinRange = InnateRange1MinRange();
+			}
 
 			//Check against NPC's max range
 			if ( flMaxRange > m_flDistTooFar )

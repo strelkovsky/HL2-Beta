@@ -1086,6 +1086,8 @@ public:
 	float				ThrowLimit( const Vector &vecStart, const Vector &vecEnd, float fGravity, float fArcSize, const Vector &mins, const Vector &maxs, CBaseEntity *pTarget, Vector *jumpVel, CBaseEntity **pBlocker);
 
 	// these functions will survey conditions and set appropriate conditions bits for attack types.
+	virtual float		InnateRange1MinRange() { return 0.0f; }
+	virtual float		InnateRange1MaxRange() { return FLT_MAX; }
 	virtual int			RangeAttack1Conditions( float flDot, float flDist );
 	virtual int			RangeAttack2Conditions( float flDot, float flDist );
 	virtual int			MeleeAttack1Conditions( float flDot, float flDist );
