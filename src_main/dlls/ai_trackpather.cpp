@@ -52,6 +52,7 @@ BEGIN_DATADESC( CAI_TrackPather )
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_STRING, "FlyToSpecificTrackViaPath", InputFlyToPathTrack ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "StartBreakableMovement", InputStartBreakableMovement ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID, "StopBreakableMovement", InputStopBreakableMovement ),
+	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID,	 "StopPatrol", InputStopPatrol ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID,	 "StartPatrol", InputStartPatrol ),
 	DEFINE_INPUTFUNC( CAI_TrackPather, FIELD_VOID,	 "StartPatrolBreakable", InputStartPatrolBreakable ),
 END_DATADESC()
@@ -190,6 +191,8 @@ void CAI_TrackPather::UpdateTargetPosition( void )
 			return;
 
 		m_bPatrolling = false;
+		if ( ShouldUseFixedPatrolLogic() )
+			ClearForcedMove();
 	}
 
 	Vector targetPos;
@@ -243,7 +246,12 @@ void CAI_TrackPather::UpdatePathCorner( void )
 			CPathTrack	*pNearestTrack = BestPointOnPath( WorldSpaceCenter(), 0.0f, false );
 			
 			// If our nearest track was not our last known track, trip the pass trigger
-			if ( pNearestTrack != m_pLastPathTarget )
+			if ( !pNearestTrack )
+				return;
+			// For helicopter patrols let the arrival test below handle the
+			// destination, not the nearest-node test half a segment early.
+			if ( pNearestTrack != m_pLastPathTarget &&
+				( !ShouldUseFixedPatrolLogic() || pNearestTrack != m_pDestPathTarget ) )
 			{
 				// Trip our "path_track reached" output
 				variant_t emptyVariant;
@@ -251,7 +259,7 @@ void CAI_TrackPather::UpdatePathCorner( void )
 				pNearestTrack->AcceptInput( "InPass", this, this, emptyVariant, 0 );
 				
 				// Hold this for changes
-				m_pLastPathTarget = m_pCurrentPathTarget;
+				m_pLastPathTarget = ShouldUseFixedPatrolLogic() ? pNearestTrack : m_pCurrentPathTarget;
 			}
 
 			// Get our current closest path point
@@ -302,10 +310,11 @@ void CAI_TrackPather::UpdatePathCorner( void )
 				// Reached our goal
 				m_bForcedMove = false;
 
+				CPathTrack *arrived = m_pDestPathTarget;
 				UpdatePatrol();
 
 				// Hold this for changes
-				m_pLastPathTarget = m_pDestPathTarget;
+				m_pLastPathTarget = ShouldUseFixedPatrolLogic() ? arrived : m_pDestPathTarget;
 			}
 		}
 	}
@@ -322,7 +331,18 @@ void CAI_TrackPather::UpdatePatrol( void )
 	// If we're set to patrol, and we can't see the enemy, move to the other end of the track.
 	// Figure out which way we've come along the path
 	bool bNext = true;
-	if ( m_pLastPathTarget && m_pLastPathTarget->GetNext() == m_pDestPathTarget )
+	if ( !m_pDestPathTarget )
+		return;
+
+	if ( ShouldUseFixedPatrolLogic() )
+	{
+		// Continue through intermediate patrol goals in the direction of
+		// approach. Reverse at an endpoint, including on the initial leg.
+		bNext = m_pDestPathTarget->GetNext() != m_pLastPathTarget;
+		if ( !CPathTrack::ValidPath( bNext ? m_pDestPathTarget->GetNext() : m_pDestPathTarget->GetPrevious() ) )
+			bNext = !bNext;
+	}
+	else if ( m_pLastPathTarget && m_pLastPathTarget->GetNext() == m_pDestPathTarget )
 	{
 		bNext = false;
 	}
@@ -813,7 +833,7 @@ void CAI_TrackPather::InputStopBreakableMovement( inputdata_t &inputdata )
 void CAI_TrackPather::InputStartPatrol( inputdata_t &inputdata )
 {
 	m_bPatrolling = true;
-	if ( !m_bForcedMove )
+	if ( !m_bForcedMove && !ShouldUseFixedPatrolLogic() )
 		UpdatePatrol();
 }
 

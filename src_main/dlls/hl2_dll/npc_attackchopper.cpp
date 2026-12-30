@@ -257,6 +257,8 @@ public:
 	// Weaponry
 	bool	FireGun( void );
 	void UpdateTrackNavigation();
+	bool ShouldUseFixedPatrolLogic() const { return true; }
+	int EnemySearchDistance() const { return 6000; }
 	void InputStartBombingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_BOMB, 1500 ); }
 	void InputStartAlwaysLeadingVehicle( inputdata_t &data ) { SetVehicleMode( MODE_LEAD, 0 ); }
 	void InputStartDefaultBehavior( inputdata_t &data ) { SetVehicleMode( MODE_DEFAULT, 0 ); }

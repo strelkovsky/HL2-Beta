@@ -94,6 +94,7 @@ public:
 	bool HasEnemy( void ) { return GetEnemy() != NULL; }
 	void GatherEnemyConditions( CBaseEntity *pEnemy );
 	virtual bool ChooseEnemy( void );
+	virtual int EnemySearchDistance() const { return 4092; }
 	virtual void HelicopterThink( void );
 	virtual void HelicopterPostThink( void ) { };
 	virtual void FlyTouch( CBaseEntity *pOther );

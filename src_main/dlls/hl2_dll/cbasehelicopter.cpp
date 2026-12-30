@@ -496,7 +496,7 @@ void CBaseHelicopter::Hunt( void )
 	// be sure and change my prevseen/lastseen timers.
 	if( m_lifeState == LIFE_ALIVE )
 	{
-		GetSenses()->Look( 4092 );
+		GetSenses()->Look( EnemySearchDistance() );
 
 		GetEnemies()->RefreshMemories();
 		ChooseEnemy();

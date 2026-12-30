@@ -66,6 +66,8 @@ protected:
 	void InvalidatePathTarget() { m_flEnemyPathUpdateTime = gpGlobals->curtime; m_vecLastGoalCheckPosition = vec3_invalid; }
 	virtual float GetFarthestPathDistance() const { return 1e10f; }
 	void InputStopBreakableMovement( inputdata_t &inputdata );
+	virtual bool ShouldUseFixedPatrolLogic() const { return false; }
+	void InputStopPatrol( inputdata_t &inputdata ) { m_bPatrolling = false; }
 	virtual void	InputStartPatrol( inputdata_t &inputdata );
 	virtual void	InputStartPatrolBreakable( inputdata_t &inputdata );
 
