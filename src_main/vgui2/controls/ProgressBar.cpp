@@ -41,9 +41,19 @@ void ProgressBar::SetSegmentInfo( int gap, int width )
 	_segmentWide = width;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: returns the number of segment blocks drawn
+//-----------------------------------------------------------------------------
+int ProgressBar::GetDrawnSegmentCount()
+{
+	int wide, tall;
+	GetSize(wide, tall);
+	int segmentTotal = wide / (_segmentGap + _segmentWide);
+	return (int)(segmentTotal * _progress);
+}
 
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose:
 //-----------------------------------------------------------------------------
 void ProgressBar::PaintBackground()
 {
@@ -55,8 +65,7 @@ void ProgressBar::PaintBackground()
 
 
 	// gaps
-	int segmentTotal = wide / (_segmentGap + _segmentWide);
-	int segmentsDrawn = (int)(segmentTotal * _progress);
+	int segmentsDrawn = GetDrawnSegmentCount();
 
 	surface()->DrawSetColor(GetFgColor());
 	int x = 0, y = 4;

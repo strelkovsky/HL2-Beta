@@ -19,8 +19,6 @@
 
 struct InputEvent_t;
 
-extern HWND* pmainwindow;
-
 #define TRACE_FUNCTION(str) 
 
 //-----------------------------------------------------------------------------
@@ -96,6 +94,36 @@ public:
 };
 
 
+// enumeration of level loading progress bar spots
+enum LevelLoadingProgress_e
+{
+	PROGRESS_NONE,
+	PROGRESS_CHANGELEVEL,
+	PROGRESS_SPAWNSERVER,
+	PROGRESS_LOADWORLDMODEL,
+	PROGRESS_CRCMAP,
+	PROGRESS_CRCCLIENTDLL,
+	PROGRESS_CREATENETWORKSTRINGTABLES,
+	PROGRESS_PRECACHEWORLD,
+	PROGRESS_CLEARWORLD,
+	PROGRESS_LEVELINIT,
+	PROGRESS_PRECACHE,
+	PROGRESS_ACTIVATESERVER,
+	PROGRESS_BEGINCONNECT,
+	PROGRESS_SIGNONCHALLENGE,
+	PROGRESS_SIGNONCONNECT,
+	PROGRESS_SIGNONCONNECTED,
+	PROGRESS_PROCESSSERVERINFO,
+	PROGRESS_PROCESSSTRINGTABLE,
+	PROGRESS_SIGNONNEW,
+	PROGRESS_SENDCLIENTINFO,
+	PROGRESS_SENDSIGNONDATA,
+	PROGRESS_SIGNONSPAWN,
+	PROGRESS_FULLYCONNECTED,
+	PROGRESS_READYTOPLAY,
+	PROGRESS_HIGHESTITEM,	// must be last item in list
+};
+
 class IEngineVGuiInternal : public IEngineVGui
 {
 public:
@@ -114,6 +142,19 @@ public:
 	virtual void ShowConsole() = 0;
 	virtual void HideConsole() = 0;
 	virtual void Simulate() = 0;
+
+	virtual void OnLevelLoadingStarted() = 0;
+	virtual void OnLevelLoadingFinished() = 0;
+	virtual void NotifyOfServerConnect(const char *game, int IP, int connectionPort, int queryPort) = 0;
+	virtual void NotifyOfServerDisconnect() = 0;
+	virtual void EnabledProgressBarForNextLoad() = 0;
+	virtual void UpdateProgressBar(LevelLoadingProgress_e progress) = 0;
+	virtual void UpdateCustomProgressBar( float progress, const wchar_t *desc ) = 0;
+	virtual void StartCustomProgress() = 0;
+	virtual void FinishCustomProgress() = 0;
+	virtual void ShowErrorMessage() = 0;
+	virtual void SetProgressBias( float bias ) = 0;
+	virtual void UpdateProgressBar( float progress ) = 0;
 };
 
 extern IEngineVGuiInternal *EngineVGui();

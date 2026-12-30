@@ -5,6 +5,9 @@
 // $NoKeywords: $
 //=============================================================================
 #include "glquake.h"
+#ifndef SWDS
+#include "vgui_baseui_interface.h"
+#endif
 #include "cmd.h"
 #include "gl_model_private.h"
 #include "gl_drawlights.h"
@@ -2909,6 +2912,9 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 
 	Assert( !( mod->needload & FMODELLOADER_LOADED ) );
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	SetWorldModel( mod );
 
 	// Need this first because the render model may reference data it sets up
@@ -2920,6 +2926,9 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 	CMapLoadHelper::Init( mod, s_szLoadName );
 
 	// Load into hunk
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadVertices();
 	medge_t *pedges = Mod_LoadEdges();
 	Mod_LoadSurfedges( pedges );
@@ -2930,6 +2939,9 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 	Mod_LoadTexinfo();
 
 	// Until BSP version 19, this must occur after loading texinfo
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadLighting();
 
 //	Mod_LoadOrigFaces();
@@ -2938,10 +2950,16 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 	Mod_LoadPrimIndices();
 
 	// faces need to be loaded before vertnormals
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadFaces();
 	Mod_LoadVertNormals();
 	Mod_LoadVertNormalIndices();
     Mod_LoadMarksurfaces();
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadLeafs();
 	Mod_LoadNodes();
 	Mod_LoadLeafWaterData();
@@ -2973,11 +2991,17 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 		(void**)&mod->brush.m_pAreas,
 		&mod->brush.m_nAreas );
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadWorldlights();
 	Mod_LoadGameLumpDict();
 	// load the portal information
 	// JAY: Disabled until we need this information.
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	Mod_LoadSubmodels();
 
 	//
@@ -3046,6 +3070,9 @@ void CModelLoader::Map_LoadModel( model_t *mod )
 	host_state.worldmodel = NULL;
 
 	// Close map file, etc.
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LOADWORLDMODEL );
+#endif
 	CMapLoadHelper::Shutdown();
 }
 

@@ -44,7 +44,7 @@ extern	ConVar		host_showcachemiss;
 bool Host_ShouldRun( void );
 void Host_FreeToLowMark( bool server );
 void Host_Disconnect( void );
-int Host_RunFrame( float time, int iState );
+void Host_RunFrame( float time );
 void Host_DumpMemoryStats( void );
 void Host_UpdateMapList( void );
 

@@ -691,7 +691,7 @@ bool CSaveRestore::LoadGame( const char *pName )
 	deathmatch.SetValue( 0 );
 	coop.SetValue( 0 );
 
-	return Host_NewGame( gameHeader.mapName, true );
+	return Host_NewGame( gameHeader.mapName, true, false );
 }
 
 //-----------------------------------------------------------------------------
@@ -1899,7 +1899,7 @@ void Host_Loadgame_f (void)
 		return;
 	}
 
-	HostState_LoadGame( pName );
+	HostState_LoadGame( pName, false );
 }
 
 CON_COMMAND_AUTOCOMPLETEFILE( load, Host_Loadgame_f, "Load a saved game.", "save", sav );

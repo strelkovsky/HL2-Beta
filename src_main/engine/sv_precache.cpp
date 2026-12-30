@@ -6,6 +6,9 @@
 //=============================================================================
 
 #include "quakedef.h"
+#ifndef SWDS
+#include "vgui_baseui_interface.h"
+#endif
 #include "sv_main.h"
 #include "sv_precache.h"
 #include "networkstringtablecontainerserver.h"
@@ -215,6 +218,9 @@ int CServerState::PrecacheModel( char const *name, int flags, model_t *model /*=
 		if ( loadnow )
 		{
 			slot->SetModel( modelloader->GetModelForName( name, IModelLoader::FMODELLOADER_SERVER ) );
+#ifndef SWDS
+			EngineVGui()->UpdateProgressBar( PROGRESS_PRECACHE );
+#endif
 		}
 		else
 		{

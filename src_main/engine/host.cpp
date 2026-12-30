@@ -1620,17 +1620,9 @@ Host_Frame
 
 ==============================
 */
-int Host_RunFrame( float time, int iState )
+void Host_RunFrame( float time )
 {
 	double	time1, time2;
-
-	if ( setjmp (host_abortserver) )
-	{
-		return giActive;			// something bad happened, or the server disconnected
-	}
-	g_bAbortServerSet = true;
-
-	giActive = iState;
 
 	if ( host_profile.GetInt() )
 	{
@@ -1654,7 +1646,7 @@ int Host_RunFrame( float time, int iState )
 		timecount++;
 		
 		if (timecount < 1000)
-			return giActive;
+			return;
 
 		m = timetotal*1000/timecount;
 		timecount = 0;
@@ -1667,8 +1659,6 @@ int Host_RunFrame( float time, int iState )
 		}
 		Con_Printf ("host_profile: %2i clients %2i msec\n",  c,  m);
 	}
-
-	return giActive;
 }
 
 
@@ -2050,6 +2040,7 @@ void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *
 		if ( !pSaveData )
 		{
 			Warning( "Cannot change level: failed to save the current level state.\n" );
+			SCR_EndLoadingPlaque();
 			return;
 		}
 	}
@@ -2059,8 +2050,15 @@ void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *
 	SV_InactivateClients();
 	if ( !SV_SpawnServer( level, startspot ) )
 	{
+#ifndef SWDS
+		SCR_EndLoadingPlaque();
+#endif
 		return;
 	}
+
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_LEVELINIT );
+#endif
 	
 #ifndef SWDS
 	if ( loadfromsavedgame )
@@ -2126,7 +2124,7 @@ SERVER TRANSITIONS
 
 ===============================================================================
 */
-bool Host_NewGame( char *mapName, bool loadGame )
+bool Host_NewGame( char *mapName, bool loadGame, bool background )
 {
 	extern char	*CM_EntityString( void );
 	extern ConVar host_map;
@@ -2136,6 +2134,8 @@ bool Host_NewGame( char *mapName, bool loadGame )
 	host_map.SetValue( dxMapName );
 
 #ifndef SWDS
+	extern ConVar map_background_active;
+	map_background_active.SetValue( background ? 1 : 0 );
 	CL_Disconnect();
 
 	SCR_BeginLoadingPlaque ();
@@ -2148,9 +2148,6 @@ bool Host_NewGame( char *mapName, bool loadGame )
 		HostState_RunGameInit();
 	}
 
-#ifndef SWDS
-	SCR_UpdateLoadingProgress( 20 );
-#endif
 	if ( !SV_SpawnServer ( mapName, NULL ) )
 	{
 #ifndef SWDS
@@ -2158,17 +2155,14 @@ bool Host_NewGame( char *mapName, bool loadGame )
 #endif
 		return false;
 	}
-#ifndef SWDS
-	SCR_UpdateLoadingProgress( 60 );
-#endif
 
 	// make sure the time is set
 	g_ServerGlobalVariables.curtime = sv.gettime();
 
-	serverGameDLL->LevelInit( mapName, CM_EntityString(), NULL, NULL, loadGame );
 #ifndef SWDS
-	SCR_UpdateLoadingProgress( 80 );
+	EngineVGui()->UpdateProgressBar( PROGRESS_LEVELINIT );
 #endif
+	serverGameDLL->LevelInit( mapName, CM_EntityString(), NULL, NULL, loadGame );
 
 	if ( loadGame )
 	{
@@ -2178,9 +2172,6 @@ bool Host_NewGame( char *mapName, bool loadGame )
 	}
 
 	SV_ActivateServer();
-#ifndef SWDS
-	SCR_UpdateLoadingProgress( 90 );
-#endif
 
 	if ( !sv.active )
 	{

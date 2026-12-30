@@ -19,6 +19,8 @@
 #include "sound.h"
 #include "screen.h"
 #include "vid.h"
+#include "vgui_baseui_interface.h"
+#include "host_state.h"
 #include "server.h"
 #include "checksum_engine.h"
 #include "cl_servercache.h"
@@ -215,9 +217,10 @@ void CL_CheckClientState( void )
 				port = net_local_adr.port;
 			}
 
-			VGui_NotifyOfServerConnect(com_gamedir, *((int *)IPPtr), NET_NetToHostShort(port));
+			EngineVGui()->NotifyOfServerConnect( com_gamedir, *((int *)IPPtr), NET_NetToHostShort(port), NET_NetToHostShort(port) );
 		}
 
+		HostState_OnClientConnected();
 		GetTestScriptMgr()->CheckPoint( "FinishedMapLoad" );
 
 		char mapname[ MAX_OSPATH ];
@@ -501,6 +504,7 @@ void CL_ConnectClient( void )
 
 	// Mark client as connected
 	cls.state = ca_connected;
+	EngineVGui()->UpdateProgressBar( PROGRESS_SIGNONCONNECTED );
 	// Need all the signon messages before playing ( or drawing first frame )
 	cls.signon  = 0;			
 	
@@ -638,6 +642,7 @@ void CL_ConnectionlessPacket (void)
 		else
 		{
 			//Con_Printf( "Using Normal\n");
+			EngineVGui()->UpdateProgressBar( PROGRESS_SIGNONCONNECT );
 			CL_SendConnectPacket ();
 		}
 		break;
@@ -998,7 +1003,8 @@ void CL_Disconnect (void)
 	Netchan_Clear( &cls.netchan );
 
 	// notify game ui dll of out-of-in-game status
-	VGui_NotifyOfServerDisconnect();
+	HostState_OnClientDisconnected();
+	EngineVGui()->NotifyOfServerDisconnect();
 }
 
 // HL1 CD Key
@@ -1251,6 +1257,8 @@ void CL_CheckForResend (void)
 
 	s_connection.retrynumber++;
 
+	EngineVGui()->UpdateProgressBar( PROGRESS_SIGNONCHALLENGE );
+
 	// Request another challenge value.
 	Q_snprintf (data, sizeof( data ), "%c%c%c%cgetchallenge\n",
 		255, 255, 255, 255);
@@ -1327,7 +1335,10 @@ void CL_Connect_f (void)
 	if ( strnicmp( cls.servername, "local", 5 ) )
 	{
 		// allow remote
-		NET_Config (true);		
+		NET_Config (true);
+		EngineVGui()->EnabledProgressBarForNextLoad();
+		SCR_BeginLoadingPlaque();
+		EngineVGui()->UpdateProgressBar( PROGRESS_BEGINCONNECT );
 	}
 }
 
@@ -1352,7 +1363,8 @@ void CL_Reconnect_f (void)
 		return;
 	}
 
-	SCR_BeginLoadingPlaque ();
+	SCR_BeginLoadingPlaque();
+	EngineVGui()->UpdateProgressBar( PROGRESS_CHANGELEVEL );
 
 	cls.signon = 0;		// need new connection messages
 	cls.state = ca_connected;	// not active anymore, but not disconnected
@@ -1402,6 +1414,8 @@ void CL_SignonReply (void)
 	{
 	case 1:
 		{
+			EngineVGui()->UpdateProgressBar( PROGRESS_SIGNONNEW );
+			EngineVGui()->UpdateProgressBar( PROGRESS_SENDCLIENTINFO );
 			cls.netchan.message.WriteByte (clc_stringcmd);
 			Q_snprintf ( str, sizeof( str ), "spawn %i", cl.servercount );
 			cls.netchan.message.WriteString (str);
@@ -1410,6 +1424,7 @@ void CL_SignonReply (void)
 		
 	case 2:	
 		{
+			EngineVGui()->UpdateProgressBar( PROGRESS_SIGNONSPAWN );
 			cls.netchan.message.WriteByte (clc_stringcmd);
 			Q_snprintf( str, sizeof( str ), "begin %i", cl.servercount );
 			cls.netchan.message.WriteString ( str );
@@ -1425,6 +1440,7 @@ void CL_SignonReply (void)
 		
 	case 3:
 		{
+			EngineVGui()->UpdateProgressBar( PROGRESS_FULLYCONNECTED );
 			SpatialPartition()->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, false );
 
 			// This has to happen here, in phase 3, because it is in this phase
@@ -1435,7 +1451,7 @@ void CL_SignonReply (void)
 
 			SpatialPartition()->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, true );
 
-			SCR_UpdateLoadingProgress( 100 );
+			EngineVGui()->UpdateProgressBar( PROGRESS_READYTOPLAY );
 			SCR_EndLoadingPlaque ();		// allow normal screen updates
 
 			if ( developer.GetInt() > 0 )

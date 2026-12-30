@@ -1,9 +1,9 @@
-//========= Copyright © 1996-2002, Valve LLC, All rights reserved. ============
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
-// Purpose: 
+// Purpose:
 //
 // $NoKeywords: $
-//=============================================================================
+//=============================================================================//
 
 #ifndef HOST_STATE_H
 #define HOST_STATE_H
@@ -11,16 +11,22 @@
 #pragma once
 #endif
 
+class Vector;
+class QAngle;
+
 void	HostState_Init();
 void	HostState_RunGameInit();
-int		HostState_Frame( float time, int iState );
-void	HostState_NewGame( char const *pMapName );
-void	HostState_LoadGame( char const *pSaveFileName );
+void	HostState_Frame( float time );
+void	HostState_NewGame( char const *pMapName, bool remember_location, bool background );
+void	HostState_LoadGame( char const *pSaveFileName, bool remember_location );
 void	HostState_ChangeLevelSP( char const *pNewLevel, char const *pLandmarkName );
 void	HostState_ChangeLevelMP( char const *pNewLevel, char const *pLandmarkName );
 void	HostState_GameShutdown();
 void	HostState_Shutdown();
 void	HostState_Restart();
 bool	HostState_IsGameShuttingDown();
+void	HostState_OnClientConnected();
+void	HostState_OnClientDisconnected();
+void	HostState_SetSpawnPoint(Vector &position, QAngle &angle);
 
 #endif // HOST_STATE_H

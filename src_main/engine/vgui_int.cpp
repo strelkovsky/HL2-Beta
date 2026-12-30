@@ -629,23 +629,6 @@ int VGui_IsGameUIVisible()
 	return EngineVGui()->IsGameUIVisible();
 }
 
-void VGui_NotifyOfServerConnect(const char *game, int IP, int port)
-{
-	if (!staticGameUIFuncs)
-		return;
-
-	staticGameUIFuncs->OnConnectToServer2( game, IP, port, port );
-}
-
-void VGui_NotifyOfServerDisconnect()
-{
-	if (!staticGameUIFuncs)
-		return;
-
-	staticGameUIFuncs->OnDisconnectFromServer( STEAMLOGINFAILURE_NONE );
-	EngineVGui()->ActivateGameUI();
-}
-
 int VGui_ActivateGameUI()
 {
 	EngineVGui()->ActivateGameUI();

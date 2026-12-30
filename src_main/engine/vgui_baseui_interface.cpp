@@ -85,6 +85,7 @@ CEnginePanel		*staticEngineToolsPanel = NULL;
 CDebugSystemPanel *staticDebugSystemPanel = NULL;
 extern CFocusOverlayPanel *staticFocusOverlayPanel; // in vgui_int.cpp
 
+extern HWND* pmainwindow;
 extern IVEngineClient *engineClient;
 
 extern CreateInterfaceFn g_AppSystemFactory;
@@ -117,6 +118,16 @@ CON_COMMAND( gameui_activate, "Shows the game UI" )
 	EngineVGui()->ActivateGameUI();
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: Console command to enable progress bar for next load
+//-----------------------------------------------------------------------------
+void BaseUI_ProgressEnabled_f()
+{
+	EngineVGui()->EnabledProgressBarForNextLoad();
+}
+static ConCommand progress_enable("progress_enable", &BaseUI_ProgressEnabled_f );
+
+
 class CEngineVGui : public IEngineVGuiInternal
 {
 public:
@@ -142,6 +153,23 @@ public:
 	virtual void HideConsole();
 	virtual void Simulate();
 
+	virtual void OnLevelLoadingStarted();
+	virtual void OnLevelLoadingFinished();
+	virtual void NotifyOfServerConnect(const char *game, int IP, int connectionPort, int queryPort);
+	virtual void NotifyOfServerDisconnect();
+	virtual void UpdateProgressBar(LevelLoadingProgress_e progress);
+	virtual void UpdateCustomProgressBar( float progress, const wchar_t *desc );
+	virtual void StartCustomProgress();
+	virtual void FinishCustomProgress();
+
+	virtual void EnabledProgressBarForNextLoad()
+	{
+		m_bShowProgressDialog = true;
+	}
+	virtual void ShowErrorMessage();
+	virtual void SetProgressBias( float bias );
+	virtual void UpdateProgressBar( float progress );
+
 private:
 	bool IsShiftKeyDown();
 	CON_COMMAND_MEMBER_F( CEngineVGui, "debugsystemui", ToggleDebugSystemUI, "Show/hide the debug system UI.", FCVAR_CHEAT );
@@ -152,6 +180,14 @@ private:
 	CreateInterfaceFn m_GameUIFactory;
 	vgui::IInputInternal *m_pInputInternal;
 	bool m_bNoShaderAPI;
+
+	// progress bar
+	bool m_bShowProgressDialog;
+	LevelLoadingProgress_e m_eLastProgressPoint;
+
+	int m_nLastProgressPointRepeatCount;
+	bool					m_bSaveProgress : 1;
+	float					m_ProgressBias;
 };
 
 //-----------------------------------------------------------------------------
@@ -171,6 +207,9 @@ CEngineVGui::CEngineVGui()
 	m_GameUIFactory = NULL;
 	m_pInputInternal = NULL;
 	m_bNoShaderAPI = false;
+	m_bShowProgressDialog = false;
+	m_bSaveProgress = false;
+	m_ProgressBias = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -672,27 +711,286 @@ vgui::VPANEL CEngineVGui::GetPanel( VGuiPanel_t type )
 	}
 }
 
-// The legacy engine did not forward map loading progress to GameUI.
-bool VGui_StartLoadingProgress()
+// list of progress bar strings
+struct LoadingProgressDescription_t
 {
-	// The loading dialog creates a native HTML child window which can
-	// activate its hidden parent even when the parent is disabled.
-	if ( !staticGameUIFuncs || !staticGameUIPanel )
-		return false;
-	staticGameUIPanel->SetVisible( true );
-	staticGameUIFuncs->OnLevelLoadingStarted( !IsBackgroundTestRequested() );
-	return true;
-}
+	LevelLoadingProgress_e eProgress;	// current progress
+	int nPercent;						// % of the total time this is at
+	int nRepeat;						// number of times this is expected to repeat (usually 0)
+	const char *pszDesc;				// user description of progress
+};
 
-bool VGui_UpdateLoadingProgress( int progress )
+LoadingProgressDescription_t g_ListenServerLoadingProgressDescriptions[] =
 {
-	return staticGameUIFuncs && staticGameUIFuncs->UpdateProgressBar( progress / 100.0f, NULL );
-}
+	{ PROGRESS_NONE,						0,		0,		NULL },
+	{ PROGRESS_SPAWNSERVER,					2,		0,		"#LoadingProgress_SpawningServer" },
+	{ PROGRESS_LOADWORLDMODEL,				4,		7,		"#LoadingProgress_LoadMap" },
+	{ PROGRESS_CREATENETWORKSTRINGTABLES,	23,		0,		NULL },
+	{ PROGRESS_PRECACHEWORLD,				23,		0,		"#LoadingProgress_PrecacheWorld" },
+	{ PROGRESS_CLEARWORLD,					23,		0,		NULL },
+	{ PROGRESS_LEVELINIT,					34,		0,		"#LoadingProgress_LoadResources" },
+	{ PROGRESS_PRECACHE,					35,		239,	NULL },
+	{ PROGRESS_ACTIVATESERVER,				68,		0,		NULL },
+	{ PROGRESS_SIGNONCHALLENGE,				68,		0,		NULL },
+	{ PROGRESS_SIGNONCONNECT,				70,		0,		NULL },
+	{ PROGRESS_SIGNONCONNECTED,				73,		0,		"#LoadingProgress_SignonLocal" },
+	{ PROGRESS_PROCESSSERVERINFO,			75,		0,		NULL },
+	{ PROGRESS_PROCESSSTRINGTABLE,			77,		12,		NULL },	// 16
+	{ PROGRESS_SIGNONNEW,					84,		0,		NULL },
+	{ PROGRESS_SENDCLIENTINFO,				88,		0,		NULL },
+	{ PROGRESS_SENDSIGNONDATA,				91,		0,		"#LoadingProgress_SignonDataLocal" },
+	{ PROGRESS_SIGNONSPAWN,					94,		0,		NULL },
+	{ PROGRESS_FULLYCONNECTED,				97,		0,		NULL },
+	{ PROGRESS_READYTOPLAY,					99,		0,		NULL },
+	{ PROGRESS_HIGHESTITEM,					100,	0,		NULL },
+};
 
-void VGui_StopLoadingProgress()
+LoadingProgressDescription_t g_RemoteConnectLoadingProgressDescriptions[] =
 {
-	if ( staticGameUIFuncs )
+	{ PROGRESS_NONE,						0,		0,		NULL },
+	{ PROGRESS_CHANGELEVEL,					1,		0,		"#LoadingProgress_Changelevel" },
+	{ PROGRESS_BEGINCONNECT,				5,		0,		"#LoadingProgress_BeginConnect" },
+	{ PROGRESS_SIGNONCHALLENGE,				10,		0,		"#LoadingProgress_Connecting" },
+	{ PROGRESS_SIGNONCONNECTED,				15,		0,		NULL },
+	{ PROGRESS_PROCESSSERVERINFO,			20,		0,		"#LoadingProgress_ProcessServerInfo" },
+	{ PROGRESS_PROCESSSTRINGTABLE,			25,		11,		NULL },
+	{ PROGRESS_LOADWORLDMODEL,				45,		7,		"#LoadingProgress_LoadMap" },
+	{ PROGRESS_SIGNONNEW,					75,		0,		NULL },
+	{ PROGRESS_SENDCLIENTINFO,				80,		0,		"#LoadingProgress_SendClientInfo" },
+	{ PROGRESS_SENDSIGNONDATA,				85,		0,		"#LoadingProgress_SignonData" },
+	{ PROGRESS_SIGNONSPAWN,					90,		0,		NULL },
+	{ PROGRESS_FULLYCONNECTED,				95,		0,		NULL },
+	{ PROGRESS_READYTOPLAY,					99,		0,		NULL },
+	{ PROGRESS_HIGHESTITEM,					100,	0,		NULL },
+};
+
+static LoadingProgressDescription_t *g_pLoadingProgressDescriptions = NULL;
+
+//-----------------------------------------------------------------------------
+// Purpose: returns current progress point description
+//-----------------------------------------------------------------------------
+LoadingProgressDescription_t &GetProgressDescription(int eProgress)
+{
+	// search for the item in the current list
+	int i = 0;
+	while (g_pLoadingProgressDescriptions[i].eProgress != PROGRESS_HIGHESTITEM)
 	{
-		staticGameUIFuncs->OnLevelLoadingFinished( false, NULL, NULL );
+		// find the closest match
+		if (g_pLoadingProgressDescriptions[i].eProgress >= eProgress)
+			return g_pLoadingProgressDescriptions[i];
+
+		++i;
 	}
+
+	// not found
+	return g_pLoadingProgressDescriptions[0];
+}
+
+extern int NET_IsConfigured( void );
+
+//-----------------------------------------------------------------------------
+// Purpose: transition handler
+//-----------------------------------------------------------------------------
+void CEngineVGui::OnLevelLoadingStarted()
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	// we've starting loading a level/connecting to a server
+	staticGameUIFuncs->OnLevelLoadingStarted( m_bShowProgressDialog );
+
+	m_eLastProgressPoint = PROGRESS_NONE;
+	m_nLastProgressPointRepeatCount = 0;
+	m_ProgressBias = 0;
+
+	// choose which progress bar to use
+	if (NET_IsConfigured())
+	{
+		// we're connecting
+		g_pLoadingProgressDescriptions = g_RemoteConnectLoadingProgressDescriptions;
+	}
+	else
+	{
+		g_pLoadingProgressDescriptions = g_ListenServerLoadingProgressDescriptions;
+	}
+
+	if ( m_bShowProgressDialog )
+	{
+		ActivateGameUI();
+	}
+
+	m_bShowProgressDialog = false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: transition handler
+//-----------------------------------------------------------------------------
+void CEngineVGui::OnLevelLoadingFinished()
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	staticGameUIFuncs->OnLevelLoadingFinished( gfExtendedError, gszDisconnectReason, NULL );
+	m_eLastProgressPoint = PROGRESS_NONE;
+
+	// clear any error message
+	gfExtendedError = false;
+	gszDisconnectReason[0] = 0;
+
+	g_pLoadingProgressDescriptions = NULL;
+	HideGameUI();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: transition handler
+//-----------------------------------------------------------------------------
+void CEngineVGui::ShowErrorMessage()
+{
+	if (!staticGameUIFuncs || !gfExtendedError)
+		return;
+
+	staticGameUIFuncs->OnLevelLoadingFinished( gfExtendedError, gszDisconnectReason, NULL );
+	m_eLastProgressPoint = PROGRESS_NONE;
+
+	// clear any error message
+	gfExtendedError = false;
+	gszDisconnectReason[0] = 0;
+
+	HideGameUI();
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Updates progress
+//-----------------------------------------------------------------------------
+void CEngineVGui::UpdateProgressBar(LevelLoadingProgress_e progress)
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	if (!g_pLoadingProgressDescriptions)
+		return;
+
+	// don't go backwards
+	if (progress < m_eLastProgressPoint)
+		return;
+
+	// count progress repeats
+	if (progress == m_eLastProgressPoint)
+	{
+		++m_nLastProgressPointRepeatCount;
+	}
+	else
+	{
+		m_nLastProgressPointRepeatCount = 0;
+	}
+
+	// construct a string describing it
+	LoadingProgressDescription_t &desc = GetProgressDescription(progress);
+
+	// calculate partial progress
+	float flPerc = desc.nPercent / 100.0f;
+	if ( desc.nRepeat > 1 && m_nLastProgressPointRepeatCount )
+	{
+		// cap the repeat count
+		m_nLastProgressPointRepeatCount = min(m_nLastProgressPointRepeatCount, desc.nRepeat);
+
+		// next progress point
+		float flNextPerc = GetProgressDescription(progress + 1).nPercent / 100.0f;
+
+		// move along partially towards the next tick
+		flPerc += (flNextPerc - flPerc) * ((float)m_nLastProgressPointRepeatCount / desc.nRepeat);
+	}
+
+	// the bias allows the loading bar to have an optional reserved initial band
+	// isolated from the normal progress descriptions
+	flPerc = flPerc * ( 1.0f - m_ProgressBias ) + m_ProgressBias;
+
+	if ( staticGameUIFuncs->UpdateProgressBar( flPerc, desc.pszDesc ) )
+	{
+		// re-render vgui on screen
+		extern void V_RenderVGuiOnly();
+		V_RenderVGuiOnly();
+	}
+
+	m_eLastProgressPoint = progress;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Updates progress
+//-----------------------------------------------------------------------------
+void CEngineVGui::UpdateCustomProgressBar( float progress, const wchar_t *desc )
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	char ansi[1024];
+	vgui::localize()->ConvertUnicodeToANSI( desc, ansi, sizeof( ansi ) );
+
+	if ( staticGameUIFuncs->UpdateProgressBar( progress, ansi ) )
+	{
+		// re-render vgui on screen
+		extern void V_RenderVGuiOnly();
+		V_RenderVGuiOnly();
+	}
+}
+
+void CEngineVGui::StartCustomProgress()
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	// we've starting loading a level/connecting to a server
+	staticGameUIFuncs->OnLevelLoadingStarted(true);
+	m_bSaveProgress = staticGameUIFuncs->SetShowProgressText( true );
+}
+
+void CEngineVGui::FinishCustomProgress()
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	staticGameUIFuncs->SetShowProgressText( m_bSaveProgress );
+	staticGameUIFuncs->OnLevelLoadingFinished( false, "", "" );
+}
+
+void CEngineVGui::SetProgressBias( float bias )
+{
+	m_ProgressBias = bias;
+}
+
+void CEngineVGui::UpdateProgressBar( float progress )
+{
+	if ( !staticGameUIFuncs )
+		return;
+
+	if ( staticGameUIFuncs->UpdateProgressBar( progress, "" ) )
+	{
+		// re-render vgui on screen
+		extern void V_RenderVGuiOnly();
+		V_RenderVGuiOnly();
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: notification
+//-----------------------------------------------------------------------------
+void CEngineVGui::NotifyOfServerConnect(const char *game, int IP, int connectionPort, int queryPort)
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	staticGameUIFuncs->OnConnectToServer2(game, IP, connectionPort, queryPort);
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: notification
+//-----------------------------------------------------------------------------
+void CEngineVGui::NotifyOfServerDisconnect()
+{
+	if (!staticGameUIFuncs)
+		return;
+
+	staticGameUIFuncs->OnDisconnectFromServer( STEAMLOGINFAILURE_NONE );
+	ActivateGameUI();
 }

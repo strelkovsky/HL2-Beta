@@ -36,6 +36,9 @@ public:
 	virtual void SetProgress(float progress);
 	virtual void SetSegmentInfo( int gap, int width );
 
+	// returns the number of segment blocks drawn
+	int GetDrawnSegmentCount();
+
 	// utility function for calculating a time remaining string
 	static bool ConstructTimeRemainingString(wchar_t *output, int outputBufferSizeInBytes, float startTime, float currentTime, float currentProgress, float lastProgressUpdateTime, bool addRemainingSuffix);
 

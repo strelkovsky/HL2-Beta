@@ -17,8 +17,6 @@
 #include <vgui_controls/ProgressBar.h>
 #include <vgui_controls/Label.h>
 #include <vgui_controls/Button.h>
-#include <vgui_controls/HTML.h>
-#include "vstdlib/icommandline.h"
 
 #include "ModInfo.h"
 
@@ -69,15 +67,12 @@ CLoadingDialog::CLoadingDialog(vgui::Panel *parent) : Frame(parent, "LoadingDial
 	m_pProgress2 = new ProgressBar(this, "Progress2");
 	m_pInfoLabel = new Label(this, "InfoLabel", "");
 	m_pCancelButton = new Button(this, "CancelButton", "Cancel");
-	m_pHTML = new HTML(this, "BannerAd");
 	m_pTimeRemainingLabel = new Label(this, "TimeRemainingLabel", "");
 	m_pCancelButton->SetCommand("Cancel");
 
 	m_pInfoLabel->SetBounds(20, 32, 392, 24);
 	m_pProgress->SetBounds(20, 64, 300, 24); 
 	m_pCancelButton->SetBounds(330, 64, 72, 24);
-	m_pHTML->SetBounds(24, 204, 340, 56);
-	m_pHTML->SetScrollbarsEnabled(false);
 
 	m_pInfoLabel->SetTextColorState(Label::CS_DULL);
 
@@ -88,19 +83,9 @@ CLoadingDialog::CLoadingDialog(vgui::Panel *parent) : Frame(parent, "LoadingDial
 	SetMoveable(false);
 	m_pProgress2->SetVisible(false);
 
-	// get steam content sponsor from registry
 	if ( m_bReleaseStyle )
 	{
 		LoadControlSettings("Resource/LoadingDialogRelease.res");
-	}
-	else if (CommandLine()->FindParm("-steam") || CommandLine()->FindParm("-showplatform"))
-	{
-		char sponsorURL[1024];
-		if (system()->GetRegistryString("HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\LastContentProviderURL", sponsorURL, sizeof(sponsorURL)))
-		{
-			m_pHTML->OpenURL(sponsorURL);
-		}
-		LoadControlSettings("Resource/LoadingDialog.res");
 	}
 	else if ( ModInfo().IsSinglePlayerOnly() )
 	{
@@ -153,7 +138,6 @@ void CLoadingDialog::DisplayError(const char *failureReason, const char *extende
 	BaseClass::Activate();
 	
 	m_pProgress->SetVisible(false);
-	m_pHTML->SetVisible(false);
 	m_pInfoLabel->SetVisible(true);
 	m_pCancelButton->SetText("Close");
 	m_pCancelButton->SetCommand("Close");
@@ -231,8 +215,10 @@ void CLoadingDialog::PerformLayout()
 //-----------------------------------------------------------------------------
 bool CLoadingDialog::SetProgressPoint( float fraction )
 {
+	int nOldDrawnSegments = m_pProgress->GetDrawnSegmentCount();
 	m_pProgress->SetProgress( fraction );
-	return true;
+	int nNewDrawSegments = m_pProgress->GetDrawnSegmentCount();
+	return (nOldDrawnSegments != nNewDrawSegments);
 }
 
 bool CLoadingDialog::SetShowProgressText( bool show )

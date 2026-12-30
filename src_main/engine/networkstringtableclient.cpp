@@ -5,6 +5,7 @@
 // $NoKeywords: $
 //=============================================================================
 #include "quakedef.h"
+#include "vgui_baseui_interface.h"
 #include "networkstringtable.h"
 #include "networkstringtableitem.h"
 #include "inetworkstringtableclient.h"
@@ -608,6 +609,7 @@ void CNetworkStringTableContainerClient::ParseTableDefinitions( void )
 
 	for ( int i = 0; i < numTables; i++ )
 	{
+		EngineVGui()->UpdateProgressBar( PROGRESS_PROCESSSTRINGTABLE );
 		history.RemoveAll();
 
 		char tableName[ 256 ];

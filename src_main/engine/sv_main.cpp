@@ -27,6 +27,9 @@
 #include "sv_filter.h"
 #include "pr_edict.h"
 #include "screen.h"
+#ifndef SWDS
+#include "vgui_baseui_interface.h"
+#endif
 #include "sys_dll.h"
 #include "world.h"
 #include "sv_main.h"
@@ -4177,6 +4180,9 @@ void SV_ActivateServer()
 {
 	int i;
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_ACTIVATESERVER );
+#endif
 	// Activate the DLL server code
 	serverGameDLL->ServerActivate( sv.edicts, sv.num_edicts, svs.maxclients );
 
@@ -4257,6 +4263,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	char			szDllName[MAX_QPATH];
 	unsigned int	tmpChecksum;
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_SPAWNSERVER );
+#endif
 	Assert( serverGameClients );
 
 	//
@@ -4437,6 +4446,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 
 	if ( svs.maxclients > 1 )
 	{
+#ifndef SWDS
+		EngineVGui()->UpdateProgressBar( PROGRESS_CRCMAP );
+#endif
 		// Server map CRC check.
 		CRC32_Init(&host_state.worldmapCRC);
 		if ( !CRC_MapFile( &host_state.worldmapCRC, sv.modelname ) )
@@ -4446,6 +4458,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 			return 0;
 		}
 
+#ifndef SWDS
+		EngineVGui()->UpdateProgressBar( PROGRESS_CRCCLIENTDLL );
+#endif
 		// DLL CRC check.
 		Q_snprintf( szDllName, sizeof( szDllName ), "bin\\client.dll");
 		COM_FixSlashes( szDllName );
@@ -4463,6 +4478,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 		sv.clientSideDllCRC = 0;
 	}
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_CREATENETWORKSTRINGTABLES );
+#endif
 	// Create network string tables ( including precache tables )
 	SV_CreateNetworkStringTables();
 
@@ -4471,6 +4489,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	sv.PrecacheGeneric( "", 0 );
 	sv.PrecacheSound( "", 0 );
 
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_PRECACHEWORLD );
+#endif
 	// Add in world
 	sv.PrecacheModel( sv.modelname, RES_FATALIFMISSING | RES_PRELOAD, host_state.worldmodel );
 	// Add world submodels to the model cache
@@ -4483,6 +4504,9 @@ int SV_SpawnServer( char *mapname, char *startspot )
 	//
 	// clear world interaction links
 	//
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_CLEARWORLD );
+#endif
 	SV_ClearWorld ();
 
 	//

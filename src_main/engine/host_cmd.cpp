@@ -9,6 +9,9 @@
 #include "host_cmd.h"
 #include "keys.h"
 #include "screen.h"
+#ifndef SWDS
+#include "vgui_baseui_interface.h"
+#endif
 #include "vengineserver_impl.h"
 #include "game_interface.h"
 #include "host_saverestore.h"
@@ -378,8 +381,26 @@ void Host_Map_Helper( bool editmode, bool background = false, const char *mapNam
 		COM_CheckAuthenticationType();
 	}
 
-	map_background_active.SetValue( background ? 1 : 0 );
-	HostState_NewGame( name );
+	HostState_NewGame( name, false, background );
+
+	if (Cmd_Argc() == 10)
+	{
+		if (Q_stricmp(Cmd_Argv(2), "setpos") == 0
+			&& Q_stricmp(Cmd_Argv(6), "setang") == 0)
+		{
+			Vector newpos;
+			newpos.x = atof( Cmd_Argv(3) );
+			newpos.y = atof( Cmd_Argv(4) );
+			newpos.z = atof( Cmd_Argv(5) );
+
+			QAngle newangle;
+			newangle.x = atof( Cmd_Argv(7) );
+			newangle.y = atof( Cmd_Argv(8) );
+			newangle.z = atof( Cmd_Argv(9) );
+
+			HostState_SetSpawnPoint(newpos, newangle);
+		}
+	}
 
 	// If any test scripts are running, make them wait until the map is loaded.
 	GetTestScriptMgr()->SetWaitCheckPoint( "FinishedMapLoad" );
@@ -469,7 +490,8 @@ void Host_Restart_f (void)
 	if (cmd_source != src_command)
 		return;
 
-	HostState_NewGame( sv.name );
+	bool bRememberLocation = ( Cmd_Argc() == 2 && !Q_stricmp( Cmd_Argv(1), "setpos" ) );
+	HostState_NewGame( sv.name, bRememberLocation, false );
 }
 
 /*
@@ -492,6 +514,8 @@ void Host_Reload_f (void)
 	if (cmd_source != src_command)
 		return;
 
+	bool remember_location = ( Cmd_Argc() == 2 && !Q_stricmp( Cmd_Argv(1), "setpos" ) );
+
 	// See if there is a most recently saved game
 	// Restart that game if there is
 	// Otherwise, restart the starting game map
@@ -499,12 +523,12 @@ void Host_Reload_f (void)
 	pSaveName = saverestore->FindRecentSave( name, sizeof( name ) );
 	if ( pSaveName && saverestore->SaveFileExists( pSaveName ) )
 	{
-		HostState_LoadGame( pSaveName );
+		HostState_LoadGame( pSaveName, remember_location );
 	}
 	else
 #endif
 	{
-		HostState_NewGame( host_map.GetString() );
+		HostState_NewGame( host_map.GetString(), remember_location, false );
 	}
 }
 
@@ -986,6 +1010,9 @@ void Host_PreSpawn_f (void)
 	}
 
 	// Write the regular signon now
+#ifndef SWDS
+	EngineVGui()->UpdateProgressBar( PROGRESS_SENDSIGNONDATA );
+#endif
 	msg.WriteBits( sv.signon.GetData(), sv.signon.GetNumBitsWritten() );
 
 	sv.allowsignonwrites = false;

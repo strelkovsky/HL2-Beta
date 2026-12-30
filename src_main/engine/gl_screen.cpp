@@ -6,6 +6,7 @@
 #include "console.h"
 #include "vid.h"
 #include "screen.h"
+#include "vgui_baseui_interface.h"
 #include "sound.h"
 #include "sbar.h"
 #include "debugoverlay.h"
@@ -39,23 +40,6 @@ vrect_t		scr_vrect;
 qboolean	scr_disabled_for_loading;
 bool		scr_drawloading;
 static float scr_disabled_time;
-static bool s_bLoadingProgress = false;
-extern ConVar map_background_active;
-extern bool VGui_StartLoadingProgress();
-extern bool VGui_UpdateLoadingProgress( int progress );
-extern void VGui_StopLoadingProgress();
-
-void SCR_UpdateLoadingProgress( int progress )
-{
-	if ( !s_bLoadingProgress || !VGui_UpdateLoadingProgress( progress ) )
-		return;
-	// Map loading runs synchronously; paint at safe milestones between stages.
-	const bool disabled = scr_disabled_for_loading != 0;
-	scr_disabled_for_loading = false;
-	SCR_UpdateScreen();
-	scr_disabled_for_loading = disabled;
-}
-
 
 //=============================================================================
 
@@ -102,44 +86,45 @@ void SCR_Shutdown( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void SCR_BeginLoadingPlaque (void)
+void SCR_BeginLoadingPlaque( void )
 {
-	S_StopAllSounds (true);
-
-	if ( cls.state != ca_dedicated && !map_background_active.GetBool() && !s_bLoadingProgress )
+	if ( !scr_drawloading && cls.state != ca_dedicated )
 	{
-		s_bLoadingProgress = VGui_StartLoadingProgress();
-		SCR_UpdateLoadingProgress( 0 );
+		scr_drawloading = true;
+
+		S_StopAllSounds( true );
+		Con_ClearNotify();
+		SCR_CenterStringOff();
+
+		// let the UI know we're starting loading
+		EngineVGui()->OnLevelLoadingStarted();
+
+		// Ensure the screen is painted to reflect the loading state
+		SCR_UpdateScreen();
+		SCR_UpdateScreen();
+
+		scr_disabled_for_loading = true;
+		scr_disabled_time = realtime;
 	}
-
-	if (cls.state != ca_connected && cls.state != ca_active)
-		return;
-
-	// redraw with no console and the loading plaque
-	Con_ClearNotify ();
-
-	SCR_CenterStringOff();
-
-	scr_drawloading = true;
-	SCR_UpdateScreen ();
-	SCR_UpdateScreen ();
-
-	scr_disabled_for_loading = true;
-	scr_disabled_time = realtime;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void SCR_EndLoadingPlaque (void)
+void SCR_EndLoadingPlaque( void )
 {
+	if ( scr_drawloading )
+	{
+		// let the UI know we're finished
+		EngineVGui()->OnLevelLoadingFinished();
+	}
+	else if ( gfExtendedError )
+	{
+		EngineVGui()->ShowErrorMessage();
+	}
+
 	scr_disabled_for_loading = false;
 	scr_drawloading = false;
-	if ( s_bLoadingProgress )
-	{
-		s_bLoadingProgress = false;
-		VGui_StopLoadingProgress();
-	}
 }
 
 //-----------------------------------------------------------------------------

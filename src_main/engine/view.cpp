@@ -25,6 +25,8 @@
 #include "debugoverlay.h"
 #include "EngineStats.h"
 #include "vgui_int.h"
+#include "vgui_baseui_interface.h"
+#include "glquake.h"
 #include "materialsystem/IMaterialSystemHardwareConfig.h"
 #include "demo.h"
 #include "IStudioRender.h"
@@ -154,6 +156,27 @@ void V_Init( void )
 void V_Shutdown( void )
 {
 	// TODO, cleanup
+}
+
+void V_RenderVGuiOnly_NoSwap()
+{
+	materialSystemInterface->ClearBuffers( true, true );
+	EngineVGui()->Paint( PAINT_UIPANELS );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Renders only vgui (for loading progress) including buffer swapping and vgui simulation
+//-----------------------------------------------------------------------------
+void V_RenderVGuiOnly( void )
+{
+	Shader_BeginRendering();
+	EngineVGui()->Simulate();
+
+	g_EngineRenderer->FrameBegin();
+	V_RenderVGuiOnly_NoSwap();
+	g_EngineRenderer->FrameEnd();
+
+	Shader_SwapBuffers();
 }
 
 //-----------------------------------------------------------------------------

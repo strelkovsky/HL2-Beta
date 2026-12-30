@@ -209,11 +209,7 @@ int CEngine::Frame( void )
 	case DLL_ACTIVE:
 	case DLL_CLOSE:
 	case DLL_RESTART:
-		{
-			int iState = ::HostState_Frame( m_fFrameTime, m_nDLLState );
-			if ( iState != m_nDLLState )
-				SetNextState( (EngineState_t)iState );
-		}
+		HostState_Frame( m_fFrameTime );
 		break;
 	}
 

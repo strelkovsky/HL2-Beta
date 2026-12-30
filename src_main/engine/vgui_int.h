@@ -23,8 +23,6 @@ int		VGui_IsGameUIVisible( void );
 
 int		VGui_IsDebugSystemVisible( void );
 
-void	VGui_NotifyOfServerConnect(const char *game, int IP, int port);
-void	VGui_NotifyOfServerDisconnect( void );
 void	VGui_HideGameUI( void );
 void	VGui_ConPrintf( const char *fmt, ...);
 void	VGui_ConDPrintf( const char *fmt, ...);

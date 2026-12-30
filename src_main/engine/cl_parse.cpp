@@ -48,6 +48,7 @@
 #include "proto_version.h"
 #include "UtlRBTree.h"
 #include "screen.h"
+#include "vgui_baseui_interface.h"
 #include "vid.h"
 #include "cl_parse_event.h"
 #include "cl_ents_parse.h"
@@ -795,6 +796,7 @@ void CL_CheckGameDirectory( char *gamedir )
 //-----------------------------------------------------------------------------
 void CL_ParseServerInfo (void)
 {
+	EngineVGui()->UpdateProgressBar( PROGRESS_PROCESSSERVERINFO );
 	char	*str;
 	char    *gamedir;
 	int		i;

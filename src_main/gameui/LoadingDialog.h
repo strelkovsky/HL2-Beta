@@ -43,7 +43,6 @@ private:
 	vgui::Label *m_pInfoLabel;
 	vgui::Label *m_pTimeRemainingLabel;
 	vgui::Button *m_pCancelButton;
-	vgui::HTML *m_pHTML;
 
 	bool m_bReleaseStyle;
 	bool m_bShowingSecondaryProgress;
