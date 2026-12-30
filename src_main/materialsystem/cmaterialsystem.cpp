@@ -186,6 +186,8 @@ public:
 	virtual bool				GetRecommendedConfigurationInfo( int nDXLevel, KeyValues * pKeyValues );
 	virtual int					GetCurrentAdapter() const;
 	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const;
+	virtual void				AddModeChangeCallBack( ModeChangeCallbackFunc_t func );
+	virtual void				RemoveModeChangeCallBack( ModeChangeCallbackFunc_t func );
 	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config );
 	virtual void				GetDXLevelDefaults(uint &max_dxlevel,uint &recommended_dxlevel);
 	MaterialHandle_t	FirstMaterial() const;
@@ -1223,16 +1225,19 @@ bool CMaterialSystem::SetMode( void* hwnd, const MaterialSystem_Config_t &config
 	info.m_bPreloadShaders = CommandLine()->FindParm( "-mat_preloadshaders" ) != 0;
 	info.m_bQuitAfterPreload = CommandLine()->FindParm( "-mat_quitafterpreload" ) != 0;
 
-	if ( !SetMode( hwnd, info ) )
-		return false;
-
-	g_pShaderDevice->SetHardwareGammaRamp( config.m_fMonitorGamma, config.m_fGammaTVRangeMin, config.m_fGammaTVRangeMax,
-		config.m_fGammaTVExponent, config.m_bGammaTVEnabled );
-
-	// Copy over that state which isn't stored currently in convars
+	// The device manager calls the mode change callbacks from SetMode.
+	MaterialSystem_Config_t oldConfig = g_MaterialSystemConfig;
 	g_MaterialSystemConfig.m_VideoMode = config.m_VideoMode;
 	g_MaterialSystemConfig.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, config.Windowed() );
 	g_MaterialSystemConfig.SetFlag( MATSYS_VIDCFG_FLAGS_STENCIL, config.Stencil() );
+	if ( !SetMode( hwnd, info ) )
+	{
+		g_MaterialSystemConfig = oldConfig;
+		return false;
+	}
+
+	g_pShaderDevice->SetHardwareGammaRamp( config.m_fMonitorGamma, config.m_fGammaTVRangeMin, config.m_fGammaTVRangeMax,
+		config.m_fGammaTVExponent, config.m_bGammaTVEnabled );
 	WriteConfigIntoConVars( config );
 
 	return true;
@@ -1280,6 +1285,16 @@ bool CMaterialSystem::SetMode( void* hwnd, const ShaderDeviceInfo_t &info )
 	}
 
 	return true;
+}
+
+void CMaterialSystem::AddModeChangeCallBack( ModeChangeCallbackFunc_t func )
+{
+	g_pShaderDeviceMgr->AddModeChangeCallback( func );
+}
+
+void CMaterialSystem::RemoveModeChangeCallBack( ModeChangeCallbackFunc_t func )
+{
+	g_pShaderDeviceMgr->RemoveModeChangeCallback( func );
 }
 
 // Creates/ destroys a child window
@@ -1531,6 +1546,7 @@ void CMaterialSystem::GenerateConfigFromConfigKeyValues( MaterialSystem_Config_t
 	WriteConfigurationInfoToConVars( bOverwriteCommandLineValues );
 }
 
+ConVar mat_debugalttab( "mat_debugalttab", "0", FCVAR_CHEAT );
 ConVar mat_supportflashlight( "mat_supportflashlight", "-1", 0, "0 - do not support flashlight (don't load flashlight shader combos), 1 - flashlight is supported" );
 //-----------------------------------------------------------------------------
 // Convars that control the config record
@@ -1940,6 +1956,32 @@ bool CMaterialSystem::OverrideConfig( const MaterialSystem_Config_t &_config, bo
 	}
 
 	bool bMonitorGammaChanged = config.m_fMonitorGamma != g_MaterialSystemConfig.m_fMonitorGamma;
+	bool bVideoModeChange = false;
+	if ( config.m_VideoMode.m_Width != g_MaterialSystemConfig.m_VideoMode.m_Width ||
+		config.m_VideoMode.m_Height != g_MaterialSystemConfig.m_VideoMode.m_Height ||
+		config.m_VideoMode.m_RefreshRate != g_MaterialSystemConfig.m_VideoMode.m_RefreshRate ||
+		config.m_nAASamples != g_MaterialSystemConfig.m_nAASamples ||
+		config.m_nAAQuality != g_MaterialSystemConfig.m_nAAQuality ||
+		config.Windowed() != g_MaterialSystemConfig.Windowed() ||
+		config.Stencil() != g_MaterialSystemConfig.Stencil() )
+	{
+		if( mat_debugalttab.GetBool() )
+		{
+			Warning( "mat_debugalttab: video mode changed for one of various reasons\n" );
+		}
+		bVideoModeChange = true;
+	}
+
+	// toggle wait for vsync
+	if ( !config.Windowed() && (config.WaitForVSync() != g_MaterialSystemConfig.WaitForVSync()) )
+	{
+		if ( mat_debugalttab.GetBool() )
+		{
+			Warning( "mat_debugalttab: video mode changed due to toggle of wait for vsync\n" );
+		}
+		bVideoModeChange = true;
+	}
+
 	g_MaterialSystemConfig = config;
 
 	MaterialSystem_Config001_t legacy = {};
@@ -1996,6 +2038,17 @@ bool CMaterialSystem::OverrideConfig( const MaterialSystem_Config_t &_config, bo
 	{
 		g_pShaderDevice->SetHardwareGammaRamp( config.m_fMonitorGamma, config.m_fGammaTVRangeMin, config.m_fGammaTVRangeMax,
 			config.m_fGammaTVExponent, config.m_bGammaTVEnabled );
+	}
+
+	if ( bVideoModeChange && g_pShaderDevice->IsUsingGraphics() )
+	{
+		if ( mat_debugalttab.GetBool() )
+		{
+			Warning( "mat_debugalttab: ChangeVideoMode\n" );
+		}
+		ShaderDeviceInfo_t info;
+		ConvertModeStruct( &info, config );
+		g_pShaderAPI->ChangeVideoMode( info );
 	}
 
 	return UpdateConfig( &legacy, forceUpdate );

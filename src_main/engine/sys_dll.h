@@ -30,6 +30,7 @@ void UnloadEntityDLLs( void );
 // This returns true if someone called Error() or Sys_Error() and we're exiting.
 // Since we call exit() from inside those, some destructors need to be safe and not crash.
 bool IsInErrorExit();
+bool Sys_MessageBox(const char *title, const char *info, bool bShowOkAndCancel);
 
 bool ServerDLL_Load();
 void ServerDLL_Unload();

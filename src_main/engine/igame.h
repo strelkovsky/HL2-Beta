@@ -34,6 +34,8 @@ public:
 	virtual bool	CreateGameWindow( void ) = 0;
 
 #ifdef _WIN32
+	virtual void	GetDesktopInfo( int &width, int &height, int &refreshrate ) = 0;
+
 	// This is used in edit mode to specify a particular game window (created by hammer)
 	virtual void	SetGameWindow( void* hWnd ) = 0;
 

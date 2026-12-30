@@ -134,6 +134,7 @@ public:
 	bool Prefer16BitTextures( ) const;
 
 	// Sets the mode...
+	void ChangeVideoMode( const ShaderDeviceInfo_t &info ) override {}
 	bool SetMode( void* hwnd, MaterialVideoMode_t const& mode, int flags, int nSampleCount );
 
 	void GetWindowSize( int &width, int &height ) const;

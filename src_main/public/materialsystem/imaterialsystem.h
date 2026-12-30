@@ -712,6 +712,8 @@ public:
 	virtual void				SetMaterialProxyFactory( IMaterialProxyFactory* pFactory ) = 0;
 };
 
+typedef void (*ModeChangeCallbackFunc_t)( void );
+
 // MSVC groups virtual overloads together. Keep the 060 vtable intact.
 class IMaterialSystem : public IMaterialSystem060
 {
@@ -729,6 +731,8 @@ public:
 	virtual void				GetDisplayAdapterInfo( int adapter, MaterialAdapterInfo_t& info ) const = 0;
 	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config ) = 0;
 	virtual void				GetDXLevelDefaults(uint &max_dxlevel,uint &recommended_dxlevel) = 0;
+	virtual void				AddModeChangeCallBack( ModeChangeCallbackFunc_t func ) = 0;
+	virtual void				RemoveModeChangeCallBack( ModeChangeCallbackFunc_t func ) = 0;
 };
 
 extern IMaterialSystem *materials;

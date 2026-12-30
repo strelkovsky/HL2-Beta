@@ -56,6 +56,7 @@ void InitMaterialSystemConfig( bool bInEditMode );
 void InitMaterialSystem( void );
 void ShutdownMaterialSystem( void );
 
+void OverrideMaterialSystemConfig( MaterialSystem_Config_t &config );
 void UpdateMaterialSystemConfig( void );
 bool MaterialConfigLightingChanged();
 void ClearMaterialConfigLightingChanged();

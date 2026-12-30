@@ -491,6 +491,7 @@ extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANC
 	registry->Init();
 	do
 	{
+		bool bAutoConfig = CommandLine()->FindParm( "-autoconfig" ) != 0;
 		CSourceAppSystemGroup sourceSystems;
 		CSteamApplication steamApplication( &sourceSystems );
 		nRetval = steamApplication.Run();
@@ -502,12 +503,27 @@ extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANC
 		COM_TimestampedLog( "Engine returned %s", nRetval == RUN_RESTART ? "restart" : "exit" );
 		if ( nRetval == RUN_RESTART )
 		{
+			// Remove any overrides in case settings changed
+			CommandLine()->RemoveParm( "-w" );
+			CommandLine()->RemoveParm( "-h" );
+			CommandLine()->RemoveParm( "-width" );
+			CommandLine()->RemoveParm( "-height" );
 			CommandLine()->RemoveParm( "-sw" );
 			CommandLine()->RemoveParm( "-startwindowed" );
 			CommandLine()->RemoveParm( "-windowed" );
 			CommandLine()->RemoveParm( "-window" );
 			CommandLine()->RemoveParm( "-full" );
 			CommandLine()->RemoveParm( "-fullscreen" );
+			CommandLine()->RemoveParm( "-dxlevel" );
+			CommandLine()->RemoveParm( "-freq" );
+			CommandLine()->RemoveParm( "-refresh" );
+			CommandLine()->RemoveParm( "-refreshrate" );
+			CommandLine()->RemoveParm( "-mat_antialias" );
+			CommandLine()->RemoveParm( "-mat_aaquality" );
+			// Keep -autoconfig when HandleSetModeError just requested it.
+			if ( bAutoConfig && !CommandLine()->FindParm( "-safe" ) )
+				CommandLine()->RemoveParm( "-autoconfig" );
+			CommandLine()->RemoveParm( "+mat_hdr_level" );
 		}
 	} while ( nRetval == RUN_RESTART );
 

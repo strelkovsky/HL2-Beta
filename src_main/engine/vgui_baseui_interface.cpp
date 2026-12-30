@@ -580,7 +580,15 @@ void CBaseUI::Paint(int x, int y, int right, int bottom)
 
 	//g_BaseUISurface.SetScreenBounds(x, y, right - x, bottom - y);
 	vgui::Panel *panel = staticPanel;
-	panel->SetBounds(0, 0, right, bottom);
+	if ( panel->GetWide() != right || panel->GetTall() != bottom )
+	{
+		// Surface027 has no OnScreenSizeChanged notification.
+		panel->SetBounds( 0, 0, right, bottom );
+		staticClientDLLPanel->SetSize( right, bottom );
+		staticEngineToolsPanel->SetSize( right, bottom );
+		staticGameUIPanel->SetSize( right, bottom );
+		staticFocusOverlayPanel->SetSize( right, bottom );
+	}
 	panel->Repaint();
 
 //TRACE_FUNCTION_STARTTIMER();

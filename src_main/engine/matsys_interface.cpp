@@ -10,6 +10,7 @@
 #include "materialsystem/imesh.h"
 #include "tier0/dbg.h"
 #include "sys_dll.h"
+#include "ivideomode.h"
 #include "conprint.h"
 #include "host.h"
 #include "glquake.h"
@@ -500,6 +501,20 @@ CON_COMMAND( mat_configcurrent, "show the current video control panel config for
 	const MaterialSystem_Config_t &config = materialSystemInterface->GetCurrentConfigForVideoCard();
 	PrintMaterialSystemConfig( config );
 }
+
+#if !defined(SWDS)
+CON_COMMAND( mat_setvideomode, "sets the width, height, windowed state of the material system" )
+{
+	if ( !videomode || args.ArgC() != 4 )
+		return;
+
+	int nWidth = Q_atoi( args[1] );
+	int nHeight = Q_atoi( args[2] );
+	bool bWindowed = Q_atoi( args[3] ) > 0 ? true : false;
+
+	videomode->SetMode( nWidth, nHeight, bWindowed );
+}
+#endif
 
 CON_COMMAND( mat_savechanges, "saves current video configuration to the registry" )
 {

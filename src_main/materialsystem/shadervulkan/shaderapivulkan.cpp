@@ -198,14 +198,8 @@ public:
             {
                 if (mode.dmBitsPerPel != 32)
                     continue;
-                auto entry = VideoMode(mode);
-                auto match = std::find_if(modes.begin(), modes.end(), [&](const auto &m) {
-                    return m.m_Width == entry.m_Width && m.m_Height == entry.m_Height;
-                });
-                if (match == modes.end())
-                    modes.push_back(entry);
-                else if (match->m_RefreshRate < entry.m_RefreshRate)
-                    *match = entry;
+                // VideoMode selects the refresh rate for each resolution.
+                modes.push_back(VideoMode(mode));
             }
             if (modes.empty())
             {
@@ -346,6 +340,12 @@ public:
         }
     }
 
+    void ChangeVideoMode(const ShaderDeviceInfo_t &) override
+    {
+        // Both renderers resize their swap chain to the client rect in Present.
+        shaderDeviceMgr.InvokeModeChangeCallbacks();
+    }
+
     int GetCurrentAdapter() const override
     {
         return renderer ? renderer->SelectedAdapter() : 0;
@@ -381,13 +381,24 @@ public:
 
     void GetWindowSize(int &width, int &height) const override
     {
+        // The window can have its new size before the next Present.
+        RECT rect;
+        if (active && GetClientRect(HWND(renderWindow), &rect) && rect.right && rect.bottom)
+        {
+            width = rect.right;
+            height = rect.bottom;
+            return;
+        }
+        GetBackBufferDimensions(width, height);
+    }
+
+    void GetBackBufferDimensions(int &width, int &height) const override
+    {
         if (active)
             renderer->Dimensions(width, height);
         else
             width = height = 0;
     }
-
-    void GetBackBufferDimensions(int &width, int &height) const override { GetWindowSize(width, height); }
 
     void Viewport(int left, int top, int width, int height) override
     {
@@ -1019,12 +1030,12 @@ public:
         try
         {
             int width, height;
-            GetWindowSize(width, height);
+            GetBackBufferDimensions(width, height);
             VulkanPostProcess post(frame, width, height, fxaa, ssao, bloom);
             renderer->Present(background, frame);
             auto &s = frame.state;
             if (!s.x && !s.y && s.width == width && s.height == height)
-                GetWindowSize(s.width, s.height);
+                GetBackBufferDimensions(s.width, s.height);
         }
         catch (const std::exception &error)
         {

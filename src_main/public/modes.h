@@ -17,7 +17,12 @@ typedef struct vmode_s
 	int			width;
 	int			height;
 	int			bpp;
-	char		modedesc[ MAX_MODE_DESCRIPTION_LEN ];
+	// Keep the legacy launcher description and the GameUI array stride.
+	union
+	{
+		char	modedesc[ MAX_MODE_DESCRIPTION_LEN ];
+		int		refreshRate;
+	};
 } vmode_t;
 
 #endif // MODES_H

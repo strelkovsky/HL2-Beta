@@ -122,7 +122,7 @@ public:
 				HWND window = CreateWindowExA( WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "", WS_POPUP | WS_DISABLED, -30000, -30000,
 					640, 480, NULL, NULL, NULL, NULL );
 				CHECK( window );
-				mgr->AddModeChangeCallback( OnModeChange );
+				materials->AddModeChangeCallBack( OnModeChange );
 
 				ShaderDeviceInfo_t mode;
 				mgr->GetCurrentModeInfo( &mode.m_DisplayMode, adapter );
@@ -174,7 +174,26 @@ public:
 				device->Present();
 				device->GetBackBufferDimensions( w, h );
 				CHECK( modeChanges == 4 && w == 512 && h == 384 );
-				mgr->RemoveModeChangeCallback( OnModeChange );
+
+				// OverrideConfig defers DX9 mode changes to Present.
+				video.m_VideoMode.m_Width = 640;
+				video.m_VideoMode.m_Height = 480;
+				materials->OverrideConfig( video, false );
+				CHECK( modeChanges == 4 );
+				device->Present();
+				device->GetBackBufferDimensions( w, h );
+				CHECK( modeChanges == 5 && w == 640 && h == 480 );
+				materials->OverrideConfig( video, false );
+				device->Present();
+				CHECK( modeChanges == 5 );
+
+				materials->RemoveModeChangeCallBack( OnModeChange );
+				video.m_VideoMode.m_Width = 512;
+				video.m_VideoMode.m_Height = 384;
+				materials->OverrideConfig( video, false );
+				device->Present();
+				device->GetBackBufferDimensions( w, h );
+				CHECK( modeChanges == 5 && w == 512 && h == 384 );
 				DestroyWindow( window );
 			}
 			materials->ModShutdown();

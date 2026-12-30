@@ -33,6 +33,7 @@ class CMeshBuilder;
 struct MaterialAdapterInfo060_t;
 struct Material3DDriverInfo_t;
 struct MaterialVideoMode_t;
+struct ShaderDeviceInfo_t;
 class IMesh;
 enum MaterialCullMode_t;
 struct MaterialRect_t;
@@ -328,6 +329,8 @@ public:
 	// For debugging and building recording files. This will stuff a token into the recording file,
 	// then someone doing a playback can watch for the token.
 	virtual void	SyncToken( const char *pToken ) = 0;
+
+	virtual void ChangeVideoMode( const ShaderDeviceInfo_t &info ) = 0;
 };
 
 

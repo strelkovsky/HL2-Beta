@@ -277,6 +277,22 @@ void Sys_Shutdown( void )
 {
 }
 
+bool Sys_MessageBox(const char *title, const char *info, bool bShowOkAndCancel)
+{
+#ifdef _WIN32
+	if (IDOK == ::MessageBox(NULL, title, info, MB_ICONEXCLAMATION | (bShowOkAndCancel ? MB_OKCANCEL : MB_OK)))
+	{
+		return true;
+	}
+	return false;
+#elif _LINUX
+	Warning( "%s\n", info );
+	return true;
+#else
+#error "implement me"
+#endif
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Exit engine with error
 // Input  : *error - 

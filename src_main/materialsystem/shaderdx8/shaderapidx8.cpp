@@ -284,7 +284,7 @@ public:
 	// Sets the mode...
 	bool SetMode( void* hwnd, MaterialVideoMode_t const& mode, int flags, int nSuperSamples = 0 );
 	virtual bool SetMode( void* hWnd, int nAdapter, const ShaderDeviceInfo_t &info );
-	void ChangeVideoMode( const ShaderDeviceInfo_t &info );
+	void ChangeVideoMode( const ShaderDeviceInfo_t &info ) override;
 	bool OnDeviceInit();
 	void OnDeviceShutdown();
 	virtual void ReleaseShaderObjects();

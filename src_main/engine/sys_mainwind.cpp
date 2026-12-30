@@ -72,6 +72,7 @@ public:
 	bool			Shutdown( void );
 
 	bool			CreateGameWindow( void );
+	void			GetDesktopInfo( int &width, int &height, int &refreshrate );
 	void			SetGameWindow( void *hWnd );
 	bool			InputAttachToGameWindow();
 	void			InputDetachFromGameWindow();
@@ -794,6 +795,15 @@ bool IsBackgroundTestRequested()
 	return CommandLine()->FindParm( "-backgroundtest" ) &&
 		CommandLine()->ParmValue( "-TestScript" ) && CommandLine()->FindParm( "-nomouse" ) &&
 		CommandLine()->FindParm( "-novid" );
+}
+
+void CGame::GetDesktopInfo( int &width, int &height, int &refreshrate )
+{
+	HDC dc = ::GetDC( NULL );
+	width = ::GetDeviceCaps(dc, HORZRES);
+	height = ::GetDeviceCaps(dc, VERTRES);
+	refreshrate = ::GetDeviceCaps(dc, VREFRESH);
+	::ReleaseDC( NULL, dc );
 }
 
 bool CGame::CreateGameWindow( void )

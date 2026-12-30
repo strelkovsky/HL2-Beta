@@ -8,6 +8,7 @@
 #include "gl_shader.h"
 #include "gl_matsysiface.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "materialsystem/materialsystem_config.h"
 #include "vstdlib/cvar.h"
 #include "tgawriter.h"
 #include "eiface.h"
@@ -63,8 +64,6 @@ BOOL  ( WINAPI * qwglSwapBuffers)(HDC);
 #endif
 
 void MaskExceptions (void);
-// FIXME, move to a header?
-void	Shader_SetMode( void *mainWindow, bool windowed );
 
 extern int	gD3DMode;
 
@@ -285,7 +284,6 @@ const char *GetModDirFromPath( const char *pszPath )
 }
 
 #ifndef SWDS
-bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 
 //-----------------------------------------------------------------------------
 // 001 and 002 have no parent group. ICvar must be available before ModInit
@@ -363,6 +361,7 @@ private:
 	// Initialization, shutdown of a mod.
 	bool ModInit( const char *pModName, const char *pGameDir );
 	void ModShutdown();
+	InitReturnVal_t HandleSetModeError();
 
 	void PumpMessages();
 	void PumpMessagesEditMode( bool &bIdle, long &lIdleCount );
@@ -540,8 +539,10 @@ InitReturnVal_t CEngineAPI::Init()
 		return INIT_FAILED;
 	}
 
+	VideoMode_Create();
 	if ( !OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) )
 	{
+		VideoMode_Destroy();
 		if ( m_bOwnsMaterialSystem )
 			materials->Shutdown();
 		BaseClass::Shutdown();
@@ -777,6 +778,14 @@ bool CEngineAPI::OnStartup( void *pInstance, const char *pStartupModName )
 		return false;
 	}
 
+	COM_TimestampedLog( "videomode->Init" );
+	if ( !videomode->Init( ) )
+	{
+		ShutdownRegistry();
+		game->Shutdown();
+		return false;
+	}
+
 	materials->ModInit();
 	InitMaterialSystemConfig( InEditMode() );
 	ShutdownRegistry();
@@ -815,23 +824,11 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 	host_parms.mod = COM_StringCopy( GetModDirFromPath( szPath ) );
 	host_parms.game = COM_StringCopy( pGameDir );
 
-	VideoMode_Create();
-
 	Con_BeginEarlyCapture();
-
-	COM_TimestampedLog( "videomode->Init" );
-
-	// Beta's video mode initialization also creates the game window.
-	if ( !videomode->Init( m_StartupInfo.m_pInstance ) ||
-		 ( !InEditMode() && !PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) ) )
-	{
-		Con_EndEarlyCapture();
-		return false;
-	}
-
-	Shader_SetMode( game->GetMainWindow(), videomode->IsWindowedMode() );
+	bool bSuccess = videomode->CreateGameWindow( g_pMaterialSystemConfig->m_VideoMode.m_Width,
+		g_pMaterialSystemConfig->m_VideoMode.m_Height, g_pMaterialSystemConfig->Windowed() );
 	Con_EndEarlyCapture();
-	return true;
+	return bSuccess;
 }
 
 void CEngineAPI::ModShutdown()
@@ -843,6 +840,34 @@ void CEngineAPI::ModShutdown()
 	// Stop accepting input from the window
 	game->InputDetachFromGameWindow();
 	ShutdownRegistry();
+}
+
+InitReturnVal_t CEngineAPI::HandleSetModeError()
+{
+	// show an error, see if the user wants to restart
+	if ( CommandLine()->FindParm( "-safe" ) )
+	{
+		Sys_MessageBox( "Failed to set video mode in safe mode.\n", "Video mode error", false );
+		return INIT_FAILED;
+	}
+
+	if ( CommandLine()->FindParm( "-autoconfig" ) )
+	{
+		if ( Sys_MessageBox( "Failed to set video mode - falling back to safe mode settings.\n\nGame will now restart with the new video settings.", "Video - safe mode fallback", true ))
+		{
+			CommandLine()->AppendParm( "-safe", NULL );
+			return (InitReturnVal_t)INIT_RESTART;
+		}
+		return INIT_FAILED;
+	}
+
+	if ( Sys_MessageBox( "Failed to set video mode - resetting to defaults.\n\nGame will now restart with the new video settings.", "Video mode warning", true ) )
+	{
+		CommandLine()->AppendParm( "-autoconfig", NULL );
+		return (InitReturnVal_t)INIT_RESTART;
+	}
+
+	return INIT_FAILED;
 }
 
 //-----------------------------------------------------------------------------
@@ -866,6 +891,11 @@ int CEngineAPI::RunListenServer()
 		g_AppSystemFactory = modAppSystemGroup.GetFactory();
 
 		nRunResult = modAppSystemGroup.Run();
+	}
+	else if ( host_parms.mod && eng->GetQuitting() != IEngine::QUIT_TODESKTOP )
+	{
+		if ( HandleSetModeError() == INIT_RESTART )
+			nRunResult = RUN_RESTART;
 	}
 
 	g_AppSystemFactory = NULL;

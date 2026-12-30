@@ -24,6 +24,8 @@
 #include "dll_state.h"
 #include "iregistry.h"
 #include "common.h"
+#include "sys_dll.h"
+#include "filesystem_engine.h"
 #include "vstdlib/icommandline.h"
 
 
@@ -31,6 +33,7 @@
 #include "tier0/memdbgon.h"
 
 
+bool PlayStartupVideos( HWND gameWindow, IFileSystem &fileSystem );
 void VID_UpdateWindowVars(void *prc, int x, int y);
 
 extern viddef_t	vid;  		// global video state
@@ -45,8 +48,9 @@ public:
 	virtual 			~CVideoMode_Common( void );
 
 public:
-	virtual bool		Init( void *pvInstance );
+	virtual bool		Init( );
 	virtual void		Shutdown( void );
+	virtual bool		CreateGameWindow( int nWidth, int nHeight, bool bWindowed );
 
 	virtual vmode_t		*AddMode( void );
 	virtual vmode_t		*GetMode( int num );
@@ -69,46 +73,74 @@ private:
 	void				DrawLoadingText( HWND window, RECT *rect );
 
 	virtual void		ReleaseFullScreen( void );
-	virtual void		ChangeDisplaySettingsToFullscreen( void );
-
-private:
-	enum
-	{
-		MAX_MODE_LIST =	512
-	};
-
-	// Master mode list
-	vmode_t				m_rgModeList[ MAX_MODE_LIST ];
-	vmode_t				m_safeMode;
-	int					m_nNumModes;
-	int					m_nGameMode;
-	bool				m_bInitialized;
+	virtual void		ChangeDisplaySettingsToFullscreen( int nWidth, int nHeight, int nBPP );
 
 protected:
 	vmode_t				*GetCurrentMode( void );
-	void				AdjustWindowForMode( void );
+	int					GetModeWidth() { return GetCurrentMode()->width; }
+	int					GetModeHeight() { return GetCurrentMode()->height; }
+	int					GetModeBPP() { return GetCurrentMode()->bpp; }
+	vmode_t&			DefaultVideoMode();
+	vmode_t&			RequestedWindowVideoMode();
+	int					FindVideoMode( int nDesiredWidth, int nDesiredHeight, bool bWindowed );
+	int					GetRefreshRateForMode( const vmode_t *pMode );
+	void				ResetCurrentModeForNewResolution( int nWidth, int nHeight, bool bWindowed );
+	void				AdjustWindow( int nWidth, int nHeight, int nBPP, bool bWindowed );
 
+	enum
+	{
+		MAX_MODE_LIST = 512
+	};
+
+	enum
+	{
+		VIDEO_MODE_DEFAULT = -1,
+		VIDEO_MODE_REQUESTED_WINDOW_SIZE = -2,
+		CUSTOM_VIDEO_MODES = 2
+	};
+
+	// Master mode list
+	int					m_nNumModes;
+	vmode_t				m_rgModeList[MAX_MODE_LIST];
+	vmode_t				m_nCustomModeList[CUSTOM_VIDEO_MODES];
+	bool				m_bInitialized;
+	int					m_nGameMode;
 	bool				m_bWindowed;
-
+	bool				m_bSetModeOnce;
 };
 
+inline vmode_t& CVideoMode_Common::DefaultVideoMode()
+{
+	return m_nCustomModeList[ - VIDEO_MODE_DEFAULT - 1 ];
+}
+
+inline vmode_t& CVideoMode_Common::RequestedWindowVideoMode()
+{
+	return m_nCustomModeList[ - VIDEO_MODE_REQUESTED_WINDOW_SIZE - 1 ];
+}
+
+
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose:
 //-----------------------------------------------------------------------------
 CVideoMode_Common::CVideoMode_Common( void )
 {
-	m_nNumModes			= 0;
-	m_nGameMode			= 0;
-	m_bWindowed			= false;
-	m_bInitialized		= false;
-	m_safeMode.width	= 640;
-	m_safeMode.height	= 480;
-	m_safeMode.bpp		= 16;
+	m_nNumModes    = 0;
+	m_bInitialized = false;
+
+	DefaultVideoMode().width  = 640;
+	DefaultVideoMode().height = 480;
+	DefaultVideoMode().bpp    = 32;
+	DefaultVideoMode().refreshRate = 0;
+
+	RequestedWindowVideoMode().width  = -1;
+	RequestedWindowVideoMode().height = -1;
+	RequestedWindowVideoMode().bpp    = 32;
+	RequestedWindowVideoMode().refreshRate = 0;
+	m_bWindowed = false;
+	m_nGameMode = VIDEO_MODE_DEFAULT;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
 CVideoMode_Common::~CVideoMode_Common( void )
 {
 }
@@ -160,12 +192,13 @@ vmode_t *CVideoMode_Common::AddMode( void )
 //-----------------------------------------------------------------------------
 vmode_t	*CVideoMode_Common::GetMode( int num )
 {
-	if ( num >= m_nNumModes || num < 0 )
-	{
-		return &m_safeMode;
-	}
+	if ( num < 0 && num >= -CUSTOM_VIDEO_MODES )
+		return &m_nCustomModeList[-num - 1];
 
-	return &m_rgModeList[ num ];
+	if ( num < 0 || num >= m_nNumModes )
+		return &DefaultVideoMode();
+
+	return &m_rgModeList[num];
 }
 
 //-----------------------------------------------------------------------------
@@ -226,107 +259,39 @@ static int VideoModeCompare( const void *arg1, const void *arg2 )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-bool CVideoMode_Common::Init( void *pvInstance )
+bool CVideoMode_Common::Init( )
 {
-	bool bret = true;
+	return true;
+}
 
-	int x = g_pMaterialSystemConfig->m_VideoMode.m_Width;
-	int y = g_pMaterialSystemConfig->m_VideoMode.m_Height;
 
-	// Default to 16 BPP Unless we're asked to change
-	int		bitsperpixel = 16;
+//-----------------------------------------------------------------------------
+// Finds the video mode in the list of video modes
+//-----------------------------------------------------------------------------
+int CVideoMode_Common::FindVideoMode( int nDesiredWidth, int nDesiredHeight, bool bWindowed )
+{
+	// Check the default window size..
+	if ( ( nDesiredWidth == DefaultVideoMode().width) && (nDesiredHeight == DefaultVideoMode().height) )
+		return VIDEO_MODE_DEFAULT;
 
-	bitsperpixel = registry->ReadInt( "ScreenBPP", 16 );
-
-	if ( CommandLine()->FindParm ( "-16bpp") )
+	// Check the requested window size, but only if we're running windowed
+	if ( bWindowed )
 	{
-		bitsperpixel = 16;
-	}
-
-	if ( CommandLine()->FindParm( "-24bpp" ) )
-	{
-		bitsperpixel = 24;
-	}
-
-	if ( CommandLine()->FindParm( "-32bpp" ) )
-	{
-		bitsperpixel = 32;
-	}
-
-	bool allowsmallmodes = false;
-	if ( CommandLine()->FindParm( "-small" ) )
-	{
-		allowsmallmodes = true;
-	}
-
-	int adapter = materialSystemInterface->GetCurrentAdapter();
-
-	m_nNumModes = materialSystemInterface->GetModeCount( adapter );
-	if ( m_nNumModes > MAX_MODE_LIST )
-	{
-		Assert( 0 );
-		m_nNumModes = MAX_MODE_LIST;
-	}
-	int lastW = -1;
-	int lastH = -1;
-
-	int slot = 0;
-
-	for ( int i = 0; i < m_nNumModes; i++ )
-	{
-		MaterialVideoMode_t info;
-
-		materialSystemInterface->GetModeInfo( adapter, i, info );
-
-		if ( info.m_Width == lastW && info.m_Height == lastH )
-			continue;
-
-		if ( info.m_Width < 640 )
-		{
-			if ( !allowsmallmodes )
-				continue;
-		}
-
-		lastW = info.m_Width;
-		lastH = info.m_Height;
-
-		m_rgModeList[ slot ].width = info.m_Width;
-		m_rgModeList[ slot ].height = info.m_Height;
-		m_rgModeList[ slot ].bpp = bitsperpixel;
-
-		slot++;
-	}
-
-	m_nNumModes = slot;
-
-	// Try and match mode based on w,h
-	int iOK = -1;
-
-	// The requested window size need not be a fullscreen display mode.
-	if ( ( m_bWindowed || !m_nNumModes ) && m_nNumModes < MAX_MODE_LIST && x > 0 && y > 0 )
-	{
-		m_rgModeList[ m_nNumModes ].width = x;
-		m_rgModeList[ m_nNumModes ].height = y;
-		m_rgModeList[ m_nNumModes ].bpp = bitsperpixel;
-		m_nNumModes++;
-	}
-	
-	if ( m_nNumModes >= 2 )
-	{
-		// Sort modes
-		qsort( (void *)&m_rgModeList[0], m_nNumModes, sizeof(vmode_t), VideoModeCompare );
+		if ( ( nDesiredWidth == RequestedWindowVideoMode().width) && (nDesiredHeight == RequestedWindowVideoMode().height) )
+			return VIDEO_MODE_REQUESTED_WINDOW_SIZE;
 	}
 
 	int i;
+	int iOK = VIDEO_MODE_DEFAULT;
 	for ( i = 0; i < m_nNumModes; i++)
 	{
 		// Match width first
-		if ( m_rgModeList[i].width != x )
+		if ( m_rgModeList[i].width != nDesiredWidth )
 			continue;
-		
+
 		iOK = i;
 
-		if ( m_rgModeList[i].height != y )
+		if ( m_rgModeList[i].height != nDesiredHeight )
 			continue;
 
 		// Found a decent match
@@ -336,7 +301,7 @@ bool CVideoMode_Common::Init( void *pvInstance )
 	// No match, use mode 0
 	if ( i >= m_nNumModes )
 	{
-		if ( iOK != -1 )
+		if ( iOK != VIDEO_MODE_DEFAULT )
 		{
 			i = iOK;
 		}
@@ -346,25 +311,59 @@ bool CVideoMode_Common::Init( void *pvInstance )
 		}
 	}
 
-	m_nGameMode = i;
-
-	registry->WriteInt( "ScreenBPP",  m_rgModeList[ i ].bpp );
-
-	// Fill in vid structure for the mode
-	vid.bits		= m_rgModeList[ i ].bpp;
-	vid.height		= m_rgModeList[ i ].height;
-	vid.width		= m_rgModeList[ i ].width;
-
-	bret = game->CreateGameWindow();
-	
-	AdjustWindowForMode();
-
-	return bret;
+	return i;
 }
 
+
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Choose the actual video mode based on the available modes
 //-----------------------------------------------------------------------------
+void CVideoMode_Common::ResetCurrentModeForNewResolution( int nWidth, int nHeight, bool bWindowed )
+{
+	// Fill in vid structure for the mode
+	m_nGameMode = FindVideoMode( nWidth, nHeight, bWindowed );
+	vmode_t *pMode = GetMode( m_nGameMode );
+	m_bWindowed = bWindowed;
+	vid.bits = pMode->bpp;
+	vid.width = pMode->width;
+	vid.height = pMode->height;
+}
+
+
+//-----------------------------------------------------------------------------
+// Creates the game window, plays the startup movie
+//-----------------------------------------------------------------------------
+bool CVideoMode_Common::CreateGameWindow( int nWidth, int nHeight, bool bWindowed )
+{
+	COM_TimestampedLog( "CVideoMode_Common::Init  CreateGameWindow" );
+
+	// This allows you to have a window of any size.
+	// Requires you to set both width and height for the window and
+	// that you start in windowed mode
+	if ( bWindowed && nWidth > 0 && nHeight > 0 )
+	{
+		// FIXME: There's some ordering issues related to the config record
+		// and reading the command-line. Would be nice for just one place where this is done.
+		RequestedWindowVideoMode().width = nWidth;
+		RequestedWindowVideoMode().height = nHeight;
+	}
+
+	// Beta also needs a device window when Hammer owns the view.
+	ResetCurrentModeForNewResolution( nWidth, nHeight, bWindowed );
+	registry->WriteInt( "ScreenBPP", GetModeBPP() );
+	if ( !game->CreateGameWindow() )
+		return false;
+
+	AdjustWindow( GetModeWidth(), GetModeHeight(), GetModeBPP(), IsWindowedMode() );
+	if ( !InEditMode() && !PlayStartupVideos( game->GetMainWindow(), *g_pFileSystem ) )
+	{
+		eng->SetQuitting( IEngine::QUIT_TODESKTOP );
+		return false;
+	}
+
+	return SetMode( GetModeWidth(), GetModeHeight(), IsWindowedMode() );
+}
+
 void CVideoMode_Common::UpdateWindowPosition( void )
 {
 	RECT	window_rect;
@@ -385,7 +384,7 @@ void CVideoMode_Common::UpdateWindowPosition( void )
 	VID_UpdateWindowVars( &window_rect, cx, cy );
 }
 
-void CVideoMode_Common::ChangeDisplaySettingsToFullscreen( void )
+void CVideoMode_Common::ChangeDisplaySettingsToFullscreen( int nWidth, int nHeight, int nBPP )
 {
 }
 
@@ -394,44 +393,83 @@ void CVideoMode_Common::ReleaseFullScreen( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *mode - 
-// Output : Returns true on success, false on failure.
+// Purpose: Returns the optimal refresh rate for the specified mode
 //-----------------------------------------------------------------------------
-void CVideoMode_Common::AdjustWindowForMode( void )
+int CVideoMode_Common::GetRefreshRateForMode( const vmode_t *pMode )
 {
-	vmode_t *mode = GetCurrentMode();
-	assert( mode );
+	int nRefreshRate = pMode->refreshRate;
+
+	// FIXME: We should only read this once, at the beginning
+	// override the refresh rate from the command-line maybe
+	nRefreshRate = CommandLine()->ParmValue( "-freq", nRefreshRate );
+	nRefreshRate = CommandLine()->ParmValue( "-refresh", nRefreshRate );
+	nRefreshRate = CommandLine()->ParmValue( "-refreshrate", nRefreshRate );
+
+	return nRefreshRate;
+}
+
+void CVideoMode_Common::AdjustWindow( int nWidth, int nHeight, int nBPP, bool bWindowed )
+{
+	// Use Change Display Settings to go full screen
+	ChangeDisplaySettingsToFullscreen( nWidth, nHeight, nBPP );
 
 	RECT WindowRect;
-
-	// Use Change Display Settings to go full screen
-	ChangeDisplaySettingsToFullscreen();
-
 	WindowRect.top		= 0;
 	WindowRect.left		= 0;
-	WindowRect.right	= mode->width;
-	WindowRect.bottom	= mode->height;
-	
+	WindowRect.right	= nWidth;
+	WindowRect.bottom	= nHeight;
+
 	// Get window style
-	DWORD style = GetWindowLong( game->GetMainWindow(), GWL_STYLE );
+	DWORD style = GetWindowLong( (HWND)game->GetMainWindow(), GWL_STYLE );
+	DWORD exStyle = GetWindowLong( (HWND)game->GetMainWindow(), GWL_EXSTYLE );
+
+	if ( bWindowed )
+	{
+		// Give it a frame (pretty much WS_OVERLAPPEDWINDOW except for we do not modify the
+		// flags corresponding to resizing-frame and maximize-box)
+		style |= WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+		SetWindowLong( (HWND)game->GetMainWindow(), GWL_STYLE, style );
+
+		// remove topmost flag
+		exStyle &= ~WS_EX_TOPMOST;
+		SetWindowLong( (HWND)game->GetMainWindow(), GWL_EXSTYLE, exStyle );
+	}
+	else
+	{
+		style &= ~( WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX );
+		SetWindowLong( game->GetMainWindow(), GWL_STYLE, style );
+	}
+
 	// Compute rect needed for that size client area based on window style
-	AdjustWindowRectEx(&WindowRect, style, FALSE, 0);
-	// Background tests still need the client area sized for the render target.
-	const bool backgroundTest = ( GetWindowLong( game->GetMainWindow(), GWL_EXSTYLE ) & WS_EX_NOACTIVATE ) != 0;
+	AdjustWindowRectEx( &WindowRect, style, FALSE, exStyle );
+
+	// Prepare to set window pos, which is required when toggling between topmost and not window flags
+	const bool backgroundTest = ( exStyle & WS_EX_NOACTIVATE ) != 0;
+	HWND hWndAfter = bWindowed ? HWND_NOTOPMOST : HWND_TOPMOST;
+	DWORD dwSwpFlags = SWP_FRAMECHANGED;
+	if ( backgroundTest )
+		dwSwpFlags |= SWP_NOZORDER | SWP_NOACTIVATE;
+
 	// Move the window to 0, 0 and the new true size
-	SetWindowPos (game->GetMainWindow(), NULL, 0, 0, WindowRect.right - WindowRect.left,
-				 WindowRect.bottom - WindowRect.top, SWP_NOZORDER | SWP_NOREDRAW | ( backgroundTest ? SWP_NOACTIVATE : 0 ) );
+	SetWindowPos( (HWND)game->GetMainWindow(),
+				 hWndAfter,
+				 0, 0, WindowRect.right - WindowRect.left,
+				 WindowRect.bottom - WindowRect.top,
+				 SWP_NOREDRAW | dwSwpFlags );
+
+	// Now center
 	if ( !backgroundTest )
-		CenterEngineWindow( game->GetMainWindow(), WindowRect.right - WindowRect.left, WindowRect.bottom - WindowRect.top );
-
-	game->SetWindowSize( mode->width, mode->height );
-
-	// Draw something on the window while loading
-	DrawLoadingText( game->GetMainWindow(), &WindowRect );
+	{
+		CenterEngineWindow( (HWND)game->GetMainWindow(),
+			WindowRect.right - WindowRect.left,
+			WindowRect.bottom - WindowRect.top );
+	}
+	game->SetWindowSize( nWidth, nHeight );
 
 	// Make sure we have updated window information
 	UpdateWindowPosition();
+	if ( !m_bSetModeOnce )
+		DrawLoadingText( game->GetMainWindow(), &WindowRect );
 }
 
 //-----------------------------------------------------------------------------
@@ -446,7 +484,7 @@ void CVideoMode_Common::Shutdown( void )
 
 	SetInitialized( false );
 
-	m_nGameMode = 0;
+	m_nGameMode = VIDEO_MODE_DEFAULT;
 }
 
 void CVideoMode_Common::FlipScreen( void )
@@ -533,11 +571,14 @@ class CVideoMode_MaterialSystem: public CVideoMode_Common
 public:
 	typedef CVideoMode_Common BaseClass;
 	
-	CVideoMode_MaterialSystem( bool windowed );
+	CVideoMode_MaterialSystem( );
 
 	virtual char const	*GetName() { return "gl"; };
 
-	virtual bool		Init( void *pvInstance );
+	virtual bool		Init( );
+	virtual void		Shutdown();
+	virtual bool		SetMode( int nWidth, int nHeight, bool bWindowed );
+	virtual void		AdjustForModeChange();
 
 	virtual void		SetGameWindow( void *hWnd );
 	virtual void		ReleaseVideo( void );
@@ -545,21 +586,180 @@ public:
 
 private:
 	virtual void		ReleaseFullScreen( void );
-	virtual void		ChangeDisplaySettingsToFullscreen( void );
+	virtual void		ChangeDisplaySettingsToFullscreen( int nWidth, int nHeight, int nBPP );
 };
 
-CVideoMode_MaterialSystem::CVideoMode_MaterialSystem( bool windowed )
+
+static void VideoMode_AdjustForModeChange( void )
 {
-	m_bWindowed = windowed;
+	( ( CVideoMode_MaterialSystem * )videomode )->AdjustForModeChange();
 }
 
-bool CVideoMode_MaterialSystem::Init( void *pvInstance )
+
+//-----------------------------------------------------------------------------
+// Constructor, destructor
+//-----------------------------------------------------------------------------
+CVideoMode_MaterialSystem::CVideoMode_MaterialSystem( )
 {
-	bool bret = BaseClass::Init( pvInstance );
+}
 
-	SetInitialized( bret );
 
-	return bret;
+//-----------------------------------------------------------------------------
+// Initialization
+//-----------------------------------------------------------------------------
+bool CVideoMode_MaterialSystem::Init( )
+{
+	m_bSetModeOnce = false;
+
+	int bitsperpixel = registry->ReadInt( "ScreenBPP", 32 );
+	if ( CommandLine()->FindParm( "-16bpp" ) )
+		bitsperpixel = 16;
+	if ( CommandLine()->FindParm( "-24bpp" ) )
+		bitsperpixel = 24;
+	if ( CommandLine()->FindParm( "-32bpp" ) )
+		bitsperpixel = 32;
+	DefaultVideoMode().bpp = RequestedWindowVideoMode().bpp = bitsperpixel;
+
+	bool bAllowSmallModes = false;
+	if ( CommandLine()->FindParm( "-small" ) )
+	{
+		bAllowSmallModes = true;
+	}
+
+	int nAdapter = materialSystemInterface->GetCurrentAdapter();
+	int nModeCount = materialSystemInterface->GetModeCount( nAdapter );
+
+	int nDesktopWidth, nDesktopHeight, nDesktopRefresh;
+	game->GetDesktopInfo( nDesktopWidth, nDesktopHeight, nDesktopRefresh );
+
+	for ( int i = 0; i < nModeCount; i++ )
+	{
+		MaterialVideoMode_t info;
+		materialSystemInterface->GetModeInfo( nAdapter, i, info );
+
+		if ( info.m_Width < 640 || info.m_Height < 480 )
+		{
+			if ( !bAllowSmallModes )
+				continue;
+		}
+
+		// make sure we don't already have this mode listed
+		bool bAlreadyInList = false;
+		for ( int j = 0; j < m_nNumModes; j++ )
+		{
+			if ( info.m_Width == m_rgModeList[ j ].width && info.m_Height == m_rgModeList[ j ].height )
+			{
+				// choose the highest refresh rate available for each mode up to the desktop rate
+
+				// if the new mode is valid and current is invalid or not as high, choose the new one
+				if ( info.m_RefreshRate <= nDesktopRefresh && (m_rgModeList[j].refreshRate > nDesktopRefresh || m_rgModeList[j].refreshRate < info.m_RefreshRate) )
+				{
+					m_rgModeList[j].refreshRate = info.m_RefreshRate;
+				}
+				bAlreadyInList = true;
+				break;
+			}
+		}
+
+		if ( bAlreadyInList )
+			continue;
+
+		m_rgModeList[ m_nNumModes ].width = info.m_Width;
+		m_rgModeList[ m_nNumModes ].height = info.m_Height;
+		m_rgModeList[ m_nNumModes ].bpp = bitsperpixel;
+		// NOTE: Don't clamp this to the desktop rate because we want to be sure we've only added
+		// modes that the adapter can do and maybe the desktop rate isn't available in this mode
+		m_rgModeList[ m_nNumModes ].refreshRate = info.m_RefreshRate;
+
+		if ( ++m_nNumModes >= MAX_MODE_LIST )
+			break;
+	}
+
+	// Sort modes for easy searching later
+	if ( m_nNumModes > 1 )
+	{
+		qsort( (void *)&m_rgModeList[0], m_nNumModes, sizeof(vmode_t), VideoModeCompare );
+	}
+
+	materialSystemInterface->AddModeChangeCallBack( &VideoMode_AdjustForModeChange );
+	SetInitialized( true );
+	return true;
+}
+
+
+void CVideoMode_MaterialSystem::Shutdown()
+{
+	materialSystemInterface->RemoveModeChangeCallBack( &VideoMode_AdjustForModeChange );
+	BaseClass::Shutdown();
+}
+
+
+//-----------------------------------------------------------------------------
+// Sets the video mode
+//-----------------------------------------------------------------------------
+bool CVideoMode_MaterialSystem::SetMode( int nWidth, int nHeight, bool bWindowed )
+{
+	if ( nWidth <= 0 || nHeight <= 0 )
+		return false;
+
+	// Necessary for mode selection to work
+	int nFoundMode = FindVideoMode( nWidth, nHeight, bWindowed );
+	vmode_t *pMode = GetMode( nFoundMode );
+
+	// update current video state
+	MaterialSystem_Config_t config = *g_pMaterialSystemConfig;
+	config.m_VideoMode.m_Width = pMode->width;
+	config.m_VideoMode.m_Height = pMode->height;
+
+#ifdef SWDS
+	config.m_VideoMode.m_RefreshRate = 60;
+#else
+	config.m_VideoMode.m_RefreshRate = GetRefreshRateForMode( pMode );
+#endif
+
+	config.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, bWindowed );
+
+	// FIXME: This is trash. We have to do *different* things depending on how we're setting the mode!
+	if ( !m_bSetModeOnce )
+	{
+		MaterialVideoMode_t displayMode;
+		materialSystemInterface->GetDisplayMode( displayMode );
+		config.m_VideoMode.m_Format = displayMode.m_Format;
+		if ( !materialSystemInterface->SetMode( (void*)game->GetMainWindow(), config ) )
+			return false;
+
+		m_bSetModeOnce = true;
+		return true;
+	}
+
+	// update the config
+	OverrideMaterialSystemConfig( config );
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Called by the material system when mode changes after a call to OverrideConfig
+//-----------------------------------------------------------------------------
+void CVideoMode_MaterialSystem::AdjustForModeChange( void )
+{
+	if ( InEditMode() )
+		return;
+
+	// Get the new mode info from the config record
+	int nNewWidth = g_pMaterialSystemConfig->m_VideoMode.m_Width;
+	int nNewHeight = g_pMaterialSystemConfig->m_VideoMode.m_Height;
+	bool bWindowed = g_pMaterialSystemConfig->Windowed();
+
+	// reset the window size
+	if ( !IsWindowedMode() && bWindowed )
+		ChangeDisplaySettings( NULL, 0 );
+
+	ResetCurrentModeForNewResolution( nNewWidth, nNewHeight, bWindowed );
+	AdjustWindow( GetModeWidth(), GetModeHeight(), GetModeBPP(), IsWindowedMode() );
+	// Beta's SCR_CalcRefdef updates scr_vrect on the next frame.
+	vid.recalc_refdef = 1;
+	materialSystemInterface->Viewport( 0, 0, GetModeWidth(), GetModeHeight() );
 }
 
 void CVideoMode_MaterialSystem::SetGameWindow( void *hWnd )
@@ -599,50 +799,45 @@ void CVideoMode_MaterialSystem::RestoreVideo( void )
 	if ( IsWindowedMode() )
 		return;
 
-	ShowWindow(game->GetMainWindow(), SW_SHOWNORMAL);
-	AdjustWindowForMode();
+	ShowWindow( (HWND)game->GetMainWindow(), SW_SHOWNORMAL );
+	AdjustWindow( GetModeWidth(), GetModeHeight(), GetModeBPP(), IsWindowedMode() );
 }
 
+
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose:
 //-----------------------------------------------------------------------------
 void CVideoMode_MaterialSystem::ReleaseFullScreen( void )
 {
-	if ( IsWindowedMode() )
+	if ( IsWindowedMode() || !game->GetMainWindow() )
 		return;
 
 	// Hide the main window
 	ChangeDisplaySettings( NULL, 0 );
-	ShowWindow(game->GetMainWindow(), SW_MINIMIZE);
+	ShowWindow( (HWND)game->GetMainWindow(), SW_MINIMIZE );
 }
+
 
 //-----------------------------------------------------------------------------
 // Purpose: Use Change Display Settings to go Full Screen
-// Input  : *mode - 
-// Output : static void
 //-----------------------------------------------------------------------------
-void CVideoMode_MaterialSystem::ChangeDisplaySettingsToFullscreen( void )
+void CVideoMode_MaterialSystem::ChangeDisplaySettingsToFullscreen( int nWidth, int nHeight, int nBPP )
 {
 	if ( IsWindowedMode() )
 		return;
-
-	vmode_t *mode = GetCurrentMode();
-	assert( mode );
-	if ( !mode )
-		return;
-
 
 	DEVMODE dm;
 	memset(&dm, 0, sizeof(dm));
 
 	dm.dmSize		= sizeof( dm );
-	dm.dmPelsWidth  = mode->width;
-	dm.dmPelsHeight = mode->height;
+	dm.dmPelsWidth  = nWidth;
+	dm.dmPelsHeight = nHeight;
 	dm.dmFields     = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
-	dm.dmBitsPerPel = mode->bpp;
+	dm.dmBitsPerPel = nBPP;
 
-	int freq = CommandLine()->ParmValue( "-freq", -1 );
-	if ( freq >= 0 )
+	// FIXME: Fix direct reference of refresh rate from config record
+	int freq = g_pMaterialSystemConfig->m_VideoMode.m_RefreshRate;
+	if ( freq >= 60 )
 	{
 		dm.dmDisplayFrequency = freq;
 		dm.dmFields |= DM_DISPLAYFREQUENCY;
@@ -653,11 +848,10 @@ void CVideoMode_MaterialSystem::ChangeDisplaySettingsToFullscreen( void )
 
 IVideoMode *videomode = ( IVideoMode * )NULL;
 
-void VideoMode_Create()
+void VideoMode_Create( )
 {
-	videomode = new CVideoMode_MaterialSystem( g_pMaterialSystemConfig->Windowed() );
-
-	assert( videomode );
+	videomode = new CVideoMode_MaterialSystem;
+	Assert( videomode );
 }
 
 void VideoMode_Destroy()

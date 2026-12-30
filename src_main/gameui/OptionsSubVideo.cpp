@@ -9,10 +9,7 @@
 #include <KeyValues.h>
 #include <vgui/ILocalize.h>
 #include <vgui_controls/Label.h>
-#include <vstdlib/ICommandLine.h>
 #include <math.h>
-#include <string>
-#include <ctype.h>
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 
@@ -30,42 +27,6 @@ inline bool IsWideScreen ( int width, int height )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-// Preserve unrelated switches, including quoted paths. The old RemoveParm uses
-// substring matching, so removing "-w" could also remove "-windowed".
-static void RemoveVideoModeOverrides( bool resolutionChanged, bool displayChanged )
-{
- const char *cursor = CommandLine()->GetCmdLine();
- if ( !cursor ) return;
- std::string result;
- while ( *cursor )
- {
-  const char *segment = cursor;
-  while ( *cursor && isspace( (unsigned char)*cursor ) ) ++cursor;
-  const char *start = cursor;
-  bool quoted = false;
-  while ( *cursor && (quoted || !isspace( (unsigned char)*cursor )) )
-  {
-   if ( *cursor == '"' ) quoted = !quoted;
-   ++cursor;
-  }
-  std::string token( start, cursor - start );
-  bool hasValue = resolutionChanged &&
-   ( !_stricmp(token.c_str(), "-w") || !_stricmp(token.c_str(), "-width") ||
-     !_stricmp(token.c_str(), "-h") || !_stricmp(token.c_str(), "-height") );
-  bool isDisplay = displayChanged &&
-   ( !_stricmp(token.c_str(), "-sw") || !_stricmp(token.c_str(), "-startwindowed") ||
-     !_stricmp(token.c_str(), "-windowed") || !_stricmp(token.c_str(), "-window") ||
-     !_stricmp(token.c_str(), "-full") || !_stricmp(token.c_str(), "-fullscreen") );
-  if ( !hasValue && !isDisplay ) result.append( segment, cursor - segment );
-  else if ( hasValue )
-  {
-   while ( *cursor && isspace( (unsigned char)*cursor ) ) ++cursor;
-   while ( *cursor && !isspace( (unsigned char)*cursor ) ) ++cursor;
-  }
- }
- CommandLine()->CreateCmdLine( result.c_str() );
-}
-
 static int GetVideoAspectMode( int width, int height )
 {
  if ( width <= 0 || height <= 0 ) return 0;
@@ -245,7 +206,10 @@ COptionsSubVideo::~COptionsSubVideo()
 void COptionsSubVideo::OnResetData()
 {
     // reset data
-	RevertVidSettings();
+	if ( m_useHalfLife2Layout )
+		GetVidSettings();
+	else
+		RevertVidSettings();
 
     // reset UI elements
 	m_pBrightnessSlider->Reset();
@@ -336,23 +300,17 @@ void COptionsSubVideo::OnApplyChanges()
         int width = 0, height = 0;
         if ( sscanf( text, "%i x %i", &width, &height ) != 2 || width <= 0 || height <= 0 ) return;
         const int windowed = m_pDisplayMode->GetActiveItem() == 1 ? 1 : 0;
-        const bool resolutionChanged = width != m_OrigSettings.w || height != m_OrigSettings.h;
-        const bool displayChanged = windowed != m_OrigSettings.windowed;
-        const bool gammaChanged = m_pBrightnessSlider->HasBeenModified() || m_pGammaSlider->HasBeenModified();
         m_pBrightnessSlider->ApplyChanges();
         m_pGammaSlider->ApplyChanges();
-        if ( !resolutionChanged && !displayChanged )
+
+        GetVidSettings();
+        if ( m_OrigSettings.w != width || m_OrigSettings.h != height || m_OrigSettings.windowed != windowed )
         {
-            if ( gammaChanged ) engine->ClientCmd( "_restart\n" );
-            return;
+            char szCmd[ 256 ];
+            Q_snprintf( szCmd, sizeof( szCmd ), "mat_setvideomode %i %i %i\n", width, height, windowed ? 1 : 0 );
+            engine->ClientCmd( szCmd );
         }
-        // Startup switches override saved values on the in-process restart.
-        RemoveVideoModeOverrides( resolutionChanged, displayChanged );
-        char command[128];
-        _snprintf( command, sizeof(command), "_setvideomode %i %i %i\n", width, height, m_OrigSettings.bpp > 0 ? m_OrigSettings.bpp : 32 );
-        command[sizeof(command)-1] = 0; engine->ClientCmd( command );
-        engine->ClientCmd( windowed ? "_setrenderer windowed\n" : "_setrenderer fullscreen\n" );
-        engine->ClientCmd( "_restart\n" );
+        engine->ClientCmd( "mat_savechanges\n" );
         return;
     }
     bool bChanged = m_pBrightnessSlider->HasBeenModified() || m_pGammaSlider->HasBeenModified();

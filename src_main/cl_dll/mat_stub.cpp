@@ -233,6 +233,9 @@ public:
 	{
 	}
  
+	virtual void AddModeChangeCallBack( ModeChangeCallbackFunc_t func ) {}
+	virtual void RemoveModeChangeCallBack( ModeChangeCallbackFunc_t func ) {}
+
 	// Sets the mode...
 	virtual bool				SetMode( void* hwnd, const MaterialSystem_Config_t &config )
 	{
