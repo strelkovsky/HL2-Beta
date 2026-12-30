@@ -38,6 +38,7 @@ public:
 	DECLARE_SERVERCLASS();
 
 	void	Spawn ( void );
+	void	OnRestore();
 	bool	CreateVPhysics();
 	void	Move( const Vector &force );
 	virtual int ObjectCaps();

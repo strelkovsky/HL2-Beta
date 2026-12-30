@@ -466,16 +466,21 @@ END_DATADESC()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CPhysBox::OnRestore()
+{
+	BaseClass::OnRestore();
+	// Older saves disabled trace damage entirely on trigger-only brushes.
+	if ( HasSpawnFlags( SF_BREAK_TRIGGER_ONLY ) && m_takedamage == DAMAGE_NO )
+		m_takedamage = DAMAGE_EVENTS_ONLY;
+}
+
 void CPhysBox::Spawn( void )
 {
 	Precache();
 
-	if ( HasSpawnFlags( SF_BREAK_TRIGGER_ONLY ) )
-	{
-		m_takedamage = DAMAGE_NO;
-		AddSpawnFlags( SF_BREAK_DONT_TAKE_PHYSICS_DAMAGE );
-	}
-	else if ( m_iHealth == 0 )
+	// Trigger-only prevents breakage, not the impulse of a shot. The
+	// canal shutters need VPhysicsTakeDamage after EnableMotion.
+	if ( HasSpawnFlags( SF_BREAK_TRIGGER_ONLY ) || m_iHealth == 0 )
 	{
 		m_takedamage = DAMAGE_EVENTS_ONLY;
 		AddSpawnFlags( SF_BREAK_DONT_TAKE_PHYSICS_DAMAGE );
@@ -484,7 +489,6 @@ void CPhysBox::Spawn( void )
 	{
 		m_takedamage = DAMAGE_YES;
 	}
-  
 	SetMoveType( MOVETYPE_NONE );
 	SetSolid( SOLID_VPHYSICS );
 
