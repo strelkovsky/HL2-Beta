@@ -15,6 +15,9 @@
 #include "appframework/IAppSystemGroup.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "tier1/tier1.h"
+#include "tier2/tier2.h"
+#include "tier3/tier3.h"
+#include "scenefilecache/ISceneFileCache.h"
 #include "gamestringpool.h"
 #include "entitymapdata.h"
 #include "game.h"
@@ -72,6 +75,7 @@ IStaticPropMgrServer *staticpropmgr = NULL;
 IUniformRandomStream *random = NULL;
 IEngineSound *enginesound = NULL;
 ISoundEmitterSystemBase *soundemitterbase = NULL;
+ISceneFileCache *scenefilecache = NULL;
 ISpatialPartition *partition = NULL;
 IVModelInfo *modelinfo = NULL;
 IEngineTrace *enginetrace = NULL;
@@ -256,6 +260,7 @@ public:
 	CServerDLLSharedAppSystems()
 	{
 		AddAppSystem( "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
+		AddAppSystem( "scenefilecache.dll", SCENE_FILE_CACHE_INTERFACE_VERSION );
 	}
 
 	virtual int	Count()
@@ -328,6 +333,8 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 		CGlobalVars *pGlobals)
 {
 	ConnectTier1Libraries( &engineFactory, 1 );
+	ConnectTier2Libraries( &engineFactory, 1 );
+	ConnectTier3Libraries( &engineFactory, 1 );
 	if(!(engine = (IVEngineServer*)engineFactory(INTERFACEVERSION_VENGINESERVER, NULL)) ||
 		!(g_pVoiceServer = (IVoiceServer*)engineFactory(INTERFACEVERSION_VOICESERVER, NULL)) ||
 		!cvar ||
@@ -335,6 +342,7 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn engineFactory,
 		!(staticpropmgr = (IStaticPropMgrServer *)engineFactory(INTERFACEVERSION_STATICPROPMGR_SERVER,NULL)) ||
 		!(random = (IUniformRandomStream *)engineFactory(VENGINE_SERVER_RANDOM_INTERFACE_VERSION, NULL)) ||
 		!(soundemitterbase = (ISoundEmitterSystemBase *)engineFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) ||
+		!(scenefilecache = (ISceneFileCache *)engineFactory( SCENE_FILE_CACHE_INTERFACE_VERSION, NULL )) ||
 		!(enginesound = (IEngineSound *)engineFactory(IENGINESOUND_SERVER_INTERFACE_VERSION, NULL)) ||
 		!(partition = (ISpatialPartition *)engineFactory(INTERFACEVERSION_SPATIALPARTITION, NULL)) ||
 		!(modelinfo = (IVModelInfo *)engineFactory(VMODELINFO_SERVER_INTERFACE_VERSION, NULL)) ||
@@ -413,8 +421,11 @@ void CServerGameDLL::DLLShutdown( void )
 	g_TextStatsMgr.WriteFile( filesystem );
 
 	IGameSystem::ShutdownAllSystems();
+	scenefilecache = NULL;
 	soundemitterbase = NULL;
 
+	DisconnectTier3Libraries();
+	DisconnectTier2Libraries();
 	ConVar_Unregister();
 	DisconnectTier1Libraries();
 }

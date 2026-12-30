@@ -13,6 +13,10 @@
 
 #include "utlvector.h"
 
+class IChoreoStringPool;
+class CUtlBuffer;
+class CChoreoScene;
+
 class CChoreoEvent;
 class CChoreoActor;
 
@@ -22,6 +26,8 @@ class CChoreoActor;
 class CChoreoChannel
 {
 public:
+	bool			RestoreFromBuffer( CUtlBuffer& buf, CChoreoScene *pScene, CChoreoActor *pActor, IChoreoStringPool *pStringPool );
+
 	// Construction
 					CChoreoChannel( void );
 					CChoreoChannel( const char *name );

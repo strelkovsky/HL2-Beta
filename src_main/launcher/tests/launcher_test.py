@@ -2,6 +2,7 @@
 python src_main/launcher/tests/launcher_test.py [directory containing hl2.exe and bin/launcher.dll]
 """
 from pathlib import Path
+import lzma
 import os
 import re
 import shutil
@@ -10,11 +11,12 @@ import sys
 import tempfile
 import struct
 import zipfile
+import zlib
 
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "soundemittersystem", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "soundemittersystem", "scenefilecache", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -104,6 +106,13 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
         archive.writestr("scripts/probe.txt", '"Probe" { "wave" "vo/$gender/probe.wav" "delay_msec" "125" }')
         archive.writestr("scripts/global_actors.txt", '"actors" { "probe" "female" }')
         archive.writestr("maps/test_level_sounds.txt", '"Probe" { "wave" "override.wav" }')
+        # SE2007 scene image with one string, one directory entry and a compressed binary VCD.
+        scene = b"bvcd\x04" + bytes(8)
+        raw = lzma.compress(scene, format=lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 20}])
+        data = struct.pack("<4sIIBI", b"LZMA", len(scene), len(raw), 93, 1 << 20) + raw
+        header = struct.pack("<4s5I8s", b"VSIF", 2, 1, 1, 32, 24, b"Probe")
+        entry = struct.pack("<4I", zlib.crc32(rb"scenes\probe.vcd"), 60, len(data), 48)
+        archive.writestr("scenes/scenes.image", header + entry + struct.pack("<3I", 500, 1, 0) + data)
         for model, version in (("test37", 37), ("test44", 44), ("error", 44)):
             header = struct.pack("<4sii64si", b"IDST", version, 123, model.encode(), 512)
             archive.writestr(f"models/{model}.mdl", header.ljust(512, b"\0"))

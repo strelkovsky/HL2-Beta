@@ -31,6 +31,7 @@
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "scenefilecache/ISceneFileCache.h"
 #include "istudiorender.h"
 #include "vphysics_interface.h"
 #include "console.h"
@@ -1005,6 +1006,7 @@ bool CModAppSystemGroup::AddLegacySystems()
 	AppSystemInfo_t appSystems[] =
 	{
 		{ "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION },
+		{ "scenefilecache.dll", SCENE_FILE_CACHE_INTERFACE_VERSION },
 		{ "", "" }
 	};
 	return AddSystems( appSystems );

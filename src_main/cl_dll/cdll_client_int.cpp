@@ -13,6 +13,9 @@
 #include "vgui_int.h"
 #include "clientmode.h"
 #include "tier1/tier1.h"
+#include "tier2/tier2.h"
+#include "tier3/tier3.h"
+#include "scenefilecache/ISceneFileCache.h"
 #include "iinput.h"
 #include "iviewrender.h"
 #include "ivieweffects.h"
@@ -73,8 +76,6 @@ IVModelRender *modelrender = NULL;
 IVEfx *effects = NULL;
 IVRenderView *render = NULL;
 IVDebugOverlay *debugoverlay = NULL;
-IMaterialSystem *materials = NULL;
-IMaterialSystemHardwareConfig *g_pMaterialSystemHardwareConfig = NULL;
 IVEngineCache *engineCache = NULL;
 IVModelInfo *modelinfo = NULL;
 IEngineVGui *enginevgui = NULL;
@@ -87,10 +88,10 @@ IShadowMgr *shadowmgr = NULL;
 IStaticPropMgrClient *staticpropmgr = NULL;
 IEngineSound *enginesound = NULL;
 ISoundEmitterSystemBase *soundemitterbase = NULL;
+ISceneFileCache *scenefilecache = NULL;
 IUniformRandomStream *random;
 static CGaussianRandomStream s_GaussianRandomStream;
 CGaussianRandomStream *randomgaussian = &s_GaussianRandomStream;
-IMatSystemSurface *g_pMatSystemSurface = NULL;
 ISharedGameRules *sharedgamerules = NULL;
 IEngineTrace *enginetrace = NULL;
 IGameUIFuncs *gameuifuncs = NULL;
@@ -199,6 +200,7 @@ public:
 	CClientDLLSharedAppSystems()
 	{
 		AddAppSystem( "soundemittersystem.dll", SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
+		AddAppSystem( "scenefilecache.dll", SCENE_FILE_CACHE_INTERFACE_VERSION );
 	}
 
 	virtual int	Count()
@@ -337,6 +339,8 @@ extern IGameSystem *ViewportClientSystem();
 int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physicsFactory, CGlobalVarsBase *pGlobals )
 {
 	ConnectTier1Libraries( &appSystemFactory, 1 );
+	ConnectTier2Libraries( &appSystemFactory, 1 );
+	ConnectTier3Libraries( &appSystemFactory, 1 );
 	InitCRTMemDebug();
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
@@ -352,7 +356,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 		!(enginetrace = (IEngineTrace *)appSystemFactory( INTERFACEVERSION_ENGINETRACE_CLIENT, NULL )) ||
 		!(render = (IVRenderView *)appSystemFactory( VENGINE_RENDERVIEW_INTERFACE_VERSION, NULL )) ||
 		!(debugoverlay = (IVDebugOverlay *)appSystemFactory( VDEBUG_OVERLAY_INTERFACE_VERSION, NULL )) ||
-		!(materials = (IMaterialSystem *)appSystemFactory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL )) ||
+		!materials ||
 		!(engineCache = (IVEngineCache*)appSystemFactory(VENGINE_CACHE_INTERFACE_VERSION, NULL )) ||
 		!(modelinfo = (IVModelInfo *)appSystemFactory(VMODELINFO_CLIENT_INTERFACE_VERSION, NULL )) ||
 		!(netgraph = (INetGraph *)appSystemFactory(VNETGRAPH_INTERFACE_VERSION, NULL )) ||
@@ -362,6 +366,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 		!(shadowmgr = (IShadowMgr *)appSystemFactory(ENGINE_SHADOWMGR_INTERFACE_VERSION, NULL)) ||
 		!(staticpropmgr = (IStaticPropMgrClient *)appSystemFactory(INTERFACEVERSION_STATICPROPMGR_CLIENT, NULL)) ||
 		!(soundemitterbase = (ISoundEmitterSystemBase *)appSystemFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) ||
+		!(scenefilecache = (ISceneFileCache *)appSystemFactory( SCENE_FILE_CACHE_INTERFACE_VERSION, NULL )) ||
 		!(enginesound = (IEngineSound *)appSystemFactory(IENGINESOUND_CLIENT_INTERFACE_VERSION, NULL)) ||
 		!(filesystem = (IFileSystem *)appSystemFactory(FILESYSTEM_INTERFACE_VERSION, NULL)) ||
 		!(random = (IUniformRandomStream *)appSystemFactory(VENGINE_CLIENT_RANDOM_INTERFACE_VERSION, NULL)) ||
@@ -375,7 +380,6 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	// The MDL 44 interface version includes metadata and local bone poses.
 	g_pClientMdl44ModelInfo = (IMdl44ModelInfo *)appSystemFactory( MDL44_MODEL_INFO_VERSION, NULL );
 
-	g_pMaterialSystemHardwareConfig = materials->GetHardwareConfig( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
 	if( !g_pMaterialSystemHardwareConfig )
 	{
 		return false;
@@ -401,7 +405,6 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	if(!VGui_Startup( appSystemFactory ))
 		return false;
 
-	g_pMatSystemSurface = (IMatSystemSurface*)vgui::surface()->QueryInterface( MAT_SYSTEM_SURFACE_INTERFACE_VERSION ); 
 	if (!g_pMatSystemSurface)
 		return false;
 
@@ -502,6 +505,7 @@ void CHLClient::Shutdown( void )
 	UncacheAllMaterials();
 
 	IGameSystem::ShutdownAllSystems();
+	scenefilecache = NULL;
 	soundemitterbase = NULL;
 	PixelVisibility_Shutdown();
 	HDRExposure_Shutdown();
@@ -509,6 +513,8 @@ void CHLClient::Shutdown( void )
 	gHUD.Shutdown();
 	VGui_Shutdown();
 
+	DisconnectTier3Libraries();
+	DisconnectTier2Libraries();
 	ConVar_Unregister();
 	DisconnectTier1Libraries();
 

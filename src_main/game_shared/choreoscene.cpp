@@ -108,6 +108,8 @@ CChoreoScene::CChoreoScene( IChoreoEventCallback *callback )
 CChoreoScene& CChoreoScene::operator=( const CChoreoScene& src )
 {
 	Init( src.m_pIChoreoEventCallback );
+	Q_strncpy( m_szFileName, src.m_szFileName, sizeof( m_szFileName ) );
+	m_bIgnorePhonemes = src.m_bIgnorePhonemes;
 
 	// Delete existing
 	int i;
@@ -205,6 +207,8 @@ void CChoreoScene::Init( IChoreoEventCallback *callback )
 {
 	m_pTokenizer			= NULL;
 	m_szMapname[ 0 ] = 0;
+	m_szFileName[ 0 ] = 0;
+	m_bIgnorePhonemes = false;
 
 	m_flCurrentTime = 0.0f;
 	m_flStartTime = 0.0f;
@@ -842,6 +846,12 @@ CChoreoEvent *CChoreoScene::ParseEvent( CChoreoActor *actor, CChoreoChannel *cha
 
 			e->SetParameters2( m_pTokenizer->CurrentToken() );
 		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "param3" ) )
+		{
+			m_pTokenizer->GetToken( false );
+
+			e->SetParameters3( m_pTokenizer->CurrentToken() );
+		}
 		else if ( !stricmp( m_pTokenizer->CurrentToken(), "pitch" ) )
 		{
 			m_pTokenizer->GetToken( false );
@@ -864,6 +874,28 @@ CChoreoEvent *CChoreoScene::ParseEvent( CChoreoActor *actor, CChoreoChannel *cha
 		else if ( !stricmp( m_pTokenizer->CurrentToken(), "fixedlength" ) )
 		{
 			e->SetFixedLength( true );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "lockbodyfacing" ) )
+		{
+			e->SetLockBodyFacing( true );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "distancetotarget" ) )
+		{
+			m_pTokenizer->GetToken( false );
+			e->SetDistanceToTarget( atof( m_pTokenizer->CurrentToken() ) );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "forceshortmovement" ) )
+		{
+			e->SetForceShortMovement( true );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "active" ) )
+		{
+			m_pTokenizer->GetToken( false );
+			e->SetActive( atoi( m_pTokenizer->CurrentToken() ) ? true : false );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "playoverscript" ) )
+		{
+			e->SetPlayOverScript( true );
 		}
 		else if ( !stricmp( m_pTokenizer->CurrentToken(), "tags" ) )
 		{
@@ -1004,12 +1036,27 @@ CChoreoEvent *CChoreoScene::ParseEvent( CChoreoActor *actor, CChoreoChannel *cha
 		{
 			ParseRamp( m_pTokenizer, e );
 		}
-		else if ( !stricmp( m_pTokenizer->CurrentToken(), "cctype" ) ||
-			!stricmp( m_pTokenizer->CurrentToken(), "cctoken" ) )
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "cctype" ) )
 		{
-			// Retail scenes carry subtitle metadata. This engine does not yet
-			// implement captions, but must consume the value (which may be "").
 			m_pTokenizer->GetToken( false );
+			e->SetCloseCaptionType( CChoreoEvent::CCTypeForName( m_pTokenizer->CurrentToken() ) );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "cctoken" ) )
+		{
+			m_pTokenizer->GetToken( false );
+			e->SetCloseCaptionToken( m_pTokenizer->CurrentToken() );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "cc_usingcombinedfile" ) )
+		{
+			e->SetUsingCombinedFile( true );
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "cc_combinedusesgender" ) )
+		{
+			e->SetCombinedUsingGenderToken( true );
+		}
+		else if( !stricmp( m_pTokenizer->CurrentToken(), "cc_noattenuate" ) )
+		{
+			e->SetSuppressingCaptionAttenuation( true );
 		}
 	}
 
@@ -1133,6 +1180,12 @@ void CChoreoScene::ParseFPS( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CChoreoScene::ParseIgnorePhonemes( void )
+{
+	m_pTokenizer->GetToken( true );
+	m_bIgnorePhonemes = !stricmp( m_pTokenizer->CurrentToken(), "on" ) ? true : false;
+}
+
 void CChoreoScene::ParseSnap( void )
 {
 	m_pTokenizer->GetToken( true );
@@ -1243,6 +1296,10 @@ bool CChoreoScene::ParseFromBuffer( ISceneTokenProcessor *tokenizer )
 		else if ( !stricmp( m_pTokenizer->CurrentToken(), "snap" ) )
 		{
 			ParseSnap();
+		}
+		else if ( !stricmp( m_pTokenizer->CurrentToken(), "ignorePhonemes" ) )
+		{
+			ParseIgnorePhonemes();
 		}
 		else if ( !stricmp( m_pTokenizer->CurrentToken(), "scene_ramp" ) )
 		{
@@ -2862,4 +2919,58 @@ void CChoreoScene::RemoveOutOfRangeSceneRampSamples( void )
 			m_SceneRamp.Remove( i );
 		}
 	}
+}
+
+bool CChoreoScene::RestoreFromBinaryBuffer( CUtlBuffer& buf, char const *filename, IChoreoStringPool *pStringPool )
+{
+	Q_strncpy( m_szFileName, filename, sizeof( m_szFileName ) );
+
+	int tag = buf.GetInt();
+	if ( tag != SCENE_BINARY_TAG )
+		return false;
+
+	byte ver = buf.GetChar();
+	if ( ver != SCENE_BINARY_VERSION )
+		return false;
+
+	// Skip the CRC
+	buf.GetInt();
+
+	int i;
+	int eventCount = buf.GetUnsignedChar();
+	for ( i = 0; i < eventCount; ++i )
+	{
+
+		CChoreoEvent *e = AllocEvent();
+		Assert( e );
+
+		if ( e->RestoreFromBuffer( buf, this, pStringPool ) )
+		{
+			continue;
+		}
+		return false;
+	}
+
+	int actorCount = buf.GetUnsignedChar();
+	for ( i = 0; i < actorCount; ++i )
+	{
+		CChoreoActor *a = AllocActor();
+		Assert( a );
+		if ( a->RestoreFromBuffer( buf, this, pStringPool ) )
+		{
+			continue;
+		}
+		return false;
+	}
+
+	int c = buf.GetUnsignedChar();
+	for ( i = 0; i < c; ++i )
+	{
+		float t = buf.GetFloat();
+		float v = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+		AddSceneRamp( t, v, false );
+	}
+
+	m_bIgnorePhonemes = ( buf.GetUnsignedChar() != 0 );
+	return buf.IsValid();
 }

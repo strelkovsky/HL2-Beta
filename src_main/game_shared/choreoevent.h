@@ -17,10 +17,15 @@ class CChoreoEvent;
 class CChoreoScene;
 class IChoreoEventCallback; 
 class CAudioMixer;
+class CUtlBuffer;
+class IChoreoStringPool;
 
 #include "utlvector.h"
 #include "expressionsample.h"
 #include "networkvar.h"
+#include "tier1/utlstring.h"
+
+typedef CUtlString ChoreoStr_t;
 
 //-----------------------------------------------------------------------------
 // Purpose: SPEAK events can have "relative tags" that other objects can reference
@@ -198,6 +203,11 @@ private:
 class CChoreoEvent
 {
 public:
+	bool			RestoreFromBuffer( CUtlBuffer& buf, CChoreoScene *pScene, IChoreoStringPool *pStringPool );
+	bool			RestoreFlexAnimationsFromBuffer( CUtlBuffer& buf, IChoreoStringPool *pStringPool );
+	void			SetActive( bool state );
+	bool			GetActive() const;
+
 	// Type of event this object represents
 	typedef enum
 	{
@@ -245,12 +255,26 @@ public:
 
 		// A dummy event that is used to mark the .vcd end time
 		STOPPOINT,
+		PERMIT_RESPONSES,
+		GENERIC,
+		NUM_TYPES,
 	} EVENTTYPE;
 
 	enum
 	{
 		MAX_TAGNAME_STRING		= 128,
 	};
+
+	typedef enum
+	{
+		CC_MASTER = 0,  // default, implied
+		CC_SLAVE,
+		CC_DISABLED,
+
+		NUM_CC_TYPES,
+	} CLOSECAPTION;
+
+	static CLOSECAPTION CCTypeForName( const char *name );
 
 	// Construction
 	CChoreoEvent( CChoreoScene *scene );
@@ -273,6 +297,28 @@ public:
 	const char		*GetParameters( void );
 	void			SetParameters2( const char *target );
 	const char		*GetParameters2( void );
+
+	void			SetParameters3( const char *target );
+	const char		*GetParameters3( void );
+
+	void			SetLockBodyFacing( bool lockbodyfacing );
+	bool			IsLockBodyFacing( void );
+	void			SetDistanceToTarget( float distancetotarget );
+	float			GetDistanceToTarget( void );
+	void			SetForceShortMovement( bool bForceShortMovement );
+	bool			GetForceShortMovement( void );
+	void			SetPlayOverScript( bool bPlayOverScript );
+	bool			GetPlayOverScript( void );
+	void			SetCloseCaptionType( CLOSECAPTION type );
+	CLOSECAPTION	GetCloseCaptionType() const;
+	void			SetCloseCaptionToken( char const *token );
+	char const		*GetCloseCaptionToken() const;
+	void			SetUsingCombinedFile( bool isusing );
+	bool			IsUsingCombinedFile() const;
+	void			SetCombinedUsingGenderToken( bool using_gender );
+	bool			IsCombinedUsingGenderToken() const;
+	void			SetSuppressingCaptionAttenuation( bool suppress );
+	bool			IsSuppressingCaptionAttenuation() const;
 
 	void			SetStartTime( float starttime );
 	float			GetStartTime( void );
@@ -431,7 +477,7 @@ private:
 	enum
 	{
 		MAX_CHOREOEVENT_NAME	= 128,
-		MAX_PARAMETERS_STRING	= 128,
+
 	};
 
 	// Base initialization
@@ -444,10 +490,13 @@ private:
 	char			m_szName[ MAX_CHOREOEVENT_NAME ];
 
 	// Event parameters
-	char			m_szParameters[ MAX_PARAMETERS_STRING ];
-	char			m_szParameters2[ MAX_PARAMETERS_STRING ];
+	ChoreoStr_t		m_Parameters;
+	ChoreoStr_t		m_Parameters2;
+	ChoreoStr_t		m_Parameters3;
+	ChoreoStr_t		m_CCToken;
+	unsigned char	m_ccType;
+	float			m_flDistanceToTarget;
 
-	// Event start time
 	float			m_flStartTime;
 
 	// Event end time ( -1.0f means no ending, just leading edge triggered )
@@ -461,6 +510,13 @@ private:
 	int				m_nLoopsRemaining;
 
 	bool			m_bFixedLength;
+	bool			m_bActive;
+	bool			m_bLockBodyFacing:1;
+	bool			m_bUsingCombinedSoundFile:1;
+	bool			m_bCombinedUsingGenderToken:1;
+	bool			m_bSuppressCaptionAttenuation:1;
+	bool			m_bForceShortMovement:1;
+	bool			m_bPlayOverScript:1;
 
 	// Event ramp
 	CUtlVector< CExpressionSample > m_Ramp;

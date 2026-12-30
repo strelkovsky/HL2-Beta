@@ -49,7 +49,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;user32.lib;advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\tier3.lib;$(HL2OutputRoot)lib\$(Configuration)\tier2.lib;$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;user32.lib;advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
@@ -75,7 +75,7 @@
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;user32.lib;advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(HL2OutputRoot)lib\$(Configuration)\tier3.lib;$(HL2OutputRoot)lib\$(Configuration)\tier2.lib;$(HL2OutputRoot)lib\$(Configuration)\vstdlib.lib;$(HL2OutputRoot)lib\$(Configuration)\tier0.lib;legacy_stdio_definitions.lib;user32.lib;advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\lib\public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
@@ -3159,6 +3159,10 @@
     <ClCompile Include=".\logic_measure_movement.cpp" />
     <ClCompile Include=".\hl2_dll\info_camera_link.cpp" />
     <ClCompile Include="..\game_shared\script_intro_shared.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tier2\tier2.vcxproj"><LinkLibraryDependencies>false</LinkLibraryDependencies></ProjectReference>
+    <ProjectReference Include="..\tier3\tier3.vcxproj"><LinkLibraryDependencies>false</LinkLibraryDependencies></ProjectReference>
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

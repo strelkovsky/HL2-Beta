@@ -19,10 +19,15 @@ class CEventRelativeTag;
 class CUtlBuffer;
 class CFlexAnimationTrack;
 
+#include "commonmacros.h"
 #include "utlvector.h"
 #include "expressionsample.h"
 
 class ISceneTokenProcessor;
+class IChoreoStringPool;
+
+#define SCENE_BINARY_TAG		MAKEID( 'b', 'v', 'c', 'd' )
+#define SCENE_BINARY_VERSION	0x04
 
 #define DEFAULT_SCENE_FPS	60
 #define MIN_SCENE_FPS		10
@@ -34,6 +39,8 @@ class ISceneTokenProcessor;
 class CChoreoScene
 {
 public:
+	bool			RestoreFromBinaryBuffer( CUtlBuffer& buf, char const *filename, IChoreoStringPool *pStringPool );
+
 	// Construction
 					CChoreoScene( IChoreoEventCallback *callback );
 					~CChoreoScene( void );
@@ -212,6 +219,7 @@ private:
 
 	void			ParseFPS( void );
 	void			ParseSnap( void );
+	void			ParseIgnorePhonemes( void );
 
 	// Map file for retrieving named objects
 	void			ParseMapname( void );
@@ -273,10 +281,13 @@ private:
 
 	enum
 	{
-		MAX_MAPNAME = 128
+		MAX_MAPNAME = 128,
+		MAX_SCENE_FILENAME = 128
 	};
 
 	char			m_szMapname[ MAX_MAPNAME ];
+	char			m_szFileName[ MAX_SCENE_FILENAME ];
+	bool			m_bIgnorePhonemes;
 
 	bool			m_bSubScene;
 
@@ -285,6 +296,13 @@ private:
 
 	// Global scene ramp/envelope
 	CUtlVector< CExpressionSample > m_SceneRamp;
+};
+
+class IChoreoStringPool
+{
+public:
+	virtual short	FindOrAddString( const char *pString ) = 0;
+	virtual bool	GetString( short stringId, char *buff, int buffSize ) = 0;
 };
 
 CChoreoScene *ChoreoLoadScene( 

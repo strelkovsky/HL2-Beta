@@ -10,6 +10,7 @@
 #include "datacache/imdlcache.h"
 #include "istudiorender.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "scenefilecache/ISceneFileCache.h"
 #include "vstdlib/jobthread.h"
 #include "vphysics_interface.h"
 #include "vphysics/object_hash.h"
@@ -159,6 +160,32 @@ static void TestSoundEmitterSystem( CreateInterfaceFn factory )
 	FreeLibrary( module );
 }
 
+static void TestSceneFileCache( CreateInterfaceFn factory )
+{
+	HMODULE module = LoadLibraryA( "scenefilecache.dll" );
+	CHECK( module );
+	auto create = (CreateInterfaceFn)GetProcAddress( module, "CreateInterface" );
+	CHECK( create );
+	auto *cache = (ISceneFileCache *)create( SCENE_FILE_CACHE_INTERFACE_VERSION, NULL );
+	CHECK( cache && cache->Connect( factory ) && cache->Init() == INIT_OK );
+
+	SceneCachedData_t info;
+	const char *scene = "Scenes/Probe.vcd";
+	CHECK( !cache->GetSceneBufferSize( "scenes/missing.vcd" ) );
+	CHECK( cache->GetSceneCachedData( scene, &info ) && info.msecs == 500 && info.numSounds == 1 );
+	CHECK( !strcmp( cache->GetSceneString( cache->GetSceneCachedSound( info.sceneId, 0 ) ), "Probe" ) );
+	byte data[13];
+	CHECK( cache->GetSceneBufferSize( scene ) == sizeof( data ) );
+	CHECK( cache->GetSceneData( scene, data, 4 ) && !memcmp( data, "bvcd", 4 ) );
+	CHECK( cache->GetSceneData( scene, data, sizeof( data ) ) && !memcmp( data, "bvcd\x04", 5 ) );
+	cache->Reload();
+	CHECK( cache->GetSceneBufferSize( "scenes\\probe.vcd" ) == sizeof( data ) );
+	cache->Shutdown();
+	CHECK( !cache->GetSceneBufferSize( scene ) );
+	cache->Disconnect();
+	FreeLibrary( module );
+}
+
 static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 {
 	auto *fs = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
@@ -167,6 +194,7 @@ static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 	TestMDLCache( factory );
 	fs->AddSearchPath( baseDir, "GAME", PATH_ADD_TO_HEAD );
 	TestSoundEmitterSystem( factory );
+	TestSceneFileCache( factory );
 	fs->RemoveSearchPath( baseDir, "GAME" );
 
 	CUtlBuffer src, dst;

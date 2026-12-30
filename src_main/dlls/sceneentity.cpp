@@ -13,6 +13,8 @@
 #include "choreoactor.h"
 #include "choreochannel.h"
 #include "choreoscene.h"
+#include "scenefilecache/ISceneFileCache.h"
+#include "utlbuffer.h"
 #include "ichoreoeventcallback.h"
 #include "iscenetokenprocessor.h"
 #include "studio.h"
@@ -637,6 +639,8 @@ void CSceneEntity::PrecacheScene( CChoreoScene *scene )
 					if ( !subscene )
 					{
 						subscene = LoadScene( event->GetParameters() );
+						if ( !subscene )
+							break;
 						subscene->SetSubScene( true );
 						event->SetSubScene( subscene );
 
@@ -1380,6 +1384,8 @@ void CSceneEntity::DispatchStartSubScene( CChoreoScene *scene, CBaseFlex *pActor
 		if ( !subscene )
 		{
 			subscene = LoadScene( event->GetParameters() );
+			if ( !subscene )
+				return;
 			subscene->SetSubScene( true );
 			event->SetSubScene( subscene );
 		}
@@ -1752,6 +1758,61 @@ void CSceneTokenProcessor::SetBuffer( char *buffer, const char *filename )
 	Q_strncpy( m_szFilename, filename ? filename : "<unknown>", sizeof( m_szFilename ) );
 }
 
+extern ISceneFileCache *scenefilecache;
+
+bool CopySceneFileIntoMemory( char const *pFilename, void **pBuffer, int *pSize )
+{
+	size_t bufSize = scenefilecache->GetSceneBufferSize( pFilename );
+	if ( bufSize > 0 )
+	{
+		*pBuffer = new byte[bufSize];
+		*pSize = bufSize;
+		if ( scenefilecache->GetSceneData( pFilename, (byte *)(*pBuffer), bufSize ) )
+			return true;
+		delete[] (byte *)(*pBuffer);
+	}
+
+	*pBuffer = 0;
+	*pSize = 0;
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void FreeSceneFileMemory( void *buffer )
+{
+	delete[] (byte *)buffer;
+}
+
+//-----------------------------------------------------------------------------
+// Binary compiled VCDs get their strings from a pool
+//-----------------------------------------------------------------------------
+class CChoreoStringPool : public IChoreoStringPool
+{
+public:
+	short FindOrAddString( const char *pString )
+	{
+		// huh?, no compilation at run time, only fetches
+		Assert( 0 );
+		return -1;
+	}
+
+	bool GetString( short stringId, char *buff, int buffSize )
+	{
+		// fetch from compiled pool
+		const char *pString = scenefilecache->GetSceneString( stringId );
+		if ( !pString )
+		{
+			V_strncpy( buff, "", buffSize );
+			return false;
+		}
+		V_strncpy( buff, pString, buffSize );
+		return true;
+	}
+};
+CChoreoStringPool g_ChoreoStringPool;
+
 static CSceneTokenProcessor g_TokenProcessor;
 
 CChoreoScene *CSceneEntity::LoadScene( const char *filename )
@@ -1769,19 +1830,38 @@ CChoreoScene *CSceneEntity::LoadScene( const char *filename )
 	Q_strncat( path, ".vcd", sizeof( path ) );
 	V_FixSlashes( path );
 
-	char *buffer = (char *)engine->COM_LoadFile( path, 2, NULL );
-	if ( !buffer )
-		return NULL;
+	void *pBuffer;
+	int fileSize;
+	if ( !CopySceneFileIntoMemory( path, &pBuffer, &fileSize ) )
+	{
+		// Unpacked Beta scenes use the text VCD parser.
+		char *buffer = (char *)engine->COM_LoadFile( path, 2, NULL );
+		if ( !buffer )
+			return NULL;
 
-	g_TokenProcessor.SetBuffer( buffer, path );
-	CChoreoScene *scene = ChoreoLoadScene( &m_SceneCallback, &g_TokenProcessor, Scene_Printf );
-	return scene;
+		g_TokenProcessor.SetBuffer( buffer, path );
+		CChoreoScene *scene = ChoreoLoadScene( &m_SceneCallback, &g_TokenProcessor, Scene_Printf );
+		return scene;
+	}
+
+	CChoreoScene *pScene = new CChoreoScene( NULL );
+	CUtlBuffer buf( pBuffer, fileSize );
+	if ( !pScene->RestoreFromBinaryBuffer( buf, path, &g_ChoreoStringPool ) )
+	{
+		Warning( "CSceneEntity::LoadScene: Unable to load binary scene '%s'\n", path );
+		delete pScene;
+		pScene = NULL;
+	}
+	else
+	{
+		pScene->SetPrintFunc( Scene_Printf );
+		pScene->SetEventCallbackInterface( &m_SceneCallback );
+	}
+
+	FreeSceneFileMemory( pBuffer );
+	return pScene;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : *filename - 
-//-----------------------------------------------------------------------------
 void CSceneEntity::LoadSceneFromFile( const char *filename )
 {
 	UnloadScene();

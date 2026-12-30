@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "choreoevent.h"
+#include "utlbuffer.h"
 #include "choreoactor.h"
 #include "choreochannel.h"
 #include "mathlib.h"
@@ -835,11 +836,22 @@ CChoreoEvent& CChoreoEvent::operator=( const CChoreoEvent& src )
 
 	m_fType = src.m_fType;
 	strcpy( m_szName, src.m_szName );
-	strcpy( m_szParameters, src.m_szParameters );
-	strcpy( m_szParameters2, src.m_szParameters2 );
+	m_Parameters = src.m_Parameters;
+	m_Parameters2 = src.m_Parameters2;
+	m_Parameters3 = src.m_Parameters3;
+	m_CCToken = src.m_CCToken;
+	m_ccType = src.m_ccType;
+	m_flDistanceToTarget = src.m_flDistanceToTarget;
+	m_bLockBodyFacing = src.m_bLockBodyFacing;
+	m_bUsingCombinedSoundFile = src.m_bUsingCombinedSoundFile;
+	m_bCombinedUsingGenderToken = src.m_bCombinedUsingGenderToken;
+	m_bSuppressCaptionAttenuation = src.m_bSuppressCaptionAttenuation;
+	m_bForceShortMovement = src.m_bForceShortMovement;
+	m_bPlayOverScript = src.m_bPlayOverScript;
 	m_flStartTime = src.m_flStartTime;
 	m_flEndTime = src.m_flEndTime;
 	m_bFixedLength = src.m_bFixedLength;
+	m_bActive = src.m_bActive;
 	m_flGestureSequenceDuration = src.m_flGestureSequenceDuration;
 	m_bResumeCondition = src.m_bResumeCondition;
 	m_bUsesTag = src.m_bUsesTag;
@@ -921,9 +933,18 @@ void CChoreoEvent::Init( CChoreoScene *scene )
 {
 	m_fType				= UNSPECIFIED;
 	m_szName[ 0 ]		= 0;
-	m_szParameters[ 0 ] = 0;
-	m_szParameters2[ 0 ]  = 0;
-
+	m_Parameters.Set("");
+	m_Parameters2.Set("");
+	m_Parameters3.Set("");
+	m_CCToken.Set("");
+	m_ccType = CC_MASTER;
+	m_flDistanceToTarget = 0.0f;
+	m_bLockBodyFacing = false;
+	m_bUsingCombinedSoundFile = false;
+	m_bCombinedUsingGenderToken = false;
+	m_bSuppressCaptionAttenuation = false;
+	m_bForceShortMovement = false;
+	m_bPlayOverScript = false;
 	m_flStartTime		= 0.0f;
 	m_flEndTime			= -1.0f;
 
@@ -932,6 +953,7 @@ void CChoreoEvent::Init( CChoreoScene *scene )
 	m_pScene			= scene;
 
 	m_bFixedLength		= false;
+	m_bActive = true;
 	m_bResumeCondition	= false;
 	SetUsingRelativeTag( false, 0, 0 );
 
@@ -1001,8 +1023,7 @@ const char *CChoreoEvent::GetName( void )
 //-----------------------------------------------------------------------------
 void CChoreoEvent::SetParameters( const char *param )
 {
-	Assert( strlen( param ) < MAX_PARAMETERS_STRING );
-	strcpy( m_szParameters, param );
+	m_Parameters = param;
 }
 
 //-----------------------------------------------------------------------------
@@ -1011,7 +1032,7 @@ void CChoreoEvent::SetParameters( const char *param )
 //-----------------------------------------------------------------------------
 const char *CChoreoEvent::GetParameters( void )
 {
-	return m_szParameters;
+	return m_Parameters.Get();
 }
 
 //-----------------------------------------------------------------------------
@@ -1020,8 +1041,20 @@ const char *CChoreoEvent::GetParameters( void )
 //-----------------------------------------------------------------------------
 void CChoreoEvent::SetParameters2( const char *param )
 {
-	Assert( strlen( param ) < MAX_PARAMETERS_STRING );
-	strcpy( m_szParameters2, param );
+	int iLength = Q_strlen( param );
+	m_Parameters2 = param;
+
+	// HACK: Remove trailing " " until faceposer is fixed
+	if ( iLength > 0 && iLength < 2048 )
+	{
+		if ( param[iLength-1] == ' ' )
+		{
+			char tmp[2048];
+			Q_strncpy( tmp, param, sizeof(tmp) );
+			tmp[iLength-1] = 0;
+			m_Parameters2.Set(tmp);
+		}
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -1030,7 +1063,30 @@ void CChoreoEvent::SetParameters2( const char *param )
 //-----------------------------------------------------------------------------
 const char *CChoreoEvent::GetParameters2( void )
 {
-	return m_szParameters2;
+	return m_Parameters2.Get();
+}
+
+void CChoreoEvent::SetParameters3( const char *param )
+{
+	int iLength = Q_strlen( param );
+	m_Parameters3 = param;
+
+	// HACK: Remove trailing " " until faceposer is fixed
+	if ( iLength > 0 && iLength < 2048 )
+	{
+		if ( param[iLength-1] == ' ' )
+		{
+			char tmp[2048];
+			Q_strncpy( tmp, param, sizeof(tmp) );
+			tmp[iLength-1] = 0;
+			m_Parameters3.Set(tmp);
+		}
+	}
+}
+
+const char *CChoreoEvent::GetParameters3( void )
+{
+	return m_Parameters3.Get();
 }
 
 //-----------------------------------------------------------------------------
@@ -1469,6 +1525,15 @@ CChoreoEvent::EVENTTYPE CChoreoEvent::TypeForName( const char *name )
 		return STOPPOINT;
 	}
 
+	else if ( !stricmp( name, "permitresponses" ) )
+	{
+		return PERMIT_RESPONSES;
+	}
+	else if ( !stricmp( name, "generic" ) )
+	{
+		return GENERIC;
+	}
+
 	return UNSPECIFIED;
 }
 
@@ -1512,6 +1577,10 @@ const char *CChoreoEvent::NameForType( EVENTTYPE type )
 		return "interrupt";
 	case STOPPOINT:
 		return "stoppoint";
+	case PERMIT_RESPONSES:
+		return "permitresponses";
+	case GENERIC:
+		return "generic";
 	}
 
 	return "unspecified";
@@ -2654,4 +2723,325 @@ void CChoreoEvent::RemoveOutOfRangeRampSamples( void )
 			m_Ramp.Remove( i );
 		}
 	}
+}
+
+void CChoreoEvent::SetLockBodyFacing( bool lockbodyfacing )
+{
+	m_bLockBodyFacing = lockbodyfacing;
+}
+
+bool CChoreoEvent::IsLockBodyFacing( void )
+{
+	return m_bLockBodyFacing;
+}
+
+void CChoreoEvent::SetDistanceToTarget( float distancetotarget )
+{
+	m_flDistanceToTarget = distancetotarget;
+}
+
+float CChoreoEvent::GetDistanceToTarget( void )
+{
+	return m_flDistanceToTarget;
+}
+
+void CChoreoEvent::SetForceShortMovement( bool bForceShortMovement )
+{
+	m_bForceShortMovement = bForceShortMovement;
+}
+
+bool CChoreoEvent::GetForceShortMovement( void )
+{
+	return m_bForceShortMovement;
+}
+
+void CChoreoEvent::SetPlayOverScript( bool bPlayOverScript )
+{
+	m_bPlayOverScript = bPlayOverScript;
+}
+
+bool CChoreoEvent::GetPlayOverScript( void )
+{
+	return m_bPlayOverScript;
+}
+
+struct CCNameMap_t
+{
+	CChoreoEvent::CLOSECAPTION type;
+	char const				*name;
+};
+
+static CCNameMap_t g_CCNameMap[] =
+{
+	{ CChoreoEvent::CC_MASTER,			"cc_master" },  // error condition!!!
+	{ CChoreoEvent::CC_SLAVE,			"cc_slave" },
+	{ CChoreoEvent::CC_DISABLED,		"cc_disabled" },
+};
+
+//-----------------------------------------------------------------------------
+// Purpose: A simple class to verify the names data above at runtime
+//-----------------------------------------------------------------------------
+
+CChoreoEvent::CLOSECAPTION CChoreoEvent::CCTypeForName( const char *name )
+{
+	for ( int i = 0; i < NUM_CC_TYPES; ++i )
+	{
+		CCNameMap_t *slot = &g_CCNameMap[ i ];
+		if ( !Q_stricmp( name, slot->name ) )
+			return slot->type;
+	}
+
+	Assert( !"CChoreoEvent::TypeForName failed!!!" );
+	return CC_MASTER;
+}
+
+void CChoreoEvent::SetCloseCaptionType( CLOSECAPTION type )
+{
+	Assert( m_fType == SPEAK );
+	m_ccType = type;
+}
+
+CChoreoEvent::CLOSECAPTION CChoreoEvent::GetCloseCaptionType() const
+{
+	Assert( m_fType == SPEAK );
+	return (CLOSECAPTION)m_ccType;
+}
+
+void CChoreoEvent::SetCloseCaptionToken( char const *token )
+{
+	Assert( m_fType == SPEAK );
+	Assert( token );
+	m_CCToken = token;
+}
+
+char const *CChoreoEvent::GetCloseCaptionToken() const
+{
+	Assert( m_fType == SPEAK );
+	return m_CCToken.Get();
+}
+
+void CChoreoEvent::SetUsingCombinedFile( bool isusing )
+{
+	Assert( m_fType == SPEAK );
+	m_bUsingCombinedSoundFile = isusing;
+}
+
+bool CChoreoEvent::IsUsingCombinedFile() const
+{
+	Assert( m_fType == SPEAK );
+	return m_bUsingCombinedSoundFile;
+}
+
+void CChoreoEvent::SetCombinedUsingGenderToken( bool using_gender )
+{
+	m_bCombinedUsingGenderToken = using_gender;
+}
+
+bool CChoreoEvent::IsCombinedUsingGenderToken() const
+{
+	return m_bCombinedUsingGenderToken;
+}
+
+void CChoreoEvent::SetSuppressingCaptionAttenuation( bool suppress )
+{
+	m_bSuppressCaptionAttenuation = suppress;
+}
+
+bool CChoreoEvent::IsSuppressingCaptionAttenuation() const
+{
+	return m_bSuppressCaptionAttenuation;
+}
+
+void CChoreoEvent::SetActive( bool state )
+{
+	m_bActive = state;
+}
+
+bool CChoreoEvent::GetActive() const
+{
+	return m_bActive;
+}
+
+bool CChoreoEvent::RestoreFlexAnimationsFromBuffer( CUtlBuffer& buf, IChoreoStringPool *pStringPool )
+{
+	int numTracks = buf.GetUnsignedChar();
+
+	for ( int i = 0; i < numTracks; i++ )
+	{
+		char name[ 256 ];
+		if ( !pStringPool->GetString( buf.GetShort(), name, sizeof( name ) ) )
+			return false;
+
+		CFlexAnimationTrack *track = AddTrack( name );
+
+		int flags = buf.GetUnsignedChar();
+		track->SetTrackActive( ( flags & ( 1<<0 ) ) ? true : false );
+		track->SetComboType( ( flags & ( 1<<1 ) ) ? true : false );
+
+		track->SetMin( buf.GetFloat() );
+		track->SetMax( buf.GetFloat() );
+
+		int s = buf.GetShort();
+		for ( int j = 0; j < s && buf.IsValid(); ++j )
+		{
+			float t, v;
+			t = buf.GetFloat();
+			v = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+
+			track->AddSample( t, v, 0 );
+			buf.GetUnsignedShort(); // Beta tracks use a fixed interpolation curve.
+		}
+
+		if ( track->IsComboType() )
+		{
+			int s = buf.GetUnsignedShort();
+			for ( int j = 0; j < s && buf.IsValid(); ++j )
+			{
+				float t, v;
+				t = buf.GetFloat();
+				v = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+
+				track->AddSample( t, v, 1 );
+				buf.GetUnsignedShort(); // Beta tracks use a fixed interpolation curve.
+			}
+		}
+	}
+
+	return buf.IsValid();
+}
+
+bool CChoreoEvent::RestoreFromBuffer( CUtlBuffer& buf, CChoreoScene *pScene, IChoreoStringPool *pStringPool )
+{
+
+
+	int type = buf.GetUnsignedChar();
+	if ( type >= NUM_TYPES )
+		return false;
+	SetType( (EVENTTYPE)type );
+	char sz[ sizeof( m_szName ) ];
+	if ( !pStringPool->GetString( buf.GetShort(), sz, sizeof( sz ) ) )
+		return false;
+	SetName( sz );
+
+	SetStartTime( buf.GetFloat() );
+	SetEndTime( buf.GetFloat() );
+
+	char params[ 2048 ];
+	if ( !pStringPool->GetString( buf.GetShort(), params, sizeof( params ) ) )
+		return false;
+	SetParameters( params );
+	if ( !pStringPool->GetString( buf.GetShort(), params, sizeof( params ) ) )
+		return false;
+	SetParameters2( params );
+	if ( !pStringPool->GetString( buf.GetShort(), params, sizeof( params ) ) )
+		return false;
+	SetParameters3( params );
+
+	int c = buf.GetUnsignedChar();
+	for ( int i = 0; i < c; ++i )
+	{
+		float t = buf.GetFloat();
+		float v = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+		AddRamp( t, v, false );
+	}
+
+	int flags = buf.GetUnsignedChar();
+	SetResumeCondition( ( flags & ( 1<<0 ) ) ? true : false );
+	SetLockBodyFacing( ( flags & ( 1<<1 ) ) ? true : false );
+	SetFixedLength( ( flags & ( 1<<2 ) ) ? true : false );
+	SetActive( ( flags & ( 1<<3 ) ) ? true : false );
+	SetForceShortMovement( ( flags & ( 1<<4 ) ) ? true : false );
+	SetPlayOverScript( ( flags & ( 1<<5 ) ) ? true : false );
+
+	SetDistanceToTarget( buf.GetFloat() );
+
+	int numRelTags = buf.GetUnsignedChar();
+	for ( int i = 0; i < numRelTags; ++i )
+	{
+		char tagName[ MAX_TAGNAME_STRING ];
+		if ( !pStringPool->GetString( buf.GetShort(), tagName, sizeof( tagName ) ) )
+			return false;
+		float percentage = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+		AddRelativeTag( tagName, percentage );
+	}
+
+	int numTimingTags = buf.GetUnsignedChar();
+	for ( int i = 0; i < numTimingTags; ++i )
+	{
+		char tagName[ MAX_TAGNAME_STRING ];
+		if ( !pStringPool->GetString( buf.GetShort(), tagName, sizeof( tagName ) ) )
+			return false;
+		float percentage = (float)buf.GetUnsignedChar() * 1.0f/255.0f;
+		// Don't parse locked state, only used by editors
+		AddTimingTag( tagName, percentage, false );
+	}
+
+	int tagtype;
+	for ( tagtype = 0; tagtype < CChoreoEvent::NUM_ABS_TAG_TYPES; tagtype++ )
+	{
+		int num = buf.GetUnsignedChar();
+		for ( int i = 0; i < num; ++i )
+		{
+			char tagName[ MAX_TAGNAME_STRING ];
+			if ( !pStringPool->GetString( buf.GetShort(), tagName, sizeof( tagName ) ) )
+				return false;
+			float percentage = (float)buf.GetUnsignedShort() * 1.0f/4096.0f;
+
+			// Don't parse locked state, only used by editors
+			AddAbsoluteTag( (CChoreoEvent::AbsTagType)tagtype, tagName, percentage );
+		}
+	}
+
+	if ( GetType() == CChoreoEvent::GESTURE )
+	{
+		float duration = buf.GetFloat();
+		if ( duration != -1 )
+		{
+			SetGestureSequenceDuration( duration );
+		}
+	}
+
+	if ( buf.GetChar() == 1 )
+	{
+		char tagname[ MAX_TAGNAME_STRING ];
+		char wavname[ MAX_TAGNAME_STRING ];
+		if ( !pStringPool->GetString( buf.GetShort(), tagname, sizeof( tagname ) ) )
+			return false;
+		if ( !pStringPool->GetString( buf.GetShort(), wavname, sizeof( wavname ) ) )
+			return false;
+
+		SetUsingRelativeTag( true, tagname, wavname );
+	}
+
+	if ( !RestoreFlexAnimationsFromBuffer( buf, pStringPool ) )
+		return false;
+
+	if ( GetType() == LOOP )
+	{
+		SetLoopCount( buf.GetChar() );
+	}
+
+	if ( GetType() == CChoreoEvent::SPEAK )
+	{
+		SetCloseCaptionType( (CLOSECAPTION)buf.GetChar() );
+		char cctoken[ 256 ];
+		if ( !pStringPool->GetString( buf.GetShort(), cctoken, sizeof( cctoken ) ) )
+			return false;
+		SetCloseCaptionToken( cctoken );
+		int flags = buf.GetChar();
+		if ( flags & ( 1<<0 ) )
+		{
+			SetUsingCombinedFile( true );
+		}
+		if ( flags & ( 1<<1 ) )
+		{
+			SetCombinedUsingGenderToken( true );
+		}
+		if ( flags & ( 1<<2 ) )
+		{
+			SetSuppressingCaptionAttenuation( true );
+		}
+	}
+
+	return buf.IsValid();
 }

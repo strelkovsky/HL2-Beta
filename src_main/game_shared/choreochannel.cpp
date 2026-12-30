@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "choreochannel.h"
+#include "utlbuffer.h"
+#include "choreoscene.h"
 #include "choreoevent.h"
 
 //-----------------------------------------------------------------------------
@@ -171,4 +173,30 @@ void CChoreoChannel::SetActive( bool active )
 bool CChoreoChannel::GetActive( void ) const
 {
 	return m_bActive;
+}
+
+bool CChoreoChannel::RestoreFromBuffer( CUtlBuffer& buf, CChoreoScene *pScene, CChoreoActor *pActor, IChoreoStringPool *pStringPool )
+{
+	char sz[ sizeof( m_szName ) ];
+	if ( !pStringPool->GetString( buf.GetShort(), sz, sizeof( sz ) ) )
+		return false;
+	SetName( sz );
+
+	int numEvents = (int)buf.GetUnsignedChar();
+	for ( int i = 0 ; i < numEvents; ++i )
+	{
+		CChoreoEvent *e = pScene->AllocEvent();
+		if ( e->RestoreFromBuffer( buf, pScene, pStringPool ) )
+		{
+			AddEvent( e );
+			e->SetChannel( this );
+			e->SetActor( pActor );
+			continue;
+		}
+		return false;
+	}
+
+	SetActive( buf.GetChar() == 1 ? true : false );
+
+	return buf.IsValid();
 }
