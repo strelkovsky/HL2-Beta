@@ -1357,6 +1357,11 @@ static void Shader_WorldZFillSurfChain( int nSurfID, CMeshBuilder &meshBuilder, 
 //-----------------------------------------------------------------------------
 static void Shader_WorldZFill( unsigned long flags )
 {
+	// As in Orange Box, leave water depth to its own shader. A flat depth
+	// prepass can occlude the actual surface. Mask the group before both
+	// counting and emitting geometry so the mesh sizes stay consistent.
+	flags &= ~DRAWWORLDLISTS_DRAW_WATERSURFACE;
+
 	// First, count the number of vertices + indices
 	int nVertexCount = 0;
 	int nIndexCount = 0;
