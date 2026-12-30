@@ -1214,6 +1214,10 @@ int CBaseHeadcrab::SelectSchedule( void )
 	// Approach until the leap is possible and look for a clear line around obstacles.
 	if ( nSchedule == SCHED_TAKE_COVER_FROM_ENEMY && GetEnemy() )
 	{
+		// FCanCheckAttacks skips the jump range test for distant enemies,
+		// even when they are still visible across the canal.
+		if ( HasCondition( COND_ENEMY_TOO_FAR ) && HasCondition( COND_SEE_ENEMY ) )
+			return SCHED_STANDOFF;
 		if ( IsUnreachable( GetEnemy() ) )
 			return SCHED_HEADCRAB_COMBAT_PATROL;
 		if ( HasCondition( COND_ENEMY_OCCLUDED ) )
