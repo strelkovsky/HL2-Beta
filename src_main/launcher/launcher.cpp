@@ -22,6 +22,8 @@
 #include "filesystem.h"
 #include "materialsystem/imaterialsystem.h"
 #include "datacache/idatacache.h"
+#include "datacache/imdlcache.h"
+#include "istudiorender.h"
 #include "vphysics_interface.h"
 
 static char g_szBasedir[MAX_PATH];
@@ -205,6 +207,9 @@ bool CSourceAppSystemGroup::Create()
 		{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
 		{ "materialsystem.dll", MATERIAL_SYSTEM_INTERFACE_VERSION },
 		{ "datacache.dll", DATACACHE_INTERFACE_VERSION },
+		{ "datacache.dll", MDLCACHE_INTERFACE_VERSION },
+		{ "datacache.dll", STUDIO_DATA_CACHE_INTERFACE_VERSION },
+		{ "studiorender.dll", STUDIO_RENDER_INTERFACE_VERSION },
 		{ "vphysics.dll", VPHYSICS_INTERFACE_VERSION },
 		{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
 		{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
@@ -226,7 +231,9 @@ bool CSourceAppSystemGroup::Create()
 		if ( FindSystem( CVAR_QUERY_INTERFACE_VERSION ) )
 		{
 			if ( !FindSystem( INPUTSYSTEM_INTERFACE_VERSION ) || !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) ||
-				!FindSystem( DATACACHE_INTERFACE_VERSION ) || !FindSystem( VPHYSICS_INTERFACE_VERSION ) ||
+				!FindSystem( DATACACHE_INTERFACE_VERSION ) || !FindSystem( MDLCACHE_INTERFACE_VERSION ) ||
+				 !FindSystem( STUDIO_DATA_CACHE_INTERFACE_VERSION ) || !FindSystem( STUDIO_RENDER_INTERFACE_VERSION ) ||
+				 !FindSystem( VPHYSICS_INTERFACE_VERSION ) ||
 				!FindSystem( VGUI_SURFACE_INTERFACE_VERSION ) )
 				return false;
 			if ( !FindSystem( VGUI_IVGUI_INTERFACE_VERSION ) )

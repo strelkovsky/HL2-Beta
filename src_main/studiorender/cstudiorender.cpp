@@ -15,6 +15,7 @@
 #include "vmatrix.h"
 #include "tier0/vprof.h"
 #include "studiostats.h"
+#include "tier3/tier3.h"
 #include "vstdlib/strtools.h"
 #include "tier0/memalloc.h"
 
@@ -31,10 +32,10 @@
 //-----------------------------------------------------------------------------
 
 CStudioRender g_StudioRender;
-EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender, 
-						STUDIO_RENDER_INTERFACE_VERSION, g_StudioRender );
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CStudioRender, IStudioRender038,
+						STUDIO_RENDER_V38_INTERFACE_VERSION, g_StudioRender );
 // Older tools use the unchanged prefix of IStudioRender.
-static void *CreateLegacyStudioRender() { return static_cast<IStudioRender *>( &g_StudioRender ); }
+static void *CreateLegacyStudioRender() { return static_cast<IStudioRender038 *>( &g_StudioRender ); }
 static InterfaceReg s_V37StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V37_INTERFACE_VERSION );
 static InterfaceReg s_V36StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V36_INTERFACE_VERSION );
 static InterfaceReg s_V35StudioRender( CreateLegacyStudioRender, STUDIO_RENDER_V35_INTERFACE_VERSION );
@@ -126,7 +127,7 @@ void CStudioRender::InitDebugMaterials( void )
 
 	m_pMaterialMRMNormals = 
 		m_pMaterialSystem->FindMaterial( "debug/debugmrmnormals", NULL, true );
-	m_pMaterialMRMWireframe->IncrementReferenceCount();
+	m_pMaterialMRMNormals->IncrementReferenceCount();
 
 	m_pMaterialTranslucentModelHulls = 
 		m_pMaterialSystem->FindMaterial( "debug/debugtranslucentmodelhulls", NULL, true );
@@ -160,6 +161,8 @@ void CStudioRender::ShutdownDebugMaterials( void )
 {
 	m_pMaterialMRMWireframe->DecrementReferenceCount();
 	m_pMaterialMRMWireframe = NULL;
+	m_pMaterialMRMNormals->DecrementReferenceCount();
+	m_pMaterialMRMNormals = NULL;
 
 	m_pMaterialTranslucentModelHulls->DecrementReferenceCount();
 	m_pMaterialTranslucentModelHulls = NULL;
@@ -187,26 +190,33 @@ static void RestoreMaterialSystemObjects()
 	g_StudioRender.PrecacheGlint();
 }
 
+InitReturnVal_t CStudioRender::Init()
+{
+	m_pMaterialSystem = g_pMaterialSystem;
+	m_pMaterialSystemHardwareConfig = g_pMaterialSystemHardwareConfig;
+	return Init( NULL, NULL ) ? INIT_OK : INIT_FAILED;
+}
+
 bool CStudioRender::Init( CreateInterfaceFn materialSystemFactory, CreateInterfaceFn materialSystemHWConfigFactory )
 {
-	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
+	if ( materialSystemFactory && materialSystemHWConfigFactory )
+	{
+		MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
+		m_pMaterialSystem = ( IMaterialSystem * )materialSystemFactory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
+		m_pMaterialSystemHardwareConfig = ( IMaterialSystemHardwareConfig * )materialSystemHWConfigFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
+	}
+	if ( !m_pMaterialSystem || !m_pMaterialSystemHardwareConfig )
+		return false;
+
 	m_CachedGamma = 2.2f;
 	m_CachedTexGamma = 2.2f;
 	m_CachedBrightness = 0.0f;
 	m_CachedOverbright = 2;
-	m_pMaterialSystem = ( IMaterialSystem * )materialSystemFactory( MATERIAL_SYSTEM_INTERFACE_VERSION, NULL );
-	m_pMaterialSystemHardwareConfig = ( IMaterialSystemHardwareConfig * )materialSystemHWConfigFactory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
-	if( m_pMaterialSystem && m_pMaterialSystemHardwareConfig )
-	{
-		m_pMaterialSystem->AddReleaseFunc( ReleaseMaterialSystemObjects );
-		m_pMaterialSystem->AddRestoreFunc( RestoreMaterialSystemObjects );
+	m_pMaterialSystem->AddReleaseFunc( ReleaseMaterialSystemObjects );
+	m_pMaterialSystem->AddRestoreFunc( RestoreMaterialSystemObjects );
+	if ( materialSystemFactory )
 		InitDebugMaterials();
-		return true;
-	}
-	else
-	{
-		return false;
-	}
+	return true;
 }
 
 void CStudioRender::Shutdown( void )
@@ -217,7 +227,10 @@ void CStudioRender::Shutdown( void )
 		m_pMaterialSystem->RemoveReleaseFunc( ReleaseMaterialSystemObjects );
 		m_pMaterialSystem->RemoveRestoreFunc( RestoreMaterialSystemObjects );
 	}
-	ShutdownDebugMaterials();
+	if ( m_pMaterialMRMWireframe )
+		ShutdownDebugMaterials();
+	m_pMaterialSystem = NULL;
+	m_pMaterialSystemHardwareConfig = NULL;
 }
 
 void CStudioRender::BeginFrame( void )
@@ -370,6 +383,9 @@ void CStudioRender::UnloadModel( studiohwdata_t *pHardwareData )
 
 void CStudioRender::UpdateConfig( const StudioRenderConfig_t& config )
 {
+	// Mod search paths are available only after MaterialSystem::ModInit.
+	if ( !m_pMaterialMRMWireframe )
+		InitDebugMaterials();
 	memcpy( &m_Config, &config, sizeof( m_Config ) );
 	if( config.bNormals )
 	{
@@ -1005,7 +1021,7 @@ bool CStudioRender::ComputeEyeSetup( const StudioEyeInput &input, const StudioEy
     float *weights, unsigned int count, StudioEyeOutput &output ) const
 { return StudioEyeSetup::Compute( input, eyelid, weights, count, output ); }
 
-static IMaterial *ResolveStudioMeshMaterial( IStudioRender *renderer, IMaterial *original, bool prepare )
+static IMaterial *ResolveStudioMeshMaterial( IStudioRender038 *renderer, IMaterial *original, bool prepare )
 {
     CStudioRender *studio = static_cast<CStudioRender *>( renderer );
     return prepare ? studio->PrepareModelMeshMaterial( original ) : studio->GetModelMeshMaterial( original );

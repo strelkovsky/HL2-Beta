@@ -59,6 +59,8 @@
 #include "traceinit.h"
 #include "host_saverestore.h"
 #include "l_studio.h"
+#include "tier3/tier3.h"
+#include "datacache/imdlcache.h"
 #include "gl_cvars.h"
 #include "demo.h"
 #include "cdll_engine_int.h"
@@ -1493,6 +1495,7 @@ void _Host_RunFrame (float time)
 
 	// decide the simulation time
 	Host_AccumulateTime ( time );
+	g_pMDLCache->MarkFrame();
 
 	_Host_SetGlobalTime();
 
@@ -2275,6 +2278,7 @@ bool Host_NewGame( char *mapName, bool loadGame, bool background )
 	// Dedicated server triggers map load here.
 	if ( isDedicated )
 	{
+		g_pMDLCache->EndMapLoad();
 		GetTestScriptMgr()->CheckPoint( "FinishedMapLoad" );
 	}
 

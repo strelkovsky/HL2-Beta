@@ -26,6 +26,10 @@
     <ClCompile Include="..\public\mempool.cpp" />
     <ClCompile Include="..\public\tier0\memoverride.cpp" />
     <ClCompile Include="datacache.cpp" />
+    <ClCompile Include="..\public\utlsymbol.cpp" />
+    <ClCompile Include="mdlcache.cpp" />
+    <ClCompile Include="..\engine\ucrt_memimports.cpp" />
+    <ClInclude Include="..\public\datacache\imdlcache.h" />
     <ClInclude Include="datacache.h" />
     <ClInclude Include="datacache_common.h" />
     <ClInclude Include="..\public\datacache\idatacache.h" />

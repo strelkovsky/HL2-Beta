@@ -277,7 +277,7 @@ namespace
 class StudioMeshCollection : public IStudioMeshCollection
 {
 public:
-    StudioMeshCollection( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver ) : m_materials( materials ), m_renderer( renderer ), m_resolver( resolver ) {}
+    StudioMeshCollection( IMaterialSystem *materials, IStudioRender038 *renderer, StudioMeshMaterialResolver resolver ) : m_materials( materials ), m_renderer( renderer ), m_resolver( resolver ) {}
     ~StudioMeshCollection() { Clear(); }
     virtual bool Add( IMaterial *const *materials, unsigned int materialCount, const IStudioMeshSource &source,
                       unsigned int body, unsigned int model, unsigned int mesh, unsigned int lod, bool software )
@@ -635,14 +635,14 @@ private:
         bool software;
     };
     IMaterialSystem *m_materials;
-    IStudioRender *m_renderer;
+    IStudioRender038 *m_renderer;
     StudioMeshMaterialResolver m_resolver;
     std::vector<Entry> m_entries;
     std::vector<BodyPart> m_bodyParts;
     std::vector<float> m_lodSwitches;
 };
 
-IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender *renderer, StudioMeshMaterialResolver resolver )
+IStudioMeshCollection *StudioMeshCollectionCreate( IMaterialSystem *materials, IStudioRender038 *renderer, StudioMeshMaterialResolver resolver )
 { return materials && renderer && resolver ? new StudioMeshCollection( materials, renderer, resolver ) : NULL; }
 
 void StudioMeshCollectionDestroy( IStudioMeshCollection *collection )

@@ -8,6 +8,7 @@
 #include "tier0/dbg.h"
 #include "istudiorender.h"
 #include "datacache/idatacache.h"
+#include "datacache/imdlcache.h"
 #include "vgui/IVGui.h"
 #include "vgui/IInput.h"
 #include "vgui/IPanel.h"
@@ -36,6 +37,8 @@ vgui::ILocalize *g_pVGuiLocalize = 0;
 vgui::ISchemeManager *g_pVGuiSchemeManager = 0;
 vgui::ISystem *g_pVGuiSystem = 0;
 IDataCache *g_pDataCache = 0;
+IMDLCache *g_pMDLCache = 0;
+IMDLCache *mdlcache = 0;
 IPhysicsCollision *g_pPhysicsCollision = 0;
 
 
@@ -47,7 +50,7 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 {
 	// Don't connect twice..
 	Assert( !g_pStudioRender && !studiorender && !g_pMatSystemSurface && !g_pVGui && !g_pVGuiPanel && !g_pVGuiInput &&
-		!g_pVGuiSurface && !g_pDataCache && !g_pPhysicsCollision && !g_pVGuiLocalize &&
+		!g_pVGuiSurface && !g_pDataCache && !g_pMDLCache && !mdlcache && !g_pPhysicsCollision && !g_pVGuiLocalize &&
 		!g_pVGuiSchemeManager && !g_pVGuiSystem );
 
 	for ( int i = 0; i < nFactoryCount; ++i )
@@ -92,6 +95,10 @@ void ConnectTier3Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 		{
 			g_pDataCache = (IDataCache*)pFactoryList[i]( DATACACHE_INTERFACE_VERSION, NULL );
 		}
+		if ( !g_pMDLCache )
+		{
+			g_pMDLCache = mdlcache = (IMDLCache*)pFactoryList[i]( MDLCACHE_INTERFACE_VERSION, NULL );
+		}
 		if ( !g_pPhysicsCollision )
 		{
 			g_pPhysicsCollision = ( IPhysicsCollision* )pFactoryList[i]( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL );
@@ -112,5 +119,7 @@ void DisconnectTier3Libraries()
 	g_pVGuiSystem = 0;
 	g_pMatSystemSurface = 0;
 	g_pDataCache = 0;
+	g_pMDLCache = 0;
+	mdlcache = 0;
 	g_pPhysicsCollision = 0;
 }

@@ -2779,7 +2779,7 @@ CON_COMMAND( studio_missing_model_test, "Verify missing models use native ERROR 
     else Warning("studio_missing_model_test: failed (native %d, no legacy %d, geometry %d)\n",native,noLegacy,geometry);
 }
 
-CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model uses release ERROR data." )
+CON_COMMAND( studio_legacy_rejection_test, "Verify MDL 37 loads directly and unsupported older models use ERROR." )
 {
     if (Cmd_Argc()!=2) { Msg("Usage: studio_legacy_rejection_test models/path/legacy.mdl\n"); return; }
     std::vector<unsigned char> bytes;
@@ -2787,6 +2787,16 @@ CON_COMMAND( studio_legacy_rejection_test, "Verify an existing old-format model 
         StudioFormat::ReadI32(bytes.data(),4)<32 || StudioFormat::ReadI32(bytes.data(),4)>37)
     { Warning("studio_legacy_rejection_test: expected an existing MDL version 32-37\n"); return; }
     model_t *model=modelloader->GetModelForName(Cmd_Argv(1),IModelLoader::FMODELLOADER_CLIENT);
+    if (StudioFormat::ReadI32(bytes.data(),4)==STUDIO_VERSION)
+    {
+        studiohdr_t *hdr=model ? modelinfo->GetStudiomodel(model) : NULL;
+        const bool legacy=hdr && bytes.size()>=sizeof(studiohdr_t) && hdr->version==STUDIO_VERSION &&
+            hdr->checksum==StudioFormat::ReadI32(bytes.data(),8) && Mdl44Sequence::EqualName(model->name,Cmd_Argv(1));
+        if (legacy && Mod_EnsureLegacyStudioMeshes(model) && model->studio.studiomeshLoaded)
+            Msg("studio_legacy_rejection_test: %s OK (MDL %d, checksum %d, hardware data)\n",model->name,hdr->version,hdr->checksum);
+        else Warning("studio_legacy_rejection_test: %s failed (MDL 37)\n",Cmd_Argv(1));
+        return;
+    }
     StudioModelData data;
     const bool native=model && modelloader->GetStudioModelData(model,data) && data.header &&
         data.header->version==44 && Mdl44Sequence::EqualName(model->name,"models/error.mdl");

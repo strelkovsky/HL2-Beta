@@ -63,7 +63,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "utlbuffer.h"
 
-bool ConvertVPhysicsModelData( const byte *data, int size, int solidCount, CUtlBuffer &converted );
 bool Mdl44AddNativeDecal( void *list, const model_t *model, const matrix3x4_t *worldBones,
 	const Ray_t &ray, const Vector &up, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod );
 
@@ -151,192 +150,29 @@ void StudioApplyModelLighting( const LightingState_t &state, ITexture *cubemap, 
 //=============================================================================
 
 
-/*
-=================
-Mod_LoadStudioModel
-=================
-*/
-bool Mod_LoadStudioModel (model_t *mod, void *buffer, bool zerostructure )
+void Mod_ReleaseStudioModel( model_t *mod )
 {
-	byte				*pin, *pout;
-	studiohdr_t			*phdr;
-
-	int					version;
-
-	pin = (byte *)buffer;
-
-	phdr = (studiohdr_t *)pin;
-
-	Studio_ConvertStudioHdrToNewVersion( phdr );
-	
-	version = LittleLong (phdr->version);
-	if (version != STUDIO_VERSION)
-	{
-		memset( phdr, 0, sizeof( studiohdr_t ));
-
-		Msg("%s has wrong version number (%i should be %i)\n", mod->name, version, STUDIO_VERSION);
-		return false;
-	}
-
-
-	// Make sure we don't have too many verts in each model (will kill decal vertex caching if so)
-	int bodyPartID;
-	for( bodyPartID = 0; bodyPartID < phdr->numbodyparts; bodyPartID++ )
-	{
-		mstudiobodyparts_t *pBodyPart = phdr->pBodypart( bodyPartID );
-		int modelID;
-		for( modelID = 0; modelID < pBodyPart->nummodels; modelID++ )
-		{
-			mstudiomodel_t *pModel = pBodyPart->pModel( modelID );
-//			Assert( pModel->numvertices < MAXSTUDIOVERTS );
-			if( pModel->numvertices >= MAXSTUDIOVERTS )
-			{
-				Warning( "%s exceeds MAXSTUDIOVERTS (%d >= %d)\n", phdr->name, pModel->numvertices,
-					( int )MAXSTUDIOVERTS );
-				return false;
-			}
-		}
-	}
-
-	mod->type = mod_studio;
-	// clear out studio specific data if loading for the first time
-	if ( zerostructure )
-	{
-		memset( &mod->studio, 0, sizeof(mod->studio) );
-	}
-
-	// Allocate cache space for a working header, texture data and old (3*byte*256) palettes
-	Cache_Alloc( &mod->cache, phdr->length, mod->name );
-	if (!mod->cache.data)
-		return false;
-
-	pout = (byte *)mod->cache.data;
-
-//
-// move the complete, relocatable alias model to the cache
-//	
-	memcpy( pout, pin, phdr->length );
-
-	VectorCopy( phdr->hull_min, mod->mins );
-	VectorCopy( phdr->hull_max, mod->maxs );
-	mod->radius = 0;
-	for ( int i = 0; i < 3; i++ )
-	{
-		if ( fabs(mod->mins[i]) > mod->radius )
-			mod->radius = fabs(mod->mins[i]);
-		if ( fabs(mod->maxs[i]) > mod->radius )
-			mod->radius = fabs(mod->maxs[i]);
-	}
-
-	if (version != STUDIO_VERSION)
-	{
-		return false;
-	}
-	else
-	{
-		// force the collision to load
-		Mod_VCollide( mod );
-		return true;
-	}
+	g_pMDLCache->Flush( mod->studio.m_hMDL, MDLCACHE_FLUSH_STUDIOHWDATA );
 }
 
-//-----------------------------------------------------------------------------
-// Release static meshes when task switch happens
-//-----------------------------------------------------------------------------
-
-void Mod_ReleaseStudioModel(model_t *mod)
+void Mod_UnloadStudioModel( model_t *mod )
 {
-	if( mod->studio.studiomeshLoaded )
-	{
-		g_pStudioRender->UnloadModel( &mod->studio.hardwareData );
-		memset( &mod->studio.hardwareData, 0, sizeof( mod->studio.hardwareData ) );
-		mod->studio.studiomeshLoaded = false;
-	}
-}
- 
-static void Mod_FreeVCollide( model_t *pModel )
-{
-	if ( !pModel->studio.vcollisionLoaded )
-		return;
-
-	pModel->studio.vcollisionLoaded = false;
-	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	physcollision->VCollideUnload( pCollide );
+	g_pMDLCache->Flush( mod->studio.m_hMDL, MDLCACHE_FLUSH_STUDIOHWDATA | MDLCACHE_FLUSH_VCOLLIDE );
+	mod->studio.vcollisionLoaded = false;
 }
 
-// Call destructors on certain things in the map.
-void Mod_UnloadStudioModel(model_t *mod)
-{
-	if( mod->studio.studiomeshLoaded )
-	{
-		g_pStudioRender->UnloadModel( &mod->studio.hardwareData );
-		memset( &mod->studio.hardwareData, 0, sizeof( mod->studio.hardwareData ) );
-		mod->studio.studiomeshLoaded = false;
-	}
-	Mod_FreeVCollide( mod );
-	if( Cache_Check( &mod->cache ) )
-	{
-		Cache_Free( &mod->cache );
-	}
-}
-
-//=============================================================================
 vcollide_t *Mod_VCollide( model_t *pModel )
 {
-	if ( pModel->type != mod_studio )
-	{
+	if ( !pModel || pModel->type != mod_studio )
 		return NULL;
+
+	if ( !( pModel->needload & IModelLoader::FMODELLOADER_LOADED ) || pModel->studio.nativeStudio44 )
+	{
+		StudioModelData data;
+		modelloader->GetOrLoadStudioModelData( pModel, data );
 	}
 
-	if ( pModel->studio.vcollisionLoaded )
-	{
-		// We've loaded an empty collision file or no file was found, so return NULL
-		if ( !pModel->studio.vcollisionData.solidCount )
-			return NULL;
-
-		return &pModel->studio.vcollisionData;
-	}
-
-	// load the collision data
-	pModel->studio.vcollisionLoaded = true;
-	// clear existing data
-	memset( &pModel->studio.vcollisionData, 0, sizeof( pModel->studio.vcollisionData ) );
-
-	// A native header can be evicted independently of the collision data.
-	// Reload it before reading the PHY: both reads may use temporary storage,
-	// and Studio_LoadModel may re-enter Mod_VCollide while the flag above is set.
-	StudioModelHeaderInfo modelInfo;
-	if ( !modelloader->GetStudioHeaderInfo( pModel, modelInfo ) ) return NULL;
-
-	char fileName[256];
-	int fileSize = 0;
-
-	COM_StripExtension( pModel->name, fileName, sizeof( fileName ) );
-	COM_DefaultExtension( fileName, ".PHY", sizeof( fileName ) );
-	
-	// load into tempalloc
-	byte *buf = COM_LoadFile( fileName, 2, &fileSize );
-	if ( !buf )
-		return NULL;
-
-	if ( fileSize < (int)sizeof(phyheader_t) ) return NULL;
-	phyheader_t header;
-	memcpy( &header, buf, sizeof(header) );
-	buf += sizeof(header);
-	fileSize -= sizeof(header);
-
-	if ( header.size != sizeof(header) || header.solidCount <= 0 )
-		return NULL;
-
-	vcollide_t *pCollide = &pModel->studio.vcollisionData;
-	if ( modelInfo.checksum != header.checkSum )
-	{ Warning( "PHY checksum mismatch for %s\n", pModel->name ); return NULL; }
-	CUtlBuffer converted( 0, fileSize );
-	if ( !ConvertVPhysicsModelData( buf, fileSize, header.solidCount, converted ) )
-	{ Warning( "Invalid VPHY data in %s\n", fileName ); return NULL; }
-	physcollision->VCollideLoad( pCollide, header.solidCount, (const char *)converted.Base(), converted.TellPut() );
-	
-	return pCollide;
+	return g_pMDLCache->GetVCollide( pModel->studio.m_hMDL );
 }
 
 
@@ -794,15 +630,13 @@ float Engine_WorldLightAngle( const dworldlight_t *wl, const Vector& lnormal, co
 	return 0;
 }
 
-static CSysModule *g_pStudioRenderModule = NULL;
-
 #ifdef _DEBUG
 CON_COMMAND( studio_render_interface_test, "Verify current and previous StudioRender interface names." )
 {
-    CreateInterfaceFn factory=g_pStudioRenderModule ? Sys_GetFactory(g_pStudioRenderModule) : NULL;
+    CreateInterfaceFn factory=Sys_GetFactory( "studiorender.dll" );
     void *current=factory ? factory(STUDIO_RENDER_INTERFACE_VERSION,NULL) : NULL;
     void *previous=factory ? factory(STUDIO_RENDER_V37_INTERFACE_VERSION,NULL) : NULL;
-    if (current && current==g_pStudioRender && previous==current)
+    if (current && current==g_pStudioRender && previous && previous==factory(STUDIO_RENDER_V38_INTERFACE_VERSION,NULL))
         Msg("studio_render_interface_test: OK (%s and %s)\n",STUDIO_RENDER_INTERFACE_VERSION,STUDIO_RENDER_V37_INTERFACE_VERSION);
     else Warning("studio_render_interface_test: failed (current %d, previous %d, engine %d)\n",current!=NULL,previous!=NULL,current==g_pStudioRender);
 }
@@ -810,50 +644,18 @@ CON_COMMAND( studio_render_interface_test, "Verify current and previous StudioRe
 
 void InitStudioRender( void )
 {
-	if ( g_pStudioRenderModule )
-		return;
-
-	g_pStudioRenderModule = FileSystem_LoadModule( "StudioRender.dll" );
-	if( !g_pStudioRenderModule )
-	{
-		Sys_Error( "Can't load StudioRender.dll\n" );
-	}
-	CreateInterfaceFn studioRenderFactory = Sys_GetFactory( g_pStudioRenderModule );
-	if (!studioRenderFactory )
-	{
-		Sys_Error( "Can't get factory for StudioRender.dll\n" );
-	}
-	g_pStudioRender = studiorender = ( IStudioRender * )studioRenderFactory( STUDIO_RENDER_INTERFACE_VERSION, NULL );
-	if (!g_pStudioRender)
-	{
-		Sys_Error( "Unable to init studio render system version %s\n", STUDIO_RENDER_INTERFACE_VERSION );
-	}
-
-	IClientStats* pStudioStats = ( IClientStats * )studioRenderFactory( INTERFACEVERSION_CLIENTSTATS, NULL );
+	IClientStats *pStudioStats = (IClientStats *)g_pStudioRender->QueryInterface( INTERFACEVERSION_CLIENTSTATS );
 	if (!pStudioStats)
 	{
 		Sys_Error( "Unable to init studio render stats version %s\n", INTERFACEVERSION_CLIENTSTATS );
 	}
 	g_EngineStats.InstallClientStats( pStudioStats );
 
-	g_pStudioRender->Init( g_AppSystemFactory, g_AppSystemFactory );
-
 	UpdateStudioRenderConfig();
 }
 
 void ShutdownStudioRender( void )
 {
-	if ( !g_pStudioRenderModule )
-		return;
-
-	if ( g_pStudioRender )
-	{
-		g_pStudioRender->Shutdown();
-	}
-	g_pStudioRender = studiorender = NULL;
-
-	FileSystem_UnloadModule( g_pStudioRenderModule );
-	g_pStudioRenderModule = NULL;
 }
 
 ConVar r_fullcull( "r_fullcull", "0" );

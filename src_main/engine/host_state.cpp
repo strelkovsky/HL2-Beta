@@ -7,6 +7,8 @@
 
 
 #include "host_state.h"
+#include "tier3/tier3.h"
+#include "datacache/imdlcache.h"
 #include "eiface.h"
 #include "quakedef.h"
 #include "server.h"
@@ -552,16 +554,20 @@ void CHostState::FrameUpdate( float time )
 		switch( m_currentState )
 		{
 		case HS_NEW_GAME:
+			g_pMDLCache->BeginMapLoad();
 			State_NewGame();
 			break;
 		case HS_LOAD_GAME:
+			g_pMDLCache->BeginMapLoad();
 			State_LoadGame();
 			break;
 		case HS_CHANGE_LEVEL_MP:
+			g_pMDLCache->BeginMapLoad();
 			m_flShortFrameTime = 0.5f;
 			State_ChangeLevelMP();
 			break;
 		case HS_CHANGE_LEVEL_SP:
+			g_pMDLCache->BeginMapLoad();
 			m_flShortFrameTime = 1.5f; // 1.5s of slower frames
 			State_ChangeLevelSP();
 			break;
@@ -575,6 +581,7 @@ void CHostState::FrameUpdate( float time )
 			State_Shutdown();
 			break;
 		case HS_RESTART:
+			g_pMDLCache->BeginMapLoad();
 			State_Restart();
 			break;
 		}

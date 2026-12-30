@@ -26,6 +26,7 @@
 #include "shadowmgr.h"
 #include "vcollide.h"
 #include "studio.h"
+#include "datacache/imdlcache.h"
 #include "qlimits.h"
 #include "cache.h"
 #include "host.h"
@@ -322,8 +323,7 @@ struct brushdata_t
 // only models with type "mod_studio" have this data
 struct studiodata_t
 {
-	// the vphysics.dll collision model
-	vcollide_t	vcollisionData;
+	MDLHandle_t	m_hMDL;
 
 	studiohwdata_t hardwareData;
 	

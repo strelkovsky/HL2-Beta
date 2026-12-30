@@ -20,6 +20,7 @@
 #include "filesystem.h"
 #include "filesystem_engine.h"
 #include "istudiorender.h"
+#include "tier3/tier3.h"
 #include "spritegn.h"
 #include "zone.h"
 #include "edict.h"
@@ -171,7 +172,7 @@ private:
 
 	// Studio models
     bool LoadStudioGeometry( const std::string &name, const std::shared_ptr<const StudioModelBuffer> &source, bool staticOnly, Mdl44::StudioModel &out );
-	void		Studio_LoadModel( model_t *mod, void *buffer );
+	void		Studio_LoadModel( model_t *mod );
 	void		Studio_UnloadModel( model_t *mod );
 
 	// Internal data
@@ -2271,24 +2272,8 @@ model_t *CModelLoader::ReferenceModel( const char *name, REFERENCETYPE reference
 // Input  : *entry - 
 //			referencetype - 
 //-----------------------------------------------------------------------------
-// Missing or invalid studio assets use the same release-format ERROR model.
-// The returned bytes follow COM_LoadStackFile's usual stack/temporary lifetime.
-static void *LoadReleaseErrorModel( const char *requested, void *stackBuffer, int stackSize )
-{
-    void *bytes=COM_LoadStackFile( "models/error.mdl", stackBuffer, stackSize );
-    StudioFormat::Header header;
-    if ( !bytes || com_filesize<=0 || !StudioFormat::ReadHeader( static_cast<const unsigned char *>(bytes),
-             static_cast<size_t>(com_filesize), sizeof(header), header ) )
-        Sys_Error( "Model %s could not be loaded and models/error.mdl is missing or invalid", requested );
-    return bytes;
-}
-
 model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 {
-	unsigned *buf = NULL;
-	// Try and avoid dirtying the cache heap
-	byte	stackbuf[64 * 1024];		
-
 	if ( referencetype )
 	{
 		mod->needload |= *referencetype;
@@ -2297,10 +2282,7 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 	// Only studio models use the cache system
 	if ( mod->type == mod_studio )
 	{
-		// Native model data has its own lifetime; eviction of the temporary
-		// legacy header does not mean the v44 model needs to be reloaded.
-		if ( modelloader->StudioMetadata().Find( mod ) ||
-			 ( !mod->studio.nativeStudio44 && Cache_Check( &mod->cache ) ) )
+		if ( modelloader->StudioMetadata().Find( mod ) || GetExtraData( mod ) )
 		{
 			Assert( FMODELLOADER_LOADED & mod->needload );
 			return mod;
@@ -2334,28 +2316,7 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 	}
 	else
 	{
-		// Load file to temporary space
-		buf = (unsigned *)COM_LoadStackFile (mod->name, stackbuf, sizeof(stackbuf));
-
-		if ( !buf || com_filesize < (int)sizeof(unsigned) )
-		{
-			Con_DPrintf("Model %s not found or truncated!\n", mod->name );
-			buf = static_cast<unsigned *>( LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) ) );
-			Q_strcpy( mod->name, "models/error.mdl" );
-		}
-
-		if ( LittleLong(*(unsigned *)buf) == IDSTUDIOHEADER )
-		{
-			mod->type = mod_studio;
-		}
-		else if (LittleLong(*(unsigned *)buf) == IDSPRITEHEADER )
-		{
-			Assert( 0 );
-		}
-		else
-		{
-			mod->type = mod_brush;
-		}
+		mod->type = mod_studio;
 	}
 
 	switch ( mod->type )
@@ -2365,8 +2326,7 @@ model_t	*CModelLoader::LoadModel( model_t *mod, REFERENCETYPE *referencetype )
 		break;
 
 	case mod_studio:
-		Assert( buf );
-		Studio_LoadModel( mod, buf );
+		Studio_LoadModel( mod );
 		break;
 
 	case mod_brush:
@@ -2495,6 +2455,10 @@ void CModelLoader::UnloadAllModels( bool checkreference )
 		{
 			if ( model->needload & FMODELLOADER_REFERENCEMASK )
 			{
+				if ( model->type == mod_studio && ( model->needload & FMODELLOADER_LOADED ) )
+				{
+					g_pMDLCache->MarkAsLoaded( model->studio.m_hMDL );
+				}
 				continue;
 			}
 		}
@@ -3418,63 +3382,150 @@ CON_COMMAND( studio_model_flags_recompute_test, "Verify studio material flags ar
 bool CModelLoader::EnsureLegacyStudioMeshes( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return false;
-	// Preserve lazy restoration, but never render a release model or stale
-	// cache entry through the legacy studio mesh layout.
 	StudioModelData nativeData;
-	GetOrLoadStudioModelData( model, nativeData );
-	return false;
+	if ( GetOrLoadStudioModelData( model, nativeData ) || !GetExtraData( model ) )
+		return false;
+
+	return g_pMDLCache->GetHardwareData( model->studio.m_hMDL ) != NULL;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *mod - 
 //-----------------------------------------------------------------------------
-void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
+class CMDLCacheNotify : public IMDLCacheNotify
 {
-	/*
-	if ( mod->needload & FMODELLOADER_LOADED )
+public:
+	virtual void OnDataLoaded( MDLCacheDataType_t type, MDLHandle_t handle );
+	virtual void OnDataUnloaded( MDLCacheDataType_t type, MDLHandle_t handle );
+
+	void SetBoundsFromStudioHdr( model_t *pModel, MDLHandle_t handle );
+};
+
+static CMDLCacheNotify s_MDLCacheNotify;
+
+void CMDLCacheNotify::SetBoundsFromStudioHdr( model_t *pModel, MDLHandle_t handle )
+{
+	studiohdr_t *pStudioHdr = g_pMDLCache->GetStudioHdr( handle );
+	if ( pStudioHdr->version == STUDIO_VERSION )
 	{
-		Con_DPrintf( "Studio model %s was flushed from cache without notice to CModelLoader\n", mod->name );
+		VectorCopy( pStudioHdr->hull_min, pModel->mins );
+		VectorCopy( pStudioHdr->hull_max, pModel->maxs );
 	}
-	*/
-
-	mod->needload |= FMODELLOADER_LOADED;
-
-	// Parse the SE2007 header under the original model identity. Legacy
-	// consumers must not interpret a different model as this model's header.
-	StudioFormat::Header nativeHeader;
-	const bool isNative44 = buffer && com_filesize > 0 && StudioFormat::ReadHeader( (const unsigned char *)buffer,
-		static_cast<size_t>(com_filesize), sizeof(nativeHeader), nativeHeader );
-	if ( isNative44 ) AttachStudioMetadata( mod, mod->name, (const unsigned char *)buffer, static_cast<size_t>(com_filesize) );
-
-	// This runtime accepts release models only. Missing, invalid and older
-	// studio models all resolve through the same release ERROR metadata.
-	if ( !modelloader->StudioMetadata().Find( mod ) )
+	else if ( !StudioFormat::Bounds( *(const StudioFormat::Header *)pStudioHdr, false, pModel->mins.Base(), pModel->maxs.Base() ) )
 	{
-		char stackbuf[1024];
-		Con_DPrintf( "Model %s can't be loaded!\n", mod->name );
-		void *errorBuffer=LoadReleaseErrorModel( mod->name, stackbuf, sizeof(stackbuf) );
-		AttachStudioMetadata( mod, "models/error.mdl", static_cast<const unsigned char *>(errorBuffer),
-		                      static_cast<size_t>(com_filesize) );
-		if ( !modelloader->StudioMetadata().Find( mod ) )
-			Sys_Error( "Model %s could not be loaded and models/error.mdl has invalid metadata", mod->name );
-		Q_strcpy( mod->name, "models/error.mdl" );
+		return;
 	}
-	Mod_VCollide( mod );
-
-	// Native spatial data comes from the same model header as its geometry.
-	StudioModelData nativeData;
-	float mins[3], maxs[3];
-	if ( GetStudioModelData( mod, nativeData ) && StudioFormat::Bounds( *nativeData.header, false, mins, maxs ) )
+	pModel->radius = 0.0f;
+	for ( int i = 0; i < 3; i++ )
 	{
-		mod->radius = 0;
-		for ( int i=0; i<3; ++i )
+		if ( fabs(pModel->mins[i]) > pModel->radius )
 		{
-			mod->mins[i]=mins[i]; mod->maxs[i]=maxs[i];
-			if ( fabs(mins[i]) > mod->radius ) mod->radius = fabs(mins[i]);
-			if ( fabs(maxs[i]) > mod->radius ) mod->radius = fabs(maxs[i]);
+			pModel->radius = fabs(pModel->mins[i]);
+		}
+
+		if ( fabs(pModel->maxs[i]) > pModel->radius )
+		{
+			pModel->radius = fabs(pModel->maxs[i]);
 		}
 	}
+}
+
+void CMDLCacheNotify::OnDataLoaded( MDLCacheDataType_t type, MDLHandle_t handle )
+{
+	model_t *pModel = (model_t*)g_pMDLCache->GetUserData( handle );
+	if ( !pModel )
+		return;
+
+	switch( type )
+	{
+	case MDLCACHE_STUDIOHDR:
+		SetBoundsFromStudioHdr( pModel, handle );
+		break;
+
+	case MDLCACHE_VCOLLIDE:
+		pModel->studio.vcollisionLoaded = true;
+		break;
+
+	case MDLCACHE_STUDIOHWDATA:
+		pModel->studio.hardwareData = *g_pMDLCache->GetHardwareData( handle );
+		pModel->studio.studiomeshLoaded = true;
+		ComputeFlags( pModel );
+		break;
+	}
+}
+
+void CMDLCacheNotify::OnDataUnloaded( MDLCacheDataType_t type, MDLHandle_t handle )
+{
+	model_t *pModel = (model_t*)g_pMDLCache->GetUserData( handle );
+	if ( !pModel )
+		return;
+
+	if ( type == MDLCACHE_STUDIOHWDATA )
+	{
+		memset( &pModel->studio.hardwareData, 0, sizeof( pModel->studio.hardwareData ) );
+		pModel->studio.studiomeshLoaded = false;
+	}
+	else if ( type == MDLCACHE_VCOLLIDE )
+	{
+		pModel->studio.vcollisionLoaded = false;
+	}
+}
+
+void ConnectMDLCacheNotify( )
+{
+	g_pMDLCache->SetCacheNotify( &s_MDLCacheNotify );
+}
+
+void DisconnectMDLCacheNotify( )
+{
+	g_pMDLCache->SetCacheNotify( NULL );
+}
+
+void CModelLoader::Studio_LoadModel( model_t *mod )
+{
+	if ( !( mod->needload & FMODELLOADER_LOADED ) )
+	{
+		mod->needload |= FMODELLOADER_LOADED;
+		memset( &mod->studio, 0, sizeof( mod->studio ) );
+		mod->studio.m_hMDL = g_pMDLCache->FindMDL( mod->name );
+		g_pMDLCache->SetUserData( mod->studio.m_hMDL, mod );
+	}
+
+	MDLHandle_t handle = mod->studio.m_hMDL;
+	bool bLoaded = g_pMDLCache->IsDataLoaded( handle, MDLCACHE_STUDIOHDR );
+	studiohdr_t *pStudioHdr = g_pMDLCache->LockStudioHdr( handle );
+	if ( !pStudioHdr )
+		Sys_Error( "Model %s could not be loaded and models/error.mdl is missing or invalid", mod->name );
+
+	if ( bLoaded )
+		s_MDLCacheNotify.SetBoundsFromStudioHdr( mod, handle );
+	if ( g_pMDLCache->IsErrorModel( handle ) )
+		Q_strcpy( mod->name, "models/error.mdl" );
+
+	// The beta interface returns a raw header for the lifetime of the model.
+	if ( pStudioHdr->version == STUDIO_VERSION )
+	{
+		g_pMDLCache->GetVCollide( handle );
+		if ( !g_LostVideoMemory ) ComputeFlags( mod );
+		return;
+	}
+
+	AttachStudioMetadata( mod, mod->name, (const unsigned char *)pStudioHdr, pStudioHdr->length );
+	g_pMDLCache->UnlockStudioHdr( handle );
+	if ( !modelloader->StudioMetadata().Find( mod ) )
+	{
+		if ( !Q_stricmp( mod->name, "models/error.mdl" ) )
+			Sys_Error( "models/error.mdl has invalid metadata" );
+		g_pMDLCache->SetUserData( handle, NULL );
+		g_pMDLCache->Release( handle );
+		mod->needload &= ~FMODELLOADER_LOADED;
+		Q_strcpy( mod->name, "models/error.mdl" );
+		Studio_LoadModel( mod );
+		return;
+	}
+
+	g_pMDLCache->GetVCollide( handle );
 	if ( !g_LostVideoMemory ) ComputeFlags( mod );
 }
 
@@ -3485,16 +3536,15 @@ void CModelLoader::Studio_LoadModel( model_t *mod, void *buffer )
 void CModelLoader::Studio_UnloadModel( model_t *mod )
 {
 	DetachStudioMetadata( mod );
+	MDLHandle_t handle = mod->studio.m_hMDL;
+	if ( !mod->studio.nativeStudio44 )
+		g_pMDLCache->UnlockStudioHdr( handle );
+	if ( g_pMDLCache->GetUserData( handle ) == mod )
+		g_pMDLCache->SetUserData( handle, NULL );
+	g_pMDLCache->Release( handle );
+	mod->studio.m_hMDL = MDLHANDLE_INVALID;
 	mod->studio.nativeStudio44 = false;
-	// leave these flags alone since we are going to return from alt-tab at some point.
-	//	Assert( !( mod->needload & FMODELLOADER_REFERENCEMASK ) );
 	mod->needload &= ~FMODELLOADER_LOADED;
-
-	Mod_UnloadStudioModel( mod );
-	if ( Cache_Check( &mod->cache ) )
-	{
-		Cache_Free( &mod->cache );
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -3566,9 +3616,14 @@ void *CModelLoader::GetExtraData( model_t *model )
 		}
 		break;
 	case mod_studio:
-		// Studio data is accessed through the pinned release header interface.
-		// Do not return old-layout cache entries or reload a compatibility model.
-		return NULL;
+		{
+			if ( !( model->needload & FMODELLOADER_LOADED ) || model->studio.nativeStudio44 ||
+				g_pMDLCache->GetUserData( model->studio.m_hMDL ) != model )
+				return NULL;
+			studiohdr_t *pHdr = g_pMDLCache->GetStudioHdr( model->studio.m_hMDL );
+			return pHdr && pHdr->version == STUDIO_VERSION ? pHdr : NULL;
+		}
+
 	default:
 	case mod_brush:
 		// Should never happen
@@ -3594,7 +3649,8 @@ bool CModelLoader::GetOrLoadStudioModelData( model_t *model, StudioModelData &da
 	if ( !model || model->type != mod_studio ) return false;
 	// A retained v37 compatibility header is not the native model. Reload the
 	// original MDL even while that cache entry is still present.
-	if ( model->studio.nativeStudio44 || !Cache_Check( &model->cache ) ) LoadModel( model, NULL );
+	if ( !model->name[0] ) return false;
+	if ( model->studio.nativeStudio44 || !( model->needload & FMODELLOADER_LOADED ) ) LoadModel( model, NULL );
 	return GetStudioModelData( model, data );
 }
 
@@ -3700,14 +3756,34 @@ void CModelLoader::ReleaseStudioGpuResources()
     m_StudioGpu.Clear();
 }
 
-// Read runtime header properties from the same pinned release model data used
-// for rendering and animation. Missing/old models have already been resolved
-// to the release ERROR model by Studio_LoadModel.
 bool CModelLoader::GetStudioHeaderInfo( model_t *model, StudioModelHeaderInfo &info )
 {
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
-	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
+	if ( !GetOrLoadStudioModelData( model, nativeData ) )
+	{
+		studiohdr_t *pHdr = (studiohdr_t *)GetExtraData( model );
+		if ( !pHdr ) return false;
+		StudioModelHeaderInfo result = {};
+		result.version = pHdr->version;
+		result.checksum = pHdr->checksum;
+		result.flags = pHdr->flags;
+		result.bodyPartCount = pHdr->numbodyparts;
+		result.bodyVariations = 1;
+		for ( int i = 0; i < pHdr->numbodyparts; ++i )
+		{
+			int count = pHdr->pBodypart( i )->nummodels;
+			if ( count > 0 && result.bodyVariations <= INT_MAX / count )
+				result.bodyVariations *= count;
+		}
+		result.hasRenderBounds = true;
+		memcpy( result.renderMins, pHdr->view_bbmin.Base(), sizeof( result.renderMins ) );
+		memcpy( result.renderMaxs, pHdr->view_bbmax.Base(), sizeof( result.renderMaxs ) );
+		result.hasIllumination = true;
+		memcpy( result.illumination, pHdr->illumposition.Base(), sizeof( result.illumination ) );
+		info = result;
+		return true;
+	}
 	const StudioFormat::Header &header = *nativeData.header;
 	StudioModelHeaderInfo result = {};
 	result.version = header.version;
@@ -3729,7 +3805,14 @@ bool CModelLoader::GetStudioCollisionInfo( model_t *model, StudioModelCollisionI
 {
 	if ( !model || model->type != mod_studio ) return false;
 	StudioModelData nativeData;
-	if ( !GetOrLoadStudioModelData( model, nativeData ) ) return false;
+	if ( !GetOrLoadStudioModelData( model, nativeData ) )
+	{
+		studiohdr_t *pHdr = (studiohdr_t *)GetExtraData( model );
+		if ( !pHdr ) return false;
+		info.contents = pHdr->contents;
+		info.surfaceProperty = pHdr->surfacepropindex ? pHdr->pszSurfaceProp() : "default";
+		return true;
+	}
 	StudioModelCollisionInfo result = {};
 	result.contents = nativeData.header->contents;
 	result.surfaceProperty = "default";
@@ -3744,8 +3827,10 @@ const char *CModelLoader::GetStudioKeyValueText( model_t *model )
 {
 	if ( !model || model->type != mod_studio ) return NULL;
 	StudioModelData nativeData;
-	return GetOrLoadStudioModelData( model, nativeData ) ?
-		nativeData.header->KeyValueText( nativeData.length ) : NULL;
+	if ( GetOrLoadStudioModelData( model, nativeData ) )
+		return nativeData.header->KeyValueText( nativeData.length );
+	studiohdr_t *pHdr = (studiohdr_t *)GetExtraData( model );
+	return pHdr ? pHdr->KeyValueText() : NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -3797,6 +3882,8 @@ void CModelLoader::Studio_RestoreModels( void )
 		StudioModelData nativeData;
 		if ( GetOrLoadStudioModelData( mod, nativeData ) )
 			ComputeFlags( mod );
+		else
+			EnsureLegacyStudioMeshes( mod );
 	}
 	Mdl44MapCacheRestoreLevelGpu();
 }

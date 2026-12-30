@@ -8,12 +8,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import struct
 import zipfile
 
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "datacache", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "datacache", "studiorender", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -71,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
     assert "] Shutdown " not in log, log
 
-    for module in ("inputsystem.dll", "datacache.dll", "vphysics.dll"):
+    for module in ("inputsystem.dll", "datacache.dll", "studiorender.dll", "vphysics.dll"):
         (binary / module).rename(work / module)
         run(expected="FAILED Load: " + module, calls=[])
         (work / module).rename(binary / module)
@@ -99,6 +100,10 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     with zipfile.ZipFile(root / "zip0.zip", "w") as archive:
         archive.writestr("packed.bin", b"abcdef")
         archive.writestr("empty.bin", b"")
+        for model, version in (("test37", 37), ("test44", 44), ("error", 44)):
+            header = struct.pack("<4sii64si", b"IDST", version, 123, model.encode(), 512)
+            archive.writestr(f"models/{model}.mdl", header.ljust(512, b"\0"))
+        archive.writestr("models/test44.vvd", struct.pack("<4s4i36xii", b"IDSV", 4, 123, 1, 0, 64, 64))
     for flags in ([], ["-noasync"]):
         run("-game", "my mod", "+map", "test", "-vulkan", *flags, env={"TEST_FILESYSTEM": "1"}, calls=lifecycle)
     (root / "zip0.zip").unlink()
@@ -107,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
               env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
-    for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "vphysics.dll"):
+    for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "studiorender.dll", "vphysics.dll"):
         assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
     assert log.count("] Shutdown VFileSystem009") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")

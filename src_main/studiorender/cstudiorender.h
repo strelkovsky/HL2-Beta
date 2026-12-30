@@ -116,12 +116,13 @@ struct DecalVertex_t
 //-----------------------------------------------------------------------------
 // Implementation of IStudioRender
 //-----------------------------------------------------------------------------
-class CStudioRender : public IStudioRender
+class CStudioRender : public IStudioRender038
 {
 public:
 	CStudioRender();
 	virtual ~CStudioRender();
 
+	InitReturnVal_t Init();
 	virtual bool Init( CreateInterfaceFn materialSystemFactory, CreateInterfaceFn materialSystemHWConfigFactory );
 	virtual void Shutdown( void );
 	

@@ -12,9 +12,13 @@
 | `CTier0AppSystem` | Хранит признак основной системы DLL. За него отвечает `IsPrimaryAppSystem()`. | [IAppSystem.h](../src_main/public/appframework/IAppSystem.h) |
 | `CTier1AppSystem` | Получает `ICvar` и `IProcessUtils`. Если доступен `g_pCVar`, регистрирует команды и переменные модуля в `Init` и снимает регистрацию в `Shutdown`. Параметр шаблона `ConVarFlag` передаётся в `ConVar_Register`. | [tier1.h](../src_main/public/tier1/tier1.h) · [tier1.cpp](../src_main/tier1/tier1.cpp) |
 | `CTier2AppSystem` | Получает файловую систему, MaterialSystem и конфигурацию оборудования. Заполняет `g_pFullFileSystem`, `materials`, `g_pMaterialSystem`, `g_pMaterialSystemHardwareConfig`. | [tier2.h](../src_main/public/tier2/tier2.h) · [tier2.cpp](../src_main/tier2/tier2.cpp) |
-| `CTier3AppSystem` | Получает StudioRender, интерфейсы VGUI, `IMatSystemSurface` и `IPhysicsCollision`. | [tier3.h](../src_main/public/tier3/tier3.h) · [tier3.cpp](../src_main/tier3/tier3.cpp) |
+| `CTier3AppSystem` | Получает StudioRender, `IDataCache`, `IMDLCache`, интерфейсы VGUI, `IMatSystemSurface` и `IPhysicsCollision`. | [tier3.h](../src_main/public/tier3/tier3.h) · [tier3.cpp](../src_main/tier3/tier3.cpp) |
 
 Функции `ConnectTier*Libraries` запрашивают интерфейсы у переданных фабрик по строкам версий. Они заполняют указатели в текущем модуле. Недоступный интерфейс может остаться равным `NULL` даже после успешного `BaseClass::Connect`. Каждая система проверяет обязательные для неё зависимости сама.
+
+[CMDLCache](../src_main/datacache/mdlcache.cpp) предоставляет `MDLCache004` и `VStudioDataCache005` через один экземпляр в `datacache.dll`. Лаунчер регистрирует оба интерфейса перед [CStudioRenderContext](../src_main/studiorender/studiorendercontext.cpp). Контекст получает `IStudioDataCache` в `Connect`. Движок устанавливает обработчик уведомлений через `ConnectMDLCacheNotify` и снимает его при отключении.
+
+Новый интерфейс контекста имеет версию `VStudioRender039`. В проекте имя `VStudioRender025` уже используется для прежнего интерфейса загрузки моделей. Запрос `VStudioRender038` по-прежнему возвращает исходный интерфейс рендера без методов `IAppSystem`.
 
 ## Кто отвечает за запуск
 

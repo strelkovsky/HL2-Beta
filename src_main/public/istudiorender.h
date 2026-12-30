@@ -12,6 +12,7 @@
 #endif
 
 #include "interface.h"
+#include "appframework/IAppSystem.h"
 #include "vector.h"
 #include "utlbuffer.h"
 #include "studio_mesh_source.h"
@@ -81,7 +82,8 @@ struct StudioRenderConfig_t
 // Studio render interface
 //-----------------------------------------------------------------------------
 
-#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender038"
+#define STUDIO_RENDER_INTERFACE_VERSION "VStudioRender039"
+#define STUDIO_RENDER_V38_INTERFACE_VERSION "VStudioRender038"
 #define STUDIO_RENDER_V37_INTERFACE_VERSION "VStudioRender037"
 #define STUDIO_RENDER_V36_INTERFACE_VERSION "VStudioRender036"
 #define STUDIO_RENDER_V35_INTERFACE_VERSION "VStudioRender035"
@@ -184,7 +186,19 @@ struct DrawModelInfo_t
 //-----------------------------------------------------------------------------
 class StudioMaterialView;
 
-class IStudioRender
+struct vertexFileHeader_t;
+#define STUDIO_DATA_CACHE_INTERFACE_VERSION "VStudioDataCache005"
+
+abstract_class IStudioDataCache : public IAppSystem
+{
+public:
+	virtual bool VerifyHeaders( studiohdr_t *pStudioHdr ) = 0;
+	virtual vertexFileHeader_t *CacheVertexData( studiohdr_t *pStudioHdr ) = 0;
+};
+
+
+// Original beta render interface, also used by the standalone model tools.
+class IStudioRender038
 {
 public:
 	// Initializes, shutdowns the studio render library
@@ -315,6 +329,14 @@ public:
 	virtual unsigned int NativeDecalCount( const void *list ) const = 0;
 	virtual bool DrawNativeDecals( const void *list, const float *modelToWorld, const float *bones, unsigned int boneCount, int body, unsigned int lod, class IStudioMeshFaceCallback *flex, void *proxyData, float alpha, const float *color ) = 0;
 	virtual bool AddNativeDecal( void *list, const struct StudioGeometryDataView &geometry, const float *poseToDecal, unsigned int boneCount, IMaterial *material, float radius, int body, bool noPokeThru, int maxLod ) = 0;
+};
+
+class IStudioRender : public IAppSystem, public IStudioRender038
+{
+public:
+	using IAppSystem::Init;
+	using IAppSystem::Shutdown;
+	using IStudioRender038::Init;
 };
 
 extern IStudioRender *g_pStudioRender;

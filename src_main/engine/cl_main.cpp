@@ -21,6 +21,8 @@
 #include "vid.h"
 #include "vgui_baseui_interface.h"
 #include "host_state.h"
+#include "tier3/tier3.h"
+#include "datacache/imdlcache.h"
 #include "server.h"
 #include "checksum_engine.h"
 #include "cl_servercache.h"
@@ -220,6 +222,7 @@ void CL_CheckClientState( void )
 			EngineVGui()->NotifyOfServerConnect( com_gamedir, *((int *)IPPtr), NET_NetToHostShort(port), NET_NetToHostShort(port) );
 		}
 
+		g_pMDLCache->EndMapLoad();
 		HostState_OnClientConnected();
 		GetTestScriptMgr()->CheckPoint( "FinishedMapLoad" );
 

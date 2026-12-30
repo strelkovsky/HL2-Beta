@@ -29,6 +29,8 @@
 #include "filesystem_init.h"
 #include "filesystem.h"
 #include "datacache/idatacache.h"
+#include "datacache/imdlcache.h"
+#include "istudiorender.h"
 #include "vphysics_interface.h"
 #include "console.h"
 #include "vstdlib/ICommandLine.h"
@@ -39,6 +41,9 @@
 #include "VGuiMatSurface/IMatSystemSurface.h"
 #include "vgui_controls/controls.h"
 #endif
+
+void ConnectMDLCacheNotify();
+void DisconnectMDLCacheNotify();
 
 IPhysics *g_pPhysics = NULL;
 IHammer *g_pHammer = NULL;
@@ -310,6 +315,15 @@ public:
 			return false;
 		if ( !g_pDataCache && !AddSystem( LoadModule( "datacache.dll" ), DATACACHE_INTERFACE_VERSION ) )
 			return false;
+		if ( !g_pMDLCache )
+		{
+			AppModule_t dataCache = LoadModule( "datacache.dll" );
+			if ( !AddSystem( dataCache, MDLCACHE_INTERFACE_VERSION ) ||
+				 !AddSystem( dataCache, STUDIO_DATA_CACHE_INTERFACE_VERSION ) )
+				return false;
+		}
+		if ( !g_pStudioRender && !AddSystem( LoadModule( "studiorender.dll" ), STUDIO_RENDER_INTERFACE_VERSION ) )
+			return false;
 		if ( !g_pPhysics && !AddSystem( LoadModule( "vphysics.dll" ), VPHYSICS_INTERFACE_VERSION ) )
 			return false;
 		if ( !g_pMatSystemSurface && !AddSystem( LoadModule( "vguimatsurface.dll" ), VGUI_SURFACE_INTERFACE_VERSION ) )
@@ -326,7 +340,7 @@ public:
 			ConnectTier1Libraries( &factory, 1 );
 		}
 		g_pInputSystem = (IInputSystem *)factory( INPUTSYSTEM_INTERFACE_VERSION, NULL );
-		if ( !g_pMatSystemSurface || !g_pVGui || !g_pDataCache || !g_pPhysicsCollision )
+		if ( !g_pMatSystemSurface || !g_pVGui || !g_pDataCache || !g_pMDLCache || !g_pStudioRender || !g_pPhysicsCollision )
 		{
 			DisconnectTier3Libraries();
 			ConnectTier3Libraries( &factory, 1 );
@@ -453,7 +467,7 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 	// Launchers 001/002 and older editor hosts load the DLL without adding it as a system.
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
 	g_pPhysics = (IPhysics*)factory( VPHYSICS_INTERFACE_VERSION, NULL );
-	if ( !g_pDataCache || !g_pPhysics || !g_pInputSystem || !g_pMatSystemSurface || !g_pVGui || ( m_bOwnsMaterialSystem && !g_pCVar ) )
+	if ( !g_pDataCache || !g_pMDLCache || !g_pStudioRender || !g_pPhysics || !g_pInputSystem || !g_pMatSystemSurface || !g_pVGui || ( m_bOwnsMaterialSystem && !g_pCVar ) )
 	{
 		m_pLegacySystems = new CLegacyAppSystemGroup;
 		if ( m_pLegacySystems->Startup() != INIT_OK )
@@ -478,18 +492,22 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 		g_pMaterialSystemHardwareConfig = materials->GetHardwareConfig( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
 	}
 
-	if ( !g_pDataCache || !g_pPhysics || !Shader_Connect( true ) )
+	if ( !g_pDataCache || !g_pMDLCache || !g_pStudioRender || !g_pPhysics || !Shader_Connect( true ) )
 	{
 		Disconnect();
 		return false;
 	}
 
 	g_pHammer = (IHammer *)factory( INTERFACEVERSION_HAMMER, NULL );
+	ConnectMDLCacheNotify();
 	return true;
 }
 
 void CEngineAPI::Disconnect()
 {
+	if ( g_pMDLCache )
+		DisconnectMDLCacheNotify();
+
 	// A failed startup can skip RunListenServer and OnShutdown.
 	if ( g_AppSystemFactory && m_StartupInfo.m_pBaseDirectory )
 	{
@@ -996,11 +1014,20 @@ bool CModAppSystemGroup::Create()
 		!AddSystem( LoadModule( "vphysics.dll" ), VPHYSICS_INTERFACE_VERSION ) )
 		return false;
 
-	if ( IsServerOnly() && !FindSystem( DATACACHE_INTERFACE_VERSION ) &&
-		!AddSystem( LoadModule( "datacache.dll" ), DATACACHE_INTERFACE_VERSION ) )
-		return false;
+	if ( IsServerOnly() )
+	{
+		AppSystemInfo_t appSystems[] =
+		{
+			{ "datacache.dll", DATACACHE_INTERFACE_VERSION },
+			{ "datacache.dll", MDLCACHE_INTERFACE_VERSION },
+			{ "datacache.dll", STUDIO_DATA_CACHE_INTERFACE_VERSION },
+			{ "studiorender.dll", STUDIO_RENDER_INTERFACE_VERSION },
+			{ "", "" }
+		};
+		if ( !AddSystems( appSystems ) )
+			return false;
+	}
 
-	// The dedicated server does not provide ICvar.
 	if ( m_bOwnsCvar )
 	{
 		if ( !AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) ||
@@ -1121,6 +1148,7 @@ bool CModAppSystemGroup::PreInit()
 	{
 		CreateInterfaceFn factory = GetFactory();
 		ConnectTier3Libraries( &factory, 1 );
+		ConnectMDLCacheNotify();
 	}
 	return true;
 }
@@ -1169,7 +1197,10 @@ int CModAppSystemGroup::Main()
 void CModAppSystemGroup::PostShutdown()
 {
 	if ( IsServerOnly() )
+	{
+		DisconnectMDLCacheNotify();
 		DisconnectTier3Libraries();
+	}
 
 	if ( m_bOwnsCvar )
 	{

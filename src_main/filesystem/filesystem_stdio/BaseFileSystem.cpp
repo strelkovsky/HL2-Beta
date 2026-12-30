@@ -386,6 +386,7 @@ bool CBaseFileSystem::PreparePackFile( CSearchPath& packfile, int offsetofpackin
 		if ( Read( name, header.fileNameLength, handle ) != header.fileNameLength )
 		{ valid = false; break; }
 		name[header.fileNameLength] = 0;
+		FixSlashes( name );
 		strlwr( name );
 		files[i].m_Name = g_PathIDTable.AddString( name );
 		files[i].filepos = (int)header.relativeOffsetOfLocalHeader;
@@ -885,6 +886,7 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 		CPackFileEntry search;
 		char *temp = (char *)_alloca( strlen( pFileName ) + 1 );
 		strcpy( temp, pFileName );
+		FixSlashes( temp );
 		strlwr( temp );
 
 		search.m_Name = g_PathIDTable.AddString( temp );
@@ -1314,6 +1316,7 @@ int CBaseFileSystem::FastFindFile( const CSearchPath *path, const char *pFileNam
 		CPackFileEntry search;
 		char *temp = (char *)_alloca( strlen( pFileName ) + 1 );
 		strcpy( temp, pFileName );
+		FixSlashes( temp );
 		strlwr( temp );
 
 		search.m_Name = g_PathIDTable.AddString( temp );

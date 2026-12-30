@@ -29,7 +29,6 @@ struct dvis_t;
 struct dworldlight_t;
 struct decallist_t;
 
-bool	Mod_LoadStudioModel( model_t *mod, void *buffer, bool zerostructure );
 void	Mod_UnloadStudioModel(model_t *mod);
 void	Mod_ReleaseStudioModel(model_t* mod);
 

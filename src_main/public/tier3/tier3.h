@@ -22,6 +22,7 @@
 class IStudioRender;
 class IMatSystemSurface;
 class IDataCache;
+class IMDLCache;
 class IPhysicsCollision;
 
 namespace vgui
@@ -53,6 +54,8 @@ extern vgui::ILocalize *g_pVGuiLocalize;
 extern vgui::ISchemeManager *g_pVGuiSchemeManager;
 extern vgui::ISystem *g_pVGuiSystem;
 extern IDataCache *g_pDataCache;	// FIXME: Should IDataCache be in tier2?
+extern IMDLCache *g_pMDLCache;
+extern IMDLCache *mdlcache;
 extern IPhysicsCollision *g_pPhysicsCollision;
 
 

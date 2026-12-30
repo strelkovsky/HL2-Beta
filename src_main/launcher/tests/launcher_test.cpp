@@ -7,6 +7,8 @@
 #include "filesystem.h"
 #include "utlbuffer.h"
 #include "datacache/idatacache.h"
+#include "datacache/imdlcache.h"
+#include "istudiorender.h"
 #include "vstdlib/jobthread.h"
 #include "vphysics_interface.h"
 #include "vphysics/object_hash.h"
@@ -87,11 +89,51 @@ public:
 	bool AreConVarsLinkable( const ConVar *, const ConVar * ) override { return true; }
 };
 
+static void TestMDLCache( CreateInterfaceFn factory )
+{
+	auto *cache = (IMDLCache *)factory( MDLCACHE_INTERFACE_VERSION, NULL );
+	auto *studio = (IStudioDataCache *)factory( STUDIO_DATA_CACHE_INTERFACE_VERSION, NULL );
+	CHECK( cache && studio && cache->QueryInterface( STUDIO_DATA_CACHE_INTERFACE_VERSION ) == studio );
+	CHECK( factory( STUDIO_RENDER_INTERFACE_VERSION, NULL ) && factory( STUDIO_RENDER_V38_INTERFACE_VERSION, NULL ) );
+
+	MDLHandle_t handle = cache->FindMDL( "models/test37.mdl" );
+	CHECK( handle != MDLHANDLE_INVALID && cache->GetRef( handle ) == 1 );
+	CHECK( cache->FindMDL( "MODELS\\test37.mdl" ) == handle && cache->Release( handle ) == 1 );
+	cache->SetUserData( handle, studio );
+	CHECK( cache->GetUserData( handle ) == studio );
+	studiohdr_t *hdr = cache->LockStudioHdr( handle );
+	CHECK( hdr && studio->VerifyHeaders( hdr ) && !cache->IsErrorModel( handle ) );
+	CHECK( ((int *)hdr)[1] == 37 && !cache->GetVertexData( handle ) );
+	cache->UnlockStudioHdr( handle );
+	CHECK( cache->Release( handle ) == 0 );
+
+	handle = cache->FindMDL( "models/test44.mdl" );
+	hdr = cache->LockStudioHdr( handle );
+	CHECK( hdr && ((int *)hdr)[1] == 44 && !cache->IsErrorModel( handle ) );
+	bool previous = cache->SetAsyncLoad( MDLCACHE_VERTEXES, true );
+	cache->GetVertexData( handle );
+	cache->FinishPendingLoads();
+	CHECK( cache->IsDataLoaded( handle, MDLCACHE_VERTEXES ) );
+	CHECK( studio->CacheVertexData( hdr ) == cache->GetVertexData( handle ) );
+	cache->Flush( handle, MDLCACHE_FLUSH_VERTEXES );
+	CHECK( !cache->IsDataLoaded( handle, MDLCACHE_VERTEXES ) && studio->VerifyHeaders( hdr ) );
+	cache->SetAsyncLoad( MDLCACHE_VERTEXES, false );
+	CHECK( cache->GetVertexData( handle ) );
+	cache->SetAsyncLoad( MDLCACHE_VERTEXES, previous );
+	cache->UnlockStudioHdr( handle );
+	CHECK( cache->Release( handle ) == 0 );
+
+	handle = cache->FindMDL( "models/missing.mdl" );
+	CHECK( cache->GetStudioHdr( handle ) && cache->IsErrorModel( handle ) );
+	CHECK( cache->Release( handle ) == 0 );
+}
+
 static void TestFileSystem( CreateInterfaceFn factory, const char *baseDir )
 {
 	auto *fs = (IFileSystem *)factory( FILESYSTEM_INTERFACE_VERSION, NULL );
 	CHECK( fs && factory( BASEFILESYSTEM_INTERFACE_VERSION, NULL ) == static_cast<IBaseFileSystem *>( fs ) );
 	fs->AddSearchPath( baseDir, "TEST" );
+	TestMDLCache( factory );
 
 	CUtlBuffer src, dst;
 	src.Put( "abcdef", 6 );

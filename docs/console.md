@@ -1,6 +1,6 @@
 # Консольные команды и переменные HL2 Beta
 
-В справочнике **468 команд**, **1 045 переменных** и **12 дополнительных команд сервера** для HL2 под Windows. Имена собраны по проектам [HL2_Core_VS2022.sln](../src_main/HL2_Core_VS2022.sln) для Debug и Release. Повторные объявления одного имени объединены. Консольные псевдонимы из пользовательских конфигураций и команды отдельных редакторов сюда не входят.
+В справочнике **468 команд**, **1 050 переменных** и **12 дополнительных команд сервера** для HL2 под Windows. Имена собраны по проектам [HL2_Core_VS2022.sln](../src_main/HL2_Core_VS2022.sln) для Debug и Release. Повторные объявления одного имени объединены. Консольные псевдонимы из пользовательских конфигураций и команды отдельных редакторов сюда не входят.
 
 ## Указатель
 
@@ -489,13 +489,13 @@
 | `studio_framebuffer_material_test` | Проверяет использование буфера кадра материалами модели | — | [Д](../src_main/engine/mdl44_check.cpp#L2576) |
 | `studio_header_interface_test` | Проверяет запросы заголовка модели и совместимость интерфейсов | — | [Д](../src_main/engine/mdl44_check.cpp#L2520) |
 | `studio_keyvalues_test` | Сверяет KeyValues модели с закреплённым заголовком | — | [Д](../src_main/engine/mdl44_check.cpp#L2800) |
-| `studio_legacy_rejection_test` | Проверяет подстановку ERROR для модели старого формата | — | [Д](../src_main/engine/mdl44_check.cpp#L2782) |
+| `studio_legacy_rejection_test` | Проверяет версию, контрольную сумму и геометрию MDL 37 либо подстановку ERROR для MDL 32–36 | — | [Д](../src_main/engine/mdl44_check.cpp#L2782) |
 | `studio_missing_model_test` | Проверяет подстановку ERROR для отсутствующей модели | — | [Д](../src_main/engine/mdl44_check.cpp#L2767) |
 | `studio_model_flags_recompute_test` | Проверяет пересчёт флагов материалов текущей модели | Debug | [Д](../src_main/engine/modelloader.cpp#L3368) |
 | `studio_model_query_interface_test` | Сравнивает интерфейсы запросов к студийной модели | — | [Д](../src_main/engine/mdl44_check.cpp#L2545) |
 | `studio_native_decal_storage_test` | Проверяет создание декалей и владение их данными | — | [Д](../src_main/engine/mdl44_check.cpp#L1537) |
 | `studio_native_header_test` | Проверяет отсутствие устаревшего заголовка-заглушки у новых моделей | — | [Д](../src_main/engine/mdl44_check.cpp#L2711) |
-| `studio_render_interface_test` | Проверяет актуальное и прежнее имена интерфейса StudioRender | Debug | [Д](../src_main/engine/l_studio.cpp#L800) |
+| `studio_render_interface_test` | Проверяет актуальное и прежнее имена интерфейса StudioRender | Debug | [Д](../src_main/engine/l_studio.cpp#L634) |
 | `studio_rigid_bounds_cache_test` | Проверяет обновление границ при смене заголовка модели | — | [Д](../src_main/engine/mdl44_check.cpp#L1935) |
 | `studio_static_prop_header_test` | Проверяет границы и освещение статического объекта без сетки для отрисовки | Debug | [Д](../src_main/engine/staticpropmgr.cpp#L387) |
 | `studio_static_prop_proxy_test` | Проверяет прозрачность статического объекта, заданную прокси материала | Debug | [Д](../src_main/engine/staticpropmgr.cpp#L422) |
@@ -1022,6 +1022,11 @@
 | `mem_dbgfile` | `.\mem.txt` | Путь к файлу отладочного отчёта о памяти | — | [Д](../src_main/engine/zone.cpp#L36) |
 | `mem_dumpstats` | `0` | Вывод текущего и пикового расхода памяти в конце кадра. 2 включает постоянный вывод | — | [Д](../src_main/engine/host.cpp#L184) |
 | `metropolice_move_and_melee` | `1` | Удары сотрудника метрополиции на ходу | — | [С](../src_main/dlls/hl2_dll/npc_metropolice.cpp#L34) |
+| `mod_load_anims_async` | `0` | Асинхронное чтение внешних блоков анимации в MDLCache | — | [Д](../src_main/datacache/mdlcache.cpp#L88) |
+| `mod_load_mesh_async` | `0` | Асинхронная загрузка VTX и VVD в MDLCache | — | [Д](../src_main/datacache/mdlcache.cpp#L87) |
+| `mod_load_vcollide_async` | `0` | Асинхронное чтение PHY для запросов без требования немедленного результата | — | [Д](../src_main/datacache/mdlcache.cpp#L89) |
+| `mod_lock_mdls_on_load` | `0` | Закрепление заголовков MDL в кэше при загрузке карты | — | [Д](../src_main/datacache/mdlcache.cpp#L90) |
+| `mod_trace_load` | `0` | Вывод имён моделей при освобождении заголовков MDL и данных VVD | — | [Д](../src_main/datacache/mdlcache.cpp#L91) |
 | `model` | `""` | Имя модели игрока | A U | [Д](../src_main/engine/cl_main.cpp#L118) |
 | `monk_headshot_freq` | `2` | Частота прицеливания отца Григория в голову | — | [С](../src_main/dlls/hl2_dll/npc_monk.cpp#L21) |
 | `mortar_visualize` | `0` | Визуализация работы миномёта | — | [С](../src_main/dlls/hl2_dll/func_tank.cpp#L41) |
