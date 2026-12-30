@@ -2840,9 +2840,9 @@ void CWin32Surface::GetTextSize(HFont font, const wchar_t *text, int &wide, int 
 //-----------------------------------------------------------------------------
 bool CWin32Surface::AddCustomFontFile(const char *fontFileName)
 {
-//	char fullPath[ MAX_PATH ];
-	char *fullPath = (char *)_alloca(filesystem()->GetLocalPathLen(fontFileName) + 1);
-	filesystem()->GetLocalPath(fontFileName, fullPath);
+	char fullPath[MAX_PATH];
+	if ( !filesystem()->GetLocalPath( fontFileName, fullPath ) )
+		return false;
 #ifdef LATER
 	if ( m_WindowsVersion.dwMajorVersion >= 5 )
 	{

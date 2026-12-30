@@ -1228,9 +1228,9 @@ void CMatSystemSurface::GetTextSize(HFont font, const wchar_t *text, int &wide, 
 //-----------------------------------------------------------------------------
 bool CMatSystemSurface::AddCustomFontFile(const char *fontFileName)
 {
-	// get local path
-	char *fullPath = (char *)_alloca(filesystem()->GetLocalPathLen(fontFileName) + 1);
-	if (!filesystem()->GetLocalPath(fontFileName, fullPath))
+	// An earlier search path can be longer than the one containing the font.
+	char fullPath[MAX_PATH];
+	if ( !filesystem()->GetLocalPath( fontFileName, fullPath ) )
 	{
 		Msg("Couldn't find custom font file '%s'\n", fontFileName);
 		return false;
