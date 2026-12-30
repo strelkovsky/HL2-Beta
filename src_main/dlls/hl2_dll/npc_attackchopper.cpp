@@ -55,7 +55,7 @@
 #define	CHOPPER_AVOID_DIST				256.0f
 
 // CVars
-ConVar	sk_helicopter_health( "sk_helicopter_health","100");
+ConVar	sk_helicopter_health( "sk_helicopter_health","5600");
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -84,6 +84,16 @@ public:
 	// Damage handling
 	void	TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
 	void	Event_Killed( const CTakeDamageInfo &info );
+	int		OnTakeDamage_Alive( const CTakeDamageInfo &info );
+	void	InputBecomeIndestructible( inputdata_t &data ) { m_bIndestructible = true; }
+	void	InputSetHealthFraction( inputdata_t &data )
+	{
+		if ( data.value.Float() > 0 )
+			SetHealth( GetMaxHealth() * data.value.Float() * 0.01f );
+	}
+
+	bool m_bIndestructible;
+	COutputInt m_OnHealthChanged;
 
 private:
 	Vector			m_angGun;
@@ -94,6 +104,11 @@ private:
 LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 
 BEGIN_DATADESC( CNPC_AttackHelicopter )
+
+	DEFINE_FIELD( CNPC_AttackHelicopter, m_bIndestructible, FIELD_BOOLEAN ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "BecomeIndestructible", InputBecomeIndestructible ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_FLOAT, "SetHealthFraction", InputSetHealthFraction ),
+	DEFINE_OUTPUT( CNPC_AttackHelicopter, m_OnHealthChanged, "OnHealthChanged" ),
 
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "ResetIdleTime", InputResetIdleTime ),
 
@@ -275,7 +290,15 @@ void CNPC_AttackHelicopter::TraceAttack( const CTakeDamageInfo &info, const Vect
 {
 	//Msg( "%d %.0f\n", ptr->hitgroup, info.GetDamage() );
 
-	// Only hits to the gunner do damage
+	// The base helicopter rejects trace attacks. The mounted guns in
+	// the canals must damage the hull to trigger the map's retreat relay.
+	if ( info.GetDamageType() & DMG_AIRBOAT )
+	{
+		CAI_BaseNPC::TraceAttack( info, vecDir, ptr );
+		return;
+	}
+
+	// Other bullets can only hit the gunner.
 	if ( ptr->hitgroup == 1 )
 	{
 		AddMultiDamage( info, this );
@@ -287,10 +310,36 @@ void CNPC_AttackHelicopter::TraceAttack( const CTakeDamageInfo &info, const Vect
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Report crossings of ten-percent health bands to map logic.
+//-----------------------------------------------------------------------------
+int CNPC_AttackHelicopter::OnTakeDamage_Alive( const CTakeDamageInfo &info )
+{
+	const int before = GetHealth();
+	if ( m_bIndestructible && info.GetDamage() >= before )
+		return 0;
+
+	int result = BaseClass::OnTakeDamage_Alive( info );
+	if ( before != GetHealth() && GetMaxHealth() > 0 )
+	{
+		int previous = (int)( 100.0f * before / GetMaxHealth() );
+		int current = (int)( 100.0f * GetHealth() / GetMaxHealth() );
+		if ( ( previous + 9 ) / 10 != ( current + 9 ) / 10 )
+			m_OnHealthChanged.Set( current, this, this );
+	}
+	return result;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Come back to life!
 //-----------------------------------------------------------------------------
 void CNPC_AttackHelicopter::Event_Killed( const CTakeDamageInfo &info )
 {
+	if ( info.GetDamageType() & DMG_AIRBOAT )
+	{
+		BaseClass::Event_Killed( info );
+		return;
+	}
+
 	// Don't drop another corpse if the next guy's not out on the gun yet
 	if ( m_flLastCorpseFall > gpGlobals->curtime )
 	{
