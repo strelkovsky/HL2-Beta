@@ -467,4 +467,126 @@ D3DFORMAT FindNearestSupportedDepthFormat(D3DFORMAT depthFormat, D3DFORMAT rende
 }
 
 
-        
+//-----------------------------------------------------------------------------
+// Is a display buffer valid?
+//-----------------------------------------------------------------------------
+static inline bool IsFrameBufferFormatValid( UINT displayAdapter, D3DDEVTYPE deviceType,
+	D3DFORMAT displayFormat, D3DFORMAT backBufferFormat, bool bIsWindowed )
+{
+	HRESULT hr = D3D()->CheckDeviceType( displayAdapter, deviceType, displayFormat,
+                                        backBufferFormat, bIsWindowed );
+	return !FAILED(hr);
+}
+
+
+//-----------------------------------------------------------------------------
+// Finds the nearest supported frame buffer format
+//-----------------------------------------------------------------------------
+ImageFormat FindNearestSupportedBackBufferFormat( UINT displayAdapter,
+	  D3DDEVTYPE deviceType, ImageFormat displayFormat, ImageFormat backBufferFormat, bool bIsWindowed )
+{
+	D3DFORMAT d3dDisplayFormat = ImageFormatToD3DFormat( displayFormat );
+	switch (backBufferFormat)
+	{
+	case IMAGE_FORMAT_RGBA8888:
+	case IMAGE_FORMAT_ABGR8888:
+	case IMAGE_FORMAT_ARGB8888:
+	case IMAGE_FORMAT_BGRA8888:
+	case IMAGE_FORMAT_BGRA4444:		// This is not supported ever; bump up to 32 bit
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA8888;
+
+		// Bye, bye dest alpha
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_R5G6B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGR565;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX5551;
+
+		return (ImageFormat)-1;
+
+	case IMAGE_FORMAT_RGB888:
+	case IMAGE_FORMAT_BGR888:
+	case IMAGE_FORMAT_RGB888_BLUESCREEN:
+	case IMAGE_FORMAT_BGRX8888:
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_R5G6B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGR565;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX5551;
+
+		return (ImageFormat)-1;
+
+	case IMAGE_FORMAT_RGB565:
+	case IMAGE_FORMAT_BGR565:
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_R5G6B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGR565;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA8888;
+
+		return (ImageFormat)-1;
+
+	case IMAGE_FORMAT_BGRX5551:
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_R5G6B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGR565;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA8888;
+
+		return (ImageFormat)-1;
+
+	case IMAGE_FORMAT_BGRA5551:
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X1R5G5B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX5551;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_R5G6B5, bIsWindowed ))
+			return IMAGE_FORMAT_BGR565;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_A8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRA8888;
+
+		if (IsFrameBufferFormatValid( displayAdapter, deviceType, d3dDisplayFormat, D3DFMT_X8R8G8B8, bIsWindowed ))
+			return IMAGE_FORMAT_BGRX8888;
+
+		return (ImageFormat)-1;
+	}
+
+	return (ImageFormat)-1;
+}

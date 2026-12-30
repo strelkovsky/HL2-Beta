@@ -3290,10 +3290,6 @@ void CMeshMgr::Init()
 
 void CMeshMgr::Shutdown()
 {
-	if( ShaderAPI()->IsDeactivated() )
-	{
-		return;
-	}
 	CleanUp();
 }
 
@@ -3303,11 +3299,6 @@ void CMeshMgr::Shutdown()
 //-----------------------------------------------------------------------------
 void CMeshMgr::ReleaseBuffers()
 {
-	if( ShaderAPI()->IsDeactivated() )
-	{
-		return;
-	}
-	
 	CleanUp();
 	m_DynamicMesh.Reset( );
 }

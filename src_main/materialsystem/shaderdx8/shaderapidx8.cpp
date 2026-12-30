@@ -88,12 +88,6 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 //-----------------------------------------------------------------------------
 // Some important enumerations
 //-----------------------------------------------------------------------------
-// SE2007 uses vendor-specific alpha-to-coverage for fine alpha-tested detail.
-// Limit this compatibility path to the retail chain-link materials.
-static D3DRENDERSTATETYPE s_FenceCoverageState = (D3DRENDERSTATETYPE)0;
-static DWORD s_FenceCoverageEnable = 0;
-static DWORD s_FenceCoverageDisable = 0;
-
 #define TEXTURE_AMBIENT_CUBE 0xFFFFFFFE
 
 enum
@@ -289,6 +283,12 @@ public:
 	
 	// Sets the mode...
 	bool SetMode( void* hwnd, MaterialVideoMode_t const& mode, int flags, int nSuperSamples = 0 );
+	virtual bool SetMode( void* hWnd, int nAdapter, const ShaderDeviceInfo_t &info );
+	void ChangeVideoMode( const ShaderDeviceInfo_t &info );
+	bool OnDeviceInit();
+	void OnDeviceShutdown();
+	virtual void ReleaseShaderObjects();
+	virtual void RestoreShaderObjects();
 
 	// Creates/ destroys a child window
 	bool AddView( void* hwnd );
@@ -314,7 +314,6 @@ public:
 
 	// Page flip
 	void SwapBuffers( ) { Present(); }
-	virtual void Present();
 
 	// Uses a state snapshot
 	void UseSnapshot( StateSnapshot_t snapshot );
@@ -624,9 +623,6 @@ public:
 	// Are we using graphics?
 	virtual bool IsUsingGraphics() const;
 
-	// Call this when another app is initializing or finished initializing
-	void OtherAppInitializing( bool initializing );
-
 	// Initializes the C1 constant (has the overbright term)
 	void SetVertexShaderConstantC1( float overbright );
 
@@ -729,29 +725,9 @@ private:
 		};
 	};
 
-	// Mode setting utility methods
-	bool ValidateMode( void* hwnd, const MaterialVideoMode_t &mode, int flags ) const;
-	bool DoesModeRequireDeviceChange( void* hwnd, const MaterialVideoMode_t &mode, int flags ) const;
-	bool CanRenderWindowed( ) const;
-	void SetPresentParameters( MaterialVideoMode_t const& mode, int flags, int nSampleCount );
-
-	// Changes the window size
-	bool ResizeWindow( const MaterialVideoMode_t &mode, int flags, int nSampleCount );
-
 	// Finds a child window
 	int  FindView( void* hwnd ) const;
 
-	// Initialize, shutdown the D3DDevice....
-	bool InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSampleCount );
-	void ShutdownDevice( );
-
-	// Creates the D3D Device
-	bool CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSampleCount );
-
-	// Alloc and free objects that are necessary for frame syncing
-	void AllocFrameSyncObjects( void );
-	void FreeFrameSyncObjects( void );
-	
 	// Creates the matrix stack
 	void CreateMatrixStacks();
 
@@ -772,9 +748,6 @@ private:
 
 	// Discards the vertex and index buffers
 	void DiscardVertexBuffers();
-
-	// Deals with lost devices
-	void CheckDeviceLost();
 
 	// Computes the fill rate
 	void ComputeFillRate();
@@ -923,10 +896,6 @@ private:
 	// Compute and save the projection atrix with polyoffset built in if we need it.
 	void CachePolyOffsetProjectionMatrix();
 
-	// Releases/reloads resources when other apps want some memory
-	void ReleaseResources();
-	void ReacquireResources();
-
 	// Vertex shader helper functions
 	int  FindVertexShader( VertexFormat_t fmt, char const* pFileName ) const;
 	int  FindPixelShader( char const* pFileName ) const;
@@ -939,7 +908,7 @@ private:
 	void FlipVertical( int width, int height, ImageFormat format, unsigned char *pData );
 
 	// used to determine if we're deactivated
-	bool IsDeactivated() const { return m_OtherAppInitializing || m_DisplayLost; }
+	bool IsDeactivated() const { return CShaderDeviceDx8::IsDeactivated(); }
 
 	// Commits transforms and lighting
 	void CommitStateChanges();
@@ -988,15 +957,6 @@ private:
 	IDirect3DSurface* GetTextureSurface( unsigned int tex );
 	IDirect3DSurface* GetDepthTextureSurface( unsigned int tex );
 
-	// Main D3D interface
-	IDirect3D*			m_pD3D;
-	IDirect3DDevice*	m_pD3DDevice;
-
-	// The HWND
-	HWND m_HWnd;
-	int	m_nWindowWidth;
-	int m_nWindowHeight;
-
 	// "normal" back buffer and depth buffer.  Need to keep this around so that we
 	// know what to set the render target to when we are done rendering to a texture.
 	IDirect3DSurface *m_pBackBufferSurface;
@@ -1028,20 +988,8 @@ private:
 	IMeshDX8* m_pRenderMesh;
 	IMaterialInternal* m_pMaterial;
 
-	// Mode info
-	MaterialVideoMode_t		m_Mode;
-	int						m_DeviceSupportsCreateQuery;
-
-	int			m_ModeFlags;
-
-	bool		m_OtherAppInitializing;
-	bool		m_DisplayLost;
-	bool		m_bQueuedDeviceLost;
-	bool		m_IsResizing;
-	bool		m_SoftwareTL;
-
-	// The current view hwnd
-	HWND		m_ViewHWnd;
+	bool m_bPreloadShaders;
+	bool m_bSoftwareTL;
 
 	// Render-to-texture stuff...
 	bool		m_UsingTextureRenderTarget;
@@ -1106,7 +1054,6 @@ private:
 
 	// Debug font stuff.
 	ID3DXFont *m_pDebugFont;
-	IDirect3DQuery9 *m_pFrameSyncQueryObject;
 };
 
 
@@ -1195,9 +1142,8 @@ IDirect3D* D3D()
 // Constructor, destructor
 //-----------------------------------------------------------------------------
 CShaderAPIDX8::CShaderAPIDX8() : 
-	m_pD3D(0), m_pD3DDevice(0), m_Textures( 32 ), m_DisplayLost(false), m_bQueuedDeviceLost(false),
-	m_CurrStack(-1), m_ModifyTextureIdx(-1), m_pRenderMesh(0), m_OtherAppInitializing(false),
-	m_IsResizing(false), m_CurrentFrame(0), m_CachedAmbientLightCube(STATE_CHANGED),
+	m_Textures( 32 ), m_CurrStack(-1), m_ModifyTextureIdx(-1), m_pRenderMesh(0),
+	m_CurrentFrame(0), m_CachedAmbientLightCube(STATE_CHANGED),
 	m_InSelectionMode(false), m_SelectionMinZ(FLT_MAX), m_SelectionMaxZ(FLT_MIN),
 	m_pSelectionBuffer(0), m_pSelectionBufferEnd(0), m_ModifyTextureLockedLevel(-1),
 	m_pDebugFont( NULL ), m_pBackBufferSurface(0), m_pZBufferSurface(0)
@@ -1208,7 +1154,6 @@ CShaderAPIDX8::CShaderAPIDX8() :
 	m_FirstLightmapId = m_LastLightmapId = -1;
 	m_Mode.m_Format = (ImageFormat)-1;
 	m_DynamicState.m_HeightClipMode = MATERIAL_HEIGHTCLIPMODE_DISABLE;
-	m_nWindowHeight = m_nWindowWidth = 0;
 
 	m_SceneFogColor[0] = 0;
 	m_SceneFogColor[1] = 0;
@@ -1216,7 +1161,6 @@ CShaderAPIDX8::CShaderAPIDX8() :
 	m_SceneFogMode = MATERIAL_FOG_NONE;
 
 	// We haven't yet detected whether we support CreateQuery or not yet.
-	m_DeviceSupportsCreateQuery = -1;
 }
 
 CShaderAPIDX8::~CShaderAPIDX8()
@@ -1234,7 +1178,6 @@ CShaderAPIDX8::~CShaderAPIDX8()
 bool CShaderAPIDX8::Init( IShaderUtil* pShaderUtil, IBaseFileSystem* pFileSystem, int nAdapter, int nAdapterFlags )
 {
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
-	m_pFrameSyncQueryObject = NULL;
 	
 	// So others can access it
 	g_pShaderUtil = pShaderUtil;
@@ -1275,7 +1218,9 @@ void CShaderAPIDX8::Shutdown( )
 
 	if (m_pD3D)
 	{
+		OnDeviceShutdown();
 		ShutdownDevice();
+		m_numReleaseResourcesRefCount = 0;
 		m_pD3D->Release();
 		m_pD3D = 0;
 	}
@@ -1365,416 +1310,14 @@ bool CShaderAPIDX8::Prefer16BitTextures( void ) const
 }
 
 
-//-----------------------------------------------------------------------------
-// Validates the mode...
-//-----------------------------------------------------------------------------
-bool CShaderAPIDX8::ValidateMode( void* hwnd,
-							const MaterialVideoMode_t & mode, int flags ) const
-{
-	// validate...
-	if (m_DisplayAdapter >= (int)m_pD3D->GetAdapterCount())
-		return false;
-
-	if (flags & MATERIAL_VIDEO_MODE_WINDOWED)
-	{
-		// make sure the window fits within the current video mode
-		MaterialVideoMode_t displayMode;
-		GetDisplayMode( displayMode );
-
-		if ((mode.m_Width > displayMode.m_Width) ||
-			(mode.m_Height > displayMode.m_Height))
-			return false;
-	}
-	else
-	{
-		// If the width and height == 0, then we just use whatever the current
-		// video mode is
-		if ((mode.m_Width == 0) && (mode.m_Height == 0))
-			return true;
-
-		// make sure we support that display mode
-		MaterialVideoMode_t testMode;
-		int count = GetModeCount( m_DisplayAdapter );
-		for (int i = 0; i < count; ++i)
-		{
-			GetModeInfo( m_DisplayAdapter, i, testMode );
-
-			// Found a match, we're ok
-			if ((testMode.m_Width == mode.m_Width) &&
-				(testMode.m_Height == mode.m_Height) &&
-				(testMode.m_Format == mode.m_Format) &&
-				((mode.m_RefreshRate == 0) || (testMode.m_RefreshRate == mode.m_RefreshRate)) )
-			{
-				return true;
-			}
-		}
-
-		// not found baby
-		return false;
-	}
-
-	return true;
-}
-
-
-//-----------------------------------------------------------------------------
-// Do we have to change the device, or can we do something simpler...
-//-----------------------------------------------------------------------------
-bool CShaderAPIDX8::DoesModeRequireDeviceChange( void* hwnd, 
-							const MaterialVideoMode_t &mode, int flags ) const
-{
-	if (m_HWnd != (HWND)hwnd)
-		return true;
-
-	if ((flags & MATERIAL_VIDEO_MODE_RESIZING) != (m_ModeFlags & MATERIAL_VIDEO_MODE_RESIZING))
-		return true;
-
-	return false;
-}
-
-
-//-----------------------------------------------------------------------------
-// Can we render windowed?
-//-----------------------------------------------------------------------------
-bool CShaderAPIDX8::CanRenderWindowed( ) const
-{
-	// DX9 only supports dx7 drivers and above.  All existing dx7 can render in windowed mode.
-	return true;
-}
-
-
-//-----------------------------------------------------------------------------
-// Computes the supersample flags
-//-----------------------------------------------------------------------------
-static D3DMULTISAMPLE_TYPE ComputeMultisampleType( int nSampleCount )
-{
-	switch (nSampleCount)
-	{
-	case 2: return D3DMULTISAMPLE_2_SAMPLES;
-	case 3: return D3DMULTISAMPLE_3_SAMPLES;
-	case 4: return D3DMULTISAMPLE_4_SAMPLES;
-	case 5: return D3DMULTISAMPLE_5_SAMPLES;
-	case 6: return D3DMULTISAMPLE_6_SAMPLES;
-	case 7: return D3DMULTISAMPLE_7_SAMPLES;
-	case 8: return D3DMULTISAMPLE_8_SAMPLES;
-	case 9: return D3DMULTISAMPLE_9_SAMPLES;
-	case 10: return D3DMULTISAMPLE_10_SAMPLES;
-	case 11: return D3DMULTISAMPLE_11_SAMPLES;
-	case 12: return D3DMULTISAMPLE_12_SAMPLES;
-	case 13: return D3DMULTISAMPLE_13_SAMPLES;
-	case 14: return D3DMULTISAMPLE_14_SAMPLES;
-	case 15: return D3DMULTISAMPLE_15_SAMPLES;
-	case 16: return D3DMULTISAMPLE_16_SAMPLES;
-
-	default:
-	case 0:
-	case 1:
-		return D3DMULTISAMPLE_NONE;
-	}
-}
-
-
-//-----------------------------------------------------------------------------
-// Sets the present parameters
-//-----------------------------------------------------------------------------
-void CShaderAPIDX8::SetPresentParameters( const MaterialVideoMode_t &mode, int flags, int nSampleCount )
-{
-	D3DDISPLAYMODE d3ddm;
-	HRESULT hr = m_pD3D->GetAdapterDisplayMode( m_DisplayAdapter, &d3ddm );
-	if (FAILED(hr))
-		return;
-
-	bool windowed = (flags & MATERIAL_VIDEO_MODE_WINDOWED) != 0;
-	bool resizing = (flags & MATERIAL_VIDEO_MODE_RESIZING) != 0;
-
-	ZeroMemory( &m_PresentParameters, sizeof(m_PresentParameters) );
-	m_PresentParameters.Windowed   = windowed;
-	m_PresentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-//	m_PresentParameters.SwapEffect = D3DSWAPEFFECT_FLIP;
-//	m_PresentParameters.SwapEffect = D3DSWAPEFFECT_COPY;
-    m_PresentParameters.EnableAutoDepthStencil = TRUE;
-    m_PresentParameters.AutoDepthStencilFormat = FindNearestSupportedDepthFormat( D3DFMT_D24S8 );
-	m_PresentParameters.hDeviceWindow = m_HWnd;
-
-	// If we can't use CreateQuery() to check for the end of a frame, then we have to lock the backbuffer
-	m_PresentParameters.Flags = 0;
-
-#ifdef D3D_BUG_TRACKED_DOWN
-	if( m_DeviceSupportsCreateQuery == 0 )
-#else
-	// NJS: Until we track down the D3D bug, basically force a lockable backbuffer unless createQuery is already detected.
-	if( m_DeviceSupportsCreateQuery != 1 )
-#endif
-	{
-		m_PresentParameters.Flags |= D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	}
-
-	if (!windowed)
-	{
-		bool useDefault = (mode.m_Width == 0) || (mode.m_Height == 0);
-		m_PresentParameters.BackBufferWidth = useDefault ? d3ddm.Width : mode.m_Width;
-		m_PresentParameters.BackBufferHeight = useDefault ? d3ddm.Height : mode.m_Height;
-		if( g_pHardwareConfig->GetDXSupportLevel() >= 90 && g_pHardwareConfig->SupportsHDR() )
-		{
-			// hack to get dest alpha
-			m_PresentParameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-		}
-		else
-		{
-			m_PresentParameters.BackBufferFormat = useDefault ? d3ddm.Format : ImageFormatToD3DFormat( mode.m_Format );
-		}
-		m_PresentParameters.BackBufferCount = 1;
-
-		if (flags & MATERIAL_VIDEO_MODE_NO_WAIT_FOR_VSYNC)
-			m_PresentParameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-		else
-			m_PresentParameters.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-		m_PresentParameters.FullScreen_RefreshRateInHz = useDefault || !mode.m_RefreshRate ? 
-			D3DPRESENT_RATE_DEFAULT : mode.m_RefreshRate; 
-	}
-	else
-	{
-		// NJS: We are seeing a lot of time spent in present in some cases when this isn't set.
-		m_PresentParameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-
-		/*
-		if (flags & MATERIAL_VIDEO_MODE_NO_WAIT_FOR_VSYNC)
-			m_PresentParameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-		else
-			m_PresentParameters.PresentationInterval = D3DPRESENT_INTERVAL_TWO;
-		*/
-
-		if (resizing)
-		{
-			// When in resizing windowed mode, 
-			// we want to allocate enough memory to deal with any resizing...
-			m_PresentParameters.BackBufferWidth = d3ddm.Width;
-			m_PresentParameters.BackBufferHeight = d3ddm.Height;
-		}
-		else
-		{
-			m_PresentParameters.BackBufferWidth = mode.m_Width;
-			m_PresentParameters.BackBufferHeight = mode.m_Height;
-		}
-		if( g_pHardwareConfig->GetDXSupportLevel() >= 90 && g_pHardwareConfig->SupportsHDR() )
-		{
-			// hack to get dest alpha
-			m_PresentParameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-		}
-		else
-		{
-			m_PresentParameters.BackBufferFormat = d3ddm.Format;
-		}
-		m_PresentParameters.BackBufferCount = 1;
-	}
-
-	if ( (flags & MATERIAL_VIDEO_MODE_ANTIALIAS) && nSampleCount > 1 )
-	{
-		const D3DMULTISAMPLE_TYPE multiSampleType = ComputeMultisampleType( nSampleCount );
-		DWORD colorQuality = 0, depthQuality = 0;
-		const HRESULT colorResult = m_pD3D->CheckDeviceMultiSampleType( m_DisplayAdapter, m_DeviceType,
-			m_PresentParameters.BackBufferFormat, m_PresentParameters.Windowed, multiSampleType, &colorQuality );
-		const HRESULT depthResult = m_pD3D->CheckDeviceMultiSampleType( m_DisplayAdapter, m_DeviceType,
-			m_PresentParameters.AutoDepthStencilFormat, m_PresentParameters.Windowed, multiSampleType, &depthQuality );
-		if ( multiSampleType != D3DMULTISAMPLE_NONE && SUCCEEDED(colorResult) && SUCCEEDED(depthResult) && colorQuality && depthQuality )
-		{
-			// Direct3D does not support a lockable multisampled back buffer.
-			m_PresentParameters.Flags &= ~D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-			m_PresentParameters.MultiSampleType = multiSampleType;
-			m_PresentParameters.MultiSampleQuality = 0;
-			Msg( "MSAA: requested %dx, supported by color and depth buffers.\n", nSampleCount );
-		}
-		else
-		{
-			Warning( "MSAA: %dx is unsupported in this video mode; using no MSAA.\n", nSampleCount );
-		}
-	}
-}
-
-
 ImageFormat CShaderAPIDX8::GetBackBufferFormat() const
 {
-	return D3DFormatToImageFormat( m_PresentParameters.BackBufferFormat );
+	return CShaderDeviceDx8::GetBackBufferFormat();
 }
 
 void CShaderAPIDX8::GetBackBufferDimensions( int& width, int& height ) const
 {
-	width = m_nWindowWidth; //m_PresentParameters.BackBufferWidth;
-	height = m_nWindowHeight; //m_PresentParameters.BackBufferHeight;
-}
-
-
-//-----------------------------------------------------------------------------
-// Changes the window size
-//-----------------------------------------------------------------------------
-bool CShaderAPIDX8::ResizeWindow( const MaterialVideoMode_t &mode, int flags, int nSampleCount ) 
-{
-	// We don't need to do crap if the window was set up to set up
-	// to be resizing...
-	if (flags & MATERIAL_VIDEO_MODE_RESIZING)
-		return false;
-
-	// not fully implemented yet...
-	Assert(0);
-
-    // Release all objects in video memory
-    ShaderUtil()->ReleaseShaderObjects();
-
-    // Reset the device
-	SetPresentParameters( mode, flags, nSampleCount );
-
-	RECORD_COMMAND( DX8_RESET, 1 );
-	RECORD_STRUCT( &m_PresentParameters, sizeof(m_PresentParameters) );
-
-    HRESULT hr = m_pD3DDevice->Reset( &m_PresentParameters );
-	if (FAILED(hr))
-		return false;
-
-	GetDisplayMode( m_Mode );
-
-    // Initialize the app's device-dependent objects
-    ShaderUtil()->RestoreShaderObjects();
-
-	return true;
-}
-
-
-
-//-----------------------------------------------------------------------------
-// Methods for interprocess communication to release resources
-//-----------------------------------------------------------------------------
-
-#define MATERIAL_SYSTEM_WINDOW_ID		0xFEEDDEAD
-
-#define RELEASE_MESSAGE		0x5E740DE0
-#define REACQUIRE_MESSAGE	0x5E740DE1
-
-static BOOL CALLBACK EnumChildWindowsProc( HWND hWnd, LPARAM lParam )
-{
-	int windowId = GetWindowLong( hWnd, GWL_USERDATA );
-	if (windowId == MATERIAL_SYSTEM_WINDOW_ID)
-	{
-		COPYDATASTRUCT copyData;
-		copyData.dwData = lParam;
-		copyData.cbData = 0;
-		copyData.lpData = 0;
-		
-		// A crashed peer can leave its IPC window alive without a message pump.
-		SendMessageTimeout( hWnd, WM_COPYDATA, 0, (LPARAM)&copyData,
-			SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, NULL );
-	}
-	return TRUE;
-}
-
-static BOOL CALLBACK EnumWindowsProc( HWND hWnd, LPARAM lParam )
-{
-	EnumChildWindows( hWnd, EnumChildWindowsProc, lParam );
-	return TRUE;
-}
-
-static void SendIPCMessage( bool release )
-{
-	// A hidden test must not ask interactive games or tools to drop their resources.
-	if ( CommandLine()->CheckParm( "-backgroundtest" ) )
-		return;
-
-	// Gotta send this to all windows, since we don't know which ones
-	// are material system apps... 
-	DWORD msg = release ? RELEASE_MESSAGE : REACQUIRE_MESSAGE;
-	EnumWindows( EnumWindowsProc, msg );
-}
-
-//-----------------------------------------------------------------------------
-// Adds a hook to let us know when other instances are setting the mode
-//-----------------------------------------------------------------------------
-
-#ifdef STRICT
-#define WINDOW_PROC WNDPROC
-#else
-#define WINDOW_PROC FARPROC
-#endif
- 
-HWND g_HWndCookie;
-
-static LRESULT CALLBACK ShaderDX8WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam )
-{
-	// FIXME: Should these IPC messages tell when an app has focus or not?
-	// If so, we'd want to totally disable the shader api layer when an app
-	// doesn't have focus.
-
-	// Look for the special IPC message that tells us we're trying to set
-	// the mode....
-	switch(msg)
-	{
-	case WM_COPYDATA:
-		{
-			COPYDATASTRUCT* pData = (COPYDATASTRUCT*)lParam;
-
-			// that number is our magic cookie number
-			if (pData->dwData == RELEASE_MESSAGE)
-			{
-				g_ShaderAPIDX8.OtherAppInitializing(true);
-			}
-			else if (pData->dwData == REACQUIRE_MESSAGE)  
-			{
-				g_ShaderAPIDX8.OtherAppInitializing(false);
-			}
-		}
-		break;
-	}
-
-	return DefWindowProc( hWnd, msg, wParam, lParam );
-}
-
-static HWND GetTopmostParentWindow( HWND hWnd )
-{
-	// Find the parent window...
-	HWND hParent = GetParent(hWnd);
-	while (hParent)
-	{
-		hWnd = hParent;
-		hParent = GetParent(hWnd);
-	}
-
-	return hWnd;
-}
-
-static void InstallWindowHook( HWND hWnd )
-{
-	// Match SendIPCMessage: a hidden test must not participate in device
-	// handoffs. It may start between another instance's release and reacquire.
-	if ( CommandLine()->CheckParm( "-backgroundtest" ) )
-		return;
-
-	HWND hParent = GetTopmostParentWindow(hWnd);
-
-	// Attach a child window to the parent; we're gonna store special info there
-	// We can't use the USERDATA, cause other apps may want to use this.
-	HINSTANCE hInst = (HINSTANCE)GetWindowLong( hParent, GWL_HINSTANCE );
-	WNDCLASS		wc;
-	memset( &wc, 0, sizeof( wc ) );
-    wc.style         = CS_NOCLOSE | CS_PARENTDC;
-    wc.lpfnWndProc   = ShaderDX8WndProc;
-    wc.hInstance     = hInst;
-    wc.lpszClassName = "shaderdx8";
-
-	RegisterClass( &wc );
-
-	// Create the window
-	g_HWndCookie = CreateWindow( "shaderdx8", "shaderdx8", WS_CHILD, 
-		0, 0, 0, 0, hParent, NULL, hInst, NULL );
-
-	// Marks it as a material system window
-	SetWindowLong( g_HWndCookie, GWL_USERDATA, MATERIAL_SYSTEM_WINDOW_ID );
-}
-
-static void RemoveWindowHook( HWND hWnd )
-{
-	if (g_HWndCookie)
-	{
-		DestroyWindow( g_HWndCookie ); 
-		g_HWndCookie = 0;
-	}
+	CShaderDeviceDx8::GetBackBufferDimensions( width, height );
 }
 
 
@@ -1833,66 +1376,12 @@ void CShaderAPIDX8::ReleaseRenderTargets()
 }
 
 
-void CShaderAPIDX8::AllocFrameSyncObjects( void )
-{
-	if( m_DeviceSupportsCreateQuery == 0 )
-	{
-		m_pFrameSyncQueryObject = NULL;
-		return;
-	}
-
-	// FIXME FIXME FIXME!!!!!  Need to record this.
-	HRESULT hr = D3DDevice()->CreateQuery( D3DQUERYTYPE_EVENT, &m_pFrameSyncQueryObject );
-	if( hr == D3DERR_NOTAVAILABLE )
-	{
-		Warning( "D3DQUERYTYPE_EVENT not available on this driver\n" );
-		Assert( m_pFrameSyncQueryObject == NULL );
-	}
-	else
-	{
-		Assert( hr == D3D_OK );
-		Assert( m_pFrameSyncQueryObject );
-		m_pFrameSyncQueryObject->Issue( D3DISSUE_END );
-	}
-}
-
-void CShaderAPIDX8::FreeFrameSyncObjects( void )
-{
-	// FIXME FIXME FIXME!!!!!  Need to record this.
-	if( !m_pFrameSyncQueryObject )
-	{
-		return;
-	}
-	m_pFrameSyncQueryObject->Release();
-	m_pFrameSyncQueryObject = NULL;
-}
-
 //-----------------------------------------------------------------------------
 // Initialize, shutdown the Device....
 //-----------------------------------------------------------------------------
-bool CShaderAPIDX8::InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSampleCount )
+bool CShaderAPIDX8::OnDeviceInit()
 {
-	bool restoreNeeded = false;
-
-	if (m_pD3DDevice)
-	{
-		ReleaseResources();
-		restoreNeeded = true;
-	}
-
-	FreeFrameSyncObjects();
-
-	ShutdownDevice();
-	
-	// windowed
-	if (!CreateD3DDevice( (HWND)hwnd, mode, flags, nSampleCount ))
-		return false;
-
 	AcquireRenderTargets();
-
-	// Hook up our own windows proc to get at messages to tell us when
-	// other instances of the material system are trying to set the mode
-	InstallWindowHook( (HWND)hwnd );
 
 	if ( !g_pHardwareConfig->ActualCaps().m_TextureMemorySize )
 	{
@@ -1905,7 +1394,7 @@ bool CShaderAPIDX8::InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int
 	}
 
 	CreateMatrixStacks();
-	
+
 	// Hide the cursor
 	RECORD_COMMAND( DX8_SHOW_CURSOR, 1 );
 	RECORD_INT( false );
@@ -1913,7 +1402,7 @@ bool CShaderAPIDX8::InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int
 	m_pD3DDevice->ShowCursor( false );
 
 	// Initialize the shader manager
-	ShaderManager()->Init( ( flags & MATERIAL_VIDEO_MODE_PRELOAD_SHADERS ) != 0 );
+	ShaderManager()->Init( m_bPreloadShaders );
 
 	// Initialize the shader shadow
 	ShaderShadow()->Init();
@@ -1927,126 +1416,143 @@ bool CShaderAPIDX8::InitDevice( void* hwnd, const MaterialVideoMode_t &mode, int
 	// Initialize the render state
 	InitRenderState( );
 
-	// Create the ambient texture
 	CreateAmbientCubeTexture();
-
-	// Clear the z and color buffers
 	ClearBuffers( true, true, -1, -1 );
-
-	if (restoreNeeded)
-		ReacquireResources();
-
 	AllocFrameSyncObjects();
 
-#if 0
-	// create a surface to copy the backbuffer into.
-	D3DSURFACE_DESC backbufferDesc;
-	m_pBackBufferSurface->GetDesc( &backbufferDesc );
-	HRESULT hr = m_pD3DDevice->CreateTexture( backbufferDesc.Width, backbufferDesc.Height,
-		1, 0, backbufferDesc.Format, D3DPOOL_DEFAULT, &m_pFBTexture );
-	Assert( !FAILED( hr ) );
-#endif
-	
 	RECORD_COMMAND( DX8_BEGIN_SCENE, 0 );
-
 	m_pD3DDevice->BeginScene();
-
 	return true;
 }
 
-void CShaderAPIDX8::ShutdownDevice( )
+
+void CShaderAPIDX8::OnDeviceShutdown()
 {
-	if (m_pD3DDevice)
+	if ( !IsActive() )
+		return;
+
+	// Deallocate all textures
+	DeleteAllTextures();
+
+	// Release render targets
+	ReleaseRenderTargets();
+
+	// Free objects that are used for frame syncing.
+	FreeFrameSyncObjects();
+
+	for (int i = 0; i < NUM_MATRIX_MODES; ++i)
 	{
-		// Deallocate all textures
-		DeleteAllTextures();
-
-		// Release render targets
-		ReleaseRenderTargets();
-
-		// Free objects that are used for frame syncing.
-		FreeFrameSyncObjects();
-
-		for (int i = 0; i < NUM_MATRIX_MODES; ++i)
+		if (m_pMatrixStack[i])
 		{
-			if (m_pMatrixStack[i])
-			{
-				int ref = m_pMatrixStack[i]->Release();
-				Assert( ref == 0 );
-			}
+			int ref = m_pMatrixStack[i]->Release();
+			Assert( ref == 0 );
+			m_pMatrixStack[i] = NULL;
 		}
-
-		// Shutdown the transition table.
-		m_TransitionTable.Shutdown();
-
-		MeshMgr()->Shutdown();
-
-		ShaderManager()->Shutdown();
-
-		ReleaseAllVertexDecl( );
-
-		RECORD_COMMAND( DX8_DESTROY_DEVICE, 0 );
-
-		m_pD3DDevice->Release();
-#ifdef STUBD3D
-		delete ( CStubD3DDevice * )m_pD3DDevice;
-#endif
-		m_pD3DDevice = 0;
-
-		RemoveWindowHook( m_HWnd );
-
-		m_HWnd = 0;
 	}
+
+	// Shutdown the transition table.
+	m_TransitionTable.Shutdown();
+
+	MeshMgr()->Shutdown();
+
+	ShaderManager()->Shutdown();
+
+	ReleaseAllVertexDecl( );
 }
 
 
-//-----------------------------------------------------------------------------
-// Sets the mode...
-//-----------------------------------------------------------------------------
+// Legacy ShaderApi022 entry point.
 bool CShaderAPIDX8::SetMode( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSampleCount )
 {
+	ShaderDeviceInfo_t info;
+	info.m_DisplayMode.m_nWidth = mode.m_Width;
+	info.m_DisplayMode.m_nHeight = mode.m_Height;
+	if ( mode.m_Width && mode.m_Height )
+	{
+		info.m_DisplayMode.m_Format = mode.m_Format;
+		info.m_DisplayMode.m_nRefreshRateNumerator = mode.m_RefreshRate;
+		info.m_DisplayMode.m_nRefreshRateDenominator = mode.m_RefreshRate ? 1 : 0;
+	}
+
+	info.m_nBackBufferCount = 1;
+	info.m_nAASamples = ( flags & MATERIAL_VIDEO_MODE_ANTIALIAS ) ? nSampleCount : 0;
+	info.m_bWindowed = ( flags & MATERIAL_VIDEO_MODE_WINDOWED ) != 0;
+	info.m_bResizing = ( flags & MATERIAL_VIDEO_MODE_RESIZING ) != 0;
+	info.m_bWaitForVSync = ( flags & MATERIAL_VIDEO_MODE_NO_WAIT_FOR_VSYNC ) == 0;
+	info.m_bUsingMultipleWindows = ( flags & MATERIAL_VIDEO_MODE_PARENT_WINDOW ) != 0;
+	info.m_bSoftwareTL = ( flags & MATERIAL_VIDEO_MODE_SOFTWARE_TL ) != 0;
+	info.m_bPreloadShaders = ( flags & MATERIAL_VIDEO_MODE_PRELOAD_SHADERS ) != 0;
+	info.m_bQuitAfterPreload = ( flags & MATERIAL_VIDEO_MODE_QUIT_AFTER_PRELOAD ) != 0;
+	info.m_nDXLevel = ShaderUtil()->GetConfig().dxSupportLevel;
+	return SetMode( hwnd, m_DisplayAdapter, info );
+}
+
+
+bool CShaderAPIDX8::SetMode( void* hWnd, int nAdapter, const ShaderDeviceInfo_t &info )
+{
 	Assert( m_pD3D );
-
-	// If we can't render windowed, we'll automatically switch to fullscreen...
-	if (!CanRenderWindowed())
-	{
-		flags &= ~(MATERIAL_VIDEO_MODE_WINDOWED	| MATERIAL_VIDEO_MODE_RESIZING);
-	}
-
-	if (!ValidateMode( hwnd, mode, flags ))
+	if ( !m_pD3D || !hWnd || nAdapter != (int)m_DisplayAdapter || !g_pShaderDeviceMgrDx8->ValidateMode( nAdapter, info ) )
 		return false;
 
-	if ( !g_pShaderDeviceMgrDx8->D3D() )
-		DXSupportLevelChanged();
+	const HardwareCaps_t &actualCaps = g_pShaderDeviceMgrDx8->GetHardwareCaps( nAdapter );
+	ShaderDeviceInfo_t actualInfo = info;
+	int nDXLevel = actualInfo.m_nDXLevel ? actualInfo.m_nDXLevel : actualCaps.m_nDXSupportLevel;
+	if ( nDXLevel > actualCaps.m_nMaxDXSupportLevel )
+		nDXLevel = actualCaps.m_nMaxDXSupportLevel;
+	actualInfo.m_nDXLevel = g_pShaderDeviceMgrDx8->GetClosestActualDXLevel( nDXLevel );
 
-	bool ok;
-	if (!DoesModeRequireDeviceChange(hwnd, mode, flags))
+	if ( IsActive() && hWnd == m_HWnd && !m_IsResizing && !info.m_bResizing &&
+		m_bSoftwareTL == info.m_bSoftwareTL && m_bPreloadShaders == info.m_bPreloadShaders &&
+		actualInfo.m_nDXLevel == g_pHardwareConfig->GetDXSupportLevel() )
 	{
-		ok = ResizeWindow( mode, flags, nSampleCount );
-	}
-	else
-	{
-		ok = InitDevice( hwnd, mode, flags, nSampleCount );
-	}
-
-	if (!ok)
-		return false;
-
-	if (flags & MATERIAL_VIDEO_MODE_WINDOWED)
-	{
-		// FIXME: Resize the window...?
-		if ((mode.m_Width != 0) && (mode.m_Height != 0))
+		if ( IsDeactivated() )
 		{
-		/*
-			SetWindowPos( m_HWnd, HWND_NOTOPMOST,
-						  m_rcWindowBounds.left, m_rcWindowBounds.top,
-						  ( m_rcWindowBounds.right - m_rcWindowBounds.left ),
-						  ( m_rcWindowBounds.bottom - m_rcWindowBounds.top ),
-						  SWP_SHOWWINDOW );
-		*/
+			ChangeVideoMode( actualInfo );
+			return true;
 		}
+
+		FlushBufferedPrimitives();
+		RECORD_COMMAND( DX8_END_SCENE, 0 );
+		m_pD3DDevice->EndScene();
+		if ( !ResizeWindow( actualInfo ) )
+			return false;
+		RECORD_COMMAND( DX8_BEGIN_SCENE, 0 );
+		m_pD3DDevice->BeginScene();
+		return true;
 	}
 
+	if ( IsActive() )
+	{
+		if ( !m_numReleaseResourcesRefCount )
+		{
+			RECORD_COMMAND( DX8_END_SCENE, 0 );
+			m_pD3DDevice->EndScene();
+			ReleaseResources();
+		}
+		OnDeviceShutdown();
+		ShutdownDevice();
+	}
+
+	if ( !InitDevice( hWnd, nAdapter, actualInfo ) )
+		return false;
+
+	// OnDeviceInit recreates the device-owned buffers and render state.
+	bool bRestoreNeeded = m_numReleaseResourcesRefCount != 0;
+	m_numReleaseResourcesRefCount = 0;
+	m_bSoftwareTL = info.m_bSoftwareTL;
+	m_bPreloadShaders = info.m_bPreloadShaders;
+	if ( !OnDeviceInit() )
+	{
+		ShutdownDevice();
+		return false;
+	}
+
+	if ( bRestoreNeeded )
+		ShaderUtil()->RestoreShaderObjects();
+
+	g_pShaderDeviceMgrDx8->InvokeModeChangeCallbacks();
+	if ( info.m_bQuitAfterPreload )
+		exit( 0 );
 	return true;
 }
 
@@ -2128,249 +1634,6 @@ void CShaderAPIDX8::SetView( void* hwnd )
 	// Reset the viewport (takes into account the view rect)
 	// Don't need to set the viewport if it's not ready
 	Viewport( x, y, width, height );
-}
-
-
-//-----------------------------------------------------------------------------
-// Computes device creation paramters
-//-----------------------------------------------------------------------------
-
-static DWORD ComputeDeviceCreationFlags( D3DCAPS& caps, D3DADAPTER_IDENTIFIER& ident, int flags )
-{
-	// Find out what type of device to make
-	bool pureDeviceSupported = (caps.DevCaps & D3DDEVCAPS_PUREDEVICE) != 0;
-	bool hardwareVertexProcessing = (caps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) != 0;
-
-	if (flags & MATERIAL_VIDEO_MODE_SOFTWARE_TL)
-		hardwareVertexProcessing = false;
-
-	DWORD deviceCreationFlags;
-	if (hardwareVertexProcessing)
-	{
-		deviceCreationFlags = D3DCREATE_HARDWARE_VERTEXPROCESSING;
-		if (pureDeviceSupported)
-			deviceCreationFlags |= D3DCREATE_PUREDEVICE;
-	}
-	else
-	{
-		deviceCreationFlags = D3DCREATE_SOFTWARE_VERTEXPROCESSING;
-	}
-	deviceCreationFlags |= D3DCREATE_FPU_PRESERVE;
-
-	return deviceCreationFlags;
-}
-
-
-//-----------------------------------------------------------------------------
-// Creates the D3D Device
-//-----------------------------------------------------------------------------
-bool CShaderAPIDX8::CreateD3DDevice( void* hwnd, const MaterialVideoMode_t &mode, int flags, int nSampleCount )
-{
-	// Get some caps....
-	HRESULT hr;
-	D3DCAPS caps;
-	D3DADAPTER_IDENTIFIER ident;
-
-	hr = m_pD3D->GetDeviceCaps( m_DisplayAdapter, m_DeviceType, &caps );
-	if (FAILED(hr))
-		return false;
-
-	hr = m_pD3D->GetAdapterIdentifier( m_DisplayAdapter, 0, &ident );
-	if (FAILED(hr))
-		return false;
-
-	s_FenceCoverageState = (D3DRENDERSTATETYPE)0;
-	if ( !CommandLine()->CheckParm("-mat_no_fence_a2c") )
-	{
-		if ( ident.VendorId == 0x10de && m_pD3D->CheckDeviceFormat( m_DisplayAdapter, m_DeviceType,
-			D3DFMT_X8R8G8B8, 0, D3DRTYPE_SURFACE, (D3DFORMAT)MAKEFOURCC('A','T','O','C') ) == S_OK )
-		{
-			s_FenceCoverageState = D3DRS_ADAPTIVETESS_Y;
-			s_FenceCoverageEnable = MAKEFOURCC('A','T','O','C');
-			s_FenceCoverageDisable = (DWORD)D3DFMT_UNKNOWN;
-		}
-		else if ( ident.VendorId == 0x1002 )
-		{
-			s_FenceCoverageState = D3DRS_POINTSIZE;
-			s_FenceCoverageEnable = MAKEFOURCC('A','2','M','1');
-			s_FenceCoverageDisable = MAKEFOURCC('A','2','M','0');
-		}
-	}
-	if ( s_FenceCoverageState )
-		Msg( "Alpha-to-coverage available for chain-link fences.\n" );
-
-	m_HWnd = (HWND)hwnd;
-	m_DisplayLost = false;
-	m_bQueuedDeviceLost = false;
-	m_ModeFlags = flags;
-	m_SoftwareTL = (flags & MATERIAL_VIDEO_MODE_SOFTWARE_TL) != 0;
-
-	// What texture formats do we support?
-	GetDisplayMode( m_Mode );
-    InitializeColorInformation( m_DisplayAdapter, m_DeviceType, m_Mode.m_Format );
-	if ( !D3DSupportsCompressedTextures() )
-	{
-		g_pHardwareConfig->ActualCapsForEdit().m_SupportsCompressedTextures = COMPRESSED_TEXTURES_OFF;
-		g_pHardwareConfig->CapsForEdit().m_SupportsCompressedTextures = COMPRESSED_TEXTURES_OFF;
-	}
-
-	DWORD deviceCreationFlags = ComputeDeviceCreationFlags( caps, ident, flags );
-	SetPresentParameters( mode, flags, nSampleCount );
-
-	// Create that device!
-	RECT windowRect;
-	GetClientRect( m_HWnd, &windowRect );
-
-	RECORD_COMMAND( DX8_CREATE_DEVICE, 6 );
-	RECORD_INT( windowRect.right - windowRect.left );
-	RECORD_INT( windowRect.bottom - windowRect.top );
-	RECORD_INT( m_DisplayAdapter );
-	RECORD_INT( m_DeviceType );
-	RECORD_INT( deviceCreationFlags );
-	RECORD_STRUCT( &m_PresentParameters, sizeof(m_PresentParameters) );
-	
-	// Tell all other instances of the material system to let go of memory
-	SendIPCMessage( true );
-
-	IDirect3DDevice *pD3DDevice = NULL;
-	hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-		m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-
-	if ( FAILED(hr) && m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE )
-	{
-		Warning( "MSAA: device creation failed (0x%08lx); retrying without MSAA.\n", hr );
-		m_PresentParameters.MultiSampleType = D3DMULTISAMPLE_NONE;
-		m_PresentParameters.MultiSampleQuality = 0;
-		if ( m_DeviceSupportsCreateQuery != 1 )
-			m_PresentParameters.Flags |= D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-		hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-			m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-	}
-
-	if (FAILED(hr))
-	{
-		// try again, other applications may be taking their time
-		Sleep(1000);
-		hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-			m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-
-		// in this case, we actually are allocating too much memory....
-		// This will cause us to use less buffers...
-		if (FAILED(hr) && m_PresentParameters.Windowed)
-		{
-			m_PresentParameters.SwapEffect = D3DSWAPEFFECT_COPY; 
-			m_PresentParameters.BackBufferCount = 0;
-			hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-				m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-		}
-		if (FAILED(hr))
-		{
-			return false;
-		}
-	}
-
-	// Do I need to detect whether this device supports CreateQuery before creating it?
-	if( m_DeviceSupportsCreateQuery == -1 )
-	{
-		IDirect3DQuery9 *pQueryObject = NULL;
-
-		// Detect whether query is supported by creating and releasing:
-		HRESULT hr = pD3DDevice->CreateQuery( D3DQUERYTYPE_EVENT, &pQueryObject );
-		
-		if( pQueryObject ) 
-		{
-			pQueryObject->Release();
-			m_DeviceSupportsCreateQuery = 1;
-		} else
-		{
-			m_DeviceSupportsCreateQuery = 0;
-		}
-
-		// If it's not available, revert to z buffer locking by recreating the device
-
-		// NJS: Note: What I've found is that if you create a d3d device, destroy it, 
-		// and create another D3D device immedietely after (or even waiting for a while)
-		// that in fullscreen, the new device always returns device lost, even after
-		// being restored.  For now, we get around this by defaulting the initial device
-		// to contain a lockable z buffer.
-#ifdef D3D_BUG_TRACKED_DOWN
-		if( FAILED(hr) )
-		{
-			m_DeviceSupportsCreateQuery = 0;
-			Msg( "Using Lockable Back Buffer.\n" );
-			//pD3DDevice->Reset( &m_PresentParameters );
-			pD3DDevice->Release();
-
-			// Give the system a little time to recover:
-			
-			Sleep(1000);
-
-			{
-				DWORD deviceCreationFlags = ComputeDeviceCreationFlags( caps, ident, flags );
-				SetPresentParameters( mode, flags, nSampleCount );
-
-				hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-					m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-
-				if (FAILED(hr))
-				{
-					// try again, other applications may be taking their time
-					Sleep(1000);
-					hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-						m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-
-					// in this case, we actually are allocating too much memory....
-					// This will cause us to use less buffers...
-					if (FAILED(hr) && m_PresentParameters.Windowed)
-					{
-						m_PresentParameters.SwapEffect = D3DSWAPEFFECT_COPY; 
-						m_PresentParameters.BackBufferCount = 0;
-						hr = m_pD3D->CreateDevice( m_DisplayAdapter, m_DeviceType,
-							m_HWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
-					}
-
-					if (FAILED(hr))
-					{
-						return false;
-					}
-				}
-			}
-			
-
-		} 
-		else
-		{
-			Msg( "Using CreateQuery.\n" );
-
-			m_DeviceSupportsCreateQuery = 1;
-		}
-#endif
-
-	}
-
-#ifdef STUBD3D
-	m_pD3DDevice = new CStubD3DDevice( pD3DDevice, g_pFileSystem );
-#else
-	m_pD3DDevice = pD3DDevice;
-#endif
-	
-//	CheckDeviceLost();
-
-	// Tell all other instances of the material system it's ok to grab memory
-	SendIPCMessage( false );
-
-	m_IsResizing = ((flags & MATERIAL_VIDEO_MODE_WINDOWED) != 0) &&
-					((flags & MATERIAL_VIDEO_MODE_RESIZING) != 0);
-
-	// This is our current view.
-	SetView( m_HWnd );
-
-	if( flags & MATERIAL_VIDEO_MODE_QUIT_AFTER_PRELOAD )
-	{
-		exit( 0 );
-	}
-
-	return !FAILED(hr);
 }
 
 
@@ -3256,7 +2519,7 @@ void CShaderAPIDX8::ForceHardwareSync( void )
 
 		if ( hr == D3DERR_DEVICELOST )
 		{
-			m_bQueuedDeviceLost = true;
+			MarkDeviceLost();
 			return;
 		}
 		Assert( hr == S_OK );
@@ -3326,34 +2589,10 @@ void CShaderAPIDX8::EndFrame()
 }
 
 
-//-----------------------------------------------------------------------------
-// Releases/reloads resources when other apps want some memory
-//-----------------------------------------------------------------------------
-
-void CShaderAPIDX8::ReleaseResources()
+void CShaderAPIDX8::ReleaseShaderObjects()
 {
-	if ( !m_pD3DDevice )
-		return;
-
-	FreeFrameSyncObjects();
 	ReleaseAmbientCubeTexture();
-	MeshMgr()->ReleaseBuffers();
-	ShaderUtil()->ReleaseShaderObjects();
 	ReleaseRenderTargets();
-
-#ifdef _DEBUG
-	if ( MeshMgr()->BufferCount() != 0 )
-	{
-
-		for( int i = 0; i < MeshMgr()->BufferCount(); i++ )
-		{
-		}
-	}
-#endif
-	
-	// All meshes cleaned up?
-	Assert( MeshMgr()->BufferCount() == 0 );
-
 
 #ifdef _DEBUG
 	// Helps to find the unreleased textures.
@@ -3364,7 +2603,7 @@ void CShaderAPIDX8::ReleaseResources()
 			if (GetTexture( i ).m_NumCopies == 1)
 			{
 				if (GetTexture( i ).GetTexture() )
-					Warning( "Didn't correctly clean up texture %d\n", GetTexture( i ).m_BindId ); 
+					Warning( "Didn't correctly clean up texture %d\n", GetTexture( i ).m_BindId );
 			}
 			else
 			{
@@ -3372,7 +2611,7 @@ void CShaderAPIDX8::ReleaseResources()
 				{
 					if ( GetTexture( i ).GetTexture( k ) != 0 )
 					{
-						Warning( "Didn't correctly clean up texture %d\n", GetTexture( i ).m_BindId ); 
+						Warning( "Didn't correctly clean up texture %d\n", GetTexture( i ).m_BindId );
 						break;
 					}
 				}
@@ -3385,133 +2624,26 @@ void CShaderAPIDX8::ReleaseResources()
 
 }
 
-void CShaderAPIDX8::ReacquireResources()
-{
-	if ( !m_pD3DDevice )
-		return;
 
+void CShaderAPIDX8::RestoreShaderObjects()
+{
 	AcquireRenderTargets();
 	CreateAmbientCubeTexture();
-	MeshMgr()->RestoreBuffers();
-	ShaderUtil()->RestoreShaderObjects();
-	AllocFrameSyncObjects();
 }
 
 
-//-----------------------------------------------------------------------------
-// Occurs when another application is initializing
-//-----------------------------------------------------------------------------
-
-void CShaderAPIDX8::OtherAppInitializing( bool initializing )
+void CShaderAPIDX8::ChangeVideoMode( const ShaderDeviceInfo_t &info )
 {
-	Assert( m_OtherAppInitializing != initializing );
+	m_PendingVideoModeChangeConfig = info;
+	m_bPendingVideoModeChange = true;
 
-	if (!IsDeactivated())
+	if ( info.m_DisplayMode.m_nWidth != 0 && info.m_DisplayMode.m_nHeight != 0 )
 	{
-		RECORD_COMMAND( DX8_END_SCENE, 0 );
-		m_pD3DDevice->EndScene();
-	}
-
-	// NOTE: OtherApp is set in this way because we need to know we're
-	// active as we release and restore everything
-	if (initializing)
-	{
-		CheckDeviceLost();
-		if (!IsDeactivated())
-			ReleaseResources();
-		m_OtherAppInitializing = true;
-	}
-	else
-	{
-		m_OtherAppInitializing = false;
-		CheckDeviceLost();
-		if (!IsDeactivated())
-			ReacquireResources();
-	}
-
-	if (!IsDeactivated())
-	{
-		RECORD_COMMAND( DX8_BEGIN_SCENE, 0 );
-		m_pD3DDevice->BeginScene();
+		m_nWindowWidth = info.m_DisplayMode.m_nWidth;
+		m_nWindowHeight = info.m_DisplayMode.m_nHeight;
 	}
 }
 
-
-//-----------------------------------------------------------------------------
-// Check for device lost
-//-----------------------------------------------------------------------------
-
-void CShaderAPIDX8::CheckDeviceLost()
-{
-	// Check here to see if we lost the device. If so, don't bother to start
-	// the scene...
-	RECORD_COMMAND( DX8_TEST_COOPERATIVE_LEVEL, 0 );
-	HRESULT hr = m_pD3DDevice->TestCooperativeLevel();
-	if ( m_bQueuedDeviceLost )
-	{
-		// A loss observed by the frame query or Present can be transient.
-		// Even if the device is available again, rebuild its resources.
-		if ( hr == D3D_OK )
-			hr = D3DERR_DEVICENOTRESET;
-		m_bQueuedDeviceLost = false;
-	}
-	switch(hr)
-	{
-	case D3DERR_DEVICELOST:
-		// We're lost baby lost
-//		Warning( "CheckDeviceLost: display lost!\n" );
-		if (!IsDeactivated())
-		{
-			ReleaseResources();
-		}
-		m_DisplayLost = true;
-
-		break;
-
-	case D3DERR_DEVICENOTRESET:
-		if (!IsDeactivated())
-		{
-			ReleaseResources();
-		}
-
-		m_DisplayLost = true;
-
-		RECORD_COMMAND( DX8_RESET, 1 );
-		RECORD_STRUCT( &m_PresentParameters, sizeof(m_PresentParameters) );
-
-		hr = m_pD3DDevice->Reset( &m_PresentParameters );
-		if (!FAILED(hr))
-		{
-			// The display is no longer lost
-			// Gotta do this before resetting the render state
-			m_DisplayLost = false;
-
-			// Reset render state
-			ResetRenderState();
-
-			// Have to mark the display not lost here
-			// or mesh restore breaks down
-//			Warning( "CheckDeviceLost: display not lost!\n" );
-
-			// Still could be deactivated if this occurs while the other app is initializing
-			if (!IsDeactivated())
-			{
-				ReacquireResources();
-			}
-		}
-		else
-		{
-//			Warning( "CheckDeviceLost: reset failed\n" );
-		}
-		break;
-	case D3D_OK:
-//		Warning( "CheckDeviceLost: OK\n" );
-		break;
-	default:
-		Warning( "CheckDeviceLost: Unknown result: %d\n", ( int )hr );
-		break;
-	}
-}
 
 //-----------------------------------------------------------------------------
 // Compute fill rate
@@ -3545,81 +2677,6 @@ void CShaderAPIDX8::ComputeFillRate()
 
 	MaterialSystemStats()->IncrementCountedStat(MATERIAL_SYSTEM_STATS_FILL_RATE, count );
 }
-
-//-----------------------------------------------------------------------------
-// Page Flipc
-//-----------------------------------------------------------------------------
-
-void CShaderAPIDX8::Present()
-{
-	// need to flush the dynamic buffer
-	FlushBufferedPrimitives();
-
-	if (!IsDeactivated())
-	{
-		RECORD_COMMAND( DX8_END_SCENE, 0 );
-		m_pD3DDevice->EndScene();
-	}
-
-	HRESULT presentResult;
-	if ((m_IsResizing) || (m_ViewHWnd != m_HWnd))
-	{
-		RECT destRect;
-		GetClientRect( m_ViewHWnd, &destRect );
-
-		RECT srcRect;
-		srcRect.left = m_DynamicState.m_Viewport.X;
-		srcRect.right = m_DynamicState.m_Viewport.X + m_DynamicState.m_Viewport.Width;
-		srcRect.top = m_DynamicState.m_Viewport.Y;
-		srcRect.bottom = m_DynamicState.m_Viewport.Y + m_DynamicState.m_Viewport.Height;
-
-		RECORD_COMMAND( DX8_PRESENT, 2 );
-		RECORD_STRUCT( &srcRect, sizeof(srcRect) ); 
-		RECORD_STRUCT( &destRect, sizeof(destRect) ); 
-
-		presentResult = m_pD3DDevice->Present( &srcRect, &destRect, m_ViewHWnd, 0 );
-    }
-	else
-	{
-		RECORD_COMMAND( DX8_PRESENT, 0 );
-
-		presentResult = m_pD3DDevice->Present( 0, 0, 0, 0 );
-	}
-
-	if ( presentResult == D3DERR_DEVICELOST )
-		m_bQueuedDeviceLost = true;
-
-	DiscardVertexBuffers();
-
-	CheckDeviceLost();
-
-#ifdef RECORD_KEYFRAMES
-	static int frame = 0;
-	++frame;
-	if (frame == KEYFRAME_INTERVAL)
-	{
-		RECORD_COMMAND( DX8_KEYFRAME, 0 );
-
-		ResetRenderState();
-		frame = 0;
-	}
-#endif
-
-	if( !IsDeactivated() )
-	{
-		bool clearDepth = g_pHardwareConfig->SupportsHardwareLighting() != 0;
-
-		if (ShaderUtil()->GetConfig().bMeasureFillRate || 
-			ShaderUtil()->GetConfig().bVisualizeFillRate )
-		{
-			ClearBuffers( true, clearDepth, -1, -1 );
-		}
-		
-		RECORD_COMMAND( DX8_BEGIN_SCENE, 0 );
-		m_pD3DDevice->BeginScene();
-	}
-}
-
 
 //-----------------------------------------------------------------------------
 // Use this to get the mesh builder that allows us to modify vertex data
@@ -6858,11 +5915,11 @@ void CShaderAPIDX8::RenderPass( )
 	DWORD oldAlphaRef = 0, oldCoverageState = 0;
 	bool coverage = false;
 	if ( fence && m_pMaterial->GetMaterialVarFlag(MATERIAL_VAR_ALPHATEST) &&
-		s_FenceCoverageState && !m_UsingTextureRenderTarget &&
+		m_FenceCoverageState && !m_UsingTextureRenderTarget &&
 		m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE &&
 		SUCCEEDED(m_pD3DDevice->GetRenderState(D3DRS_ALPHAREF, &oldAlphaRef)) &&
-		SUCCEEDED(m_pD3DDevice->GetRenderState(s_FenceCoverageState, &oldCoverageState)) &&
-		SUCCEEDED(m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageEnable)) )
+		SUCCEEDED(m_pD3DDevice->GetRenderState(m_FenceCoverageState, &oldCoverageState)) &&
+		SUCCEEDED(m_pD3DDevice->SetRenderState(m_FenceCoverageState, m_FenceCoverageEnable)) )
 	{
 		if ( SUCCEEDED(m_pD3DDevice->SetRenderState(D3DRS_ALPHAREF, 0)) )
 		{
@@ -6872,16 +5929,16 @@ void CShaderAPIDX8::RenderPass( )
 		}
 		else
 		{
-			m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageDisable);
-			m_pD3DDevice->SetRenderState(s_FenceCoverageState, oldCoverageState);
+			m_pD3DDevice->SetRenderState(m_FenceCoverageState, m_FenceCoverageDisable);
+			m_pD3DDevice->SetRenderState(m_FenceCoverageState, oldCoverageState);
 		}
 	}
 	m_pRenderMesh->RenderPass();
 	if ( coverage )
 	{
 		m_pD3DDevice->SetRenderState(D3DRS_ALPHAREF, oldAlphaRef);
-		m_pD3DDevice->SetRenderState(s_FenceCoverageState, s_FenceCoverageDisable);
-		m_pD3DDevice->SetRenderState(s_FenceCoverageState, oldCoverageState);
+		m_pD3DDevice->SetRenderState(m_FenceCoverageState, m_FenceCoverageDisable);
+		m_pD3DDevice->SetRenderState(m_FenceCoverageState, oldCoverageState);
 	}
 	m_nCurrentSnapshot = -1;
 }

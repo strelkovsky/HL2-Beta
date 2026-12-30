@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
-source=(Path(__file__).resolve().parents[1]/'shaderapidx8.cpp').read_bytes().decode('latin1')
+source=(Path(__file__).resolve().parents[1]/'shaderdevicedx8.cpp').read_bytes().decode('latin1')
 start=source.index('static bool SupportsSRGBFormats(')
 end=source.index('\n}',start)+2
 hdrstart=source.index('static bool SupportsIntegerHDRFormats(')

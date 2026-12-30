@@ -15,8 +15,12 @@ prefix=r'''
 enum ShaderTexFilterMode_t { SHADER_TEXFILTERMODE_NEAREST, SHADER_TEXFILTERMODE_LINEAR, SHADER_TEXFILTERMODE_NEAREST_MIPMAP_NEAREST, SHADER_TEXFILTERMODE_LINEAR_MIPMAP_NEAREST, SHADER_TEXFILTERMODE_NEAREST_MIPMAP_LINEAR, SHADER_TEXFILTERMODE_LINEAR_MIPMAP_LINEAR, SHADER_TEXFILTERMODE_ANISOTROPIC };
 enum { D3DTEXF_POINT=1, D3DTEXF_LINEAR=2, D3DTEXF_ANISOTROPIC=3, D3DSAMP_MAXANISOTROPY=4 };
 void Warning(const char *,...) {}
+struct HardwareCaps_t { bool m_bSupportsMagAnisotropicFiltering; int m_nMaxAnisotropy, m_NumTextureUnits; };
+struct CHardwareConfig {
+ HardwareCaps_t caps;
+ const HardwareCaps_t &Caps() const { return caps; }
+} hw={}, *g_pHardwareConfig=&hw;
 struct CShaderAPIDX8 {
- struct { bool m_bSupportsMagAnisotropicFiltering; int m_nMaxAnisotropy, m_NumTextureUnits; } m_Caps;
  struct Texture { int m_MagFilter; } texture;
  struct Stage { int m_nAnisotropyLevel; } stage[2];
  int calls=0;
@@ -30,9 +34,9 @@ struct CShaderAPIDX8 {
 '''
 checks=r'''
 int main() {
- CShaderAPIDX8 x={}; x.m_Caps.m_NumTextureUnits=2; x.m_Caps.m_nMaxAnisotropy=8;
+ CShaderAPIDX8 x={}; hw.caps.m_NumTextureUnits=2; hw.caps.m_nMaxAnisotropy=8;
  x.TexMagFilter(SHADER_TEXFILTERMODE_ANISOTROPIC); assert(x.texture.m_MagFilter==D3DTEXF_LINEAR);
- x.m_Caps.m_bSupportsMagAnisotropicFiltering=true; x.TexMagFilter(SHADER_TEXFILTERMODE_ANISOTROPIC); assert(x.texture.m_MagFilter==D3DTEXF_ANISOTROPIC);
+ hw.caps.m_bSupportsMagAnisotropicFiltering=true; x.TexMagFilter(SHADER_TEXFILTERMODE_ANISOTROPIC); assert(x.texture.m_MagFilter==D3DTEXF_ANISOTROPIC);
  x.SetAnisotropicLevel(0); assert(x.stage[0].m_nAnisotropyLevel==1 && x.stage[1].m_nAnisotropyLevel==1);
  x.SetAnisotropicLevel(32); assert(x.stage[0].m_nAnisotropyLevel==8 && x.calls==4);
 }

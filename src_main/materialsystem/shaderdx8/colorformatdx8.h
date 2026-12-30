@@ -49,6 +49,8 @@ bool Prefer16BitTextures();
 //-----------------------------------------------------------------------------
 // Finds the nearest supported depth buffer format
 //-----------------------------------------------------------------------------
+ImageFormat FindNearestSupportedBackBufferFormat( UINT displayAdapter,
+	  D3DDEVTYPE deviceType, ImageFormat displayFormat, ImageFormat backBufferFormat, bool bIsWindowed );
 D3DFORMAT FindNearestSupportedDepthFormat(D3DFORMAT depthFormat, D3DFORMAT renderTargetFormat = (D3DFORMAT)-1);
 
 #endif // COLORFORMATDX8_H

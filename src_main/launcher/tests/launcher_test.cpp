@@ -11,6 +11,9 @@
 
 #define CHECK(x) do { if ( !(x) ) { fprintf( stderr, "line %d: %s\n", __LINE__, #x ); ExitProcess( 90 ); } } while (0)
 
+static int modeChanges;
+static void OnModeChange() { ++modeChanges; }
+
 class TestCvarQuery : public CBaseAppSystem< ICvarQuery >
 {
 public:
@@ -113,6 +116,67 @@ public:
 			overrideConfig.dxSupportLevel = 98;
 			materials->OverrideConfig( overrideConfig, false );
 			CHECK( config.dxSupportLevel == maxDXLevel && legacy->dxSupportLevel == maxDXLevel );
+			if ( GetEnvironmentVariableA( "TEST_DX9", NULL, 0 ) )
+			{
+				int adapter = device->GetCurrentAdapter();
+				HWND window = CreateWindowExA( WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "", WS_POPUP | WS_DISABLED, -30000, -30000,
+					640, 480, NULL, NULL, NULL, NULL );
+				CHECK( window );
+				mgr->AddModeChangeCallback( OnModeChange );
+
+				ShaderDeviceInfo_t mode;
+				mgr->GetCurrentModeInfo( &mode.m_DisplayMode, adapter );
+				mode.m_bWindowed = true;
+				mode.m_nDXLevel = 90;
+				++mode.m_DisplayMode.m_nWidth;
+				CHECK( !mgr->SetMode( window, adapter, mode ) );
+				mode.m_DisplayMode.m_nWidth = 640;
+				mode.m_DisplayMode.m_nHeight = 480;
+				CHECK( mgr->SetMode( window, adapter, mode ) );
+				CHECK( modeChanges == 1 && device->IsUsingGraphics() && device->StencilBufferBits() > 0 );
+				device->Present();
+
+				device->ReleaseResources();
+				device->ReacquireResources();
+				device->Present();
+
+				mode.m_DisplayMode.m_nWidth = 512;
+				mode.m_DisplayMode.m_nHeight = 384;
+				CHECK( mgr->SetMode( window, adapter, mode ) );
+				int w, h;
+				device->GetBackBufferDimensions( w, h );
+				CHECK( modeChanges == 2 && w == 512 && h == 384 );
+				device->Present();
+
+				// A resize while minimized must wait for device recovery.
+				ShowWindow( window, SW_SHOWMINNOACTIVE );
+				CHECK( IsIconic( window ) );
+				device->Present();
+				mode.m_DisplayMode.m_nWidth = 640;
+				mode.m_DisplayMode.m_nHeight = 480;
+				CHECK( mgr->SetMode( window, adapter, mode ) );
+				CHECK( modeChanges == 2 );
+				ShowWindow( window, SW_SHOWNOACTIVATE );
+				ShowWindow( window, SW_HIDE );
+				CHECK( !IsIconic( window ) );
+				device->Present();
+				device->GetBackBufferDimensions( w, h );
+				CHECK( modeChanges == 3 && w == 640 && h == 480 );
+				device->Present();
+
+				MaterialSystem_Config_t video = config;
+				video.dxSupportLevel = 81;
+				video.m_VideoMode.m_Width = 512;
+				video.m_VideoMode.m_Height = 384;
+				video.m_VideoMode.m_Format = mode.m_DisplayMode.m_Format;
+				video.SetFlag( MATSYS_VIDCFG_FLAGS_WINDOWED, true );
+				CHECK( materials->SetMode( window, video ) );
+				device->Present();
+				device->GetBackBufferDimensions( w, h );
+				CHECK( modeChanges == 4 && w == 512 && h == 384 );
+				mgr->RemoveModeChangeCallback( OnModeChange );
+				DestroyWindow( window );
+			}
 			materials->ModShutdown();
 		}
 		fprintf( stderr, "[Init]" );

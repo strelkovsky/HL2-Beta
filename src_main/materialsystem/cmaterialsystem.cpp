@@ -1272,6 +1272,12 @@ bool CMaterialSystem::SetMode( void* hwnd, const ShaderDeviceInfo_t &info )
 		CleanUpDebugMaterials();
 		CreateDebugMaterials();
 	}
+	else if ( g_pShaderAPI->CanDownloadTextures() && HardwareConfig()->SupportsStateSnapshotting() )
+	{
+		// A new device invalidates the transition table referenced by cached materials.
+		RecomputeAllStateSnapshots();
+		g_pShaderAPI->SetAnisotropicLevel( g_MaterialSystemConfig.m_nForceAnisotropicLevel );
+	}
 
 	return true;
 }
@@ -1348,6 +1354,7 @@ void CMaterialSystem::ReleaseShaderObjects()
 
 void CMaterialSystem::RestoreShaderObjects()
 {
+	g_pShaderAPI->SetAnisotropicLevel( g_MaterialSystemConfig.m_nForceAnisotropicLevel );
 	g_OcclusionQueryManager.Restore();
 	TextureManager()->RestoreTextures();
 	AllocateStandardTextures();

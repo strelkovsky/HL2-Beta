@@ -963,7 +963,10 @@ void CShaderManager::Shutdown()
 {
 	for ( unsigned short i = m_ShaderDLLs.Head(); i != m_ShaderDLLs.InvalidIndex(); i = m_ShaderDLLs.Next(i) )
 	{
-		RemoveShaderDLL( i );
+		// Device shutdown releases D3D objects. The shader DLLs stay registered
+		// until CShaderSystem calls RemoveShaderDLL.
+		m_ShaderDLLs[i].DestroyAllVertexShaders();
+		m_ShaderDLLs[i].DestroyAllPixelShaders();
 	}
 	CShaderDictionary::DestroyErrorPS();
 }

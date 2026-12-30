@@ -925,6 +925,15 @@ void CTransitionTable::ApplyTransition( TransitionList_t& list, int snapshot )
 		m_BoardState.m_TextureStage[i].m_GenerateSphericalCoords = 
 			CurrentShadowState().m_TextureStage[i].m_GenerateSphericalCoords;
 	}
+	// Beta stores sampler enable and fixed-function state in the same structure.
+	int nSamplerCount = HardwareConfig()->GetNumTextureUnits();
+	for ( int i = nStageCount; i < NUM_TEXTURE_STAGES; ++i )
+	{
+		bool bTextureEnable = m_BoardState.m_TextureStage[i].m_TextureEnable;
+		m_BoardState.m_TextureStage[i] = CurrentShadowState().m_TextureStage[i];
+		if ( i < nSamplerCount )
+			m_BoardState.m_TextureStage[i].m_TextureEnable = bTextureEnable;
+	}
 	m_BoardState.m_AmbientCubeOnStage0 = CurrentShadowState().m_AmbientCubeOnStage0;
 	m_BoardState.m_ModulateConstantColor = CurrentShadowState().m_ModulateConstantColor;
 	m_BoardState.m_VertexUsage = CurrentShadowState().m_VertexUsage;

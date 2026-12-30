@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
         source = candidate if (candidate / "bin" / (module + ".dll")).exists() else build
         shutil.copyfile(source / "bin" / (module + ".dll"), binary / (module + ".dll"))
     subprocess.run(["cl", "/nologo", "/EHsc", "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
-                    Path(__file__).with_suffix(".cpp"), src / "lib/public/vstdlib.lib",
+                    Path(__file__).with_suffix(".cpp"), src / "lib/public/vstdlib.lib", "user32.lib",
                     "/Fe:test_engine.dll"], cwd=work, check=True)
 
     run("-basedir", "+map", "test", expected="-basedir requires", env={"PATH": os.environ["PATH"] + ";C:\\short" * 550})
@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run("-game", "my mod", "+map", "test", "-vulkan", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     run("-game", "my mod", "+map", "test", "-dx12", "-dxlevel", "95", env={"TEST_AUTOCONFIG": "1"}, calls=lifecycle)
-    run("-game", "my mod", "+map", "test", env={"TEST_DX9": "1", "TEST_AUTOCONFIG": "1"}, calls=lifecycle)
+    run("-game", "my mod", "+map", "test", "-backgroundtest", env={"TEST_DX9": "1", "TEST_AUTOCONFIG": "1"}, calls=lifecycle)
     profile.unlink()
     for level in (60, 70, 80, 81, 90):
         run("-game", "my mod", "+map", "test", "-maxdxlevel", str(level), env={"TEST_DX9": "1"}, calls=lifecycle)

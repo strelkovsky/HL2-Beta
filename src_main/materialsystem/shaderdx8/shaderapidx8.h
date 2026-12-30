@@ -21,6 +21,7 @@
 // Forward declarations
 //-----------------------------------------------------------------------------
 
+struct ShaderDeviceInfo_t;
 class IMeshDX8;
 class CMeshBuilder;
 struct ShadowState_t;
@@ -47,6 +48,11 @@ struct BufferedState_t
 class IShaderAPIDX8 : public IShaderAPI
 {
 public:
+	using IShaderAPI::SetMode;
+	virtual bool SetMode( void* hWnd, int nAdapter, const ShaderDeviceInfo_t &info ) = 0;
+	virtual void ReleaseShaderObjects() = 0;
+	virtual void RestoreShaderObjects() = 0;
+
 	virtual int GetMaxDXSupportLevel() const = 0;
 
 	// Draws the mesh
