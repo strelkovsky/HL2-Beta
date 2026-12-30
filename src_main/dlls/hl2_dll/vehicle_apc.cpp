@@ -67,6 +67,16 @@ class CPropAPC : public CPropVehicleDriveable
 {
 	DECLARE_CLASS( CPropAPC, CPropVehicleDriveable );
 public:
+	// Look over the hull, even on a sloped embankment.
+	virtual Vector EyePosition()
+	{
+		Vector roof = EntitySpaceCenter();
+		roof.z = EntitySpaceMaxs().z;
+		Vector eye;
+		EntityToWorldSpace( roof, &eye );
+		return eye;
+	}
+
 	// CBaseEntity
 	virtual void Precache( void );
 	void	Think( void );

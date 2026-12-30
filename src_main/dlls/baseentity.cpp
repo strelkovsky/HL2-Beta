@@ -2170,6 +2170,10 @@ bool CBaseEntity::FVisible( CBaseEntity *pEntity, int traceMask, CBaseEntity **p
 		if ( tr.m_pEnt == pEntity )
 			return true;
 
+		// The driver's vehicle can intercept the trace before it reaches the seat.
+		if ( tr.m_pEnt && pEntity->IsPlayer() && tr.m_pEnt == ToBasePlayer( pEntity )->GetVehicleEntity() )
+			return true;
+
 		if (ppBlocker)
 		{
 			*ppBlocker = tr.m_pEnt;
