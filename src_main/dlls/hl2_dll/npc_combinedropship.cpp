@@ -59,6 +59,7 @@ enum DROP_STATES {
 };
 
 enum CRATE_TYPES {
+	CRATE_APC = -2,
 	CRATE_ROLLER_HOPPER = 0,
 	CRATE_SOLDIER,
 	CRATE_NONE,
@@ -145,6 +146,7 @@ class CNPC_CombineDropship : public CBaseHelicopter
 		RemoveSpawnFlags( SF_DROPSHIP_WAIT_FOR_DROPOFF_INPUT );
 	}
 	void	InputLandTake( inputdata_t &inputdata );
+	void	InputDropAPC( inputdata_t &inputdata );
 	void	InputDropMines( inputdata_t &inputdata );
 	void	InputPickup( inputdata_t &inputdata );
 	void	LandCommon( void );
@@ -180,6 +182,7 @@ private:
 	float	m_existRoll;
 	bool	m_leaveCrate;
 	int		m_iCrateType;
+	string_t	m_iszAPCVehicleName;
 	float	m_flLandingSpeed;
 
 	QAngle	m_vecAngAcceleration;
@@ -233,6 +236,7 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_FIELD( CNPC_CombineDropship, m_existPitch, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_existRoll, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_leaveCrate, FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CNPC_CombineDropship, m_iszAPCVehicleName, FIELD_STRING, "APCVehicleName" ),
 	DEFINE_KEYFIELD( CNPC_CombineDropship, m_iCrateType, FIELD_INTEGER, "CrateType" ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_flLandingSpeed, FIELD_FLOAT ),
 	DEFINE_FIELD( CNPC_CombineDropship, m_vecAngAcceleration,FIELD_VECTOR ),
@@ -262,6 +266,7 @@ BEGIN_DATADESC( CNPC_CombineDropship )
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandLeaveCrate", InputLandLeave ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_VOID, "StopWaitingForDropoff", InputStopWaitingForDropoff ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "LandTakeCrate", InputLandTake ),
+	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_VOID, "DropAPC", InputDropAPC ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_INTEGER, "DropMines", InputDropMines ),
 	DEFINE_INPUTFUNC( CNPC_CombineDropship, FIELD_STRING, "Pickup", InputPickup ),
 	
@@ -309,6 +314,34 @@ void CNPC_CombineDropship::Activate( void )
 // Input   :
 // Output  :
 //------------------------------------------------------------------------------
+void CNPC_CombineDropship::InputDropAPC( inputdata_t &inputdata )
+{
+	if ( !m_hContainer || !FClassnameIs( m_hContainer, "prop_vehicle_apc" ) )
+		return;
+
+	CBaseEntity *apc = m_hContainer;
+	m_hContainer = NULL;
+	apc->SetParent( NULL, 0 );
+	Vector velocity = GetAbsVelocity();
+	velocity.z = min( velocity.z, 0.0f );
+	if ( apc->m_lifeState == LIFE_ALIVE )
+		velocity = vec3_origin;
+	apc->SetAbsVelocity( velocity );
+	apc->SetMoveType( (MoveType_t)m_iContainerMoveType );
+	IPhysicsObject *pPhysics = apc->VPhysicsGetObject();
+	if ( pPhysics )
+	{
+		pPhysics->RemoveShadowController();
+		pPhysics->SetVelocity( &velocity, NULL );
+		pPhysics->Wake();
+	}
+
+	UTIL_SetSize( this, Vector( -40, -40, 0 ), Vector( 40, 40, 40 ) );
+	m_iLandState = LANDING_NO;
+	m_hLandTarget = NULL;
+	m_OnFinishedDropoff.FireOutput( this, this );
+}
+
 void CNPC_CombineDropship::Spawn( void )
 {
 	Precache( );
@@ -322,9 +355,40 @@ void CNPC_CombineDropship::Spawn( void )
 
 	InitPathingData( DROPSHIP_LEAD_DISTANCE, DROPSHIP_MIN_CHASE_DIST_DIFF, DROPSHIP_AVOID_DIST );
 
+	m_iContainerMoveType = MOVETYPE_NONE;
 	// create the correct bin for the ship to carry
 	switch ( m_iCrateType )
 	{
+	case CRATE_APC:
+		{
+			// The map creates the vehicle and its driver in their own template.
+			m_soldiersToDrop = 0;
+			CBaseEntity *apc = gEntList.FindEntityByName( NULL, m_iszAPCVehicleName, this );
+			if ( !apc || !FClassnameIs( apc, "prop_vehicle_apc" ) )
+			{
+				Warning( "%s: unable to find APC %s\n", GetDebugName(), STRING( m_iszAPCVehicleName ) );
+				break;
+			}
+
+			m_hContainer = apc;
+			m_iContainerMoveType = apc->GetMoveType();
+			Vector origin = GetAbsOrigin() - Vector( 0, 0, 25 );
+			matrix3x4_t local, world;
+			AngleMatrix( QAngle( 0, -90, 0 ), local );
+			ConcatTransforms( EntityToWorldTransform(), local, world );
+			QAngle angles;
+			MatrixAngles( world, angles );
+			apc->Teleport( &origin, &angles, NULL );
+			IPhysicsObject *pPhysics = apc->VPhysicsGetObject();
+			if ( pPhysics )
+				pPhysics->SetShadow( Vector( 1e4, 1e4, 1e4 ), AngularImpulse( 1e4, 1e4, 1e4 ), false, false );
+			apc->SetParent( this, 0 );
+			apc->SetOwnerEntity( this );
+			apc->SetMoveType( MOVETYPE_PUSH );
+			apc->SetGroundEntity( NULL );
+			apc->UpdatePhysicsShadowToCurrentPosition( 0 );
+		}
+		break;
 	case CRATE_ROLLER_HOPPER:
 		break;
 	case CRATE_SOLDIER:
@@ -350,7 +414,6 @@ void CNPC_CombineDropship::Spawn( void )
 
 	m_iHealth = 100;
 	m_flFieldOfView = 0.5; // 60 degrees
-	m_iContainerMoveType = MOVETYPE_NONE;
 
 	//InitBoneControllers();
 	InitCustomSchedules();
