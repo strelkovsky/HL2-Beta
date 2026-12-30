@@ -21,8 +21,25 @@
 
 #define NEW_SOFTWARE_LIGHTING
 
+#ifdef _DEBUG
+#define IsRelease() false
+#define IsDebug() true
+#else
+#define IsRelease() true
+#define IsDebug() false
+#endif
+
 #define IsPC() true
 #define IsX360() false
+#define IsLinux() false
+
+#ifdef _MSC_VER
+#define NO_VTABLE __declspec( novtable )
+#else
+#define NO_VTABLE
+#endif
+
+#define abstract_class class
 #define WM_XREMOTECOMMAND					(WM_USER + 100)
 #define WM_XCONTROLLER_KEY					(WM_USER + 101)
 
@@ -440,6 +457,9 @@ inline float LittleFloat( float val )	{ int test = 1; return ( *(char *)&test ==
 	#define PLATFORM_OVERLOAD	DLL_GLOBAL_IMPORT
 #endif
 
+
+PLATFORM_INTERFACE bool Plat_IsInDebugSession();
+#define	DebuggerBreakIfDebugging() if ( !Plat_IsInDebugSession() ) ; else DebuggerBreak()
 
 PLATFORM_INTERFACE double			Plat_FloatTime();		// Returns time in seconds since the module was loaded.
 PLATFORM_INTERFACE unsigned long	Plat_MSTime();			// Time in milliseconds.

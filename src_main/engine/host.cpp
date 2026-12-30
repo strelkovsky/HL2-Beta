@@ -76,6 +76,8 @@
 #include "cl_ents.h"
 #include "tier0/vprof.h"
 #include "vstdlib/ICommandLine.h"
+#include "vstdlib/jobthread.h"
+#include "tier0/tslist.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "staticpropmgr.h"
 #include "gameeventmanager.h"
@@ -224,6 +226,95 @@ jmp_buf     host_enddemo;
 static ConVar	host_profile( "host_profile","0" );
 
 ConVar	host_limitlocal( "host_limitlocal", "0", 0, "Apply cl_cmdrate and cl_updaterate to loopback connection" );
+extern ConVar threadpool_affinity;
+void OnChangeThreadAffinity( IConVar *var, const char *pOldValue, float flOldValue )
+{
+	if ( g_pThreadPool->NumThreads() )
+	{
+		g_pThreadPool->Distribute( threadpool_affinity.GetBool() );
+	}
+}
+
+ConVar threadpool_affinity( "threadpool_affinity", "1", 0, "Enable setting affinity", 0, 0, 0, 0, &OnChangeThreadAffinity );
+
+extern ConVar threadpool_reserve;
+CThreadEvent g_ReleaseThreadReservation( true );
+CInterlockedInt g_NumReservedThreads;
+
+void ThreadPoolReserverFunction()
+{
+	g_ReleaseThreadReservation.Wait();
+	--g_NumReservedThreads;
+}
+
+void ReserveThreads( int nToReserve )
+{
+	nToReserve = clamp( nToReserve, 0, g_pThreadPool->NumThreads() );
+	g_ReleaseThreadReservation.Set();
+
+	while ( g_NumReservedThreads != 0 )
+	{
+		ThreadSleep( 0 );
+	}
+
+	g_ReleaseThreadReservation.Reset();
+
+	while ( nToReserve-- )
+	{
+		g_NumReservedThreads++;
+		g_pThreadPool->QueueCall( &ThreadPoolReserverFunction )->Release();
+	}
+
+	Msg( "%d threads being reserved\n", g_NumReservedThreads );
+}
+
+void OnChangeThreadReserve( IConVar *var, const char *pOldValue, float flOldValue )
+{
+	ReserveThreads( threadpool_reserve.GetInt() );
+}
+
+ConVar threadpool_reserve( "threadpool_reserve", "0", 0, "Consume the specified number of threads in the thread pool", 0, 0, 0, 0, &OnChangeThreadReserve );
+
+#ifndef _LINUX
+CON_COMMAND( threadpool_cycle_reserve, "Cycles threadpool reservation by powers of 2" )
+{
+	int nCores = g_pThreadPool->NumThreads() + 1;
+	int nAvailableCores = nCores - g_NumReservedThreads;
+	Assert( nAvailableCores );
+	int ratio = nCores / nAvailableCores;
+	ratio *= 2;
+	if ( ratio > nCores )
+	{
+		ReserveThreads( 0 );
+	}
+	else
+	{
+		ReserveThreads( nCores - nCores / ratio );
+	}
+}
+
+CON_COMMAND( thread_test_tslist, "" )
+{
+	int nTests = ( args.ArgC() == 1 ) ? 10000 : atoi( args.Arg( 1 ) );
+	RunTSListTests( nTests );
+}
+
+CON_COMMAND( thread_test_tsqueue, "" )
+{
+	int nTests = ( args.ArgC() == 1 ) ? 10000 : atoi( args.Arg( 1 ) );
+	RunTSQueueTests( nTests );
+}
+
+CON_COMMAND( threadpool_run_tests, "" )
+{
+	int nTests = ( args.ArgC() == 1 ) ? 1 : atoi( args.Arg( 1 ) );
+	for ( int i = 0; i < nTests; i++ )
+	{
+		RunThreadPoolTests();
+	}
+}
+#endif
+
 ConVar	host_framerate( "host_framerate","0" );	// set to lock per-frame time elapse
 ConVar	host_timescale( "host_timescale","1.0" );	// set for slow motion
 ConVar	host_speeds( "host_speeds","0" );		// set for running times
@@ -1802,6 +1893,19 @@ void Host_PostInit()
 void Host_Init( bool bDedicated )
 {
 	realtime = 0;
+
+	// Dedicated servers should not explicitly set the main thread's affinity so that machines running multiple
+	// copies of the dedicated server can load-balance properly. Machines running the client should set the
+	// main thread affinity explicitly because we assume this when we assign work to the other threads.
+	if ( !bDedicated )
+	{
+		ThreadSetAffinity( NULL, 1 );
+	}
+
+	ThreadPoolStartParams_t startParams;
+	if ( g_pThreadPool )
+		g_pThreadPool->Start( startParams );
+
 	cls.state = ( bDedicated ) ? ca_dedicated : ca_disconnected;
 
 	InstallBitBufErrorHandler();
@@ -2337,9 +2441,15 @@ void Host_Shutdown(void)
 
 	TRACESHUTDOWN( Cbuf_Shutdown() );
 
+	if ( g_NumReservedThreads )
+		ReserveThreads( 0 );
+
 	TRACESHUTDOWN( Con_Shutdown() );
 
 	TRACESHUTDOWN( Memory_Shutdown() );
+
+	if ( g_pThreadPool )
+		g_pThreadPool->Stop();
 
 	DTI_Term();
 	ServerDTI_Term();

@@ -75,6 +75,8 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="jobthread.cpp" />
+    <ClInclude Include="..\public\vstdlib\jobthread.h" />
     <ClCompile Include=".\commandline.cpp" />
     <ClCompile Include=".\cvar.cpp" />
     <ClCompile Include=".\processutils.cpp" />
@@ -92,6 +94,12 @@
     <ClInclude Include="..\public\vstdlib\random.h" />
     <ClInclude Include="..\public\vstdlib\strtools.h" />
     <ClInclude Include="..\public\vstdlib\vstdlib.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tier0\tier0.vcxproj">
+      <Project>{69988941-AEEC-53F5-BAE7-EE77F0E06DC8}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="..\HL2_Output.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

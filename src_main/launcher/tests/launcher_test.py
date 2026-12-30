@@ -12,7 +12,7 @@ import tempfile
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "datacache", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -49,8 +49,11 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     for module in ["tier0", "vstdlib", *modules]:
         source = candidate if (candidate / "bin" / (module + ".dll")).exists() else build
         shutil.copyfile(source / "bin" / (module + ".dll"), binary / (module + ".dll"))
-    subprocess.run(["cl", "/nologo", "/EHsc", "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
-                    Path(__file__).with_suffix(".cpp"), src / "lib/public/vstdlib.lib", "user32.lib",
+    lib = candidate / "lib" / "Release"
+    if not (lib / "vstdlib.lib").exists():
+        lib = candidate / "lib" / "Debug"
+    subprocess.run(["cl", "/nologo", "/EHsc", "/MDd" if lib.name == "Debug" else "/MD", "/LD", "/I" + str(src / "public"), "/I" + str(src / "common"),
+                    Path(__file__).with_suffix(".cpp"), lib / "vstdlib.lib", lib / "tier0.lib", "user32.lib",
                     "/Fe:test_engine.dll"], cwd=work, check=True)
 
     run("-basedir", "+map", "test", expected="-basedir requires", env={"PATH": os.environ["PATH"] + ";C:\\short" * 550})
@@ -67,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
     assert "] Shutdown " not in log, log
 
-    for module in ("inputsystem.dll", "vphysics.dll"):
+    for module in ("inputsystem.dll", "datacache.dll", "vphysics.dll"):
         (binary / module).rename(work / module)
         run(expected="FAILED Load: " + module, calls=[])
         (work / module).rename(binary / module)
@@ -97,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
               env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
-    for module in ("vgui2.dll", "vguimatsurface.dll", "vphysics.dll"):
+    for module in ("vgui2.dll", "vguimatsurface.dll", "datacache.dll", "vphysics.dll"):
         assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
     assert log.count("] Shutdown VFileSystem009") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")

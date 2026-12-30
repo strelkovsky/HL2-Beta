@@ -152,11 +152,11 @@ protected:
 		{
 			if (!m_pElementList)
 			{
-				m_pElementList = (I*)malloc( m_Memory.NumAllocated() * sizeof(I) );
+				m_pElementList = (I*)Plat_Alloc( m_Memory.NumAllocated() * sizeof(I) );
 			}
 			else
 			{
-				m_pElementList = (I*)realloc( m_pElementList, m_Memory.NumAllocated() * sizeof(I) );
+				m_pElementList = (I*)Plat_Realloc( m_pElementList, m_Memory.NumAllocated() * sizeof(I) );
 			}
 		}
 #endif
@@ -202,7 +202,7 @@ CUtlMultiList<T,I>::~CUtlMultiList( )
 {
 	RemoveAll();
 	if (m_pElementList)
-		free(m_pElementList);
+		Plat_Free(m_pElementList);
 }
 
 template <class T, class I>
@@ -282,7 +282,7 @@ inline int CUtlMultiList<T,I>::TotalCount() const
 template <class T, class I>
 inline int CUtlMultiList<T,I>::Count( ListHandle_t list ) const
 {
-	Assert( m_List.IsValid(list) );
+	Assert( m_List.IsValidIndex(list) );
 	return m_List[list].m_Count;
 }
 

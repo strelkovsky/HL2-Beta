@@ -77,6 +77,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="threadtools.cpp" />
+    <ClCompile Include="tslist.cpp" />
+    <ClInclude Include="..\public\tier0\threadtools.h" />
+    <ClInclude Include="..\public\tier0\tslist.h" />
     <ClCompile Include=".\cpu.cpp" />
     <ClCompile Include=".\dbg.cpp" />
     <ClCompile Include=".\fasttimer.cpp" />

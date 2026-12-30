@@ -28,6 +28,7 @@
 #include "filesystem_engine.h"
 #include "filesystem_init.h"
 #include "filesystem.h"
+#include "datacache/idatacache.h"
 #include "vphysics_interface.h"
 #include "console.h"
 #include "vstdlib/ICommandLine.h"
@@ -307,6 +308,8 @@ public:
 			return false;
 		if ( !g_pInputSystem && !AddSystem( LoadModule( "inputsystem.dll" ), INPUTSYSTEM_INTERFACE_VERSION ) )
 			return false;
+		if ( !g_pDataCache && !AddSystem( LoadModule( "datacache.dll" ), DATACACHE_INTERFACE_VERSION ) )
+			return false;
 		if ( !g_pPhysics && !AddSystem( LoadModule( "vphysics.dll" ), VPHYSICS_INTERFACE_VERSION ) )
 			return false;
 		if ( !g_pMatSystemSurface && !AddSystem( LoadModule( "vguimatsurface.dll" ), VGUI_SURFACE_INTERFACE_VERSION ) )
@@ -323,7 +326,7 @@ public:
 			ConnectTier1Libraries( &factory, 1 );
 		}
 		g_pInputSystem = (IInputSystem *)factory( INPUTSYSTEM_INTERFACE_VERSION, NULL );
-		if ( !g_pMatSystemSurface || !g_pVGui || !g_pPhysicsCollision )
+		if ( !g_pMatSystemSurface || !g_pVGui || !g_pDataCache || !g_pPhysicsCollision )
 		{
 			DisconnectTier3Libraries();
 			ConnectTier3Libraries( &factory, 1 );
@@ -450,7 +453,7 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 	// Launchers 001/002 and older editor hosts load the DLL without adding it as a system.
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
 	g_pPhysics = (IPhysics*)factory( VPHYSICS_INTERFACE_VERSION, NULL );
-	if ( !g_pPhysics || !g_pInputSystem || !g_pMatSystemSurface || !g_pVGui || ( m_bOwnsMaterialSystem && !g_pCVar ) )
+	if ( !g_pDataCache || !g_pPhysics || !g_pInputSystem || !g_pMatSystemSurface || !g_pVGui || ( m_bOwnsMaterialSystem && !g_pCVar ) )
 	{
 		m_pLegacySystems = new CLegacyAppSystemGroup;
 		if ( m_pLegacySystems->Startup() != INIT_OK )
@@ -475,7 +478,7 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 		g_pMaterialSystemHardwareConfig = materials->GetHardwareConfig( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL );
 	}
 
-	if ( !g_pPhysics || !Shader_Connect( true ) )
+	if ( !g_pDataCache || !g_pPhysics || !Shader_Connect( true ) )
 	{
 		Disconnect();
 		return false;
@@ -993,6 +996,10 @@ bool CModAppSystemGroup::Create()
 		!AddSystem( LoadModule( "vphysics.dll" ), VPHYSICS_INTERFACE_VERSION ) )
 		return false;
 
+	if ( IsServerOnly() && !FindSystem( DATACACHE_INTERFACE_VERSION ) &&
+		!AddSystem( LoadModule( "datacache.dll" ), DATACACHE_INTERFACE_VERSION ) )
+		return false;
+
 	// The dedicated server does not provide ICvar.
 	if ( m_bOwnsCvar )
 	{
@@ -1110,6 +1117,11 @@ bool CModAppSystemGroup::PreInit()
 		ConnectTier1Libraries( &factory, 1 );
 		ConVar_Register();
 	}
+	if ( IsServerOnly() )
+	{
+		CreateInterfaceFn factory = GetFactory();
+		ConnectTier3Libraries( &factory, 1 );
+	}
 	return true;
 }
 
@@ -1156,6 +1168,9 @@ int CModAppSystemGroup::Main()
 
 void CModAppSystemGroup::PostShutdown()
 {
+	if ( IsServerOnly() )
+		DisconnectTier3Libraries();
+
 	if ( m_bOwnsCvar )
 	{
 		ConVar_Unregister();

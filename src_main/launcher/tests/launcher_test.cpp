@@ -4,6 +4,8 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "datacache/idatacache.h"
+#include "vstdlib/jobthread.h"
 #include "vphysics_interface.h"
 #include "vphysics/object_hash.h"
 #include "vphysics/collision_set.h"
@@ -82,6 +84,66 @@ public:
 	}
 	bool AreConVarsLinkable( const ConVar *, const ConVar * ) override { return true; }
 };
+
+static void TestDataCache( CreateInterfaceFn factory )
+{
+	auto *cache = (IDataCache *)factory( DATACACHE_INTERFACE_VERSION, NULL );
+	CHECK( cache );
+	class TestClient : public CDefaultDataCacheClient
+	{
+	public:
+		bool HandleCacheNotification( const DataCacheNotification_t &notification ) override
+		{
+			CHECK( notification.type == DC_FLUSH_DISCARD );
+			discarded = notification.clientId;
+			return true;
+		}
+		DataCacheClientID_t discarded = 0;
+	} client;
+	auto *section = cache->AddSection( &client, "LauncherTest", DataCacheLimits_t(), true );
+	CHECK( section && cache->FindSection( "LauncherTest" ) == section );
+
+	int data = 42;
+	DataCacheHandle_t handle;
+	CHECK( section->Add( 1, &data, sizeof( data ), &handle ) );
+	CHECK( section->Find( 1 ) == handle && section->Lock( handle ) == &data );
+	DataCacheHandle_t unlocked;
+	CHECK( section->Add( 2, &data, sizeof( data ), &unlocked ) );
+	CHECK( section->Flush() == sizeof( data ) && client.discarded == 2 );
+	CHECK( section->Find( 2 ) == DC_INVALID_HANDLE );
+	CHECK( section->GetLockCount( handle ) == 1 );
+	CHECK( section->Add( 2, &data, sizeof( data ), &unlocked ) );
+	CHECK( section->Find( 2 ) == unlocked && section->Remove( unlocked ) == DC_OK );
+	section->Unlock( handle );
+	const void *removed = NULL;
+	CHECK( section->Remove( handle, &removed ) == DC_OK && removed == &data );
+	CHECK( section->Find( 1 ) == DC_INVALID_HANDLE );
+	cache->RemoveSection( section );
+	CHECK( !cache->FindSection( "LauncherTest" ) );
+}
+
+static void CountJob( LONG *count )
+{
+	InterlockedIncrement( count );
+}
+
+static void TestThreadPool()
+{
+	IThreadPool *pool = CreateThreadPool();
+	CHECK( pool && pool->Start( ThreadPoolStartParams_t( false, 2 ) ) );
+	CHECK( pool->NumThreads() == 2 );
+	LONG count = 0;
+	CJob *jobs[32];
+	for ( auto &job : jobs )
+		job = pool->QueueCall( CountJob, &count );
+	for ( auto *job : jobs )
+	{
+		CHECK( job && job->AccessEvent()->Wait( 5000 ) && job->Executed() );
+		job->Release();
+	}
+	CHECK( count == 32 && pool->Stop() && pool->NumThreads() == 0 );
+	DestroyThreadPool( pool );
+}
 
 static void TestPhysics( CreateInterfaceFn factory )
 {
@@ -163,6 +225,8 @@ public:
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
+		TestDataCache( m_factory );
+		TestThreadPool();
 		TestPhysics( m_factory );
 		auto *surface = (IMatSystemSurface *)m_factory( MAT_SYSTEM_SURFACE_INTERFACE_VERSION, NULL );
 		auto *input = (vgui::IInputInternal *)m_factory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );

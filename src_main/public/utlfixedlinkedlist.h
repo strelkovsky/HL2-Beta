@@ -51,6 +51,7 @@ public:
 
 	// Make sure we have a particular amount of memory
 	void EnsureCapacity( int num );
+	void SetGrowSize( int size ) { m_Memory.SetGrowSize( size ); }
 
 	// Memory deallocation
 	void Purge();

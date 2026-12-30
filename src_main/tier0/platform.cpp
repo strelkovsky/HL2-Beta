@@ -31,6 +31,17 @@ static void InitTime()
 	}
 }
 
+bool Plat_IsInDebugSession()
+{
+#if defined( _WIN32 ) && !defined( _X360 )
+	return (IsDebuggerPresent() != 0);
+#elif defined( _WIN32 ) && defined( _X360 )
+	return (XBX_IsDebuggerPresent() != 0);
+#else
+	return false;
+#endif
+}
+
 double Plat_FloatTime()
 {
 	InitTime();
