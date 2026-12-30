@@ -10,6 +10,7 @@
 #include "AI_Default.h"
 #include "AI_Node.h"
 #include "AI_Navigator.h"
+#include "ai_route.h"
 #include "AI_Pathfinder.h"
 #include "ai_moveprobe.h"
 #include "AI_Memory.h"
@@ -782,7 +783,8 @@ bool CNPC_Manhack::OverrideMove(float flInterval)
 	else if (GetNavigator()->IsGoalActive())
 	{
 		// NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + Vector(0, 0, 10 ), 255, 0, 0, true, 0.1);
-  		if ( ProgressFlyPath( flInterval, GetEnemy(), MoveCollisionMask() ) == AINPP_COMPLETE )
+		const bool reducible = GetNavigator()->GetPath()->GetCurWaypoint()->IsReducible();
+		if ( ProgressFlyPath( flInterval, GetEnemy(), MoveCollisionMask(), reducible, 64.0f ) == AINPP_COMPLETE )
 			return true;
 	}
 	// -----------------------------------------------------------------
@@ -1136,14 +1138,15 @@ void CNPC_Manhack::Bump( CBaseEntity *pHitEntity, float flInterval, trace_t &tr 
 	// if I don't have LOS.  Note this is the only place I do this,
 	// so the manhack has to collide before failing on a path
 	// -------------------------------------------------------------
-	if (GetNavigator()->IsGoalActive())
+	if ( GetNavigator()->IsGoalActive() &&
+		 !( GetNavigator()->GetPath()->CurWaypointFlags() & bits_WP_TO_PATHCORNER ) )
 	{
 		AIMoveTrace_t moveTrace;
 		GetMoveProbe()->MoveLimit( NAV_FLY, GetAbsOrigin(), GetNavigator()->GetCurWaypointPos(), 
 			MoveCollisionMask(), GetEnemy(), &moveTrace );
 
-		if (IsMoveBlocked( moveTrace ) && 
-			!moveTrace.pObstruction->ClassMatches( GetClassname() ))
+		if ( IsMoveBlocked( moveTrace ) &&
+			 ( !moveTrace.pObstruction || !moveTrace.pObstruction->ClassMatches( GetClassname() ) ) )
 		{
 			TaskFail(FAIL_NO_ROUTE);
 			GetNavigator()->ClearGoal();

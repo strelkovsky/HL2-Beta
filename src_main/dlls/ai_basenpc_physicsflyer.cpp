@@ -223,7 +223,7 @@ AI_NavPathProgress_t CAI_BasePhysicsFlyingBot::ProgressFlyPath(
 	bool bNewTrySimplify, 
 	float strictPointTolerance)
 {
-  	AI_ProgressFlyPathParams_t params( collisionMask );
+	AI_ProgressFlyPathParams_t params( collisionMask, strictPointTolerance );
 
 	params.SetCurrent( pNewTarget, bNewTrySimplify );
 
