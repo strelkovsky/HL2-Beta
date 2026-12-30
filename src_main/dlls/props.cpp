@@ -891,7 +891,8 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo *pDamag
 		ExplosionCreate( WorldSpaceCenter(), angles, NULL, m_explodeDamage, m_explodeRadius, true );
 	}
 
-	breakablepropparams_t params( GetAbsOrigin(), GetAbsAngles(), velocity, angVelocity );
+	// Use the physics pose at impact, before the next entity transform update.
+	breakablepropparams_t params( origin, angles, velocity, angVelocity );
 	params.impactEnergyScale = m_impactEnergyScale;
 	params.defCollisionGroup = GetCollisionGroup();
 	if ( params.defCollisionGroup == COLLISION_GROUP_NONE )
@@ -901,8 +902,8 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo *pDamag
 		params.defCollisionGroup = COLLISION_GROUP_INTERACTIVE;
 	}
 
-	// no damage/damage force? set a burst of 100 for some movement
-	params.defBurstScale = pDamageInfo ? 0 : 100;
+	// As in Orange Box, an explicit burst in the PHY overrides this default.
+	params.defBurstScale = 100;
 	PropBreakableCreateAll( GetModelIndex(), pPhysics, params );
 	OnBreak( velocity, angVelocity, pBreaker );
 
@@ -1866,6 +1867,47 @@ static CRagdollProp *CreateBreakRagdoll( CBaseAnimating *source, const breakmode
 	return rag;
 }
 
+// A break piece can protrude below the parent's collision hull. Correct
+// only shallow overlaps against the world floor at spawn, before the
+// burst drives the fragment deeper. Do not shift persistent props.
+static void ClearFragmentFloor( CBaseEntity *piece, IPhysicsObject *body, const Vector &position, const QAngle &angles )
+{
+	if ( !body->IsMoveable() || !body->GetCollide() || physenv->IsInSimulation() )
+		return;
+
+	const Vector up( 0, 0, 1 );
+	Vector bottom = physcollision->CollideGetExtent( body->GetCollide(), position, angles, -up );
+	const float probe = min( 8.0f, position.z - bottom.z );
+	if ( probe <= 0 )
+		return;
+	trace_t tr;
+	UTIL_TraceLine( bottom + up * probe, bottom, MASK_SOLID_BRUSHONLY, piece, COLLISION_GROUP_NONE, &tr );
+	if ( tr.startsolid || !tr.DidHit() || !tr.m_pEnt || tr.m_pEnt->entindex() != 0 || tr.plane.normal.z < 0.7f )
+		return;
+
+	// As for ragdoll contacts, check the actual supporting point on a slope.
+	const Vector normal = tr.plane.normal;
+	if ( normal.z < 0.9999f )
+	{
+		bottom = physcollision->CollideGetExtent( body->GetCollide(), position, angles, -normal );
+		UTIL_TraceLine( bottom + up * probe, bottom, MASK_SOLID_BRUSHONLY, piece, COLLISION_GROUP_NONE, &tr );
+		if ( tr.startsolid || !tr.DidHit() || !tr.m_pEnt || tr.m_pEnt->entindex() != 0 || DotProduct( normal, tr.plane.normal ) < 0.999f )
+			return;
+	}
+	const float depth = tr.endpos.z - bottom.z;
+	if ( depth < 0.5f )
+		return;
+	const Vector delta = up * ( depth + 0.5f );
+	const Vector top = physcollision->CollideGetExtent( body->GetCollide(), position, angles, up );
+	UTIL_TraceLine( top, top + delta, MASK_SOLID, piece, COLLISION_GROUP_NONE, &tr );
+	if ( tr.DidHit() )
+		return;
+
+	Vector origin = position + delta;
+	piece->Teleport( &origin, NULL, NULL );
+	DevMsg( 2, "Cleared fragment floor contact #%d (%.2f units)\n", piece->entindex(), depth );
+}
+
 static void BreakModelCreateSingle( CBaseEntity *pOwner, breakmodel_t *pModel, const Vector &position, 
 	const QAngle &angles, const Vector &velocity, const AngularImpulse &angVelocity, int nSkin, const breakablepropparams_t &params )
 {
@@ -1904,7 +1946,18 @@ static void BreakModelCreateSingle( CBaseEntity *pOwner, breakmodel_t *pModel, c
 		IPhysicsObject *pPhysics = pEntity->VPhysicsGetObject();
 		if ( pPhysics )
 		{
-			pPhysics->SetVelocity( &velocity, &angVelocity );
+			if ( pModel->fadeTime > 0 )
+				ClearFragmentFloor( pEntity, pPhysics, position, angles );
+			Vector initialVelocity = velocity;
+			// Pieces compiled without $autocenter can share the parent's pivot.
+			// Use the spawned piece's center so they still burst apart.
+			if ( pModel->burstScale != 0 && position == params.origin )
+			{
+				Vector direction = pEntity->WorldSpaceCenter() - params.origin;
+				VectorNormalize( direction );
+				initialVelocity += direction * pModel->burstScale;
+			}
+			pPhysics->SetVelocity( &initialVelocity, &angVelocity );
 		}
 		else
 		{
