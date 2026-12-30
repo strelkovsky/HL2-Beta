@@ -97,6 +97,7 @@ class CNPC_Manhack : public CAI_BasePhysicsFlyingBot
 		void			Precache(void);
 		void			RunTask( const Task_t *pTask );
 		void			Spawn(void);
+		void			OnRestore();
 		void			InputUnpack( inputdata_t &inputdata );
 		void			StartTask( const Task_t *pTask );
 

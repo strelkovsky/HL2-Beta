@@ -749,6 +749,13 @@ int CNPC_Manhack::TranslateSchedule( int scheduleType )
 		}
 
 	case SCHED_CHASE_ENEMY_FAILED:
+		// A fast vehicle invalidates the 120-unit unreachable record in a
+		// fraction of a second, even behind a closed gate. Use the existing
+		// regroup wait, which is interrupted as soon as the target reappears.
+		if ( !HasCondition( COND_SEE_ENEMY ) && GetEnemy() && GetEnemy()->IsPlayer() &&
+			static_cast<CBasePlayer *>( GetEnemy() )->IsInAVehicle() )
+			return SCHED_MANHACK_SWARM_FAILURE;
+
 		// Give the flyer a swarm movement cycle to clear the obstacle before
 		// attempting the same chase again. Melee can interrupt this immediately.
 		return SCHED_MANHACK_SWARM;
@@ -1749,6 +1756,13 @@ void CNPC_Manhack::RunTask( const Task_t *pTask )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CNPC_Manhack::OnRestore()
+{
+	BaseClass::OnRestore();
+	// Older saves serialized the five-minute duration in CAI_Enemies.
+	GetEnemies()->SetFreeKnowledgeDuration( 30.0f );
+}
+
 void CNPC_Manhack::Spawn(void)
 {
 	Precache();
@@ -1838,8 +1852,8 @@ void CNPC_Manhack::Spawn(void)
 	// Manhacks are designed to slam into things, so don't take much damage from it!
 	SetImpactEnergyScale( 0.001 );
 
-	// Manhacks get five minutes' worth of free knowledge.
-	GetEnemies()->SetFreeKnowledgeDuration( 300.0 );
+	// Match the retail window for tracking a target that left sight.
+	GetEnemies()->SetFreeKnowledgeDuration( 30.0f );
 	
 	// don't be an NPC, we want to collide with debris stuff
 	SetCollisionGroup( COLLISION_GROUP_NONE );
