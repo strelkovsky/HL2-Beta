@@ -1589,7 +1589,8 @@ class CLogicBranch : public CLogicalEntity
 
 private:
 	// Inputs
-	void InputSetValue( inputdata_t &inputdata );
+	void InputToggle( inputdata_t &inputdata );
+	void InputToggleTest( inputdata_t &inputdata );
 	void InputSetValueTest( inputdata_t &inputdata );
 	void InputTest( inputdata_t &inputdata );
 
@@ -1615,6 +1616,8 @@ BEGIN_DATADESC( CLogicBranch )
 	// Inputs
 	DEFINE_INPUT(CLogicBranch, m_bInValue, FIELD_BOOLEAN, "SetValue"),
 	DEFINE_INPUTFUNC(CLogicBranch, FIELD_BOOLEAN, "SetValueTest", InputSetValueTest),
+	DEFINE_INPUTFUNC(CLogicBranch, FIELD_VOID, "Toggle", InputToggle),
+	DEFINE_INPUTFUNC(CLogicBranch, FIELD_VOID, "ToggleTest", InputToggleTest),
 	DEFINE_INPUTFUNC(CLogicBranch, FIELD_VOID, "Test", InputTest),
 
 	// Outputs
@@ -1636,6 +1639,20 @@ void CLogicBranch::InputSetValueTest( inputdata_t &inputdata )
 	DoTest( inputdata.pActivator, m_bInValue );
 }
 
+
+//-----------------------------------------------------------------------------
+// Toggle must not fire outputs: a branch can toggle itself from OnFalse.
+//-----------------------------------------------------------------------------
+void CLogicBranch::InputToggle( inputdata_t &inputdata )
+{
+	m_bInValue = !m_bInValue;
+}
+
+void CLogicBranch::InputToggleTest( inputdata_t &inputdata )
+{
+	InputToggle( inputdata );
+	InputTest( inputdata );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Input handler for forcing a test of the last input value.
