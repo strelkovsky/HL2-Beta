@@ -315,7 +315,9 @@ private:
 	enum { MODE_DEFAULT, MODE_BOMB, MODE_LEAD };
 	void SetVehicleMode( int mode, float lead );
 	CBaseEntity *EnemyVehicle();
+	bool ShouldDropBombs( CBaseEntity *vehicle );
 	void DropVehicleBomb();
+	void InputDropBombDelay( inputdata_t &data );
 	void EnsureBombSensor();
 	void UpdateOnRemove();
 	bool IsBombDropFair( const Vector &origin, const Vector &drop );
@@ -343,6 +345,7 @@ LINK_ENTITY_TO_CLASS( npc_helicopter, CNPC_AttackHelicopter );
 BEGIN_DATADESC( CNPC_AttackHelicopter )
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_hBombSensor, FIELD_EHANDLE ),
 	DEFINE_FIELD( CNPC_AttackHelicopter, m_flNextScriptedDrop, FIELD_TIME ),
+	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_FLOAT, "DropBombDelay", InputDropBombDelay ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_STRING, "DropBombAtTarget", InputDropBombAtTarget ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_STRING, "DropBombAtTargetAlways", InputDropBombAtTargetAlways ),
 	DEFINE_INPUTFUNC( CNPC_AttackHelicopter, FIELD_VOID, "StartBombingVehicle", InputStartBombingVehicle ),
@@ -635,29 +638,40 @@ void CNPC_AttackHelicopter::DropBombAtTarget( inputdata_t &data, bool checkFairn
 		return;
 
 	DevMsg( 2, "%s: targeted mine at %s (flight %.2f)\n", GetDebugName(), target->GetDebugName(), time );
-	if ( m_bFollowingVehicle )
+	if ( ShouldDropBombs( EnemyVehicle() ) )
 		m_flNextAttack = gpGlobals->curtime + random->RandomFloat( 1.6f, 1.7f );
+}
+
+void CNPC_AttackHelicopter::InputDropBombDelay( inputdata_t &data )
+{
+	// A row of adjacent triggers can cover a single opening in the roof.
+	m_flNextScriptedDrop = gpGlobals->curtime + data.value.Float();
+	if ( ShouldDropBombs( EnemyVehicle() ) )
+		m_flNextAttack = m_flNextScriptedDrop;
+}
+
+bool CNPC_AttackHelicopter::ShouldDropBombs( CBaseEntity *vehicle )
+{
+	if ( !vehicle || !m_bFollowingVehicle || m_nVehicleMode == MODE_DEFAULT )
+		return false;
+
+	if ( vehicle->GetSmoothedVelocity().Length2D() >= 150.0f )
+		m_flLastFastTime = gpGlobals->curtime;
+	else if ( gpGlobals->curtime - m_flLastFastTime < 1.5f )
+		return false;
+
+	if ( m_nVehicleMode == MODE_BOMB )
+		return m_flSpeedAlongPath > -150.0f;
+	return fabs( m_flSpeedAlongPath ) >= 50.0f;
 }
 
 void CNPC_AttackHelicopter::DropVehicleBomb()
 {
 	CBaseEntity *vehicle = EnemyVehicle();
-	if ( !vehicle || !m_bFollowingVehicle )
-		return;
-	Vector velocity = vehicle->GetSmoothedVelocity();
-	float speed = velocity.Length2D();
-	if ( speed >= 150.0f )
-		m_flLastFastTime = gpGlobals->curtime;
-	else if ( gpGlobals->curtime - m_flLastFastTime < 1.5f )
+	if ( !ShouldDropBombs( vehicle ) || m_flNextAttack > gpGlobals->curtime )
 		return;
 
-	if ( m_flNextAttack > gpGlobals->curtime )
-		return;
-	if ( m_nVehicleMode == MODE_BOMB && m_flSpeedAlongPath <= -150.0f )
-		return;
-	if ( m_nVehicleMode == MODE_LEAD && fabs( m_flSpeedAlongPath ) < 50.0f )
-		return;
-
+	float speed = vehicle->GetSmoothedVelocity().Length2D();
 	Vector origin;
 	if ( !GetAttachment( "bomb", origin ) )
 		return;
