@@ -20,6 +20,7 @@
 #include "weapon_rpg.h"
 #include "explode.h"
 #include "te_effect_dispatch.h"
+#include "EntityFlame.h"
 #include "apc_missile.inl"
 
 extern ConVar g_debug_vehicledriver;
@@ -27,7 +28,17 @@ static const float APC_ROCKET_RANGE = 5500.0f;
 static const float APC_GUN_RANGE = 1250.0f;
 
 #define	COVER_TIME		( 15.0 )
-#define APC_MAX_HEALTH	5000.0
+static ConVar sk_apc_health( "sk_apc_health", "750" );
+
+static const char *s_APCWreck[] =
+{
+	"models/combine_apc_destroyed_gib01.mdl",
+	"models/combine_apc_destroyed_gib02.mdl",
+	"models/combine_apc_destroyed_gib03.mdl",
+	"models/combine_apc_destroyed_gib04.mdl",
+	"models/combine_apc_destroyed_gib05.mdl",
+	"models/combine_apc_destroyed_gib06.mdl"
+};
 
 // Spawn Flags
 #define SF_APC_DRONE	1
@@ -80,6 +91,11 @@ public:
 	// CBaseEntity
 	virtual void Precache( void );
 	void	Think( void );
+	void OnRestore() override;
+	void InputDestroy( inputdata_t &data );
+	void FireDying();
+	void CreateCorpse();
+	void DamageEffects( const Vector &point, int stage );
 	void	Spawn(void);
 	void	ItemPostFrame( CBasePlayer *player );
 
@@ -111,12 +127,10 @@ private:
 
 	void	FireCannon( void );
 	void	FireGrenade( void );
-	void	UpdateHealth( void );
 
 	float	m_flCannonTime;
 	float	m_flGrenadeTime;
 	float	m_flCoverTime;		// time your identity stays uncovered after firing from the apc
-	float	m_flRegenTime;		// "health" regeneration timer
 	float	m_flDangerSoundTime;
 
 	// handbrake after the fact to keep vehicles from rolling
@@ -128,7 +142,6 @@ private:
 	Vector	m_vecGrenadeTarget;
 	bool	m_bLeftBarrel;
 	bool	m_bCoverBlown;		// if you fire on someone, it will blow your cover
-	int		m_APCHealth;
 	int		m_iCannonBurstLeft;
 	int		m_iGrenadeSalvoLeft;
 	bool	m_bInFiringCone;
@@ -137,6 +150,9 @@ private:
 	string_t m_iszMissileHint;
 	int m_nRocketSide;
 	COutputEvent m_OnFiredMissile;
+	COutputEvent m_OnDamaged;
+	COutputEvent m_OnDamagedByPlayer;
+	COutputEvent m_OnDeath;
 
 	DECLARE_DATADESC();
 };
@@ -156,7 +172,6 @@ BEGIN_DATADESC( CPropAPC )
 	DEFINE_FIELD( CPropAPC, m_flCannonTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flGrenadeTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flCoverTime, FIELD_TIME ),
-	DEFINE_FIELD( CPropAPC, m_flRegenTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flDangerSoundTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_flHandbrakeTime, FIELD_TIME ),
 	DEFINE_FIELD( CPropAPC, m_bInitialHandbrake, FIELD_BOOLEAN ),
@@ -165,7 +180,10 @@ BEGIN_DATADESC( CPropAPC )
 	DEFINE_FIELD( CPropAPC, m_vecGrenadeTarget, FIELD_VECTOR ),
 	DEFINE_FIELD( CPropAPC, m_bLeftBarrel, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CPropAPC, m_bCoverBlown, FIELD_BOOLEAN ),
-	DEFINE_FIELD( CPropAPC, m_APCHealth, FIELD_INTEGER ),
+	DEFINE_INPUTFUNC( CPropAPC, FIELD_VOID, "Destroy", InputDestroy ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDamaged, "OnDamaged" ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDamagedByPlayer, "OnDamagedByPlayer" ),
+	DEFINE_OUTPUT( CPropAPC, m_OnDeath, "OnDeath" ),
 	DEFINE_FIELD( CPropAPC, m_iCannonBurstLeft, FIELD_INTEGER ),
 	DEFINE_FIELD( CPropAPC, m_iGrenadeSalvoLeft, FIELD_INTEGER ),
 
@@ -177,7 +195,8 @@ END_DATADESC()
 void CPropAPC::Spawn( void )
 {
 	BaseClass::Spawn();
-	m_APCHealth = APC_MAX_HEALTH;
+	m_iHealth = m_iMaxHealth = max( sk_apc_health.GetInt(), 1 );
+	m_lifeState = LIFE_ALIVE;
 	m_flCycle = 0;
 	m_iCannonBurstLeft = CANNON_BURST_SIZE;
 	m_iGrenadeSalvoLeft = GRENADE_SALVO_SIZE;
@@ -193,6 +212,8 @@ void CPropAPC::Precache( void )
 {
 	BaseClass::Precache();
 	UTIL_PrecacheOther( "apc_missile" );
+	for ( int i = 0; i < ARRAYSIZE( s_APCWreck ); ++i )
+		engine->PrecacheModel( s_APCWreck[i] );
 	PrecacheScriptSound( "Weapon_AR2.Single" );
 }
 
@@ -225,12 +246,7 @@ Class_T	CPropAPC::ClassifyPassenger( CBasePlayer *pPassenger, Class_T defaultCla
 //-----------------------------------------------------------------------------
 bool CPropAPC::CanControlVehicle( void )
 {
-	// Is this a drone or dead vehicle? don't allow control then
-	return (m_spawnflags & SF_APC_DRONE || m_APCHealth != 0 );
-//	if ( m_spawnflags & SF_APC_DRONE || m_APCHealth == 0 )
-//		return false;
-//	else
-//		return true;
+	return m_lifeState == LIFE_ALIVE;
 }
 
 //-----------------------------------------------------------------------------
@@ -255,24 +271,150 @@ float CPropAPC::DamageModifier ( CTakeDamageInfo &info )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CPropAPC::OnRestore()
+{
+	BaseClass::OnRestore();
+	// Legacy vehicles kept regenerating armor outside the entity health fields.
+	if ( m_iMaxHealth <= 0 && m_lifeState == LIFE_ALIVE )
+		m_iHealth = m_iMaxHealth = max( sk_apc_health.GetInt(), 1 );
+}
+
+void CPropAPC::InputDestroy( inputdata_t &data )
+{
+	CTakeDamageInfo info( this, this, m_iHealth, DMG_BLAST );
+	info.SetDamagePosition( WorldSpaceCenter() );
+	info.SetDamageForce( Vector( 0, 0, 1 ) );
+	TakeDamage( info );
+}
+
 int CPropAPC::OnTakeDamage( const CTakeDamageInfo &info )
 {
-	CTakeDamageInfo DmgInfo = info;
+	if ( m_lifeState != LIFE_ALIVE || m_iHealth <= 0 )
+		return 0;
 
-	if (DmgInfo.GetDamageType() & DMG_BLAST)
+	CBaseEntity *attacker = info.GetAttacker();
+	m_OnDamaged.FireOutput( attacker, this );
+	if ( attacker && attacker->IsPlayer() )
+		m_OnDamagedByPlayer.FireOutput( attacker, this );
+
+	if ( m_hPlayer )
+		m_hPlayer->TakeDamage( info );
+
+	if ( !( info.GetDamageType() & ( DMG_BLAST | DMG_AIRBOAT ) ) || info.GetDamage() <= 0 )
+		return 1;
+
+	int previous = m_iHealth;
+	m_iHealth = max( 0, (int)( previous - info.GetDamage() ) );
+	if ( g_debug_vehicledriver.GetBool() )
+		DevMsg( "APC %s health %d -> %d\n", GetDebugName(), previous, (int)m_iHealth );
+	if ( m_iHealth == 0 )
 	{
-		m_APCHealth -= DmgInfo.GetDamage();
-		if ( m_APCHealth < 0 )
+		// Let map outputs release suspended vehicles before the death volley.
+		m_lifeState = LIFE_DYING;
+		m_OnDeath.FireOutput( attacker, this );
+		m_iGrenadeSalvoLeft = 4;
+		m_flGrenadeTime = gpGlobals->curtime;
+		SetNextThink( gpGlobals->curtime );
+		return 0;
+	}
+
+	int stage = previous * 4 / m_iMaxHealth;
+	if ( stage != m_iHealth * 4 / m_iMaxHealth )
+		DamageEffects( info.GetDamagePosition(), 4 - stage );
+	return 1;
+}
+
+void CPropAPC::DamageEffects( const Vector &point, int stage )
+{
+	Vector origin = point == vec3_origin ? WorldSpaceCenter() : point;
+	SmokeTrail *trail = SmokeTrail::CreateSmokeTrail();
+	if ( trail )
+	{
+		char name[16];
+		Q_snprintf( name, sizeof( name ), "damage%d", stage );
+		int attachment = LookupAttachment( name );
+		trail->m_SpawnRate = 4;
+		trail->m_ParticleLifetime = 5;
+		trail->m_StartColor.Init( 0.7f, 0.7f, 0.7f );
+		trail->m_EndColor.Init( 0.6f, 0.6f, 0.6f );
+		trail->m_StartSize = 32;
+		trail->m_EndSize = 64;
+		trail->m_SpawnRadius = 4;
+		trail->m_Opacity = 0.5f;
+		trail->m_MinSpeed = trail->m_MaxSpeed = 16;
+		trail->m_MinDirectedSpeed = trail->m_MaxDirectedSpeed = 16;
+		trail->SetLifetime( 5 );
+		trail->SetParent( this, max( attachment, 0 ) );
+		if ( attachment > 0 )
+			trail->SetLocalOrigin( vec3_origin );
+		else
+			trail->SetAbsOrigin( origin );
+		trail->SetLocalAngles( QAngle( -90, 0, 0 ) );
+	}
+	ExplosionCreate( origin, vec3_angle, this, 1000, 500, false, SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS );
+}
+
+void CPropAPC::FireDying()
+{
+	Vector source;
+	if ( GetAttachment( "cannon_muzzle", source ) )
+	{
+		Vector direction;
+		direction.Random( -1, 1 );
+		direction.z = fabs( direction.z );
+		VectorNormalize( direction );
+		QAngle angles;
+		VectorAngles( direction, angles );
+		CAPCMissile *rocket = static_cast<CAPCMissile *>( CBaseEntity::Create( "apc_missile", source, angles, this ) );
+		if ( rocket )
+			rocket->LaunchDying( direction * random->RandomFloat( 600, 1000 ) );
+	}
+	if ( --m_iGrenadeSalvoLeft <= 0 )
+	{
+		CreateCorpse();
+		return;
+	}
+	m_flGrenadeTime = gpGlobals->curtime + random->RandomFloat( 0.166f, 0.333f );
+	SetNextThink( m_flGrenadeTime );
+}
+
+void CPropAPC::CreateCorpse()
+{
+	m_lifeState = LIFE_DEAD;
+	AddSolidFlags( FSOLID_NOT_SOLID );
+	m_fEffects |= EF_NODRAW;
+	if ( m_hNPCDriver )
+		UTIL_Remove( m_hNPCDriver );
+	for ( int i = 0; i < ARRAYSIZE( s_APCWreck ); ++i )
+	{
+		CBaseEntity *piece = CBaseEntity::CreateNoSpawn( "prop_physics", GetAbsOrigin(), GetAbsAngles() );
+		if ( !piece )
+			continue;
+		piece->SetModelName( AllocPooledString( s_APCWreck[i] ) );
+		if ( DispatchSpawn( piece ) < 0 )
+			continue;
+		IPhysicsObject *body = piece->VPhysicsGetObject();
+		if ( !body )
+			continue;
+		float mass = body->GetMass();
+		Vector velocity = GetAbsVelocity();
+		AngularImpulse spin( 0, 0, 0 );
+		if ( mass > 0 && mass < 200 )
 		{
-			m_APCHealth = 0;
+			Vector outward = piece->WorldSpaceCenter() - WorldSpaceCenter();
+			outward.z = fabs( outward.z );
+			VectorNormalize( outward );
+			velocity += outward * ( random->RandomFloat( 150, 300 ) * 100 / mass );
+			velocity.z += 100;
+			spin = RandomAngularImpulse( -500, 500 );
+			piece->SetCollisionGroup( COLLISION_GROUP_DEBRIS );
 		}
+		body->SetVelocity( &velocity, &spin );
+		CEntityFlame *flame = CEntityFlame::Create( piece );
+		if ( flame )
+			flame->SetLifetime( 60 );
 	}
-	if ( m_hPlayer != NULL )
-	{
-		m_hPlayer->TakeDamage( DmgInfo );
-	}
-
-	return 0;
+	UTIL_Remove( this );
 }
 
 //-----------------------------------------------------------------------------
@@ -325,14 +467,16 @@ void CPropAPC::ProcessMovement( CBasePlayer *pPlayer, CMoveData *pMoveData )
 //-----------------------------------------------------------------------------
 void CPropAPC::Think( void )
 {
-	BaseClass::Think();
-
-	// if health needs to be updated, then keep thinking, stop otherwise
-	if ( m_APCHealth < APC_MAX_HEALTH )
+	if ( m_lifeState == LIFE_DYING )
 	{
-		UpdateHealth();
-		SetNextThink( gpGlobals->curtime );
+		if ( gpGlobals->curtime >= m_flGrenadeTime )
+			FireDying();
+		else
+			SetNextThink( m_flGrenadeTime );
+		return;
 	}
+
+	BaseClass::Think();
 
 	// set handbrake after physics sim settles down
 	if ( gpGlobals->curtime < m_flHandbrakeTime )
@@ -405,8 +549,6 @@ void CPropAPC::DriveVehicle( float flFrameTime, int iButtons, int iButtonsDown, 
 		m_bCoverBlown = false;
 	}
 
-	UpdateHealth();
-
 	BaseClass::DriveVehicle( flFrameTime, iButtons, iButtonsDown, iButtonsReleased );
 }
 
@@ -437,42 +579,6 @@ void CPropAPC::ItemPostFrame( CBasePlayer *player )
 }
 
 
-//-----------------------------------------------------------------------------
-// Purpose: Updates health of apc and controls damage it takes
-//-----------------------------------------------------------------------------
-void CPropAPC::UpdateHealth( void )
-{
-	// update "health" regen timer and regen amount
-	if ( gpGlobals->curtime > m_flRegenTime ) 
-	{
-		float maxThrottle;
-		if ( m_APCHealth > 0 )
-		{
-			m_APCHealth += APC_MAX_HEALTH / 60;		// 60 seconds to regenerate fully
-			if ( m_APCHealth >= APC_MAX_HEALTH )
-			{
-				m_APCHealth = APC_MAX_HEALTH;		// cap it
-				maxThrottle = 1.0;
-			}
-			else
-			{
-				// make speed inversely proportional to the damage it's sustained
-				maxThrottle = m_APCHealth / APC_MAX_HEALTH * 0.3;
-			}
-		}
-		else
-		{
-			maxThrottle = 0;			// no throttle when disabled
-			m_VehiclePhysics.SetHandbrake( true );
-		}
-		m_VehiclePhysics.SetMaxThrottle( maxThrottle );
-
-		m_flRegenTime = gpGlobals->curtime + RandomFloat(1.0, 2.0);		// random time for firing
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
 //-----------------------------------------------------------------------------
 void CPropAPC::FireCannon( void )
 {

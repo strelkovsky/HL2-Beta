@@ -65,6 +65,8 @@ public:
 	virtual int AugerHealth() const { return m_iMaxHealth - 25; }
 	virtual void DoExplosion();
 	void Launch( CBaseEntity *enemy, string_t hint, const Vector &velocity );
+	void LaunchDying( const Vector &velocity );
+	void EndFlight();
 	void Guide();
 	void Impact( CBaseEntity *other );
 private:
@@ -79,6 +81,7 @@ BEGIN_DATADESC( CAPCMissile )
 	DEFINE_FIELD( CAPCMissile, m_hHintTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( CAPCMissile, m_iszHint, FIELD_STRING ),
 	DEFINE_FIELD( CAPCMissile, m_flIgnition, FIELD_TIME ),
+	DEFINE_FUNCTION( CAPCMissile, EndFlight ),
 	DEFINE_FUNCTION( CAPCMissile, Guide ),
 	DEFINE_FUNCTION( CAPCMissile, Impact ),
 END_DATADESC()
@@ -112,6 +115,29 @@ void CAPCMissile::Launch( CBaseEntity *enemy, string_t hint, const Vector &veloc
 	SetTouch( &CAPCMissile::Impact );
 	SetThink( &CAPCMissile::Guide );
 	SetNextThink( m_flIgnition );
+}
+
+// Rockets from a destroyed launcher never acquire a new target.
+void CAPCMissile::LaunchDying( const Vector &velocity )
+{
+	Launch( NULL, NULL_STRING, velocity );
+	RemoveSolidFlags( FSOLID_NOT_SOLID );
+	SetThink( &CAPCMissile::EndFlight );
+	SetNextThink( gpGlobals->curtime + random->RandomFloat( 0.3f, 0.5f ) );
+}
+
+void CAPCMissile::EndFlight()
+{
+	if ( random->RandomFloat( 0, 1 ) < 0.3f )
+	{
+		StingerExplode();
+		return;
+	}
+	if ( m_pRocketTrail )
+		m_pRocketTrail->m_bDamaged = true;
+	m_flAugerTime = gpGlobals->curtime + random->RandomFloat( 1, 2 );
+	SetThink( &CMissile::AugerThink );
+	SetNextThink( gpGlobals->curtime );
 }
 
 void CAPCMissile::Guide()
