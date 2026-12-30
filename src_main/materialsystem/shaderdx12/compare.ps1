@@ -19,7 +19,7 @@ $views = @{
     cells  = @('d2_prison_04', '-864 2760 271', '-2 90 0', '-875 3124 247', '-6 270 0')
     street = @('d3_c17_03', '-5322 -4213 0', '0 346 0', '-5080 -4250 36', '7 345 0')
     shield = @('d3_c17_05', '330 -3980 305', '-2 0 0', '414 -3924 320', '0 0 0')
-    breen  = @('d3_breen_01', '40 153 773', '-27 264 0', '-116 118 517', '-12 7 0')
+    breen  = @('d3_breen_01')
 }
 $flags = @{dx9 = ''; dx12 = '-dx12'; vk = '-vulkan'}
 $modules = @{dx9 = 'shaderapidx9.dll'; dx12 = 'shaderapidx12.dll'; vk = 'shaderapivulkan.dll'}
@@ -30,12 +30,17 @@ foreach ($level in $Scene) {
         $name = "native_" + $level + "_" + $api
         if ($Repeat) { $name += '_repeat' }
         $suffixes = @('', '_gate')
-        $setup = @()
-        if ($level -eq 'breen') { $setup += 'fadein 0.1' }
         $test = @('host_framerate 60') + @('Test_RunFrame') * 70 +
-            @('sv_cheats 1','cl_drawhud 0','r_drawvgui 0','noclip',"setpos $p1","setang $a1") + $setup +
-            @('Test_RunFrame') * 25 + @('clear',"screenshot $name") + @('Test_RunFrame') * 6 +
-            @("setpos $p2","setang $a2") + @('Test_RunFrame') * 30 + @('clear',"screenshot $($name)_gate")
+            @('sv_cheats 1','cl_drawhud 0','r_drawvgui 0')
+        if ($level -eq 'breen') {
+            # Use two moments of the scripted pod ride, which owns the camera.
+            $test += @('Test_RunFrame') * 410 + @('clear',"screenshot $name") +
+                @('Test_RunFrame') * 240 + @('clear',"screenshot $($name)_gate")
+        } else {
+            $test += @('noclip',"setpos $p1","setang $a1") +
+                @('Test_RunFrame') * 25 + @('clear',"screenshot $name") + @('Test_RunFrame') * 6 +
+                @("setpos $p2","setang $a2") + @('Test_RunFrame') * 30 + @('clear',"screenshot $($name)_gate")
+        }
         if ($level -in 'prison','street') {
             # The tester emits a second two-second light at t=1s. Wait for both
             # to expire before triggering the explosion and its own flash.
