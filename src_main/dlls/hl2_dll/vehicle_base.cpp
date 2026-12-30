@@ -173,6 +173,10 @@ void CPropVehicle::Think()
 //-----------------------------------------------------------------------------
 void CPropVehicle::VPhysicsUpdate( IPhysicsObject *pPhysics )
 {
+	// A wheel can still be active after UpdateOnRemove destroyed the chassis.
+	if ( IsMarkedForDeletion() )
+		return;
+
 	Vector	velocity;
 	VPhysicsGetObject()->GetVelocity( &velocity, NULL );
 
