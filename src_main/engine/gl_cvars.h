@@ -39,4 +39,14 @@ extern	ConVar	mat_showbadnormals; // Use this to show out of range normal map te
 extern ConVar  mat_envmaptgasize;
 extern ConVar  mat_levelflush;
 
+static inline bool CanCheat()
+{
+#ifdef _DEBUG
+	return true;
+#else
+	extern ConVar sv_cheats;
+	return sv_cheats.GetBool();
+#endif
+}
+
 #endif	//GL_CVARS_H

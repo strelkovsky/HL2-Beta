@@ -8,7 +8,7 @@
 #ifndef __VPROF_ENGINE_H__
 #define __VPROF_ENGINE_H__
 
-void PreUpdateProfile();
+void PreUpdateProfile( float filteredtime );
 void PostUpdateProfile();
 
 #endif

@@ -205,8 +205,8 @@ void CollisionBSPData_LinkPhysics( void )
 	//
 	if( !physprop )
 	{
-		physprop = ( IPhysicsSurfaceProps* )physicsFactory( VPHYSICS_SURFACEPROPS_INTERFACE_VERSION, NULL );
-		physcollision = ( IPhysicsCollision* )physicsFactory( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL );
+		physprop = ( IPhysicsSurfaceProps* )g_AppSystemFactory( VPHYSICS_SURFACEPROPS_INTERFACE_VERSION, NULL );
+		physcollision = ( IPhysicsCollision* )g_AppSystemFactory( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL );
 
 		if ( !physprop || !physcollision )
 		{

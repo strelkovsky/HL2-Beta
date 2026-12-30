@@ -93,8 +93,6 @@ static char			*empty_string = "";
 char				gszDisconnectReason[256];
 qboolean			gfExtendedError = false;
 
-CreateInterfaceFn	physicsFactory = NULL;
-CSysModule			*g_PhysicsDLL = NULL;
 CreateInterfaceFn	g_AppSystemFactory = NULL;
 
 qboolean			isDedicated;
@@ -562,33 +560,6 @@ void Sys_InitMemory( void )
 
 //-----------------------------------------------------------------------------
 // Purpose: 
-//-----------------------------------------------------------------------------
-void Sys_LoadPhysicsDLL( void )
-{
-	// Load the dependent components
-	g_PhysicsDLL = FileSystem_LoadModule( "VPHYSICS.DLL" );
-	physicsFactory = Sys_GetFactory( g_PhysicsDLL );
-	if ( !physicsFactory )
-	{
-		Sys_Error( "Sys_LoadPhysicsDLL:  Failed to load VPHYSICS.DLL\n" );
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void Sys_UnloadPhysicsDLL( void )
-{
-	if ( !g_PhysicsDLL )
-		return;
-
-	physicsFactory = NULL;
-	FileSystem_UnloadModule( g_PhysicsDLL );
-	g_PhysicsDLL = 0;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
 // Input  : *parms - 
 // Output : Returns true on success, false on failure.
 //-----------------------------------------------------------------------------
@@ -768,8 +739,6 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 
 	TRACEINIT( Sys_InitMemory(), Sys_ShutdownMemory() );
 
-	TRACEINIT( Sys_LoadPhysicsDLL(), Sys_UnloadPhysicsDLL() );
-
 	TRACEINIT( Host_Init( isDedicated ), Host_Shutdown() );
 
 	if ( !host_initialized )
@@ -821,8 +790,6 @@ void Sys_ShutdownGame( void )
 	{
 		NET_Config( false );
 	}
-
-	TRACESHUTDOWN( Sys_UnloadPhysicsDLL() );
 
 	TRACESHUTDOWN( Sys_ShutdownMemory() );
 

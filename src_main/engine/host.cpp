@@ -59,6 +59,7 @@
 #include "traceinit.h"
 #include "host_saverestore.h"
 #include "l_studio.h"
+#include "gl_cvars.h"
 #include "demo.h"
 #include "cdll_engine_int.h"
 #include "host_cmd.h"
@@ -177,7 +178,6 @@ extern char cl_moviename[];
 
 bool g_bAbortServerSet = false;
 
-static ConVar	fps_max( "fps_max", "300", 0, "Frame rate limiter" );
 static ConVar	singlestep( "singlestep", "0", 0, "Run engine in single step mode ( set next to 1 to advance a frame )" );
 static ConVar	next( "next", "0", 0, "Set to 1 to advance to next frame ( when singlestep == 1 )" );
 // Print a debug message when the client or server cache is missed
@@ -211,7 +211,7 @@ qboolean	host_initialized = false;		// true if into command execution
 
 double		host_frametime;
 double		realtime;				// without any filtering or bounding
-static double	oldrealtime;			// last frame run
+float		host_frametime_unbounded = 0.0f;
 
 int			host_framecount;
 static int	host_hunklevel;
@@ -673,51 +673,29 @@ void Host_ShutdownServer( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : time - 
-// Output : qboolean
+// Purpose: Accumulate time for the simulation.
 //-----------------------------------------------------------------------------
-qboolean Host_FilterTime( float time )
+void Host_AccumulateTime( float dt )
 {
 	// Accumulate some time
-	realtime += time;
-
-	// Dedicated's tic_rate regulates server frame rate.  Don't apply fps filter here.
-	float fps = fps_max.GetFloat();
-	if ( fps != 0 )
-	{
-		// Limit fps to withing tolerable range
-		fps = max( MIN_FPS, fps );
-		fps = min( MAX_FPS, fps );
-
-		float minframetime = 1.0 / fps;
-
-		if (
-#ifndef SWDS
-		    !demo->IsPlayingBack_TimeDemo() && 
-#endif
-			( realtime - oldrealtime ) < minframetime )
-		{
-			// framerate is too high
-			return false;		
-		}
-	}
-
+	realtime += dt;
+#if !defined(SWDS)
 	if ( !demo->IsPlayingBack_TimeDemo() )
+#endif
 	{
-		host_frametime	= realtime - oldrealtime;
+		host_frametime	= dt;
 	}
+#if !defined(SWDS)
 	else
 	{
-		// Used to help increase reproducability of timedemos
-		host_frametime	= 0.015f;
+		// Used to help increase reproducibility of timedemos
+		host_frametime	= TICK_RATE;
 	}
+#endif
 
-	oldrealtime		= realtime;
-
-	if ( host_framerate.GetFloat() > 0 
-#if !defined( _DEBUG )
-		&& ( IsSinglePlayerGame() || Demo_IsPlayingBack() ) 
+	if ( host_framerate.GetFloat() > 0
+#if !defined(SWDS)
+		&& ( CanCheat() || Demo_IsPlayingBack() )
 #endif
 		)
 	{
@@ -727,32 +705,36 @@ qboolean Host_FilterTime( float time )
 			fps = 1.0f/fps;
 		}
 		host_frametime = fps;
+		host_frametime_unbounded = host_frametime;
 	}
-	else if (host_timescale.GetFloat() > 0 
-#if !defined( _DEBUG )
-		&& ( IsSinglePlayerGame() || Demo_IsPlayingBack() ) 
+	else if (host_timescale.GetFloat() > 0
+#if !defined(SWDS)
+		&& ( CanCheat() || Demo_IsPlayingBack() )
 #endif
 		)
 	{
-		float demoscale = 1.0f;
-#ifndef SWDS
-		if ( Demo_IsPlayingBack() && demo->GetPlaybackTimeScale() != 1.0f )
+		float fullscale = host_timescale.GetFloat();
+
+#if !defined(SWDS)
+		if ( Demo_IsPlayingBack() )
 		{
-			demoscale = demo->GetPlaybackTimeScale();
+			// adjust time scale if playing back demo
+			fullscale *= demo->GetPlaybackTimeScale();
 		}
 #endif
-		float fullscale = host_timescale.GetFloat() * demoscale;
 
 		host_frametime *= fullscale;
+
+		host_frametime_unbounded = host_frametime;
+
 		host_frametime = min( host_frametime, MAX_FRAMETIME * fullscale);
 	}
 	else
 	{	// don't allow really long or short frames
+		host_frametime_unbounded = host_frametime;
 		host_frametime = min( host_frametime, MAX_FRAMETIME );
 		host_frametime = max( host_frametime, MIN_FRAMETIME );
 	}
-	
-	return true;
 }
 
 #define FPS_AVG_FRAC 0.9f
@@ -1419,8 +1401,7 @@ void _Host_RunFrame (float time)
 		return;			// demo finished.
 
 	// decide the simulation time
-	if ( !Host_FilterTime ( time ) )
-		return;			
+	Host_AccumulateTime ( time );
 
 	_Host_SetGlobalTime();
 

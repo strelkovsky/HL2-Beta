@@ -48,10 +48,10 @@ public:
 	virtual void	Unload( void ) = 0;
 	virtual void	SetNextState( EngineState_t iNextState ) = 0;
 	virtual EngineState_t GetState( void ) = 0;
-	virtual int		Frame( void ) = 0;
+	virtual void	Frame( void ) = 0;
 
-	virtual double	GetFrameTime( void ) = 0;
-	virtual double	GetCurTime( void ) = 0;
+	virtual float	GetFrameTime( void ) = 0;
+	virtual float	GetCurTime( void ) = 0;
 
 	virtual void	TrapKey_Event( int key, bool down ) = 0;
 	virtual void	TrapMouse_Event( int buttons, bool down ) = 0;

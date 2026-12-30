@@ -43,7 +43,7 @@ static void ExecuteDeferredOp()
 const double MAX_SPIKE_REPORT = 1.5;
 static double LastSpikeTime = 0;
 
-void PreUpdateProfile()
+void PreUpdateProfile( float filteredtime )
 {
 	ExecuteDeferredOp();
 

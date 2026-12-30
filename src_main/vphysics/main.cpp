@@ -4,6 +4,8 @@
 #include <windows.h>
 
 #endif	// _WIN32
+#include <unordered_map>
+#include <unordered_set>
 #include "mathlib.h"
 #include "utlvector.h"
 #include "vphysics_internal.h"
@@ -32,12 +34,128 @@ BOOL WINAPI DllMain( HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved )
 
 #include "interface.h"
 #include "vphysics_interface.h"
+#include "vphysics/object_hash.h"
+#include "vphysics/collision_set.h"
 
 extern IPhysicsEnvironment *CreatePhysicsEnvironment( void );
 
-class CPhysicsInterface : public IPhysics
+class CPhysicsObjectPairHash : public IPhysicsObjectPairHash
 {
 public:
+	void AddObjectPair( void *pObject0, void *pObject1 )
+	{
+		m_Pairs[pObject0].insert( pObject1 );
+		m_Pairs[pObject1].insert( pObject0 );
+	}
+
+	void RemoveObjectPair( void *pObject0, void *pObject1 )
+	{
+		RemoveObject( pObject0, pObject1 );
+		RemoveObject( pObject1, pObject0 );
+	}
+
+	bool IsObjectPairInHash( void *pObject0, void *pObject1 )
+	{
+		auto it = m_Pairs.find( pObject0 );
+		return it != m_Pairs.end() && it->second.count( pObject1 ) != 0;
+	}
+
+	void RemoveAllPairsForObject( void *pObject0 )
+	{
+		auto it = m_Pairs.find( pObject0 );
+		if ( it == m_Pairs.end() )
+			return;
+
+		for ( void *pObject : it->second )
+		{
+			if ( pObject != pObject0 )
+				RemoveObject( pObject, pObject0 );
+		}
+		m_Pairs.erase( it );
+	}
+
+	bool IsObjectInHash( void *pObject0 )
+	{
+		return m_Pairs.count( pObject0 ) != 0;
+	}
+
+	int GetPairCountForObject( void *pObject0 )
+	{
+		auto it = m_Pairs.find( pObject0 );
+		return it != m_Pairs.end() ? (int)it->second.size() : 0;
+	}
+
+	int GetPairListForObject( void *pObject0, int nMaxCount, void **ppObjectList )
+	{
+		auto it = m_Pairs.find( pObject0 );
+		if ( it == m_Pairs.end() )
+			return 0;
+
+		int nCount = 0;
+		for ( void *pObject : it->second )
+		{
+			if ( nCount >= nMaxCount )
+				break;
+			ppObjectList[nCount++] = pObject;
+		}
+		return nCount;
+	}
+
+private:
+	void RemoveObject( void *pObject0, void *pObject1 )
+	{
+		auto it = m_Pairs.find( pObject0 );
+		if ( it != m_Pairs.end() && it->second.erase( pObject1 ) && it->second.empty() )
+			m_Pairs.erase( it );
+	}
+
+	std::unordered_map< void *, std::unordered_set< void * > > m_Pairs;
+};
+
+class CPhysicsCollisionSet : public IPhysicsCollisionSet
+{
+public:
+	void EnableCollisions( int index0, int index1 )
+	{
+		if ( (unsigned)index0 < 32 && (unsigned)index1 < 32 )
+		{
+			m_Collisions[index0] |= 1u << index1;
+			m_Collisions[index1] |= 1u << index0;
+		}
+	}
+
+	void DisableCollisions( int index0, int index1 )
+	{
+		if ( (unsigned)index0 < 32 && (unsigned)index1 < 32 )
+		{
+			m_Collisions[index0] &= ~( 1u << index1 );
+			m_Collisions[index1] &= ~( 1u << index0 );
+		}
+	}
+
+	bool ShouldCollide( int index0, int index1 )
+	{
+		return (unsigned)index0 < 32 && (unsigned)index1 < 32 && ( m_Collisions[index0] & ( 1u << index1 ) ) != 0;
+	}
+
+private:
+	unsigned int m_Collisions[32] = {};
+};
+
+class CPhysicsInterface : public CBaseAppSystem< IPhysics >
+{
+public:
+	virtual void *QueryInterface( const char *pInterfaceName )
+	{
+		CreateInterfaceFn factory = Sys_GetFactoryThis();
+		return factory( pInterfaceName, NULL );
+	}
+
+	virtual void Shutdown()
+	{
+		DestroyAllCollisionSets();
+	}
+
 	virtual	IPhysicsEnvironment *CreateEnvironment( void )
 	{
 		IPhysicsEnvironment *pEnvironment = CreatePhysicsEnvironment();
@@ -59,6 +177,37 @@ public:
 		return m_envList[index];
 	}
 
+	virtual IPhysicsObjectPairHash *CreateObjectPairHash()
+	{
+		return new CPhysicsObjectPairHash;
+	}
+
+	virtual void DestroyObjectPairHash( IPhysicsObjectPairHash *pHash )
+	{
+		delete pHash;
+	}
+
+	virtual IPhysicsCollisionSet *FindOrCreateCollisionSet( unsigned int id, int maxElementCount )
+	{
+		if ( !id || maxElementCount <= 0 || maxElementCount > 32 )
+			return NULL;
+
+		return &m_CollisionSets[id];
+	}
+
+	virtual IPhysicsCollisionSet *FindCollisionSet( unsigned int id )
+	{
+		auto it = m_CollisionSets.find( id );
+		return it == m_CollisionSets.end() ? NULL : &it->second;
+	}
+
+	virtual void DestroyAllCollisionSets()
+	{
+		m_CollisionSets.clear();
+	}
+
+private:
+	std::unordered_map< unsigned int, CPhysicsCollisionSet > m_CollisionSets;
 	CUtlVector< IPhysicsEnvironment *>	m_envList;
 };
 

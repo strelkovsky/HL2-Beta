@@ -4,6 +4,9 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "vphysics_interface.h"
+#include "vphysics/object_hash.h"
+#include "vphysics/collision_set.h"
 #include "vgui/IVGui.h"
 #include "vgui/IInputInternal.h"
 #include "VGuiMatSurface/IMatSystemSurface.h"
@@ -80,6 +83,40 @@ public:
 	bool AreConVarsLinkable( const ConVar *, const ConVar * ) override { return true; }
 };
 
+static void TestPhysics( CreateInterfaceFn factory )
+{
+	auto *physics = (IPhysics *)factory( VPHYSICS_INTERFACE_VERSION, NULL );
+	CHECK( physics && factory( VPHYSICS_COLLISION_INTERFACE_VERSION, NULL ) );
+	CHECK( factory( VPHYSICS_SURFACEPROPS_INTERFACE_VERSION, NULL ) );
+
+	int a, b, c;
+	auto *hash = physics->CreateObjectPairHash();
+	CHECK( hash );
+	hash->AddObjectPair( &a, &b );
+	hash->AddObjectPair( &b, &a );
+	hash->AddObjectPair( &a, &c );
+	hash->AddObjectPair( &b, &c );
+	CHECK( hash->GetPairCountForObject( &a ) == 2 );
+	void *other;
+	CHECK( hash->GetPairListForObject( &a, 1, &other ) == 1 && ( other == &b || other == &c ) );
+	hash->RemoveAllPairsForObject( &a );
+	CHECK( !hash->IsObjectInHash( &a ) && hash->IsObjectPairInHash( &c, &b ) );
+	hash->RemoveObjectPair( &c, &b );
+	CHECK( !hash->IsObjectInHash( &b ) && !hash->IsObjectInHash( &c ) );
+	physics->DestroyObjectPairHash( hash );
+
+	CHECK( !physics->FindOrCreateCollisionSet( 0, 32 ) );
+	CHECK( !physics->FindOrCreateCollisionSet( 1, 33 ) );
+	auto *set = physics->FindOrCreateCollisionSet( 1, 32 );
+	CHECK( set && physics->FindCollisionSet( 1 ) == set && !set->ShouldCollide( 0, 31 ) );
+	set->EnableCollisions( 0, 31 );
+	CHECK( physics->FindOrCreateCollisionSet( 1, 32 )->ShouldCollide( 31, 0 ) );
+	set->DisableCollisions( 31, 0 );
+	CHECK( !set->ShouldCollide( 0, 31 ) );
+	physics->DestroyAllCollisionSets();
+	CHECK( !physics->FindCollisionSet( 1 ) );
+}
+
 class TestEngine : public IEngineAPI, public IEngineAPI002, public IEngineAPI001
 {
 public:
@@ -126,6 +163,7 @@ public:
 	InitReturnVal_t Init() override
 	{
 		CHECK( m_info.m_pInstance );
+		TestPhysics( m_factory );
 		auto *surface = (IMatSystemSurface *)m_factory( MAT_SYSTEM_SURFACE_INTERFACE_VERSION, NULL );
 		auto *input = (vgui::IInputInternal *)m_factory( VGUI_INPUTINTERNAL_INTERFACE_VERSION, NULL );
 		auto *vguiSystem = (vgui::IVGui *)m_factory( VGUI_IVGUI_INTERFACE_VERSION, NULL );

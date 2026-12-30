@@ -15,6 +15,8 @@
 #include "cd.h"
 #include "sys.h"
 #include "host.h"
+#include "demo.h"
+#include "gl_cvars.h"
 #include "keys.h"
 #include "cdll_int.h"
 #include "host_state.h"
@@ -38,7 +40,9 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory,
 			char const* pBaseDir, void *pwnd, int bIsDedicated );
 
 // sleep time when not focus
-#define NOT_FOCUS_SLEEP	50				
+#define NOT_FOCUS_SLEEP	50
+
+static ConVar	fps_max( "fps_max", "300", 0, "Frame rate limiter" );
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -54,10 +58,10 @@ public:
 	void			Unload( void );
 	virtual void	SetNextState( EngineState_t iNextState );
 	virtual EngineState_t GetState( void );
-	int				Frame( void );
+	void			Frame( void );
 
-	double			GetFrameTime( void );
-	double			GetCurTime( void );
+	float			GetFrameTime( void );
+	float			GetCurTime( void );
 	
 	void			TrapKey_Event( int key, bool down );
 	void			TrapMouse_Event( int buttons, bool down );
@@ -70,14 +74,17 @@ public:
 	void			SetQuitting( int quittype );
 
 private:
+	bool			FilterTime( float t );
+
 	int				m_nQuitting;
 
 	EngineState_t	m_nDLLState;
 	EngineState_t	m_nNextDLLState;
 
-	double			m_fCurTime;
-	double			m_fFrameTime;
-	double			m_fOldTime;
+	double			m_flCurrentTime;
+	float			m_flFrameTime;
+	double			m_flPreviousTime;
+	float			m_flFilteredTime;
 
 
 	bool			m_bTrapMode;
@@ -96,10 +103,13 @@ IEngine *eng = ( IEngine * )&g_Engine;
 //-----------------------------------------------------------------------------
 CEngine::CEngine( void )
 {
-	m_nDLLState = m_nNextDLLState = DLL_INACTIVE;
+	m_nDLLState			= DLL_INACTIVE;
+	m_nNextDLLState		= DLL_INACTIVE;
 
-	m_fFrameTime		= 0.0f;
-	m_fOldTime			= 0.0f;
+	m_flCurrentTime		= 0.0;
+	m_flFrameTime		= 0.0f;
+	m_flPreviousTime	= 0.0;
+	m_flFilteredTime	= 0.0f;
 
 	m_bTrapMode			= false;
 	m_bDoneTrapping		= false;
@@ -153,63 +163,127 @@ bool CEngine::Load( bool dedicated, const char *rootdir )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
+// Purpose:
+// Input  : dt -
+// Output : Returns true on success, false on failure.
+//-----------------------------------------------------------------------------
+bool CEngine::FilterTime( float dt )
+{
+	// Dedicated's tic_rate regulates server frame rate.  Don't apply fps filter here.
+	// Only do this restriction on the client. Prevents clients from accomplishing certain
+	// hacks by pausing their client for a period of time.
+	if ( IsPC() && !isDedicated && !CanCheat() && fps_max.GetFloat() < 30 )
+	{
+		// Don't do anything if fps_max=0 (which means it's unlimited).
+		if ( fps_max.GetFloat() != 0.0f )
+		{
+			Warning( "sv_cheats is 0 and fps_max is being limited to a minimum of 30 (or set to 0).\n" );
+			fps_max.SetValue( 30.0f );
+		}
+	}
+
+	float fps = fps_max.GetFloat();
+	if ( fps > 0.0f )
+	{
+		// Limit fps to withing tolerable range
+//		fps = max( MIN_FPS, fps ); // red herring - since we're only checking if dt < 1/fps, clamping against MIN_FPS has no effect
+		fps = min( MAX_FPS, fps );
+
+		float minframetime = 1.0 / fps;
+
+		if (
+#if !defined(SWDS)
+		    !demo->IsPlayingBack_TimeDemo() &&
+#endif
+			dt < minframetime )
+		{
+			// framerate is too high
+			return false;
+		}
+	}
+
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
 // Output : int
 //-----------------------------------------------------------------------------
-int CEngine::Frame( void )
+void CEngine::Frame( void )
 {
+	// yield the CPU for a little while when paused, minimized, or not the focus
+	// FIXME:  Move this to main windows message pump?
+	if ( IsPC() && !game->IsActiveApp() && !isDedicated )
+	{
+#ifdef _WIN32
+		if ( g_pInputSystem )
+			g_pInputSystem->SleepUntilInput( NOT_FOCUS_SLEEP );
+#else
+		game->SleepUntilInput( NOT_FOCUS_SLEEP );
+#endif
+	}
+
+	// Get current time
+	m_flCurrentTime	= Sys_FloatTime();
+
+	// Determine dt since we last checked
+	float dt = m_flCurrentTime - m_flPreviousTime;
+
+	// Remember old time
+	m_flPreviousTime = m_flCurrentTime;
+
+	// Accumulate current time delta into the true "frametime"
+	m_flFrameTime += dt;
+
+	// If the time is < 0, that means we've restarted.
+	// Set the new time high enough so the engine will run a frame
+	if ( m_flFrameTime < 0.0f )
+		return;
+
+	// If the frametime is still too short, don't pass through
+	if ( !FilterTime( m_flFrameTime ) )
+	{
+		m_flFilteredTime += dt;
+		return;
+	}
+
+#ifdef VPROF_ENABLED
+	PreUpdateProfile( m_flFilteredTime );
+#endif
+
+	// Reset swallowed time...
+	m_flFilteredTime = 0.0f;
+
 #ifndef SWDS
-	PreUpdateProfile();
-	ClientDLL_FrameStageNotify( FRAME_START );
+	if ( !isDedicated )
+	{
+		ClientDLL_FrameStageNotify( FRAME_START );
+	}
+#endif
+
+#ifdef VPROF_ENABLED
 	PostUpdateProfile();
 #endif
 
 	{ // profile scope
 
-	VPROF( "CEngine::Frame" );
+	VPROF_BUDGET( "CEngine::Frame", VPROF_BUDGETGROUP_OTHER_UNACCOUNTED );
+
 #ifndef SWDS
 	cdaudio->Frame();
 #endif
 
-	// yield the CPU for a little while when paused, minimized, or not the focus
-	// FIXME:  Move this to main windows message pump?
-#ifdef _WIN32
-	if ( !game->IsActiveApp() && g_pInputSystem )
-	{
-		g_pInputSystem->SleepUntilInput( NOT_FOCUS_SLEEP );
-	}
-#else
-	if ( !game->IsActiveApp() )
-	{
-		game->SleepUntilInput( NOT_FOCUS_SLEEP );
-	}
-#endif
-
-	m_fCurTime		= Sys_FloatTime();
-
-	// Set frame time
-	m_fFrameTime	= m_fCurTime - m_fOldTime;
-
-	// If the time is < 0, that means we've restarted. 
-	// Set the new time high enough so the engine will run a frame
-	if ( m_fFrameTime < 0.001f )
-	{
-		return m_nDLLState;
-	}
-
-	// Remember old time
-	m_fOldTime		= m_fCurTime;
-
 	switch( m_nDLLState )
 	{
-	case DLL_PAUSED:
-	case DLL_INACTIVE:
+	case DLL_PAUSED:			// paused, in hammer
+	case DLL_INACTIVE:			// no dll
 		break;
 
-	case DLL_ACTIVE:
-	case DLL_CLOSE:
-	case DLL_RESTART:
-		HostState_Frame( m_fFrameTime );
+	case DLL_ACTIVE:			// engine is focused
+	case DLL_CLOSE:				// closing down dll
+	case DLL_RESTART:			// engine is shutting down but will restart right away
+		// Run the engine frame
+		HostState_Frame( m_flFrameTime );
 		break;
 	}
 
@@ -219,6 +293,7 @@ int CEngine::Frame( void )
 		m_nDLLState = m_nNextDLLState;
 		GameSetState( m_nDLLState );
 
+		// Do special things if we change to particular states
 		switch( m_nDLLState )
 		{
 		case DLL_CLOSE:
@@ -232,7 +307,8 @@ int CEngine::Frame( void )
 
 	} // profile scope
 
-	return ( m_nDLLState );
+	// Reset for next frame
+	m_flFrameTime = 0.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -254,21 +330,20 @@ IEngine::EngineState_t CEngine::GetState( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Output : double
+// Purpose:
 //-----------------------------------------------------------------------------
-double CEngine::GetFrameTime( void )
+float CEngine::GetFrameTime( void )
 {
-	return m_fFrameTime;
+	return m_flFrameTime;
 }
 
+
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Output : double
+// Purpose:
 //-----------------------------------------------------------------------------
-double CEngine::GetCurTime( void )
+float CEngine::GetCurTime( void )
 {
-	return m_fCurTime;
+	return m_flCurrentTime;
 }
 
 //-----------------------------------------------------------------------------

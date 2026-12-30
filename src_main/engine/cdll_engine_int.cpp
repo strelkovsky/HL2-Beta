@@ -1074,37 +1074,6 @@ static void ClientDLL_ShutdownRecvTableMgr()
 }
 
 
-//-----------------------------------------------------------------------------
-// Purpose: Loads the client .dll
-//-----------------------------------------------------------------------------
-// Record unsuccessful factory requests during client initialization. Some
-// requests may be optional; the factory return values are unchanged.
-static char s_ClientInitMissingInterfaces[2048];
-static bool s_RecordClientInitInterfaces = false;
-
-static void *ClientInitQueryInterface( CreateInterfaceFn factory, const char *source, const char *name, int *returnCode )
-{
-    void *result = factory ? factory( name, returnCode ) : NULL;
-    if ( s_RecordClientInitInterfaces && !result )
-    {
-        int used = Q_strlen( s_ClientInitMissingInterfaces );
-        if ( used < sizeof( s_ClientInitMissingInterfaces ) - 1 )
-            Q_snprintf( s_ClientInitMissingInterfaces + used, sizeof( s_ClientInitMissingInterfaces ) - used,
-                "%s: %s\n", source, name ? name : "(null)" );
-    }
-    return result;
-}
-
-static void *ClientInitAppFactory( const char *name, int *returnCode )
-{
-    return ClientInitQueryInterface( g_AppSystemFactory, "app", name, returnCode );
-}
-
-static void *ClientInitPhysicsFactory( const char *name, int *returnCode )
-{
-    return ClientInitQueryInterface( physicsFactory, "physics", name, returnCode );
-}
-
 CreateInterfaceFn ClientDLL_GetFactory( void )
 {
 	return g_ClientFactory;
@@ -1156,15 +1125,9 @@ void ClientDLL_Init( void )
 
 	COM_TimestampedLog( "g_ClientDLL->Init" );
 
-	s_ClientInitMissingInterfaces[0] = '\0';
-	s_RecordClientInitInterfaces = true;
-	int clientInitResult = g_ClientDLL->Init( g_AppSystemFactory ? ClientInitAppFactory : NULL,
-		physicsFactory ? ClientInitPhysicsFactory : NULL, &g_ClientGlobalVariables );
-	s_RecordClientInitInterfaces = false;
-	if ( !clientInitResult )
+	if ( !g_ClientDLL->Init(g_AppSystemFactory, g_AppSystemFactory, &g_ClientGlobalVariables ) )
 	{
-		Sys_Error( "Client.dll Init() failed.\n\nUnresolved interface requests (some may be optional):\n%s",
-			s_ClientInitMissingInterfaces[0] ? s_ClientInitMissingInterfaces : "None recorded." );
+		Sys_Error("Client.dll Init() in library client failed.");
 	}
 
 	COM_TimestampedLog( "g_pClientSidePrediction->Init" );

@@ -10,7 +10,6 @@
 #define SYS_DLL_H
 
 #include "interface.h"
-extern CreateInterfaceFn physicsFactory;
 
 // This factory gets to many of the major app-single systems,
 // including the material system, vgui, vgui surface, the file system.

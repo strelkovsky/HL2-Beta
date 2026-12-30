@@ -21,6 +21,7 @@
 #include "tier0/memalloc.h"
 #include "filesystem.h"
 #include "materialsystem/imaterialsystem.h"
+#include "vphysics_interface.h"
 
 static char g_szBasedir[MAX_PATH];
 static char g_szGamedir[MAX_PATH];
@@ -202,6 +203,7 @@ bool CSourceAppSystemGroup::Create()
 		{ "engine.dll", CVAR_QUERY_INTERFACE_VERSION },
 		{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
 		{ "materialsystem.dll", MATERIAL_SYSTEM_INTERFACE_VERSION },
+		{ "vphysics.dll", VPHYSICS_INTERFACE_VERSION },
 		{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
 		{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
@@ -222,7 +224,7 @@ bool CSourceAppSystemGroup::Create()
 		if ( FindSystem( CVAR_QUERY_INTERFACE_VERSION ) )
 		{
 			if ( !FindSystem( INPUTSYSTEM_INTERFACE_VERSION ) || !FindSystem( MATERIAL_SYSTEM_INTERFACE_VERSION ) ||
-				!FindSystem( VGUI_SURFACE_INTERFACE_VERSION ) )
+				!FindSystem( VPHYSICS_INTERFACE_VERSION ) || !FindSystem( VGUI_SURFACE_INTERFACE_VERSION ) )
 				return false;
 			if ( !FindSystem( VGUI_IVGUI_INTERFACE_VERSION ) )
 			{
@@ -261,6 +263,7 @@ bool CSourceAppSystemGroup::Create()
 		AppSystemInfo_t legacySystems[] =
 		{
 			{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
+			{ "vphysics.dll", VPHYSICS_INTERFACE_VERSION },
 			{ "vguimatsurface.dll", VGUI_SURFACE_INTERFACE_VERSION },
 			{ "vgui2.dll", VGUI_IVGUI_INTERFACE_VERSION },
 			{ "", "" }

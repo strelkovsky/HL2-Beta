@@ -12,7 +12,7 @@ import tempfile
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "engine", "inputsystem", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "vphysics", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -67,9 +67,10 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
     assert "] Shutdown " not in log, log
 
-    (binary / "inputsystem.dll").rename(work / "inputsystem.dll")
-    run(expected="FAILED Load: inputsystem.dll", calls=[])
-    (work / "inputsystem.dll").rename(binary / "inputsystem.dll")
+    for module in ("inputsystem.dll", "vphysics.dll"):
+        (binary / module).rename(work / module)
+        run(expected="FAILED Load: " + module, calls=[])
+        (work / module).rename(binary / module)
 
     (binary / "vgui2.dll").rename(work / "real_vgui2.dll")
     # Load the real engine factory but stop before entering the game.
@@ -96,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
               env={"VProject": "other project"}, calls=lifecycle * 2)
     assert "Base=" + str(work / "content root") in log, log
     assert log.count("Engine returned restart") == 1 and log.count("Engine returned exit") == 1, log
-    for module in ("vgui2.dll", "vguimatsurface.dll"):
+    for module in ("vgui2.dll", "vguimatsurface.dll", "vphysics.dll"):
         assert log.count("] Load " + module) == 2 and log.count("] Unload " + module) == 2, log
     assert log.count("] Shutdown VFileSystem009") == 2, log
     log = run("-game", "my mod", "+map", "test", "-vulkan")
