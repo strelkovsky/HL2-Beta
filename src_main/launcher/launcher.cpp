@@ -22,6 +22,10 @@
 #include "tier0/platform.h"
 #include "tier0/memalloc.h"
 #include "filesystem.h"
+#include "reslistgenerator.h"
+#include "utlrbtree.h"
+#include "tier1/utlstring.h"
+#include "fmtstr.h"
 #include "materialsystem/imaterialsystem.h"
 #include "datacache/idatacache.h"
 #include "datacache/imdlcache.h"
@@ -46,7 +50,7 @@ static void ReportLauncherError( const char *stage, const char *detail, DWORD co
 	DWORD written;
 	if ( err && err != INVALID_HANDLE_VALUE && WriteFile( err, message, (DWORD)strlen( message ), &written, NULL ) )
 		WriteFile( err, "\r\n", 2, &written, NULL );
-	else
+	else if ( !( CommandLine()->FindParm( "-nomessagebox" ) || CommandLine()->FindParm( "-makereslists" ) ) )
 		MessageBox( NULL, message, "Launcher Error", MB_OK | MB_ICONERROR );
 }
 
@@ -63,6 +67,15 @@ SpewRetval_t LauncherDefaultSpewFunc( SpewType_t spewType, char const *pMsg )
 	case SPEW_ASSERT:
 	case SPEW_ERROR:
 	default:
+		if ( CommandLine()->FindParm( "-nomessagebox" ) || CommandLine()->FindParm( "-makereslists" ) )
+		{
+			if ( spewType == SPEW_ERROR )
+			{
+				ReportLauncherError( "Error", pMsg );
+				exit( 1 );
+			}
+			return SPEW_CONTINUE;
+		}
 		::MessageBox( NULL, pMsg, "Error!", MB_OK );
 		return SPEW_DEBUGGER;
 	}
@@ -77,6 +90,8 @@ class CVCRHelpers : public IVCRHelpers
 public:
 	virtual void	ErrorMessage( const char *pMsg )
 	{
+		if ( CommandLine()->FindParm( "-nomessagebox" ) || CommandLine()->FindParm( "-makereslists" ) )
+			return;
 		NOVCR(
 			::MessageBox( NULL, pMsg, "VCR Error", MB_OK )
 		);
@@ -198,6 +213,186 @@ void InitTextMode()
 	freopen( "CONOUT$", "wb", stdout );		// reopen stdout handle as console window output
 	if ( _fileno( stderr ) < 0 || _isatty( _fileno( stderr ) ) )
 		freopen( "CONOUT$", "wb", stderr );
+}
+
+void SortResList( char const *pchFileName, char const *pchSearchPath );
+
+#define ALL_RESLIST_FILE	"all.lst"
+#define ENGINE_RESLIST_FILE  "engine.lst"
+
+// create file to dump out to
+class CLogAllFiles
+{
+public:
+	CLogAllFiles();
+	void Init();
+	void Shutdown();
+	void LogFile( const char *fullPathFileName, const char *options );
+
+private:
+	static void LogAllFilesFunc( const char *fullPathFileName, const char *options );
+	void LogToAllReslist( char const *line );
+
+	bool		m_bActive;
+	char		m_szCurrentDir[_MAX_PATH];
+
+	// persistent across restarts
+	CUtlRBTree< CUtlString, int > m_Logged;
+	CUtlString	m_sResListDir;
+	CUtlString	m_sFullGamePath;
+};
+
+static CLogAllFiles g_LogFiles;
+
+static bool AllLogLessFunc( CUtlString const &pLHS, CUtlString const &pRHS )
+{
+	return Q_stricmp( pLHS.Get(), pRHS.Get() ) < 0;
+}
+
+CLogAllFiles::CLogAllFiles() :
+	m_bActive( false ),
+	m_Logged( 0, 0, AllLogLessFunc )
+{
+	m_sResListDir = "reslists";
+}
+
+void CLogAllFiles::Init()
+{
+	// Can't do this in edit mode
+	if ( CommandLine()->CheckParm( "-edit" ) )
+	{
+		return;
+	}
+
+	if ( !CommandLine()->CheckParm( "-makereslists" ) )
+	{
+		return;
+	}
+
+	m_bActive = true;
+
+	char const *pszDir = NULL;
+	if ( CommandLine()->CheckParm( "-reslistdir", &pszDir ) && pszDir )
+	{
+		char szDir[ MAX_PATH ];
+		Q_strncpy( szDir, pszDir, sizeof( szDir ) );
+		if ( szDir[0] == '/' || szDir[0] == '\\' || strpbrk( szDir, ":\"" ) || strstr( szDir, ".." ) )
+			Error( "Invalid -reslistdir '%s'\n", szDir );
+		size_t len = strlen( szDir );
+		if ( len && ( szDir[len-1] == '/' || szDir[len-1] == '\\' ) )
+			szDir[len-1] = 0;
+		Q_strlower( szDir );
+		V_FixSlashes( szDir );
+		if ( Q_strlen( szDir ) > 0 )
+		{
+			m_sResListDir = szDir;
+		}
+	}
+
+	// game directory has not been established yet, must derive ourselves
+	char path[MAX_PATH];
+	if ( !_fullpath( path, CommandLine()->ParmValue( "-game", "hl2" ), sizeof( path ) ) )
+		return;
+	V_FixSlashes( path );
+	Q_strlower( path );
+	m_sFullGamePath = path;
+
+	// create file to dump out to
+	char szDir[ MAX_PATH ];
+	Q_snprintf( szDir, sizeof( szDir ), "%s\\%s", m_sFullGamePath.String(), m_sResListDir.String() );
+	g_pFullFileSystem->CreateDirHierarchy( szDir, "GAME" );
+
+	g_pFullFileSystem->AddLoggingFunc( &LogAllFilesFunc );
+
+	if ( !CommandLine()->FindParm( "-startmap" ) && !CommandLine()->FindParm( "-startstage" ) )
+	{
+		m_Logged.RemoveAll();
+		g_pFullFileSystem->RemoveFile( CFmtStr( "%s\\%s\\%s", m_sFullGamePath.String(), m_sResListDir.String(), ALL_RESLIST_FILE ), "GAME" );
+	}
+
+	// The engine reads its previous list when resuming at -startmap.
+	if ( CommandLine()->FindParm( "-startmap" ) )
+		m_Logged.Insert( CFmtStr( "%s\\%s\\%s", m_sFullGamePath.String(), m_sResListDir.String(), ENGINE_RESLIST_FILE ).Access() );
+
+	::GetCurrentDirectory( sizeof(m_szCurrentDir), m_szCurrentDir );
+	Q_strncat( m_szCurrentDir, "\\", sizeof(m_szCurrentDir) );
+	Q_strlower( m_szCurrentDir );
+}
+
+void CLogAllFiles::Shutdown()
+{
+	if ( !m_bActive )
+		return;
+
+	m_bActive = false;
+
+	if ( CommandLine()->CheckParm( "-makereslists" ) )
+	{
+		g_pFullFileSystem->RemoveLoggingFunc( &LogAllFilesFunc );
+	}
+
+	// Now load and sort all.lst
+	SortResList( CFmtStr( "%s\\%s\\%s", m_sFullGamePath.String(), m_sResListDir.String(), ALL_RESLIST_FILE ), "GAME" );
+	// Now load and sort engine.lst
+	SortResList( CFmtStr( "%s\\%s\\%s", m_sFullGamePath.String(), m_sResListDir.String(), ENGINE_RESLIST_FILE ), "GAME" );
+
+	m_Logged.RemoveAll();
+}
+
+void CLogAllFiles::LogToAllReslist( char const *line )
+{
+	// Open for append, write data, close.
+	FileHandle_t fh = g_pFullFileSystem->Open( CFmtStr( "%s\\%s\\%s", m_sFullGamePath.String(), m_sResListDir.String(), ALL_RESLIST_FILE ), "at", "GAME" );
+	if ( fh != FILESYSTEM_INVALID_HANDLE )
+	{
+		g_pFullFileSystem->Write("\"", 1, fh);
+		g_pFullFileSystem->Write( line, Q_strlen(line), fh );
+		g_pFullFileSystem->Write("\"\n", 2, fh);
+		g_pFullFileSystem->Close( fh );
+	}
+}
+
+void CLogAllFiles::LogFile(const char *fullPathFileName, const char *options)
+{
+	if ( !m_bActive )
+	{
+		Assert( 0 );
+		return;
+	}
+
+	// write out to log file
+	Assert( fullPathFileName[1] == ':' );
+
+	int idx = m_Logged.Find( fullPathFileName );
+	if ( idx != m_Logged.InvalidIndex() )
+	{
+		return;
+	}
+
+	m_Logged.Insert( fullPathFileName );
+
+	// make it relative to our root directory
+	const char *relative = Q_stristr( fullPathFileName, GetBaseDirectory() );
+	if ( relative )
+	{
+		relative += ( Q_strlen( GetBaseDirectory() ) + 1 );
+
+		char rel[ MAX_PATH ];
+		Q_strncpy( rel, relative, sizeof( rel ) );
+		Q_strlower( rel );
+		V_FixSlashes( rel );
+
+		LogToAllReslist( rel );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: callback function from filesystem
+//-----------------------------------------------------------------------------
+void CLogAllFiles::LogAllFilesFunc(const char *fullPathFileName, const char *options)
+{
+	if ( options[0] == 'r' )
+		g_LogFiles.LogFile( fullPathFileName, options );
 }
 
 //-----------------------------------------------------------------------------
@@ -365,6 +560,10 @@ bool CSourceAppSystemGroup::PreInit()
 
 	fsInfo.m_pFileSystem->AddSearchPath( "platform", "PLATFORM" );
 
+	reslistgenerator->Init( GetBaseDirectory(), DetermineDefaultMod() );
+	reslistgenerator->SetupCommandLine();
+	g_LogFiles.Init();
+
 	if ( g_pEngineAPI )
 	{
 		StartupInfo_t info;
@@ -387,6 +586,9 @@ bool CSourceAppSystemGroup::PreInit()
 
 int CSourceAppSystemGroup::Main()
 {
+	if ( reslistgenerator->IsActive() && CommandLine()->FindParm( "-collate" ) )
+		return RUN_OK;
+
 	COM_TimestampedLog( "Run %s", m_pEngineVersion );
 	if ( m_pLegacyEngine )
 		return m_pLegacyEngine->Run( GetAppInstance(), GetBaseDirectory(), GetFactory() ) ? RUN_RESTART : RUN_OK;
@@ -401,6 +603,8 @@ int CSourceAppSystemGroup::Main()
 
 void CSourceAppSystemGroup::PostShutdown()
 {
+	g_LogFiles.Shutdown();
+	reslistgenerator->Shutdown();
 	DisconnectTier3Libraries();
 	DisconnectTier2Libraries();
 	ConVar_Unregister( );
@@ -569,6 +773,12 @@ extern "C" __declspec(dllexport) int LauncherMain( HINSTANCE hInstance, HINSTANC
 
 		if ( nRetval < 0 )
 			break;
+		if ( nRetval != RUN_RESTART && reslistgenerator->ShouldContinue() )
+		{
+			nRetval = RUN_RESTART;
+			continue;
+		}
+
 		COM_TimestampedLog( "Engine returned %s", nRetval == RUN_RESTART ? "restart" : "exit" );
 		if ( nRetval == RUN_RESTART )
 		{

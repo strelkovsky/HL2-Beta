@@ -11,6 +11,7 @@
 #endif
 
 // an error will cause the entire program to exit
+void Sys_NoCrashDialog();
 void Sys_Error(const char *psz, ...);
 void Sys_LogErrorMessage(const char *kind, const char *message);
 

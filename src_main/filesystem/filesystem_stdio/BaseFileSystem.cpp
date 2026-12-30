@@ -158,12 +158,17 @@ void CBaseFileSystem::Shutdown()
 }
 
 
+static bool FS_IsAbsolutePath( const char *path )
+{
+    return ( path[0] && path[1] == ':' ) || path[0] == '/' || path[0] == '\\';
+}
+
 //-----------------------------------------------------------------------------
 // Computes a full write path
 //-----------------------------------------------------------------------------
 inline bool CBaseFileSystem::ComputeFullWritePath( char *pDest, size_t destSize, const char *pRelativePath, const char *pWritePathID )
 {
-	const char *base = GetWritePath( pWritePathID );
+	const char *base = FS_IsAbsolutePath( pRelativePath ) ? "" : GetWritePath( pWritePathID );
 	size_t baseLength = strlen( base );
 	size_t relativeLength = strlen( pRelativePath );
 	if ( baseLength >= destSize || relativeLength >= destSize - baseLength )
@@ -975,7 +980,7 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 {
 	CFileHandle *fh;
 
-	if ( path->m_bIsPackFile )
+	if ( path && path->m_bIsPackFile )
 	{
 		// Search the tree for the filename
 		CPackFileEntry search;
@@ -1012,7 +1017,7 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 	{
 		// Is it an absolute path?
 		char *pTmpFileName; 
-		if ( strchr( pFileName, ':' ) )
+		if ( FS_IsAbsolutePath( pFileName ) )
 		{
 			pTmpFileName = ( char * )_alloca( strlen( pFileName ) + 1 );
 			strcpy( pTmpFileName, pFileName );
@@ -1085,6 +1090,9 @@ FileHandle_t CBaseFileSystem::FindFile( const CSearchPath *path, const char *pFi
 //-----------------------------------------------------------------------------
 FileHandle_t CBaseFileSystem::OpenForRead( const char *pFileName, const char *pOptions, const char *pathID, char **ppszResolvedFilename, unsigned flags )
 {
+	if ( FS_IsAbsolutePath( pFileName ) && !m_pAllowFromDiskList )
+		return FindFile( NULL, pFileName, pOptions, ppszResolvedFilename );
+
 	CUtlSymbol lookup;
 	if (pathID)
 	{
@@ -1218,6 +1226,9 @@ FileHandle_t CBaseFileSystem::Open( const char *pFileName, const char *pOptions,
 FileHandle_t CBaseFileSystem::OpenEx( const char *pFileName, const char *pOptions, unsigned flags, const char *pathID, char **ppszResolvedFilename )
 {
 	AUTO_LOCK( m_SearchPathsMutex );
+	char *pResolvedFilename = NULL;
+	if ( !ppszResolvedFilename && m_LogFuncs.Count() )
+		ppszResolvedFilename = &pResolvedFilename;
 	if ( ppszResolvedFilename )
 		*ppszResolvedFilename = NULL;
 
@@ -1245,6 +1256,8 @@ FileHandle_t CBaseFileSystem::OpenEx( const char *pFileName, const char *pOption
 		for ( int i = 0; i < m_LogFuncs.Count(); ++i )
 			m_LogFuncs[i]( ppszResolvedFilename && *ppszResolvedFilename ? *ppszResolvedFilename : pFileName, pOptions );
 	}
+	if ( pResolvedFilename )
+		Plat_Free( pResolvedFilename );
 	return file;
 }
 
@@ -1947,11 +1960,6 @@ bool CBaseFileSystem::FileExists( const char *pFileName, const char *pPathID )
 }
 
 // Matches the PC path classification used by SE2007's V_IsAbsolutePath.
-static bool FS_IsAbsolutePath( const char *path )
-{
-    return ( path[0] && path[1] == ':' ) || path[0] == '/' || path[0] == '\\';
-}
-
 bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID /*=0*/ )
 {
 	AUTO_LOCK( m_SearchPathsMutex );

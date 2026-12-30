@@ -23,6 +23,7 @@
 #include "const.h"
 #include "sv_main.h"
 #include "host.h"
+#include "MapReslistGenerator.h"
 #include "demo.h"
 #include "cdll_int.h"
 #include "networkstringtableserver.h"
@@ -1140,6 +1141,7 @@ void Host_Begin_f (void)
 	host_client->active = true;
 	// host_client->spawned = true;
 	host_client->connected = false; // done d'l ing
+	MapReslistGenerator().OnPlayerSpawn();
 
 	serverGameClients->ClientActive( sv_player );
 

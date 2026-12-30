@@ -14,6 +14,7 @@
 #include "glquake.h"
 #include "utllinkedlist.h"
 #include "quakedef.h"
+#include "MapReslistGenerator.h"
 #include "cdll_int.h"
 #include "r_local.h"
 #include "sound.h"
@@ -2645,9 +2646,12 @@ void CClientState::SetModel( int tableIndex )
 		loadnow = true;
 	}
 
+	char const *name = networkStringTableContainerClient->GetString( m_hModelPrecacheTable, tableIndex );
+	if ( MapReslistGenerator().IsEnabled() )
+		MapReslistGenerator().OnModelPrecached( name );
+
 	if ( loadnow )
 	{
-		char const *name = networkStringTableContainerClient->GetString( m_hModelPrecacheTable, tableIndex );
 		p->SetModel( modelloader->GetModelForName( name, IModelLoader::FMODELLOADER_CLIENT ) );
 	}
 	else
@@ -2834,9 +2838,12 @@ void CClientState::SetSound( int tableIndex )
 		loadnow = true;
 	}
 
+	char const *name = networkStringTableContainerClient->GetString( m_hSoundPrecacheTable, tableIndex );
+	if ( MapReslistGenerator().IsEnabled() )
+		MapReslistGenerator().OnSoundPrecached( name );
+
 	if ( loadnow )
 	{
-		char const *name = networkStringTableContainerClient->GetString( m_hSoundPrecacheTable, tableIndex );
 		p->SetSound( S_PrecacheSound( name ) );
 	}
 	else

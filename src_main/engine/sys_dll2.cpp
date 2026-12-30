@@ -2,6 +2,7 @@
 #include <conio.h>
 #include "sys.h"
 #include "quakedef.h"
+#include "MapReslistGenerator.h"
 #include "idedicatedexports.h"
 #include "engine_launcher_api.h"
 #include "shaderapi_selection.h"
@@ -38,6 +39,7 @@
 #include "vphysics_interface.h"
 #include "console.h"
 #include "vstdlib/ICommandLine.h"
+#include "tier0/minidump.h"
 #ifndef SWDS
 #include "sys_mainwind.h"
 #include "vgui/isystem.h"
@@ -930,6 +932,7 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 	host_parms.mod = COM_StringCopy( GetModDirFromPath( szPath ) );
 	host_parms.game = COM_StringCopy( pGameDir );
 
+	MapReslistGenerator_Init();
 	Host_ReadPreStartupConfiguration();
 
 	Con_BeginEarlyCapture();
@@ -941,6 +944,7 @@ bool CEngineAPI::ModInit( const char *pModName, const char *pGameDir )
 
 void CEngineAPI::ModShutdown()
 {
+	MapReslistGenerator_Shutdown();
 	COM_StringFree( host_parms.mod );
 	COM_StringFree( host_parms.game );
 	host_parms.mod = host_parms.game = NULL;
@@ -1023,6 +1027,19 @@ int CEngineAPI::RunListenServer()
 
 int CEngineAPI::Run()
 {
+#ifdef _WIN32
+	if ( !Plat_IsInDebugSession() && !CommandLine()->FindParm( "-nominidumps" ) )
+	{
+		__try
+		{
+			return RunListenServer();
+		}
+		// Let the executable log the exception and set the exit status.
+		__except ( WriteMiniDumpUsingExceptionInfo( GetExceptionCode(), GetExceptionInformation(), MiniDumpNormal ), EXCEPTION_CONTINUE_SEARCH )
+		{
+		}
+	}
+#endif
 	return RunListenServer();
 }
 

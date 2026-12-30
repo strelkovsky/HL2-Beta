@@ -47,6 +47,7 @@
 #include "console.h"
 #include "view.h"
 #include "host.h"
+#include "MapReslistGenerator.h"
 #include "decal.h"
 #include "gl_matsysiface.h"
 #include "sys_dll.h"
@@ -1571,6 +1572,8 @@ void _Host_RunFrame (float time)
 	// Profile scope, protect from setjmp() problems
 	VPROF( "_Host_RunFrame" );
 
+	MapReslistGenerator().RunFrame();
+
 	g_HostTimes.StartFrameSegment( FRAME_SEGMENT_CMD_EXECUTE );
 
 	// process console commands
@@ -1994,6 +1997,11 @@ void Host_Init( bool bDedicated )
 	developer.SetValue( 1 );
 #endif
 
+	if ( CommandLine()->FindParm( "-nocrashdialog" ) )
+	{
+		Sys_NoCrashDialog();
+	}
+
 	TRACEINIT( NET_Init(), NET_Shutdown() );
 	TRACEINIT( Netchan_Init(), Netchan_Shutdown() );
 	TRACEINIT( g_GameEventManager.Init(), g_GameEventManager.Shutdown() );
@@ -2124,6 +2132,9 @@ void Host_Init( bool bDedicated )
 		ServerDTI_Init( "dti_server.txt" );
 	}
 
+	if ( MapReslistGenerator().IsEnabled() )
+		MapReslistGenerator().StartReslistGeneration();
+
 	Host_PostInit();
 }
 
@@ -2184,6 +2195,7 @@ void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *
 	serverGameDLL->LevelShutdown();
 
 	SV_InactivateClients();
+	MapReslistGenerator().OnLevelLoadStart( level );
 	if ( !SV_SpawnServer( level, startspot ) )
 	{
 #ifndef SWDS
@@ -2215,6 +2227,7 @@ void Host_Changelevel( bool loadfromsavedgame, const char *mapname, const char *
 	}
 
 	SV_ActivateServer();
+	MapReslistGenerator().OnLevelLoadEnd();
 }
 
 static void    StripExtension (char *path)
@@ -2266,6 +2279,7 @@ bool Host_NewGame( char *mapName, bool loadGame, bool background )
 	extern ConVar host_map;
 
 	char dxMapName[MAX_PATH];
+	MapReslistGenerator().OnLevelLoadStart( mapName );
 	GetPlatformMapPath( mapName, dxMapName, MAX_PATH );
 	host_map.SetValue( dxMapName );
 
@@ -2306,6 +2320,7 @@ bool Host_NewGame( char *mapName, bool loadGame, bool background )
 	}
 
 	SV_ActivateServer();
+	MapReslistGenerator().OnLevelLoadEnd();
 
 	if ( !sv.active )
 	{

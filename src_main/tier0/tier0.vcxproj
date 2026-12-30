@@ -88,6 +88,7 @@
     <ClCompile Include=".\memdbg.cpp" />
     <ClCompile Include=".\memstd.cpp" />
     <ClCompile Include=".\memvalidate.cpp" />
+    <ClCompile Include=".\minidump.cpp" />
     <ClCompile Include=".\platform.cpp" />
     <ClCompile Include=".\security.cpp" />
     <ClCompile Include=".\thread.cpp" />

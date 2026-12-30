@@ -1,7 +1,7 @@
 # Аргументы запуска HL2 Beta
 
 Справочник для `hl2.exe` и `dedicated.exe` из [HL2_Core_VS2022.sln](../src_main/HL2_Core_VS2022.sln) под Windows.
-В таблицах собраны 93 ключа с `-`, включая синонимы, отладочные и частично реализованные параметры. Список составлен по исходникам игры, сервера и их модулей.
+В таблицах собраны 123 ключа с `-`, включая синонимы, отладочные и частично реализованные параметры. Список составлен по исходникам игры, сервера и их модулей.
 У [Hammer](hammer.md), компиляторов карт и других утилит свои командные строки.
 
 ## Быстрый запуск
@@ -182,9 +182,51 @@ hl2.exe -condebug -conclearlog +developer 1 +map d1_trainstation_01
 | `-dev` | Во время инициализации устанавливает `developer 1` и `sv_cheats 1`. Для одних только диагностических сообщений используйте `+developer 1`. |
 | `-condebug` | Дописывает вывод консоли в `console.log` в каталоге игры. Для обычного запуска ищите `build\hl2\console.log`. |
 | `-conclearlog` | Вместе с `-condebug` удаляет старый `console.log` при запуске. |
+| `-nominidumps` | Отключает запись локальных минидампов при `Sys_Error` и исключениях в `CEngineAPI::Run`. Записи в `hl2_errors.log` сохраняются. |
+| `-nocrashdialog` | Отключает системное окно сбоя Windows при инициализации хоста и окно `Sys_Error`. |
+| `-nomessagebox` | Подавляет окна ошибок лаунчера и движка, в том числе при сбое установки видеорежима. |
 | `-uselogdir` | При загрузке карты выделяет путь `LOGDIR` вида `logs/<карта>/0000` с выбором свободного номера. Действует на журналы, которые явно обращаются к `LOGDIR`. |
 
 См. [инициализацию консоли](../src_main/engine/vgui_baseui_interface.cpp), [console.cpp](../src_main/engine/console.cpp) и [COM_SetupLogDir](../src_main/engine/common.cpp).
+
+Без подключённого отладчика [Sys_Error](../src_main/engine/sys_dll.cpp) и [CEngineAPI::Run](../src_main/engine/sys_dll2.cpp) записывают локальный `hl2_crash_*.mdmp` в рабочий каталог игры через [DbgHelp](../src_main/tier0/minidump.cpp). Дамп может содержать данные из памяти процесса. Автоматической отправки нет. При `Sys_Error` процесс завершается с кодом `100`, в том числе с `-nominidumps`.
+
+## Списки ресурсов
+
+| Параметр | Действие |
+| --- | --- |
+| `-makereslists [файл]` | Загружает карты по очереди, записывает списки и завершает игру. Без файла заданий и явного выбора карт перебирает `maps/*.bsp` текущего мода. Для одной карты укажите `+map имя`. |
+| `-usereslistfile файл` | Читает имена карт без расширения из файла мода, по одному на строку. У `+map` приоритет выше. |
+| `-reslistdir каталог` | Выбирает каталог результатов относительно мода. По умолчанию используется `reslists`. |
+| `-startmap имя` | Возобновляет обход с указанной карты, сохраняя уже собранные общие списки. |
+| `-forever` | Повторяет обход после последней карты до ручной остановки. |
+| `-startstage номер` | Начинает выполнение файла заданий с указанного этапа. Нумерация с нуля. |
+| `-collate` | Объединяет ранее собранные списки из каталогов этапов без запуска карт. Требует файл заданий. |
+| `-trackdeletions` | Сверяет обращения к файлам с записями в `deletions.bat` и пишет совпадения в `undelete.lst`. Файлы остаются на месте. |
+
+```bat
+hl2.exe -game hl2 -novid -condebug -makereslists +map d1_trainstation_02
+hl2.exe -game hl2 -novid -makereslists -usereslistfile maplist.txt
+hl2.exe -game hl2 -novid -makereslists passes.txt -collate
+```
+
+[Лаунчер](../src_main/launcher/launcher.cpp) записывает открытые для чтения файлы в `all.lst`. [Движок](../src_main/engine/MapReslistGenerator.cpp) ведёт `engine.lst` и отдельный `<карта>.lst` с ресурсами карты, включая связанные файлы моделей. С `-condebug` сообщения получают префикс `engine` или имя карты.
+
+Пример файла заданий `hl2/passes.txt` для [CResListGenerator](../src_main/launcher/reslistgenerator.cpp). Для полного запуска уберите `-collate` из последней команды. Сначала подготовьте `hl2/maplist.txt`.
+
+```text
+"reslists"
+{
+    "maplist" "maplist.txt"
+    "basecommandline" "-makereslists -usereslistfile maplist.txt"
+    "workdir" "reslists_work"
+    "finaldir" "reslists"
+    "0" { "subdir" "normal" }
+    "1" { "subdir" "preload" "addcommands" "-preload" }
+}
+```
+
+Итоговые списки отсортированы и очищены от повторов. В этой ветке нет сборщика аудиокеша `_other_rebuild.cache` из SE2007.
 
 ## Память и загрузка ресурсов
 

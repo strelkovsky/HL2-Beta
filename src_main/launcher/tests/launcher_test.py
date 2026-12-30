@@ -129,6 +129,24 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     for flags in ([], ["-noasync"]):
         run("-game", "my mod", "+map", "test", "-vulkan", *flags, env={"TEST_FILESYSTEM": "1"}, calls=lifecycle)
     (root / "zip0.zip").unlink()
+
+    mod = root / "my mod"
+    mod.mkdir(exist_ok=True)
+    (mod / "maplist.txt").write_text("test\n")
+    (mod / "passes.txt").write_text(
+        '"reslists" { "maplist" "maplist.txt" "basecommandline" "-makereslists -usereslistfile maplist.txt" '
+        '"0" { "subdir" "first" } "1" { "subdir" "second" } }')
+    for stage, extra in (("first", "z"), ("second", "a")):
+        folder = mod / "reslists_work" / stage
+        folder.mkdir(parents=True)
+        (folder / "test.lst").write_text(f'"SOUND/shared.wav"\n"models/{extra}.mdl"\n')
+    args = ("-game", "my mod", "+map", "test", "-vulkan", "-makereslists", "passes.txt")
+    merged = mod / "reslists" / "test.lst"
+    for flags, passes in (((), 2), (("-startstage", "1"), 1), (("-collate",), 0)):
+        run(*args, *flags, calls=lifecycle * passes + lifecycle[:3] + lifecycle[4:])
+        assert merged.read_text().splitlines() == [r'"models\a.mdl"', r'"models\z.mdl"', r'"sound\shared.wav"']
+        merged.unlink()
+
     log = run("-basedir", "content root", "-game", "hl2", "-GAME", "my mod",
               "-game", "+map", "test", "-windowed", "-vulkan", "-vproject", "unrelated",
               env={"VProject": "other project"}, calls=lifecycle * 2)

@@ -17,6 +17,7 @@
 #endif
 
 #include "quakedef.h"
+#include "MapReslistGenerator.h"
 #include "errno.h"
 #include "profiling.h"
 #include "server.h"
@@ -44,6 +45,7 @@
 #include "tier0/vcrmode.h"
 #include <Color.h>
 #include "vstdlib/ICommandLine.h"
+#include "tier0/minidump.h"
 #include "cmd.h"
 #include "glquake.h"
 
@@ -284,6 +286,8 @@ void Sys_Shutdown( void )
 bool Sys_MessageBox(const char *title, const char *info, bool bShowOkAndCancel)
 {
 #ifdef _WIN32
+	if ( CommandLine()->FindParm( "-nomessagebox" ) || CommandLine()->FindParm( "-makereslists" ) )
+		return false;
 	if (IDOK == ::MessageBox(NULL, title, info, MB_ICONEXCLAMATION | (bShowOkAndCancel ? MB_OKCANCEL : MB_OK)))
 	{
 		return true;
@@ -325,6 +329,13 @@ void Sys_LogErrorMessage( const char *kind, const char *message )
 #endif
 }
 
+void Sys_NoCrashDialog()
+{
+#if defined(_WIN32)
+	::SetErrorMode(SetErrorMode(SEM_NOGPFAULTERRORBOX) | SEM_NOGPFAULTERRORBOX);
+#endif
+}
+
 void Sys_Error (const char *error, ...)
 {
 	va_list		argptr;
@@ -355,19 +366,58 @@ void Sys_Error (const char *error, ...)
 	}
 
 	g_bInErrorExit = true;
+
+#ifdef _WIN32
+	if ( !Plat_IsInDebugSession() && !CommandLine()->FindParm( "-nominidumps" ) )
+	{
+		// MiniDumpWrite() has problems capturing the calling thread's context
+		// unless it is called with an exception context.  So fake an exception.
+		__try
+		{
+			RaiseException
+				(
+				0,							// dwExceptionCode
+				EXCEPTION_NONCONTINUABLE,	// dwExceptionFlags
+				0,							// nNumberOfArguments,
+				NULL						// const ULONG_PTR* lpArguments
+				);
+
+			// Never get here (non-continuable exception)
+		}
+		// Write the minidump from inside the filter (GetExceptionInformation() is only
+		// valid in the filter)
+
+		__except ( WriteMiniDumpUsingExceptionInfo( 0, GetExceptionInformation(), MiniDumpNormal ), EXCEPTION_EXECUTE_HANDLER )
+		{
+
+			// We always get here because the above filter evaluates to EXCEPTION_EXECUTE_HANDLER
+		}
+	}
+#endif
 	
 #ifndef SWDS
 	if ( videomode )
 		videomode->Shutdown();
 #endif
 #ifdef _WIN32
+	if ( !CommandLine()->FindParm( "-makereslists" ) &&
+		 !CommandLine()->FindParm( "-nomessagebox" ) &&
+		 !CommandLine()->FindParm( "-nocrashdialog" )
 #ifndef SWDS
-	// Unattended tests use the error log and exit status instead of a modal dialog.
-	if ( !IsBackgroundTestRequested() )
+		 && !IsBackgroundTestRequested()
 #endif
+		)
 		::MessageBox( NULL, text, "Engine Error", MB_OK | MB_TOPMOST );
+	DebuggerBreakIfDebugging();
 #endif
-	exit( 1 );
+	host_initialized = false;
+#if defined(_WIN32) && !defined( _X360 )
+	// We don't want global destructors in our process OR in any DLL to get executed.
+	// _exit() avoids calling global destructors in our module, but not in other DLLs.
+	TerminateProcess( GetCurrentProcess(), 100 );
+#else
+	_exit( 100 );
+#endif
 }
 
 
@@ -746,6 +796,7 @@ int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void
 	TRACEINIT( Sys_InitMemory(), Sys_ShutdownMemory() );
 
 	TRACEINIT( Host_Init( isDedicated ), Host_Shutdown() );
+	MapReslistGenerator_BuildMapList();
 
 	if ( !host_initialized )
 	{

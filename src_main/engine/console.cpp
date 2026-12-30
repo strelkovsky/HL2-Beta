@@ -1,6 +1,7 @@
 // console.c
 
 #include "quakedef.h"
+#include "MapReslistGenerator.h"
 #ifndef _MSC_VER
 #include <unistd.h>
 #endif
@@ -302,6 +303,11 @@ void Con_DebugLog(const char *file, const char *fmt, ...)
 	FileHandle_t fh = g_pFileSystem->Open( file, "a" );
 	if (fh != FILESYSTEM_INVALID_HANDLE )
 	{
+		if ( MapReslistGenerator().IsEnabled() )
+		{
+			const char *prefix = MapReslistGenerator().LogPrefix();
+			g_pFileSystem->Write( prefix, strlen(prefix), fh );
+		}
 		g_pFileSystem->Write( data, strlen(data), fh );
 		g_pFileSystem->Close( fh );
 	}
