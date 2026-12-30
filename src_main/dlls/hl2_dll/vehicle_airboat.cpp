@@ -41,6 +41,7 @@ public:
 	bool ShouldSavePhysics() { return false; }
 	bool CreateVPhysics();
 	int Restore( IRestore &restore );
+	virtual void OnRestore();
 
 	// Blast damage arrives through the hull. Do not also damage the driver
 	// via the direct radius trace or contacts with the boat itself.
@@ -105,6 +106,25 @@ int CPropAirboat::Restore( IRestore &restore )
 	// Legacy saves inherit the driveable base's standstill-only default.
 	m_flMinimumSpeedToEnterExit = AIRBOAT_LOCK_SPEED;
 	return result;
+}
+
+void CPropAirboat::OnRestore()
+{
+	BaseClass::OnRestore();
+
+	// Older barnacle grabs could leave a walking driver parented to the
+	// boat with world coordinates stored as a seat offset. Restore only
+	// this inconsistent state, after both entities have been loaded.
+	CBasePlayer *driver = ToBasePlayer( GetDriver() );
+	if ( !driver || driver->GetVehicleEntity() != this || driver->GetMoveParent() != this ||
+		 driver->GetMoveType() != MOVETYPE_WALK )
+		return;
+
+	Vector seat = GetAbsOrigin();
+	QAngle angles = driver->GetAbsAngles();
+	GetServerVehicle()->GetPassengerStartPoint( VEHICLE_DRIVER, &seat, &angles );
+	driver->SetMoveType( MOVETYPE_NOCLIP );
+	driver->SetAbsOrigin( seat );
 }
 
 // The raycast controller needs the current server's water traces. Recreate
