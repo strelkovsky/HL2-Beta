@@ -134,6 +134,7 @@ public:
 		SCHED_HOLD_ASSAULT_POINT,
 		SCHED_WAIT_AND_CLEAR,
 		SCHED_ASSAULT_MOVE_AWAY,
+		SCHED_ASSAULT_FAILED_TO_MOVE,
 		NEXT_SCHEDULE,
 
 		TASK_GET_PATH_TO_RALLY_POINT = BaseClass::NEXT_TASK,
@@ -145,6 +146,7 @@ public:
 		TASK_ANNOUNCE_CLEAR,
 		TASK_WAIT_ASSAULT_DELAY,
 		TASK_ASSAULT_MOVE_AWAY_PATH,
+		TASK_ASSAULT_DEFER_SCHEDULE_SELECTION,
 		NEXT_TASK,
 
 /*
@@ -170,6 +172,7 @@ private:
 	bool			m_bHitRallyPoint;
 	bool			m_bHitAssaultPoint;
 	float			m_flLastSawEnemy;
+	float			m_flTimeDeferScheduleSelection;
 	bool			m_bDiverting;
 
 	//---------------------------------

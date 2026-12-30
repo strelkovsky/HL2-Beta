@@ -90,13 +90,14 @@ BEGIN_DATADESC( CAI_AssaultBehavior )
 	DEFINE_FIELD( CAI_AssaultBehavior, m_bHitRallyPoint, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_bHitAssaultPoint, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_flLastSawEnemy, FIELD_TIME ),
+	DEFINE_FIELD( CAI_AssaultBehavior, m_flTimeDeferScheduleSelection, FIELD_TIME ),
 	DEFINE_FIELD( CAI_AssaultBehavior, m_bDiverting, FIELD_BOOLEAN )
 END_DATADESC();
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-CAI_AssaultBehavior::CAI_AssaultBehavior() : m_flLastSawEnemy( 0 ), m_bDiverting( false )
+CAI_AssaultBehavior::CAI_AssaultBehavior() : m_flLastSawEnemy( 0 ), m_flTimeDeferScheduleSelection( 0 ), m_bDiverting( false )
 {
 	m_AssaultCue = CUE_NO_ASSAULT;
 
@@ -203,6 +204,11 @@ void CAI_AssaultBehavior::StartTask( const Task_t *pTask )
 {
 	switch( pTask->iTask )
 	{
+	case TASK_ASSAULT_DEFER_SCHEDULE_SELECTION:
+		m_flTimeDeferScheduleSelection = gpGlobals->curtime + pTask->flTaskData;
+		TaskComplete();
+		break;
+
 	case TASK_RANGE_ATTACK1:
 		// An older save can resume an already selected task without going
 		// through schedule selection. Let the behavior select again.
@@ -673,6 +679,10 @@ bool CAI_AssaultBehavior::CanSelectSchedule()
 		return false;
 	}
 
+	// A blocked approach gives ordinary combat AI a turn before retrying.
+	if ( gpGlobals->curtime < m_flTimeDeferScheduleSelection )
+		return false;
+
 	// No schedule selection if no assault is being conducted.
 	if( m_AssaultCue == CUE_NO_ASSAULT )
 	{
@@ -967,6 +977,16 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER(CAI_AssaultBehavior)
 	DECLARE_TASK(TASK_AWAIT_ASSAULT_TIMEOUT)
 	DECLARE_TASK(TASK_ANNOUNCE_CLEAR)
 	DECLARE_TASK(TASK_WAIT_ASSAULT_DELAY)
+	DECLARE_TASK(TASK_ASSAULT_DEFER_SCHEDULE_SELECTION)
+
+	DEFINE_SCHEDULE
+	(
+		SCHED_ASSAULT_FAILED_TO_MOVE,
+
+		"	Tasks"
+		"		TASK_ASSAULT_DEFER_SCHEDULE_SELECTION	1"
+		"	Interrupts"
+	)
 	
 	//=========================================================
 	//=========================================================
@@ -975,6 +995,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER(CAI_AssaultBehavior)
 		SCHED_MOVE_TO_RALLY_POINT,
 
 		"	Tasks"
+		"		TASK_SET_FAIL_SCHEDULE					SCHEDULE:SCHED_ASSAULT_FAILED_TO_MOVE"
 		"		TASK_GET_PATH_TO_RALLY_POINT			0"
 		"		TASK_RUN_PATH							0"
 		"		TASK_WAIT_FOR_MOVEMENT					0"
@@ -1034,6 +1055,7 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER(CAI_AssaultBehavior)
 		SCHED_MOVE_TO_ASSAULT_POINT,
 
 		"	Tasks"
+		"		TASK_SET_FAIL_SCHEDULE					SCHEDULE:SCHED_ASSAULT_FAILED_TO_MOVE"
 		"		TASK_GATHER_CONDITIONS					0"
 		"		TASK_GET_PATH_TO_ASSAULT_POINT			0"
 		"		TASK_RUN_PATH							0"
