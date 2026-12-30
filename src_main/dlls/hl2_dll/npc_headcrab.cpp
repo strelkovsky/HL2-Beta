@@ -547,8 +547,17 @@ void CBaseHeadcrab::LeapTouch( CBaseEntity *pOther )
 void CBaseHeadcrab::TouchDamage( CBaseEntity *pOther )
 {
 	CTakeDamageInfo info( this, this, sk_headcrab_melee_dmg.GetFloat(), DMG_SLASH );
-	CalculateMeleeDamageForce( &info, GetAbsVelocity(), GetAbsOrigin() );
-	pOther->TakeDamage( info  );
+	// A collision can stop the leap before the touch callback runs.
+	// Keep the normal airborne impulse and aim stationary bites at the victim.
+	Vector direction = GetAbsVelocity();
+	if ( direction == vec3_origin )
+	{
+		direction = pOther->WorldSpaceCenter() - WorldSpaceCenter();
+		if ( direction == vec3_origin )
+			GetVectors( &direction, NULL, NULL );
+	}
+	CalculateMeleeDamageForce( &info, direction, GetAbsOrigin() );
+	pOther->TakeDamage( info );
 }
 
 
