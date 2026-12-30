@@ -12,7 +12,7 @@ import tempfile
 src = Path(__file__).resolve().parents[2]
 build = src.parent / "build"
 candidate = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else build
-modules = ["filesystem_stdio", "materialsystem", "engine", "vgui2", "vguimatsurface",
+modules = ["filesystem_stdio", "materialsystem", "engine", "inputsystem", "vgui2", "vguimatsurface",
            "shaderapidx9", "shaderapidx12", "shaderapivulkan", "shaderapiempty", "stdshader_dbg",
            "stdshader_dx6", "stdshader_dx8", "stdshader_dx9", "stdshader_hdr_dx9"]
 
@@ -66,6 +66,10 @@ with tempfile.TemporaryDirectory(prefix="Cabinet test ") as temp:
     run("-game", "x" * 270, expected="Game directory is too long")
     log = run(expected="FAILED Init", env={"fs_log": str(work / "absent" / "log.txt")})
     assert "] Shutdown " not in log, log
+
+    (binary / "inputsystem.dll").rename(work / "inputsystem.dll")
+    run(expected="FAILED Load: inputsystem.dll", calls=[])
+    (work / "inputsystem.dll").rename(binary / "inputsystem.dll")
 
     # Load the real engine factory but stop before entering the game.
     shutil.copyfile(work / "test_engine.dll", binary / "vgui2.dll")

@@ -6,6 +6,7 @@
 #include "tier1/tier1.h"
 #include "tier2/tier2.h"
 #include "tier3/tier3.h"
+#include "inputsystem/iinputsystem.h"
 #include "engine_launcher_api.h"
 #include "shaderapi_selection.h"
 #include "tier0/vcrmode.h"
@@ -204,6 +205,7 @@ bool CSourceAppSystemGroup::Create()
 	AppSystemInfo_t appSystems[] =
 	{
 		{ "engine.dll", CVAR_QUERY_INTERFACE_VERSION },
+		{ "inputsystem.dll", INPUTSYSTEM_INTERFACE_VERSION },
 		{ "materialsystem.dll", MATERIAL_SYSTEM_INTERFACE_VERSION },
 		{ "engine.dll", VENGINE_LAUNCHER_API_VERSION },
 		{ "", "" }
@@ -217,7 +219,7 @@ bool CSourceAppSystemGroup::Create()
 	else
 	{
 		CreateInterfaceFn engineFactory = Sys_GetFactory( "engine.dll" );
-		if ( !engineFactory )
+		if ( !engineFactory || ( FindSystem( CVAR_QUERY_INTERFACE_VERSION ) && !FindSystem( INPUTSYSTEM_INTERFACE_VERSION ) ) )
 			return false;
 
 		m_pEngineAPI002 = (IEngineAPI002 *)engineFactory( VENGINE_LAUNCHER_API_VERSION_002, NULL );

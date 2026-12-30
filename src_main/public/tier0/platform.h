@@ -21,6 +21,11 @@
 
 #define NEW_SOFTWARE_LIGHTING
 
+#define IsPC() true
+#define IsX360() false
+#define WM_XREMOTECOMMAND					(WM_USER + 100)
+#define WM_XCONTROLLER_KEY					(WM_USER + 101)
+
 // need this for _alloca
 #include <malloc.h>
 
@@ -88,6 +93,21 @@ typedef double float64;
 
 // for when we don't care about how many bits we use
 typedef unsigned int uint;
+
+#if defined( _MSC_VER ) && defined( _M_IX86 )
+inline void SetupFPUControlWord()
+{
+	// use local to get and store control word
+	uint16 tmpCtrlW;
+	__asm
+	{
+		fnstcw word ptr [tmpCtrlW]	/* get current control word */
+		and [tmpCtrlW], 0FCC0h		/* Keep infinity control + rounding control */
+		or [tmpCtrlW], 023Fh		/* set to 53-bit, mask only inexact, underflow */
+		fldcw word ptr [tmpCtrlW]	/* put new control word in FPU */
+	}
+}
+#endif
 
 // This can be used to ensure the size of pointers to members when declaring
 // a pointer type for a class that has only been forward declared

@@ -7,6 +7,7 @@
 #include <tier2/tier2.h>
 #include "tier0/dbg.h"
 #include "filesystem.h"
+#include "inputsystem/iinputsystem.h"
 #include "materialsystem/imaterialsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 
@@ -18,6 +19,7 @@
 // allowing link libraries to access tier2 library interfaces
 //-----------------------------------------------------------------------------
 IFileSystem *g_pFullFileSystem = 0;
+IInputSystem *g_pInputSystem = 0;
 IMaterialSystem *materials = 0;
 IMaterialSystem *g_pMaterialSystem = 0;
 IMaterialSystemHardwareConfig *g_pMaterialSystemHardwareConfig = 0;
@@ -30,13 +32,17 @@ IMaterialSystemHardwareConfig *g_pMaterialSystemHardwareConfig = 0;
 void ConnectTier2Libraries( CreateInterfaceFn *pFactoryList, int nFactoryCount )
 {
 	// Don't connect twice..
-	Assert( !g_pFullFileSystem && !materials && !g_pMaterialSystemHardwareConfig );
+	Assert( !g_pFullFileSystem && !materials && !g_pInputSystem && !g_pMaterialSystemHardwareConfig );
 
 	for ( int i = 0; i < nFactoryCount; ++i )
 	{
 		if ( !g_pFullFileSystem )
 		{
 			g_pFullFileSystem = ( IFileSystem * )pFactoryList[i]( FILESYSTEM_INTERFACE_VERSION, NULL );
+		}
+		if ( !g_pInputSystem )
+		{
+			g_pInputSystem = ( IInputSystem * )pFactoryList[i]( INPUTSYSTEM_INTERFACE_VERSION, NULL );
 		}
 		if ( !materials )
 		{
@@ -53,6 +59,7 @@ void DisconnectTier2Libraries()
 {
 
 	g_pFullFileSystem = 0;
+	g_pInputSystem = 0;
 	materials = g_pMaterialSystem = 0;
 	g_pMaterialSystemHardwareConfig = 0;
 }

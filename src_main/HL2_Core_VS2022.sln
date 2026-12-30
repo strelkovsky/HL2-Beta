@@ -82,6 +82,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier1", "tier1\tier1.vcxpro
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier2", "tier2\tier2.vcxproj", "{5EDC148B-ACF5-49DA-A05C-924E2B162750}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "inputsystem", "inputsystem\inputsystem.vcxproj", "{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "tier3", "tier3\tier3.vcxproj", "{2016F937-136A-4182-BA4C-E179BE64AD52}"
 EndProject
 Global
@@ -98,6 +100,10 @@ Global
 		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Debug|Win32.Build.0 = Debug|Win32
 		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Release|Win32.ActiveCfg = Release|Win32
 		{5EDC148B-ACF5-49DA-A05C-924E2B162750}.Release|Win32.Build.0 = Release|Win32
+		{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}.Debug|Win32.ActiveCfg = Debug|Win32
+		{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}.Debug|Win32.Build.0 = Debug|Win32
+		{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}.Release|Win32.ActiveCfg = Release|Win32
+		{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}.Release|Win32.Build.0 = Release|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.ActiveCfg = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Debug|Win32.Build.0 = Debug|Win32
 		{2016F937-136A-4182-BA4C-E179BE64AD52}.Release|Win32.ActiveCfg = Release|Win32

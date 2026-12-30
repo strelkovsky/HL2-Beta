@@ -6,6 +6,10 @@
 #include "iengine.h"
 #include "ivideomode.h"
 #include "igame.h"
+#ifdef _WIN32
+#include "tier2/tier2.h"
+#include "inputsystem/iinputsystem.h"
+#endif
 #include "vmodes.h"
 #include "modes.h"
 #include "cd.h"
@@ -178,10 +182,17 @@ int CEngine::Frame( void )
 
 	// yield the CPU for a little while when paused, minimized, or not the focus
 	// FIXME:  Move this to main windows message pump?
+#ifdef _WIN32
+	if ( !game->IsActiveApp() && g_pInputSystem )
+	{
+		g_pInputSystem->SleepUntilInput( NOT_FOCUS_SLEEP );
+	}
+#else
 	if ( !game->IsActiveApp() )
 	{
 		game->SleepUntilInput( NOT_FOCUS_SLEEP );
 	}
+#endif
 
 	m_fCurTime		= Sys_FloatTime();
 

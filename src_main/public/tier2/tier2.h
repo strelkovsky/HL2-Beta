@@ -19,6 +19,7 @@
 // Forward declarations
 //-----------------------------------------------------------------------------
 class IFileSystem;
+class IInputSystem;
 class IMaterialSystem;
 class IMaterialSystemHardwareConfig;
 
@@ -30,6 +31,7 @@ class IMaterialSystemHardwareConfig;
 // allowing link libraries to access tier2 library interfaces
 //-----------------------------------------------------------------------------
 extern IFileSystem *g_pFullFileSystem;
+extern IInputSystem *g_pInputSystem;
 extern IMaterialSystem *materials;
 extern IMaterialSystem *g_pMaterialSystem;
 extern IMaterialSystemHardwareConfig *g_pMaterialSystemHardwareConfig;

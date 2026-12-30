@@ -11,7 +11,6 @@
 #endif
 
 
-int MapEngineKeyToVirtualKey( int keyCode );
 bool IsBackgroundTestRequested();
 
 

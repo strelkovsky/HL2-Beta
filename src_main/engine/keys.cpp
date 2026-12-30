@@ -12,6 +12,9 @@
 	   
 #include "winquake.h"
 #include "keys.h"
+#include "iengine.h"
+#include "tier2/tier2.h"
+#include "inputsystem/iinputsystem.h"
 #include "console.h"
 #include "screen.h"
 #include "zone.h"
@@ -37,6 +40,7 @@ extern int giActive;
 key up events are sent even if in console mode
 */
 
+static int s_nGameMouseButtons;
 char	*keybindings[256];
 int		keyshift[256];		// key to map to if shift held down in console
 int		key_repeats[256];	// if > 1, it is autorepeating
@@ -166,7 +170,7 @@ the given string.  Single ascii characters return themselves, while
 the K_* names are matched up.
 ===================
 */
-int Key_StringToKeynum (char *str)
+int Key_StringToKeynum (const char *str)
 {
 	keyname_t	*kn;
 	
@@ -556,6 +560,47 @@ void Key_Shutdown( void )
 }
 
 //////////////////////////////////////////////////
+// Beta clients still use K_* keys and a mouse button mask.
+void Key_Event( const InputEvent_t &event )
+{
+#ifndef SWDS
+	bool bDown = event.m_nType != IE_ButtonReleased;
+	ButtonCode_t code = (ButtonCode_t)event.m_nData;
+	if ( code >= MOUSE_LEFT && code <= MOUSE_5 )
+	{
+		int button = 1 << ( code - MOUSE_LEFT );
+		if ( !bDown )
+			s_nGameMouseButtons &= ~button;
+		else if ( VGui_IsGameUIVisible() || VGui_IsDebugSystemVisible() )
+			s_nGameMouseButtons = 0;
+		else
+			s_nGameMouseButtons |= button;
+
+		eng->TrapMouse_Event( !bDown && eng->IsTrapping() ? button : s_nGameMouseButtons, bDown );
+		return;
+	}
+
+	if ( code <= KEY_NONE || code > MOUSE_LAST )
+		return;
+
+	switch ( code )
+	{
+	case KEY_RSHIFT:	code = KEY_LSHIFT; break;
+	case KEY_RALT:		code = KEY_LALT; break;
+	case KEY_RCONTROL:	code = KEY_LCONTROL; break;
+	case KEY_NUMLOCK:
+		if ( event.m_nData2 == KEY_BREAK )
+			code = KEY_BREAK;
+		break;
+	}
+
+	int key = code == KEY_PAD_MULTIPLY ? '*' : Key_StringToKeynum( g_pInputSystem->ButtonCodeToString( code ) );
+	if ( key > 0 )
+		eng->TrapKey_Event( key, bDown );
+#endif
+}
+
+
 /*
 ===================
 Key_Event
@@ -698,6 +743,7 @@ Key_ClearStates
 */
 void Key_ClearStates (void)
 {
+	s_nGameMouseButtons = 0;
 	int		i;
 
 	for (i=0 ; i<256 ; i++)

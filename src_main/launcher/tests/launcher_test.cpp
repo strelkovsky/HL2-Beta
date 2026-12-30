@@ -4,6 +4,7 @@
 #include <string.h>
 #include "engine_launcher_api.h"
 #include "icvar.h"
+#include "inputsystem/iinputsystem.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "materialsystem/materialsystem_config.h"
 #include "shaderapi/IShaderDevice.h"
@@ -13,6 +14,55 @@
 
 static int modeChanges;
 static void OnModeChange() { ++modeChanges; }
+
+static void TestInputSystem( IInputSystem *input, HWND window )
+{
+	LONG_PTR original = GetWindowLongPtrW( window, GWLP_WNDPROC );
+	input->AttachToWindow( window );
+	input->EnableMessagePump( false );
+	Sleep( 20 );
+	input->PollInputState();
+	int poll = input->GetPollCount();
+	int tick = input->GetPollTick();
+	CHECK( tick > 0 );
+	CHECK( input->ButtonCodeToVirtualKey( KEY_BACKQUOTE ) == VK_OEM_3 );
+	CHECK( input->StringToButtonCode( "KP_ENTER" ) == KEY_PAD_ENTER );
+
+	LPARAM scan = 1 | ( MapVirtualKeyW( VK_F6, MAPVK_VK_TO_VSC ) << 16 );
+	SendMessageW( window, WM_KEYDOWN, VK_F6, scan );
+	SendMessageW( window, WM_KEYDOWN, VK_F6, scan | ( 1 << 30 ) );
+	SendMessageW( window, WM_MOUSEMOVE, 0, MAKELPARAM( 12, 34 ) );
+	SendMessageW( window, WM_LBUTTONDOWN, MK_LBUTTON, 0 );
+	SendMessageW( window, WM_MOUSEWHEEL, MAKEWPARAM( MK_LBUTTON, WHEEL_DELTA ), 0 );
+	InputEvent_t event = { IE_FirstAppEvent, tick, 1, 2, 3 };
+	input->PostUserEvent( event );
+	CHECK( !input->IsButtonDown( KEY_F6 ) );
+
+	input->PollInputState();
+	CHECK( input->GetPollCount() == poll + 1 );
+	CHECK( input->IsButtonDown( KEY_F6 ) && input->IsButtonDown( MOUSE_LEFT ) );
+	CHECK( input->GetButtonPressedTick( KEY_F6 ) == tick && input->GetButtonPressedTick( MOUSE_LEFT ) == tick );
+	CHECK( input->GetAnalogValue( MOUSE_X ) == 12 && input->GetAnalogValue( MOUSE_Y ) == 34 );
+	CHECK( input->GetAnalogDelta( MOUSE_Y ) == 34 && input->GetAnalogValue( MOUSE_WHEEL ) == 1 );
+	const InputEvent_t *events = input->GetEventData();
+	int count = input->GetEventCount();
+	CHECK( count == 9 && events[0].m_nType == IE_ButtonPressed && events[0].m_nData == KEY_F6 );
+	CHECK( events[count-1].m_nType == IE_FirstAppEvent && events[count-1].m_nData3 == 3 );
+
+	input->PollInputState();
+	CHECK( !input->GetAnalogDelta( MOUSE_Y ) && !input->GetAnalogDelta( MOUSE_WHEEL ) );
+	CHECK( input->GetAnalogValue( MOUSE_Y ) == 34 && input->GetAnalogValue( MOUSE_WHEEL ) == 1 );
+	tick = input->GetPollTick();
+	SendMessageW( window, WM_ACTIVATEAPP, FALSE, 0 );
+	input->PollInputState();
+	CHECK( !input->IsButtonDown( KEY_F6 ) && !input->IsButtonDown( MOUSE_LEFT ) );
+	CHECK( input->GetButtonReleasedTick( KEY_F6 ) == tick && input->GetButtonReleasedTick( MOUSE_LEFT ) == tick );
+	CHECK( !input->GetAnalogValue( MOUSE_Y ) && !input->GetAnalogValue( MOUSE_WHEEL ) );
+	input->PollInputState();
+	CHECK( input->GetEventCount() == 0 );
+	input->DetachFromWindow();
+	CHECK( GetWindowLongPtrW( window, GWLP_WNDPROC ) == original );
+}
 
 class TestCvarQuery : public CBaseAppSystem< ICvarQuery >
 {
@@ -37,6 +87,7 @@ public:
 		else
 			CHECK( factory( "VENGINE_LAUNCHER_API_VERSION004", NULL ) == static_cast<IEngineAPI *>( this ) );
 		CHECK( !m_factory );
+		CHECK( factory( INPUTSYSTEM_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( MATERIALSYSTEM_HARDWARECONFIG_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( SHADER_DEVICE_MGR_INTERFACE_VERSION, NULL ) );
 		CHECK( factory( SHADER_DEVICE_INTERFACE_VERSION, NULL ) );
@@ -122,6 +173,7 @@ public:
 				HWND window = CreateWindowExA( WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "STATIC", "", WS_POPUP | WS_DISABLED, -30000, -30000,
 					640, 480, NULL, NULL, NULL, NULL );
 				CHECK( window );
+				TestInputSystem( (IInputSystem *)m_factory( INPUTSYSTEM_INTERFACE_VERSION, NULL ), window );
 				materials->AddModeChangeCallBack( OnModeChange );
 
 				ShaderDeviceInfo_t mode;

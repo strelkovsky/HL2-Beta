@@ -5,6 +5,7 @@
 #include "shaderapi_selection.h"
 #include "appframework/IAppSystemGroup.h"
 #include "tier3/tier3.h"
+#include "inputsystem/iinputsystem.h"
 #include "gl_shader.h"
 #include "gl_matsysiface.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
@@ -297,16 +298,22 @@ public:
 	virtual bool Create()
 	{
 		LoadModule( g_AppSystemFactory );
-		return AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) &&
-			AddSystem( LoadModule( Sys_GetFactoryThis() ), CVAR_QUERY_INTERFACE_VERSION );
+		if ( !g_pCVar && ( !AddSystem( LoadModule( VStdLib_GetICVarFactory() ), CVAR_INTERFACE_VERSION ) ||
+			!AddSystem( LoadModule( Sys_GetFactoryThis() ), CVAR_QUERY_INTERFACE_VERSION ) ) )
+			return false;
+		return g_pInputSystem || AddSystem( LoadModule( "inputsystem.dll" ), INPUTSYSTEM_INTERFACE_VERSION );
 	}
 
 	virtual bool PreInit()
 	{
 		CreateInterfaceFn factory = GetFactory();
-		DisconnectTier1Libraries();
-		ConnectTier1Libraries( &factory, 1 );
-		return g_pCVar != NULL;
+		if ( !g_pCVar )
+		{
+			DisconnectTier1Libraries();
+			ConnectTier1Libraries( &factory, 1 );
+		}
+		g_pInputSystem = (IInputSystem *)factory( INPUTSYSTEM_INTERFACE_VERSION, NULL );
+		return g_pCVar && g_pInputSystem;
 	}
 
 	virtual int Main() { return 0; }
@@ -427,20 +434,20 @@ bool CEngineAPI::Connect( CreateInterfaceFn factory )
 
 	// Launchers 001/002 and older editor hosts load the DLL without adding it as a system.
 	m_bOwnsMaterialSystem = materials && !g_pMaterialSystemHardwareConfig;
+	if ( !g_pInputSystem || ( m_bOwnsMaterialSystem && !g_pCVar ) )
+	{
+		m_pLegacySystems = new CLegacyAppSystemGroup;
+		if ( m_pLegacySystems->Startup() != INIT_OK )
+		{
+			m_bOwnsMaterialSystem = false;
+			Disconnect();
+			return false;
+		}
+		factory = m_pLegacySystems->GetFactory();
+	}
+
 	if ( m_bOwnsMaterialSystem )
 	{
-		if ( !g_pCVar )
-		{
-			m_pLegacySystems = new CLegacyAppSystemGroup;
-			if ( m_pLegacySystems->Startup() != INIT_OK )
-			{
-				m_bOwnsMaterialSystem = false;
-				Disconnect();
-				return false;
-			}
-			factory = m_pLegacySystems->GetFactory();
-		}
-
 		materials->SetShaderAPI( SelectShaderAPIDLL() );
 		if ( !materials->Connect( factory ) )
 		{
@@ -539,6 +546,7 @@ InitReturnVal_t CEngineAPI::Init()
 		return INIT_FAILED;
 	}
 
+	SetupFPUControlWord();
 	VideoMode_Create();
 	if ( !OnStartup( m_StartupInfo.m_pInstance, m_StartupInfo.m_pInitialMod ) )
 	{
@@ -659,10 +667,17 @@ void CEngineAPI::PumpMessages()
 	MSG msg;
 	while ( PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ) )
 	{
+		if ( msg.message == WM_QUIT )
+		{
+			eng->SetQuitting( IEngine::QUIT_TODESKTOP );
+			break;
+		}
 		TranslateMessage( &msg );
 		DispatchMessageW( &msg );
 	}
 
+	g_pInputSystem->PollInputState();
+	SetupFPUControlWord();
 	game->DispatchAllStoredGameMessages();
 }
 
@@ -674,6 +689,8 @@ void CEngineAPI::PumpMessagesEditMode( bool &bIdle, long &lIdleCount )
 	{
 		bIdle = false;
 	}
+
+	g_pInputSystem->PollInputState();
 
 	while ( PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE) )
 	{
@@ -697,6 +714,7 @@ void CEngineAPI::PumpMessagesEditMode( bool &bIdle, long &lIdleCount )
 		}
 	}
 
+	SetupFPUControlWord();
 	game->DispatchAllStoredGameMessages();
 }
 
@@ -1450,22 +1468,11 @@ public:
 
 	virtual vgui::KeyCode GetVGUI2KeyCodeForBind( const char *bind )
 	{
-		int engineKeyCode = 0;
-		char *keyname = const_cast<char *>( Key_NameForBinding( bind ) );
-		if( keyname )
-		{
-			engineKeyCode = Key_StringToKeynum( _strupr( keyname ) ) ;
-		}
-
-		if( keyname )	
-		{
-			int virtualKey = MapEngineKeyToVirtualKey( engineKeyCode );
-			return vgui::system()->KeyCode_VirtualKeyToVGUI( virtualKey );
-		}
-		else
-		{
+		ButtonCode_t code = g_pInputSystem->StringToButtonCode( Key_NameForBinding( bind ) );
+		if ( code == BUTTON_CODE_INVALID )
 			return vgui::KEY_NONE;
-		}
+
+		return vgui::system()->KeyCode_VirtualKeyToVGUI( g_pInputSystem->ButtonCodeToVirtualKey( code ) );
 	}
 };
 

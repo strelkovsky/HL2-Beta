@@ -14,9 +14,11 @@
 #include "winquake.h"
 #include "iengine.h"
 #include <stdlib.h>
-#include <zmouse.h>
+#include "tier2/tier2.h"
+#include "inputsystem/iinputsystem.h"
+#include "sys_dll.h"
+#include "keys.h"
 #include "engine_launcher_api.h"
-#include "keydefs.h"
 #include "dll_state.h"
 #include "ivideomode.h"
 #include "vstdlib/icommandline.h"
@@ -31,15 +33,12 @@
 #include "cdll_int.h"
 #include "vgui_int.h"
 #include "sound.h"
-#include "dinput.h"
 #include "conprint.h"
-#include "utllinkedlist.h"
 #include "tier0/vcrmode.h"
 #include "gl_matsysiface.h"
 #include "filesystem_engine.h"
 #include <KeyValues.h>
 #include <float.h>
-#include "keydefs.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -50,14 +49,16 @@ void S_UnblockSound (void);
 void ClearIOStates( void );
 
 
-class CStoredGameMessage
+//-----------------------------------------------------------------------------
+// Game input events
+//-----------------------------------------------------------------------------
+enum GameInputEventType_t
 {
-public:
-	UINT	uMsg;
-	WPARAM	wParam;
-	LPARAM	lParam;
+	IE_VGuiMessage = IE_FirstVguiEvent,
+	IE_Close = IE_FirstAppEvent,
+	IE_WindowMove,
+	IE_AppActivated,
 };
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Main game interface, including message pump and window creation
@@ -77,8 +78,6 @@ public:
 	bool			InputAttachToGameWindow();
 	void			InputDetachFromGameWindow();
 
-	void			HandleDInputEvents();
-	void			SleepUntilInput( int time );
 	HWND			GetMainWindow( void );
 	HWND			*GetMainWindowAddress( void );
 
@@ -97,44 +96,24 @@ public:
 
 // Message handlers.
 public:
-
-	void	HandleMsg_UIMouseWheel( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_MouseWheel( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_WMMove( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_ActivateApp( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_KeyDown( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_KeyUp( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_MouseMove( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_ButtonDown( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_ButtonUp( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_Close( UINT uMsg, WPARAM wParam, LPARAM lParam );
-	void	HandleMsg_Quit( UINT uMsg, WPARAM wParam, LPARAM lParam );
+	void	HandleMsg_WindowMove( const InputEvent_t &event );
+	void	HandleMsg_ActivateApp( const InputEvent_t &event );
+	void	HandleMsg_Close( const InputEvent_t &event );
 
 	// Call the appropriate HandleMsg_ function.
-	void	DispatchGameMsg( UINT uMsg, WPARAM wParam, LPARAM lParam );
+	void	DispatchInputEvent( const InputEvent_t &event );
 
 	// Dispatch all the queued up messages.
 	virtual void	DispatchAllStoredGameMessages();
-	
-	static const int MS_WM_XBUTTONDOWN;
-	static const int MS_WM_XBUTTONUP;
-
 private:
 	void			AppActivate( bool fActive );
-	int				MapVirtualKeyToEngineKey (WPARAM wParam); // Maps a windows wParam key message to engien key code
-	int				MapEngineKeyToVirtualKey(int keyCode); // and the other way round
-	int				MapScanCodeToEngineKey (LPARAM lParam); // map non-translated keyboard scan code to engine code
-	int				FieldsFromMouseWParam( WPARAM wParam );
-	int				ChangedMouseButton( UINT msg, WPARAM wParam );
 
 private:
-	static const int MS_MK_BUTTON4;
-	static const int MS_MK_BUTTON5;
+	bool AttachToWindow();
+	void DetachFromWindow();
+
 	static const wchar_t CLASSNAME[];
 
-	bool			m_bWindowsNT;
-
-	HANDLE			m_hEvent;
 	HWND			m_hWindow;
 	HWND			m_hGameWindow;
 	WNDPROC			m_ChainedWindowProc;
@@ -147,74 +126,38 @@ private:
 	int				m_height;
 	bool			m_bActiveApp;
 	bool			m_bMultiplayer;
-	UINT			m_uiMouseWheel;
-	int				m_nGameMouseButtons;
-
-	CUtlLinkedList<CStoredGameMessage, int>	m_StoredGameMessages;
-
-private:
-#ifndef SWDS
-	CDInput			*m_pcdinput;
-#endif
 };
-
-
 
 
 static CGame g_Game;
 IGame *game = ( IGame * )&g_Game;
 
-const int CGame::MS_WM_XBUTTONDOWN	= 0x020B;
-const int CGame::MS_WM_XBUTTONUP	= 0x020C;
-const int CGame::MS_MK_BUTTON4		= 0x0020;
-const int CGame::MS_MK_BUTTON5		= 0x0040;
 const wchar_t CGame::CLASSNAME[] = L"Valve001";
 
 
 // These are all the windows messages that can change game state.
 // See CGame::WindowProc for a description of how they work.
-class CGameMessageHandler
+struct GameMessageHandler_t
 {
-public:
-	UINT		uMsg;
-	void		(CGame::*pFn)( UINT uMsg, WPARAM wParam, LPARAM lParam );
+	int	m_nEventType;
+	void (CGame::*pFn)( const InputEvent_t &event );
 };
 
-CGameMessageHandler g_GameMessageHandlers[] = 
+GameMessageHandler_t g_GameMessageHandlers[] =
 {
-	{ 0xFFFF /*m_uiMouseWheel*/,&CGame::HandleMsg_UIMouseWheel }, // First entry MUST be the UIMouseWheel one because we use RegisterMessage.
-	{ WM_MOUSEWHEEL,			&CGame::HandleMsg_MouseWheel },
-	{ WM_MOVE,					&CGame::HandleMsg_WMMove },
-	{ WM_ACTIVATEAPP,			&CGame::HandleMsg_ActivateApp },
-	{ WM_KEYDOWN,				&CGame::HandleMsg_KeyDown },
-	{ WM_SYSKEYDOWN,			&CGame::HandleMsg_KeyDown },
-	{ WM_SYSKEYUP,				&CGame::HandleMsg_KeyUp },
-	{ WM_KEYUP,					&CGame::HandleMsg_KeyUp },
-	{ WM_MOUSEMOVE,				&CGame::HandleMsg_MouseMove },
-
-	{ WM_LBUTTONDOWN,			&CGame::HandleMsg_ButtonDown },
-	{ WM_RBUTTONDOWN,			&CGame::HandleMsg_ButtonDown },
-	{ WM_MBUTTONDOWN,			&CGame::HandleMsg_ButtonDown },
-	{ CGame::MS_WM_XBUTTONDOWN,	&CGame::HandleMsg_ButtonDown },
-
-	{ WM_LBUTTONUP,				&CGame::HandleMsg_ButtonUp },
-	{ WM_RBUTTONUP,				&CGame::HandleMsg_ButtonUp },
-	{ WM_MBUTTONUP,				&CGame::HandleMsg_ButtonUp },
-	{ CGame::MS_WM_XBUTTONUP,	&CGame::HandleMsg_ButtonUp },
-
-	{ WM_CLOSE,					&CGame::HandleMsg_Close },
-	{ WM_QUIT,					&CGame::HandleMsg_Close }
+	{ IE_AppActivated,			&CGame::HandleMsg_ActivateApp },
+	{ IE_WindowMove,			&CGame::HandleMsg_WindowMove },
+	{ IE_Close,					&CGame::HandleMsg_Close },
+	{ IE_Quit,					&CGame::HandleMsg_Close },
 };
-
-
 
 
 void CGame::AppActivate( bool fActive )
 {
-#ifndef SWDS
-	if (NULL != m_pcdinput)
-		m_pcdinput->Acquire(fActive);
+	if ( IsActiveApp() == fActive )
+		return;
 
+#ifndef SWDS
 	if ( host_initialized )
 	{
 		if ( fActive )
@@ -228,6 +171,10 @@ void CGame::AppActivate( bool fActive )
 		}
 		else
 		{
+			ClearIOStates();
+			if ( g_ClientDLL )
+				g_ClientDLL->IN_DeactivateMouse();
+
 			cdaudio->Pause();
 
 			videomode->ReleaseVideo();
@@ -238,325 +185,20 @@ void CGame::AppActivate( bool fActive )
 	SetActiveApp( fActive );
 }
 
-// this maps non-translated keyboard scan codes to engine key codes
-// Google for 'Keyboard Scan Code Specification'
-static BYTE s_pVirtualToEngine[256];
-static BYTE s_pEngineToVirtual[256];
-static bool s_bInitted = false; // true if keytoscan is filled
-
-static BYTE s_pScanToEngine[128] = 
-					{ 
-//  0           1       2       3       4       5       6       7 
-//  8           9       A       B       C       D       E       F 
-	0  ,    K_ESCAPE, '1',    '2',    '3',    '4',    '5',    '6', 
-	'7',    '8',    '9',    '0',    '-',    '=',    K_BACKSPACE, 9, // 0 
-	'q',    'w',    'e',    'r',    't',    'y',    'u',    'i', 
-	'o',    'p',    '[',    ']',    13 ,    K_CTRL,'a',  's',      // 1 
-	'd',    'f',    'g',    'h',    'j',    'k',    'l',    ';', 
-	'\'' ,  '`',    K_SHIFT,'\\',  'z',    'x',    'c',    'v',      // 2 
-	'b',    'n',    'm',    ',',    '.',    '/',    K_SHIFT,'*', 
-	K_ALT,' ',   K_CAPSLOCK  ,    K_F1, K_F2, K_F3, K_F4, K_F5,   // 3 
-	K_F6, K_F7, K_F8, K_F9, K_F10,  K_PAUSE,    0  , K_HOME, 
-	K_UPARROW,K_PGUP,K_KP_MINUS,K_LEFTARROW,K_KP_5,K_RIGHTARROW,K_KP_PLUS,K_END, //4 
-	K_DOWNARROW,K_PGDN,K_INS,K_DEL,0,0,             0,  K_F11, 
-	K_F12,	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0,        // 5
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0, 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0,        // 6 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0, 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0         // 7 
-}; 
-
-void InitKeyTranslationTables()
+void CGame::HandleMsg_WindowMove( const InputEvent_t &event )
 {
-	int i;
-
-	if ( s_bInitted )
-		return;
-
-	memset( s_pVirtualToEngine, 0, sizeof(s_pVirtualToEngine) );	
-
-	for (i=0; i<128;i++)
-		s_pVirtualToEngine[i] = i;	// set default ascii chars
-
-	for (i=65; i<=90;i++)
-		s_pVirtualToEngine[i] = i+32;	// A -> a
-
-	s_pVirtualToEngine[VK_NUMPAD0]	=K_KP_INS;
-	s_pVirtualToEngine[VK_NUMPAD1]	=K_KP_END;
-	s_pVirtualToEngine[VK_NUMPAD2]	=K_KP_DOWNARROW;
-	s_pVirtualToEngine[VK_NUMPAD3]	=K_KP_PGDN;
-	s_pVirtualToEngine[VK_NUMPAD4]	=K_KP_LEFTARROW;
-	s_pVirtualToEngine[VK_NUMPAD5]	=K_KP_5;
-	s_pVirtualToEngine[VK_NUMPAD6]	=K_KP_RIGHTARROW;
-	s_pVirtualToEngine[VK_NUMPAD7]	=K_KP_HOME;
-	s_pVirtualToEngine[VK_NUMPAD8]	=K_KP_UPARROW;
-	s_pVirtualToEngine[VK_NUMPAD9]	=K_KP_PGUP;
-	s_pVirtualToEngine[VK_DIVIDE]	=K_KP_SLASH;
-	s_pVirtualToEngine[VK_MULTIPLY]	=0;
-	s_pVirtualToEngine[VK_SUBTRACT]	=K_KP_MINUS;
-	s_pVirtualToEngine[VK_ADD]		=K_KP_PLUS;
-	s_pVirtualToEngine[VK_RETURN]	=K_KP_ENTER;
-	s_pVirtualToEngine[VK_DECIMAL]	=K_KP_DEL;
-	s_pVirtualToEngine[VK_RETURN]	=K_ENTER;
-	s_pVirtualToEngine[VK_SPACE]	=K_SPACE;
-	s_pVirtualToEngine[VK_BACK]		=K_BACKSPACE;
-	s_pVirtualToEngine[VK_TAB]		=K_TAB;
-	s_pVirtualToEngine[VK_CAPITAL]	=K_CAPSLOCK;
-	s_pVirtualToEngine[VK_NUMLOCK]	=0;
-	s_pVirtualToEngine[VK_ESCAPE]	=K_ESCAPE;
-	s_pVirtualToEngine[VK_SCROLL]	=0;
-	s_pVirtualToEngine[VK_INSERT]	=K_INS;
-	s_pVirtualToEngine[VK_DELETE]	=K_DEL;
-	s_pVirtualToEngine[VK_HOME]		=K_HOME;
-	s_pVirtualToEngine[VK_END]		=K_END;
-	s_pVirtualToEngine[VK_PRIOR]	=K_PGUP;
-	s_pVirtualToEngine[VK_NEXT]		=K_PGDN;
-	s_pVirtualToEngine[VK_PAUSE]	=K_PAUSE;
-	s_pVirtualToEngine[VK_SHIFT]	=K_SHIFT;
-	s_pVirtualToEngine[VK_MENU]		=K_ALT;
-	s_pVirtualToEngine[VK_CONTROL]	=K_CTRL;
-	s_pVirtualToEngine[VK_LWIN]		=0;
-	s_pVirtualToEngine[VK_RWIN]		=0;
-	s_pVirtualToEngine[VK_APPS]		=0;
-	s_pVirtualToEngine[VK_UP]		=K_UPARROW;
-	s_pVirtualToEngine[VK_LEFT]		=K_LEFTARROW;
-	s_pVirtualToEngine[VK_DOWN]		=K_DOWNARROW;
-	s_pVirtualToEngine[VK_RIGHT]	=K_RIGHTARROW;	
-	s_pVirtualToEngine[VK_F1]		=K_F1;
-	s_pVirtualToEngine[VK_F2]		=K_F2;
-	s_pVirtualToEngine[VK_F3]		=K_F3;
-	s_pVirtualToEngine[VK_F4]		=K_F4;
-	s_pVirtualToEngine[VK_F5]		=K_F5;
-	s_pVirtualToEngine[VK_F6]		=K_F6;
-	s_pVirtualToEngine[VK_F7]		=K_F7;
-	s_pVirtualToEngine[VK_F8]		=K_F8;
-	s_pVirtualToEngine[VK_F9]		=K_F9;
-	s_pVirtualToEngine[VK_F10]		=K_F10;
-	s_pVirtualToEngine[VK_F11]		=K_F11;
-	s_pVirtualToEngine[VK_F12]		=K_F12;
-
-	s_pVirtualToEngine[192]			='`';	// console HACK
-
-	// create revers table engine to virtual
-
-	for ( i=0; i < 256; i++ )
-	{
-		s_pEngineToVirtual[ s_pVirtualToEngine[i] ] = i;
-	}
-
-	s_pEngineToVirtual[0] = 0;
-
-	s_bInitted = true;
-}
-
-int MapEngineKeyToVirtualKey( int keyCode )
-{				
-	InitKeyTranslationTables();
-
-	if ( keyCode < 0 || keyCode >= ARRAYSIZE( s_pEngineToVirtual ) )
-	{
-		Warning( "CGame::KeyToScan: invalid engine key code (%d)\n", keyCode );
-		return 0;
-	}
-
-	return s_pEngineToVirtual[keyCode];
-}
-
-int CGame::MapEngineKeyToVirtualKey(int keyCode)
-{
-	return ::MapEngineKeyToVirtualKey(keyCode);
-}
-
-int CGame::MapScanCodeToEngineKey (LPARAM lParam)
-{
-	int result;
-	int scanCode = ( lParam >> 16 ) & 255;
-	bool is_extended = (lParam & ( 1 << 24 )) != 0;
-
-	if ( scanCode > 127)
-		return 0;
-
-	if ( lParam & ( 1 << 24 ) )
-		is_extended = true;
-
-	result = s_pScanToEngine[scanCode];
-
-	if ( !is_extended )
-	{
-		switch ( result )
-		{
-		case K_HOME:
-			return K_KP_HOME;
-		case K_UPARROW:
-			return K_KP_UPARROW;
-		case K_PGUP:
-			return K_KP_PGUP;
-		case K_LEFTARROW:
-			return K_KP_LEFTARROW;
-		case K_RIGHTARROW:
-			return K_KP_RIGHTARROW;
-		case K_END:
-			return K_KP_END;
-		case K_DOWNARROW:
-			return K_KP_DOWNARROW;
-		case K_PGDN:
-			return K_KP_PGDN;
-		case K_INS:
-			return K_KP_INS;
-		case K_DEL:
-			return K_KP_DEL;
-		default:
-			break;
-		}
-	}
-	else
-	{
-		switch ( result )
-		{
-		case 0x0D:
-			return K_KP_ENTER;
-		case 0x2F:
-			return K_KP_SLASH;
-		case 0xAF:
-			return K_KP_PLUS;
-		}
-	}
-
-	return result;
-}
-
-// Maps windows scan code to engine key code
-int CGame::MapVirtualKeyToEngineKey (WPARAM wParam)
-{
-	InitKeyTranslationTables();
-
-	if ( wParam < 0 || wParam >= ARRAYSIZE( s_pVirtualToEngine ) )
-	{
-		Warning( "CGame::KeyToScan: invalid virtual key code (%d)\n", wParam );
-		return 0;
-	}
-
-	return s_pVirtualToEngine[wParam];
-}
-
-int CGame::FieldsFromMouseWParam( WPARAM wParam )
-{
-	int temp = 0;
-
-	if (wParam & MK_LBUTTON)
-	{
-		temp |= 1;
-	}
-
-	if (wParam & MK_RBUTTON)
-	{
-		temp |= 2;
-	}
-
-	if (wParam & MK_MBUTTON)
-	{
-		temp |= 4;
-	}
-
-	if (wParam & MS_MK_BUTTON4)
-	{
-		temp |= 8;
-	}
-
-	if (wParam & MS_MK_BUTTON5)
-	{
-		temp |= 16;
-	}
-
-	return temp;
-}
-
-int CGame::ChangedMouseButton( UINT msg, WPARAM wParam )
-{
-	if ( msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP )
-		return 1;
-	if ( msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP )
-		return 2;
-	if ( msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP )
-		return 4;
-	if ( msg == MS_WM_XBUTTONDOWN || msg == MS_WM_XBUTTONUP )
-	{
-		if ( HIWORD( wParam ) == 1 )
-			return 8;
-		if ( HIWORD( wParam ) == 2 )
-			return 16;
-	}
-	return 0;
-}
-
-
-void CGame::HandleMsg_UIMouseWheel( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	eng->TrapKey_Event( ( ( int ) wParam ) > 0 ? K_MWHEELUP : K_MWHEELDOWN, true );
-	eng->TrapKey_Event( ( ( int ) wParam ) > 0 ? K_MWHEELUP : K_MWHEELDOWN, false );
-}
-
-
-void CGame::HandleMsg_MouseWheel( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	eng->TrapKey_Event( ( short ) HIWORD( wParam ) > 0 ? K_MWHEELUP : K_MWHEELDOWN, true );
-	eng->TrapKey_Event( ( short ) HIWORD( wParam ) > 0 ? K_MWHEELUP : K_MWHEELDOWN, false );
-}
-
-
-void CGame::HandleMsg_WMMove( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	game->SetWindowXY( (int)LOWORD( lParam ), (int)HIWORD( lParam ) );
+	game->SetWindowXY( event.m_nData, event.m_nData2 );
 #ifndef SWDS
 	videomode->UpdateWindowPosition();
 #endif
 }
 
-
-void CGame::HandleMsg_ActivateApp( UINT uMsg, WPARAM wParam, LPARAM lParam )
+void CGame::HandleMsg_ActivateApp( const InputEvent_t &event )
 {
-	m_nGameMouseButtons = 0;
-	AppActivate( wParam ? true : false );
+	AppActivate( event.m_nData ? true : false );
 }
 
-
-void CGame::HandleMsg_KeyDown( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	eng->TrapKey_Event (MapScanCodeToEngineKey(lParam), true );
-}
-
-void CGame::HandleMsg_KeyUp( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	eng->TrapKey_Event (MapScanCodeToEngineKey(lParam), false );
-}
-
-
-void CGame::HandleMsg_MouseMove( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	// Recentring the cursor on resume can report a still-held UI button.
-	// Motion may release a button, but only a real down can start a press.
-	m_nGameMouseButtons &= FieldsFromMouseWParam( wParam );
-	eng->TrapMouse_Event( m_nGameMouseButtons, true );
-}
-
-
-void CGame::HandleMsg_ButtonDown( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	eng->TrapMouse_Event( m_nGameMouseButtons, true );
-}
-
-
-void CGame::HandleMsg_ButtonUp( UINT uMsg, WPARAM wParam, LPARAM lParam )
-{
-	m_nGameMouseButtons &= FieldsFromMouseWParam( wParam );
-	// Key binding capture wants the released button. The client instead
-	// compares the remaining held buttons with the previous state.
-	int buttons = eng->IsTrapping() ? ChangedMouseButton( uMsg, wParam ) : m_nGameMouseButtons;
-	eng->TrapMouse_Event( buttons, false );
-}
-
-
-void CGame::HandleMsg_Close( UINT uMsg, WPARAM wParam, LPARAM lParam )
+void CGame::HandleMsg_Close( const InputEvent_t &event )
 {
 	if ( eng->GetState() == DLL_ACTIVE )
 	{
@@ -564,58 +206,111 @@ void CGame::HandleMsg_Close( UINT uMsg, WPARAM wParam, LPARAM lParam )
 	}
 }
 
-
-void CGame::DispatchGameMsg( UINT uMsg, WPARAM wParam, LPARAM lParam )
+void CGame::DispatchInputEvent( const InputEvent_t &event )
 {
-#ifndef SWDS
-	// Determine ownership before VGUI can close the menu on mouse-down.
-	if ( uMsg == WM_LBUTTONDOWN || uMsg == WM_RBUTTONDOWN ||
-		 uMsg == WM_MBUTTONDOWN || uMsg == MS_WM_XBUTTONDOWN )
+	switch( event.m_nType )
 	{
-		if ( VGui_IsGameUIVisible() || VGui_IsDebugSystemVisible() )
-			m_nGameMouseButtons = 0;
-		else
-			m_nGameMouseButtons |= ChangedMouseButton( uMsg, wParam );
-	}
+	// Handle button events specially,
+	// since we have all manner of crazy filtering going on	when dealing with them
+	case IE_ButtonPressed:
+	case IE_ButtonDoubleClicked:
+	case IE_ButtonReleased:
+		Key_Event( event );
+		break;
 
-	// Let VGUI handle the message.
-	VGui_HandleWindowMessage( game->GetMainWindow(), uMsg, wParam, lParam );
-#endif
+	case IE_VGuiMessage:
+		VGui_HandleWindowMessage( m_hWindow, event.m_nData, event.m_nData2, event.m_nData3 );
+		break;
 
-	for ( int i=0; i < ARRAYSIZE( g_GameMessageHandlers ); i++ )
-	{
-		if ( g_GameMessageHandlers[i].uMsg == uMsg )
+	default:
+		for ( int i=0; i < ARRAYSIZE( g_GameMessageHandlers ); i++ )
 		{
-			(this->*g_GameMessageHandlers[i].pFn)( uMsg, wParam, lParam );
-			break;
+			if ( g_GameMessageHandlers[i].m_nEventType == event.m_nType )
+			{
+				(this->*g_GameMessageHandlers[i].pFn)( event );
+				break;
+			}
 		}
+		break;
 	}
 }
 
 
 void CGame::DispatchAllStoredGameMessages()
 {
+	// The beta VCR stream and IMatSystemSurface both use Win32 messages.
 	if ( g_pVCR->GetMode() == VCR_Playback )
 	{
-		UINT uMsg;
+		UINT msg;
 		WPARAM wParam;
 		LPARAM lParam;
-		while ( g_pVCR->Hook_PlaybackGameMsg( uMsg, wParam, lParam ) )
+		while ( g_pVCR->Hook_PlaybackGameMsg( msg, wParam, lParam ) )
 		{
-			DispatchGameMsg( uMsg, wParam, lParam );
+			InputEvent_t event = { IE_VGuiMessage, g_pInputSystem->GetPollTick(), (int)msg, (int)wParam, lParam };
+			DispatchInputEvent( event );
+			switch ( msg )
+			{
+			case WM_ACTIVATEAPP:
+				event.m_nType = IE_AppActivated;
+				event.m_nData = wParam;
+				break;
+			case WM_MOVE:
+				event.m_nType = IE_WindowMove;
+				event.m_nData = (short)LOWORD( lParam );
+				event.m_nData2 = (short)HIWORD( lParam );
+				break;
+			case WM_CLOSE:
+			case WM_QUIT:
+				event.m_nType = IE_Close;
+				break;
+			case WM_KEYDOWN:
+			case WM_SYSKEYDOWN:
+			case WM_KEYUP:
+			case WM_SYSKEYUP:
+				event.m_nType = ( msg == WM_KEYUP || msg == WM_SYSKEYUP ) ? IE_ButtonReleased : IE_ButtonPressed;
+				event.m_nData = g_pInputSystem->ScanCodeToButtonCode( lParam );
+				event.m_nData2 = g_pInputSystem->VirtualKeyToButtonCode( wParam );
+				break;
+			case WM_MOUSEWHEEL:
+				event.m_nType = IE_ButtonPressed;
+				event.m_nData = (short)HIWORD( wParam ) > 0 ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN;
+				DispatchInputEvent( event );
+				event.m_nType = IE_ButtonReleased;
+				break;
+			default:
+				if ( msg < WM_LBUTTONDOWN || msg > MS_WM_XBUTTONDBLCLK )
+					continue;
+				event.m_nType = ( msg == WM_LBUTTONUP || msg == WM_RBUTTONUP || msg == WM_MBUTTONUP || msg == MS_WM_XBUTTONUP ) ? IE_ButtonReleased : IE_ButtonPressed;
+				event.m_nData = msg >= MS_WM_XBUTTONDOWN ? ( HIWORD( wParam ) == 1 ? MOUSE_4 : MOUSE_5 ) : MOUSE_LEFT + ( msg - WM_LBUTTONDOWN ) / 3;
+				break;
+			}
+			DispatchInputEvent( event );
 		}
 	}
 	else
 	{
-		while ( m_StoredGameMessages.Count() > 0 )
+		int nEventCount = g_pInputSystem->GetEventCount();
+		const InputEvent_t *pEvents = g_pInputSystem->GetEventData();
+		for ( int i = 0; i < nEventCount; ++i )
 		{
-			CStoredGameMessage msg = m_StoredGameMessages[ m_StoredGameMessages.Head() ];
-			m_StoredGameMessages.Remove( m_StoredGameMessages.Head() );
-
-			g_pVCR->Hook_RecordGameMsg( msg.uMsg, msg.wParam, msg.lParam );
-			DispatchGameMsg( msg.uMsg, msg.wParam, msg.lParam );
+			const InputEvent_t &event = pEvents[i];
+			switch ( event.m_nType )
+			{
+			case IE_VGuiMessage:
+				g_pVCR->Hook_RecordGameMsg( event.m_nData, event.m_nData2, event.m_nData3 );
+				break;
+			case IE_WindowMove:
+				g_pVCR->Hook_RecordGameMsg( WM_MOVE, 0, MAKELPARAM( event.m_nData, event.m_nData2 ) );
+				break;
+			case IE_AppActivated:
+				g_pVCR->Hook_RecordGameMsg( WM_ACTIVATEAPP, event.m_nData, 0 );
+				break;
+			case IE_Close:
+				g_pVCR->Hook_RecordGameMsg( WM_CLOSE, 0, 0 );
+				break;
+			}
+			DispatchInputEvent( event );
 		}
-
 		g_pVCR->Hook_RecordEndGameMsg();
 	}
 }
@@ -646,9 +341,9 @@ LRESULT CGame::WindowProc (
 
 
 	// The editor still owns non-input messages, including painting and close.
-	const bool bEditorWindow = m_ChainedWindowProc && hWnd == m_hWindow;
+	const bool bEditorWindow = m_hGameWindow && m_ChainedWindowProc && hWnd == m_hWindow;
 	if ( bEditorWindow && !( uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST ) &&
-		 !( uMsg >= WM_MOUSEFIRST && uMsg <= WM_MOUSELAST ) )
+		 !( uMsg >= WM_MOUSEFIRST && uMsg <= MS_WM_XBUTTONDBLCLK ) )
 		return CallWindowProcW( m_ChainedWindowProc, hWnd, uMsg, wParam, lParam );
 
 	if ( eng->GetQuitting() != IEngine::QUIT_NOTQUITTING )
@@ -656,28 +351,23 @@ LRESULT CGame::WindowProc (
 		return DefWindowProcW( hWnd, uMsg, wParam, lParam );
 	}
 
-	// If we're playing back, then ignore the message because DispatchAllStoredGameMessages 
-	// will get the messages from VCR mode.
-	if ( g_pVCR->GetMode() != VCR_Playback )
+	InputEvent_t event = {};
+	event.m_nTick = g_pInputSystem->GetPollTick();
+	if ( ( uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST ) ||
+		 ( uMsg >= WM_MOUSEFIRST && uMsg <= MS_WM_XBUTTONDBLCLK ) ||
+		 uMsg == WM_SETFOCUS || uMsg == WM_SETCURSOR )
 	{
-		CStoredGameMessage stored;
-		stored.uMsg = uMsg;
-		stored.wParam = wParam;
-		stored.lParam = lParam;
-
-		m_StoredGameMessages.AddToTail( stored );
+		event.m_nType = IE_VGuiMessage;
+		event.m_nData = uMsg;
+		event.m_nData2 = wParam;
+		event.m_nData3 = lParam;
+		g_pInputSystem->PostUserEvent( event );
 	}
 
 	if ( bEditorWindow )
 		return 0;
 
-	//
-	// Note: NO engine state should be changed in here while in VCR record or playback. 
-	// We can send whatever we want to Windows, but if we change its state in here instead of 
-	// in DispatchAllStoredGameMessages, the playback may not work because Windows messages 
-	// are not deterministic, so you might get different messages during playback than you did during record.
-	//
-	switch (uMsg)
+	switch ( uMsg )
 	{
 		case WM_WINDOWPOSCHANGING:
 			if ( GetWindowLong( hWnd, GWL_EXSTYLE ) & WS_EX_NOACTIVATE )
@@ -688,9 +378,13 @@ LRESULT CGame::WindowProc (
 			}
 			break;
 
-		case WM_CREATE:
-			if ( !( reinterpret_cast<CREATESTRUCTW *>( lParam )->dwExStyle & WS_EX_NOACTIVATE ) )
-				::SetForegroundWindow( hWnd );
+		case WM_ACTIVATEAPP:
+			{
+				bool bActivated = ( wParam == 1 );
+				event.m_nType = IE_AppActivated;
+				event.m_nData = bActivated;
+				g_pInputSystem->PostUserEvent( event );
+			}
 			break;
 
 		case WM_SYSCOMMAND:
@@ -725,8 +419,17 @@ LRESULT CGame::WindowProc (
 			break;
 
 		case WM_CLOSE:
-			// The queued message requests a normal engine shutdown at the end of the frame.
+			// Handle close messages
+			event.m_nType = IE_Close;
+			g_pInputSystem->PostUserEvent( event );
 			return 0;
+
+		case WM_MOVE:
+			event.m_nType = IE_WindowMove;
+			event.m_nData = (short)LOWORD(lParam);
+			event.m_nData2 = (short)HIWORD(lParam);
+			g_pInputSystem->PostUserEvent( event );
+			break;
 
 		case WM_SIZE:
 			if ( wParam != SIZE_MINIMIZED )
@@ -766,19 +469,6 @@ LRESULT CGame::WindowProc (
 
 }
 
-void CGame::HandleDInputEvents()
-{
-#ifndef SWDS
-	if (NULL != m_pcdinput)
-		m_pcdinput->HandleEvents();
-#endif
-}
-
-void CGame::SleepUntilInput( int time )
-{
-	MsgWaitForMultipleObjects(1, &m_hEvent, FALSE, time, QS_ALLEVENTS );
-}
-
 static LRESULT CALLBACK HLEngineWindowProc (
     HWND    hWnd,
     UINT    uMsg,
@@ -811,14 +501,10 @@ bool CGame::CreateGameWindow( void )
 #ifndef SWDS
 	WNDCLASSW		wc;
 	
-	m_uiMouseWheel = RegisterWindowMessage( "MSWHEEL_ROLLMSG" );
-	Assert( g_GameMessageHandlers[0].uMsg == 0xFFFF && g_GameMessageHandlers[0].pFn == &CGame::HandleMsg_UIMouseWheel );
-	g_GameMessageHandlers[0].uMsg = m_uiMouseWheel;
-
 	memset( &wc, 0, sizeof( wc ) );
 
     wc.style         = CS_OWNDC | CS_DBLCLKS;
-    wc.lpfnWndProc   = HLEngineWindowProc;
+    wc.lpfnWndProc   = DefWindowProcW;
     wc.hInstance     = m_hInstance;
     wc.lpszClassName = CLASSNAME;
 
@@ -894,21 +580,23 @@ bool CGame::CreateGameWindow( void )
 	unsigned int ignored = 0;
 	_controlfp_s( &ignored, fpControl, _MCW_DN | _MCW_EM | _MCW_IC | _MCW_RC | _MCW_PC );
 
-	g_Game.SetMainWindow( hwnd );
-
 	if ( !hwnd )
 		return false;
 
-	m_pcdinput = new CDInput(m_hWindow);
-	return(m_pcdinput->FInitOK());
-#else
-	return true;
+	SetMainWindow( hwnd );
+	g_pInputSystem->EnableMessagePump( false );
+	if ( !InEditMode() && !AttachToWindow() )
+		return false;
+
+	if ( !backgroundTest && !InEditMode() )
+		::SetForegroundWindow( hwnd );
+
 #endif
+	return true;
 }
 
 CGame::CGame( void )
 {
-	m_bWindowsNT = false;
 	m_hWindow = 0;
 	m_hGameWindow = NULL;
 	m_ChainedWindowProc = NULL;
@@ -917,8 +605,6 @@ CGame::CGame( void )
 	m_width = m_height = 0;
 	m_bActiveApp = true;
 	m_bMultiplayer = false;
-	m_uiMouseWheel = 0;
-	m_nGameMouseButtons = 0;
 	m_hInstance = 0;
 }
 
@@ -930,25 +616,6 @@ bool CGame::Init( void *pvInstance )
 {
 	m_hInstance = (HINSTANCE)pvInstance;
 
-	m_hEvent = CreateEvent( NULL, FALSE, FALSE, NULL );
-	if ( !m_hEvent )
-	{
-		return false;
-	}
-
-	OSVERSIONINFO	vinfo;
-	vinfo.dwOSVersionInfoSize = sizeof(vinfo);
-
-	if ( !GetVersionEx( &vinfo ) )
-	{
-		return false;
-	}
-
-	if ( vinfo.dwPlatformId == VER_PLATFORM_WIN32s )
-	{
-		return false;
-	}
-
 #ifndef SWDS
 	thread->Init();
 #endif
@@ -959,13 +626,11 @@ bool CGame::Init( void *pvInstance )
 bool CGame::Shutdown( void )
 {
 #ifndef SWDS
-	delete m_pcdinput;
-	m_pcdinput = NULL;
-
 	thread->Shutdown();
 #endif
 
-	CloseHandle( m_hEvent );
+	DetachFromWindow();
+	SetGameWindow( NULL );
 
 	if ( m_hWindow )
 	{
@@ -996,20 +661,41 @@ void CGame::SetGameWindow( void *hWnd )
 	}
 }
 
+bool CGame::AttachToWindow()
+{
+	if ( !m_hWindow )
+		return false;
+
+	m_ChainedWindowProc = (WNDPROC)SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)HLEngineWindowProc );
+	if ( !m_ChainedWindowProc )
+		return false;
+
+	g_pInputSystem->AttachToWindow( m_hWindow );
+	g_pInputSystem->EnableInput( true );
+	return true;
+}
+
+void CGame::DetachFromWindow()
+{
+	if ( !m_hWindow || !m_ChainedWindowProc )
+		return;
+
+	g_pInputSystem->EnableInput( false );
+	g_pInputSystem->DetachFromWindow();
+
+	Assert( (WNDPROC)GetWindowLongPtrW( m_hWindow, GWLP_WNDPROC ) == HLEngineWindowProc );
+	SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)m_ChainedWindowProc );
+	m_ChainedWindowProc = NULL;
+}
+
 bool CGame::InputAttachToGameWindow()
 {
 	if ( !m_hGameWindow || m_ChainedWindowProc )
 		return true;
 
-	m_ChainedWindowProc = (WNDPROC)GetWindowLongPtrW( m_hWindow, GWLP_WNDPROC );
-	if ( !m_ChainedWindowProc || m_ChainedWindowProc == HLEngineWindowProc ||
-		 !SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)HLEngineWindowProc ) )
-	{
-		m_ChainedWindowProc = NULL;
+	if ( !AttachToWindow() )
 		return false;
-	}
 
-	// We don't get WM_ACTIVATEAPP messages in this case; simulate one.
 	AppActivate( true );
 	SetCapture( m_hWindow );
 	return true;
@@ -1017,15 +703,13 @@ bool CGame::InputAttachToGameWindow()
 
 void CGame::InputDetachFromGameWindow()
 {
-	if ( !m_ChainedWindowProc )
+	if ( !m_hGameWindow || !m_ChainedWindowProc )
 		return;
 
 	if ( GetCapture() == m_hWindow )
 		ReleaseCapture();
 	AppActivate( false );
-	if ( (WNDPROC)GetWindowLongPtrW( m_hWindow, GWLP_WNDPROC ) == HLEngineWindowProc )
-		SetWindowLongPtrW( m_hWindow, GWLP_WNDPROC, (LONG_PTR)m_ChainedWindowProc );
-	m_ChainedWindowProc = NULL;
+	DetachFromWindow();
 }
 
 HWND CGame::GetMainWindow( void )

@@ -20,6 +20,8 @@
 extern	char		*keybindings[256];
 extern	int			key_repeats[256];
 
+struct InputEvent_t;
+void		Key_Event( const InputEvent_t &event );
 void		Key_Event (int key, bool down);
 void		Key_ClearStates (void);
 
@@ -31,7 +33,7 @@ void		Key_SetBinding (int keynum, char *binding);
 const char	*Key_BindingForKey( int keynum );
 const char	*Key_NameForBinding( const char *pBinding );
 char		*Key_KeynumToString (int keynum);
-int			Key_StringToKeynum (char *str);
+int			Key_StringToKeynum (const char *str);
 
 
 #endif

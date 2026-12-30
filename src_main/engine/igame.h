@@ -43,9 +43,9 @@ public:
 	// the game window specified in SetGameWindow.
 	virtual bool	InputAttachToGameWindow() = 0;
 	virtual void	InputDetachFromGameWindow() = 0;
-#endif
-
+#else
 	virtual void	SleepUntilInput( int time ) = 0;
+#endif
 
 	virtual HWND	GetMainWindow( void ) = 0;
 	virtual HWND	*GetMainWindowAddress( void ) = 0;

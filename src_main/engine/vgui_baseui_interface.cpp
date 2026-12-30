@@ -26,7 +26,7 @@
 #include "soundflags.h"
 #include "filesystem_engine.h"
 #include "igame.h"
-#include "dinput.h"
+#include "tier0/vcrmode.h"
 #include "con_nprint.h"
 #include "vgui_DebugSystemPanel.h"
 #include "tier0/vprof.h"
@@ -257,6 +257,13 @@ static void VGui_PlaySound(const char *pFileName)
 }
 
 
+static void VGui_SetMousePos( int x, int y )
+{
+	if ( g_pVCR->GetMode() != VCR_Playback && !IsBackgroundTestRequested() )
+		SetCursorPos( x, y );
+}
+
+
 //-----------------------------------------------------------------------------
 // Purpose: Called to setup the base UI
 //-----------------------------------------------------------------------------
@@ -271,8 +278,8 @@ void CBaseUI::Start(struct cl_enginefuncs_s *engineFuncs, int interfaceVersion)
 	// Hook the material system into the window
 	g_pMatSystemSurface->AttachToWindow( *pmainwindow, true );
 
-	// Hook up any mouse callbacks that may have already been installed
-	VGui_SetMouseCallbacks( &CDInputGetMousePos, &CDInputSetMousePos );
+	// The surface already uses the VCR hook for GetCursorPos.
+	VGui_SetMouseCallbacks( NULL, &VGui_SetMousePos );
 
 	// Are we trapping input?
 	g_pMatSystemSurface->EnableWindowsMessages( s_bWindowsInputEnabled );

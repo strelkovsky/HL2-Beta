@@ -119,6 +119,10 @@
       <Project>{01C917B2-567A-5590-82D3-835913E90006}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\inputsystem\inputsystem.vcxproj">
+      <Project>{B0B6CD0B-27B5-49C1-B9E6-FC2458FE7175}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\tier2\tier2.vcxproj">
       <Project>{5EDC148B-ACF5-49DA-A05C-924E2B162750}</Project>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
