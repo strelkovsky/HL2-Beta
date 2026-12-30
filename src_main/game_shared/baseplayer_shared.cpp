@@ -562,6 +562,21 @@ CBaseEntity *CBasePlayer::FindUseEntity()
 			float dot = DotProduct( dir, forward );
 			if ( dot > nearestDot )
 			{
+#ifndef CLIENT_DLL
+				// Orange Box also searches for solid use doors in the radius.
+				// A console model may cover the aim ray, but the nearest point
+				// on the switch must still be visible and in front of us.
+				if ( dynamic_cast<CBaseDoor *>( pObject ) && pObject->IsSolid() )
+				{
+					if ( dot < 0.8f )
+						continue;
+					trace_t sight;
+					UTIL_TraceLine( searchCenter, point, MASK_SOLID | CONTENTS_DEBRIS | CONTENTS_PLAYERCLIP,
+						this, COLLISION_GROUP_NONE, &sight );
+					if ( sight.fraction < 1.0f && sight.m_pEnt != pObject )
+						continue;
+				}
+#endif
 				pNearest = pObject;
 				nearestDot = dot;
 			}

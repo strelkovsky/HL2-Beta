@@ -54,16 +54,7 @@ public:
 	{
 		int flags = BaseClass::ObjectCaps();
 		if ( HasSpawnFlags( SF_DOOR_PUSE ) )
-		{
-			if ( HasSpawnFlags( SF_DOOR_PASSABLE ) )
-			{
-				return flags | FCAP_IMPULSE_USE | FCAP_USE_IN_RADIUS;
-			}
-			else
-			{
-				return flags | FCAP_IMPULSE_USE;
-			}
-		}
+			return flags | FCAP_IMPULSE_USE | FCAP_USE_IN_RADIUS;
 
 		return flags;
 	};
