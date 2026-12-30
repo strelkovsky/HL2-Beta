@@ -15,6 +15,7 @@
 #include "ammodef.h"
 #include "in_buttons.h"
 #include "soundent.h"
+#include "soundenvelope.h"
 #include "ndebugoverlay.h"
 #include "grenade_beam.h"
 #include "weapon_rpg.h"
@@ -52,7 +53,8 @@ ConVar mortar_visualize("mortar_visualize", "0" );
 #define SF_TANK_AIM_ASSISTANCE  0x0100
 #define SF_TANK_NPC_CONTROLLABLE 0x0400
 #define SF_TANK_NPC_SET_CONTROLLER 0x0800
-#define SF_TANK_SOUNDON			0x8000
+#define SF_TANK_NOTSOLID        0x8000
+#define SF_TANK_SOUNDON         0x10000
 
 
 
@@ -118,7 +120,7 @@ public:
 
 	int	ObjectCaps( void ) 
 	{ 
-		return (BaseClass::ObjectCaps() | FCAP_IMPULSE_USE | ( m_bUsePose ? FCAP_USE_IN_RADIUS : 0 ));
+		return (BaseClass::ObjectCaps() | FCAP_IMPULSE_USE | ( ( m_bUsePose || HasSpawnFlags( SF_TANK_NOTSOLID ) ) ? FCAP_USE_IN_RADIUS : 0 ));
 	}
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void	Think( void );
@@ -151,7 +153,7 @@ public:
 	void		TankTrace( const Vector &vecStart, const Vector &vecForward, const Vector &vecSpread, trace_t &tr );
 	void		TraceAttack( CBaseEntity *pAttacker, float flDamage, const Vector &vecDir, trace_t *ptr, int bitsDamageType);
 
-	Vector		WorldBarrelPosition( void )
+	virtual Vector WorldBarrelPosition( void )
 	{
 		if ( m_iMuzzle && GetParent() && GetParent()->GetBaseAnimating() )
 		{
@@ -177,8 +179,8 @@ public:
 
 	bool OnControls( CBaseEntity *pTest );
 	bool StartControl( CBasePlayer *pController );
-	void StopControl( void );
-	void ControllerPostFrame( void );
+	virtual void StopControl( void );
+	virtual void ControllerPostFrame( void );
 
 	CBaseEntity *FindTarget( string_t targetName, CBaseEntity *pActivator );
 
@@ -665,6 +667,8 @@ void CFuncTank::Spawn( void )
 
 	SetMoveType( MOVETYPE_PUSH );  // so it doesn't get pushed by anything
 	SetSolid( SOLID_VPHYSICS );
+	if ( HasSpawnFlags( SF_TANK_NOTSOLID ) )
+		AddSolidFlags( FSOLID_NOT_SOLID );
 	SetModel( STRING( GetModelName() ) );
 
 	m_hControlVolume	= NULL;
@@ -1629,8 +1633,203 @@ void CFuncTank::StopRotSound( void )
 }
 
 // #############################################################################
-//   CFuncTankGun
+//   CFuncTankAirboatGun
 // #############################################################################
+class CFuncTankAirboatGun : public CFuncTank
+{
+public:
+	DECLARE_CLASS( CFuncTankAirboatGun, CFuncTank );
+	DECLARE_DATADESC();
+
+	void Precache( void );
+	virtual void Spawn();
+	virtual void Activate();
+	virtual void Fire( int bulletCount, const Vector &barrelEnd, const Vector &forward, CBaseEntity *pAttacker );
+	virtual void ControllerPostFrame();
+	virtual void StopControl();
+	virtual void UpdateOnRemove();
+	virtual void MakeTracer( const Vector &start, const trace_t &tr, int type );
+	virtual Vector WorldBarrelPosition( void );
+	virtual void DoCustomImpactEffect( const trace_t &tr );
+
+private:
+	void CreateSounds();
+	void DestroySounds();
+	void DoMuzzleFlash();
+	void StartFiring();
+	void StopFiring();
+
+	CSoundPatch *m_pGunFiringSound;
+	float		m_flNextHeavyShotTime;
+	bool		m_bIsFiring;
+
+	string_t	m_iszAirboatGunModel;
+	CHandle<CBaseAnimating> m_hAirboatGunModel;
+	int			m_nGunBarrelAttachment;
+	float		m_flLastImpactEffectTime;
+};
+
+BEGIN_DATADESC( CFuncTankAirboatGun )
+
+	DEFINE_SOUNDPATCH( CFuncTankAirboatGun, m_pGunFiringSound ),
+	DEFINE_FIELD( CFuncTankAirboatGun, m_flNextHeavyShotTime,	FIELD_TIME ),
+	DEFINE_FIELD( CFuncTankAirboatGun, m_bIsFiring,				FIELD_BOOLEAN ),
+	DEFINE_KEYFIELD( CFuncTankAirboatGun, m_iszAirboatGunModel,	FIELD_STRING, "airboat_gun_model" ),
+
+	DEFINE_FIELD( CFuncTankAirboatGun, m_flLastImpactEffectTime,	FIELD_TIME ),
+
+END_DATADESC()
+
+LINK_ENTITY_TO_CLASS( func_tankairboatgun, CFuncTankAirboatGun );
+
+void CFuncTankAirboatGun::Precache( void )
+{
+	BaseClass::Precache();
+	PrecacheScriptSound( "Airboat.FireGunLoop" );
+	PrecacheScriptSound( "Airboat.FireGunRevDown" );
+}
+
+void CFuncTankAirboatGun::Spawn( void )
+{
+	BaseClass::Spawn();
+	m_flNextHeavyShotTime = 0.0f;
+	m_bIsFiring = false;
+	m_flLastImpactEffectTime = -1;
+}
+
+void CFuncTankAirboatGun::Activate()
+{
+	BaseClass::Activate();
+	CreateSounds();
+
+	if ( m_iszAirboatGunModel != NULL_STRING )
+	{
+		m_hAirboatGunModel = dynamic_cast<CBaseAnimating*>( gEntList.FindEntityByName( NULL, m_iszAirboatGunModel, NULL ) );
+		if ( m_hAirboatGunModel )
+		{
+			m_nGunBarrelAttachment = m_hAirboatGunModel->LookupAttachment( "muzzle" );
+		}
+	}
+}
+
+void CFuncTankAirboatGun::CreateSounds()
+{
+	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+
+	CPASAttenuationFilter filter( this );
+	if (!m_pGunFiringSound)
+	{
+		m_pGunFiringSound = controller.SoundCreate( filter, entindex(), "Airboat.FireGunLoop" );
+		if ( m_pGunFiringSound )
+			controller.Play( m_pGunFiringSound, 0, 100 );
+	}
+}
+
+void CFuncTankAirboatGun::DestroySounds()
+{
+	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+
+	if ( m_pGunFiringSound )
+		controller.SoundDestroy( m_pGunFiringSound );
+	m_pGunFiringSound = NULL;
+}
+
+void CFuncTankAirboatGun::StartFiring()
+{
+	if ( !m_bIsFiring && m_pGunFiringSound )
+	{
+		CSoundEnvelopeController *pController = &CSoundEnvelopeController::GetController();
+		float flVolume = pController->SoundGetVolume( m_pGunFiringSound );
+		pController->SoundChangeVolume( m_pGunFiringSound, 1.0f, 0.1f * (1.0f - flVolume) );
+		m_bIsFiring = true;
+	}
+}
+
+void CFuncTankAirboatGun::StopFiring()
+{
+	if ( m_bIsFiring && m_pGunFiringSound )
+	{
+		CSoundEnvelopeController *pController = &CSoundEnvelopeController::GetController();
+		float flVolume = pController->SoundGetVolume( m_pGunFiringSound );
+		pController->SoundChangeVolume( m_pGunFiringSound, 0.0f, 0.1f * flVolume );
+		EmitSound( "Airboat.FireGunRevDown" );
+		m_bIsFiring = false;
+	}
+}
+
+void CFuncTankAirboatGun::ControllerPostFrame()
+{
+	if ( m_pController && ( m_pController->m_nButtons & IN_ATTACK ) )
+		StartFiring();
+	else
+		StopFiring();
+
+	BaseClass::ControllerPostFrame();
+}
+
+void CFuncTankAirboatGun::StopControl()
+{
+	StopFiring();
+	BaseClass::StopControl();
+}
+
+void CFuncTankAirboatGun::UpdateOnRemove()
+{
+	DestroySounds();
+	BaseClass::UpdateOnRemove();
+}
+
+Vector CFuncTankAirboatGun::WorldBarrelPosition()
+{
+	Vector muzzle;
+	if ( m_hAirboatGunModel && m_nGunBarrelAttachment > 0 &&
+		m_hAirboatGunModel->GetAttachment( m_nGunBarrelAttachment, muzzle ) )
+		return muzzle;
+	return BaseClass::WorldBarrelPosition();
+}
+
+void CFuncTankAirboatGun::MakeTracer( const Vector &start, const trace_t &tr, int type )
+{
+	const bool heavy = gpGlobals->curtime >= m_flNextHeavyShotTime;
+	UTIL_Tracer( start, tr.endpos, entindex(), TRACER_DONT_USE_ATTACHMENT, 0, false, heavy ? "AirboatGunHeavyTracer" : "AirboatGunTracer" );
+}
+
+void CFuncTankAirboatGun::DoCustomImpactEffect( const trace_t &tr )
+{
+	if ( m_flLastImpactEffectTime == gpGlobals->curtime )
+		return;
+
+	m_flLastImpactEffectTime = gpGlobals->curtime;
+	trace_t impact = tr;
+	UTIL_ImpactTrace( &impact, DMG_AIRBOAT, "AirboatGunImpact" );
+}
+
+void CFuncTankAirboatGun::DoMuzzleFlash()
+{
+	if ( !m_hAirboatGunModel || m_nGunBarrelAttachment <= 0 )
+		return;
+
+	CEffectData data;
+	data.m_nEntIndex = m_hAirboatGunModel->entindex();
+	data.m_nHitBox = m_nGunBarrelAttachment;
+	data.m_flScale = 1.0f;
+	DispatchEffect( "AirboatMuzzleFlash", data );
+}
+
+void CFuncTankAirboatGun::Fire( int bulletCount, const Vector &barrelEnd, const Vector &forward, CBaseEntity *pAttacker )
+{
+	// Orange Box alternates one precise, high-impulse slug with pairs of
+	// spread shots. Keep the heavy-shot clock unchanged until tracer dispatch.
+	const bool heavy = gpGlobals->curtime >= m_flNextHeavyShotTime;
+	const int ammo = GetAmmoDef()->Index( "AirboatGun" );
+	FireBulletsWithPlayerDamage( 0, heavy ? 1 : 2, barrelEnd, forward,
+		heavy ? vec3_origin : VECTOR_CONE_5DEGREES, 4096, ammo, 1, -1, -1,
+		0, pAttacker, false, NULL, heavy ? 1000.0f : 1.0f );
+	DoMuzzleFlash();
+	if ( heavy )
+		m_flNextHeavyShotTime = gpGlobals->curtime + 0.2f;
+}
+
 class CFuncTankGun : public CFuncTank
 {
 public:

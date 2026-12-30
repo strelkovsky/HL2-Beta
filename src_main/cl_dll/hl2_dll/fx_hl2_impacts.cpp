@@ -5,6 +5,26 @@
 //=============================================================================
 #include "cbase.h"
 #include "fx_impact.h"
+#include "fx.h"
+#include "clientsideeffects.h"
+#include "fx_quad.h"
+
+static void AirboatGunImpactCallback( const CEffectData &data )
+{
+	trace_t tr;
+	Vector origin, start, dir;
+	int material, damage, hitbox, index;
+	ParseImpactData( data, &origin, &start, &dir, &material, &damage, &hitbox, &index );
+	if ( !ClientEntityList().GetEnt( index ) ||
+		!Impact( origin, start, material, damage, hitbox, index, tr, false ) )
+		return;
+	FX_MetalSpark( origin, tr.plane.normal, 2 );
+	FX_AddQuad( origin, tr.plane.normal, random->RandomFloat( 16, 32 ), random->RandomFloat( 32, 48 ),
+		0.75f, 1, 0, 0.4f, random->RandomInt( 0, 360 ), 0, Vector( 1, 1, 1 ), 0.05f,
+		"effects/combinemuzzle2_nocull", FXQUAD_BIAS_SCALE | FXQUAD_BIAS_ALPHA );
+}
+DECLARE_CLIENT_EFFECT( "AirboatGunImpact", AirboatGunImpactCallback );
+
 
 //-----------------------------------------------------------------------------
 // Purpose: Handle jeep impacts

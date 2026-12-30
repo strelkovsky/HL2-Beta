@@ -60,6 +60,22 @@ def add_canal_surfaces(current, retail):
     return current
 
 
+def add_airboat_gun(files, engine, installation, sounds):
+    vehicles = read(engine, 'scripts/game_sounds_vehicles.txt')
+    audio = open_gcf(installation / 'steamapps/source sounds.gcf')
+    for cue in (b'Airboat.FireGunLoop', b'Airboat.FireGunRevDown'):
+        name = rb'(?im)^"' + re.escape(cue) + rb'"\s*'
+        match = re.search(name + rb'\{(?:[^{}]|\{[^{}]*\})*\}', vehicles)
+        if not match:
+            raise ValueError(f'Missing vehicle sound {cue!r}')
+        if not re.search(name, sounds):
+            sounds = sounds.rstrip() + b'\r\n\r\n' + match.group() + b'\r\n'
+        for wave in re.findall(rb'(?i)"wave"\s*"(weapons/airboat/\w+\.wav)"', match.group()):
+            path = 'sound/' + wave.decode('ascii')
+            files[path] = read(audio, path)
+    return sounds
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('installation', type=Path)
@@ -79,7 +95,8 @@ def main():
     engine = open_gcf(args.installation / 'steamapps/base source engine 2.gcf')
     # Station 6 uses a named ambient_generic with a nested rndwave block.
     bank = 'scripts/game_sounds_canals_retail_missing.txt'
-    sounds = (args.output / bank).read_bytes()
+    sounds = add_airboat_gun(files, engine, args.installation, (args.output / bank).read_bytes())
+    files[bank] = sounds
     if not re.search(rb'(?im)^\s*"LoudSpark"\s*\{', sounds):
         ambient = read(engine, 'scripts/game_sounds_ambient_generic.txt')
         spark = re.search(rb'(?im)^"LoudSpark"\s*\{(?:[^{}]|\{[^{}]*\})*\}', ambient)

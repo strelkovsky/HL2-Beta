@@ -1045,7 +1045,7 @@ void CBaseEntity::FireBullets(int cShots, const Vector &vecSrc,
 void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, const Vector &vecSrc,
 	const Vector &vecDirShooting, const Vector &vecSpread, float flDistance,
 	int iAmmoType, int iTracerFreq, int firingEntID, int attachmentID,
-	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate, CBaseEntity *additionalIgnore )
+	int iDamage, CBaseEntity *pAttacker, bool bFirstShotAccurate, CBaseEntity *additionalIgnore, float damageForceScale )
 {
 	static int	tracerCount;
 	bool		tracer;
@@ -1107,7 +1107,7 @@ void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, con
 		// Now hit all triggers along the ray that respond to shots...
 		// Clip the ray to the first collided solid returned from traceline
 		CTakeDamageInfo triggerInfo( pAttacker, pAttacker, iDamage, nDamageType );
-		CalculateBulletDamageForce( &triggerInfo, iAmmoType, vecDir, tr.endpos );
+		CalculateBulletDamageForce( &triggerInfo, iAmmoType, vecDir, tr.endpos, damageForceScale );
 		TraceAttackToTriggers( triggerInfo, tr.startpos, tr.endpos, vecDir );
 
 		tracer = false;
@@ -1175,7 +1175,7 @@ void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, con
 			if ( hitDamage )
 			{
 				CTakeDamageInfo dmgInfo( this, pAttacker, hitDamage, nDamageType | ((hitDamage > 16) ? DMG_ALWAYSGIB : DMG_NEVERGIB ) );
-				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos );
+				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos, damageForceScale );
 				pEntity->DispatchTraceAttack( dmgInfo, vecDir, &tr );
 				
 				if ( bHitWater == false )
@@ -1227,7 +1227,7 @@ void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, con
 					flDamage = g_pGameRules->AdjustPlayerDamageInflicted( flDamage );
 
 				CTakeDamageInfo dmgInfo( pAttacker, pAttacker, flDamage, nDamageType );
-				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos );
+				CalculateBulletDamageForce( &dmgInfo, iAmmoType, vecDir, tr.endpos, damageForceScale );
 				pEntity->DispatchTraceAttack( dmgInfo, vecDir, &tr );
 
 				if ( bHitWater == false )
@@ -1238,8 +1238,9 @@ void CBaseEntity::FireBulletsWithPlayerDamage( int playerDamage, int cShots, con
 					{
 						UTIL_ImpactTrace( &tr, pAmmoDef->DamageType(iAmmoType), "ImpactGunship" );
 					}
-					else
+					else if ( !( nDamageType & DMG_AIRBOAT ) )
 					{
+						// The airboat gun rate-limits its own impact effect below.
 						UTIL_ImpactTrace( &tr, pAmmoDef->DamageType(iAmmoType) );
 					}
 

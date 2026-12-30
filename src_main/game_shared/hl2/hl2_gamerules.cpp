@@ -105,6 +105,8 @@ ConVar    sk_plr_dmg_medium_round	( "sk_plr_dmg_medium_round","0", FCVAR_REPLICA
 ConVar    sk_npc_dmg_medium_round	( "sk_npc_dmg_medium_round","0", FCVAR_REPLICATED);
 ConVar    sk_max_medium_round		( "sk_max_medium_round","0", FCVAR_REPLICATED);
 
+ConVar sk_plr_dmg_airboat( "sk_plr_dmg_airboat", "3", FCVAR_REPLICATED );
+ConVar sk_npc_dmg_airboat( "sk_npc_dmg_airboat", "3", FCVAR_REPLICATED );
 ConVar sk_plr_dmg_357( "sk_plr_dmg_357", "40", FCVAR_REPLICATED );
 ConVar sk_npc_dmg_357( "sk_npc_dmg_357", "40", FCVAR_REPLICATED );
 ConVar sk_max_357( "sk_max_357", "12", FCVAR_REPLICATED );
@@ -1423,6 +1425,8 @@ CAmmoDef *GetAmmoDef()
 		def.AddAmmoType("357", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_357", "sk_npc_dmg_357", "sk_max_357", BULLET_IMPULSE(800, 5000) );
 		def.AddAmmoType( "XBowBolt", DMG_BULLET, TRACER_LINE, "sk_plr_dmg_crossbow", "sk_npc_dmg_crossbow", "sk_max_crossbow", BULLET_IMPULSE(800, 8000) );
 		def.AddAmmoType( "AR2AltFire", DMG_ENERGYBEAM, TRACER_NONE, NULL, NULL, "sk_max_ar2_altfire", 0 );
+		// Append to preserve existing ammo indices in saves.
+		def.AddAmmoType( "AirboatGun", DMG_AIRBOAT, TRACER_LINE, "sk_plr_dmg_airboat", "sk_npc_dmg_airboat", NULL, BULLET_IMPULSE(10, 600) );
 	}
 
 	return &def;

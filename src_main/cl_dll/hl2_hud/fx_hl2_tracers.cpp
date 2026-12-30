@@ -16,6 +16,8 @@ CLIENTEFFECT_REGISTER_BEGIN( PrecacheCombineMuzzle )
 	CLIENTEFFECT_MATERIAL( "effects/combinemuzzle2" )
 	CLIENTEFFECT_MATERIAL( "effects/strider_muzzle" )
 	CLIENTEFFECT_MATERIAL( "effects/gunshiptracer" )
+	CLIENTEFFECT_MATERIAL( "sprites/ar2_muzzle1" )
+	CLIENTEFFECT_MATERIAL( "effects/combinemuzzle2_nocull" )
 CLIENTEFFECT_REGISTER_END()
 
 extern Vector GetTracerOrigin( const CEffectData &data );
@@ -35,6 +37,60 @@ static void AR2TracerCallback( const CEffectData &data )
 }
 
 DECLARE_CLIENT_EFFECT( "AR2Tracer", AR2TracerCallback );
+
+static void AirboatTracer( const CEffectData &data, bool heavy )
+{
+	Vector start = GetTracerOrigin( data );
+	Vector dir = data.m_vOrigin - start;
+	float distance = VectorNormalize( dir );
+	if ( distance <= 64.0f )
+		return;
+
+	float speed = data.m_flScale > 0 ? data.m_flScale : ( heavy ? 8000.0f : 10000.0f );
+	float length = heavy ? random->RandomFloat( 300, 400 ) : random->RandomFloat( 256, 384 );
+	FX_AddDiscreetLine( start, dir, speed, length, distance, heavy ? 5.0f : 2.0f,
+		( distance + length ) / speed, "effects/gunshiptracer" );
+}
+
+static void AirboatGunTracerCallback( const CEffectData &data ) { AirboatTracer( data, false ); }
+static void AirboatGunHeavyTracerCallback( const CEffectData &data ) { AirboatTracer( data, true ); }
+DECLARE_CLIENT_EFFECT( "AirboatGunTracer", AirboatGunTracerCallback );
+DECLARE_CLIENT_EFFECT( "AirboatGunHeavyTracer", AirboatGunHeavyTracerCallback );
+
+static void AirboatMuzzleFlashCallback( const CEffectData &data )
+{
+	C_BaseEntity *model = ClientEntityList().GetEnt( data.m_nEntIndex );
+	Vector origin, forward;
+	QAngle angles;
+	if ( !model || !model->GetAttachment( data.m_nHitBox, origin, angles ) )
+		return;
+	AngleVectors( angles, &forward );
+	CSmartPtr<CSimpleEmitter> emitter = CSimpleEmitter::Create( "AirboatMuzzleFlash" );
+	emitter->SetSortOrigin( origin );
+	PMaterialHandle flashes[] = { emitter->GetPMaterial( "effects/combinemuzzle1" ),
+		emitter->GetPMaterial( "effects/combinemuzzle2" ), emitter->GetPMaterial( "sprites/ar2_muzzle1" ) };
+
+	float scale = random->RandomFloat( 0.75f, 2.5f );
+	for ( int i = 0; i <= 6; ++i )
+	{
+		Vector pos = origin + forward * ( i * 6.0f * scale );
+		int material = i ? random->RandomInt( 0, 1 ) : 2;
+		SimpleParticle *p = (SimpleParticle *)emitter->AddParticle( sizeof( SimpleParticle ), flashes[material], pos );
+		if ( !p )
+			return;
+		p->m_flLifetime = 0;
+		p->m_flDieTime = i ? 0.01f : 0.05f;
+		p->m_vecVelocity.Init();
+		p->m_uchColor[0] = p->m_uchColor[1] = p->m_uchColor[2] = 255;
+		p->m_uchStartAlpha = 255;
+		p->m_uchEndAlpha = 128;
+		float size = i ? random->RandomFloat( 6, 8 ) * ( 9 - i ) * scale / 7 : random->RandomFloat( 16, 24 );
+		p->m_uchStartSize = p->m_uchEndSize = (unsigned char)size;
+		p->m_flRoll = i ? random->RandomInt( 0, 360 ) : 60 * random->RandomInt( 0, 5 );
+		p->m_flRollDelta = 0;
+	}
+}
+DECLARE_CLIENT_EFFECT( "AirboatMuzzleFlash", AirboatMuzzleFlashCallback );
 
 static void CombineMuzzleFlashCallback( const CEffectData &data )
 {
