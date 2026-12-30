@@ -6,7 +6,10 @@ from pathlib import Path
 from import_orange_box_boxcar import install, open_gcf, read
 
 
-SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
+SCENES = ('arrest_getgoing_nag01', 'arrest_stop', 'arrest_theyllbelookingforyou',
+          'mary_01', 'mary_02', 'mary_nag01', 'mary_nag02', 'mary_nag03',
+          'mudcops_converse', 'mudcops_startle', 'station1_radio', 'station1_radio_loop',
+          'massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'massacre_scene01d', 'massacre_scene02', 'massacre_scene_die01',
           'matt_01', 'matt_02', 'matt_03', 'matt_survived', 'matt_goodluck',
           'matt_go_nag01', 'matt_go_nag02', 'matt_go_nag03', 'matt_go_nag04',
@@ -20,7 +23,7 @@ SCENES = ('massacre_scene00', 'massacre_scene01b', 'massacre_scene01c',
           'arlene_postidle', 'arlene_postidle_headup',
           'airboat_go_nag01', 'airboat_go_nag02', 'airboat_go_nag03',
           'airboat_nag01', 'airboat_nag02', 'airboat_nag03',
-          'gman_watching',
+          'gman_watching', 'gman_watching_short',
           # The resistance outpost, including the talker/nags_canals responses.
           'gc_gategreet1', 'gc_gategreet2', 'gc_gategreet3',
           'gc_pre_briefing1', 'gc_briefing1', 'gc_briefing1_post',
@@ -115,22 +118,33 @@ def apc_fragments(installation):
     return files
 
 
+def canal_scenes(installation):
+    archive = open_gcf(installation / 'steamapps/half-life 2 content.gcf')
+    files = {}
+    for scene in SCENES:
+        path = f'scenes/canals/{scene}.vcd'
+        data = read(archive, path)
+        if scene in ('mary_01', 'massacre_scene02'):
+            # These cues need gender-specific localized VO from the canals bank.
+            for cue in (b'help01', b'overhere01'):
+                data = data.replace(b'npc_citizen.' + cue, b'canals.massacre_' + cue)
+        files[path] = data
+    # The hidden Vortigaunt on d1_canals_13 uses npc_vortigaunt.chant03.
+    cave = 'scenes/npc/vortigaunt/cavechant.vcd'
+    files[cave] = read(archive, cave)
+    chant = 'sound/npc/vort/vort_pain3.wav'
+    files[chant] = read(open_gcf(installation / 'steamapps/source sounds.gcf'), chant)
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('installation', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('backup', type=Path)
     args = parser.parse_args()
-    archive = open_gcf(args.installation / 'steamapps/half-life 2 content.gcf')
     files = apc_fragments(args.installation)
-    for scene in SCENES:
-        path = f'scenes/canals/{scene}.vcd'
-        data = read(archive, path)
-        if scene == 'massacre_scene02':
-            # These cues need gender-specific localized VO from the canals bank.
-            for cue in (b'help01', b'overhere01'):
-                data = data.replace(b'npc_citizen.' + cue, b'canals.massacre_' + cue)
-        files[path] = data
+    files.update(canal_scenes(args.installation))
     engine = open_gcf(args.installation / 'steamapps/base source engine 2.gcf')
     # Station 6 uses a named ambient_generic with a nested rndwave block.
     bank = 'scripts/game_sounds_canals_retail_missing.txt'
