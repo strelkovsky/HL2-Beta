@@ -44,6 +44,7 @@
 #include "igamesystem.h"
 #include "init_factory.h"
 #include "vstdlib/random.h"
+#include "vstdlib/icommandline.h"
 #include "env_wind_shared.h"
 #include "engine/IEngineSound.h"
 #include "ispatialpartition.h"
@@ -126,6 +127,28 @@ CBasePlayer *UTIL_GetCommandClient( void )
 
 	// HLDS console issued command
 	return NULL;
+}
+
+static void UpdateChapterRestrictions( const char *mapname );
+
+bool UTIL_GetModDir( char *lpszTextOut, unsigned int nSize )
+{
+	// Must pass in a buffer at least large enough to hold the desired string
+	const char *pGameDir = CommandLine()->ParmValue( "-game", "hl2" );
+	if ( strlen( pGameDir ) >= nSize )
+		return false;
+
+	Q_strncpy( lpszTextOut, pGameDir, nSize );
+	V_FixSlashes( lpszTextOut );
+	int dirlen = Q_strlen( lpszTextOut );
+	while ( dirlen && lpszTextOut[dirlen - 1] == '\\' )
+		lpszTextOut[--dirlen] = 0;
+
+	const char *pName = strrchr( lpszTextOut, '\\' );
+	if ( pName )
+		memmove( lpszTextOut, pName + 1, Q_strlen( pName ) );
+
+	return true;
 }
 
 extern void InitializeCvars( void );
@@ -531,6 +554,7 @@ static void RestoreMissingCanalAirboat( const char *map, const char *data )
 bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, char const *pOldLevel, char const *pLandmarkName, bool loadGame )
 {
 	ResetWindspeed();
+	UpdateChapterRestrictions( pMapName );
 
 	// IGameSystem::LevelInitPreEntityAllSystems() is called when the world is precached
 	// That happens either in LoadGameState() or in MapEntity_ParseAllEntities()
@@ -819,36 +843,176 @@ typedef struct
 	char *pTitleName;
 } TITLECOMMENT;
 
+// this list gets searched for the first partial match, so some are out of order
 static TITLECOMMENT gTitleComments[] =
 {
-	{ "T0A0", "T0A0TITLE" },
-	{ "C0A0", "C0A0TITLE" },
-	{ "C1A0", "C0A1TITLE" },
-	{ "C1A1", "C1A1TITLE" },
-	{ "C1A2", "C1A2TITLE" },
-	{ "C1A3", "C1A3TITLE" },
-	{ "C1A4", "C1A4TITLE" },
-	{ "C2A1", "C2A1TITLE" },
-	{ "C2A2", "C2A2TITLE" },
-	{ "C2A3", "C2A3TITLE" },
-	{ "C2A4D", "C2A4TITLE2" },	// These must appear before "C2A4" so all other map names starting with C2A4 get that title
-	{ "C2A4E", "C2A4TITLE2" },
-	{ "C2A4F", "C2A4TITLE2" },
-	{ "C2A4G", "C2A4TITLE2" },
-	{ "C2A4", "C2A4TITLE1" },
-	{ "C2A5", "C2A5TITLE" },
-	{ "C3A1", "C3A1TITLE" },
-	{ "C3A2", "C3A2TITLE" },
-	{ "C4A1A", "C4A1ATITLE" },	// Order is important, see above
-	{ "C4A1B", "C4A1ATITLE" },
-	{ "C4A1C", "C4A1ATITLE" },
-	{ "C4A1D", "C4A1ATITLE" },
-	{ "C4A1E", "C4A1ATITLE" },
-	{ "C4A1", "C4A1TITLE" },
-	{ "C4A2", "C4A2TITLE" },
-	{ "C4A3", "C4A3TITLE" },
-	{ "C5A1", "C5TITLE" },
+	{ "intro", "#HL2_Chapter1_Title" },
+
+	{ "d1_trainstation_05", "#HL2_Chapter2_Title" },
+	{ "d1_trainstation_06", "#HL2_Chapter2_Title" },
+
+	{ "d1_trainstation_", "#HL2_Chapter1_Title" },
+
+	{ "d1_canals_06", "#HL2_Chapter4_Title" },
+	{ "d1_canals_07", "#HL2_Chapter4_Title" },
+	{ "d1_canals_08", "#HL2_Chapter4_Title" },
+	{ "d1_canals_09", "#HL2_Chapter4_Title" },
+	{ "d1_canals_1", "#HL2_Chapter4_Title" },
+
+	{ "d1_canals_0", "#HL2_Chapter3_Title" },
+
+	{ "d1_eli_", "#HL2_Chapter5_Title" },
+
+	{ "d1_town_", "#HL2_Chapter6_Title" },
+
+	{ "d2_coast_09", "#HL2_Chapter8_Title" },
+	{ "d2_coast_1", "#HL2_Chapter8_Title" },
+	{ "d2_prison_01", "#HL2_Chapter8_Title" },
+
+	{ "d2_coast_", "#HL2_Chapter7_Title" },
+
+	{ "d2_prison_06", "#HL2_Chapter9a_Title" },
+	{ "d2_prison_07", "#HL2_Chapter9a_Title" },
+	{ "d2_prison_08", "#HL2_Chapter9a_Title" },
+
+	{ "d2_prison_", "#HL2_Chapter9_Title" },
+
+	{ "d3_c17_01", "#HL2_Chapter9a_Title" },
+	{ "d3_c17_09", "#HL2_Chapter11_Title" },
+	{ "d3_c17_1", "#HL2_Chapter11_Title" },
+
+	{ "d3_c17_", "#HL2_Chapter10_Title" },
+
+	{ "d3_citadel_", "#HL2_Chapter12_Title" },
+
+	{ "d3_breen_", "#HL2_Chapter13_Title" },
+	{ "credits", "#HL2_Chapter14_Title" },
+
+	{ "ep1_citadel_00", "#episodic_Chapter1_Title" },
+	{ "ep1_citadel_01", "#episodic_Chapter1_Title" },
+	{ "ep1_citadel_02b", "#episodic_Chapter1_Title" },
+	{ "ep1_citadel_02", "#episodic_Chapter1_Title" },
+	{ "ep1_citadel_03", "#episodic_Chapter2_Title" },
+	{ "ep1_citadel_04", "#episodic_Chapter2_Title" },
+	{ "ep1_c17_00a", "#episodic_Chapter3_Title" },
+	{ "ep1_c17_00", "#episodic_Chapter3_Title" },
+	{ "ep1_c17_01", "#episodic_Chapter4_Title" },
+	{ "ep1_c17_02b", "#episodic_Chapter4_Title" },
+	{ "ep1_c17_02", "#episodic_Chapter4_Title" },
+	{ "ep1_c17_05", "#episodic_Chapter5_Title" },
+	{ "ep1_c17_06", "#episodic_Chapter5_Title" },
+
+	{ "ep2_outland_01a", "#ep2_Chapter1_Title" },
+	{ "ep2_outland_01", "#ep2_Chapter1_Title" },
+	{ "ep2_outland_02", "#ep2_Chapter2_Title" },
+	{ "ep2_outland_03", "#ep2_Chapter2_Title" },
+	{ "ep2_outland_04", "#ep2_Chapter2_Title" },
+	{ "ep2_outland_05", "#ep2_Chapter3_Title" },
+
+	{ "ep2_outland_06a", "#ep2_Chapter4_Title" },
+	{ "ep2_outland_06", "#ep2_Chapter3_Title" },
+
+	{ "ep2_outland_07", "#ep2_Chapter4_Title" },
+	{ "ep2_outland_08", "#ep2_Chapter4_Title" },
+	{ "ep2_outland_09", "#ep2_Chapter5_Title" },
+
+	{ "ep2_outland_10a", "#ep2_Chapter5_Title" },
+	{ "ep2_outland_10", "#ep2_Chapter5_Title" },
+
+	{ "ep2_outland_11a", "#ep2_Chapter6_Title" },
+	{ "ep2_outland_11", "#ep2_Chapter6_Title" },
+
+	{ "ep2_outland_12a", "#ep2_Chapter7_Title" },
+	{ "ep2_outland_12", "#ep2_Chapter6_Title" },
 };
+
+// keeps track of which chapters the user has unlocked
+ConVar sv_unlockedchapters( "sv_unlockedchapters", "1", FCVAR_ARCHIVE );
+
+//-----------------------------------------------------------------------------
+// Purpose: Updates which chapters are unlocked
+//-----------------------------------------------------------------------------
+void UpdateChapterRestrictions( const char *mapname )
+{
+	// look at the chapter for this map
+	char chapterTitle[64];
+	chapterTitle[0] = 0;
+	for ( int i = 0; i < ARRAYSIZE(gTitleComments); i++ )
+	{
+		if ( !Q_strnicmp( mapname, gTitleComments[i].pBSPName, strlen(gTitleComments[i].pBSPName) ) )
+		{
+			// found
+			Q_strncpy( chapterTitle, gTitleComments[i].pTitleName, sizeof( chapterTitle ) );
+			int j = 0;
+			while ( j < 64 && chapterTitle[j] )
+			{
+				if ( chapterTitle[j] == '\n' || chapterTitle[j] == '\r' )
+					chapterTitle[j] = 0;
+				else
+					j++;
+			}
+
+			break;
+		}
+	}
+
+	if ( !chapterTitle[0] )
+		return;
+
+	// make sure the specified chapter title is unlocked
+	Q_strlower( chapterTitle );
+
+	// Get our active mod directory name
+	char modDir[MAX_PATH];
+	if ( UTIL_GetModDir( modDir, sizeof(modDir) ) == false )
+		return;
+
+	char chapterNumberPrefix[64];
+	Q_strlower( modDir );
+	Q_snprintf(chapterNumberPrefix, sizeof(chapterNumberPrefix), "#%s_chapter", modDir);
+
+	const char *newChapterNumber = strstr( chapterTitle, chapterNumberPrefix );
+	if ( newChapterNumber )
+	{
+		// cut off the front
+		newChapterNumber += strlen( chapterNumberPrefix );
+		char newChapter[32];
+		Q_strncpy( newChapter, newChapterNumber, sizeof(newChapter) );
+
+		// cut off the end
+		char *end = strstr( newChapter, "_title" );
+		if ( end )
+		{
+			*end = 0;
+		}
+
+		int nNewChapter = atoi( newChapter );
+
+		// HACK: HL2 added a zany chapter "9a" which wreaks
+		//       havoc in this stupid atoi-based chapter code.
+		if ( !Q_stricmp( modDir, "hl2" ) )
+		{
+			if ( !Q_stricmp( newChapter, "9a" ) )
+			{
+				nNewChapter = 10;
+			}
+			else if ( nNewChapter > 9 )
+			{
+				nNewChapter++;
+			}
+		}
+
+		// ok we have the string, see if it's newer
+		const char *unlockedChapter = sv_unlockedchapters.GetString();
+		int nUnlockedChapter = atoi( unlockedChapter );
+
+		if ( nUnlockedChapter < nNewChapter )
+		{
+			// ok we're at a higher chapter, unlock
+			sv_unlockedchapters.SetValue( nNewChapter );
+		}
+	}
+}
 
 void CServerGameDLL::GetSaveComment( char *text, int maxlength )
 {
@@ -863,30 +1027,27 @@ void CServerGameDLL::GetSaveComment( char *text, int maxlength )
 	// Try to find a matching title comment for this mapname
 	for ( i = 0; i < ARRAYSIZE(gTitleComments) && !pName; i++ )
 	{
-		if ( !strnicmp( mapname, gTitleComments[i].pBSPName, strlen(gTitleComments[i].pBSPName) ) )
+		if ( !Q_strnicmp( mapname, gTitleComments[i].pBSPName, strlen(gTitleComments[i].pBSPName) ) )
 		{
-			// Found one, read the corresponding message from titles.txt (so it can be localized)
-			client_textmessage_t *pMessage = engine->TextMessageGet( gTitleComments[i].pTitleName );
-			if ( pMessage )
-			{
-				int j;
+			// found one
+			int j;
 
-				// Got a message, post-process it to be save name friendly
-				Q_strncpy( comment, pMessage->pMessage, 64 );
-				pName = comment;
-				j = 0;
-				// Strip out CRs
-				while ( j < 64 && comment[j] )
-				{
-					if ( comment[j] == '\n' || comment[j] == '\r' )
-						comment[j] = 0;
-					else
-						j++;
-				}
+			// Got a message, post-process it to be save name friendly
+			Q_strncpy( comment, gTitleComments[i].pTitleName, sizeof( comment ) );
+			pName = comment;
+			j = 0;
+			// Strip out CRs
+			while ( j < 64 && comment[j] )
+			{
+				if ( comment[j] == '\n' || comment[j] == '\r' )
+					comment[j] = 0;
+				else
+					j++;
 			}
+			break;
 		}
 	}
-	
+
 	// If we didn't get one, use the designer's map name, or the BSP name itself
 	if ( !pName )
 	{

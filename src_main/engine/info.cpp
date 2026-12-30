@@ -17,6 +17,7 @@
 #include <ctype.h>
 #include "filesystem.h"
 #include "filesystem_engine.h"
+#include "utlbuffer.h"
 
 #define MAX_KV_LEN 127
 /*
@@ -370,7 +371,7 @@ Info_WriteVars
 
 ==============
 */
-void Info_WriteVars( char *s, FileHandle_t  fp )
+void Info_WriteVars( char *s, CUtlBuffer &buf )
 {
 	const ConVar *pcvar;
 
@@ -408,7 +409,7 @@ void Info_WriteVars( char *s, FileHandle_t  fp )
 		pcvar = g_pCVar->FindVar( pkey );
 		if ( !pcvar && pkey[0] != '*' )  // Don't store out * keys
 		{
-			g_pFileSystem->FPrintf( fp, "setinfo \"%s\" \"%s\"\n", 
+			buf.Printf( "setinfo \"%s\" \"%s\"\n",
 				pkey, value[valueindex] );
 		}
 

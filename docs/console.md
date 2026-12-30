@@ -266,7 +266,7 @@
 | `heartbeat` | Запрашивает отправку сигнала присутствия мастер-серверам | — | [Д](../src_main/engine/sv_master.cpp#L629) |
 | `help` | Показывает справку для указанной команды или переменной | — | [Д](../src_main/engine/cvar.cpp#L997) |
 | `hideconsole` | Закрывает консоль | — | [Д](../src_main/engine/console.cpp#L946) |
-| `host_writeconfig` | Сохраняет текущие настройки и привязки в config.cfg или указанный файл | — | [Д](../src_main/engine/host.cpp#L532) |
+| `host_writeconfig` | Сохраняет настройки и привязки в `cfg/config.cfg`. С аргументом `имя` записывает `cfg/имя.cfg`. Пропускает файлы только для чтения | — | [Д](../src_main/engine/host.cpp#L699) |
 | `hurtme` | Наносит игроку указанное количество урона | C | [С](../src_main/dlls/client.cpp#L901) |
 
 [К указателю](#указатель)
@@ -1647,7 +1647,7 @@
 | `sv_unlag` | `1` | Серверная компенсация сетевой задержки | S ? | [С](../src_main/dlls/player_lagcompensation.cpp#L13) |
 | `sv_unlagpush` | `0.0` | Смещение целевого момента при компенсации задержки | — | [С](../src_main/dlls/player_lagcompensation.cpp#L15) |
 | `sv_unlagsamples` | `1` | Число образцов истории для компенсации задержки | — | [С](../src_main/dlls/player_lagcompensation.cpp#L16) |
-| `sv_unlockedchapters` | `32` | Номер последней открытой главы. Влияет на доступность глав и выбор фона меню | A | [Д](../src_main/engine/cl_main.cpp#L113) |
+| `sv_unlockedchapters` | `1` | Номер последней открытой главы. В HL2 глава 9a имеет номер 10, глава 10 — номер 11. Влияет на список глав и фон меню | A | [Д](../src_main/engine/cl_main.cpp#L113), [С](../src_main/dlls/gameinterface.cpp#L935) |
 | `sv_VoiceCodec` | `vaudio_miles` | Имя библиотеки голосового кодека | — | [Д](../src_main/engine/sv_main.cpp#L109) |
 | `sv_voiceenable` | `1` | Пересылка голосовых сообщений сервером | A S | [Д](../src_main/engine/sv_user.cpp#L35) |
 | `sv_wateraccelerate` | `10` | Ускорение при плавании | R S | [К+С](../src_main/game_shared/movevars_shared.cpp#L21) |

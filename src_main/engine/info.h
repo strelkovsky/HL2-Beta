@@ -33,6 +33,6 @@ void			Info_RemovePrefixedKeys ( char *start, char prefix );
 void			Info_SetValueForKey ( char *s, const char *key, const char *value, int maxsize );
 void			Info_Print ( const char *s );
 
-void			Info_WriteVars( char *s, FileHandle_t fp );
+void			Info_WriteVars( char *s, CUtlBuffer &buf );
 
 #endif // INFO_H

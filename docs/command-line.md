@@ -271,6 +271,8 @@ dedicated.exe -game hl2 -port 27015 -maxplayers 1 +map d1_trainstation_01
 | `+cl_mouseenable 1` | Включить игровой ввод мышью, если она инициализирована. |
 | `+host_framerate 0` | Отключить фиксированный шаг времени кадра. |
 
+При первом запуске без `cfg/config.cfg` движок выполняет [config_default.cfg](../game/hl2/cfg/config_default.cfg) и сохраняет настройки. Если привязок нет, он читает `scripts/kb_def.lst`. При загрузке карт [UpdateChapterRestrictions](../src_main/dlls/gameinterface.cpp#L935) повышает `sv_unlockedchapters`. Возврат на раннюю карту сохраняет достигнутый прогресс. Уже сохранённое значение `32` оставляет все главы открытыми.
+
 Движок выбирает изображение и фоновую карту по `sv_unlockedchapters` и `scripts/ChapterBackgrounds.txt`. Если подходящей записи нет, используется `background01`. При `+map`, `+map_background`, `+load`, `+connect`, воспроизведении демо, `-makereslists`, `-console` или режиме разработчика автоматическая загрузка карты отключается. Подробнее в [CL_ShouldLoadBackgroundLevel](../src_main/engine/cl_main.cpp).
 
 [PlayStartupVideos](../src_main/engine/sys_mainwind.cpp) читает пути к файлам относительно каталога игры. В `-textmode` видео пропускаются. Для сборки Win32 нужны локальные файлы Bink SDK `src_main/lib/common/binkw32.lib` и `src_main/common/bink/binkw32.dll`. Проект `valve_avi` копирует DLL в `bin`. Оба бинарных файла исключены из Git.

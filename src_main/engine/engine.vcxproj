@@ -813,4 +813,7 @@
   <Target Name="InstallGameInfo" AfterTargets="Build" Condition="!Exists('$(HL2OutputRoot)hl2\gameinfo.txt')">
     <Copy SourceFiles="$(ProjectDir)..\..\game\hl2\gameinfo.txt" DestinationFolder="$(HL2OutputRoot)hl2" />
   </Target>
+  <Target Name="InstallDefaultConfig" AfterTargets="Build" Condition="!Exists('$(HL2OutputRoot)hl2\cfg\config_default.cfg')">
+    <Copy SourceFiles="$(ProjectDir)..\..\game\hl2\cfg\config_default.cfg" DestinationFolder="$(HL2OutputRoot)hl2\cfg" />
+  </Target>
 </Project>

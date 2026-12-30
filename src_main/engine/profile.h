@@ -22,6 +22,6 @@
 #endif
 
 void Host_ReadConfiguration( void );
-void Host_WriteConfiguration( char const *filename );
+void Host_WriteConfiguration( const char *dirname, const char *filename );
 
 #endif // PROFILE_H

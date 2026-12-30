@@ -27,7 +27,7 @@ void		Key_ClearStates (void);
 
 void		Key_Init (void);
 void		Key_Shutdown( void );
-void		Key_WriteBindings (FileHandle_t f);
+void		Key_WriteBindings( CUtlBuffer &buf );
 int			Key_CountBindings ( void );
 void		Key_SetBinding (int keynum, char *binding);
 const char	*Key_BindingForKey( int keynum );

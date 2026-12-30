@@ -18,6 +18,7 @@
 
 #include "server.h"
 #include "host_jmp.h"
+#include "profile.h"
 #include "utlbuffer.h"
 #include "screen.h"
 #include "kbutton.h"
@@ -451,6 +452,8 @@ void Host_Error (char *error, ...)
 }
 
 #ifndef SWDS
+#define OPTIONS_DIR "cfg"
+
 //******************************************
 // UseDefuaultBinding
 //
@@ -466,7 +469,7 @@ void UseDefaultBindings( void )
 	char szKeyName[ 256 ];
 
 	// read kb_def file to get default key binds
-	sprintf( szFileName, "%skb_def.lst", SCRIPT_DIR );
+	Q_snprintf( szFileName, sizeof( szFileName ), "%skb_def.lst", SCRIPT_DIR );
 	f = g_pFileSystem->Open( szFileName, "r");
 	if ( !f )
 	{
@@ -476,25 +479,27 @@ void UseDefaultBindings( void )
 
 	// read file into memory
 	int size = g_pFileSystem->Size(f);
-	char *buf = new char[ size ];
-	g_pFileSystem->Read( buf, size, f );
+	char *startbuf = new char[ size + 1 ];
+	size = g_pFileSystem->Read( startbuf, size, f );
+	startbuf[size] = 0;
 	g_pFileSystem->Close( f );
 
+	char *buf = startbuf;
 	while ( 1 )
 	{
 		buf = COM_ParseFile( buf, token );
 		if ( strlen( token ) <= 0 )
 			break;
-		strcpy ( szKeyName, token );
+		Q_strncpy ( szKeyName, token, sizeof( szKeyName ) );
 
 		buf = COM_ParseFile( buf, token );
 		if ( strlen( token ) <= 0 )  // Error
 			break;
-			
+
 		// finally, bind key
 		Key_SetBinding ( Key_StringToKeynum( szKeyName ), token );
 	}
-	delete buf;		// cleanup on the way out
+	delete[] startbuf;		// cleanup on the way out
 }
 
 
@@ -558,7 +563,23 @@ void Host_ReadConfiguration( void )
 		return;
 
 	// Rebind keys and set cvars
-	Cbuf_AddText( "exec config.cfg mod\n" );
+	if ( !g_pFileSystem )
+	{
+		Sys_Error( "Host_ReadConfiguration:  g_pFileSystem == NULL\n" );
+	}
+
+	bool saveconfig = false;
+
+	if ( g_pFileSystem->FileExists( "//mod/cfg/config.cfg" ) )
+	{
+		Cbuf_AddText( "exec config.cfg mod\n" );
+	}
+	else
+	{
+		Cbuf_AddText( "exec config_default.cfg\n" );
+		saveconfig = true;
+	}
+
 	Cbuf_Execute();
 
 	// check to see if we actually set any keys, if not, load defaults from kb_def.lst
@@ -569,10 +590,25 @@ void Host_ReadConfiguration( void )
 		UseDefaultBindings();
 	}
 
-	Key_SetBinding ( K_ESCAPE, "cancelselect" );
-	// Make sure console key is always bound
-	Key_SetBinding( '`', "toggleconsole" );
+	Key_SetBinding( K_ESCAPE, "cancelselect" );
+
+	// Make sure that something is always bound to console
+	if (NULL == Key_NameForBinding("toggleconsole"))
+	{
+		// If nothing is bound to it then bind it to '
+		Key_SetBinding( '`', "toggleconsole" );
+	}
+
 	g_bConfigCfgExecuted = true;
+
+	if ( saveconfig )
+	{
+		// An ugly hack, but we can probably save this safely
+		qboolean saveinit = host_initialized;
+		host_initialized = true;
+		Host_WriteConfiguration( OPTIONS_DIR, "config.cfg" );
+		host_initialized = saveinit;
+	}
 }
 
 /*
@@ -582,13 +618,10 @@ Host_WriteConfiguration
 Writes key bindings and archived cvars to config.cfg
 ===============
 */
-void Host_WriteConfiguration( char const *filename )
+void Host_WriteConfiguration( const char *dirname, const char *filename )
 {
 	Assert( filename && filename [ 0 ] );
 
-	FileHandle_t f;
-	kbutton_t *ml, *jl;
-	
 	if ( !g_bConfigCfgExecuted )
 	{
 		return;
@@ -608,7 +641,7 @@ void Host_WriteConfiguration( char const *filename )
 
 	// dedicated servers initialize the host but don't parse and set the
 	// config.cfg cvars
-	if (  cls.state != ca_dedicated )
+	if ( cls.state != ca_dedicated )
 	{
 		if ( Key_CountBindings() <= 1 )
 		{
@@ -617,49 +650,63 @@ void Host_WriteConfiguration( char const *filename )
 		}
 
 		// Generate a new .cfg file.
-		f = g_pFileSystem->Open( filename, "w");
-		if (!f)
+		char		szFileName[MAX_PATH];
+		CUtlBuffer	configBuff( 0, 0, true );
+
+		Q_snprintf( szFileName, sizeof(szFileName), "%s/%s", dirname, filename );
+		g_pFileSystem->CreateDirHierarchy( dirname, "MOD" );
+		if ( g_pFileSystem->FileExists( szFileName, "MOD" ) && !g_pFileSystem->IsFileWritable( szFileName, "MOD" ) )
 		{
-			Con_Printf( "Couldn't write %s\n", filename );
+			Con_Printf( "Config file %s is read-only!!\n", szFileName );
 			return;
 		}
-		
+
 		// Always throw away all keys that are left over.
-		g_pFileSystem->FPrintf( f, "unbindall\n" );
+		configBuff.Printf( "unbindall\n" );
 
-		Key_WriteBindings (f);
-		CUtlBuffer configBuff( 0, 0, true );
+		Key_WriteBindings( configBuff );
 		cv->WriteVariables( configBuff );
-		g_pFileSystem->Write( configBuff.Base(), configBuff.TellPut(), f );
-		Info_WriteVars( cls.userinfo, f );
 
-		ml = g_ClientDLL->IN_FindKey( "in_mlook" );
-		jl = g_ClientDLL->IN_FindKey( "in_jlook" );
+		Info_WriteVars( cls.userinfo, configBuff );
 
-		if ( ml && ( ml->state & 1 ) ) 
-			g_pFileSystem->FPrintf( f, "+mlook\n" );
-
+		kbutton_t *ml = g_ClientDLL->IN_FindKey( "in_mlook" );
+		kbutton_t *jl = g_ClientDLL->IN_FindKey( "in_jlook" );
+		if ( ml && ( ml->state & 1 ) )
+			configBuff.Printf( "+mlook\n" );
 		if ( jl && ( jl->state & 1 ) )
-			g_pFileSystem->FPrintf( f, "+jlook\n" );
+			configBuff.Printf( "+jlook\n" );
 
-		g_pFileSystem->Close (f);
+		if ( !configBuff.TellPut() )
+		{
+			// nothing to write
+			return;
+		}
 
-		Con_Printf( "Wrote %s\n", filename );
+		// make a persistent copy that async will use and free
+		char *tempBlock = (char *)Plat_Alloc( configBuff.TellPut() );
+		if ( !tempBlock )
+			return;
+		memcpy( tempBlock, configBuff.Base(), configBuff.TellPut() );
+
+		// async write the buffer, and then free it
+		g_pFileSystem->AsyncWrite( szFileName, tempBlock, configBuff.TellPut(), true );
+
+		Con_Printf( "Host_WriteConfiguration: Wrote %s\n", szFileName );
 	}
 }
 
 
-void Host_WriteConfig_f( void )
+CON_COMMAND( host_writeconfig, "Store current settings to config.cfg (or specified .cfg file)." )
 {
-	if ( Cmd_Argc() > 2 )
+	if ( args.ArgC() > 2 )
 	{
 		Con_Printf( "Usage:  writeconfig <filename.cfg>\n" );
 		return;
 	}
 
-	if ( Cmd_Argc() == 2 )
+	if ( args.ArgC() == 2 )
 	{
-		char const *filename = Cmd_Argv( 1 );
+		char const *filename = args[ 1 ];
 		if ( !filename || !filename[ 0 ] )
 		{
 			return;
@@ -667,17 +714,14 @@ void Host_WriteConfig_f( void )
 
 		char outfile[ MAX_QPATH ];
 		// Strip path and extension from filename
-		COM_FileBase( filename, outfile );
-		Host_WriteConfiguration( va( "cfg/%s.cfg", outfile ) );
+		V_FileBase( filename, outfile, sizeof( outfile ) );
+		Host_WriteConfiguration( OPTIONS_DIR, va( "%s.cfg", outfile ) );
 	}
 	else
 	{
-		Host_WriteConfiguration( "cfg/config.cfg" );
+		Host_WriteConfiguration( OPTIONS_DIR, "config.cfg" );
 	}
 }
-
-
-static ConCommand host_writeconfig( "host_writeconfig", Host_WriteConfig_f, "Store current settings to config.cfg (or specified .cfg file)." );
 #endif
 
 void Host_RecomputeSpeed_f( void )
@@ -2348,7 +2392,7 @@ void Host_Shutdown(void)
 
 #ifndef SWDS
 	// Store active configuration settings
-	Host_WriteConfiguration( "cfg/config.cfg" ); 
+	Host_WriteConfiguration( OPTIONS_DIR, "config.cfg" );
 #endif
 
 	// Disconnect from server

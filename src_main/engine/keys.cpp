@@ -24,6 +24,7 @@
 #include "cdll_engine_int.h"
 #include "filesystem.h"
 #include "filesystem_engine.h"
+#include "utlbuffer.h"
 #include "vgui_int.h"
 #include "vgui_baseui_interface.h"
 #include "cvar.h"
@@ -342,10 +343,6 @@ void Key_Bind_f (void)
 	{
 		strcpy( cmd, "cancelselect" );
 	}
-	else if ( b == '`' )
-	{
-		strcpy( cmd, "toggleconsole" );
-	}
 	else
 	{	
 	// copy the rest of the command line
@@ -393,19 +390,16 @@ Key_WriteBindings
 Writes lines containing "bind key value"
 ============
 */
-void Key_WriteBindings (FileHandle_t f)
+void Key_WriteBindings( CUtlBuffer &buf )
 {
 	int		i;
 
 	for ( i = 0 ; i < 256 ; i++ )
 	{
-		if (!keybindings[i])
+		if ( !keybindings[i] || !keybindings[i][0] )
 			continue;
 
-		if (!*keybindings[i])
-			continue;
-
-		g_pFileSystem->FPrintf (f, "bind \"%s\" \"%s\"\n", Key_KeynumToString(i), keybindings[i]);
+		buf.Printf( "bind \"%s\" \"%s\"\n", Key_KeynumToString( i ), keybindings[i] );
 	}
 }
 
